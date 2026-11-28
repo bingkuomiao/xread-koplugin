@@ -555,8 +555,10 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
     -- 章节名严格单行：先按可用宽度截断再交给 TextWidget（不会自动折行）
     local chapter_text = fit_line(tostring(header.chapter_label or "☰ 目录"), left_w,
         Skin.face("cfont", 10.5, 13.8, 8.9), true)
+    -- 章节名左对齐（用户要求）：原来在 34% 的格子里居中，短标题「第3章 报仇」
+    -- 会飘到中间，和上面的书名、下面的正文都不是一条竖线。左对齐后贴着内容区左边缘。
     local chapter_box=Ui.text(chapter_text, left_w, height,
-        Skin.face("cfont", 10.5, 13.8, 8.9), {alignment = "center", halign = "center", bold = true})
+        Skin.face("cfont", 10.5, 13.8, 8.9), {alignment = "left", halign = "left", bold = true})
     if chapter_box and chapter_box[1] then self._text_refs.chapter=chapter_box[1] end
     chapter[1] = chapter_box
 

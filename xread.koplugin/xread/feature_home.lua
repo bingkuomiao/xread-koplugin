@@ -210,6 +210,15 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "more_double" then
+            -- 回归：卡顿（事件排队）时「更多」面板可能被连开两次，两层完全重叠，
+            -- 点哪一行都只是关掉上面那层、露出下面一模一样的一层 —— 用户看到的就是
+            -- 「点系统管理完全没反应」。同一 tick 里连调两次，断言第二次走了复用。
+            UIManager:scheduleIn(4, function()
+                self:showMorePanel()
+                self:showMorePanel()
+                mark("flow=more_double done")
+            end)
         elseif flow == "update_tap" then
             -- 回归（v0.6.44）：首页「更新」走网络守卫，但**不该**再弹「正在连接…」
             -- 过程卡（用户要求这个过程提示只在「测试连接」里出现）。
@@ -472,25 +481,42 @@ function M.install(env)
             end
         end)
     end
-    -- 首页点左上角标题：呼出 KOReader 菜单（阅读X 入口所在）；无菜单上下文时退回更多面板
+    -- 首页点左上角标题：呼出 KOReader 菜单（阅读X 入口所在）
     function XRead:openReaderMenuFromHome()
         -- 直接调菜单对象的 onShowMenu：以前广播 Event("ShowMenu")，
         -- 但 FileManager/ReaderUI 本身都不处理这个事件（只有菜单模块处理），
         -- 事件走空 → 点标题毫无反应。这里按「菜单对象」逐层找，找到就开。
-        local candidates = { self.ui, SHARED.ui, SHARED.fm,
-            SHARED.fm and SHARED.fm.ui or nil }
+        --
+        -- 只看 pcall 成功是不够的：菜单对象可能挂在一个已经关掉的 ui 上，
+        -- onShowMenu 不报错但什么也没画出来。用「窗口栈顶有没有变化」判定，
+        -- 比按 widget 类型猜可靠（FM 的菜单栈顶是 CenterContainer 包着 TouchMenu）。
+        local function top_widget()
+            local stack = UIManager._window_stack or {}
+            local last = stack[#stack]
+            return last and last.widget or nil
+        end
+        local candidates = { self.ui, SHARED.fm and SHARED.fm.ui or nil, SHARED.ui, SHARED.fm }
         for _i, ui in ipairs(candidates) do
             local menu = type(ui) == "table" and ui.menu or nil
             if menu and type(menu.onShowMenu) == "function" then
-                local ok = pcall(function() menu:onShowMenu() end)
-                if ok then return end
+                if menu.menu_container then return end   -- 已经开着，别再叠一层
+                local before = top_widget()
+                pcall(function() menu:onShowMenu() end)
+                local after = top_widget()
+                if after and after ~= before then
+                    if Autotest.enabled() then Autotest.log("header_title menu_ok") end
+                    return
+                end
             end
         end
-        -- 兜底：没有可用菜单（例如刚退回、FM 已拆）时直接弹「更多」，别让点击石沉大海
-        if Autotest.enabled() then
-            Autotest.log("header_title fallback more_panel")
-        end
-        self:showMorePanel()
+        -- 全部失败时给一条看得见的提示。以前这里兜底再弹一次「更多」面板，
+        -- 而调用方往往就是「更多」面板里的「系统管理」：面板关了又开出同一个，
+        -- 屏幕上毫无变化 —— 用户看到的就是「点系统管理没反应」。
+        if Autotest.enabled() then Autotest.log("header_title fallback notice") end
+        UIManager:show(require("ui/widget/infomessage"):new{
+            text = _("系统菜单暂时打不开，请稍后再试"),
+            timeout = 3,
+        })
     end
     -- 首页「同步」：把插件本地记录的书籍进度推到后端。
     -- 本地进度来自 meta_cache 的书架缓存（开书/手动同步时 updateShelfProgress 写入），

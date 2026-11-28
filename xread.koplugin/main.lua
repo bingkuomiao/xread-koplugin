@@ -912,10 +912,18 @@ function XRead:init()
             end)
         elseif flow == "progress" then
             -- 验收：带「取消 / 等待」的下载进度卡片（只展示几秒，不真的下书）
+            -- 后台预取章节会自己 show/close 进度卡，把这张测试卡顶掉或关掉；
+            -- 每 2 秒重顶一次，保证用例点击时卡片一定还在（尺寸不变，坐标稳定）。
             UIManager:scheduleIn(4, function()
-                ProgressToast.show(T(_("正在下载 %1%（%2/%3）"), "38", "8", "21"),
-                    { buttons = true, wait_button = true })
+                local function show_card()
+                    ProgressToast.show(T(_("正在下载 %1%（%2/%3）"), "38", "8", "21"),
+                        { buttons = true, wait_button = true, force = true })
+                end
+                show_card()
                 autotest_mark("flow=progress done")
+                for i = 1, 8 do
+                    UIManager:scheduleIn(2 * i, show_card)
+                end
             end)
         elseif flow == "update_notice" then
             -- 验收 v0.6.40：自动更新提示卡点「更新」应直接弹升级确认框，
@@ -1154,7 +1162,11 @@ function XRead:init()
     -- 冷启动预热：开机空闲时把书架缓存读进内存（只读本地文件，不联网）
     pcall(function() self:warmup() end)
     -- 仅开发验收用：XREAD_AUTOTEST=shelf|open 自动打开书架/第一本书
-    local autotest = Autotest.enabled()
+    -- 注意这里必须取**字符串**（"home"/"shelf"/"open"/"opentime"）：下面全是
+    -- `autotest == "home"` 这类比较，而 Autotest.enabled() 只返回 boolean，
+    -- 用它会让所有分支静默失配，自动用例停在原生文件管理器直到超时。
+    local autotest = os.getenv("XREAD_AUTOTEST")
+    if autotest == "" then autotest = nil end
     if os.getenv("XREAD_AUTOTEST_ONCE") == "1" then
         -- 只跑一次（返回书架会重建 FileManager，避免又自动开书）
         local flag = "/tmp/xread_autotest_once"
@@ -3279,11 +3291,17 @@ end
 -- ---------- 更多面板（首页 ≡ / 设置入口） ----------
 -- 通用：标题 + 一列功能行 + 点空白/返回键关闭的全屏浮层
 function XRead:showMoreListPanel(title, items, opts)
-    -- 连续点开（更多/搜索结果等）时先关掉上一个，避免弹层叠住“无法取消”
-    if self._more_panel_view then
-        pcall(function() UIManager:close(self._more_panel_view) end)
-        self._more_panel_view = nil
+    -- 连点/卡顿排队时会连续调到这里：先把上一个关掉，避免两层完全重叠的面板。
+    -- 引用必须放 SHARED：FM 和 ReaderUI 各有一个插件实例（各自一份 self），
+    -- 用 self._more_panel_view 时两个实例互相看不见对方弹的面板，叠两层后
+    -- 点哪一行都只是关掉最上面那层、露出下面一模一样的一层，看起来「完全没反应」。
+    local prev = SHARED.more_panel or self._more_panel_view
+    if prev then
+        pcall(function() UIManager:close(prev) end)
+        -- 连点/卡顿排队时走到这里：把旧面板关掉再开，堆里永远只有一层
+        if Autotest.enabled() then Autotest.log("more_panel_reuse") end
     end
+    SHARED.more_panel, self._more_panel_view = nil, nil
     local VerticalGroup = require("ui/widget/verticalgroup")
     local HorizontalGroup = require("ui/widget/horizontalgroup")
     local HorizontalSpan = require("ui/widget/horizontalspan")
@@ -3365,11 +3383,24 @@ function XRead:showMoreListPanel(title, items, opts)
                 if item.callback then
                     UIManager:close(dialog)
                     if self._more_panel_view == dialog then self._more_panel_view = nil end
+                    if SHARED.more_panel == dialog then SHARED.more_panel = nil end
                     -- 这个面板是整屏的（居中卡片 + 压暗遮罩），关掉后必须整屏重绘：
                     -- 否则接手的界面只刷自己那块，底下会留一条旧卡片/底图的残影
                     -- （「系统管理」打开 KOReader 菜单时最明显：底部残留一行提示文字）。
                     UIManager:setDirty("all", "full")
-                    item.callback()
+                    -- 动作挪到下一 tick：同一帧里「关面板 + 开菜单」在卡顿（事件排队）
+                    -- 时会被这次整屏重绘盖掉，屏幕上看不出任何变化（用户报的
+                    -- 「点系统管理没反应」）。分开两个 tick，菜单一定画在面板之后。
+                    local act = item.callback
+                    if Autotest.enabled() then
+                        Autotest.logf("more_row_tap tag=%s", tostring(item.key or item.label or ""))
+                    end
+                    UIManager:nextTick(function()
+                        local ok, err = pcall(act)
+                        if not ok then
+                            logger.warn("xread more_row action failed:", err)
+                        end
+                    end)
                 end
                 return true
             end,
@@ -3394,6 +3425,7 @@ function XRead:showMoreListPanel(title, items, opts)
         UICommon.closeButtonAtEdge(function()
             if dialog then UIManager:close(dialog) end
             if self._more_panel_view == dialog then self._more_panel_view = nil end
+            if SHARED.more_panel == dialog then SHARED.more_panel = nil end
             UIManager:setDirty("all", "full")
         end, pad, close_w) }
     card[#card + 1] = HorizontalSpan:new{ width = Screen:scaleBySize(14) }
@@ -3433,6 +3465,7 @@ function XRead:showMoreListPanel(title, items, opts)
     function Overlay:onTap()
         UIManager:close(dialog)
         if self._owner and self._owner._more_panel_view == dialog then self._owner._more_panel_view = nil end
+        if SHARED.more_panel == dialog then SHARED.more_panel = nil end
         UIManager:setDirty("all", "full")   -- 整屏重绘，防残影
         return true
     end
@@ -3440,6 +3473,7 @@ function XRead:showMoreListPanel(title, items, opts)
     function Overlay:onClose()
         UIManager:close(dialog)
         if self._owner and self._owner._more_panel_view == dialog then self._owner._more_panel_view = nil end
+        if SHARED.more_panel == dialog then SHARED.more_panel = nil end
         UIManager:setDirty("all", "full")
         return true
     end
@@ -3451,6 +3485,7 @@ function XRead:showMoreListPanel(title, items, opts)
     dialog = Overlay:new{}
     dialog._owner = self
     self._more_panel_view = dialog
+    SHARED.more_panel = dialog
     UIManager:show(dialog)
     if opts and type(opts.on_rows_built) == "function" then
         pcall(opts.on_rows_built, rows_map)

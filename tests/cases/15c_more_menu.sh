@@ -12,10 +12,23 @@ probe_menu() {  # probe_menu <名称> <菜单标签>
     emu_start "home"
     emu_wait_mark "mode=home done" 180
     emu_settle 8
-    emu_tap 1005 45; sleep 3       # 开更多面板
-    local x y
-    read -r x y <<<"$(grep -a "more_row text=${label} " "$EMU_LOG" | tail -1 \
-        | sed -n 's/.*x=\([0-9]*\) y=\([0-9]*\).*/\1 \2/p')"
+    emu_tap 1005 45          # 开更多面板
+    # 行坐标是面板 paint 时才打的。首页首帧还没画完时第一次 tap 会丢，
+    # 固定 sleep 会偶发抓不到（实测「系统管理」「关于本机」都栽过）。
+    # 这里改成「tap → 轮询 5s → 没出现就再 tap」，最多 3 轮。
+    local x y tries=0 round=0
+    while [ "$round" -lt 3 ]; do
+        emu_tap 1005 45      # 开更多面板
+        tries=0
+        while [ "$tries" -lt 5 ]; do
+            read -r x y <<<"$(grep -a "more_row text=${label} " "$EMU_LOG" | tail -1 \
+                | sed -n 's/.*x=\([0-9]*\) y=\([0-9]*\).*/\1 \2/p')"
+            [ -n "$y" ] && break
+            sleep 1; tries=$((tries+1))
+        done
+        [ -n "$y" ] && break
+        round=$((round+1))
+    done
     if [ -z "$y" ]; then
         fail "更多面板里找不到「$label」的行坐标"
         emu_stop

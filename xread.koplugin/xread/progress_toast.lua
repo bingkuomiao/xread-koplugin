@@ -47,14 +47,21 @@ end
 
 --- opts.buttons=true 显示「取消 / 确定（等待）」；短任务（同步）无按钮。
 function M.show(text, opts)
-    M.close()
     opts = type(opts) == "table" and opts or {}
+    -- 后台任务（无按钮的进度刷新）不要顶掉用户正在点的那张「取消 / 等待」卡：
+    -- 旧卡片被 close+重建后按钮回调全换新，用户刚点的位置落空，看起来像
+    -- 「点了没反应」。带按钮的卡只在带按钮（或 force）的调用里才被替换。
+    if live and live.has_buttons and not opts.buttons and not opts.force then
+        return live
+    end
+    M.close()
     local with_buttons = opts.buttons == true
     local wait_button = opts.wait_button == true
     local only_cancel = opts.only_cancel == true
 
     last_aborted, last_confirmed = false, false
-    local toast = { aborted = false, confirmed = false, waiting = false }
+    local toast = { aborted = false, confirmed = false, waiting = false,
+        has_buttons = with_buttons }
     local card_ok, card = pcall(function()
         local buttons
         if with_buttons then
@@ -110,8 +117,12 @@ function M.show(text, opts)
         Autotest.logf("progress_card buttons=%s only_cancel=%s wait_button=%s",
             tostring(with_buttons), tostring(only_cancel), tostring(wait_button))
         -- 卡片自身按 box_geom 输出按钮坐标；这里补进度卡专用的「等待」命中点。
+        -- 必须等首帧画完再报：按钮 widget 的 dimen 那时才是屏幕绝对坐标
+        -- （画之前只有手算值，进度卡内容行数和提示卡不同，会偏一整行）。
         if with_buttons and not only_cancel then
-            card:reportGeometry("progress")
+            UIManager:scheduleIn(0.35, function()
+                if card then card:reportGeometry("progress") end
+            end)
         end
         pcall(function() io.stdout:flush() end)
     end
