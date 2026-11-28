@@ -186,10 +186,20 @@ local INTRO_PREFIXES = {
     "http://", "https://", "www.", "QQ", "微信", "手打", "请收藏",
     "本书由", "整理", "全文完", "未完待续", "Chapter",
 }
+-- 只剩标点/省略号的行（「……」「···」「——」）没有信息量，
+-- 书源简介里常用来分隔那堆【标签】，一起当噪声丢掉。
+local PUNCT_ONLY = { "…", "·", "—", "－", "。", "、", "，", "．", "．", ".", "-", "*", "~", "～", "：", ":", ";", "／", "/", "|" }
+local function is_punct_only(line)
+    local rest = line
+    for _, p in ipairs(PUNCT_ONLY) do rest = rest:gsub(p:gsub("%p", "%%%0"), "") end
+    rest = rest:gsub("%s+", "")
+    return rest == ""
+end
 local function is_intro_noise(line)
     for _, label in ipairs(INTRO_LABELS) do
         if labelled(line, label) then return true end
     end
+    if is_punct_only(line) then return true end
     -- 纯章节标题行（「第五章 归途」），正文句子里带句号/问号的不误伤。
     if starts_with(line, "第")
         and (line:find("章", 1, true) or line:find("节", 1, true)
@@ -215,6 +225,48 @@ local function strip_intro_prefix(line)
     end
     return line
 end
+-- 书源简介里常塞「【高订八千】【日更万字】」「（已完结）」这类标签式营销词，
+-- 混在正文里非常扎眼，用户要求连括号带内容一起过滤。
+-- 方括号类（【】〖〗〔〕［］[]）无条件删；圆括号只删短内容（≤ 12 字且不带句读），
+-- 避免把正文里正常的补充说明也误删。
+local BRACKET_RULES = {
+    { "【(.-)】", false }, { "〖(.-)〗", false }, { "〔(.-)〕", false },
+    { "［(.-)］", false }, { "%[(.-)%]", false },
+    { "（(.-)）", true }, { "%((.-)%)", true },
+}
+-- 注意：Lua 的字符类 [。！？] 是**按字节**匹配的，全角标点会被拆成 3 个字节塞进
+-- 集合里，于是「完」(E5 AE 8C) 的第 3 个字节 0x8C 命中「，」的字节，误判成有标点。
+-- 所以这里逐个用 plain find 判断，绝不用字符类。
+local INTRO_STOP_PUNCT = { "。", "！", "？", "；", "，", ",", ";" }
+local function has_stop_punct(s)
+    for _, p in ipairs(INTRO_STOP_PUNCT) do
+        if s:find(p, 1, true) then return true end
+    end
+    return false
+end
+local function strip_intro_brackets(text)
+    local removed = 0
+    for _, rule in ipairs(BRACKET_RULES) do
+        local pat, short_only = rule[1], rule[2]
+        -- 反复删，处理「【a】【b】」连排与嵌套；8 轮足够，防死循环
+        for _ = 1, 8 do
+            local hit = false
+            text = text:gsub(pat, function(inner)
+                if short_only then
+                    local plain = U.trim(inner)
+                    if #plain > 24 or has_stop_punct(plain) then
+                        return nil      -- 返回 nil = 保留原样
+                    end
+                end
+                hit = true
+                removed = removed + 1
+                return ""
+            end)
+            if not hit then break end
+        end
+    end
+    return text, removed
+end
 function U.intro_text(s)
     local v = tostring(s or "")
     if v == "" then return "", 0 end
@@ -235,6 +287,9 @@ function U.intro_text(s)
     local out, dropped = {}, 0
     for line in v:gmatch("[^\n]+") do
         local t = strip_intro_prefix(U.trim(line))
+        local brackets
+        t, brackets = strip_intro_brackets(t)
+        dropped = dropped + (brackets or 0)
         t = U.trim(t):gsub("%s+", " ")
         if t == "" or is_intro_noise(t) then
             dropped = dropped + 1

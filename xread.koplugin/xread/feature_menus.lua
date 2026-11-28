@@ -1114,6 +1114,15 @@ function M.install(env)
                         end
                         Trapper:clear()
                         if fail_n > 0 then self:showInfo(T(_("删除失败 %1 本"), fail_n)) end
+                        -- 本地书架缓存同步清掉：否则退回首页还是旧列表（删了还在）
+                        pcall(function() self.meta_cache:clearShelf() end)
+                        pcall(function()
+                            local ok_f, fresh = pcall(function() return self.client:getBookshelf() end)
+                            if ok_f and type(fresh) == "table" and #fresh > 0 then
+                                self.meta_cache:putShelf(fresh)
+                            end
+                        end)
+                        self._home_refresh_at = 0
                         -- 重开时重新拉书架
                         self:showShelfManage()
                     end)

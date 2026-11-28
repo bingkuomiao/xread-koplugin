@@ -9,7 +9,7 @@
 tests/
 ├── CASE_INDEX.md          本文件：用例索引 + 判定规则 + 坐标基准
 ├── lib/common.sh          公共库：模拟器启停、验收标记等待、断言、截图
-├── cases/01..42/*.sh      独立用例（12=zip 更新，13=包留存策略，16=按版本挑最新，17=封面单测，18=tar.gz 更新，19=本地包更新，31=静默检查更新，34=更新器建目录，35=提示卡不自动消失，36=英雄卡长书名，37=本地书架，40/41=几何与 UI 修正，42=英雄封面整改；11 旧散文件用例已移除）
+├── cases/01..44/*.sh      独立用例（12=zip 更新，13=包留存策略，16=按版本挑最新，17=封面单测，18=tar.gz 更新，19=本地包更新，31=静默检查更新，34=更新器建目录，35=提示卡不自动消失，36=英雄卡长书名，37=本地书架，40/41=几何与 UI 修正，42=英雄封面整改，43=英雄卡精修/删除刷新/连接提示，44=漫画打开；11 旧散文件用例已移除）
 ├── reports/<时间戳>/      每次运行归档：SUMMARY.md + 逐用例日志 + 截图
 └── run_all.sh             统一入口（--full / --quick / --only）
 ```
@@ -57,7 +57,9 @@ tests/
 | 39_ui_fixes | v0.6.40 九项 UI 修正 | 三段会话：`home`（英雄卡+更多面板）、`open`+`progress`（下载进度卡）、`shelfback`（长按封面） | `hero_progress text=阅读进度 N%`；`more_row text=加载管理` 且无 `升级管理`；`progress_card buttons=true .* wait_button=true`；长按后 `box_geom` + `remove_flow_requested name=`；更新提示点「更新」后 `update_confirm_shown ok=升级` | ~240s |
 | 40_ui_tweaks | v0.6.41 五项修正（目录按钮后在 v0.6.43 改回透明） | 四段会话：`local_books`（点书不闪首页）、`catalog`（按钮）、`home`+`local_shelf`（行数/角标）+ 纯 Lua 单测 | `local_open keep_shelf=true`→`reader_ready`；`catalog_buttons back_bg=transparent order_bg=transparent nav_bg=transparent text=black`；`home_shelf_geom rows=2 cols=4` / `full_shelf_geom rows=4` + `progress_badge=off`；`comic_detect_test 6 passed` | ~300s |
 | 41_home_grid_4x2 | 首页封面维持 4×2（v0.6.42） | `home` + `home`/`local_shelf` 两段会话 | `home_shelf_geom rows=2 cols=4`；`full_shelf_geom rows=4 cols=4`（横屏 3 行）不受影响；两张截图人工复核封面尺寸 | ~180s |
-| 42_hero_fixes | 英雄封面七项整改（v0.6.43） | 纯 Lua 单测 + 源码文案核对 + `home`/`catalog`/`progress` 三段会话 | `intro_text_test 12 passed`；`hero_recent x=0 cover_x=0`、`hero_intro .* intro_gap=.* indent=2`、`catalog_buttons ... transparent ... text=black`；点击「等待」后 `progress_wait=1 task_kept=true` | ~240s |
+| 42_hero_fixes | 英雄封面七项整改（v0.6.43） | 纯 Lua 单测 + 源码文案核对 + `home`/`catalog`/`progress` 三段会话 | `intro_text_test N passed, 0 failed`；`hero_recent x=0 cover_x=0`、`hero_intro .* intro_gap=.* indent=2`、`catalog_buttons ... transparent ... text=black`；点击「等待」后 `progress_wait=1 task_kept=true` | ~240s |
+| 43_hero_layout_v2 | 英雄卡精修 + 删除即刷新 + 连接提示（v0.6.44） | 单测 + `home`×4（几何 / remove_refresh / update_tap / test_conn） | `hero_geom head_row==header_h && cover_top==title_y`；`shelf_refresh_after_remove left=total-1`；首页更新无 `connecting_toast`，测试连接有；`intro_text_test 19 passed` | ~300s |
+| 44_comic_open | 漫画打开不再连接超时（v0.6.44） | `open` + `XREAD_AUTOTEST_BOOK=姻缘宝典` | `comic_chapter i=2 urls=9 ok=9 failed=0`…（5 章 46 张图），无 `raw_error` / `连接超时`；截图是漫画页 | ~180s |
 
 ## 运行方式
 

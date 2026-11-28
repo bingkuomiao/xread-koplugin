@@ -515,6 +515,9 @@ end
 -- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。
 -- 文案按 Dialog Kit 分层：「连接中」为主信息，地址作弱化说明。
 function XRead:showConnectingToast(addr)
+    if os.getenv("XREAD_AUTOTEST") then
+        print("[XREAD_AUTOTEST] connecting_toast addr=" .. display_address(addr))
+    end
     self._connecting_box = MessageBox.show{
         msg = _("连接中"),
         note = display_address(addr),
@@ -554,7 +557,10 @@ function XRead:notifyBackendSoftDownOnce()
 end
 --- 网络入口统一守卫：先探活，再执行 fn。
 -- @param fn     function() 探活通过后在主线程执行
--- @param opts   { force=忽略冷却, timeout=探活秒数, silent=不显示正在连接 }
+-- @param opts   { force=忽略冷却, timeout=探活秒数, connecting=显示「正在连接…」 }
+-- v0.6.44：默认**不再**弹「正在连接」过程卡。用户明确要求这个过程提示只在
+-- 「测试连接」里出现；日常点更新/进书时一闪一闪的模态卡片既挡内容又没信息量。
+-- 连不上时仍然照旧弹失败卡片（那才是需要用户处理的信息）。
 -- @return boolean 是否已受理（false = 直接失败并已提示）
 function XRead:withBackend(fn, opts)
     opts = opts or {}
@@ -572,7 +578,7 @@ function XRead:withBackend(fn, opts)
         self:notifyBackendDown(cooling)
         return false
     end
-    if not opts.silent then self:showConnectingToast(addr) end
+    if opts.connecting then self:showConnectingToast(addr) end
     BackendProbe.check(addr, opts.timeout, function(ok, reason)
         -- 探活有结论：先收起「正在连接…」过程卡，后续提示（失败卡 / 业务 UI）才不会被它盖住
         self:_hideConnectingToast()
@@ -1331,6 +1337,12 @@ function XRead:init()
                 if not self:ensureLogin() then return end
                 local books = self.client:getBookshelf()
                 if not books or #books == 0 then return end
+                -- 「这本是不是漫画」：漫画章节最常见的写法是「第N话」，
+                -- 打开的是 .cbz 而不是 .html。没有章节名的（None）按小说算。
+                local function looks_comic(b)
+                    local t = tostring(b and b.latestChapterTitle or "")
+                    return t:find("话", 1, true) ~= nil or t:find("話", 1, true) ~= nil
+                end
                 if autotest == "shelf" then
                     -- 验收用：把 XREAD_AUTOTEST_BOOK 指定的书排到第一格。
                     -- 触点固定是 (110,300)，书架一换顺序就撞上书源挂掉的书，
@@ -1347,13 +1359,21 @@ function XRead:init()
                     end
                     -- 指定的书可能已被移出书架（用例会因此撞上书源挂掉的书，
                     -- 三次重试全耗在「目录超时」上，最后被 240s 上限杀掉）。
-                    -- 退化策略：取前几本里第一本目录能取到的。
+                    -- 退化策略：取前几本里第一本目录能取到的，**优先小说**——
+                    -- 漫画打开的是 .cbz，14_full_flow_touch 这类按 .html 断言正文的
+                    -- 用例会假失败；「第N话」是漫画章节最常见的写法。
                     if not pick_shelf then
-                        for bi = 1, math.min(#books, 4) do
-                            local ok_ch, ch = pcall(function() return self.client:getChapterList(books[bi]) end)
-                            if ok_ch and type(ch) == "table" and #ch > 0 then
-                                pick_shelf = bi
-                                break
+                        local passes = { true, false }   -- 先只挑小说，实在没有再看漫画
+                        for _p, novel_only in ipairs(passes) do
+                            if pick_shelf then break end
+                            for bi = 1, math.min(#books, 4) do
+                                if not (novel_only and looks_comic(books[bi])) then
+                                    local ok_ch, ch = pcall(function() return self.client:getChapterList(books[bi]) end)
+                                    if ok_ch and type(ch) == "table" and #ch > 0 then
+                                        pick_shelf = bi
+                                        break
+                                    end
+                                end
                             end
                         end
                     end
@@ -1367,6 +1387,10 @@ function XRead:init()
                     -- 可用 XREAD_AUTOTEST_BOOK 指定书名子串，避免测试撞上坏书/漫画
                     local want = os.getenv("XREAD_AUTOTEST_BOOK")
                     local pick = tonumber(os.getenv("XREAD_AUTOTEST_BOOK_IDX") or "0") or 0
+                    if os.getenv("XREAD_AUTOTEST") then
+                        print(string.format("[XREAD_AUTOTEST] open_want=%s books=%d first=%s",
+                            tostring(want), #books, tostring(books[1] and books[1].name)))
+                    end
                     if want and want ~= "" then
                         for bi = 1, #books do
                             if books[bi].name and tostring(books[bi].name):find(want, 1, true) then
@@ -1382,12 +1406,33 @@ function XRead:init()
                             if bi ~= pick then order[#order + 1] = bi end
                         end
                     else
-                        for bi = 1, math.min(#books, 8) do order[bi] = bi end
+                        -- 没指定书，或指定的书已经被移出书架：**优先小说**。
+                        -- 书架上第一本常常是漫画（打开的是 .cbz），按 .html 断言正文的
+                        -- 用例（02/14/22…）会因此假失败；「第N话」判断漫画。
+                        local novels, comics = {}, {}
+                        for bi = 1, math.min(#books, 8) do
+                            if looks_comic(books[bi]) then
+                                comics[#comics + 1] = bi
+                            else
+                                novels[#novels + 1] = bi
+                            end
+                        end
+                        for _i, bi in ipairs(novels) do order[#order + 1] = bi end
+                        for _i, bi in ipairs(comics) do order[#order + 1] = bi end
+                        if os.getenv("XREAD_AUTOTEST") then
+                            print(string.format("[XREAD_AUTOTEST] open_order novels=%d comics=%d",
+                                #novels, #comics))
+                        end
                     end
                     for _, bi in ipairs(order) do
                         local ok, chapters = pcall(function()
                             return self.client:getChapterList(books[bi])
                         end)
+                        if os.getenv("XREAD_AUTOTEST") then
+                            print(string.format("[XREAD_AUTOTEST] open_try idx=%d name=%s ok=%s n=%s",
+                                bi, tostring(books[bi].name), tostring(ok),
+                                tostring(ok and type(chapters) == "table" and #chapters or -1)))
+                        end
                         if ok and chapters and #chapters > 0 then
                             self:openAtChapter(books[bi], chapters,
                                 math.max(1, math.min((tonumber(books[bi].durChapterIndex) or 0) + 1, #chapters)))
@@ -1476,7 +1521,7 @@ function XRead:testConnection()
         -- 端口通了但服务不健康：也进冷却，避免反复等
         self:markBackendDown(reason)
         self:showInfo(T(_("连接失败：%1\n%2"), addr, reason), 8)
-    end, { force = true, timeout = 2.5 })
+    end, { force = true, timeout = 2.5, connecting = true })
 end
 
 -- ---------- 主菜单 ----------
@@ -1531,10 +1576,11 @@ function XRead:_refreshShelfInBackground()
     end)
 end
 -- 后台取一本书的章节目录并写缓存（错峰调度用；失败无声，下次再补）。
--- 网络请求放到 fork 子进程里：getChapterList 最长 10s+重试，原来在主线程
+-- 网络请求放到 fork 子进程里：getChapterList 最长 30s+重试，原来在主线程
 -- 同步跑会把「返回首页后点更多/翻页/点书」冻结到请求结束。子进程直接写
 -- meta_cache 的磁盘 JSON（父子进程共享文件系统），主线程只需非阻塞轮询回收。
-function XRead:_bgFetchChapters(book, delay)
+-- @param refresh 1 = 让后端重新抓目录（慢，实测漫画 21s+）；默认 0 吃后端缓存
+function XRead:_bgFetchChapters(book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
     local gen = self._prefetch_generation or 0
     self:_scheduleNetJob(delay, function()
@@ -1546,7 +1592,9 @@ function XRead:_bgFetchChapters(book, delay)
         local client, cache = self.client, self.meta_cache
         local b = book
         local ok_fork, pid = pcall(ffiutil.runInSubProcess, function()
-            local ok, chapters = pcall(function() return client:getChapterList(b) end)
+            local ok, chapters = pcall(function()
+                return client:getChapterList(b, { refresh = refresh })
+            end)
             if ok and type(chapters) == "table" and #chapters > 0 then
                 pcall(function() cache:putChapters(b, chapters) end)
             end
@@ -1990,23 +2038,23 @@ function XRead:_makeHeroInfo(hero_book, cover_paths)
         end)
     end
     hero.latest_line = latest_title ~= "" and (_("最新 · ") .. latest_title) or ""
-    -- 阅读进度行：阅读至 N% · 上次阅读时间（HH:MM 或 M月D日）
-    local progress_text = _("阅读至 ") .. tostring(hero.progress or 0) .. "%"
+    -- 阅读进度行（用户指定）：从「阅读至 N% · 今天 22:37」改成
+    -- 「最近 · 第 107 章 · 今天 22:37」——章节号比百分比更有信息量，
+    -- 百分比仍由卡片底部进度条表达。
     if read_time > 0 then
         local hour = os.date("%H:%M", read_time)
         local today = os.date("%Y%m%d")
         hero.when_text = os.date("%Y%m%d", read_time) == today
             and _("今天 ") .. hour or os.date("%m月%d日 ", read_time) .. hour
+        local bits = { _("最近") }
+        if dur > 0 then bits[#bits + 1] = T(_("第 %1 章"), tostring(dur + 1)) end
+        bits[#bits + 1] = hero.when_text
+        hero.progress_line = table.concat(bits, " · ")
+    else
+        hero.progress_line = _("阅读至 ") .. tostring(hero.progress or 0) .. "%"
     end
-    hero.progress_line = progress_text .. (hero.when_text and (" · " .. hero.when_text) or "")
-    -- 章节规模与「上次读到」合并成一行，避免「共 N 章」出现两遍；
-    -- 顺序按参考图：先上次读到，再共 N 章。只有真读过才带前半句。
-    local chap_bits = {}
-    if read_time > 0 then
-        chap_bits[#chap_bits + 1] = _("上次读到第 ") .. tostring(dur + 1) .. _(" 章")
-    end
-    if total > 0 then chap_bits[#chap_bits + 1] = T(_("共 %1 章"), tostring(total)) end
-    hero.last_chap_line = table.concat(chap_bits, " · ")
+    -- 末行只保留「共 N 章」：章节号已经并到上一行，再写「上次读到第 X 章」就重复了。
+    hero.last_chap_line = total > 0 and T(_("共 %1 章"), tostring(total)) or ""
     -- 经典（无仪表盘）布局仍按原来的字段读，保持向后兼容
     hero.source_line = hero.last_chap_line
     hero.last_read_text = ""
@@ -2364,8 +2412,8 @@ function XRead:openBook(book)
                 chs = self.client:getChapterList(book)
                 if chs and #chs > 0 then self.meta_cache:putChapters(book, chs) end
             elseif using_stale then
-                -- 用的旧目录：后台补一次新目录，不挡这次开书
-                self:_bgFetchChapters(book, 1)
+                -- 用的旧目录：后台补一次新目录（refresh=1 让后端重抓），不挡这次开书
+                self:_bgFetchChapters(book, 1, 1)
             end
             if not chs or #chs == 0 then
                 self:showInfo(_("目录为空"))

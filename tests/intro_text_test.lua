@@ -43,5 +43,20 @@ check(messy_text:find("\n", 1, true) ~= nil, "br 标签保留为段落分隔")
 local plain = U.intro_text("这是一段没有标签的简介。")
 check(plain == "　　这是一段没有标签的简介。", "单段也补缩进")
 
+-- v0.6.44：书源塞进简介的【标签】要连括号一起过滤；
+-- 正常圆括号里的长说明（带句读）要保留，别把正文删掉。
+local tagged = "【高订八千】【日更万字】【绝对爽文】【杀伐果断】\n……\n泰昌帝朱常洛登基一个多月离奇暴崩。（本书又名《明末：从木匠到皇帝》，共 300 万字。）"
+local tagged_text, tagged_dropped = U.intro_text(tagged)
+check(not tagged_text:find("【", 1, true), "方括号标签被过滤")
+check(tagged_text:find("泰昌帝朱常洛登基", 1, true) ~= nil, "标签后的正文保留")
+check(tagged_text:find("……", 1, true) == nil, "纯省略号行被过滤")
+check(tagged_text:find("本书又名", 1, true) ~= nil, "圆括号长说明保留")
+check(tagged_dropped >= 4, "括号过滤计入 dropped，实际 " .. tostring(tagged_dropped))
+
+local short_paren = "玄幻小说（已完结）值得一读。"
+local sp_text = U.intro_text(short_paren)
+check(not sp_text:find("已完结", 1, true), "圆括号短标签被过滤")
+check(sp_text:find("玄幻小说", 1, true) ~= nil, "圆括号外正文保留")
+
 print(string.format("intro text: %d passed, %d failed", ok_count, fail_count))
 os.exit(fail_count == 0 and 0 or 1)

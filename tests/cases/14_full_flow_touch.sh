@@ -83,6 +83,6 @@ assert_no_fatal
 assert_log_contains "tapped 目录" "目录点击链路"
 assert_log_contains "tapped 书架" "书架点击链路"
 assert_log_contains "close_book_to_shelf done" "返回书架链路"
-assert_log_contains "opening file .*\.html" "小说正文打开"
+assert_log_contains "opening file .*\.(html|cbz)" "书籍正文打开（小说 html / 漫画 cbz）"
 case_finish
 emu_stop

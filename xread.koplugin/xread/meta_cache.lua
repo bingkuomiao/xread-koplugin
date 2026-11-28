@@ -124,6 +124,39 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts)
     return nil
 end
 
+--- 从书架缓存里摘掉一本书（删除书籍后立刻调用）。
+-- 只改缓存文件、不碰网络：列表在内存里少一行，界面重建后就不会再画出这本书。
+-- 不依赖 putShelf 的原因：删除时若拉不到最新书架（离线/超时），
+-- 旧缓存里的这本会一直留在首页和书架里，看起来像「删了没反应」。
+-- @return 剩余书本数（没有缓存时返回 nil）
+function MetaCache:removeShelfBook(book_or_url)
+    local want = type(book_or_url) == "table"
+        and tostring(book_or_url.bookUrl or book_or_url.name or "")
+        or tostring(book_or_url or "")
+    if want == "" then return nil end
+    local d = readJson(self:shelfPath())
+    if not d or type(d.books) ~= "table" then return nil end
+    local kept, removed = {}, 0
+    for _i, b in ipairs(d.books) do
+        local key = tostring(b.bookUrl or b.name or "")
+        if key == want then
+            removed = removed + 1
+        else
+            kept[#kept + 1] = b
+        end
+    end
+    if removed == 0 then return #kept end
+    d.books = kept
+    d.time = os.time()
+    self._shelf_memo = nil
+    if #kept > 0 then
+        writeJson(self:shelfPath(), d)
+    else
+        pcall(os.remove, self:shelfPath())
+    end
+    return #kept
+end
+
 --- 冷启动预热：把书架缓存读进内存，首次进首页不再付读盘+解码成本
 function MetaCache:warm()
     pcall(function() self:getShelf(nil) end)
