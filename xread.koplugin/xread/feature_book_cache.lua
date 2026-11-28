@@ -2,6 +2,7 @@
 -- 书架侧的书本操作：从后端移除书籍、整本预缓存（含人工中止）、漫画下载并打包 CBZ。
 --
 -- 从 main.lua 拆出（Batch 2），方法仍挂在同一个 XRead 类上。
+local Autotest = require("xread.autotest")
 local UIManager = require("ui/uimanager")
 local InfoMessage = require("ui/widget/infomessage")
 local Menu = require("ui/widget/menu")
@@ -47,9 +48,9 @@ function M.install(env)
     function XRead:_doRemoveBook(book)
                 self:runQuiet(function()
                     local del_ok = self.client:deleteBook(book)
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print(string.format("[XREAD_AUTOTEST] shelf_book_removed name=%s ok=%s",
-                            tostring(book.name or ""), tostring(del_ok == true)))
+                    if Autotest.enabled() then
+                        Autotest.logf("shelf_book_removed name=%s ok=%s",
+                            tostring(book.name or ""), tostring(del_ok == true))
                         pcall(function() io.stdout:flush() end)
                     end
                     if del_ok then
@@ -98,9 +99,9 @@ function M.install(env)
             if want == "" or tostring(b.bookUrl or "") ~= want then kept[#kept + 1] = b end
         end
         books = kept
-        if os.getenv("XREAD_AUTOTEST") then
-            print(string.format("[XREAD_AUTOTEST] shelf_refresh_after_remove name=%s left=%d",
-                tostring(book and book.name or ""), #books))
+        if Autotest.enabled() then
+            Autotest.logf("shelf_refresh_after_remove name=%s left=%d",
+                tostring(book and book.name or ""), #books)
             pcall(function() io.stdout:flush() end)
         end
         local shelf = self._shelf_view
@@ -305,9 +306,9 @@ function M.install(env)
     -- 正文里的「删除」直接删当前书；没有传入书时才列书单供选择
     function XRead:removeBookFlow(book)
         if book then
-            if os.getenv("XREAD_AUTOTEST") then
-                print(string.format("[XREAD_AUTOTEST] remove_flow_requested name=%s",
-                    tostring(book.name or "")))
+            if Autotest.enabled() then
+                Autotest.logf("remove_flow_requested name=%s",
+                    tostring(book.name or ""))
                 pcall(function() io.stdout:flush() end)
             end
             self:_confirmRemoveBook(book)
@@ -343,8 +344,8 @@ function M.install(env)
             items[#items + 1] = {
                 text = (book.name or "?") .. "　" .. (book.author or ""),
                 callback = function()
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print("[XREAD_AUTOTEST] cache_confirm ok=缓存")
+                    if Autotest.enabled() then
+                        Autotest.log("cache_confirm ok=缓存")
                     end
                     MessageBox.confirm{
                         msg = T(_("让服务器缓存「%1」？"), book.name or ""),
@@ -523,8 +524,8 @@ function M.install(env)
         local ok_loop, loop_err = pcall(function()
             for i = start_index, last do
                 if os.time() > deadline then
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print(string.format("[XREAD_AUTOTEST] comic_budget_stop i=%d images=%d", i, total_img))
+                    if Autotest.enabled() then
+                        Autotest.logf("comic_budget_stop i=%d images=%d", i, total_img)
                     end
                     break
                 end
@@ -535,8 +536,8 @@ function M.install(env)
                         -- 第一次可能是后端正在联网抓这一话（或本地网络抖了一下）：
                         -- 立刻重试一次，第二次基本命中后端刚写好的缓存。
                         ok, html = pcall(function() return self.client:getBookContentRaw(ch, book) end)
-                        if ok and os.getenv("XREAD_AUTOTEST") then
-                            print(string.format("[XREAD_AUTOTEST] comic_chapter_retry i=%d ok=true", i))
+                        if ok and Autotest.enabled() then
+                            Autotest.logf("comic_chapter_retry i=%d ok=true", i)
                         end
                     end
                     if ok then
@@ -552,22 +553,22 @@ function M.install(env)
                                 total_img = total_img + 1
                             else
                                 failed = failed + 1
-                                if failed <= 2 and os.getenv("XREAD_AUTOTEST") then
-                                    print(string.format("[XREAD_AUTOTEST] comic_img_fail url=%s err=%s",
-                                        tostring(url), tostring(err)))
+                                if failed <= 2 and Autotest.enabled() then
+                                    Autotest.logf("comic_img_fail url=%s err=%s",
+                                        tostring(url), tostring(err))
                                 end
                             end
                             -- 静默下载：不再弹进度框，点书后直接等正文打开（避免弹窗挡住操作）
                         end
                         if n > 0 then total_ch = total_ch + 1 end
-                        if os.getenv("XREAD_AUTOTEST") then
-                            print(string.format("[XREAD_AUTOTEST] comic_chapter i=%d urls=%d ok=%d failed=%d",
-                                i, #urls, n, failed))
+                        if Autotest.enabled() then
+                            Autotest.logf("comic_chapter i=%d urls=%d ok=%d failed=%d",
+                                i, #urls, n, failed)
                         end
                     else
                         -- 后端取正文失败（连接超时属于这一类）：留日志便于真机判断
-                        if os.getenv("XREAD_AUTOTEST") then
-                            print(string.format("[XREAD_AUTOTEST] comic_chapter i=%d raw_error=%s", i, tostring(html)))
+                        if Autotest.enabled() then
+                            Autotest.logf("comic_chapter i=%d raw_error=%s", i, tostring(html))
                         end
                     end
                 end

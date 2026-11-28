@@ -8,6 +8,7 @@
 -- widget.dimen（布局前是相对值），逻辑独立、只在 XREAD_AUTOTEST 下生效，
 -- 不宜混进只管渲染的 Card。Card 上保留同名薄封装，外部调用方式完全不变。
 
+local Autotest = require("xread.autotest")
 local Screen = require("device").screen
 
 local M = {}
@@ -32,21 +33,21 @@ end
 ---   "progress"  —— 只打「等待」命中点 progress_card_wait_hit，不打 box_geom
 ---                  （避免干扰用例里 grep box_geom btn1= 取最后一条的断言）。
 function M.reportGeometry(card, prefix)
-    if not os.getenv("XREAD_AUTOTEST") then return end
+    if not Autotest.enabled() then return end
     local n = card._n_btn or 0
     if n <= 0 then return end
     if prefix == "progress" then
         local wx, wy = M.buttonCenter(card, n)
         if wx then
-            print(string.format("[XREAD_AUTOTEST] progress_card_wait_hit x=%d y=%d", wx, wy))
+            Autotest.logf("progress_card_wait_hit x=%d y=%d", wx, wy)
         end
     else
         for i = 1, n do
             local bx, by = M.buttonCenter(card, i)
-            print(string.format("[XREAD_AUTOTEST] box_geom n_btn=%d card=%dx%d top=%d btn%d=%d,%d",
+            Autotest.logf("box_geom n_btn=%d card=%dx%d top=%d btn%d=%d,%d",
                 n, card.card_w, card._card_h,
                 math.floor(-card._m.top_ratio * Screen:getHeight() + (Screen:getHeight() - card._card_h) / 2),
-                i, bx, by))
+                i, bx, by)
         end
     end
     pcall(function() io.stdout:flush() end)

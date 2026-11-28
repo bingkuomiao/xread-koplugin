@@ -3,6 +3,7 @@
 -- 以及正文里呼出的「设置」面板（页面管理 / 字体管理 / 同步管理）。
 --
 -- 从 main.lua 拆出（Batch 2），方法仍挂在同一个 XRead 类上。
+local Autotest = require("xread.autotest")
 local UIManager = require("ui/uimanager")
 local Event = require("ui/event")
 local Device = require("device")
@@ -126,8 +127,8 @@ function M.install(env)
         pcall(function()
             self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time())
         end)
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] sync_exit chapter=" .. tostring(idx))
+        if Autotest.enabled() then
+            Autotest.log("sync_exit chapter=" .. tostring(idx))
         end
     end
     -- 简繁切换：切完要把当前正文文件按新模式重拼一遍再热重载，

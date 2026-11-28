@@ -17,6 +17,7 @@
 --   go_on = ProgressToast.update("正在下载 38%（8/21）", 0.08)  -- false=已取消
 --   ProgressToast.aborted() / confirmed() / close()
 
+local Autotest = require("xread.autotest")
 local DialogCard = require("xread.dialog_card")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
@@ -74,8 +75,8 @@ function M.show(text, opts)
                         if wait_button then
                             -- 「等待」= 收起进度卡，后台任务照常跑完
                             toast.waiting = true
-                            if os.getenv("XREAD_AUTOTEST") then
-                                print("[XREAD_AUTOTEST] progress_wait=1 task_kept=true")
+                            if Autotest.enabled() then
+                                Autotest.log("progress_wait=1 task_kept=true")
                                 pcall(function() io.stdout:flush() end)
                             end
                             M.close()
@@ -105,9 +106,9 @@ function M.show(text, opts)
     live = toast
     UIManager:show(card)
 
-    if os.getenv("XREAD_AUTOTEST") then
-        print(string.format("[XREAD_AUTOTEST] progress_card buttons=%s only_cancel=%s wait_button=%s",
-            tostring(with_buttons), tostring(only_cancel), tostring(wait_button)))
+    if Autotest.enabled() then
+        Autotest.logf("progress_card buttons=%s only_cancel=%s wait_button=%s",
+            tostring(with_buttons), tostring(only_cancel), tostring(wait_button))
         -- 卡片自身按 box_geom 输出按钮坐标；这里补进度卡专用的「等待」命中点。
         if with_buttons and not only_cancel then
             card:reportGeometry("progress")

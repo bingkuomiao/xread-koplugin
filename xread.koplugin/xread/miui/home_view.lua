@@ -1,3 +1,4 @@
+local Autotest = require("xread.autotest")
 local Blitbuffer = require("ffi/blitbuffer")
 local _ = require("gettext")
 local T = require("ffi/util").template
@@ -361,8 +362,8 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
             width = math.max(1, text_w - history_w), height = label_h, height_adjust = false,
             height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
         }
-        if os.getenv("XREAD_AUTOTEST") then
-            print(string.format("[XREAD_AUTOTEST] hero_recent x=0 cover_x=0 y=%d align=cover", recent_label_y))
+        if Autotest.enabled() then
+            Autotest.logf("hero_recent x=0 cover_x=0 y=%d align=cover", recent_label_y)
         end
     end
     -- 书名：height_adjust 让控件高度收到「实际行数」，
@@ -381,11 +382,11 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         local h = sz and tonumber(sz.h)
         if h and h > 0 then title_used_h = math.min(title_h, math.floor(h)) end
     end)
-    if os.getenv("XREAD_AUTOTEST") then
+    if Autotest.enabled() then
         -- 排版尺寸自检：字号/行距调过之后，靠这行数字判断简介还能放几行
-        print(string.format("[XREAD_AUTOTEST] hero_geom inner_h=%d body_h=%d intro_h=%d line_h=%d title_h=%d header_h=%d bar=%d title_used=%d cover_top=%d cover_h=%d head_row=%d title_y=%d",
+        Autotest.logf("hero_geom inner_h=%d body_h=%d intro_h=%d line_h=%d title_h=%d header_h=%d bar=%d title_used=%d cover_top=%d cover_h=%d head_row=%d title_y=%d",
             inner_h, body_h, intro_h, line_h, title_h, header_h, bar_h, title_used_h or -1,
-            cover_top, cover_h, head_row_h, title_y))
+            cover_top, cover_h, head_row_h, title_y)
     end
     -- 书名与详情之间几乎不留空：书名框自身行高已经带了上下留白，
     -- 再叠一截间距就会看着「书名孤零零挂在上面」（用户反馈间距过大）。
@@ -439,9 +440,9 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     end
 
     -- 卡片底部的简介（横贯全宽）
-    if os.getenv("XREAD_AUTOTEST") then
-        print(string.format("[XREAD_AUTOTEST] hero_intro y=%d h=%d rows_bottom=%d cover_bottom=%d gap=%d intro_gap=%d indent=2",
-            intro_y, intro_box_h, rows_bottom, cover_bottom, meta_gap, intro_gap))
+    if Autotest.enabled() then
+        Autotest.logf("hero_intro y=%d h=%d rows_bottom=%d cover_bottom=%d gap=%d intro_gap=%d indent=2",
+            intro_y, intro_box_h, rows_bottom, cover_bottom, meta_gap, intro_gap)
     end
     local intro = TextBoxWidget:new{
         text = intro_text,
@@ -478,8 +479,8 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     if book.progress_known == false or progress_value == nil then progress_value = 0 end
     progress_value = math.max(0, math.min(100, progress_value))
     local progress_label = T(_("阅读进度 %1%"), tostring(math.floor(progress_value + .5)))
-    if os.getenv("XREAD_AUTOTEST") then
-        print(string.format("[XREAD_AUTOTEST] hero_progress text=%s y=%d", progress_label, progress_label_y))
+    if Autotest.enabled() then
+        Autotest.logf("hero_progress text=%s y=%d", progress_label, progress_label_y)
     end
     body[#body + 1] = OffsetContainer:new{x_off = 0, y_off = progress_label_y, TextWidget:new{
         text = progress_label, face = progress_label_face,
@@ -1042,8 +1043,8 @@ local function action_button(entry, width, height)
     end
     local cb = entry.callback
     local wrapped = cb and function(anchor, ges)
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] action_tap " .. tostring(entry.label)
+        if Autotest.enabled() then
+            Autotest.log("action_tap " .. tostring(entry.label)
                 .. " anchor.x=" .. tostring(anchor and anchor.x or "?"))
         end
         cb(anchor, ges)
@@ -1421,9 +1422,9 @@ end
 function HomeWidget:_render_grid(children, m, x, y, width, height, books, on_open, on_hold, force_rows)
     if #books == 0 then return 0 end
     local columns, rows, col_gap, row_gap, card_w, card_h = self:_grid_geometry(m, width, height, #books, force_rows)
-    if os.getenv("XREAD_AUTOTEST") then
-        print(string.format("[XREAD_AUTOTEST] home_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off",
-            rows, columns, card_w, card_h))
+    if Autotest.enabled() then
+        Autotest.logf("home_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off",
+            rows, columns, card_w, card_h)
         pcall(function() io.stdout:flush() end)
     end
     local capacity = columns * rows

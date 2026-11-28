@@ -2,6 +2,7 @@
 -- 快捷面板（屏幕中间呼出）里的各个动作：换章、换书、目录、缓存、夜间、排版等。
 --
 -- 从 main.lua 拆出（Batch 2），方法仍挂在同一个 XRead 类上。
+local Autotest = require("xread.autotest")
 local UIManager = require("ui/uimanager")
 local Event = require("ui/event")
 local Device = require("device")
@@ -231,14 +232,14 @@ function M.install(env)
                 local path = mbook and mbook._xread_local
                 -- 不再提前关书架：让它在 forceRePaint 那一帧仍盖着首页。
                 -- openLocalBook 在 reader 显示后的 nextTick 里回调 closeView。
-                if os.getenv("XREAD_AUTOTEST") then
-                    print(string.format("[XREAD_AUTOTEST] local_open keep_shelf=%s path=%s",
-                        tostring(view and not view._closed), tostring(path)))
+                if Autotest.enabled() then
+                    Autotest.logf("local_open keep_shelf=%s path=%s",
+                        tostring(view and not view._closed), tostring(path))
                     pcall(function() io.stdout:flush() end)
                 end
                 self:openLocalBook(path, function()
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print("[XREAD_AUTOTEST] local_open reader_ready close_shelf=1")
+                    if Autotest.enabled() then
+                        Autotest.log("local_open reader_ready close_shelf=1")
                         pcall(function() io.stdout:flush() end)
                     end
                     closeView(true)
@@ -290,9 +291,9 @@ function M.install(env)
                 local removed = ok_rm and res ~= nil and res ~= false
                 local cover = localCoverOf(path)
                 if cover then pcall(os.remove, cover) end
-                if os.getenv("XREAD_AUTOTEST") then
-                    print(string.format("[XREAD_AUTOTEST] local_book_deleted path=%s ok=%s",
-                        tostring(path), tostring(removed)))
+                if Autotest.enabled() then
+                    Autotest.logf("local_book_deleted path=%s ok=%s",
+                        tostring(path), tostring(removed))
                     pcall(function() io.stdout:flush() end)
                 end
                 -- 重开列表：删完立刻看到结果，不留一张点不开的空卡片
@@ -378,8 +379,8 @@ function M.install(env)
             if footer.resetLayout then footer:resetLayout(true) end
             if footer.updateFooterText then footer:updateFooterText(true) end
         end)
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] chrome_night dark=" .. tostring(dark))
+        if Autotest.enabled() then
+            Autotest.log("chrome_night dark=" .. tostring(dark))
         end
     end
 
@@ -412,8 +413,8 @@ function M.install(env)
         UIManager:setDirty("all", "full")
         -- 全局反色后，正文局部夜晚的源色要跟着重算一次。
         self:_applyBookNightCss()
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] global_night=" .. tostring(self:_globalNightOn())
+        if Autotest.enabled() then
+            Autotest.log("global_night=" .. tostring(self:_globalNightOn())
                 .. " book_night=" .. tostring(self:_bookNightOn()))
         end
     end
@@ -428,8 +429,8 @@ function M.install(env)
         end)
         self:_applyBookNightCss()
         UIManager:setDirty("all", "full")
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] book_night=" .. tostring(on)
+        if Autotest.enabled() then
+            Autotest.log("book_night=" .. tostring(on)
                 .. " global_night=" .. tostring(self:_globalNightOn()))
         end
     end
@@ -631,11 +632,11 @@ function M.install(env)
         local idx = pageChapterIndex(ui, footer and footer.pageno, SHARED.chapters,
             SHARED.doc_first, SHARED.doc_last)
         if idx then SHARED.index = idx end
-        if os.getenv("XREAD_AUTOTEST") and idx then
+        if Autotest.enabled() and idx then
             local first = tonumber(SHARED.doc_first)
             local last = tonumber(SHARED.doc_last)
             if first and last and (idx < first or idx > last) then
-                print("[XREAD_AUTOTEST] chapter_index_out_of_range idx=" .. tostring(idx)
+                Autotest.log("chapter_index_out_of_range idx=" .. tostring(idx)
                     .. " first=" .. tostring(first) .. " last=" .. tostring(last))
             end
         end
@@ -858,8 +859,8 @@ function M.install(env)
     function XRead:_applyReaderFooter()
         local footer = self.ui and self.ui.view and self.ui.view.footer
         if not footer or not footer.settings then
-            if os.getenv("XREAD_AUTOTEST") then
-                print("[XREAD_AUTOTEST] footer apply: no footer")
+            if Autotest.enabled() then
+                Autotest.log("footer apply: no footer")
             end
             return
         end
@@ -923,8 +924,8 @@ function M.install(env)
             -- 注意：这里**不再** G_reader_settings:saveSetting("footer", s) + flush()。
             -- 那两行会把定制永久写进用户全局配置，影响之后打开的所有原生书。
         end)
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] footer apply: " .. tostring(ok) .. " " .. tostring(err))
+        if Autotest.enabled() then
+            Autotest.log("footer apply: " .. tostring(ok) .. " " .. tostring(err))
         end
         -- 底栏刚被按白底重建：书内夜晚时要把底色/文字色再翻一次
         self:_applyReaderChromeNight()
@@ -954,8 +955,8 @@ function M.install(env)
                 local footer = ui.view and ui.view.footer
                 if footer and footer.updateFooterText then footer:updateFooterText(true) end
             end
-            if os.getenv("XREAD_AUTOTEST") then
-                print("[XREAD_AUTOTEST] toc injected: native " .. tostring(#native)
+            if Autotest.enabled() then
+                Autotest.log("toc injected: native " .. tostring(#native)
                     .. " cleaned " .. tostring(#cleaned))
             end
             return
@@ -1001,8 +1002,8 @@ function M.install(env)
                     ui.toc.toc = items
                     local footer = ui.view and ui.view.footer
                     if footer then footer:updateFooterText(true) end
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print("[XREAD_AUTOTEST] toc injected: " .. tostring(#items))
+                    if Autotest.enabled() then
+                        Autotest.log("toc injected: " .. tostring(#items))
                     end
                 end)
             end
@@ -1094,8 +1095,8 @@ function M.install(env)
 
     function XRead:closeBookToShelf()
         -- 验收标记：仅供 tests/ 判定返回书架链路是否执行（生产环境不输出）
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] close_book_to_shelf done")
+        if Autotest.enabled() then
+            Autotest.log("close_book_to_shelf done")
         end
         local ui = self.ui
         -- 切换界面的瞬间屏蔽一下触摸，避免这一下的“抬手”被新界面当成点击

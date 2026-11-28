@@ -1,3 +1,4 @@
+local Autotest = require("xread.autotest")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
@@ -305,9 +306,9 @@ function GridShelfWidget:_build()
     local row_gap = UiScale.dp(5, 4, 9)
     local card_w = math.floor((sw - margin * 2 - col_gap * (columns - 1)) / columns)
     local card_h = math.floor((grid_h - row_gap * (rows - 1)) / rows)
-    if os.getenv("XREAD_AUTOTEST") then
-        print(string.format("[XREAD_AUTOTEST] full_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off",
-            rows, columns, card_w, card_h))
+    if Autotest.enabled() then
+        Autotest.logf("full_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off",
+            rows, columns, card_w, card_h)
         pcall(function() io.stdout:flush() end)
     end
     local first = (self.page - 1) * self.perpage + 1

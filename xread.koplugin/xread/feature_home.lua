@@ -3,6 +3,7 @@
 -- 以及首页自动验收（XREAD_AUTOTEST_FLOW）里的 home_* 流程。
 --
 -- 从 main.lua 拆出（Batch 2），方法仍挂在同一个 XRead 类上。
+local Autotest = require("xread.autotest")
 local UIManager = require("ui/uimanager")
 local InputDialog = require("ui/widget/inputdialog")
 local Trapper = require("ui/trapper")
@@ -49,7 +50,7 @@ function M.install(env)
     -- 这几类验收没有已开文档，必须在 XREAD_AUTOTEST=home 之后单独跑。
     function XRead:_runHomeAutotestFlow(flow)
         flow = tostring(flow or "")
-        local function mark(tag) print("[XREAD_AUTOTEST] " .. tag) end
+        local function mark(tag) Autotest.log("" .. tag) end
         if flow == "display_size" then
             -- 三档界面字号依次重建首页：验证 compact/standard/large 都不溢出、不崩。
             -- 这是 UiScale 唯一会改变全局几何的开关，改动布局常量时必须跑一遍。
@@ -273,8 +274,8 @@ function M.install(env)
                 local function check(tag, path)
                     local ok = false
                     if Updater.ensureDirForTest then ok = Updater.ensureDirForTest(path) end
-                    print(string.format("[XREAD_AUTOTEST] ensure_dir %s ok=%s mode=%s path=%s",
-                        tag, tostring(ok), tostring(lfs.attributes(path, "mode")), path))
+                    Autotest.logf("ensure_dir %s ok=%s mode=%s path=%s",
+                        tag, tostring(ok), tostring(lfs.attributes(path, "mode")), path)
                 end
                 check("relative", "xread_reltest/a/b")
                 check("absolute", "/tmp/xread_abstest/a/b")
@@ -414,8 +415,8 @@ function M.install(env)
     -- 与现有「更新」按钮（整页重建）和 30s 心跳（只刷时间/连接）职责分离；
     -- 为避免和后台封面重试的 getBookshelf/putShelf 竞态，刷新期间停掉封面循环，结束再恢复。
     function XRead:refreshRecentBook()
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] hero_refresh tapped shown=" .. tostring(MiuiHome.is_shown()))
+        if Autotest.enabled() then
+            Autotest.log("hero_refresh tapped shown=" .. tostring(MiuiHome.is_shown()))
         end
         if not MiuiHome.is_shown() then return end
         if self._opening_book or SHARED.open_path then return end
@@ -486,8 +487,8 @@ function M.install(env)
             end
         end
         -- 兜底：没有可用菜单（例如刚退回、FM 已拆）时直接弹「更多」，别让点击石沉大海
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] header_title fallback more_panel")
+        if Autotest.enabled() then
+            Autotest.log("header_title fallback more_panel")
         end
         self:showMorePanel()
     end
@@ -639,7 +640,7 @@ function M.install(env)
                 -- 旧首页保持到 showHome 里「数据就绪、马上建新页」时才关，
                 -- 否则取书架这段同步请求期间底层文件管理器会闪出来。
                 -- 先探活：地址不对时 2.5s 内提示，不把首页冻住十几秒。
-                if os.getenv("XREAD_AUTOTEST") then print("[XREAD_AUTOTEST] refresh_tap") end
+                if Autotest.enabled() then Autotest.log("refresh_tap") end
                 self:withBackend(function()
                 self:runQuiet(function()
                     if not self:ensureLogin() then return end

@@ -2,6 +2,7 @@
 -- 流程：书架点书 -> 只抓 1 章 -> 立刻打开阅读器 -> 后台静默缓存后续章节
 -- 退出书籍（CloseDocument）时自动中断后台缓存。
 -- 数据源：xread-fpk /reader3/*（用 xread/client.lua 封装）
+local Autotest = require("xread.autotest")
 local DataStorage  = require("datastorage")
 local LuaSettings  = require("luasettings")
 local UIManager    = require("ui/uimanager")
@@ -334,9 +335,9 @@ function XRead:showInfo(text_or_opts, _timeout)
     -- 每个提示一个序号：自动演验收据此断言「同一张卡没有被自动关掉」
     self._notice_seq = (self._notice_seq or 0) + 1
     local id = self._notice_seq
-    if os.getenv("XREAD_AUTOTEST") then
+    if Autotest.enabled() then
         local full = (title or "") .. (msg or "") .. (note or "")
-        print("[XREAD_AUTOTEST] notice_shown id=" .. tostring(id) .. " len=" .. tostring(#full))
+        Autotest.log("notice_shown id=" .. tostring(id) .. " len=" .. tostring(#full))
     end
     MessageBox.show{
         title = title,
@@ -345,8 +346,8 @@ function XRead:showInfo(text_or_opts, _timeout)
         dismissable = false,
         buttons = { { text = _("知道了"), bold = true } },
         on_close = function()
-            if os.getenv("XREAD_AUTOTEST") then
-                print("[XREAD_AUTOTEST] notice_closed id=" .. tostring(id))
+            if Autotest.enabled() then
+                Autotest.log("notice_closed id=" .. tostring(id))
             end
         end,
     }
@@ -505,8 +506,8 @@ function XRead:notifyBackendDown(reason, silent)
     local msg = T(_("连不上 %1"), display_address(self:backendAddress()))
     local note = T(_("%1，点「修改」改地址。"), readable_error(reason))
     logger.warn("xread backend unreachable:", self:backendAddress(), tostring(reason))
-    if os.getenv("XREAD_AUTOTEST") then
-        print("[XREAD_AUTOTEST] backend_down " .. tostring(reason))
+    if Autotest.enabled() then
+        Autotest.log("backend_down " .. tostring(reason))
     end
     if not silent then
         self:showBackendIssue{ title = _("无法连接后端"), msg = msg, note = note }
@@ -519,8 +520,8 @@ end
 -- 文案按 Dialog Kit 分层：横线上方是主信息（服务器 IP:port），下方横线分隔出
 -- 状态行「连接中」——即「正在跟谁连 / 现在什么状态」一眼分清。
 function XRead:showConnectingToast(addr)
-    if os.getenv("XREAD_AUTOTEST") then
-        print("[XREAD_AUTOTEST] connecting_toast addr=" .. display_address(addr))
+    if Autotest.enabled() then
+        Autotest.log("connecting_toast addr=" .. display_address(addr))
     end
     self._connecting_box = MessageBox.show{
         msg = display_address(addr),
@@ -557,7 +558,7 @@ function XRead:notifyBackendSoftDownOnce()
         title = _("后端连不上"),
         text = _("当前显示的是缓存书架，仍可正常阅读。"),
     }
-    if os.getenv("XREAD_AUTOTEST") then print("[XREAD_AUTOTEST] soft_backend_down") end
+    if Autotest.enabled() then Autotest.log("soft_backend_down") end
 end
 --- 网络入口统一守卫：先探活，再执行 fn。
 -- @param fn     function() 探活通过后在主线程执行
@@ -789,7 +790,7 @@ function XRead:init()
         end
         -- 验收标记：仅供 tests/ 下的自动测试判定动作是否真的执行完
         local autotest_mark = function(tag)
-            print("[XREAD_AUTOTEST] " .. tag)
+            Autotest.log("" .. tag)
         end
         if flow == "panel" then
             UIManager:scheduleIn(4, function()
@@ -1153,7 +1154,7 @@ function XRead:init()
     -- 冷启动预热：开机空闲时把书架缓存读进内存（只读本地文件，不联网）
     pcall(function() self:warmup() end)
     -- 仅开发验收用：XREAD_AUTOTEST=shelf|open 自动打开书架/第一本书
-    local autotest = os.getenv("XREAD_AUTOTEST")
+    local autotest = Autotest.enabled()
     if os.getenv("XREAD_AUTOTEST_ONCE") == "1" then
         -- 只跑一次（返回书架会重建 FileManager，避免又自动开书）
         local flag = "/tmp/xread_autotest_once"
@@ -1173,11 +1174,11 @@ function XRead:init()
     if autotest == "home" then
         autotest_go(function()
             self:openHome()
-            print("[XREAD_AUTOTEST] mode=home done")
+            Autotest.log("mode=home done")
             -- Batch 4 诊断：合并器计数与内存档位直接进日志，自动用例和真机
             -- 都能据此确认「去抖/额度」是否真的生效（e-ink 耗时在 WSL 测不出）
-            print("[XREAD_AUTOTEST] perf " .. Repaint.stats_line())
-            print("[XREAD_AUTOTEST] memory " .. require("xread.miui.memory").describe())
+            Autotest.log("perf " .. Repaint.stats_line())
+            Autotest.log("memory " .. require("xread.miui.memory").describe())
             -- 首页上下文的验收 flow（书架/布局/旋转/搜索），不依赖已开书
             local home_flow = os.getenv("XREAD_AUTOTEST_FLOW")
             if home_flow and home_flow ~= "" then
@@ -1201,17 +1202,17 @@ function XRead:init()
                     return require("xread/updater"):new{ client = c }
                 end)
                 if not ok then
-                    print("[XREAD_AUTOTEST] update init failed: " .. tostring(updater))
+                    Autotest.log("update init failed: " .. tostring(updater))
                     UIManager:quit()
                     return
                 end
                 local ok_check, manifest, info = pcall(function() return updater:check() end)
                 if not ok_check then
-                    print("[XREAD_AUTOTEST] update check failed: " .. tostring(manifest))
+                    Autotest.log("update check failed: " .. tostring(manifest))
                     UIManager:quit()
                     return
                 end
-                print("[XREAD_AUTOTEST] update check: local=" .. tostring(info.local_version)
+                Autotest.log("update check: local=" .. tostring(info.local_version)
                     .. " remote=" .. tostring(info.remote_version)
                     .. " newer=" .. tostring(info.newer)
                     .. " total=" .. tostring(info.total)
@@ -1221,21 +1222,21 @@ function XRead:init()
                 if info.newer then
                     local ok_apply, c, s = pcall(function()
                         return updater:apply(manifest, function(done, total, path)
-                            print("[XREAD_AUTOTEST] update file " .. tostring(done)
+                            Autotest.log("update file " .. tostring(done)
                                 .. "/" .. tostring(total) .. " " .. tostring(path))
                         end)
                     end)
                     if not ok_apply then
-                        print("[XREAD_AUTOTEST] update apply failed: " .. tostring(c))
+                        Autotest.log("update apply failed: " .. tostring(c))
                         UIManager:quit()
                         return
                     end
                     changed, skipped = c, s
                 end
-                print("[XREAD_AUTOTEST] update applied: changed=" .. tostring(changed)
+                Autotest.log("update applied: changed=" .. tostring(changed)
                     .. " skipped=" .. tostring(skipped)
                     .. " local_version_now=" .. tostring(updater:getLocalVersion()))
-                print("[XREAD_AUTOTEST] mode=update done")
+                Autotest.log("mode=update done")
                 UIManager:quit()
             end)
         end)
@@ -1247,11 +1248,11 @@ function XRead:init()
                 local updater = require("xread/updater"):new{ client = self.client }
                 local manifest, info = updater:checkLocal()
                 if not manifest then
-                    print("[XREAD_AUTOTEST] localupdate: no newer local package")
+                    Autotest.log("localupdate: no newer local package")
                     UIManager:quit()
                     return
                 end
-                print("[XREAD_AUTOTEST] localupdate check: local=" .. tostring(info.local_version)
+                Autotest.log("localupdate check: local=" .. tostring(info.local_version)
                     .. " remote=" .. tostring(info.remote_version)
                     .. " newer=" .. tostring(info.newer)
                     .. " via=" .. tostring(info.via))
@@ -1259,14 +1260,14 @@ function XRead:init()
                     return updater:applyLocalPackage(manifest, function() end)
                 end)
                 if not ok_apply then
-                    print("[XREAD_AUTOTEST] localupdate apply failed: " .. tostring(changed))
+                    Autotest.log("localupdate apply failed: " .. tostring(changed))
                     UIManager:quit()
                     return
                 end
-                print("[XREAD_AUTOTEST] localupdate applied: changed=" .. tostring(changed)
+                Autotest.log("localupdate applied: changed=" .. tostring(changed)
                     .. " skipped=" .. tostring(skipped)
                     .. " local_version_now=" .. tostring(updater:getLocalVersion()))
-                print("[XREAD_AUTOTEST] mode=localupdate done")
+                Autotest.log("mode=localupdate done")
                 UIManager:quit()
             end)
         end)
@@ -1274,13 +1275,13 @@ function XRead:init()
         -- UI 链路验收：检查更新 → 唯一确认框（更新并重启）→ 安装进度 → 自动重启
         -- 前置：插件目录内放一个更高版本的本地包；确认框由测试脚本点击
         autotest_go(function()
-            print("[XREAD_AUTOTEST] mode=updateui start")
+            Autotest.log("mode=updateui start")
             self:checkForUpdateInteractive()
         end)
     elseif autotest == "healthui" then
         -- UI 验收：测试连接的成功/失败回执长什么样
         autotest_go(function()
-            print("[XREAD_AUTOTEST] mode=healthui start")
+            Autotest.log("mode=healthui start")
             self:testConnection()
         end)
     elseif autotest == "shelfback" then
@@ -1295,15 +1296,15 @@ function XRead:init()
                     self:openShelf()
                     UIManager:scheduleIn(4, function()
                         local shelf = SHARED.shelf_view
-                        print("[XREAD_AUTOTEST] shelfback: shelf_open="
+                        Autotest.log("shelfback: shelf_open="
                             .. tostring(shelf ~= nil and not shelf._miu_closed))
                         if shelf then pcall(function() shelf:_back() end) end
                         UIManager:scheduleIn(3, function()
                             local home = self._home_view
-                            print("[XREAD_AUTOTEST] shelfback: home_alive="
+                            Autotest.log("shelfback: home_alive="
                                 .. tostring(home ~= nil and not home._miu_closed)
                                 .. " shelf_closed=" .. tostring(SHARED.shelf_view == nil))
-                            print("[XREAD_AUTOTEST] mode=shelfback done")
+                            Autotest.log("mode=shelfback done")
                         end)
                     end)
                 end)
@@ -1332,7 +1333,7 @@ function XRead:init()
                     self:showBookshelf(1, books)
                 end
                 UIManager:scheduleIn(4, function()
-                    print("[XREAD_AUTOTEST] opentime: entry=" .. entry
+                    Autotest.log("opentime: entry=" .. entry
                         .. " book=" .. tostring(pick.name) .. " t0=" .. autotest_now())
                     self:openBook(pick)
                 end)
@@ -1387,16 +1388,16 @@ function XRead:init()
                     if pick_shelf and pick_shelf ~= 1 then
                         books[1], books[pick_shelf] = books[pick_shelf], books[1]
                     end
-                    print("[XREAD_AUTOTEST] shelf_pick first=" .. tostring(books[1].name))
+                    Autotest.log("shelf_pick first=" .. tostring(books[1].name))
                     self:showBookshelf(1, books)
-                    print("[XREAD_AUTOTEST] mode=shelf done")
+                    Autotest.log("mode=shelf done")
                 else
                     -- 可用 XREAD_AUTOTEST_BOOK 指定书名子串，避免测试撞上坏书/漫画
                     local want = os.getenv("XREAD_AUTOTEST_BOOK")
                     local pick = tonumber(os.getenv("XREAD_AUTOTEST_BOOK_IDX") or "0") or 0
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print(string.format("[XREAD_AUTOTEST] open_want=%s books=%d first=%s",
-                            tostring(want), #books, tostring(books[1] and books[1].name)))
+                    if Autotest.enabled() then
+                        Autotest.logf("open_want=%s books=%d first=%s",
+                            tostring(want), #books, tostring(books[1] and books[1].name))
                     end
                     if want and want ~= "" then
                         for bi = 1, #books do
@@ -1426,24 +1427,24 @@ function XRead:init()
                         end
                         for _i, bi in ipairs(novels) do order[#order + 1] = bi end
                         for _i, bi in ipairs(comics) do order[#order + 1] = bi end
-                        if os.getenv("XREAD_AUTOTEST") then
-                            print(string.format("[XREAD_AUTOTEST] open_order novels=%d comics=%d",
-                                #novels, #comics))
+                        if Autotest.enabled() then
+                            Autotest.logf("open_order novels=%d comics=%d",
+                                #novels, #comics)
                         end
                     end
                     for _, bi in ipairs(order) do
                         local ok, chapters = pcall(function()
                             return self.client:getChapterList(books[bi])
                         end)
-                        if os.getenv("XREAD_AUTOTEST") then
-                            print(string.format("[XREAD_AUTOTEST] open_try idx=%d name=%s ok=%s n=%s",
+                        if Autotest.enabled() then
+                            Autotest.logf("open_try idx=%d name=%s ok=%s n=%s",
                                 bi, tostring(books[bi].name), tostring(ok),
-                                tostring(ok and type(chapters) == "table" and #chapters or -1)))
+                                tostring(ok and type(chapters) == "table" and #chapters or -1))
                         end
                         if ok and chapters and #chapters > 0 then
                             self:openAtChapter(books[bi], chapters,
                                 math.max(1, math.min((tonumber(books[bi].durChapterIndex) or 0) + 1, #chapters)))
-                            print("[XREAD_AUTOTEST] mode=open done")
+                            Autotest.log("mode=open done")
                             return
                         end
                     end
@@ -1511,7 +1512,7 @@ function XRead:testConnection()
             end
             -- 成功也给回执：结论 + 地址 + 耗时，能判断是否连错了机器
             self:showInfo(T(_("已连接：%1（%2 ms）"), addr, tostring(ms)), 6)
-            if os.getenv("XREAD_AUTOTEST") then print("[XREAD_AUTOTEST] health_ok") end
+            if Autotest.enabled() then Autotest.log("health_ok") end
             return
         end
         local reason
@@ -1617,8 +1618,8 @@ function XRead:_bgFetchChapters(book, delay, refresh)
                 UIManager:scheduleIn(0.3, poll)
                 return
             end
-            if os.getenv("XREAD_AUTOTEST") then
-                print("[XREAD_AUTOTEST] prefetch chapters done")
+            if Autotest.enabled() then
+                Autotest.log("prefetch chapters done")
             end
             logger.info("xread prefetched chapters for", tostring(book.name))
         end
@@ -2011,9 +2012,9 @@ function XRead:_makeHeroInfo(hero_book, cover_paths)
             if clean ~= "" then intro_text = clean break end
         end
     end
-    if os.getenv("XREAD_AUTOTEST") then
-        print(string.format("[XREAD_AUTOTEST] hero_intro_filtered dropped=%d empty=%s",
-            intro_dropped, tostring(intro_text == "")))
+    if Autotest.enabled() then
+        Autotest.logf("hero_intro_filtered dropped=%d empty=%s",
+            intro_dropped, tostring(intro_text == ""))
     end
     hero.description = intro_text
     -- 参考图的排法：作者、来源各占一行（来源换行，不和作者挤同一行），
@@ -2410,8 +2411,8 @@ function XRead:openBook(book)
                         self.meta_cache:updateShelfProgress(
                             book.bookUrl or book.name, cloud - 1, os.time())
                     end)
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print("[XREAD_AUTOTEST] sync_open chapter=" .. tostring(cloud))
+                    if Autotest.enabled() then
+                        Autotest.log("sync_open chapter=" .. tostring(cloud))
                     end
                 end
             end
@@ -2432,14 +2433,14 @@ function XRead:openBook(book)
             if st < 1 then st = 1 end
             if st > #chs then st = #chs end
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
-                print("[XREAD_AUTOTEST] opentime: chapters_ready=" .. autotest_now())
+                Autotest.log("opentime: chapters_ready=" .. autotest_now())
             end
             self:openAtChapter(book, chs, st)
         end)
     end
     if cached_first and chapters then
         -- 本地齐活：不探活、不等网络，直接开
-        if os.getenv("XREAD_AUTOTEST") then print("[XREAD_AUTOTEST] openbook_quick") end
+        if Autotest.enabled() then Autotest.log("openbook_quick") end
         proceed()
         return
     end
@@ -2543,7 +2544,7 @@ function XRead:openAtChapter(book, chapters, index)
     SHARED.doc_first, SHARED.doc_last = index, math.max(index, contig_end)
     SHARED.txt_path, SHARED.txt_size = path, fileSize(path)
     if os.getenv("XREAD_AUTOTEST") == "opentime" then
-        print("[XREAD_AUTOTEST] opentime: html_written=" .. autotest_now())
+        Autotest.log("opentime: html_written=" .. autotest_now())
     end
     -- 进度上报异步化：不让它阻塞文档打开（失败也不影响阅读）
     UIManager:scheduleIn(0.5, function()
@@ -2594,7 +2595,7 @@ function XRead:openAtChapter(book, chapters, index)
                 end
                 self.ui:switchDocument(path, true)
                 if os.getenv("XREAD_AUTOTEST") == "opentime" then
-                    print("[XREAD_AUTOTEST] opentime: reader_shown="
+                    Autotest.log("opentime: reader_shown="
                         .. autotest_now())
                 end
                 return
@@ -2608,7 +2609,7 @@ function XRead:openAtChapter(book, chapters, index)
             self._opening_book = false
             pcall(function() ReaderUI:showReader(path, nil, true) end)
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
-                print("[XREAD_AUTOTEST] opentime: reader_shown="
+                Autotest.log("opentime: reader_shown="
                     .. autotest_now())
             end
         end
@@ -2996,8 +2997,8 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
                             book.name or "", tostring(count))
                     end
                     note = _("缓存后阅读秒开，失败会提示。")
-                    if os.getenv("XREAD_AUTOTEST") then
-                        print("[XREAD_AUTOTEST] cache_confirm ok=缓存")
+                    if Autotest.enabled() then
+                        Autotest.log("cache_confirm ok=缓存")
                     end
                     MessageBox.confirm{
                         msg = msg,
@@ -3342,12 +3343,12 @@ function XRead:showMoreListPanel(title, items, opts)
     -- 原来 15c/29 是硬编码 y（495/596/…/1000），一加菜单项就全部点偏，
     -- 只能靠人去数行数改坐标。这里让面板自己报位置，增删条目不用再动用例。
     function MoreRow:paintTo(bb, x, y)
-        if not self._pos_logged and os.getenv("XREAD_AUTOTEST") then
+        if not self._pos_logged and Autotest.enabled() then
             self._pos_logged = true
-            print(string.format("[XREAD_AUTOTEST] more_row text=%s x=%d y=%d w=%d h=%d",
+            Autotest.logf("more_row text=%s x=%d y=%d w=%d h=%d",
                 tostring(self.text or ""),
                 math.floor(x + self.width / 2), math.floor(y + self.height / 2),
-                self.width, self.height))
+                self.width, self.height)
         end
         return InputContainer.paintTo(self, bb, x, y)
     end

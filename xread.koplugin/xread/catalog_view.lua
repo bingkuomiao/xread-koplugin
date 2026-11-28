@@ -2,6 +2,7 @@
 
 -- 仿微信读书目录页：左侧书籍信息，右侧章节列表，底部分页。
 
+local Autotest = require("xread.autotest")
 local Blitbuffer    = require("ffi/blitbuffer")
 
 local Geom          = require("ui/geometry")
@@ -494,13 +495,13 @@ function CatalogView:init()
 
     }
 
-    if os.getenv("XREAD_AUTOTEST") then
+    if Autotest.enabled() then
         local function bg_name(btn)
             local frame = btn and btn.frame
             return (frame and frame.background) and tostring(frame.background) or "transparent"
         end
-        print(string.format("[XREAD_AUTOTEST] catalog_buttons back_bg=%s order_bg=%s nav_bg=transparent text=black",
-            bg_name(back_btn), bg_name(order_btn)))
+        Autotest.logf("catalog_buttons back_bg=%s order_bg=%s nav_bg=transparent text=black",
+            bg_name(back_btn), bg_name(order_btn))
         pcall(function() io.stdout:flush() end)
     end
 

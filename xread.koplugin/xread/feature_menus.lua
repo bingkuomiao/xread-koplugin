@@ -4,6 +4,7 @@
 -- 从 main.lua 拆出（Batch 2）。方法仍挂在同一个 XRead 类上：install(env) 只是
 -- 把 main.lua 的私有小工具（now_ms / readable_error / display_address / PAGE_MODES）
 -- 传进来，不复制实现，也不依赖全局变量。
+local Autotest = require("xread.autotest")
 local UIManager = require("ui/uimanager")
 local InputDialog = require("ui/widget/inputdialog")
 local Menu = require("ui/widget/menu")
@@ -89,7 +90,7 @@ function M.install(env)
     -- 开机时自动进入：等 FileManager 首帧画完再切，避免被它的首帧盖住。
     -- 验收脚本（XREAD_AUTOTEST）自己控制进入方式，这里不抢。
     function XRead:applyBootTarget()
-        if os.getenv("XREAD_AUTOTEST") then return end
+        if Autotest.enabled() then return end
         if self._boot_applied then return end
         self._boot_applied = true
         local target = self:bootTarget()
@@ -257,8 +258,8 @@ function M.install(env)
                     logger.warn("xread quiet update check failed:", tostring(ok_check and "no manifest" or manifest))
                     return
                 end
-                if os.getenv("XREAD_AUTOTEST") then
-                    print("[XREAD_AUTOTEST] update_checked newer=" .. tostring(info.newer)
+                if Autotest.enabled() then
+                    Autotest.log("update_checked newer=" .. tostring(info.newer)
                         .. " local=" .. tostring(info.local_version)
                         .. " remote=" .. tostring(info.remote_version))
                 end
@@ -339,7 +340,7 @@ function M.install(env)
                         if self._more_panel_view then UIManager:setDirty(self._more_panel_view, "ui") end
                     end)
                 end
-                if os.getenv("XREAD_AUTOTEST") then print("[XREAD_AUTOTEST] about_server_version nil") end
+                if Autotest.enabled() then Autotest.log("about_server_version nil") end
                 return
             end
             self._about_info = self._about_info or {}
@@ -351,7 +352,7 @@ function M.install(env)
                     if self._more_panel_view then UIManager:setDirty(self._more_panel_view, "ui") end
                 end)
             end
-            if os.getenv("XREAD_AUTOTEST") then print("[XREAD_AUTOTEST] about_server_version " .. tostring(v)) end
+            if Autotest.enabled() then Autotest.log("about_server_version " .. tostring(v)) end
         end)
     end
 
@@ -468,8 +469,8 @@ function M.install(env)
             local panel = self._more_panel_view
             self._more_panel_view = nil
             pcall(function() UIManager:close(panel) end)
-            if os.getenv("XREAD_AUTOTEST") then
-                print("[XREAD_AUTOTEST] confirm_closed_about_panel")
+            if Autotest.enabled() then
+                Autotest.log("confirm_closed_about_panel")
             end
             -- 面板比确认框大：面板关掉后必须整屏重刷，否则它露在框外的边缘会留成残影
             UIManager:setDirty("all", "full")
@@ -490,8 +491,8 @@ function M.install(env)
             end,
         }
         self._update_confirm_box = box
-        if os.getenv("XREAD_AUTOTEST") then
-            print("[XREAD_AUTOTEST] update_confirm_shown ok=升级")
+        if Autotest.enabled() then
+            Autotest.log("update_confirm_shown ok=升级")
         end
     end
     -- 安装更新：本地包直接解压；远端包下载并替换文件。
