@@ -28,11 +28,19 @@ function M.show(opts)
     local note = opts.note and tostring(opts.note) or nil
     local main_text = (msg and msg ~= "") and msg or text
     if main_text == "" and not (opts.title and opts.title ~= "") then return nil end
-    -- 后端不可达这类卡片必须等用户处理，后台失败提示不能把它冲掉
-    if live and live.sticky then return nil end
+    -- 后端不可达这类卡片必须等用户处理，后台失败提示不能把它冲掉。
+    -- 只有「仍真正在屏幕上」的 sticky 卡才挡后续弹窗：卡片关闭后 live 若因
+    -- 任何路径残留，isWidgetShown 为 false，不能让它把之后的 confirm 全吞掉
+    -- （v0.6.45-test 曾因此「检查更新/下载点了没反应」）。
+    if live and live.sticky and UIManager:isWidgetShown(live) then return nil end
 
     M.close()
 
+    -- 关键：渲染已委托给 dialog_card.Card，Card:close() 不知道本模块的 live。
+    -- 把「清 live」挂到卡片的 on_close 上——按钮 / ✕ / 点外 / 返回键所有关闭
+    -- 路径都必经 Card:close() → on_close，等价于重构前 Box:close() 里的
+    -- `if live == self then live = nil end`，杜绝 sticky 卡关掉后 live 残留。
+    local user_on_close = opts.on_close
     local ok, box = pcall(function()
         return DialogCard.Card:new{
             text = text,
@@ -43,8 +51,11 @@ function M.show(opts)
             show_close = true,
             dismissable = opts.dismissable ~= false,
             full_refresh = opts.full_refresh == true,
-            on_close = opts.on_close,
             sticky = opts.sticky == true,
+            on_close = function()
+                if live == box then live = nil end
+                if user_on_close then pcall(user_on_close) end
+            end,
         }
     end)
     if not ok or not box then
