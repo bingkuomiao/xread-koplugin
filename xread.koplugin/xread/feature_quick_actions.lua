@@ -279,7 +279,8 @@ function M.install(env)
         path = tostring(path or "")
         if path == "" then return end
         MessageBox.confirm{
-            text = T(_("删除本机这一份？\n%1\n\n服务器上的书和阅读进度都不受影响。"), path),
+            msg = _("删除本机这一份？"),
+            note = T(_("%1\n服务器上的书和阅读进度不受影响。"), path),
             ok_text = _("删除"),
             callback = function(ok)
                 if not ok then return end

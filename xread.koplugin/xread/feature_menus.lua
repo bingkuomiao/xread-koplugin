@@ -17,6 +17,7 @@ local T = require("ffi/util").template
 local MiuiHome = require("xread.miui.home_view")
 local UICommon = require("xread.ui_common")
 local MessageBox = require("xread.message_box")
+local ProgressToast = require("xread.progress_toast")
 local BackendProbe = require("xread.backend_probe")
 
 local M = {}
@@ -142,8 +143,8 @@ function M.install(env)
                 tostring(info.remote_version or ""), tostring(info.local_version or ""))
         local notice
         notice = MessageBox.show{
-            title = _("发现新版本"),
-            text = text,
+            msg = _("发现新版本"),
+            note = text,
             sticky = true,
             buttons = {
                 { text = _("更新"), bold = true,
@@ -474,11 +475,12 @@ function M.install(env)
             UIManager:setDirty("all", "full")
         end
         -- 唯一确认框：一句话说明，更新 + 重启合并成一次询问
-        local body = T(_("新版本 %1 已就绪，更新后自动重启。"), tostring(info.remote_version))
+        local body = T(_("新版本 %1 已就绪。"), tostring(info.remote_version))
         local owner = self
         local box
         box = MessageBox.confirm{
-            text = body,
+            msg = body,
+            note = _("安装后自动重启，阅读进度不受影响。"),
             ok_text = _("升级"),
             -- 更新前这一步关框后整屏重刷一次，清掉叠层残影
             full_refresh = true,
@@ -497,8 +499,9 @@ function M.install(env)
     function XRead:applyUpdateFlow(manifest)
         self:runQuiet(function()
             local updater = require("xread/updater"):new{ client = self.client }
-            -- 进度提示：按时间节流（150ms），边写盘边刷屏反而更慢；
-            -- 第三参数跳过 Trapper 的「点击已关掉提示」检测，避免每次刷新都让出 0.1s
+            -- 进度提示统一走整套居中卡片（ProgressToast：单实例、文字原地刷新、不闪），
+            -- 与下载/缓存/同步进度卡观感一致；不再用系统 Trapper:info 小横幅。
+            -- 按时间节流（150ms），边写盘边刷屏反而更慢。
             local last_t = 0
             local on_progress = function(done, total, path)
                 local cnt = tonumber(total) or 0
@@ -507,16 +510,17 @@ function M.install(env)
                 if t - last_t < 150 then return end
                 last_t = t
                 local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
-                Trapper:info(T(_("正在更新 %1%（%2/%3） %4"),
-                    tostring(pct), tostring(done), tostring(cnt), name), true, true)
+                ProgressToast.update(T(_("正在更新 %1%（%2/%3） %4"),
+                    tostring(pct), tostring(done), tostring(cnt), name))
             end
-            Trapper:info(manifest.local_file and _("正在安装本地更新包…") or _("正在下载更新包…"), true, true)
+            ProgressToast.show(manifest.local_file and _("正在安装本地更新包…") or _("正在下载更新包…"))
             local changed, skipped
             if manifest.local_file then
                 changed, skipped = updater:applyLocalPackage(manifest, on_progress)
             else
                 changed, skipped = updater:apply(manifest, on_progress)
             end
+            ProgressToast.close()
             Trapper:clear()
             self._update_manifest = nil
             self._update_info = nil
@@ -1096,7 +1100,8 @@ function M.install(env)
             end
             if #urls == 0 then self:showInfo(_("先勾选要删除的书")); return end
             MessageBox.confirm{
-                text = T(_("删除所选 %1 本书？\n服务器上的书、缓存和进度都会移除。"), #urls),
+                msg = T(_("删除所选 %1 本书？"), #urls),
+                note = _("服务器上的书、缓存和进度都会移除，无法撤销。"),
                 ok_text = _("删除"),
                 callback = function(ok)
                     if not ok then return end

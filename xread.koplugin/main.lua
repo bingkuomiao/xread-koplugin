@@ -321,8 +321,40 @@ function XRead:showInfo(text, _timeout)
     if os.getenv("XREAD_AUTOTEST") then
         print("[XREAD_AUTOTEST] notice_shown id=" .. tostring(id) .. " len=" .. tostring(#txt))
     end
+    -- Dialog Kit 错误提示三层：标题「失败：」+ 主信息浓墨加粗 + 行内说明弱化。
+    -- 单行「失败：连接超时（服务器无响应）」拆成 title/msg/note；
+    -- 多行文案仍按「首行主信息、其余说明」拆。调用点文案与日志锚点都不动。
+    local msg, note, title
+    local first_line, rest = txt:match("^([^\n]+)\n(.*)$")
+    if first_line then
+        msg, note = first_line, rest
+    else
+        msg = txt
+        -- 拆「XX失败：」前缀作标题（UTF-8 字面匹配，避免 Lua 模式按字节拆中文）
+        local ps, pe = msg:find("：", 1, true)
+        if not ps then ps, pe = msg:find(":", 1, true) end
+        if ps then
+            local lead = msg:sub(1, ps - 1)
+            if lead:match("失败$") then
+                title = lead .. msg:sub(ps, pe)
+                local body = msg:sub(pe + 1)
+                -- 末尾「（…）」作弱化说明（保留全角括号）
+                local ob = body:find("（", 1, true)
+                if ob and body:match("）$") then
+                    local cb = body:find("）", ob, true)
+                    if cb and cb > ob then
+                        note = body:sub(ob, cb + 2)
+                        body = body:sub(1, ob - 1)
+                    end
+                end
+                msg = body
+            end
+        end
+    end
     MessageBox.show{
-        text = txt,
+        title = title,
+        msg = msg,
+        note = note,
         dismissable = false,
         buttons = { { text = _("知道了"), bold = true } },
         on_close = function()
@@ -442,11 +474,21 @@ function XRead:markBackendDown(reason)
 end
 --- 后端类问题的统一弹窗：居中等宽卡片，一句话说明现状，
 --- 底部「修改」直达地址管理，右边「忽略」继续用缓存；右上角另有 ✕。
+--- 文案按 Dialog Kit 三槽位分层：msg 主信息浓墨加粗、note 说明弱化。
+--- 兼容老的 title+text 调用：text 按换行拆段，单行整段作主信息。
 function XRead:showBackendIssue(opts)
     opts = opts or {}
+    local msg, note = opts.msg, opts.note
+    if not msg then
+        local text = tostring(opts.text or "")
+        local first, rest = text:match("^([^\n]*)\n(.*)$")
+        msg = first or text
+        if not note and rest and rest ~= "" then note = rest end
+    end
     MessageBox.confirm{
         title = opts.title or _("连不上服务器"),
-        text = opts.text or "",
+        msg = msg,
+        note = note,
         sticky = true,
         ok_text = _("修改"),
         callback = function(ok)
@@ -457,23 +499,25 @@ end
 --- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
 function XRead:notifyBackendDown(reason, silent)
     self:markBackendDown(reason)
-    local msg = T(_("连不上 %1：%2，点「修改」改地址。"),
-        display_address(self:backendAddress()), readable_error(reason))
+    local msg = T(_("连不上 %1"), display_address(self:backendAddress()))
+    local note = T(_("%1，点「修改」改地址。"), readable_error(reason))
     logger.warn("xread backend unreachable:", self:backendAddress(), tostring(reason))
     if os.getenv("XREAD_AUTOTEST") then
         print("[XREAD_AUTOTEST] backend_down " .. tostring(reason))
     end
     if not silent then
-        self:showBackendIssue{ title = _("无法连接后端"), text = msg }
+        self:showBackendIssue{ title = _("无法连接后端"), msg = msg, note = note }
     end
 end
 --- 探活期间的等待提示。
 -- v0.6.33：不再用系统 Notification 小横幅（一闪而过、字小、还抢不到焦点），
 -- 改成同一套居中卡片；探活有结论后由 withBackend 主动收起（成功即进入内容，
 -- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。
+-- 文案按 Dialog Kit 分层：「连接中」为主信息，地址作弱化说明。
 function XRead:showConnectingToast(addr)
     self._connecting_box = MessageBox.show{
-        text = T(_("正在连接 %1…"), display_address(addr)),
+        msg = _("连接中"),
+        note = display_address(addr),
         dismissable = false,
     }
 end
@@ -482,7 +526,13 @@ end
 function XRead:_hideConnectingToast()
     local box = self._connecting_box
     self._connecting_box = nil
-    if box then pcall(function() box:close() end) end
+    if not box then return end
+    pcall(function() box:close() end)
+    -- 连接卡是探活过程卡：收起后紧接着业务 UI（同步进度卡 / 失败卡 / 内容页）
+    -- 就会画上来。Box:close 默认走 120ms 延迟合并的局部刷新，残影还没清掉，
+    -- 新卡已经叠上去（真机表现为「正在同步」和「正在连接」两张卡上下叠着）。
+    -- 这里立即整屏刷新一次，保证过程卡先彻底消失。
+    pcall(function() UIManager:setDirty("all", "full") end)
 end
 --- 首页秒开后的「软失败」提示：与 notifyBackendDown 的模态卡片同一套样式，
 --- 一句话说现状 + 给出路，本次启动只提示一次（手动关闭后才算看完）。
@@ -907,7 +957,8 @@ function XRead:init()
             UIManager:scheduleIn(4, function()
                 self:showBackendIssue{
                     title = _("首页加载失败"),
-                    text = _("暂时取不到书架，可以先看本地缓存。"),
+                    msg = _("暂时取不到书架"),
+                    note = _("可以先看本地缓存。"),
                 }
                 autotest_mark("flow=msgbox done")
             end)
@@ -915,7 +966,8 @@ function XRead:init()
             -- 验收：统一确认框（两个按钮、确定加粗）
             UIManager:scheduleIn(4, function()
                 MessageBox.confirm{
-                    text = _("移除「老子是马超」？\n服务器书架、服务器缓存和本地缓存都会删除。"),
+                    msg = _("移除「老子是马超」？"),
+                    note = _("服务器书架、服务器缓存和本地缓存都会删除，无法撤销。"),
                     ok_text = _("移除"),
                     callback = function() end,
                 }
@@ -2872,25 +2924,28 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
                     local count = self:cacheDepthCount()
                     if count == nil then
                         MessageBox.show{
-                            text = _("请设置服务器预缓存章节数"),
+                            msg = _("请设置服务器预缓存章节数"),
+                            note = _("到首页「设置」里选择缓存深度后再试。"),
                             sticky = true,
                             dismissable = false,
                             buttons = { { text = _("知道了") } },
                         }
                         return
                     end
-                    local text
+                    local msg, note
                     if count == 0 then
-                        text = T(_("让服务器缓存「%1」的全部章节？\n缓存后阅读秒开，失败会提示。"), book.name or "")
+                        msg = T(_("让服务器缓存「%1」的全部章节？"), book.name or "")
                     else
-                        text = T(_("让服务器缓存「%1」的 %2 章？\n缓存后阅读秒开，失败会提示。"),
+                        msg = T(_("让服务器缓存「%1」的 %2 章？"),
                             book.name or "", tostring(count))
                     end
+                    note = _("缓存后阅读秒开，失败会提示。")
                     if os.getenv("XREAD_AUTOTEST") then
                         print("[XREAD_AUTOTEST] cache_confirm ok=缓存")
                     end
                     MessageBox.confirm{
-                        text = text,
+                        msg = msg,
+                        note = note,
                         ok_text = _("缓存"),
                         callback = function(ok)
                             if ok then self:doCacheBook(book, count) end

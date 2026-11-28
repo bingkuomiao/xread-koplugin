@@ -371,7 +371,8 @@ function M.install(env)
                 UIManager:nextTick(function()
                     self:showBackendIssue{
                         title = _("刷新失败"),
-                        text = _("最近阅读暂时取不到，先看缓存内容。"),
+                        msg = _("最近阅读暂时取不到"),
+                        note = _("先看缓存内容。"),
                     }
                 end)
                 return
@@ -449,7 +450,8 @@ function M.install(env)
             if not ok_remote or type(remote) ~= "table" then
                 self:showBackendIssue{
                     title = _("同步失败"),
-                    text = _("这次没同步成功，缓存书架仍可阅读。"),
+                    msg = _("这次没同步成功"),
+                    note = _("缓存书架仍可阅读。"),
                 }
                 return
             end
@@ -597,7 +599,8 @@ function M.install(env)
                         UIManager:nextTick(function()
                             self:showBackendIssue{
                                 title = _("更新失败"),
-                                text = _("书架暂时更新不了，当前显示缓存内容。"),
+                                msg = _("书架暂时更新不了"),
+                                note = _("当前显示缓存内容。"),
                             }
                         end)
                     end
@@ -671,7 +674,8 @@ function M.install(env)
                 else
                     self:showBackendIssue{
                         title = _("首页加载失败"),
-                        text = _("暂时取不到书架，可以先看本地缓存。"),
+                        msg = _("暂时取不到书架"),
+                        note = _("可以先看本地缓存。"),
                     }
                 end
             end, { on_fail = function() self._home_loading = false end })
@@ -683,7 +687,8 @@ function M.install(env)
         if not books or #books == 0 then
             self:showBackendIssue{
                 title = _("首页加载失败"),
-                text = _("书架暂时是空的，可能还没同步。"),
+                msg = _("书架暂时是空的"),
+                note = _("可能还没同步。"),
             }
             return
         end
@@ -914,7 +919,8 @@ function M.install(env)
         if not ok then
             self:showBackendIssue{
                 title = _("获取书架失败"),
-                text = tostring(books),
+                msg = _("书架暂时取不到"),
+                note = tostring(books),
             }
             -- 书架没开起来：恢复首页心跳（openShelf 开头为让路停掉了它）
             local home = self._home_view

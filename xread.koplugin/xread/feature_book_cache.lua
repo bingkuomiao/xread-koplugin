@@ -33,7 +33,8 @@ function M.install(env)
     -- 真正执行删除：后端 deleteBook + 本地章节/目录缓存清理 + 刷新书架缓存
     function XRead:_confirmRemoveBook(book)
         MessageBox.confirm{
-            text = T(_("移除「%1」？\n服务器书架、服务器缓存和本地缓存都会删除。"), book.name or ""),
+            msg = T(_("移除「%1」？"), book.name or ""),
+            note = _("服务器书架与本地缓存都会删除，无法撤销。"),
             ok_text = _("移除"),
             callback = function(ok)
                 if not ok then return end
@@ -83,16 +84,17 @@ function M.install(env)
         pcall(function() existing = BookExport:exportPath(book) end)
         local exists = existing and lfs.attributes(existing, "mode") == "file"
         local target = _("本地文档目录") .. "（" .. tostring(dir or "?") .. "）"
-        local text
+        local msg, note
         if exists then
-            text = T(_("本地已经有「%1」的 EPUB：\n%2\n\n重新导出会覆盖旧文件，继续？"),
-                tostring(book.name or ""), tostring(existing))
+            msg = T(_("重新导出「%1」会覆盖旧文件？"), tostring(book.name or ""))
+            note = tostring(existing)
         else
-            text = T(_("把「%1」导出成 EPUB 到 %2？\n逐章拉取，章节多时需要等一会儿。"),
-                tostring(book.name or ""), target)
+            msg = T(_("把「%1」导出成 EPUB？"), tostring(book.name or ""))
+            note = T(_("保存到 %1，逐章拉取需要一会儿。"), target)
         end
         MessageBox.confirm{
-            text = text,
+            msg = msg,
+            note = note,
             ok_text = exists and _("覆盖") or _("下载"),
             callback = function(ok)
                 if ok then self:_doDownloadBook(book) end
@@ -105,9 +107,10 @@ function M.install(env)
         -- 原实现逐章同步请求跑在 UI 线程（每章一个 12s 超时），几千章要跑很久，
         -- 期间界面完全无响应；失败章节还被写成「（本章获取失败）」后仍提示"下载完成"。
         Trapper:wrap(function()
-            -- 取目录这一次请求仍在 UI 线程（本地缓存命中时是 0 网络），
-            -- 先给个提示，避免用户以为点了没反应
-            Trapper:info(_("正在准备目录…"))
+            -- 取目录这一次请求仍在 UI 线程（本地缓存命中时是 0 网络）。
+            -- 原来这里弹一个系统 Trapper:info「正在准备目录…」，样式与统一卡片不一致，
+            -- 且紧接着就会进下面的 ProgressToast 进度卡，中间的横幅只会闪一下造成观感割裂；
+            -- 直接由统一进度卡接管（见下方 ProgressToast.show），不再单独提示。
             local ok_chapters, chapters = pcall(function()
                 local cached = self.meta_cache:getChapters(book)
                 if type(cached) == "table" and #cached > 0 then return cached end
@@ -287,7 +290,8 @@ function M.install(env)
                         print("[XREAD_AUTOTEST] cache_confirm ok=缓存")
                     end
                     MessageBox.confirm{
-                        text = T(_("缓存「%1」到服务器？\n全部章节下载完后阅读秒开。"), book.name or ""),
+                        msg = T(_("让服务器缓存「%1」？"), book.name or ""),
+                        note = _("缓存后阅读秒开，失败会提示。"),
                         ok_text = _("缓存"),
                         callback = function(ok)
                             if ok then self:doCacheBook(book) end
@@ -310,7 +314,8 @@ function M.install(env)
         if wanted == nil then wanted = self:cacheDepthCount() end
         if wanted == nil then
             MessageBox.show{
-                text = _("请设置服务器预缓存章节数"),
+                msg = _("请设置服务器预缓存章节数"),
+                note = _("到首页「设置」里选择缓存深度后再试。"),
                 sticky = true,
                 dismissable = false,
                 buttons = { { text = _("知道了") } },
@@ -426,8 +431,8 @@ function M.install(env)
                 -- 失败原因必须让用户看清楚：原来 showInfo 几秒就自动消失，
                 -- 常常还没读完就没了，只能反复重试。改成置顶卡片，手动关闭。
                 MessageBox.show{
-                    title = _("缓存失败"),
-                    text = readable_error(err_text),
+                    msg = _("缓存失败"),
+                    note = readable_error(err_text),
                     sticky = true,
                     dismissable = false,
                     buttons = { { text = _("知道了") } },
