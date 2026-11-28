@@ -15,6 +15,7 @@
 
 local DataStorage = require("datastorage")
 local util        = require("util")
+local XUtil = require("xread.util")
 local lfs         = require("libs/libkoreader-lfs")
 
 local BookExport = {}
@@ -62,11 +63,7 @@ function BookExport:exportDir()
     return self:docDir() .. "/xread"
 end
 
-local function safeFileName(s)
-    s = tostring(s or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
-    if #s > 80 then s = s:sub(1, 80) end
-    return s
-end
+local safeFileName = XUtil.safeFileName
 
 --- 导出文件名（不含扩展名）。本地书架要靠它反查「我的书架」里的同一本书，
 --- 从而复用封面；改文件名规则时两处必须一起改，所以统一从这里出。

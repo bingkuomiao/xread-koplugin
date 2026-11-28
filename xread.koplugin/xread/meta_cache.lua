@@ -5,6 +5,7 @@
 
 local DataStorage = require("datastorage")
 local util        = require("util")
+local XUtil = require("xread.util")
 
 local json
 pcall(function() json = require("json") end)
@@ -13,12 +14,7 @@ if not json then pcall(function() json = require("dkjson") end) end
 local MetaCache = {}
 MetaCache.__index = MetaCache
 
-local function hash(s)
-    local h = 5381
-    s = tostring(s or "")
-    for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
-    return string.format("%08x", h)
-end
+local hash = XUtil.hash
 
 -- 文件 mtime（一次 stat）。用来判断内存里的书架副本是否还新鲜：
 -- 比每次进首页都解一遍 shelf.json（65 本书 ≈ 13KB JSON）便宜太多。
