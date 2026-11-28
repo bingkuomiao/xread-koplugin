@@ -513,14 +513,15 @@ end
 -- v0.6.33：不再用系统 Notification 小横幅（一闪而过、字小、还抢不到焦点），
 -- 改成同一套居中卡片；探活有结论后由 withBackend 主动收起（成功即进入内容，
 -- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。
--- 文案按 Dialog Kit 分层：「连接中」为主信息，地址作弱化说明。
+-- 文案按 Dialog Kit 分层：横线上方是主信息（服务器 IP:port），下方横线分隔出
+-- 状态行「连接中」——即「正在跟谁连 / 现在什么状态」一眼分清。
 function XRead:showConnectingToast(addr)
     if os.getenv("XREAD_AUTOTEST") then
         print("[XREAD_AUTOTEST] connecting_toast addr=" .. display_address(addr))
     end
     self._connecting_box = MessageBox.show{
-        msg = _("连接中"),
-        note = display_address(addr),
+        msg = display_address(addr),
+        status_line = _("连接中"),
         dismissable = false,
     }
 end

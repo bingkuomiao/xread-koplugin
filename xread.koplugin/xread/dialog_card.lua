@@ -183,6 +183,9 @@ local Card = InputContainer:extend{
     note = nil,
     text = nil,
     buttons = nil,
+    -- 状态行（可选）：在 body 与按钮栏之间插入「横线 + 状态文字」。
+    -- 用于过程态卡（如「连接中」）：横线上方是主信息（IP:port），下方是状态（连接中）。
+    status_line = nil,
     show_close = true,
     dismissable = true,
     on_close = nil,
@@ -254,6 +257,15 @@ function Card:_build()
     if self.note and self.note ~= "" then
         content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_MSG_NOTE) }
         addLines(self.note, face_note, false)
+    end
+
+    -- 状态行（可选，过程态卡用）：横线分隔，上方是 body 主信息（IP:port），
+    -- 下方是状态文字（连接中）。与 actions 的横线同款 Divider，视觉一致。
+    if self.status_line and self.status_line ~= "" then
+        content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }
+        content[#content + 1] = Divider:new{ width = inner_w, height = self.div_h }
+        content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_MSG_NOTE) }
+        addLines(self.status_line, face_body, false)
     end
 
     -- 槽位③ actions

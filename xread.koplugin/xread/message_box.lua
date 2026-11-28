@@ -48,6 +48,7 @@ function M.show(opts)
             note = note,
             title = opts.title,
             buttons = opts.buttons,
+            status_line = opts.status_line,
             show_close = true,
             dismissable = opts.dismissable ~= false,
             full_refresh = opts.full_refresh == true,
