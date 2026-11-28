@@ -153,7 +153,7 @@ function Client:login(username, password)
     self.username, self.password = username, password
     local res = self:httpPost(self.address .. "/reader3/login", {
         isLogin = true, username = username, password = password, code = "",
-    }, { timeout = 5 })
+    }, { timeout = 8 })
     assert(res.isSuccess, "登录失败: " .. tostring(res.errorMsg))
     self.accessToken = res.data and res.data.accessToken
     self.secureKey = res.data and res.data.secureKey
@@ -281,7 +281,7 @@ function Client:_reauthorize()
     local ok = pcall(function()
         local res = self:httpPost(self.address .. "/reader3/login", {
             isLogin = true, username = self.username, password = self.password, code = "",
-        }, { _no_auth_retry = true, timeout = 5 })
+        }, { _no_auth_retry = true, timeout = 8 })
         assert(res and res.isSuccess, "重登失败")
         self.accessToken = res.data and res.data.accessToken
         self.secureKey = res.data and res.data.secureKey
@@ -364,24 +364,36 @@ end
 function Client:getBookshelf(_refresh, opts)
     opts = opts or {}
     local res = self:httpGet(self:apiUrl("getBookshelf"),
-        { timeout = tonumber(opts.timeout) or 8 })
+        { timeout = tonumber(opts.timeout) or 12 })
     assert(res.isSuccess, "获取书架失败: " .. tostring(res.errorMsg))
     return res.data or {}
 end
 
 --- 获取某本书的目录（幂等读接口，允许 5xx 重试一次）
 -- @param opts 可选 { refresh=1|0, timeout=秒 }
---   refresh=1 让后端重新从书源抓目录（慢，只在用户显式刷新/缓存过期后台刷新时用）；
---   refresh=0 吃后端已有缓存（点书秒开用这个）。
+--   refresh=0 吃后端已有缓存（点书秒开用这个，实测漫画源 0.2~1.2s）；
+--   refresh=1 让后端重新从书源抓目录（**很慢**：实测漫画 21s+），
+--             只在后台子进程里做，绝不能在点书/开首页这种交互路径上阻塞。
+-- v0.6.44 起默认改成 0：接口文档 v216 起后端自己缓存目录，
+-- 原来默认 1 等于每次点书都强制重抓一遍，漫画 21s 直接撞上 8s 超时，
+-- 用户看到的就是「打开漫画 / 点更新 → 失败：连接超时」。
 function Client:getChapterList(book, opts)
     opts = opts or {}
     local refresh = opts.refresh
-    if refresh == nil then refresh = 1 end
+    if refresh == nil then refresh = 0 end
+    local timeout = tonumber(opts.timeout) or (refresh == 1 and 30 or 12)
+    local params = { refresh = refresh, url = book.bookUrl }
+    -- 文档给的是 GET（实测 0.2s，比 POST 快 5 倍）；旧后端只认 POST 时回退一次。
     local ok_res, res = pcall(function()
-        return self:httpPost(self:apiUrl("getChapterList"), {
-            refresh = refresh, url = book.bookUrl,
-        }, { retry = true, timeout = tonumber(opts.timeout) or 8 })
+        return self:httpGet(self:apiUrl("getChapterList", params), { timeout = timeout })
     end)
+    if not ok_res then
+        ok_res, res = pcall(function()
+            return self:httpPost(self:apiUrl("getChapterList"), {
+                refresh = refresh, url = book.bookUrl,
+            }, { retry = true, timeout = timeout })
+        end)
+    end
     if not ok_res then
         error("获取《" .. tostring(book.name or "?") .. "》目录失败：" .. tostring(res), 0)
     end
@@ -390,12 +402,16 @@ function Client:getChapterList(book, opts)
 end
 
 --- 获取某一章正文（HTML -> 纯文本）
+-- v0.6.44：按接口文档 v214 传 bookUrl —— 服务端正文缓存 key = md5(book_url)，
+-- 不传就只能靠「按章节反查书架」猜，反查不到时缓存一律不命中，
+-- 每次开书都要后端重新联网抓，慢到超时（漫画尤其明显）。
 function Client:getBookContent(chapter, book)
     local res = self:httpPost(self:apiUrl("getBookContent"), {
         chapterUrl = chapter.url or chapter.chapterUrl,
-        bookSourceUrl = book.origin,
+        bookUrl = book and book.bookUrl or nil,
+        bookSourceUrl = book and book.origin or nil,
         refresh = 0,
-    }, { retry = true, timeout = 10 })
+    }, { retry = true, timeout = 12 })
     assert(res.isSuccess, "获取正文失败: " .. tostring(res.errorMsg))
     return htmlToText(res.data or "")
 end
@@ -404,9 +420,10 @@ end
 function Client:getBookContentRaw(chapter, book)
     local res = self:httpPost(self:apiUrl("getBookContent"), {
         chapterUrl = chapter.url or chapter.chapterUrl,
-        bookSourceUrl = book.origin,
+        bookUrl = book and book.bookUrl or nil,
+        bookSourceUrl = book and book.origin or nil,
         refresh = 0,
-    }, { retry = true, timeout = 10 })
+    }, { retry = true, timeout = 15 })
     assert(res.isSuccess, "获取正文失败: " .. tostring(res.errorMsg))
     return res.data or ""
 end
@@ -467,9 +484,13 @@ function Client:extractImageUrls(html)
 end
 
 --- 保存阅读进度（写操作，不重试）
+-- 接口文档 4.4 的字段是 bookUrl / durChapterIndex，老后端认 url / index；
+-- 两套一起发（后端忽略未知字段），换后端也不会静默丢进度。
 function Client:saveBookProgress(book, index)
     local res = self:httpPost(self:apiUrl("saveBookProgress"), {
-        url = book.bookUrl, index = index, name = book.name, author = book.author,
+        url = book.bookUrl, index = index,
+        bookUrl = book.bookUrl, durChapterIndex = index,
+        name = book.name, author = book.author,
     }, { timeout = 5 })
     return res
 end
@@ -545,6 +566,11 @@ end
 -- 保存后要拉一次 getBookshelf 重排（调用方已经这么做）。
 -- @return 保存后的 Book（失败返回 false）
 function Client:saveBook(book)
+    -- wordCount 在后端是 **string**：传数字会 422
+    -- （Failed to deserialize ... wordCount: invalid type: integer, expected a string），
+    -- 表现就是「换源/加入书架」静默失败。
+    local wc = book.wordCount
+    if wc == nil then wc = "" else wc = tostring(wc) end
     local res = self:httpPost(self:apiUrl("saveBook"), {
         name = book.name,
         author = book.author,
@@ -554,7 +580,7 @@ function Client:saveBook(book)
         coverUrl = book.coverUrl,
         intro = book.intro,
         kind = book.kind,
-        wordCount = book.wordCount,
+        wordCount = wc,
     }, { timeout = 8 })
     if res.isSuccess ~= true then return false end
     if type(res.data) == "table" then return res.data end
@@ -583,7 +609,9 @@ local MAX_IMAGE_BYTES = 12 * 1024 * 1024
 
 --- 下载图片到内存（返回 string 或 nil, err）
 -- 用自定义 sink 做两件事：限制累计大小、超限立刻中断传输。
-function Client:downloadImage(url, max_bytes, referer)
+-- @param timeout 单张超时秒数（默认 12；漫画 CDN 正常 0.15s 一张，
+--   20s 的旧值只会让一张卡住的图把整页拖死）
+function Client:downloadImage(url, max_bytes, referer, timeout)
     -- 协议相对 URL（//oss.mkzcdn.com/xxx.jpg）在 socket.http 里没有 scheme 会失败
     if type(url) == "string" and url:sub(1, 2) == "//" then url = "https:" .. url end
     local limit = tonumber(max_bytes) or MAX_IMAGE_BYTES
@@ -611,7 +639,7 @@ function Client:downloadImage(url, max_bytes, referer)
             ["User-Agent"] = "Mozilla/5.0",
             ["Referer"] = ref or "",
         },
-    }, 20)
+    }, tonumber(timeout) or 12)
     if not ok then return nil, "网络错误" end
     if overflow then return nil, "图片超过 " .. tostring(math.floor(limit / 1024)) .. "KB 上限" end
     if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end

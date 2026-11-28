@@ -14,8 +14,8 @@ case_begin "TC-42 v0.6.43 英雄封面整改"
 
 # --- 简介清洗单测（纯 Lua，不需要模拟器） ---
 LT=$(/opt/koreader/lib/koreader/luajit "$TESTS_DIR/intro_text_test.lua" 2>&1)
-if echo "$LT" | grep -q "12 passed, 0 failed"; then
-    log "  intro_text_test: 12 passed"
+if echo "$LT" | grep -qE "[0-9]+ passed, 0 failed"; then
+    log "  intro_text_test: $(echo "$LT" | tail -1)"
 else
     fail "简介清洗单测未通过: $LT"
 fi

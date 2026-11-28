@@ -37,6 +37,12 @@ function M.install(env)
             ok_text = _("移除"),
             callback = function(ok)
                 if not ok then return end
+                self:_doRemoveBook(book)
+            end,
+        }
+    end
+    -- 删除的实际执行体（确认框之后走这里；自动用例也直接调它）
+    function XRead:_doRemoveBook(book)
                 self:runQuiet(function()
                     local del_ok = self.client:deleteBook(book)
                     if os.getenv("XREAD_AUTOTEST") then
@@ -57,17 +63,64 @@ function M.install(env)
                                 self.cover_cache:removeBook(book)
                             end
                         end)
-                        -- 刷新书架缓存（移除后重新拉取）
-                        pcall(function()
-                            local fresh = self.client:getBookshelf()
-                            if type(fresh) == "table" then self.meta_cache:putShelf(fresh) end
-                        end)
+                        -- 先本地摘掉：即使随后拉书架失败（离线/超时），
+                        -- 首页和书架也不会继续残留这本书
+                        pcall(function() self.meta_cache:removeShelfBook(book) end)
+                        -- 再拉一次最新书架，确认服务端状态
+                        local fresh
+                        local ok_fresh, res = pcall(function() return self.client:getBookshelf() end)
+                        if ok_fresh and type(res) == "table" and #res > 0 then
+                            fresh = res
+                            pcall(function() self.meta_cache:putShelf(res) end)
+                        end
+                        -- 最后重建当前可见的界面：原来只写了缓存文件，
+                        -- 屏幕上的图层还是旧的，用户看到「删了书还在」。
+                        pcall(function() self:_refreshShelvesAfterRemove(book, fresh) end)
                     else
                         self:showInfo(_("移除失败"))
                     end
                 end)
-            end,
-        }
+    end
+    --- 删除一本书后重建当前可见的书架 / 首页。
+    -- @param book        被删的书（用于兜底过滤）
+    -- @param fresh_books 删除后重新拉到的书架（可能为 nil：网络失败时用本地缓存）
+    function XRead:_refreshShelvesAfterRemove(book, fresh_books)
+        local books = fresh_books
+        if type(books) ~= "table" then
+            books = self.meta_cache:getShelf(nil) or {}
+        end
+        -- 兜底再过滤一次：缓存里万一还留着同一本，也别画出来
+        local want = tostring(book and book.bookUrl or "")
+        local kept = {}
+        for _i, b in ipairs(books) do
+            if want == "" or tostring(b.bookUrl or "") ~= want then kept[#kept + 1] = b end
+        end
+        books = kept
+        if os.getenv("XREAD_AUTOTEST") then
+            print(string.format("[XREAD_AUTOTEST] shelf_refresh_after_remove name=%s left=%d",
+                tostring(book and book.name or ""), #books))
+            pcall(function() io.stdout:flush() end)
+        end
+        local shelf = self._shelf_view
+        if shelf and not shelf._miu_closed then
+            -- 全屏书架在栈里且盖着首页：只重建书架，首页等返回时再重建
+            if #books > 0 then
+                self:showBookshelf(self._shelf_page or 1, books)
+            else
+                pcall(function() UIManager:close(shelf) end)
+                self._shelf_view, SHARED.shelf_view = nil, nil
+                self:showHome(self._home_shelf_page or 1)
+            end
+            return
+        end
+        if self._home_view and not self._home_view._miu_closed then
+            self._home_refresh_at = 0
+            if type(self._rebuildHomeNow) == "function" then
+                pcall(function() self:_rebuildHomeNow() end)
+            else
+                pcall(function() self:_refreshHomeIfOpen() end)
+            end
+        end
     end
     -- 正文「下载」：把整本书导出为 EPUB 到 Kindle/KOReader 本地文档目录。
     -- 后端无整本下载接口，按目录逐章 getBookContent；优先用本地章节缓存， networked 拉取带重试。
@@ -441,6 +494,11 @@ function M.install(env)
         local Archiver = require("ffi/archiver")
         local batch = tonumber(self:getSetting("comic_chapters", "5")) or 5
         if batch < 1 then batch = 1 end
+        -- 单次打开的下载预算（秒）：漫画一章常 8~20 张图，5 章就是上百张。
+        -- 某张图卡住时不能把界面一直冻着——到点就用已下到的图先打开，
+        -- 剩下的下次进书再补（cbz 有图就能读）。
+        local budget = tonumber(self:getSetting("comic_open_budget", "30")) or 30
+        local deadline = os.time() + math.max(5, budget)
         local last = math.min(start_index + batch - 1, #chapters)
         local path = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. start_index .. ".cbz"
         local arc = Archiver.Writer:new{}
@@ -455,14 +513,30 @@ function M.install(env)
         -- 否则 libarchive 句柄泄漏，并留下半个 .cbz（下次会被当成完整缓存直接打开）。
         local ok_loop, loop_err = pcall(function()
             for i = start_index, last do
+                if os.time() > deadline then
+                    if os.getenv("XREAD_AUTOTEST") then
+                        print(string.format("[XREAD_AUTOTEST] comic_budget_stop i=%d images=%d", i, total_img))
+                    end
+                    break
+                end
                 local ch = chapters[i]
                 if ch then
                     local ok, html = pcall(function() return self.client:getBookContentRaw(ch, book) end)
+                    if not ok then
+                        -- 第一次可能是后端正在联网抓这一话（或本地网络抖了一下）：
+                        -- 立刻重试一次，第二次基本命中后端刚写好的缓存。
+                        ok, html = pcall(function() return self.client:getBookContentRaw(ch, book) end)
+                        if ok and os.getenv("XREAD_AUTOTEST") then
+                            print(string.format("[XREAD_AUTOTEST] comic_chapter_retry i=%d ok=true", i))
+                        end
+                    end
                     if ok then
                         local urls = self.client:extractImageUrls(html)
                         local n, failed = 0, 0
                         for j, url in ipairs(urls) do
-                            local data, err = self.client:downloadImage(url, nil, book.origin)
+                            if os.time() > deadline then break end
+                            -- 单张 10s：漫画 CDN 正常 0.15s，卡住的图不该拖垮整页
+                            local data, err = self.client:downloadImage(url, nil, book.origin, 10)
                             if data then
                                 n = n + 1
                                 arc:addFileFromMemory(string.format("%04d_%04d.jpg", i, j), data, mtime)

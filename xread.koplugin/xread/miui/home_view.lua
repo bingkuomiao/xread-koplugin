@@ -247,18 +247,32 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local intro_h = math.max(UiScale.dp(42, 38, 58), math.floor(inner_h * .17))
     local body_h = math.max(1, inner_h - intro_h - section_gap - bar_h)
 
+    -- 右上角刷新按钮（替代原「历史 ›」）：热区比图标略大一点，
+    -- 电子墨水屏上手指落点偏差大，26dp 常常点不中。
+    local history_h = UiScale.dp(30, 26, 38)
+    local history_w = book.on_refresh and UiScale.dp(32, 28, 42) or 0
+    -- 顶栏（「最近阅读」+ 刷新）只有一个行高：图标和文字同高、同顶线，
+    -- 原来图标用 30dp 的整块高度、文字垂直居中，视觉上一高一低对不齐。
+    local head_row_h = math.max(UiScale.dp(19, 17, 26), math.min(history_h, UiScale.dp(24, 22, 32)))
+    local header_h = head_row_h
+    -- 行高提前算：封面顶边要和书名首行对齐，必须先知道顶栏 / 书名起点。
+    local line_h = math.max(UiScale.dp(15, 13, 20), math.floor(body_h * .088))
+    local title_y = header_h + math.max(1, math.floor(line_h * .12))
+    -- 封面上移：顶边对齐书名首行（原来在 body_h 里垂直居中，比书名低半行）。
+    local cover_top = math.max(0, math.min(title_y, body_h - 1))
+
     local baseline_h = math.max(0, tonumber(shelf_cover_h) or 0)
     local baseline_w = math.max(0, tonumber(shelf_cover_w) or 0)
     local minimum_h = UiScale.dp(mini and 126 or 136, mini and 108 or 116, mini and 184 or 198)
     local desired_h = math.max(minimum_h, baseline_h)
-    local cover_h = math.min(body_h, desired_h)
+    local cover_h = math.min(math.max(1, body_h - cover_top), desired_h)
     local width_cap = math.max(1, math.floor(inner_w * (mini and .50 or .46)))
     local desired_w = math.max(baseline_w, math.floor(cover_h * .715))
     local cover_w = math.min(width_cap, desired_w)
     -- Keep the same cover-box aspect rule as the shelf.  If width is the
     -- limiting factor, shrink height rather than squeezing the artwork.
     if cover_w < math.floor(cover_h * .715) then
-        cover_h = math.min(body_h, math.max(1, math.floor(cover_w / .715)))
+        cover_h = math.min(math.max(1, body_h - cover_top), math.max(1, math.floor(cover_w / .715)))
     else
         cover_w = math.min(width_cap, math.max(1, math.floor(cover_h * .715)))
     end
@@ -273,10 +287,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
             or placeholder(cover_w, cover_h, book.title, book.author)
     end
     local text_w = math.max(1, inner_w - cover_w - gap)
-    -- 右上角刷新按钮（替代原「历史 ›」）：热区比图标略大一点，
-    -- 电子墨水屏上手指落点偏差大，26dp 常常点不中。
-    local history_h = UiScale.dp(30, 26, 38)
-    local history_w = book.on_refresh and UiScale.dp(32, 28, 42) or 0
 
     local author = U.trim(tostring(book.author or ""))
     local category = U.trim(tostring(book.category or ""))
@@ -321,14 +331,12 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     -- 行距回到紧凑档：0.6.36 把行距放到 0.26 行高后，五行详情加书名会一路
     -- 顶到封面下边缘以外（用户反馈「间距又过大」）。字号保留比 0.6.35 略大一档，
     -- 行距收回 0.12，信息块整体落在封面高度范围内。
-    local line_h = math.max(UiScale.dp(15, 13, 20), math.floor(body_h * .088))
+    -- line_h / header_h / title_y / cover_top 已在封面计算前定好（封面要与书名对齐）。
     local meta_gap = math.max(1, math.floor(line_h * .12))
     -- 顶栏一行：左边「最近阅读」标签，右边刷新图标（参考图就是这个排法）。
     -- 书名不再和图标抢同一行：图标行独占，书名从它下面一行开始并用满 text_w。
     -- 原来书名只拿到 text_w - history_w，像「三国之蜀汉我做主」这种 8 字书名
     -- 会被挤成「三国之蜀汉我做」+「主」，第二行只剩一个字。
-    local header_h = math.max(history_h, UiScale.dp(22, 20, 30))
-    local title_y = header_h + math.max(1, math.floor(line_h * .12))
     local title_w = math.max(1, text_w)
     local info = OverlapGroup:new{dimen = Geom:new{w = text_w, h = info_h}, allow_mirroring = false}
     local function info_line(text, y, bold, size)
@@ -341,11 +349,10 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
             height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
         }}
     end
-    -- 「最近阅读」标签：仍和右上角刷新图标同一行，但横坐标改为 0，
-    -- 与下面封面的左边缘对齐（原先在 info 列里，x = cover_w + gap）。
+    -- 「最近阅读」标签：和右上角刷新按钮同一行、同一行高，横坐标 0 与封面左边缘对齐。
     -- 用黑色（灰色在电子墨水屏上发虚），字号比详情小一号不抢戏。
-    local label_h = math.max(1, math.min(history_h, UiScale.dp(18, 16, 24)))
-    local recent_label_y = math.max(0, math.floor((history_h - label_h) / 2))
+    local label_h = head_row_h
+    local recent_label_y = 0
     local recent_label
     if history_w > 0 then
         recent_label = TextBoxWidget:new{
@@ -376,8 +383,9 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     end)
     if os.getenv("XREAD_AUTOTEST") then
         -- 排版尺寸自检：字号/行距调过之后，靠这行数字判断简介还能放几行
-        print(string.format("[XREAD_AUTOTEST] hero_geom inner_h=%d body_h=%d intro_h=%d line_h=%d title_h=%d header_h=%d bar=%d title_used=%d",
-            inner_h, body_h, intro_h, line_h, title_h, header_h, bar_h, title_used_h or -1))
+        print(string.format("[XREAD_AUTOTEST] hero_geom inner_h=%d body_h=%d intro_h=%d line_h=%d title_h=%d header_h=%d bar=%d title_used=%d cover_top=%d cover_h=%d head_row=%d title_y=%d",
+            inner_h, body_h, intro_h, line_h, title_h, header_h, bar_h, title_used_h or -1,
+            cover_top, cover_h, head_row_h, title_y))
     end
     -- 书名与详情之间几乎不留空：书名框自身行高已经带了上下留白，
     -- 再叠一截间距就会看着「书名孤零零挂在上面」（用户反馈间距过大）。
@@ -398,7 +406,8 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         { text = last_chap_line, bold = false },
     }
     -- 详情块不要越过封面下边缘：行数多、空间紧时先压行间距（而不是让文字顶出去）。
-    local cover_bottom = (cover_h and cover_h > 0) and math.floor((body_h + cover_h) / 2) or 0
+    -- 封面底边：封面顶端对齐书名后，底边 = cover_top + cover_h（原来按居中估算）。
+    local cover_bottom = (cover_h and cover_h > 0) and math.floor(cover_top + cover_h) or 0
     local row_count = 0
     for _i, row in ipairs(rows) do if row.text ~= "" then row_count = row_count + 1 end end
     if row_count > 1 and cover_bottom > intro_top then
@@ -438,6 +447,9 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         text = intro_text,
         face = face("smallinfofont", mini and 9.0 or 9.6, mini and 12.2 or 13.0, mini and 7.6 or 8.0),
         width = inner_w, height = intro_box_h, height_adjust = false,
+        -- 行距放宽到 0.42em（默认 0.3）：封面上移后多出的空间用来拉开简介行距，
+        -- 密集中文在电子墨水屏上原来挤成一坨（用户反馈过于拥挤）。
+        line_height = 0.42,
         height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
     }
 
@@ -445,9 +457,12 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     if show_cover==false then
         body[#body + 1] = CenterContainer:new{dimen=Geom:new{w=text_w,h=body_h},info}
     else
+        -- 封面顶边 = 书名首行（cover_top），不再在 body_h 里垂直居中。
+        local cover_slot = OverlapGroup:new{dimen = Geom:new{w = cover_w, h = body_h}, allow_mirroring = false}
+        cover_slot[#cover_slot + 1] = OffsetContainer:new{x_off = 0, y_off = cover_top, cover}
         body[#body + 1] = OffsetContainer:new{x_off = 0, y_off = 0, HorizontalGroup:new{
             align = "center",
-            CenterContainer:new{dimen = Geom:new{w = cover_w, h = body_h}, cover},
+            cover_slot,
             HorizontalSpan:new{width = gap},
             CenterContainer:new{dimen = Geom:new{w = text_w, h = body_h}, info},
         }}
@@ -499,13 +514,15 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     layers[#layers + 1] = content
     local refresh_x = frame_inset + pad + cover_w + gap + math.max(0, text_w - history_w)
     local refresh_y = frame_inset + pad
+    -- 图标与「最近阅读」同顶线、同行高（head_row_h）；热区仍留高一点方便手指落点。
+    local refresh_hit_h = math.max(head_row_h, UiScale.dp(26, 24, 32))
     if history_w > 0 then
         -- 只画图标，不单独注册热区：OverlapGroup 的事件按「先加先收」分发，
         -- 单独的刷新热区要么被整卡 tap 吞掉、要么把整卡的点击全抢走。
         layers[#layers + 1] = OffsetContainer:new{
             x_off = refresh_x,
             y_off = refresh_y,
-            Ui.icon("↻", history_w, history_h, UiScale.dp(15, 12, 20), {
+            Ui.icon("↻", history_w, head_row_h, math.min(UiScale.dp(15, 12, 20), head_row_h), {
                 icon_key = "refresh", fgcolor = Blitbuffer.COLOR_DARK_GRAY,
             }),
         }
@@ -516,7 +533,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         if book.on_refresh and pos and anchor and tonumber(anchor.x) and tonumber(anchor.y) then
             local rx, ry = anchor.x + refresh_x, anchor.y + refresh_y
             if pos.x >= rx and pos.x < rx + history_w
-                and pos.y >= ry and pos.y < ry + history_h then
+                and pos.y >= ry and pos.y < ry + refresh_hit_h then
                 book.on_refresh()
                 return
             end

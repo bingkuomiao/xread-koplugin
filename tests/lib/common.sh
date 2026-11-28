@@ -56,6 +56,8 @@ emu_start() {
     export XREAD_AUTOTEST="$mode" XREAD_AUTOTEST_ONCE=1
     [ -n "$flow" ] && export XREAD_AUTOTEST_FLOW="$flow" || unset XREAD_AUTOTEST_FLOW
     # 测试书固定为健康书源（老子是马超），避免撞上书源挂掉返回垃圾正文的书（如 美味的皮肤，正文只剩 m3u8 链接）
+    # 注意：这本书哪天被移出书架也不会让用例假失败——插件侧找不到指定书名时会
+    # **优先挑小说**（漫画打开 .cbz，按 .html 断言正文的用例会挂），日志见 open_order。
     export XREAD_AUTOTEST_BOOK="${XREAD_AUTOTEST_BOOK:-老子是马超}"
 
     timeout 240 ./lib/koreader/koreader.sh /root >"$EMU_LOG" 2>&1 &

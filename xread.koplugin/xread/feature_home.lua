@@ -209,6 +209,60 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "update_tap" then
+            -- 回归（v0.6.44）：首页「更新」走网络守卫，但**不该**再弹「正在连接…」
+            -- 过程卡（用户要求这个过程提示只在「测试连接」里出现）。
+            -- 用例断言：出现 refresh_tap（按钮真的被按下）+ update_tap done，
+            -- 且全程没有 connecting_toast。
+            UIManager:scheduleIn(4, function()
+                local actions = self:buildHomeActions()
+                local cb = actions and actions[1] and actions[1].callback
+                if not cb then
+                    mark("flow=update_tap no_action")
+                    return
+                end
+                mark("flow=update_tap invoked")
+                pcall(cb)
+                UIManager:scheduleIn(8, function()
+                    mark("flow=update_tap done")
+                end)
+            end)
+        elseif flow == "remove_refresh" then
+            -- 回归（v0.6.44）：删除书籍后首页/书架必须立刻少一本。
+            -- 旧实现只更新了 shelf.json，屏幕上的图层还是旧的，用户看到「删了书还在」。
+            -- 这里把后端删除/书架读接口换成内存桩（不动真实书架），
+            -- 只验证「删完之后本地缓存 + 界面」这条链路。
+            UIManager:scheduleIn(3, function()
+                local shelf = self._shelf_books or {}
+                local victim = shelf[1]
+                if not victim then
+                    mark("flow=remove_refresh no_books")
+                    return
+                end
+                local orig_shelf = self.client.getBookshelf
+                -- 注意：桩**必须一直留着到会话结束**。_doRemoveBook 走 Trapper 协程，
+                -- 可能几秒后才真正执行 deleteBook；中途还原就等于对真实书架执行删除
+                -- （2026-11-28 踩过：把用户的「姻缘宝典」真删了）。
+                self.client.deleteBook = function() return true end
+                self.client.getBookshelf = function()
+                    local out = {}
+                    for _i, b in ipairs(shelf) do
+                        if tostring(b.bookUrl or "") ~= tostring(victim.bookUrl or "") then
+                            out[#out + 1] = b
+                        end
+                    end
+                    return out
+                end
+                mark("flow=remove_refresh invoked name=" .. tostring(victim.name)
+                    .. " total=" .. tostring(#shelf))
+                self:_doRemoveBook(victim)
+                UIManager:scheduleIn(6, function()
+                    -- 只还原本地书架缓存（数据层面），网络桩保持到进程退出，
+                    -- 防止协程晚到一步又把真书删掉。
+                    pcall(function() self.meta_cache:putShelf(shelf) end)
+                    mark("flow=remove_refresh done stash=" .. tostring(orig_shelf ~= nil))
+                end)
+            end)
         elseif flow == "updater_ensure_dir" then
             -- 回归（v0.6.32）：更新器建目录必须同时支持相对/绝对路径。
             -- 旧实现按绝对路径处理，plugin_root 是相对路径时会去 mkdir "/plugins/..."，

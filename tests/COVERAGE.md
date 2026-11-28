@@ -275,7 +275,7 @@ TC-40 的首页断言同步收紧为精确 `rows=2 cols=4`（原来是 rows=2 �
    纯章节标题、站点水印等非简介行，清掉 `& ;` 残缺实体与零宽字符。
    封面到简介的间距从 `section_gap` 提升为至少一个 `line_h`（空一行）。
    日志锚点 `hero_intro_filtered dropped=N` / `hero_intro ... intro_gap=N indent=2`；
-   纯 Lua 单测 `intro_text_test.lua` 12 项。
+   纯 Lua 单测 `intro_text_test.lua`（v0.6.44 起扩到 19 项）。
 3. **后端转码**：附件1说明后端已在 `get_cover` 命中与下载后把 AVIF/HEIC 转 JPEG 并回写缓存。
    插件侧不再在 `Accept` 里主动索要 AVIF，改为只声明 JPEG/PNG/WebP/GIF；
    魔数预检与 AVIF 负缓存保留作兜底。`cover_api_test.lua` 不受影响。
@@ -294,3 +294,35 @@ TC-40 的首页断言同步收紧为精确 `rows=2 cols=4`（原来是 rows=2 �
 新增 `42_hero_fixes`：纯 Lua 单测 + 源码文案核对 + `home`/`catalog`/`progress` 三段会话；
 截图复核「最近阅读」左对齐、封面与简介空一行、目录四按钮透明、进度卡「取消 / 等待」。
 TC-39 与 TC-40 的相关断言同步更新到新文案/新锚点。
+
+## 十七、v0.6.44 英雄卡精修 / 删除即刷新 / 漫画超时根治
+
+1. **英雄卡顶栏**：「最近阅读」与右上角刷新按钮统一到 `head_row_h`
+   （`hero_geom head_row == header_h`，`hero_recent ... y=0`），
+   图标高度不再比文字高一截；热区仍保留 26dp。
+2. **封面顶对齐**：封面从 `body_h` 垂直居中改为 `OffsetContainer{y=cover_top}`，
+   `cover_top = title_y`，高度收口到 `body_h - cover_top`
+   （`hero_geom cover_top == title_y`）。
+3. **简介行距**：`TextBoxWidget.line_height` 0.3 → 0.42，配合封面上移腾出的空间。
+4. **详情两行改写**：`progress_line` = 「最近 · 第 N 章 · 今天 22:37」，
+   `last_chap_line` 只留「共 N 章」（章节号不再重复）。
+5. **简介括号过滤**：`U.intro_text` 新增 `strip_intro_brackets`——
+   方括号（【】〖〗〔〕［］[]）连内容一起删；圆括号只删 ≤12 字且不带句读的短标签；
+   纯省略号/符号行按噪声丢弃。单测从 12 项扩到 19 项。
+6. **删除即刷新**：新增 `MetaCache:removeShelfBook` 与 `_refreshShelvesAfterRemove`；
+   删除后先本地摘书、再拉书架、最后重建当前可见界面（书架在栈里重建书架，否则重建首页）。
+   批量删除（书架管理）也同步清缓存。锚点 `shelf_refresh_after_remove ... left=N`。
+7. **漫画/更新超时根因**：`getChapterList` 默认 `refresh=1` 会逼后端重抓书源目录
+   （漫画实测 21.8s），远大于客户端超时 → 弹「失败：连接超时」。
+   现在默认 `refresh=0`（0.2~1.2s）、改走文档的 GET、超时 12s；
+   只有后台 fork 的「旧目录补新」用 `refresh=1`（30s）。
+8. **接口对齐文档 v1.0.48.217**：`getBookContent` 传 `bookUrl`（服务端缓存 key =
+   `md5(book_url)`）；`saveBookProgress` 同时发 `bookUrl/durChapterIndex`；
+   `saveBook.wordCount` 强制字符串（数字会 422）。
+9. **「正在连接…」收敛**：`withBackend` 默认不弹过程卡，只有「测试连接」传
+   `connecting=true`；连不上仍弹结论卡。
+10. **图片下载**：单张超时 20s → 10s；漫画单次打开 30s 总预算，到点用已下到的图先打开。
+
+新增 `43_hero_layout_v2`（几何断言 + 删除刷新计数 + 更新/测试连接两条网络路径）
+与 `44_comic_open`（真机链路：目录 → 正文 → 46 张图 → CBZ → 阅读器）。
+`42_hero_fixes` 的单测判定改为 `N passed, 0 failed`，不再写死 12 项。
