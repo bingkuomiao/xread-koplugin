@@ -420,7 +420,7 @@ function M.install(env)
                     local reason = ok and _("服务端与插件目录内都没有可用的更新包")
                         or readable_error(manifest)
                     logger.warn("xread update check failed:", tostring(reason))
-                    self:showInfo(T(_("检查更新失败\n原因：%1"), reason), 6)
+                    self:showInfo{ msg = _("检查更新失败"), note = T(_("原因：%1"), reason) }
                     return
                 end
                 self._update_manifest = manifest
@@ -526,8 +526,11 @@ function M.install(env)
             self._update_info = nil
             logger.info("xread update installed:",
                 tostring(changed), "changed,", tostring(skipped), "skipped")
-            self:showInfo(T(_("更新完成（变更 %1 个文件，跳过 %2 个未变更）\n正在重启 KOReader…"),
-                tostring(changed), tostring(skipped)), 8)
+            self:showInfo{
+                msg = T(_("更新完成（变更 %1 个文件，跳过 %2 个未变更）"),
+                    tostring(changed), tostring(skipped)),
+                note = _("正在重启 KOReader…"),
+            }
             -- 确认框已包含「会重启」，这里直接重启；真重启不了才提示手动重启
             UIManager:scheduleIn(3, function()
                 local ok = pcall(function() UIManager:restartKOReader() end)
@@ -1315,10 +1318,16 @@ function M.install(env)
         if changed then
             BackendProbe.check(addr, 2.5, function(ok, reason)
                 if ok then
-                    self:showInfo(T(_("地址已保存：%1\n连接正常"), display_address(addr)), 4)
+                    self:showInfo{
+                        msg = T(_("地址已保存：%1"), display_address(addr)),
+                        note = _("连接正常"),
+                    }
                 else
-                    self:showInfo(T(_("地址已保存：%1\n但连接失败：%2\n\n请核对 IP、端口，以及后端服务是否已启动。"),
-                        display_address(addr), readable_error(reason)), 10)
+                    self:showInfo{
+                        msg = T(_("地址已保存：%1"), display_address(addr)),
+                        note = T(_("但连接失败：%1\n\n请核对 IP、端口，以及后端服务是否已启动。"),
+                            readable_error(reason)),
+                    }
                 end
             end)
         end

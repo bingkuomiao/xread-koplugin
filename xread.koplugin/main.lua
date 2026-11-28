@@ -312,44 +312,31 @@ end
 -- 现在固定「知道了」按钮 + 右上角 ✕ 两个出口，且点卡片外区域不关闭
 -- （dismissable=false），必须由用户明确关掉。
 -- 第二个参数 timeout 已废弃，仅为兼容历史调用保留，传了也不会自动关闭。
-function XRead:showInfo(text, _timeout)
-    local txt = tostring(text or "")
-    if txt == "" then return end
+--- 提示卡（统一走 dialog_card.Card）。
+---
+--- 分层由调用点显式给出，本函数不再对文案做「找冒号 / 匹配失败$ / 抠末尾括号」
+--- 的隐式猜测——那种做法文案一改标点就错位，且会对本不需要分层的普通提示误伤。
+--- 两种用法：
+---   showInfo("纯文本", timeout)                  —— 整句作为 msg，不解析
+---   showInfo{ title="失败：", msg="连接超时", note="（服务器无响应）" }
+--- 自动演验收只认 notice_shown/closed 的 id，len 保留为拼接全文长度以兼容旧日志。
+function XRead:showInfo(text_or_opts, _timeout)
+    local title, msg, note
+    if type(text_or_opts) == "table" then
+        local o = text_or_opts
+        title = o.title
+        msg = o.msg or o.text
+        note = o.note
+    else
+        msg = tostring(text_or_opts or "")
+    end
+    if (not msg or msg == "") and not (title and title ~= "") then return end
     -- 每个提示一个序号：自动演验收据此断言「同一张卡没有被自动关掉」
     self._notice_seq = (self._notice_seq or 0) + 1
     local id = self._notice_seq
     if os.getenv("XREAD_AUTOTEST") then
-        print("[XREAD_AUTOTEST] notice_shown id=" .. tostring(id) .. " len=" .. tostring(#txt))
-    end
-    -- Dialog Kit 错误提示三层：标题「失败：」+ 主信息浓墨加粗 + 行内说明弱化。
-    -- 单行「失败：连接超时（服务器无响应）」拆成 title/msg/note；
-    -- 多行文案仍按「首行主信息、其余说明」拆。调用点文案与日志锚点都不动。
-    local msg, note, title
-    local first_line, rest = txt:match("^([^\n]+)\n(.*)$")
-    if first_line then
-        msg, note = first_line, rest
-    else
-        msg = txt
-        -- 拆「XX失败：」前缀作标题（UTF-8 字面匹配，避免 Lua 模式按字节拆中文）
-        local ps, pe = msg:find("：", 1, true)
-        if not ps then ps, pe = msg:find(":", 1, true) end
-        if ps then
-            local lead = msg:sub(1, ps - 1)
-            if lead:match("失败$") then
-                title = lead .. msg:sub(ps, pe)
-                local body = msg:sub(pe + 1)
-                -- 末尾「（…）」作弱化说明（保留全角括号）
-                local ob = body:find("（", 1, true)
-                if ob and body:match("）$") then
-                    local cb = body:find("）", ob, true)
-                    if cb and cb > ob then
-                        note = body:sub(ob, cb + 2)
-                        body = body:sub(1, ob - 1)
-                    end
-                end
-                msg = body
-            end
-        end
+        local full = (title or "") .. (msg or "") .. (note or "")
+        print("[XREAD_AUTOTEST] notice_shown id=" .. tostring(id) .. " len=" .. tostring(#full))
     end
     MessageBox.show{
         title = title,
@@ -431,6 +418,22 @@ local function readable_error(msg)
     end
     if #s > 90 then s = s:sub(1, 90) .. "…" end
     return s
+end
+
+--- 把一条可读错误拆成「主信息 + 行内说明」两层，供失败类提示卡显式传分层。
+--- 只抠末尾全角「（…）」作 note，其余原样作 msg；这是唯一允许拆括号的地方，
+--- 且由调用点显式调用（showInfo 本身不再做任何隐式解析）。
+--- @return msg, note（note 可能 nil）
+local function readable_error_parts(msg)
+    local s = readable_error(msg)
+    local ob = s:find("（", 1, true)
+    if ob and s:match("）$") then
+        local cb = s:find("）", ob, true)
+        if cb and cb > ob then
+            return s:sub(1, ob - 1), s:sub(ob, cb + 2)
+        end
+    end
+    return s, nil
 end
 
 -- ---------- 后端可用性守卫 ----------
@@ -594,7 +597,8 @@ function XRead:withBackend(fn, opts)
         local ok_fn, err = pcall(fn)
         if not ok_fn then
             logger.warn("xread guarded task failed:", tostring(err))
-            self:showInfo(_("失败：") .. readable_error(err), 6)
+            local body, hint = readable_error_parts(err)
+            self:showInfo{ title = _("失败："), msg = body, note = hint }
             if type(opts.on_fail) == "function" then
                 pcall(opts.on_fail, err)
             end
@@ -617,8 +621,8 @@ function XRead:runQuiet(fn)
             if msg:find("后端返回", 1, true) then
                 msg = msg:match("(后端返回[^|]+)") or msg
             end
-            msg = readable_error(msg)
-            self:showInfo(_("失败：") .. msg)
+            local body, hint = readable_error_parts(msg)
+            self:showInfo{ title = _("失败："), msg = body, note = hint }
         end
     end)
 end
@@ -648,7 +652,8 @@ function XRead:ensureLogin()
     self.client.address = address
     local ok, err = pcall(function() self.client:login(user, pass) end)
     if not ok then
-        self:showInfo(_("登录失败：") .. readable_error(err))
+        local body, hint = readable_error_parts(err)
+        self:showInfo{ title = _("登录失败："), msg = body, note = hint }
         return false
     end
     self._token_addr = address
@@ -685,7 +690,8 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     local function doLogin()
         local ok, err = pcall(function() self.client:login(username, password) end)
         if not ok then
-            self:showInfo(_("账号已保存，但重新登录失败：") .. readable_error(err))
+            local body, hint = readable_error_parts(err)
+            self:showInfo{ title = _("账号已保存，但重新登录失败："), msg = body, note = hint }
         else
             self._token_addr = address
             self._token_user = username
@@ -1521,7 +1527,7 @@ function XRead:testConnection()
         logger.warn("xread health failed:", reason)
         -- 端口通了但服务不健康：也进冷却，避免反复等
         self:markBackendDown(reason)
-        self:showInfo(T(_("连接失败：%1\n%2"), addr, reason), 8)
+        self:showInfo{ msg = T(_("连接失败：%1"), addr), note = reason }
     end, { force = true, timeout = 2.5, connecting = true })
 end
 
@@ -2126,7 +2132,8 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
                 local ok, err = pcall(function() self:showHome(self._home_shelf_page or 1) end)
                 if not ok then
                     logger.warn("xread back to home failed:", tostring(err))
-                    self:showInfo(_("返回首页失败：") .. readable_error(err))
+                    local body, hint = readable_error_parts(err)
+                    self:showInfo{ title = _("返回首页失败："), msg = body, note = hint }
                 elseif shelf and not shelf._miu_closed then
                     pcall(function() UIManager:close(shelf) end)
                 end
@@ -3480,6 +3487,7 @@ require("xread.feature_book_cache").install{
     removeBookCacheFiles = removeBookCacheFiles,
     fileSize = fileSize,
     readable_error = readable_error,
+    readable_error_parts = readable_error_parts,
     reapSubProcess = reapSubProcess,
 }
 

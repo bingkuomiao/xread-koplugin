@@ -44,6 +44,9 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
 local UICommon = require("xread/ui_common")
+-- 纯工具层：折行（card_text）与 autotest 几何观测（card_autotest）已从布局核心拆出。
+local CardText = require("xread.card_text")
+local CardAutotest = require("xread.card_autotest")
 
 local M = {}
 
@@ -84,58 +87,6 @@ function M.metrics()
         div_h = Screen:scaleBySize(DIVIDER_H),
         radius = CARD_RADIUS,
     }
-end
-
-----------------------------------------------------------------------
--- 文字换行：按像素宽贪心折行（提示文案都很短，够用）
-----------------------------------------------------------------------
-local function utf8Chars(s)
-    local out = {}
-    local i, n = 1, #s
-    while i <= n do
-        local b = s:byte(i)
-        local len = 1
-        if b >= 0xF0 then len = 4
-        elseif b >= 0xE0 then len = 3
-        elseif b >= 0xC0 then len = 2 end
-        out[#out + 1] = s:sub(i, i + len - 1)
-        i = i + len
-    end
-    return out
-end
-
-local function measure(text, face, bold)
-    local ok, w = pcall(function()
-        return TextWidget:new{ text = text, face = face, bold = bold }:getSize().w
-    end)
-    return ok and tonumber(w) or (tonumber(#text) or 0) * 10
-end
-
-local function wrapText(text, face, max_w)
-    local lines = {}
-    local paras = {}
-    for para in (tostring(text or "") .. "\n"):gmatch("([^\n]*)\n") do
-        paras[#paras + 1] = para
-    end
-    if #paras == 0 then paras = { "" } end
-    for _i, para in ipairs(paras) do
-        if para == "" then
-            lines[#lines + 1] = ""
-        else
-            local cur = ""
-            for _j, ch in ipairs(utf8Chars(para)) do
-                local cand = cur .. ch
-                if cur ~= "" and measure(cand, face) > max_w then
-                    lines[#lines + 1] = cur
-                    cur = ch
-                else
-                    cur = cand
-                end
-            end
-            if cur ~= "" then lines[#lines + 1] = cur end
-        end
-    end
-    return lines
 end
 
 ----------------------------------------------------------------------
@@ -241,7 +192,7 @@ function Card:_build()
 
     -- 槽位② body
     local function addLines(str, face, bold)
-        local lines = wrapText(str, face, inner_w)
+        local lines = CardText.wrapText(str, face, inner_w)
         for _i, line in ipairs(lines) do
             content[#content + 1] = TextWidget:new{
                 text = (line == "" and " " or line), face = face, bold = bold,
@@ -357,42 +308,16 @@ function Card:setText(msg, note)
 end
 
 --- 第 i 个按钮中心的绝对坐标（autotest / 点击锚点）。
---- 用与布局一致的手算公式，不依赖 widget.dimen.x/y（布局前它是相对值）。
+--- 实现已拆到 card_autotest.lua，这里保留薄封装使外部调用方式不变。
 function Card:buttonCenter(i)
-    local m = self._m
-    local n = self._n_btn or 0
-    if not self._btn_widgets or i < 1 or i > n then return nil end
-    local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local card_top = math.floor(-m.top_ratio * sh + (sh - self._card_h) / 2)
-    local bw = math.floor(self.inner_w / n)
-    local bx = math.floor((sw - self.card_w) / 2 + m.pad + bw * (i - 1) + bw / 2)
-    local by = card_top + m.pad + self._content_h - math.floor(self.btn_h / 2)
-    return bx, by
+    return CardAutotest.buttonCenter(self, i)
 end
 
 --- 输出 autotest 几何（两种标签都保留，兼容原有用例）。
 --- 每个按钮单独一行 btnN=x,y —— 用例用 grep btn1= 精确取第 1 个按钮。
+--- 实现已拆到 card_autotest.lua，这里保留薄封装使外部调用方式不变。
 function Card:reportGeometry(prefix)
-    if not os.getenv("XREAD_AUTOTEST") then return end
-    local n = self._n_btn or 0
-    if n <= 0 then return end
-    -- 进度卡保持原有的锚点习惯：只打「等待」命中点，不打 box_geom，
-    -- 避免干扰用例里 grep box_geom btn1= 取最后一条的断言。
-    if prefix == "progress" then
-        local wx, wy = self:buttonCenter(n)
-        if wx then
-            print(string.format("[XREAD_AUTOTEST] progress_card_wait_hit x=%d y=%d", wx, wy))
-        end
-    else
-        for i = 1, n do
-            local bx, by = self:buttonCenter(i)
-            print(string.format("[XREAD_AUTOTEST] box_geom n_btn=%d card=%dx%d top=%d btn%d=%d,%d",
-                n, self.card_w, self._card_h,
-                math.floor(-self._m.top_ratio * Screen:getHeight() + (Screen:getHeight() - self._card_h) / 2),
-                i, bx, by))
-        end
-    end
-    pcall(function() io.stdout:flush() end)
+    return CardAutotest.reportGeometry(self, prefix)
 end
 
 --- 收起按钮行（进度卡点「确定」后卡片变矮、任务继续）。

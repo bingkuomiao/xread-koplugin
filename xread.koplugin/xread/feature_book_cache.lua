@@ -27,6 +27,7 @@ function M.install(env)
     local removeBookCacheFiles = env.removeBookCacheFiles
     local fileSize = env.fileSize
     local readable_error = env.readable_error
+    local readable_error_parts = env.readable_error_parts
     local reapSubProcess = env.reapSubProcess
 
     -- ---------- 移除书籍（从后端书架删除） ----------
@@ -171,7 +172,7 @@ function M.install(env)
             end)
             if not ok_chapters or type(chapters) ~= "table" or #chapters == 0 then
                 Trapper:clear()
-                self:showInfo(_("下载失败：无法获取目录"))
+                self:showInfo{ title = _("下载失败："), msg = _("无法获取目录") }
                 return
             end
             local total = #chapters
@@ -226,7 +227,7 @@ function M.install(env)
                 logger.warn("xread export fork failed:", tostring(pid))
                 Trapper:clear()
                 pcall(os.remove, prog_file)
-                self:showInfo(_("下载失败：当前环境不支持后台任务"))
+                self:showInfo{ title = _("下载失败："), msg = _("当前环境不支持后台任务") }
                 return
             end
             -- 先关掉上面那条「正在准备目录…」：Trapper:clear() 会把它从窗口栈上摘掉，
@@ -288,14 +289,17 @@ function M.install(env)
             pcall(os.remove, prog_file)
             pcall(os.remove, res_file)
             if tag ~= "ok" or payload == "" then
-                self:showInfo(_("下载失败：") .. tostring(payload))
+                self:showInfo{ title = _("下载失败："), msg = tostring(payload) }
                 return
             end
             local size = fileSize(payload)
             -- 顺手把封面存到 EPUB 旁边：本地书架（含离线）就能显示和「我的书架」一样的封面
             pcall(function() self:saveLocalCover(book, payload) end)
-            self:showInfo(T(_("下载完成\n%1\n共 %2 章 · %3\n可在 KOReader 文件管理器打开"),
-                tostring(payload), tostring(total), tostring(size) .. " B"), 8)
+            self:showInfo{
+                msg = _("下载完成"),
+                note = T(_("%1\n共 %2 章 · %3\n可在 KOReader 文件管理器打开"),
+                    tostring(payload), tostring(total), tostring(size) .. " B"),
+            }
         end)
     end
     -- 正文里的「删除」直接删当前书；没有传入书时才列书单供选择
@@ -425,7 +429,7 @@ function M.install(env)
             if not (ok_fork and pid) then
                 Trapper:clear()
                 pcall(os.remove, prog_file)
-                self:showInfo(_("缓存失败：当前环境不支持后台任务"))
+                self:showInfo{ title = _("缓存失败："), msg = _("当前环境不支持后台任务") }
                 return
             end
             -- 主进程只轮询进度，不持有任何网络连接
@@ -572,7 +576,8 @@ function M.install(env)
         pcall(arc.close, arc)
         if not ok_loop then
             pcall(os.remove, path)
-            self:showInfo(_("漫画下载失败：") .. readable_error(loop_err))
+            local body, hint = readable_error_parts(loop_err)
+            self:showInfo{ title = _("漫画下载失败："), msg = body, note = hint }
             return
         end
         if total_img == 0 then
