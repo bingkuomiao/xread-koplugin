@@ -745,35 +745,11 @@ function M.install(env)
             padding = pad, margin = 0,
             card,
         }
-        local overlay_dimen = Geom:new{ w = sw, h = sh }
-        -- 必须用实例（:new）入窗：直接 show 类不会跑 _init，
-        -- _ordered_touch_zones 为 nil，任何手势广播都会 ipairs(nil) 崩溃
-        local Overlay = InputContainer:extend{}
-        function Overlay:init()
-            self.dimen = overlay_dimen
-            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = overlay_dimen } } }
-            if Device:hasKeys() then
-                self.key_events = { Close = { { Device.input.group.Back } } }
-            end
-            self[1] = CenterContainer:new{ dimen = overlay_dimen, frame }
-        end
-
-        function Overlay:onTap()
-            saveAndClose()
-            return true
-        end
-
-        function Overlay:onClose()
-            saveAndClose()
-            return true
-        end
-
-        function Overlay:paintTo(bb, x, y)
-            UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h)
-            self[1]:paintTo(bb, x, y)
-        end
-        dialog = Overlay:new{}
-        UIManager:show(dialog)
+        local Modal = require("xread.miui.modal")
+        dialog = Modal.show{
+            frame = frame,
+            on_close = saveAndClose,
+        }
     end
     -- 账号管理：配置昵称、用户名、密码；点空白/返回键即保存
     function XRead:showAccountManage()
@@ -958,35 +934,11 @@ function M.install(env)
             padding = pad, margin = 0,
             card,
         }
-        local overlay_dimen = Geom:new{ w = sw, h = sh }
-        -- 必须用实例（:new）入窗：直接 show 类不会跑 _init，
-        -- _ordered_touch_zones 为 nil，任何手势广播都会 ipairs(nil) 崩溃
-        local Overlay = InputContainer:extend{}
-        function Overlay:init()
-            self.dimen = overlay_dimen
-            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = overlay_dimen } } }
-            if Device:hasKeys() then
-                self.key_events = { Close = { { Device.input.group.Back } } }
-            end
-            self[1] = CenterContainer:new{ dimen = overlay_dimen, frame }
-        end
-
-        function Overlay:onTap()
-            saveAndClose()
-            return true
-        end
-
-        function Overlay:onClose()
-            saveAndClose()
-            return true
-        end
-
-        function Overlay:paintTo(bb, x, y)
-            UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h)
-            self[1]:paintTo(bb, x, y)
-        end
-        dialog = Overlay:new{}
-        UIManager:show(dialog)
+        local Modal = require("xread.miui.modal")
+        dialog = Modal.show{
+            frame = frame,
+            on_close = saveAndClose,
+        }
     end
     -- 书架管理：多选书籍 → 批量删除 / 移动分组
     function XRead:showShelfManage()
@@ -1775,34 +1727,11 @@ function M.install(env)
             body,
         }
         -- 全屏浮层：子控件未消费的点击 = 点空白 → 保存并关闭
-        local overlay_dimen = Geom:new{ w = sw, h = sh }
-        local Overlay = InputContainer:extend{}
-        function Overlay:init()
-            self.dimen = overlay_dimen
-            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = overlay_dimen } } }
-            if Device:hasKeys() then
-                self.key_events = { Close = { { Device.input.group.Back } } }
-            end
-            self[1] = CenterContainer:new{ dimen = overlay_dimen, frame }
-        end
-
-        function Overlay:onTap()
-            saveAndClose()
-            return true
-        end
-
-        function Overlay:onClose()
-            saveAndClose()
-            return true
-        end
-
-        function Overlay:paintTo(bb, x, y)
-            -- 半透明压暗：保留弹窗前的首页画面当背景（原来整屏灰底把内容全盖掉）
-            UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h)
-            self[1]:paintTo(bb, x, y)
-        end
-        dialog = Overlay:new{}
-        UIManager:show(dialog)
+        local Modal = require("xread.miui.modal")
+        dialog = Modal.show{
+            frame = frame,
+            on_close = saveAndClose,
+        }
     end
 
 end

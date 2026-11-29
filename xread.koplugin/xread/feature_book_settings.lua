@@ -521,34 +521,12 @@ function M.install(env)
             color = Blitbuffer.COLOR_BLACK,
             body,
         }
-        local overlay_dimen = Geom:new{ w = sw, h = sh }
-        local Overlay = InputContainer:extend{}
-        function Overlay:init()
-            self.dimen = overlay_dimen
-            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = overlay_dimen } } }
-            if Device:hasKeys() then
-                self.key_events = { Close = { { Device.input.group.Back } } }
-            end
-            self[1] = CenterContainer:new{ dimen = overlay_dimen, frame }
-        end
-
-        function Overlay:onTap()
-            closePanel()
-            return true
-        end
-
-        function Overlay:onClose()
-            closePanel()
-            return true
-        end
-
-        function Overlay:paintTo(bb, x, y)
-            UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h)
-            self[1]:paintTo(bb, x, y)
-        end
-        dialog = Overlay:new{}
+        local Modal = require("xread.miui.modal")
+        dialog = Modal.show{
+            frame = frame,
+            on_close = closePanel,
+        }
         self._book_settings_dialog = dialog
-        UIManager:show(dialog)
     end
 end
 

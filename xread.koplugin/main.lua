@@ -2987,6 +2987,14 @@ function XRead:showMoreListPanel(title, items, opts)
     local face_row = Font:getFace("cfont", 18)
     local face_hint = Font:getFace("smallinfofont", 13)
     local dialog  -- forward
+    -- 统一关闭路径（✕ / 点空白 / 返回键 / 行点击）：清引用 + full 刷。
+    -- 收敛到一处，既避免 four-copy 漂移，也保证 autotest 的 more_panel_reuse 语义。
+    local function dismiss()
+        if dialog then UIManager:close(dialog) end
+        if self._more_panel_view == dialog then self._more_panel_view = nil end
+        if SHARED.more_panel == dialog then SHARED.more_panel = nil end
+        UIManager:setDirty("all", "full")
+    end
     local MoreRow = InputContainer:extend{
         text = nil, width = nil, height = nil, callback = nil,
     }
@@ -3044,13 +3052,10 @@ function XRead:showMoreListPanel(title, items, opts)
             callback = function()
                 -- callback 为空的行是纯信息展示（如版本号），点击无动作
                 if item.callback then
-                    UIManager:close(dialog)
-                    if self._more_panel_view == dialog then self._more_panel_view = nil end
-                    if SHARED.more_panel == dialog then SHARED.more_panel = nil end
-                    -- 这个面板是整屏的（居中卡片 + 压暗遮罩），关掉后必须整屏重绘：
-                    -- 否则接手的界面只刷自己那块，底下会留一条旧卡片/底图的残影
-                    -- （「系统管理」打开 KOReader 菜单时最明显：底部残留一行提示文字）。
-                    UIManager:setDirty("all", "full")
+                    -- dismiss 统一做「关面板 + 清引用 + 整屏重绘」：这个面板是整屏的
+                    -- （居中卡片 + 压暗遮罩），不整屏重绘底下会留旧卡片/底图残影
+                    -- （「系统管理」打开 KOReader 菜单时最明显）。
+                    dismiss()
                     -- 动作挪到下一 tick：同一帧里「关面板 + 开菜单」在卡顿（事件排队）
                     -- 时会被这次整屏重绘盖掉，屏幕上看不出任何变化（用户报的
                     -- 「点系统管理没反应」）。分开两个 tick，菜单一定画在面板之后。
@@ -3085,12 +3090,7 @@ function XRead:showMoreListPanel(title, items, opts)
     if title_stretch < 0 then title_stretch = 0 end
     card[#card + 1] = HorizontalGroup:new{ align = "center",
         title_tw, HorizontalSpan:new{ width = title_stretch },
-        UICommon.closeButtonAtEdge(function()
-            if dialog then UIManager:close(dialog) end
-            if self._more_panel_view == dialog then self._more_panel_view = nil end
-            if SHARED.more_panel == dialog then SHARED.more_panel = nil end
-            UIManager:setDirty("all", "full")
-        end, pad, close_w) }
+        UICommon.closeButtonAtEdge(dismiss, pad, close_w) }
     card[#card + 1] = HorizontalSpan:new{ width = Screen:scaleBySize(14) }
     card[#card + 1] = LineWidget:new{
         dimen = Geom:new{ w = inner_w, h = 1 },
@@ -3111,45 +3111,16 @@ function XRead:showMoreListPanel(title, items, opts)
         padding = pad, margin = 0,
         card,
     }
-    -- 点空白或按返回键直接关闭（无草稿要保存）
-    local overlay_dimen = Geom:new{ w = sw, h = sh }
-    -- 必须用实例（:new）入窗：直接 show 类不会跑 _init，
-    -- _ordered_touch_zones 为 nil，任何手势广播都会 ipairs(nil) 崩溃
-    local Overlay = InputContainer:extend{}
-    function Overlay:init()
-        self.dimen = overlay_dimen
-        self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = overlay_dimen } } }
-        if Device:hasKeys() then
-            self.key_events = { Close = { { Device.input.group.Back } } }
-        end
-        self[1] = CenterContainer:new{ dimen = overlay_dimen, frame }
-    end
-
-    function Overlay:onTap()
-        UIManager:close(dialog)
-        if self._owner and self._owner._more_panel_view == dialog then self._owner._more_panel_view = nil end
-        if SHARED.more_panel == dialog then SHARED.more_panel = nil end
-        UIManager:setDirty("all", "full")   -- 整屏重绘，防残影
-        return true
-    end
-
-    function Overlay:onClose()
-        UIManager:close(dialog)
-        if self._owner and self._owner._more_panel_view == dialog then self._owner._more_panel_view = nil end
-        if SHARED.more_panel == dialog then SHARED.more_panel = nil end
-        UIManager:setDirty("all", "full")
-        return true
-    end
-
-    function Overlay:paintTo(bb, x, y)
-        UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h)
-        self[1]:paintTo(bb, x, y)
-    end
-    dialog = Overlay:new{}
+    -- 点空白或按返回键直接关闭（无草稿要保存）。外壳统一走 Modal 工厂：
+    -- 单实例互斥 + show 前整屏基线刷（修正文重影）+ 半透明遮罩，都在工厂里。
+    local Modal = require("xread.miui.modal")
+    dialog = Modal.show{
+        frame = frame,
+        on_close = dismiss,
+    }
     dialog._owner = self
     self._more_panel_view = dialog
     SHARED.more_panel = dialog
-    UIManager:show(dialog)
     if opts and type(opts.on_rows_built) == "function" then
         pcall(opts.on_rows_built, rows_map)
     end
