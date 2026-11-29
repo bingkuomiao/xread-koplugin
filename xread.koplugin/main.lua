@@ -7,14 +7,11 @@ local DataStorage  = require("datastorage")
 local LuaSettings  = require("luasettings")
 local UIManager    = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-local InputDialog  = require("ui/widget/inputdialog")
-local Menu         = require("ui/widget/menu")
 local ConfirmBox   = require("ui/widget/confirmbox")
 local Trapper      = require("ui/trapper")
 local Event        = require("ui/event")
 local Device       = require("device")
 local Screen       = require("device").screen
-local DeviceListener = require("device/devicelistener")
 local util         = require("util")
 local XUtil = require("xread.util")
 local lfs          = require("libs/libkoreader-lfs")
@@ -51,13 +48,11 @@ local MetaCache = require("xread.meta_cache")
 local GridShelf = require("xread.shelf_grid")
 -- miuread 视觉层（第一步：书架 / 第二步：首页 / 第三步：阅读工具栏）；数据层仍走 xread.client
 local MiuiShelf = require("xread.miui.full_shelf_view")
-local MiuiHome = require("xread.miui.home_view")
 local Repaint = require("xread.miui.repaint")
 local MiuiUtil = require("xread.miui.util")
 local ReaderToolbar = require("xread.miui.reader_toolbar")
 local CatalogView = require("xread.catalog_view")
 local QuickPanel = require("xread.quick_panel")
-local ReadingStats = require("xread.reading_stats")
 local UICommon = require("xread.ui_common")
 local BookExport = require("xread.book_export")
 -- 长任务进度框：单实例、文字原地刷新（替代 Trapper:info 的空框闪屏）
@@ -305,16 +300,17 @@ end
 -- 常没读完就没了，用户只能反复触发同一个错误去「抢读」。
 -- 现在固定「知道了」按钮 + 右上角 ✕ 两个出口，且点卡片外区域不关闭
 -- （dismissable=false），必须由用户明确关掉。
--- 第二个参数 timeout 已废弃，仅为兼容历史调用保留，传了也不会自动关闭。
 --- 提示卡（统一走 dialog_card.Card）。
 ---
 --- 分层由调用点显式给出，本函数不再对文案做「找冒号 / 匹配失败$ / 抠末尾括号」
 --- 的隐式猜测——那种做法文案一改标点就错位，且会对本不需要分层的普通提示误伤。
 --- 两种用法：
----   showInfo("纯文本", timeout)                  —— 整句作为 msg，不解析
+---   showInfo("纯文本")                            —— 整句作为 msg，不解析
 ---   showInfo{ title="失败：", msg="连接超时", note="（服务器无响应）" }
+--- 提示卡一律等用户手动关闭，不设 timeout（v0.6.33 起，见 TC-35）：历史调用里
+--- 的第二参数 timeout 早已废弃、传了也不生效，相关传参已一并清除。
 --- 自动演验收只认 notice_shown/closed 的 id，len 保留为拼接全文长度以兼容旧日志。
-function XRead:showInfo(text_or_opts, _timeout)
+function XRead:showInfo(text_or_opts)
     local title, msg, note
     if type(text_or_opts) == "table" then
         local o = text_or_opts
@@ -375,20 +371,23 @@ end
 -- 不弹「加载中/正在…」模态框——弹窗会吞掉用户点击并触发 Trapper 的
 -- Paused 确认框；静默模式下任务期间的点击只是排队，任务结束后立即生效。
 -- 验收用高精度时间戳（socket 可用时到毫秒，否则退到秒）
-local function autotest_now()
+-- 高精度时间源（唯一实现）：socket.gettime 秒数；socket 不可用时退到 os.time()。
+-- autotest_now（验收费时，格式化字符串）与 now_ms（连接耗时/进度节流）共用它。
+local function highres_time()
     local ok, socket = pcall(require, "socket")
     if ok and socket and socket.gettime then
-        return string.format("%.3f", socket.gettime())
+        return socket.gettime(), true
     end
-    return tostring(os.time())
+    return os.time(), false
+end
+-- 验收费时用：socket 可用时格式化到毫秒，否则退到秒级整数（与收敛前逐字一致）
+local function autotest_now()
+    local t, precise = highres_time()
+    return precise and string.format("%.3f", t) or tostring(t)
 end
 -- 毫秒时间戳：测连接耗时、更新进度节流都用它（socket 不可用时退到秒级）
 local function now_ms()
-    local ok, socket = pcall(require, "socket")
-    if ok and socket and socket.gettime then
-        return socket.gettime() * 1000
-    end
-    return os.time() * 1000
+    return highres_time() * 1000
 end
 -- 把底层异常洗成人话：去掉 client.lua:141: 这类源码位置、URL，
 -- 常见网络错误映射成中文；其余保留原文并截断
@@ -1149,7 +1148,7 @@ function XRead:testConnection()
                 pcall(function() self._home_view:updateHeader{ sync_text = _("已连接") } end)
             end
             -- 成功也给回执：结论 + 地址 + 耗时，能判断是否连错了机器
-            self:showInfo(T(_("已连接：%1（%2 ms）"), addr, tostring(ms)), 6)
+            self:showInfo(T(_("已连接：%1（%2 ms）"), addr, tostring(ms)))
             if Autotest.enabled() then Autotest.log("health_ok") end
             return
         end

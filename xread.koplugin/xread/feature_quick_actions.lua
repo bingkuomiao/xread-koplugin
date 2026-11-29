@@ -168,7 +168,7 @@ function M.install(env)
             self._local_view = nil
         end
         if #files == 0 then
-            self:showInfo(_("暂无本机导出的书（在正文里按「下载」导出）"), 6)
+            self:showInfo(_("暂无本机导出的书（在正文里按「下载」导出）"))
             return
         end
         local miui_books = {}
@@ -235,12 +235,12 @@ function M.install(env)
                 if Autotest.enabled() then
                     Autotest.logf("local_open keep_shelf=%s path=%s",
                         tostring(view and not view._closed), tostring(path))
-                    pcall(function() io.stdout:flush() end)
+                    Autotest.flush()
                 end
                 self:openLocalBook(path, function()
                     if Autotest.enabled() then
                         Autotest.log("local_open reader_ready close_shelf=1")
-                        pcall(function() io.stdout:flush() end)
+                        Autotest.flush()
                     end
                     closeView(true)
                 end)
@@ -294,7 +294,7 @@ function M.install(env)
                 if Autotest.enabled() then
                     Autotest.logf("local_book_deleted path=%s ok=%s",
                         tostring(path), tostring(removed))
-                    pcall(function() io.stdout:flush() end)
+                    Autotest.flush()
                 end
                 -- 重开列表：删完立刻看到结果，不留一张点不开的空卡片
                 self:showLocalBooks()

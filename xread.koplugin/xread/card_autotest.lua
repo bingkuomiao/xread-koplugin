@@ -50,7 +50,7 @@ function M.reportGeometry(card, prefix)
                 i, bx, by)
         end
     end
-    pcall(function() io.stdout:flush() end)
+    Autotest.flush()
 end
 
 return M

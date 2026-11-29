@@ -69,6 +69,10 @@ function M.show(text, opts)
                 buttons[#buttons + 1] = {
                     text = wait_button and "等待" or "确定",
                     bold = true,
+                    -- 「确定」= 收起按钮行、卡片变矮、任务继续（hideButtons 只重建内容）。
+                    -- 必须阻止 Card 按钮包装的 self:close()，否则整卡被关、进度不再可见。
+                    -- 「等待」分支内部会自己 M.close()，这里保持默认 true 即可。
+                    close_on_tap = not wait_button,
                     callback = function()
                         toast.confirmed = true
                         last_confirmed = true
@@ -77,7 +81,7 @@ function M.show(text, opts)
                             toast.waiting = true
                             if Autotest.enabled() then
                                 Autotest.log("progress_wait=1 task_kept=true")
-                                pcall(function() io.stdout:flush() end)
+                                Autotest.flush()
                             end
                             M.close()
                         else
@@ -113,7 +117,7 @@ function M.show(text, opts)
         if with_buttons and not only_cancel then
             card:reportGeometry("progress")
         end
-        pcall(function() io.stdout:flush() end)
+        Autotest.flush()
     end
     return toast
 end

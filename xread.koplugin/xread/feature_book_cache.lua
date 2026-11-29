@@ -51,7 +51,7 @@ function M.install(env)
                     if Autotest.enabled() then
                         Autotest.logf("shelf_book_removed name=%s ok=%s",
                             tostring(book.name or ""), tostring(del_ok == true))
-                        pcall(function() io.stdout:flush() end)
+                        Autotest.flush()
                     end
                     if del_ok then
                         -- 清本地：章节分片目录 + 目录缓存 + 整本缓存文件 + 封面缓存
@@ -102,7 +102,7 @@ function M.install(env)
         if Autotest.enabled() then
             Autotest.logf("shelf_refresh_after_remove name=%s left=%d",
                 tostring(book and book.name or ""), #books)
-            pcall(function() io.stdout:flush() end)
+            Autotest.flush()
         end
         local shelf = self._shelf_view
         if shelf and not shelf._miu_closed then
@@ -309,7 +309,7 @@ function M.install(env)
             if Autotest.enabled() then
                 Autotest.logf("remove_flow_requested name=%s",
                     tostring(book.name or ""))
-                pcall(function() io.stdout:flush() end)
+                Autotest.flush()
             end
             self:_confirmRemoveBook(book)
             return

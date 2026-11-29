@@ -24,8 +24,6 @@ local TextWidget    = require("ui/widget/textwidget")
 -- 补 TextWidget 缺失的静态宽度测量（见 text_metrics.lua）
 require("xread.text_metrics")
 
-local TextBoxWidget = require("ui/widget/textboxwidget")
-
 local FrameContainer = require("ui/widget/container/framecontainer")
 
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -502,7 +500,7 @@ function CatalogView:init()
         end
         Autotest.logf("catalog_buttons back_bg=%s order_bg=%s nav_bg=transparent text=black",
             bg_name(back_btn), bg_name(order_btn))
-        pcall(function() io.stdout:flush() end)
+        Autotest.flush()
     end
 
     local shelf_btn = back_btn

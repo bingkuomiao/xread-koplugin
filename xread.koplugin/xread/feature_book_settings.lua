@@ -12,9 +12,7 @@ local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local _ = require("gettext")
-local T = require("ffi/util").template
 local UICommon = require("xread.ui_common")
-local MessageBox = require("xread.message_box")
 
 local M = {}
 
@@ -163,7 +161,7 @@ function M.install(env)
         end)
         if not ok then
             logger.warn("xread zh convert rewrite failed")
-            self:showInfo(_("简繁切换失败，重新打开本章后生效"), 5)
+            self:showInfo(_("简繁切换失败，重新打开本章后生效"))
             return
         end
         UIManager:nextTick(function() hotReload(ui, SHARED.txt_path) end)
