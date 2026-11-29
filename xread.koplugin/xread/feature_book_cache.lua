@@ -58,8 +58,7 @@ function M.install(env)
                             local util = require("util")
                             local dir = self.chapter_cache:dirFor(book)
                             if lfs.attributes(dir, "mode") == "directory" then util.purgeDir(dir) end
-                            local meta_path = self.meta_cache:chaptersPath(book)
-                            if meta_path and lfs.attributes(meta_path, "mode") == "file" then os.remove(meta_path) end
+                            self.meta_cache:removeChapters(book)
                             removeBookCacheFiles(book)
                             if self.cover_cache and self.cover_cache.removeBook then
                                 self.cover_cache:removeBook(book)

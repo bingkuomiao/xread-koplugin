@@ -18,6 +18,7 @@ local GestureRange  = require("ui/gesturerange")
 local UIManager     = require("ui/uimanager")
 
 local ImageWidget   = require("ui/widget/imagewidget")
+local Perf          = require("xread.perf")
 
 local TextWidget    = require("ui/widget/textwidget")
 
@@ -283,7 +284,7 @@ function MiniButton:onTap()
 
 end
 function CatalogView:init()
-
+    Perf.begin("catalog_build")
     local chapters = self.chapters or {}
 
     local L = CatalogView.computeLayout()
@@ -801,6 +802,8 @@ function CatalogView:init()
         self:_scheduleCacheTick()
 
     end
+
+    Perf.finish("catalog_build", "rows=" .. tostring(self._page_size or 0))
 
 end
 

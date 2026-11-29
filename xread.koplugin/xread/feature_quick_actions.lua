@@ -18,6 +18,7 @@ local ReaderToolbar = require("xread.miui.reader_toolbar")
 local ReadingStats = require("xread.reading_stats")
 local BookExport = require("xread.book_export")
 local MessageBox = require("xread.message_box")
+local Perf = require("xread.perf")
 local ProgressToast = require("xread.progress_toast")
 local Repaint = require("xread.miui.repaint")
 
@@ -678,6 +679,7 @@ function M.install(env)
     -- 按当前页码重算「第 N / M 章」和章节名，刷新正文工具栏 + 底栏。
     -- 原来只有 onReaderReady（打开/跳章）时刷一次，正常翻页跨章后一直是旧章节名。
     function XRead:_refreshReaderChromeFromPage()
+        Perf.begin("page_chrome")
         local ui = self.ui
         if not (ui and SHARED.book) then return end
         local doc = ui.document
@@ -718,6 +720,7 @@ function M.install(env)
         if footer and footer.updateFooterText then
             pcall(function() footer:updateFooterText(true) end)
         end
+        Perf.finish("page_chrome")
     end
     -- 每次阅读器加载好文档记一个会话起点，退出时结算到阅读记录
     function XRead:onReaderReady()

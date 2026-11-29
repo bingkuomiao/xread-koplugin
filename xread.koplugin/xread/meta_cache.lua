@@ -6,6 +6,7 @@
 local DataStorage = require("datastorage")
 local util        = require("util")
 local XUtil = require("xread.util")
+local Perf = require("xread.perf")
 
 local json
 pcall(function() json = require("json") end)
@@ -36,6 +37,35 @@ local function readJson(path)
     local ok, data = pcall(function() return json.decode(s) end)
     if ok and type(data) == "table" then return data end
     return nil
+end
+
+-- ---------- 目录缓存摘要旁路 ----------
+-- 判断「目录缓存还新不新」只需要 time / total / 条数 三个数，完全没必要把
+-- 整个章节数组解成 Lua 表：实测 2698 章 427KB 一本书解一次 38ms、临时多占
+-- 4MB 堆；首页一次预取 4 本 = 90ms + 8MB 分配，真机上就是明显的 GC 抖动。
+-- 于是每次写 chapters_xxx.json 时顺手写一个十几字节的 .hdr，
+-- 新鲜度检查走它，只有真要章节内容（开书）时才解 JSON。
+local function hdrPath(path)
+    return path .. ".hdr"
+end
+
+local function readHdr(path)
+    local f = io.open(hdrPath(path), "r")
+    if not f then return nil end
+    local s = f:read("*l")
+    f:close()
+    if type(s) ~= "string" then return nil end
+    local t, total, n = s:match("^(%-?%d+)\t(%-?%d+)\t(%d+)")
+    if not t then return nil end
+    return { time = tonumber(t) or 0, total = tonumber(total) or 0, n = tonumber(n) or 0 }
+end
+
+local function writeHdr(path, time, total, n)
+    local f = io.open(hdrPath(path), "w")
+    if not f then return nil end
+    f:write(string.format("%d\t%d\t%d\n", tonumber(time) or 0, tonumber(total) or 0, tonumber(n) or 0))
+    f:close()
+    return true
 end
 
 local function writeJson(path, data)
@@ -165,22 +195,78 @@ end
 
 -- 读目录缓存。total 变化时（后端目录有更新）自动失效。
 function MetaCache:getChapters(book, max_age)
-    local d = readJson(self:chaptersPath(book))
-    if not d or type(d.chapters) ~= "table" or #d.chapters == 0 then return nil end
+    Perf.begin("meta_chapters")
+    local path = self:chaptersPath(book)
     local total = tonumber(book.totalChapterNum or 0)
+    -- 摘要先判「注定失效」：目录已更新或超龄时直接返回 nil，
+    -- 省掉这次注定要被丢掉的全量解码。
+    local hdr = readHdr(path)
+    if hdr then
+        local stale = (total > 0 and hdr.total > 0 and total ~= hdr.total)
+            or (max_age and os.time() - hdr.time > max_age)
+            or hdr.n <= 0
+        if stale then
+            Perf.finish("meta_chapters", "hdr_stale chapters=" .. tostring(hdr.n))
+            return nil
+        end
+    end
+    local d = readJson(path)
+    local kb = 0
+    pcall(function()
+        local ok_lfs, lfs_mod = pcall(require, "libs/libkoreader-lfs")
+        if ok_lfs and lfs_mod then kb = math.floor((lfs_mod.attributes(path, "size") or 0) / 1024) end
+    end)
+    Perf.finish("meta_chapters", "file_kb=" .. tostring(kb) .. " chapters=" .. tostring(d and d.chapters and #d.chapters or 0))
+    if not d or type(d.chapters) ~= "table" or #d.chapters == 0 then return nil end
     local cached_total = tonumber(d.total or 0)
     if total > 0 and cached_total > 0 and total ~= cached_total then return nil end
     if max_age and os.time() - (tonumber(d.time) or 0) > max_age then return nil end
+    -- 老缓存没有摘要文件：顺手补一份，下次走快路径
+    if not hdr then writeHdr(path, d.time, cached_total, #d.chapters) end
     return d.chapters
+end
+
+--- 只判「目录缓存是否新鲜」，不返回章节内容、不解 JSON。
+-- 首页/书架的预取只需要知道「要不要去后台补」，用它可以把
+-- 每本书的判断成本从 tens of ms 降到一次 open+read 十几字节。
+function MetaCache:hasFreshChapters(book, max_age)
+    local path = self:chaptersPath(book)
+    local total = tonumber(book.totalChapterNum or 0)
+    -- 摘要和正文是两个文件：正文被删/写坏而摘要还在时不能当成命中
+    if not fileMtime(path) then return false end
+    local hdr = readHdr(path)
+    if not hdr then
+        -- 没有摘要（老缓存/从没抓过）：解一次补齐摘要，之后走快路径
+        local d = readJson(path)
+        if not d or type(d.chapters) ~= "table" or #d.chapters == 0 then return false end
+        hdr = { time = tonumber(d.time) or 0, total = tonumber(d.total) or 0, n = #d.chapters }
+        writeHdr(path, hdr.time, hdr.total, hdr.n)
+    end
+    if hdr.n <= 0 then return false end
+    if total > 0 and hdr.total > 0 and total ~= hdr.total then return false end
+    if max_age and os.time() - hdr.time > max_age then return false end
+    return true
+end
+
+--- 删掉一本书的目录缓存（正文 + 摘要）。只删 JSON 会把摘要留在盘上，
+-- 下次 hasFreshChapters 会误判成「还有新鲜目录」。
+function MetaCache:removeChapters(book)
+    local path = self:chaptersPath(book)
+    pcall(os.remove, path)
+    pcall(os.remove, hdrPath(path))
 end
 
 function MetaCache:putChapters(book, chapters)
     if type(chapters) ~= "table" or #chapters == 0 then return nil end
-    return writeJson(self:chaptersPath(book), {
-        time = os.time(),
-        total = tonumber(book.totalChapterNum or 0),
+    local path = self:chaptersPath(book)
+    local t, total = os.time(), tonumber(book.totalChapterNum or 0)
+    local ok = writeJson(path, {
+        time = t,
+        total = total,
         chapters = chapters,
     })
+    if ok then writeHdr(path, t, total, #chapters) end
+    return ok
 end
 
 return MetaCache

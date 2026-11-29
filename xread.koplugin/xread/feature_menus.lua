@@ -18,6 +18,7 @@ local T = require("ffi/util").template
 local MiuiHome = require("xread.miui.home_view")
 local UICommon = require("xread.ui_common")
 local MessageBox = require("xread.message_box")
+local Perf = require("xread.perf")
 local ProgressToast = require("xread.progress_toast")
 local BackendProbe = require("xread.backend_probe")
 local Repaint = require("xread.miui.repaint")
@@ -207,9 +208,21 @@ function M.install(env)
         if os.getenv("XREAD_NO_UPDATER") == "1" then return end
         -- 首页会反复重建，别每次都发一遍列目录请求：整个会话只起一条检查链
         if self._update_check_started then return end
+        -- 按「升级管理」里选的周期节流。这一条以前是每次启动都查，而查一次要在
+        -- UI 线程上同步跑「登录 + 列 WebDAV 目录」：实测 2.17s + 2.92s ≈ 5s，
+        -- 这 5 秒里点任何按钮都没反应（用户反馈的「卡一下之后点更多/系统管理没反应」
+        -- 就是它）。周期没到就直接跳过，一次都不发请求。
+        local secs = UPDATE_PERIOD_SECONDS[self:updateCheckPeriod()]
+        local last = tonumber(self:getSetting("update_last_check", "0")) or 0
+        if secs and last > 0 and os.time() - last < secs then
+            logger.info("xread update check skipped: within period, next in",
+                secs - (os.time() - last), "s")
+            return
+        end
         self._update_check_started = true
         self._update_checked = true
-        UIManager:scheduleIn(delay or 10, function() self:_runUpdateCheck() end)
+        -- 延后到 45s：开机前 30s 是用户最可能连点的时候，别在这时候抢 UI 线程
+        UIManager:scheduleIn(delay or 45, function() self:_runUpdateCheck() end)
     end
 
     --- 按「升级管理」里的周期排下一次自动检查（「启动时」= 不重复）
@@ -230,6 +243,8 @@ function M.install(env)
 
     --- 跑一次静默检查；先排下一次，本轮失败也不会把周期链断掉
     function XRead:_runUpdateCheck()
+        Perf.begin("update_check")
+        self:saveSetting("update_last_check", tostring(os.time()))
         self:_scheduleNextUpdateCheck()
         Trapper:wrap(function()
                 local ok, updater = pcall(function()
@@ -253,6 +268,7 @@ function M.install(env)
                     end
                 end
                 local ok_check, manifest, info = pcall(function() return self:checkUpdateBest(updater) end)
+                Perf.finish("update_check", "newer=" .. tostring(info and info.newer))
                 Trapper:clear()
                 if not ok_check or not manifest or not info then
                     -- 静默失败，但留下可查的痕迹（离线/没登录是常态，不打扰用户）

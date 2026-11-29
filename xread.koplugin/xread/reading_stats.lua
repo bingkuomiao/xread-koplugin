@@ -7,6 +7,7 @@
 -- 阅读时长趋势柱状图、读得最多的书 Top 榜。
 -- 数据：KOReader 自带 statistics.sqlite3 + 插件自己的阅读会话记录（兜底）。
 local UICommon        = require("xread.ui_common")
+local Perf = require("xread.perf")
 local Repaint         = require("xread.miui.repaint")
 
 local Prims           = require("xread.miui.ui_primitives")
@@ -638,6 +639,7 @@ end
 function ReadingStats.getHomeStats() return getHomeStats() end
 
 function ReadingStats:init()
+    Perf.begin("stats_init")
 
     -- 默认展示「周」：日视图对大部分人只有今天一根柱子，周视图才能看出这周读了多少
     self.tab = "Week"
@@ -761,7 +763,9 @@ function ReadingStats:init()
 
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
 
+    Perf.finish("stats_init", "books=" .. tostring(ranked_count))
 end
+
 function ReadingStats:buildTabs()
 
     local L = self.L

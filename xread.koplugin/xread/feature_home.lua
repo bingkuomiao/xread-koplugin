@@ -19,6 +19,7 @@ local MiuiHome = require("xread.miui.home_view")
 local Repaint = require("xread.miui.repaint")
 local ReadingStats = require("xread.reading_stats")
 local ProgressToast = require("xread.progress_toast")
+local Perf = require("xread.perf")
 local ActivityStatus = require("xread.activity_status")
 
 local M = {}
@@ -748,10 +749,12 @@ function M.install(env)
     end
 
     function XRead:showHome(page)
+        Perf.begin("home_build")
         -- 注意：单实例收尾放在「数据已经准备好、马上要建新首页」处（见下方 MiuiHome.show 前），
         -- 不能一进函数就关旧首页——否则中途取书架失败会只剩空白/底层视图可看。
         local ttl = tonumber(self:getSetting("shelf_cache_ttl", "300")) or 300
         local books = self.meta_cache:getShelf(ttl)
+        Perf.mark("home_shelf_read")
         if not books then
             -- 缓存过期时先用旧缓存渲染（进度可能略旧），后台再静默刷新；
             -- 避免从书架点返回时卡在同步网络请求上（真机表现为「返回没反应」）
@@ -800,6 +803,7 @@ function M.install(env)
         end
         -- 只展示小说与漫画（过滤视频类条目）
         books = BookFilter.filterReadable(books)
+        Perf.mark("home_filtered")
         if not books or #books == 0 then
             self:showBackendIssue{
                 title = _("首页加载失败"),
@@ -825,8 +829,12 @@ function M.install(env)
         local show_n = #page_books
         -- 预取本页书籍的章节目录（hero 最近在读优先），点书秒开
         self:_prefetchRecentChapters(books, page_books)
+        Perf.mark("home_prefetch_done")
+        Perf.mark("home_pref")
         local cover_paths = self:prepareCovers(page_books, 1, show_n, layout, true)
+        Perf.mark("home_covers")
         local miui_books = self:_toMiuiBooks(page_books, cover_paths)
+        Perf.mark("home_data", "books=" .. tostring(#books))
         -- hero = 最近读的书：按最后阅读时间（durChapterTime）挑，没有时间信息的老数据
         -- 才回退到章节号。用章节号时，上月读到第 500 章的书会一直霸占首页卡片，
         -- 而昨天读到第 3 章的根本不会出现。
@@ -860,10 +868,13 @@ function M.install(env)
             end
         end
         local hero = self:_makeHeroInfo(hero_book, cover_paths)
+        Perf.mark("home_hero")
         self._hero_ref = hero   -- 自动验收用：hero_title flow 会换成长书名重排这张卡
         -- 右侧区域：上面时钟，下面本周阅读记录（每天打卡）
         local week_stats = {}
+        Perf.mark("home_hero_stats")
         pcall(function() week_stats = ReadingStats.getHomeStats() end)
+        Perf.mark("home_week_stats")
         local username = tostring(self:getSetting("username", "") or "")
         -- 首页显示昵称：设置里的昵称优先，其次登录账号名，最后兜底「书友」
         local nickname = tostring(self:getSetting("nickname", "") or "")
@@ -934,7 +945,12 @@ function M.install(env)
         -- 首页实例，show 会原地更新它并返回；若它被文件管理器盖住，首页就永远出不来。
         pcall(function() MiuiHome.close() end)
         self._home_view = nil
+        Perf.mark("home_before_show")
         local view = MiuiHome.show(opts)
+        Perf.finish("home_build", "page_books=" .. tostring(#page_books))
+        UIManager:scheduleIn(0, function()
+            Perf.mark("home_painted")
+        end)
         self._home_view = view
         SHARED.home_view = view
         -- 首屏封面队列是否还在跑：更新提示要等它结束再弹（见 _notifyUpdateWhenHomeReady）
@@ -961,7 +977,7 @@ function M.install(env)
             pcall(function() view:updateBook(tostring(b.bookUrl)) end)
         end)
         -- 自动检查更新：首页起来后错峰查一次，发现新版才提示（失败无声）
-        self:quietUpdateCheck(10)
+        self:quietUpdateCheck(45)
         -- 看书时攒下的「发现新版本」提示，回到首页再补一次
         if self._update_pending_notice then
             self._update_pending_notice = nil
@@ -1048,6 +1064,7 @@ function M.install(env)
     end
 
     function XRead:showBookshelf(page, cached_books)
+        Perf.begin("shelf_build")
         page = page or 1
         local ok, books
         if cached_books then
@@ -1086,11 +1103,18 @@ function M.install(env)
         -- 本函数已在 runQuiet 的 Trapper 协程里，不能再套 Trapper:wrap
         local cover_paths = self:prepareCovers(books, first, last, layout, true)
         -- 第一步整搬 miuread 书架视觉层：默认走新视图，XREAD_SHELF_LEGACY=1 回退旧版
+        Perf.mark("shelf_covers")
         if os.getenv("XREAD_SHELF_LEGACY") == "1" then
             self:showShelfGrid(books, page, cover_paths)
         else
             self:showMiuiShelfGrid(books, page, cover_paths)
         end
+        Perf.finish("shelf_build", "books=" .. tostring(#books))
+        Perf.mark("shelf_after_show")
+        UIManager:scheduleIn(0, function()
+            Perf.mark("shelf_painted")
+            Perf.phase("shelf_idle")
+        end)
     end
 end
 

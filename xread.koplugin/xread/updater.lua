@@ -189,10 +189,11 @@ end
 --- 每项 { name, path, size, lastModified, version, md5 }
 --- 兼容后端 { isSuccess, data = [...] }、裸数组、以及 data.list/data.files 包装。
 function Updater:fetchFileList()
-    -- 列目录只给 10s：这步在 UI 线程同步跑，后端挂了也不该把首页拖住
+    -- 列目录只给 6s：这步在 UI 线程同步跑（socket.http 不让出），后端挂了
+    -- 就是整整一个超时时间的冻结，所以宁可早点放弃。
     local body, err = self:httpFetchVia(function()
         return self:fetchListUrl(os.time())
-    end, 10)
+    end, 6)
     if not body then return nil, err end
     local ok, decoded = pcall(json.decode, body)
     if not ok or type(decoded) ~= "table" then return nil, "目录清单格式无效" end

@@ -9,6 +9,7 @@
 local ltn12 = require("ltn12")
 local HttpClient = require("xread/http_client")
 local XUtil = require("xread.util")
+local Perf = require("xread.perf")
 
 local json
 local ok_json = pcall(function() json = require("json") end)   -- KOReader 内置 json
@@ -152,9 +153,11 @@ end
 --- 登录，成功后自动保存鉴权参数（封面本地资源接口需要）
 function Client:login(username, password)
     self.username, self.password = username, password
+    Perf.begin("net_login")
     local res = self:httpPost(self.address .. "/reader3/login", {
         isLogin = true, username = username, password = password, code = "",
     }, { timeout = 8 })
+    Perf.finish("net_login")
     assert(res.isSuccess, "登录失败: " .. tostring(res.errorMsg))
     self.accessToken = res.data and res.data.accessToken
     self.secureKey = res.data and res.data.secureKey
@@ -354,8 +357,10 @@ end
 -- 旧调用点里的 getBookshelf(true) 保留形参，只是不再影响请求。
 function Client:getBookshelf(_refresh, opts)
     opts = opts or {}
+    Perf.begin("net_bookshelf")
     local res = self:httpGet(self:apiUrl("getBookshelf"),
         { timeout = tonumber(opts.timeout) or 12 })
+    Perf.finish("net_bookshelf")
     assert(res.isSuccess, "获取书架失败: " .. tostring(res.errorMsg))
     return res.data or {}
 end
@@ -397,12 +402,14 @@ end
 -- 不传就只能靠「按章节反查书架」猜，反查不到时缓存一律不命中，
 -- 每次开书都要后端重新联网抓，慢到超时（漫画尤其明显）。
 function Client:getBookContent(chapter, book)
+    Perf.begin("net_content")
     local res = self:httpPost(self:apiUrl("getBookContent"), {
         chapterUrl = chapter.url or chapter.chapterUrl,
         bookUrl = book and book.bookUrl or nil,
         bookSourceUrl = book and book.origin or nil,
         refresh = 0,
     }, { retry = true, timeout = 12 })
+    Perf.finish("net_content")
     assert(res.isSuccess, "获取正文失败: " .. tostring(res.errorMsg))
     return htmlToText(res.data or "")
 end

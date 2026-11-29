@@ -3,6 +3,7 @@
 -- 退出书籍（CloseDocument）时自动中断后台缓存。
 -- 数据源：xread-fpk /reader3/*（用 xread/client.lua 封装）
 local Autotest = require("xread.autotest")
+local Perf = require("xread.perf")
 local DataStorage  = require("datastorage")
 local LuaSettings  = require("luasettings")
 local UIManager    = require("ui/uimanager")
@@ -756,6 +757,8 @@ end
 -- ---------- 插件实例 ----------
 
 function XRead:init()
+    Perf.begin("plugin_init")
+    Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
     -- 正文简繁转换模式（none / s 转简体 / t 转繁体）：拼正文时按这个模式转字
     SHARED.zh_mode = tostring(self:getSetting("zh_convert", "none") or "none")
@@ -1120,6 +1123,8 @@ function XRead:init()
             end)
         end)
     end
+    Perf.finish("plugin_init")
+    Perf.watchdog()
 end
 -- ---------- 主菜单 ----------
 
@@ -1265,6 +1270,7 @@ function XRead:_bgFetchChapters(book, delay, refresh)
         if self:_uiHasOverlay() then return end
         local client, cache = self.client, self.meta_cache
         local b = book
+        Perf.begin("prefetch_fork")
         local ok_fork, pid = pcall(ffiutil.runInSubProcess, function()
             local ok, chapters = pcall(function()
                 return client:getChapterList(b, { refresh = refresh })
@@ -1273,6 +1279,7 @@ function XRead:_bgFetchChapters(book, delay, refresh)
                 pcall(function() cache:putChapters(b, chapters) end)
             end
         end, false)
+        Perf.finish("prefetch_fork")
         if not (ok_fork and type(pid) == "number") then
             logger.warn("xread prefetch fork failed:", tostring(pid))
             return
@@ -1280,6 +1287,7 @@ function XRead:_bgFetchChapters(book, delay, refresh)
         -- 非阻塞轮询；isSubProcessDone(pid,false) 内部 waitpid(WNOHANG)，
         -- 子进程一退出就顺手回收，不产生僵尸。失败无声，下次再补。
         local function poll()
+            Perf.phase("prefetch_poll")
             if not ffiutil.isSubProcessDone(pid, false) then
                 UIManager:scheduleIn(0.3, poll)
                 return
@@ -1313,7 +1321,9 @@ function XRead:_prefetchRecentChapters(books, visible)
         end
     end
     local ttl = tonumber(self:getSetting("chapter_cache_ttl", "1800")) or 1800
-    if target and not self.meta_cache:getChapters(target, ttl) then
+    -- 只问「新不新」，不把章节数组解出来：这一步在首页每次进入都会跑，
+    -- 全量解码 4 本书 ≈ 90ms + 8MB 临时堆，而它的结论只是一个布尔值。
+    if target and not self.meta_cache:hasFreshChapters(target, ttl) then
         self:_bgFetchChapters(target, 0.5)
     end
     -- 其余可见书籍错峰预取目录（限制数量，避免一次进页面拉太多）
@@ -1323,7 +1333,7 @@ function XRead:_prefetchRecentChapters(books, visible)
         -- 排 6 本会在进书架那几秒里连续 fork + 并发 HTTP，反而拖慢点书。
         if b ~= target and n < 3 then
             n = n + 1
-            if not self.meta_cache:getChapters(b, ttl) then
+            if not self.meta_cache:hasFreshChapters(b, ttl) then
                 self:_bgFetchChapters(b, 1.5 + n * 2.5)
             end
         end
@@ -1339,7 +1349,9 @@ function XRead:warmup()
     if self._warmed then return end
     self._warmed = true
     UIManager:scheduleIn(3, function()
+        Perf.begin("warmup")
         pcall(function() self.meta_cache:warm() end)
+        Perf.finish("warmup")
     end)
 end
 
@@ -1408,6 +1420,7 @@ function XRead:_fetchCoverAsync(book, max_w, max_h, callback)
     end
     self._cover_inflight[key] = true
     local raw = cc:rawTempPath(book, max_w, max_h)
+    Perf.begin("cover_fork")
     local ok_fork, pid = pcall(ffiutil.runInSubProcess, function()
         local data, ferr = cc:fetchRaw(book, book.coverUrl)
         if data then
@@ -1416,6 +1429,7 @@ function XRead:_fetchCoverAsync(book, max_w, max_h, callback)
             cc:writeRawError(book, ferr, max_w, max_h)   -- 让主线程知道失败原因
         end
     end, false)
+    Perf.finish("cover_fork")
     if not (ok_fork and type(pid) == "number") then
         self._cover_inflight[key] = nil
         if callback then callback(nil) end
@@ -1428,9 +1442,11 @@ function XRead:_fetchCoverAsync(book, max_w, max_h, callback)
             return
         end
         self._cover_inflight[key] = nil
+        Perf.begin("cover_store")
         local ok2, p, perr = pcall(function()
             return cc:storeFromRawFile(book, max_w, max_h)
         end)
+        Perf.finish("cover_store", tostring(book and book.name or ""))
         if not (ok2 and p) then cc:markFailed(book, max_w, max_h, perr) end
         if callback then callback(ok2 and p or nil) end
     end
@@ -1460,6 +1476,7 @@ function XRead:_queueMissingCovers(books, first, last, layout, miui_books, view,
     self._cover_generation = gen
 
     local function nextOne(k)
+        Perf.phase("cover_queue_" .. tostring(k))
         if k > #queue then finish() return end
         UIManager:scheduleIn(0.05, function()
             if self._cover_generation ~= gen or view._miu_closed then finish() return end
@@ -1624,6 +1641,7 @@ function XRead:showShelfGrid(books, page, cover_paths)
     self._shelf_view = view
     SHARED.shelf_view = view
     UIManager:show(view)
+    Perf.phase("shelf_shown")
 end
 
 -- ---------- 第一步：miuread 书架视觉层（数据仍走 xread.client） ----------
@@ -1971,6 +1989,7 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
 end
 
 function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)
+    Perf.begin("catalog_open")
     if self._catalog_view then
         UIManager:close(self._catalog_view)
         self._catalog_view = nil
@@ -2007,6 +2026,7 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)
     self._catalog_view = view
     UIManager:show(view)
     UIManager:setDirty(view, "full")
+    Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
 end
 
 -- ---------- 开书：1 章即开 ----------
@@ -2025,6 +2045,7 @@ function XRead:_cancelOpenBook()
 end
 
 function XRead:openBook(book)
+    Perf.begin("open_book")
     -- 开书优先：先把「抢网络/抢 UI 线程」的后台任务全部停掉，再走网络取章节。
     -- 之前从书架点书慢，就是因为书架显示后还有一串目录预取、封面下载和
     -- health 心跳排队（都是同步阻塞请求），和开书互相等。
@@ -2129,6 +2150,7 @@ function XRead:_closeSwitchOverlay()
 end
 
 function XRead:_openHtmlSeamless(path)
+    Perf.begin("reader_open")
     UIManager:nextTick(function()
         local ReaderUI = require("apps/reader/readerui")
         local tries = 0
@@ -2144,6 +2166,7 @@ function XRead:_openHtmlSeamless(path)
                     if tf then tf:close() end
                 end
                 self.ui:switchDocument(path, true)
+                Perf.finish("reader_open", "switch")
                 if os.getenv("XREAD_AUTOTEST") == "opentime" then
                     Autotest.log("opentime: reader_shown="
                         .. autotest_now())
@@ -2158,6 +2181,7 @@ function XRead:_openHtmlSeamless(path)
             end
             self._opening_book = false
             pcall(function() ReaderUI:showReader(path, nil, true) end)
+            Perf.finish("reader_open", "show")
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
                 Autotest.log("opentime: reader_shown="
                     .. autotest_now())
@@ -2168,6 +2192,9 @@ function XRead:_openHtmlSeamless(path)
 end
 
 function XRead:openAtChapter(book, chapters, index)
+    Perf.begin("open_at_chapter")
+    Perf.mark("at_begin")
+    Perf.finish("open_book")
     if os.getenv("XREAD_DIAG") == "1" then
         print(string.format("[XREAD_DIAG] open_at index=%s total=%s title=%s",
             tostring(index), tostring(chapters and #chapters),
@@ -2209,6 +2236,7 @@ function XRead:openAtChapter(book, chapters, index)
         self:_closeSwitchOverlay()
         return
     end
+    Perf.mark("at_content")
     -- 拼 HTML：把本地已有的后续分片一并带上，第二次打开基本是秒开。
     -- 用 HTML 而不是 TXT：crengine 支持 h2 换页（新章起新页、标题加大加粗）、
     -- 段落缩进与空白行折叠（见 chapterBlock/chapterHtmlHead）；h2 还能自动生成原生 TOC。
@@ -2247,6 +2275,8 @@ function XRead:openAtChapter(book, chapters, index)
     -- 页码→章节换算会走进比例兜底，显示成完全不相干的章节。
     SHARED.doc_first, SHARED.doc_last = index, math.max(index, contig_end)
     SHARED.txt_path, SHARED.txt_size = path, fileSize(path)
+    Perf.mark("at_written")
+    Perf.finish("open_at_chapter")
     if os.getenv("XREAD_AUTOTEST") == "opentime" then
         Autotest.log("opentime: html_written=" .. autotest_now())
     end
@@ -2741,6 +2771,7 @@ function XRead:showMiuiToolbar()
     end)
     local opts = self:buildMiuiToolbarOptions(book, chapters, index, font_size)
     local panel, err = ReaderToolbar.show(opts, "xread-" .. tostring(SHARED.open_path or "reader"))
+    Perf.finish("quick_panel", "ok=" .. tostring(panel ~= nil))
     if not panel then
         logger.warn("xread miui toolbar failed:", tostring(err))
         self:showInfo(_("工具栏打开失败，已改用旧面板"))
@@ -2786,6 +2817,7 @@ function XRead:showMiuiToolbar()
 end
 
 function XRead:showQuickPanel()
+    Perf.begin("quick_panel")
     local book, chapters = SHARED.book, SHARED.chapters
     if not book or not chapters or #chapters == 0 then
         self:showInfo(_("这本书不是从阅读X打开的"))
@@ -2954,6 +2986,7 @@ end
 -- ---------- 更多面板（首页 ≡ / 设置入口） ----------
 -- 通用：标题 + 一列功能行 + 点空白/返回键关闭的全屏浮层
 function XRead:showMoreListPanel(title, items, opts)
+    Perf.begin("panel_build")
     -- 连点/卡顿排队时会连续调到这里：先把上一个关掉，避免两层完全重叠的面板。
     -- 引用必须放 SHARED：FM 和 ReaderUI 各有一个插件实例（各自一份 self），
     -- 用 self._more_panel_view 时两个实例互相看不见对方弹的面板，叠两层后
@@ -3121,6 +3154,7 @@ function XRead:showMoreListPanel(title, items, opts)
     dialog._owner = self
     self._more_panel_view = dialog
     SHARED.more_panel = dialog
+    Perf.finish("panel_build", "rows=" .. tostring(#items))
     if opts and type(opts.on_rows_built) == "function" then
         pcall(opts.on_rows_built, rows_map)
     end
