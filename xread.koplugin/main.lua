@@ -343,6 +343,13 @@ function XRead:showInfo(text_or_opts)
         end,
     }
 end
+--- 统一轻量提示门面：操作完成的「结果反馈」（已刷新/已同步/已取消/下载完成…）
+--- 走这里，自动消失、不打断阅读；与 showInfo（必须手动关的模态卡）分工明确。
+--- 所有 feature 模块都调 self:toast()，不再各自 new 原生 InfoMessage。
+function XRead:toast(text, timeout)
+    return MessageBox.toast(text, timeout)
+end
+
 -- 后台同步网络任务是否该让路：首页/书架之上盖了弹层（更多/设置/账号等）时，
 -- 同步 HTTP 会卡住 UI 线程，导致弹层里的点击要等十几秒才有反应。
 -- 判定方式：栈顶可见 widget 不是首页/书架视图本身，就认为有弹层，后台任务改期。
@@ -397,6 +404,10 @@ local function readable_error(msg)
     local s = tostring(msg or "")
     s = s:gsub("[%w_%-%./]+%.lua:%d+:%s*", "")
     s = s:gsub("https?://%S+", _("（服务器地址）"))
+    -- 本机绝对路径（下载/导出写出的文件，如 /mnt/us/documents/xread/xxx.epub）
+    -- 对用户没有意义又太长：统一折叠成「（本机文件）」，避免错误弹窗里露出一串路径。
+    -- 至少两段以上才匹配，避免误伤文案里的单个斜杠。
+    s = s:gsub("/[%w%.%-%_]+(:/?[%w%.%-%_]+)+/?", _("（本机文件）"))
     s = s:gsub("%s+", " ")
     local low = s:lower()
     if low:find("endpoint is not connected", 1, true)

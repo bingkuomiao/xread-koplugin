@@ -177,6 +177,9 @@ local Card = InputContainer:extend{
     on_tap = nil,
     sticky = false,
     full_refresh = false,
+    -- 轻提示（toast）用负值把卡片下移到屏幕偏下，避开正文/进度卡中心，减少打扰；
+    -- nil 时用默认 top_ratio（模态卡，居中偏上）。
+    top_ratio = nil,
     _miuread_transient = true,
     _miuread_modal_surface = true,
 }
@@ -327,8 +330,9 @@ function Card:_build()
     -- 注意：sw/sh 必须在这里重新取。init() 里的 local sw/sh 作用域不覆盖 _build()，
     -- 曾经漏掉 sw 导致 CenterContainer 的 dimen.w=nil → 居中算出 -card_w/2，卡片贴左被裁。
     local sw, sh = Screen:getWidth(), Screen:getHeight()
+    local top_ratio = self.top_ratio or m.top_ratio
     self[1] = CenterContainer:new{
-        dimen = Geom:new{ x = 0, y = math.floor(-m.top_ratio * sh), w = sw, h = sh },
+        dimen = Geom:new{ x = 0, y = math.floor(-top_ratio * sh), w = sw, h = sh },
         card,
     }
     self._card_w = self.card_w

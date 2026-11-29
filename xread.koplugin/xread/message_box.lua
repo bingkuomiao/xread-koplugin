@@ -19,6 +19,10 @@ local _ = require("gettext")
 
 local M = {}
 local live = nil
+-- 轻量 toast（自动消失的结果反馈）单独一条通道：它与模态卡 live 语义不同，
+-- 两者可以同时存在（toast 不顶掉正在操作的模态卡，模态卡也不该被 toast 冲掉）。
+-- 但 toast 自身全局单实例：新 toast 到达先收掉旧 toast，避免多条轻提示叠在一起。
+local toast_live = nil
 
 --- 提示/确认框：基于统一 Card，套上「单实例 + sticky + timeout」语义。
 function M.show(opts)
@@ -86,6 +90,51 @@ function M.show(opts)
         end)
     end
     return box
+end
+
+--- 统一轻量提示（toast）：操作完成的结果反馈，自动消失、不打断阅读。
+--- 与 show（模态卡）的区别：
+---   · toast 不设「知道了」按钮、不抢焦点、timeout 后自行收起；
+---   · toast 用负 top_ratio 把卡片下移到屏幕偏下，避开正文中心；
+---   · toast 仍走同一个 Card 底座（同一套视觉），仍进全局注册表（受 dismissAll 管理），
+---     但新 toast 只收掉旧 toast，不顶掉正在显示的模态卡 / 进度卡。
+--- timeout 默认 2.2s；传 0 表示常驻（极少用）。
+function M.toast(text, timeout)
+    text = tostring(text or "")
+    if text == "" then return nil end
+    M.closeToast()
+    local ok, box = pcall(function()
+        return DialogCard.Card:new{
+            msg = text,
+            show_close = false,
+            dismissable = false,
+            top_ratio = -0.24,   -- 负值 = 卡片中心下移，落在屏幕偏下
+            on_close = function()
+                if toast_live == box then toast_live = nil end
+            end,
+        }
+    end)
+    if not ok or not box then
+        logger.warn("[MiuRead][MessageBox] toast create failed", tostring(box))
+        return nil
+    end
+    toast_live = box
+    UIManager:show(box)
+    local t = tonumber(timeout) or 2.2
+    if t > 0 then
+        UIManager:scheduleIn(t, function()
+            if toast_live == box then M.closeToast() end
+        end)
+    end
+    return box
+end
+
+--- 只关掉当前 toast（不动模态卡）。单实例由 toast_live 保证。
+function M.closeToast()
+    local box = toast_live
+    if not box then return end
+    toast_live = nil
+    pcall(function() box:close() end)
 end
 
 --- 关闭当前提示/确认框（合并刷新，避免闪烁）。

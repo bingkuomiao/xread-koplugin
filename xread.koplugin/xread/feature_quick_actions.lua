@@ -280,9 +280,12 @@ function M.install(env)
     function XRead:confirmDeleteLocalBook(path)
         path = tostring(path or "")
         if path == "" then return end
+        -- 只显示书名，不展示本机完整路径（/mnt/us/documents/xread/… 又长又没用）。
+        local name = path:match("([^/\\]+)%.[eE][pP][uU][bB]$")
+            or path:match("([^/\\]+)$") or _("这本书")
         MessageBox.confirm{
-            msg = _("删除本机这一份？"),
-            note = T(_("%1\n服务器上的书和阅读进度不受影响。"), path),
+            msg = T(_("删除本机的「%1」？"), name),
+            note = _("服务器上的书和阅读进度不受影响。"),
             ok_text = _("删除"),
             callback = function(ok)
                 if not ok then return end
@@ -510,12 +513,9 @@ function M.install(env)
         if Autotest.enabled() then
             Autotest.logf("reader_refresh reload=%d path=%s", is_html and 1 or 0, path)
         end
-        -- 轻量反馈（1.5s 自动消失）：确认「确实做了事」，
-        -- 不用 showInfo 那种必须手动关的卡片
-        UIManager:show(require("ui/widget/infomessage"):new{
-            text = is_html and _("已刷新当前章节") or _("已重绘当前页"),
-            timeout = 1.5,
-        })
+        -- 轻量反馈：走统一 toast 通道（自动消失、不打断阅读），
+        -- 不再各自 new 原生 InfoMessage。
+        self:toast(is_html and _("已刷新当前章节") or _("已重绘当前页"), 1.5)
     end
 
     function XRead:syncProgress()

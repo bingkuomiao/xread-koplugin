@@ -444,14 +444,18 @@ function M.install(env)
         if self._opening_book or SHARED.open_path then return end
         self:runQuiet(function()
             local ok, books = pcall(function() return self.client:getBookshelf(true) end)
-            if not ok or type(books) ~= "table" or #books == 0 then
+            if not ok or type(books) ~= "table" then
+                -- 真正的网络/解析失败才提示，且用轻量 toast，不弹必须手动关的模态卡。
                 UIManager:nextTick(function()
-                    self:showBackendIssue{
-                        title = _("刷新失败"),
-                        msg = _("最近阅读暂时取不到"),
-                        note = _("先看缓存内容。"),
-                    }
+                    self:toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5)
                 end)
+                return
+            end
+            if #books == 0 then
+                -- 书架为空（暂无数据）是正常状态，不是错误：静默返回，不打扰。
+                if Autotest.enabled() then
+                    Autotest.log("hero_refresh empty books=0 no_notice")
+                end
                 return
             end
             pcall(function() self.meta_cache:putShelf(books) end)
@@ -526,10 +530,7 @@ function M.install(env)
         -- 而调用方往往就是「更多」面板里的「系统管理」：面板关了又开出同一个，
         -- 屏幕上毫无变化 —— 用户看到的就是「点系统管理没反应」。
         if Autotest.enabled() then Autotest.log("header_title fallback notice") end
-        UIManager:show(require("ui/widget/infomessage"):new{
-            text = _("系统菜单暂时打不开，请稍后再试"),
-            timeout = 3,
-        })
+        self:toast(_("系统菜单暂时打不开，请稍后再试"), 3)
     end
     -- 首页「同步」：把插件本地记录的书籍进度推到后端。
     -- 本地进度来自 meta_cache 的书架缓存（开书/手动同步时 updateShelfProgress 写入），
@@ -613,10 +614,7 @@ function M.install(env)
                 -- 只在确实推送了进度时给结果提示；「进度已是最新」这类空结果
                 -- 不再弹微提示——过程状态已由顶部同步图标承担，无需打扰。
                 if pushed > 0 then
-                    UIManager:show(require("ui/widget/infomessage"):new{
-                        text = T(_("已同步 %1 本"), tostring(pushed)),
-                        timeout = 1.5,
-                    })
+                    self:toast(T(_("已同步 %1 本"), tostring(pushed)), 1.5)
                 end
             end
             pcall(function() self:_refreshHomeIfOpen() end)

@@ -4,7 +4,6 @@
 -- 从 main.lua 拆出（Batch 2），方法仍挂在同一个 XRead 类上。
 local Autotest = require("xread.autotest")
 local UIManager = require("ui/uimanager")
-local InfoMessage = require("ui/widget/infomessage")
 local Menu = require("ui/widget/menu")
 local Trapper = require("ui/trapper")
 local Screen = require("device").screen
@@ -132,20 +131,19 @@ function M.install(env)
             self:showInfo(_("没有可下载的书"))
             return
         end
-        local dir
-        pcall(function() dir = BookExport:exportDir() end)
-        -- 已经导出过：确认框改成「覆盖」，并明确告诉用户会替换哪个文件
+        -- 已经导出过：确认框改成「覆盖」。
+        -- 不再向用户展示本机文件系统路径（Kindle 上是 /mnt/us/documents/xread/…，
+        -- 又长又没用）——只说「本机文档目录」/「旧文件」，路径留在日志里。
         local existing
         pcall(function() existing = BookExport:exportPath(book) end)
         local exists = existing and lfs.attributes(existing, "mode") == "file"
-        local target = _("本地文档目录") .. "（" .. tostring(dir or "?") .. "）"
         local msg, note
         if exists then
             msg = T(_("重新导出「%1」会覆盖旧文件？"), tostring(book.name or ""))
-            note = tostring(existing)
+            note = _("本机那份会被替换，逐章拉取需要一会儿。")
         else
             msg = T(_("把「%1」导出成 EPUB？"), tostring(book.name or ""))
-            note = T(_("保存到 %1，逐章拉取需要一会儿。"), target)
+            note = _("导出到本机文档目录，逐章拉取需要一会儿。")
         end
         MessageBox.confirm{
             msg = msg,
@@ -276,7 +274,7 @@ function M.install(env)
                 -- 用户主动中止：子进程可能还在写，清掉进度文件，不要误报「下载失败」
                 pcall(os.remove, prog_file)
                 pcall(os.remove, res_file)
-                self:showInfo(_("已取消下载"))
+                self:toast(_("已取消下载"), 2)
                 return
             end
             local tag, payload = "err", _("子进程未返回结果")
@@ -290,17 +288,21 @@ function M.install(env)
             pcall(os.remove, prog_file)
             pcall(os.remove, res_file)
             if tag ~= "ok" or payload == "" then
-                self:showInfo{ title = _("下载失败"), msg = tostring(payload) }
+                -- 失败原因经 readable_error 清洗：去掉可能残留的路径 / URL / lua 行号
+                self:showInfo{ title = _("下载失败"), msg = readable_error(payload) }
                 return
             end
             local size = fileSize(payload)
             -- 顺手把封面存到 EPUB 旁边：本地书架（含离线）就能显示和「我的书架」一样的封面
             pcall(function() self:saveLocalCover(book, payload) end)
-            self:showInfo{
-                msg = _("下载完成"),
-                note = T(_("%1\n共 %2 章 · %3\n可在 KOReader 文件管理器打开"),
-                    tostring(payload), tostring(total), tostring(size) .. " B"),
-            }
+            -- 结果反馈走轻量 toast，不打断阅读；且只说书名/章节/大小，
+            -- 不把本机路径（payload）展示给用户——路径留在日志里。
+            if Autotest.enabled() then
+                Autotest.logf("download_done path=%s", tostring(payload))
+            end
+            self:toast(T(_("「%1」下载完成 · 共 %2 章 · %3 · 可在 KOReader 文件管理器打开"),
+                tostring(book.name or ""), tostring(total),
+                tostring(size) .. " B"), 3.5)
         end)
     end
     -- 正文里的「删除」直接删当前书；没有传入书时才列书单供选择
@@ -474,7 +476,7 @@ function M.install(env)
             if user_aborted then
                 pcall(os.remove, prog_file)
                 pcall(os.remove, err_file)
-                self:showInfo(_("已取消缓存"))
+                self:toast(_("已取消缓存"), 2)
                 return
             end
             local err_text
