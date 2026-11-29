@@ -35,6 +35,9 @@ function M.show(opts)
     if live and live.sticky and UIManager:isWidgetShown(live) then return nil end
 
     M.close()
+    -- 全局单实例：新卡入栈前关掉其它仍显示的卡（保留必须用户处理的 sticky 卡），
+    -- 避免提示卡和进度卡上下叠着。
+    DialogCard.dismissAll(nil, true)
 
     -- 关键：渲染已委托给 dialog_card.Card，Card:close() 不知道本模块的 live。
     -- 把「清 live」挂到卡片的 on_close 上——按钮 / ✕ / 点外 / 返回键所有关闭
@@ -90,9 +93,11 @@ function M.close()
     local box = live
     if box then
         live = nil
+        DialogCard.untrack(box)
         box._closed = true
         pcall(function() UIManager:close(box) end)
-        Repaint.paint("msgbox", "ui")
+        -- 关卡整屏刷：局部 ui 刷新会留下旧卡边框残影（见 dialog_card 的说明）。
+        Repaint.paint("msgbox", "full")
     end
 end
 

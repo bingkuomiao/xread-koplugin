@@ -82,6 +82,9 @@ function M.show(text, opts)
         return live
     end
     M.close()
+    -- 全局单实例：进度卡入栈前关掉其它仍显示的卡（保留 sticky 卡），
+    -- 避免与连接中卡/提示卡上下叠着。
+    DialogCard.dismissAll(nil, true)
     local with_buttons = opts.buttons == true
     local wait_button = opts.wait_button == true
     local only_cancel = opts.only_cancel == true
@@ -139,8 +142,8 @@ function M.show(text, opts)
                 if live == toast then live = nil end
                 -- 任何关闭路径都把同步图标恢复为连接状态（与 M.close 双保险）。
                 if toast.activity then ActivityStatus.clear() end
-                -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上。
-                pcall(function() UIManager:setDirty("all", "ui") end)
+                -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上（局部 ui 会留残影）。
+                pcall(function() UIManager:setDirty("all", "full") end)
             end,
         }
     end)
@@ -208,7 +211,7 @@ function M.close()
     local card = toast.card
     if card then pcall(function() card:close() end) end
     -- Card:close 的 on_close 已触发整屏刷新；这里再兜一次，确保残影清除。
-    pcall(function() UIManager:setDirty("all", "ui") end)
+    pcall(function() UIManager:setDirty("all", "full") end)
 end
 
 return M

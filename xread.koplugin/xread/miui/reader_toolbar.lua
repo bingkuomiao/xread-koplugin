@@ -336,34 +336,6 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
     return tap
 end
 
-local function compact_action_item(entry, width, height, activate, hold_activate)
-    entry = type(entry) == "table" and entry or {}
-    local enabled = entry.enabled ~= false
-    -- 与上一行图标（plain_action_item）同轴：图标上、文字下，整格居中
-    local icon_h = math.floor(height * .58)
-    local label_h = math.max(1, height - icon_h)
-    local icon_size = math.min(math.floor(icon_h * .82), Skin.dp(23, 20, 30))
-    local content = VerticalGroup:new{
-        align = "center",
-        icon_box(entry.icon or entry.icon_key, width, icon_h, enabled, icon_size),
-        Ui.textbox(tostring(entry.label or ""), width, label_h,
-            Skin.face("cfont", 10.1, 13.4, 8.6), {
-                alignment = "center", halign = "center", bold = entry.active == true,
-                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
-            }),
-    }
-    local tap = TapBox:new{
-        dimen = Geom:new{w = width, h = height},
-        enabled = enabled,
-        callback = function() activate(entry.callback, entry.label or "功能") end,
-        hold_callback = entry.hold_callback and function()
-            hold_activate(entry.hold_callback, entry.label or "功能")
-        end or nil,
-    }
-    tap[1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, content}
-    return tap
-end
-
 local Toolbar = InputContainer:extend{
     name = "miuread_reader_toolbar",
     _miuread_transient = true,
@@ -741,7 +713,9 @@ function Toolbar:_device_row(root, entries, x, y, width, height)
         local actual_w = index == count and math.max(1, x + width - cell_x) or item_w
         root[#root + 1] = OffsetContainer:new{
             x_off = cell_x, y_off = y,
-            compact_action_item(entry, actual_w, height,
+            -- 与上一行图标行同款渲染：原来这行用小图标 + 小字，和上面 5 个大图标
+            -- 上下对照显得参差不齐；统一视觉重量后整块更整齐。
+            plain_action_item(entry, actual_w, height,
                 function(action, label) self:_activate(action, label) end,
                 function(action, label) self:_activate_hold(action, label) end),
         }
@@ -763,7 +737,9 @@ function Toolbar:_build_content()
     local content_h = math.max(Skin.dp(76, 65, 97), math.floor(sh * (portrait and .064 or .094)))
     local typeset_h = math.max(Skin.dp(54, 46, 69), math.floor(sh * (portrait and .046 or .069)))
     local light_h = math.max(Skin.dp(54, 46, 69), math.floor(sh * (portrait and .046 or .069)))
-    local device_h = math.max(Skin.dp(58, 50, 74), math.floor(sh * (portrait and .050 or .075)))
+    -- 设备行与图标行同高、同款图标：原来设备行更矮、图标更小，与上面 5 个
+    -- 大图标上下对照显得乱；统一后两行图标大小/间距一致，整块面板更规整。
+    local device_h = content_h
 
     local header = type(self.opts.header) == "table" and self.opts.header or {}
     local actions = type(self.opts.actions) == "table" and self.opts.actions or {}

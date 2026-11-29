@@ -8,13 +8,34 @@
 --     正文只改 header.sync_label 并在面板展开时 updateFromOptions，收起时不复活面板。
 --   · 空闲时回落到 base（已连接 / 已断开），由外部心跳维护 base。
 --   · 纯显示通道，失败/结果类提示仍走 showInfo，不在本模块处理。
+--   · 「最短展示时长」：状态即使很快结束也至少亮 MIN_HOLD 秒，避免一闪而过
+--     看不到（同步/后台缓存可能几百毫秒就跑完）。
 local _ = require("gettext")
+local UIManager = require("ui/uimanager")
 
 local M = {}
+
+-- 操作状态最短展示时长（秒）。到点前 clear 只取消「逻辑状态」，显示仍保留。
+local MIN_HOLD = 1.2
 
 local current        -- 当前操作状态文字，nil = 空闲
 local base           -- 连接状态文字（已连接 / 已断开 / 连接中）
 local network_ready  -- 网络是否联通：true=已连接，false=已断开/连接中，nil=未知
+local set_time       -- 最近一次「从空闲进入操作态」的墙钟时间
+local clear_timer    -- 待执行的延迟清除（最短时长未到时排队）
+
+local function now()
+    local ok, socket = pcall(require, "socket")
+    if ok and socket and socket.gettime then return socket.gettime() end
+    return os.time()
+end
+
+local function cancel_clear_timer()
+    if clear_timer then
+        pcall(function() UIManager:unschedule(clear_timer) end)
+        clear_timer = nil
+    end
+end
 
 local function home_update(text)
     local ok, HomeView = pcall(require, "xread.miui.home_view")
@@ -52,7 +73,16 @@ end
 --- 显示一个操作状态；重复设置同一文字不重绘。
 function M.set(text)
     text = text and tostring(text) or nil
-    if current == text then return end
+    local was_pending = clear_timer ~= nil
+    -- 新的操作开始：先撤销上一次「未到最短时长」的待清除。
+    cancel_clear_timer()
+    if current == text then
+        -- 有未到点的待清除说明刚结束一波、现在又来一波同名操作：重新计时，
+        -- 否则新操作会沿用旧时间、下一次 clear 立刻回落，又是一闪而过。
+        if was_pending and text ~= nil then set_time = now() end
+        return
+    end
+    if current == nil and text ~= nil then set_time = now() end
     current = text
     local value = effective()
     if value ~= nil then
@@ -62,9 +92,32 @@ function M.set(text)
 end
 
 --- 清除操作状态，回落到正常连接状态。
+--- 若距 set 不足 MIN_HOLD，显示保持当前状态，排一个到点才真正清除的重绘，
+--- 让「下载中/缓存中/同步中」至少亮 MIN_HOLD 秒；期间的新 set 会取消这次延迟。
 function M.clear()
     if current == nil then return end
+    local elapsed = set_time and (now() - set_time) or MIN_HOLD
+    local remain = MIN_HOLD - elapsed
+    if remain > 0.02 then
+        if not clear_timer then
+            clear_timer = function()
+                clear_timer = nil
+                current = nil
+                set_time = nil
+                local value = effective()
+                if value ~= nil then
+                    home_update(value)
+                    reader_update(value)
+                end
+            end
+            pcall(function() UIManager:scheduleIn(remain, clear_timer) end)
+        end
+        -- 保持 current 与显示，直到到点回落（最短展示时长）。
+        return
+    end
+    cancel_clear_timer()
     current = nil
+    set_time = nil
     local value = effective()
     if value ~= nil then
         home_update(value)

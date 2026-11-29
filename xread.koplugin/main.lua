@@ -2283,6 +2283,8 @@ local function stopBg(reason)
     local job = BG.job
     BG.job = nil
     SHARED.cache_visual = nil
+    -- 后台静默缓存也在顶部同步图标显示「缓存中」；结束即回落（带最短展示时长）。
+    pcall(function() ActivityStatus.clear() end)
     -- 阅读中后台缓存跑完也不能恢复「文档结束」动作：
     -- 否则读到本批末尾（3 章）时 KOReader 会执行原生结束动作，
     -- 真机表现为连续点下一页突然闪回书架/文件管理器。
@@ -2486,6 +2488,8 @@ function startBg(job)
     job.failed = job.failed or 0
     SHARED.cache_visual = nil
     disableEndPopup()
+    -- 后台静默缓存：无进度卡，但顶部同步图标显示「缓存中」，让用户看得见在干活。
+    pcall(function() ActivityStatus.set(_("缓存中")) end)
     spawnWorker(job)
     scheduleBg(2.5)   -- 先让阅读器把书打开、首屏排好版
 end

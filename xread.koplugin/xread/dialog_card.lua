@@ -50,6 +50,40 @@ local CardAutotest = require("xread.card_autotest")
 
 local M = {}
 
+----------------------------------------------------------------------
+-- 全局活动卡注册表：任何时刻屏幕上最多一张 xread 卡片。
+--
+-- MessageBox 与 ProgressToast 各有自己的 live（生命周期/按钮语义不同），
+-- 但「当前在屏的卡」必须全局唯一：否则一张卡 show 出来时另一张还没 close，
+-- e-ink 上就是两张卡上下叠着（用户截图：两张「正在缓存到服务器」叠在一起）。
+-- 这里只管「谁在屏上」这一件事，业务语义仍由各模块的 live 负责。
+----------------------------------------------------------------------
+local active = {}   -- [card] = true
+
+function M.track(card)
+    if card then active[card] = true end
+end
+function M.untrack(card)
+    if card then active[card] = nil end
+end
+
+--- 关掉除 keep 之外所有仍在屏的卡；keep_sticky=true 时保留 sticky 卡
+--- （后端不可达这类必须用户处理的卡不能被后台进度卡顶掉）。
+function M.dismissAll(keep, keep_sticky)
+    local victim = {}
+    for card in pairs(active) do
+        if card ~= keep and not card._closed then
+            if not (keep_sticky and card.sticky) then
+                victim[#victim + 1] = card
+            end
+        end
+    end
+    for _, card in ipairs(victim) do
+        pcall(function() card:close() end)
+    end
+    return #victim
+end
+
 -- 逻辑尺寸：字号由 Font:getFace 内部 scaleBySize；间距/按钮高度需自己 scaleBySize。
 local PAD = 16
 local GAP_HEAD = 8
@@ -166,6 +200,7 @@ function Card:init()
     if Device:hasKeys() then
         self.key_events = { Close = { { Device.input.group.Back } } }
     end
+    M.track(self)
 end
 
 --- 构建整张卡片 widget 树（首次 init 与 setText 后重建都走这里）
@@ -300,13 +335,22 @@ function Card:_build()
     self._card_h = content_h + m.pad * 2 + m.border * 2
 end
 
+--- 重建后标脏：卡片高度变了就必须整屏刷，否则 e-ink 上旧尺寸的边框/文字
+--- 残影会留在新卡旁边，看起来像「两张卡叠着」（进度数字位数变化、收起按钮行
+--- 都会改变高度）。高度没变才走局部 ui 刷新，避免每 150ms 一次全屏黑闪。
+function Card:_redrawAfterRebuild(old_h)
+    local mode = (self._card_h ~= old_h) and "full" or "ui"
+    UIManager:setDirty("all", mode)
+end
+
 --- 原地更新正文（进度卡用）：只重建内容并重绘整张卡片，不 new 新 widget。
 function Card:setText(msg, note)
+    local old_h = self._card_h
     self.msg = msg
     self.note = note
     self.text = nil
     self:_build()
-    UIManager:setDirty(self, "ui")
+    self:_redrawAfterRebuild(old_h)
     return self
 end
 
@@ -326,9 +370,10 @@ end
 --- 收起按钮行（进度卡点「确定」后卡片变矮、任务继续）。
 function Card:hideButtons()
     if not self.buttons or #self.buttons == 0 then return end
+    local old_h = self._card_h
     self.buttons = nil
     self:_build()
-    UIManager:setDirty(self, "ui")
+    self:_redrawAfterRebuild(old_h)
 end
 
 function Card:onTap()
@@ -342,6 +387,7 @@ end
 function Card:close()
     if self._closed then return end
     self._closed = true
+    M.untrack(self)
     if self.on_close then pcall(self.on_close) end
     pcall(function() UIManager:close(self) end)
 end
