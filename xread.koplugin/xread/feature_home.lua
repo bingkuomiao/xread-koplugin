@@ -19,6 +19,7 @@ local MiuiHome = require("xread.miui.home_view")
 local Repaint = require("xread.miui.repaint")
 local ReadingStats = require("xread.reading_stats")
 local ProgressToast = require("xread.progress_toast")
+local ActivityStatus = require("xread.activity_status")
 
 local M = {}
 
@@ -863,11 +864,19 @@ function M.install(env)
         if nickname == "" then nickname = username end
         if nickname == "" then nickname = _("书友") end
         local empty_stats = { available = false, message = _("本地暂无阅读数据") }
+        -- 顶部连接状态：沿用已知状态，避免「更新」等重建首页时无谓地闪成「连接中」。
+        -- 只有从未探测过（_health_ok==nil）才先显示「连接中」，0.5s 后 health 检查纠正。
+        local sync_ready = self._health_ok
+        local sync_text = (sync_ready == nil and _("连接中"))
+            or (sync_ready and _("已连接") or _("已断开"))
+        -- 同步状态通道的联通标志：此后若有后台操作，「已断开/连接中」会优先于「×中」显示。
+        pcall(function() ActivityStatus.setQuiet(sync_text, sync_ready) end)
         local opts = {
             title = _("阅读X"),
             account_name = nickname,
-            -- 顶部连接状态：先显示「连接中」，0.5s 后第一次 health 检查刷新
-            sync_text = _("连接中"),
+            sync_text = sync_text,
+            -- 顶部时间由 header 直接渲染；补上初值，重建时不再出现「--:-- → 真实时间」的闪变。
+            time_text = os.date("%H:%M"),
             hero = hero,
             shelf_books = miui_books,
             shelf_title = _("我的书架"),
@@ -988,7 +997,7 @@ function M.install(env)
                 if not self:_backendUsable() then
                     -- 已知连不上：不再发请求，直接按「已断开」显示，等冷却窗口过去再自动重试。
                     self._health_ok = false
-                    pcall(function() view:updateHeader{ sync_text = _("已断开") } end)
+                    pcall(function() ActivityStatus.setBase(_("已断开"), false) end)
                 elseif not self:_uiHasOverlay() then
                     overlay_retry = 0
                     -- 非阻塞 TCP 探活：原来 client:health 是同步 HTTP（2.5s），
@@ -997,7 +1006,7 @@ function M.install(env)
                         BackendProbe.check(self:backendAddress(), 2.5, function(ok)
                             self._health_ok = ok
                             pcall(function()
-                                view:updateHeader{ sync_text = ok and _("已连接") or _("已断开") }
+                                ActivityStatus.setBase(ok and _("已连接") or _("已断开"), ok)
                             end)
                             -- 之前连通过、这次却连不上：给一次不遮挡的软提示。
                             -- 首页本身已经渲染完，用户仍可点书、翻页、去地址管理。

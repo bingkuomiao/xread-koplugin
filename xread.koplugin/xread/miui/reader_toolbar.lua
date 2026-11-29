@@ -440,8 +440,8 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
             {icon = "wifi", label = header.wifi_label or "Wi-Fi", enabled = type(header.wifi_callback) == "function", alert = header.wifi_alert == true, bold = true, multiline = true, weight = 1.1},
             {icon = "bluetooth", label = header.bluetooth_label or "蓝牙", enabled = type(header.bluetooth_callback) == "function", bold = true, weight = 1.0},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
-            {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
+            {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
             {icon = "menu", icon_only = true, enabled = type(header.more_callback) == "function", weight = 0.62},
         }
         callbacks = {
@@ -460,15 +460,15 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
             type(header.bluetooth_hold_callback) == "function" and function() self:_activate_hold(header.bluetooth_hold_callback, "蓝牙设备") end or nil,
             nil,nil,nil,nil,
         }
-        ref_keys = {"home","nickname","wifi","bluetooth","sync","time","battery","more"}
+        ref_keys = {"home","nickname","wifi","bluetooth","sync","battery","time","more"}
     else
         entries = {
             {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
             {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, weight = 1.2},
             {icon = "wifi", label = header.wifi_label or "Wi-Fi", enabled = type(header.wifi_callback) == "function", alert = header.wifi_alert == true, bold = true, multiline = true, weight = 1.1},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
-            {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
+            {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
             {icon = "menu", icon_only = true, enabled = type(header.more_callback) == "function", weight = 0.62},
         }
         callbacks = {
@@ -485,7 +485,7 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
             type(header.wifi_hold_callback) == "function" and function() self:_activate_hold(header.wifi_hold_callback, "Wi-Fi 设置") end or nil,
             nil,nil,nil,nil,
         }
-        ref_keys = {"home","nickname","wifi","sync","time","battery","more"}
+        ref_keys = {"home","nickname","wifi","sync","battery","time","more"}
     end
     -- 统一间距布局：每格按自己的自然宽度占位，剩余的空白平均分配到相邻格子之间。
     -- 原来按 weight 分格，昵称格比「首页/Wi-Fi」宽，图标之间的空白就忽大忽小；

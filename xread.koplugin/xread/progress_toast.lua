@@ -21,6 +21,29 @@ local Autotest = require("xread.autotest")
 local DialogCard = require("xread.dialog_card")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
+local _ = require("gettext")
+-- 操作状态通道：进度卡出现/刷新/关闭时同步两处顶部状态栏的同步图标文字，
+-- 这样过程态无需依赖弹窗也能被看见（见 xread/activity_status.lua）。
+local ActivityStatus = require("xread.activity_status")
+
+-- 从进度文字推断简短操作标签：优先用调用方显式给的 opts.activity，
+-- 否则按「正在下载/正在缓存/正在同步/正在更新/正在切换…」归一成「×中」。
+local function infer_activity(text, opts)
+    if opts and opts.activity ~= nil then
+        local a = tostring(opts.activity)
+        return a ~= "" and a or nil
+    end
+    -- 按关键字优先级匹配（长词在前，避免「更新包」被拆成「更新」）。
+    -- 不做字节级截取：Lua 模式按字节处理，切中文会出乱码，直接用固定短标签。
+    local s = tostring(text or "")
+    if s:find("切换书源", 1, true) then return _("切换中") end
+    if s:find("缓存", 1, true) then return _("缓存中") end
+    if s:find("下载", 1, true) then return _("下载中") end
+    if s:find("同步", 1, true) then return _("同步中") end
+    if s:find("更新", 1, true) then return _("更新中") end
+    if s:find("刷新", 1, true) then return _("刷新中") end
+    return nil
+end
 
 local M = {}
 local live
@@ -110,6 +133,8 @@ function M.show(text, opts)
                 -- 避免 live 残留一个已关闭的带按钮卡、被 has_buttons 防护一直
                 -- 挡住后续进度刷新。中止判定不受影响：aborted 已存到 last_aborted。
                 if live == toast then live = nil end
+                -- 任何关闭路径都把同步图标恢复为连接状态（与 M.close 双保险）。
+                if toast.activity then ActivityStatus.clear() end
                 -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上。
                 pcall(function() UIManager:setDirty("all", "ui") end)
             end,
@@ -121,6 +146,10 @@ function M.show(text, opts)
     end
     toast.card = card
     live = toast
+    -- 顶部同步图标切到操作状态（更新中/下载中/…）；无有效标签时保持原连接状态。
+    local activity = infer_activity(text, opts)
+    toast.activity = activity
+    if activity then ActivityStatus.set(activity) end
     UIManager:show(card)
 
     if Autotest.enabled() then
@@ -163,6 +192,8 @@ function M.close()
     local toast = live
     live = nil
     if not toast then return end
+    -- 仅当关闭的是设置过状态的那张卡时，才把同步图标恢复为连接状态。
+    if toast.activity then ActivityStatus.clear() end
     local card = toast.card
     if card then pcall(function() card:close() end) end
     -- Card:close 的 on_close 已触发整屏刷新；这里再兜一次，确保残影清除。

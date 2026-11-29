@@ -57,6 +57,8 @@ local UICommon = require("xread.ui_common")
 local BookExport = require("xread.book_export")
 -- 长任务进度框：单实例、文字原地刷新（替代 Trapper:info 的空框闪屏）
 local ProgressToast = require("xread.progress_toast")
+-- 操作状态通道：同步图标在后台任务期间显示「更新中/同步中/…」
+local ActivityStatus = require("xread.activity_status")
 -- 统一提示框：白底 + 2px 黑边 + 居中文字，全部提示都走它
 local MessageBox = require("xread.message_box")
 --- 插件版本：唯一来源是插件根目录的 _meta.lua
@@ -1162,9 +1164,7 @@ function XRead:testConnection()
             -- 「弹窗说已连接、顶部却显示已断开」的矛盾。
             self._health_ok = true
             self:clearBackendDown()
-            if self._home_view and not self._home_view._miu_closed then
-                pcall(function() self._home_view:updateHeader{ sync_text = _("已连接") } end)
-            end
+            pcall(function() ActivityStatus.setBase(_("已连接"), true) end)
             -- 成功也给回执：结论 + 地址 + 耗时，能判断是否连错了机器
             self:showInfo(T(_("已连接：%1（%2 ms）"), addr, tostring(ms)))
             if Autotest.enabled() then Autotest.log("health_ok") end
@@ -2743,13 +2743,10 @@ function XRead:showMiuiToolbar()
             healthy = ok_h and res and res.isSuccess ~= false
             self._health_ok = healthy
         end
-        local header = panel.opts and panel.opts.header
-        if header then
-            header.sync_label = healthy and _("已连接") or _("已断开")
-            pcall(function()
-                if panel.updateFromOptions then panel:updateFromOptions(panel.opts) end
-            end)
-        end
+        -- 走统一状态通道：若此刻有后台操作，同步图标优先显示「×中」，
+        -- 否则回落到已连接/已断开。避免固定回写覆盖掉操作状态。
+        pcall(function() ActivityStatus.setBase(healthy and _("已连接") or _("已断开"), healthy) end)
+        pcall(function() ActivityStatus.refresh() end)
     end)
     -- 兼容旧缓存回显机制：toolbar 把提示写到“位置”一栏
     panel.setCacheHint = function(_, text)
