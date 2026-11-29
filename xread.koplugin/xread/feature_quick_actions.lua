@@ -18,6 +18,7 @@ local ReaderToolbar = require("xread.miui.reader_toolbar")
 local ReadingStats = require("xread.reading_stats")
 local BookExport = require("xread.book_export")
 local MessageBox = require("xread.message_box")
+local ProgressToast = require("xread.progress_toast")
 
 local M = {}
 
@@ -496,6 +497,27 @@ function M.install(env)
         UIManager:nextTick(function() hotReload(ui, path) end)
     end
 
+    -- 正文菜单里的「刷新」：重载当前章节文件 + 全屏重绘。
+    -- 之前这里只 setDirty("all","full")，除了清残影什么都不做，用户点了
+    -- 屏幕几乎没变化。xread 的正文是本地 html（后台会追加新章节），
+    -- 热重载后能立刻看到追加内容；漫画 cbz / epub 要重新解析整本，
+    -- 慢且会丢临时状态，所以只做全屏重绘。
+    function XRead:refreshCurrentChapter()
+        local path = tostring((self.ui and self.ui.document and self.ui.document.file) or "")
+        local is_html = path ~= "" and path:lower():match("%.html?$") ~= nil
+        UIManager:setDirty("all", "full")
+        if is_html then self:reloadCurrent() end
+        if Autotest.enabled() then
+            Autotest.logf("reader_refresh reload=%d path=%s", is_html and 1 or 0, path)
+        end
+        -- 轻量反馈（1.5s 自动消失）：确认「确实做了事」，
+        -- 不用 showInfo 那种必须手动关的卡片
+        UIManager:show(require("ui/widget/infomessage"):new{
+            text = is_html and _("已刷新当前章节") or _("已重绘当前页"),
+            timeout = 1.5,
+        })
+    end
+
     function XRead:syncProgress()
         local book, index = SHARED.book, SHARED.index
         if not book or not self.client then return end
@@ -514,9 +536,18 @@ function M.install(env)
         end
         local cur_title = chapters[index] and (chapters[index].title or chapters[index].name) or nil
         self:runQuiet(function()
-            if not self:ensureLogin() then return end
+            -- 切换最多试 5 个源、每个源 8s 超时：全程可能 40s。
+            -- 原来这段毫无反馈，用户只看到菜单收起、屏幕没变化 = 「按钮没作用」。
+            local function finish_progress()
+                pcall(function() ProgressToast.close() end)
+            end
+            if not self:ensureLogin() then
+                finish_progress()
+                return
+            end
             local ok, sources = pcall(function() return self.client:getBookSources() end)
             if not ok or type(sources) ~= "table" or #sources == 0 then
+                finish_progress()
                 self:showInfo(_("获取书源失败"))
                 return
             end
@@ -528,6 +559,7 @@ function M.install(env)
                 end
             end
             if #list == 0 then
+                finish_progress()
                 self:showInfo(_("没有可用书源"))
                 return
             end
@@ -544,12 +576,27 @@ function M.install(env)
             end
             -- 单源短超时，坏源不拖死整个切换（超时随请求传入，不碰全局 http.TIMEOUT）
             local found_book, found_source, tried = nil, nil, 0
+            local total_try = math.min(5, #list)
+            pcall(function()
+                ProgressToast.show(T(_("正在切换书源 %1/%2"), "1", tostring(total_try)))
+            end)
             local pos = start_i
             while tried < 5 do
                 local s = list[pos]
                 pos = pos % #list + 1
                 tried = tried + 1
-                local candidates = self.client:searchBook(book.name, s.bookSourceUrl, 8)
+                if tried > 1 then
+                    pcall(function()
+                        ProgressToast.update(T(_("正在切换书源 %1/%2"), tostring(tried), tostring(total_try)))
+                    end)
+                end
+                -- 单个源报错（超时/解析失败/后端 5xx）不能中断整个切换：
+                -- 包 pcall 后当「这个源没找到」继续试下一个，否则用户只看到一次失败提示，
+                -- 剩下几个源根本没试。
+                local ok_search, candidates = pcall(function()
+                    return self.client:searchBook(book.name, s.bookSourceUrl, 8)
+                end)
+                if not ok_search or type(candidates) ~= "table" then candidates = {} end
                 for _, cand in ipairs(candidates) do
                     if tostring(cand.name or "") == tostring(book.name) and cand.bookUrl then
                         found_book, found_source = cand, s
@@ -561,6 +608,7 @@ function M.install(env)
             if not found_book then
                 -- 这 5 个源都没有：记住游标，下次点击接着找
                 SHARED.source_cursor[book.bookUrl] = pos
+                finish_progress()
                 self:showInfo(T(_("试了 %1 个源没找到本书，再点一次继续找"), tried))
                 return
             end
@@ -568,6 +616,7 @@ function M.install(env)
             local ok3, new_chapters = pcall(function() return self.client:getChapterList(found_book) end)
             if not ok3 or type(new_chapters) ~= "table" or #new_chapters == 0 then
                 SHARED.source_cursor[book.bookUrl] = pos
+                finish_progress()
                 self:showInfo(_("新源拿不到目录，再点一次试别的源"))
                 return
             end
@@ -584,6 +633,11 @@ function M.install(env)
             SHARED.source_cursor[book.bookUrl] = nil
             SHARED.source_cursor[found_book.bookUrl] = pos
             found_book.durChapterIndex = new_index - 1
+            finish_progress()
+            if Autotest.enabled() then
+                Autotest.logf("switch_source ok=1 from=%s to=%s",
+                    tostring(book.origin or ""), tostring(found_source and found_source.bookSourceUrl or ""))
+            end
             self:openAtChapter(found_book, new_chapters, new_index)
         end)
     end

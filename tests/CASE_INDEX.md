@@ -59,8 +59,9 @@ tests/
 | 41_home_grid_4x2 | 首页封面维持 4×2（v0.6.42） | `home` + `home`/`local_shelf` 两段会话 | `home_shelf_geom rows=2 cols=4`；`full_shelf_geom rows=4 cols=4`（横屏 3 行）不受影响；两张截图人工复核封面尺寸 | ~180s |
 | 42_hero_fixes | 英雄封面七项整改（v0.6.43） | 纯 Lua 单测 + 源码文案核对 + `home`/`catalog`/`progress` 三段会话 | `intro_text_test N passed, 0 failed`；`hero_recent x=0 cover_x=0`、`hero_intro .* intro_gap=.* indent=2`、`catalog_buttons ... transparent ... text=black`；点击「等待」后 `progress_wait=1 task_kept=true` | ~240s |
 | 43_hero_layout_v2 | 英雄卡精修 + 删除即刷新 + 连接提示（v0.6.44） | 单测 + `home`×4（几何 / remove_refresh / update_tap / test_conn） | `hero_geom head_row==header_h && cover_top==title_y`；`shelf_refresh_after_remove left=total-1`；首页更新无 `connecting_toast`，测试连接有；`intro_text_test 19 passed` | ~300s |
-| 44_comic_open | 漫画打开不再连接超时（v0.6.44） | `open` + `XREAD_AUTOTEST_BOOK=姻缘宝典` | `comic_chapter i=2 urls=9 ok=9 failed=0`…（5 章 46 张图），无 `raw_error` / `连接超时`；截图是漫画页 | ~180s |
+| 44_comic_open | 漫画打开不再连接超时（v0.6.44） | `open` + `XREAD_AUTOTEST_KIND=comic`（书架里哪本漫画都行，不硬写书名） | `open_try … comic=1`；`comic_chapter i=1..5 urls=14 ok=14 failed=0`…，无 `raw_error` / `连接超时`；截图是漫画页 | ~180s |
 | 45_more_panel_fix | 章节名左对齐 / 作者去冒号 / 「更多」面板点击链路（v0.6.71） | 源码断言 + `home`×2（`flow=more_double` / 连点标题） | `more_panel_reuse`（连开两次只留一层）；`more_row_tap tag=系统管理` + `header_title menu_ok`；连点标题 `menu_ok` 只出现 1 次 | ~150s |
+| 46_refresh_sync_intro | 正文「刷新」真重载 / 首页「同步」有反馈 / 简介字号对齐（v0.6.72） | 源码断言 + `open`（点工具栏刷新）+ `home`（`flow=home_sync`，`no_push` 不写服务器） | `reader_refresh reload=1`；`sync_home pushed=`；`face = progress_label_face` | ~200s |
 
 ## 运行方式
 

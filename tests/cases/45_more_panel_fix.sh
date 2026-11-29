@@ -1,8 +1,8 @@
 #!/bin/bash
-# TC-45 正文菜单章节名左对齐 / 目录作者行去冒号 / 「更多」面板点击链路
+# TC-45 正文菜单章节名左对齐 / 目录作者行去标签 / 「更多」面板点击链路
 #
 #   1) 正文工具栏章节名左对齐（源码：_chapter_row 里 halign = "left"）
-#   2) 目录页作者行不带冒号（源码：无「作者：」）
+#   2) 目录页作者行只显示作者名（源码：没有「作者」标签、没有冒号）
 #   3) 连点「更多」只留一层面板（日志 more_panel_reuse）
 #   4) 「更多 → 系统管理」真的打开 KOReader 菜单（日志 more_row_tap + header_title menu_ok）
 #   5) 连点首页标题不会叠出两层菜单（menu_container 判据，日志 header_title menu_ok）
@@ -11,7 +11,7 @@
 CASE_ID="45_more_panel_fix"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-45 章节名左对齐 / 作者去冒号 / 更多面板链路"
+case_begin "TC-45 章节名左对齐 / 作者去标签 / 更多面板链路"
 
 # --- 源码级断言（不依赖模拟器）---
 grep -q 'alignment = "left", halign = "left", bold = true' \
@@ -19,12 +19,10 @@ grep -q 'alignment = "left", halign = "left", bold = true' \
     && log "  OK: 正文菜单章节名左对齐" \
     || fail "正文工具栏章节名没有改成左对齐"
 
-if grep -q '_("作者：")' "$PLUGIN_SRC/xread/catalog_view.lua"; then
-    fail "目录页作者行仍带冒号（作者：）"
+if grep -q '_("作者' "$PLUGIN_SRC/xread/catalog_view.lua"; then
+    fail "目录页作者行仍在拼接「作者」标签（应只显示作者名）"
 else
-    grep -q '_("作者 ")' "$PLUGIN_SRC/xread/catalog_view.lua" \
-        && log "  OK: 目录作者行无冒号" \
-        || fail "目录作者行文案未按预期改为「作者 」"
+    log "  OK: 目录作者行只显示作者名（无标签、无冒号）"
 fi
 
 # --- 会话 A：同一 tick 连开两次「更多」只留一层 + 系统管理能打开菜单 ---

@@ -617,6 +617,9 @@ function XRead:runQuiet(fn)
         local ok, err = pcall(fn)
         Trapper:clear()   -- 清掉任务中可能弹出的进度框，避免残留遮挡
         if not ok then
+            -- 任务中途抛错时调用方来不及走到自己的 finish_progress，
+            -- 无按钮的进度卡会一直压在屏幕上；这里统一兜一次。
+            pcall(function() ProgressToast.close() end)
             logger.warn("xread quiet task error:", tostring(err))
             local msg = tostring(err)
             if msg:find("后端返回", 1, true) then
@@ -924,6 +927,12 @@ function XRead:init()
                 for i = 1, 8 do
                     UIManager:scheduleIn(2 * i, show_card)
                 end
+            end)
+        elseif flow == "reader_refresh" then
+            -- 验收：正文菜单「刷新」不只是重绘 —— 会热重载当前 html 章节
+            UIManager:scheduleIn(4, function()
+                self:refreshCurrentChapter()
+                autotest_mark("flow=reader_refresh done")
             end)
         elseif flow == "update_notice" then
             -- 验收 v0.6.40：自动更新提示卡点「更新」应直接弹升级确认框，
@@ -1407,9 +1416,14 @@ function XRead:init()
                     -- 可用 XREAD_AUTOTEST_BOOK 指定书名子串，避免测试撞上坏书/漫画
                     local want = os.getenv("XREAD_AUTOTEST_BOOK")
                     local pick = tonumber(os.getenv("XREAD_AUTOTEST_BOOK_IDX") or "0") or 0
+                    -- XREAD_AUTOTEST_KIND=comic|novel：不指定书名时决定优先挑哪一类。
+                    -- 漫画用例（44）书架里不一定还有那本漫画，硬写书名会退化到小说、
+                    -- 拿不到 comic_chapter 日志 → 用例假失败。
+                    local kind = tostring(os.getenv("XREAD_AUTOTEST_KIND") or ""):lower()
                     if Autotest.enabled() then
-                        Autotest.logf("open_want=%s books=%d first=%s",
-                            tostring(want), #books, tostring(books[1] and books[1].name))
+                        Autotest.logf("open_want=%s books=%d first=%s kind=%s",
+                            tostring(want), #books, tostring(books[1] and books[1].name),
+                            kind ~= "" and kind or "-")
                     end
                     if want and want ~= "" then
                         for bi = 1, #books do
@@ -1426,9 +1440,10 @@ function XRead:init()
                             if bi ~= pick then order[#order + 1] = bi end
                         end
                     else
-                        -- 没指定书，或指定的书已经被移出书架：**优先小说**。
+                        -- 没指定书，或指定的书已经被移出书架：**默认优先小说**。
                         -- 书架上第一本常常是漫画（打开的是 .cbz），按 .html 断言正文的
                         -- 用例（02/14/22…）会因此假失败；「第N话」判断漫画。
+                        -- XREAD_AUTOTEST_KIND=comic 时反过来：漫画用例必须有漫画。
                         local novels, comics = {}, {}
                         for bi = 1, math.min(#books, 8) do
                             if looks_comic(books[bi]) then
@@ -1437,11 +1452,15 @@ function XRead:init()
                                 novels[#novels + 1] = bi
                             end
                         end
-                        for _i, bi in ipairs(novels) do order[#order + 1] = bi end
-                        for _i, bi in ipairs(comics) do order[#order + 1] = bi end
+                        local first_group, second_group = novels, comics
+                        if kind == "comic" then
+                            first_group, second_group = comics, novels
+                        end
+                        for _i, bi in ipairs(first_group) do order[#order + 1] = bi end
+                        for _i, bi in ipairs(second_group) do order[#order + 1] = bi end
                         if Autotest.enabled() then
-                            Autotest.logf("open_order novels=%d comics=%d",
-                                #novels, #comics)
+                            Autotest.logf("open_order novels=%d comics=%d kind=%s",
+                                #novels, #comics, kind ~= "" and kind or "-")
                         end
                     end
                     for _, bi in ipairs(order) do
@@ -1449,8 +1468,9 @@ function XRead:init()
                             return self.client:getChapterList(books[bi])
                         end)
                         if Autotest.enabled() then
-                            Autotest.logf("open_try idx=%d name=%s ok=%s n=%s",
-                                bi, tostring(books[bi].name), tostring(ok),
+                            Autotest.logf("open_try idx=%d name=%s comic=%d ok=%s n=%s",
+                                bi, tostring(books[bi].name), looks_comic(books[bi]) and 1 or 0,
+                                tostring(ok),
                                 tostring(ok and type(chapters) == "table" and #chapters or -1))
                         end
                         if ok and chapters and #chapters > 0 then
@@ -3047,7 +3067,13 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             -- 它不切换 Screen 的整屏反色，所以菜单和弹出页保持原样。
             { icon = self:_bookNightOn() and "sun" or "night",
               label = _("夜晚"), callback = function() self:toggleBookNightMode() end },
-            { icon = "refresh", label = _("刷新"), callback = function() UIManager:setDirty("all", "full") end },
+            -- 「刷新」= 重载当前章节 + 全屏重绘。原来只 setDirty("all","full")，
+            -- 没有任何数据动作，用户点了看不出区别（只当残影清除用）。
+            -- 现在会热重载当前章文件：后台追加的新章节、被换源替换过的正文
+            -- 都能立刻看到；漫画/EPUB 这类整本打包的格式不重载（重新解析
+            -- 整本要好几秒），只做全屏重绘。实现见 refreshCurrentChapter。
+            { icon = "refresh", label = _("刷新"),
+              callback = function() self:refreshCurrentChapter() end },
             { icon = "sync", label = _("切换"), callback = function() self:switchBookSource() end },
             { icon = "settings", label = _("设置"), callback = function() self:showBookSettingsPanel() end },
         },

@@ -8,7 +8,9 @@
 #
 # 本用例真机链路：打开漫画 → 抓目录 → 取正文 HTML → 逐图下载 → 打 CBZ → 进阅读器。
 # 断言：comic_chapter 至少一章 ok>0、没有 raw_error（超时）、CBZ 打开成功（截图非首页）。
-XREAD_AUTOTEST_BOOK="姻缘宝典"
+# 不硬写书名：书架内容会变（「姻缘宝典」已被移出书架），指定的书找不到时插件
+# 会退化到小说，拿不到 comic_chapter 日志 → 假失败。改为「优先挑漫画」。
+export XREAD_AUTOTEST_KIND="${XREAD_AUTOTEST_KIND:-comic}"
 CASE_ID="44_comic_open"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -16,6 +18,7 @@ case_begin "TC-44 漫画打开"
 
 emu_start "open"
 emu_wait_mark "mode=open done" 240
+assert_log_contains "open_try .* comic=1" "自动用例打开的是漫画（第N话/.cbz）"
 assert_log_contains "comic_chapter i=[0-9]+ urls=[0-9]+ ok=[1-9]" "漫画章节下载到图片"
 if grep -aq "comic_chapter .*raw_error=" "$EMU_LOG"; then
     fail "漫画章节取正文失败（连接超时回归）: $(grep -a 'raw_error=' "$EMU_LOG" | head -1)"

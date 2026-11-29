@@ -423,10 +423,13 @@ function CatalogView:init()
 
     }
 
-    -- 作者行不带冒号（用户要求）：与下面「已读 3 / 269 章」保持同一种写法（标签 + 空格 + 值）
+    -- 作者行只留作者名（用户要求去掉「作者」二字）：这一行位置固定、
+    -- 下面紧跟「已读 3 / 269 章」，不加标签也不会认错成别的信息。
+    local author_name = tostring(self.book.author or "")
+    if author_name == "" then author_name = "—" end
     local author_widget = TextWidget:new{
 
-        text = _("作者 ") .. (self.book.author or "—"),
+        text = author_name,
 
         face = Font:getFace("cfont", scaled(13)),
 

@@ -210,6 +210,18 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "home_sync" then
+            -- 验收（v0.6.72）：首页「同步」跑完必须有可见结果。
+            -- 旧实现成功时只写日志，用户点了屏幕毫无变化 = 「按钮没作用」。
+            -- no_push=true：走完「探活 → 登录 → 拉远端 → 逐本比较」全链路，
+            -- 但不写服务器进度（自动用例不能改用户真实数据）。
+            UIManager:scheduleIn(4, function()
+                self:syncProgressFromHome({ no_push = true })
+                -- 同步在协程里跑网络，给足时间再打完成标记
+                UIManager:scheduleIn(14, function()
+                    mark("flow=home_sync done")
+                end)
+            end)
         elseif flow == "more_double" then
             -- 回归：卡顿（事件排队）时「更多」面板可能被连开两次，两层完全重叠，
             -- 点哪一行都只是关掉上面那层、露出下面一模一样的一层 —— 用户看到的就是
@@ -521,7 +533,9 @@ function M.install(env)
     -- 首页「同步」：把插件本地记录的书籍进度推到后端。
     -- 本地进度来自 meta_cache 的书架缓存（开书/手动同步时 updateShelfProgress 写入），
     -- 只推本地比后端更新的条目，避免用旧进度覆盖服务器。
-    function XRead:syncProgressFromHome()
+    -- opts.no_push = true 只比不写（自动验收用：跑完整条链路但不改服务器进度）
+    function XRead:syncProgressFromHome(opts)
+        local no_push = type(opts) == "table" and opts.no_push == true
         -- 先探活：地址不通时立刻提示，不让「同步」看起来像没反应
         self:withBackend(function()
         self:runQuiet(function()
@@ -558,6 +572,7 @@ function M.install(env)
                 -- 只推「本地确实更新」的条目：章节更靠后，且本地进度时间不比服务器旧。
                 -- 原来只比章节号，会把几周前的旧本地进度推上去，覆盖其它设备的新进度。
                 local newer = li ~= nil and (ri == nil or li > ri)
+                if no_push then newer = false end
                 if newer and lt > 0 and rt > 0 and lt < rt then
                     newer = false
                     skipped_old = skipped_old + 1
@@ -587,8 +602,21 @@ function M.install(env)
             pcall(function() ProgressToast.close() end)
             if failed > 0 then
                 self:showInfo(T(_("同步失败 %1 本"), tostring(failed)))
-            elseif pushed > 0 then
-                logger.info("xread synced", pushed, "book progress entries")
+            else
+                if pushed > 0 then
+                    logger.info("xread synced", pushed, "book progress entries")
+                end
+                -- 以前成功时只写日志：用户点「同步」看不到任何变化，以为按钮没作用。
+                -- 轻量提示 1.5s 自动消失，不打断阅读。
+                if Autotest.enabled() then
+                    Autotest.logf("sync_home pushed=%d skipped_old=%d", pushed, skipped_old)
+                end
+                UIManager:show(require("ui/widget/infomessage"):new{
+                    text = pushed > 0
+                        and T(_("已同步 %1 本"), tostring(pushed))
+                        or _("进度已是最新"),
+                    timeout = 1.5,
+                })
             end
             pcall(function() self:_refreshHomeIfOpen() end)
         end)
@@ -931,6 +959,7 @@ function M.install(env)
         if not view then return end
         local week_text = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" }
         local rounds = 0
+        local overlay_retry = 0   -- 被遮罩挡住的探活最多重试 6 次（约 30s），之后回正常节奏
         local last_minute, last_date
         local tick
         tick = function()
@@ -961,6 +990,7 @@ function M.install(env)
                     self._health_ok = false
                     pcall(function() view:updateHeader{ sync_text = _("已断开") } end)
                 elseif not self:_uiHasOverlay() then
+                    overlay_retry = 0
                     -- 非阻塞 TCP 探活：原来 client:health 是同步 HTTP（2.5s），
                     -- 后端一慢就把首页冻住、还误判「已断开」并污染冷却状态。
                     -- 这里只改头部「已连接/已断开」的语义 = 网络可达，探活结果异步回调。
@@ -973,6 +1003,17 @@ function M.install(env)
                             -- 首页本身已经渲染完，用户仍可点书、翻页、去地址管理。
                             if not ok then self:notifyBackendSoftDownOnce() end
                         end)
+                else
+                    -- 首页刚起来时顶栏可能还挂着转场/遮罩，这一轮先跳过。
+                    -- 但不能等满 60s：用户会盯着「连接中」好几十秒，看起来像卡住了。
+                    -- 把这一轮退回去，5s 后再试，弹层一消失就立刻探活。
+                    -- 最多重试 6 次，避免遮罩一直不消失时每 5s 空转。
+                    if overlay_retry < 6 then
+                        overlay_retry = overlay_retry + 1
+                        rounds = rounds - 1
+                        UIManager:scheduleIn(5, tick)
+                        return
+                    end
                 end
             end
             UIManager:scheduleIn(60, tick)

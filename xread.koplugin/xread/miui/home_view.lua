@@ -446,7 +446,9 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     end
     local intro = TextBoxWidget:new{
         text = intro_text,
-        face = face("smallinfofont", mini and 9.0 or 9.6, mini and 12.2 or 13.0, mini and 7.6 or 8.0),
+        -- 与下方「阅读进度 N%」同字号（用户要求）：原来简介小 0.2~0.8pt，
+        -- 同一张卡里两段说明文字的粗细/高度都不一致。直接复用同一个 face。
+        face = progress_label_face,
         width = inner_w, height = intro_box_h, height_adjust = false,
         -- 行距放宽到 0.42em（默认 0.3）：封面上移后多出的空间用来拉开简介行距，
         -- 密集中文在电子墨水屏上原来挤成一坨（用户反馈过于拥挤）。

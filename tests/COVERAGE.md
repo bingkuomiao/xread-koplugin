@@ -356,3 +356,40 @@ TC-39 与 TC-40 的相关断言同步更新到新文案/新锚点。
 新增 `45_more_panel_fix`：源码断言（左对齐 / 无冒号）+ `flow=more_double`
 （同一 tick 连开两次面板，断言 `more_panel_reuse`）+ 点「系统管理」断言
 `more_row_tap` 与 `header_title menu_ok` + 连点标题断言 `menu_ok` 只出现一次。
+
+## 十九、v0.6.72 目录作者行去标签 / 正文「刷新」真重载 / 首页「同步」有反馈 / 简介字号对齐
+
+用户问「这两个按钮到底做了什么、有没有起作用」，逐个查完发现三个「看起来没反应」：
+
+1. **目录页作者行连「作者」二字也去掉**（上一版只去了冒号）：只显示作者名，
+   没作者时显示 `—`。位置固定、下一行紧跟「已读 N / M 章」，不会认错。
+2. **正文菜单「刷新」原来只 `UIManager:setDirty("all","full")`** —— 不读任何数据，
+   只是重绘一次屏幕（清墨水屏残影）。用户点了几乎看不出变化，自然以为坏了。
+   现在抽出 `XRead:refreshCurrentChapter()`：全屏重绘 + 对本地 `.html` 正文热重载
+   （后台追加的新章节、换源替换过的正文立刻可见），结束时给 1.5s 轻提示
+   「已刷新当前章节 / 已重绘当前页」。漫画 cbz / epub 不重载（重解析整本太慢）。
+   日志 `reader_refresh reload=1|0 path=...`。
+3. **正文菜单「切换」= 换书源**，逻辑本身是完整的（从当前源的下一个开始，最多试 5 个
+   启用文字源，按章节标题对位重开当前章）。问题是**全程无反馈**：5 个源 × 8s 超时
+   最长 40s，用户只看到菜单收起、屏幕没变化。现在每一步都有 `ProgressToast`
+   （正在切换书源 N/5），失败/成功都会关掉并给提示；成功时记
+   `switch_source ok=1 from=... to=...`。
+4. **首页「同步」原来成功时只写 `logger.info`**，屏幕上什么都没有 → 用户以为按钮没用。
+   现在：失败仍然弹 `showInfo`；成功弹 1.5s 轻提示「已同步 N 本 / 进度已是最新」，
+   并记 `sync_home pushed=N skipped_old=N`。`syncProgressFromHome{no_push=true}`
+   给自动用例走全链路但不写服务器（**不能改用户真实进度**）。
+5. **首页「更新」（refresh 图标）** 本来就正常：探活 → 拉最新书架 → 写缓存 → 重建首页，
+   失败退回缓存并提示。这次只做了复核，未改动。
+6. **英雄卡简介字号与「阅读进度 N%」统一**：简介原来 `smallinfofont 9.0/9.6`，
+   进度行 `9.8`；现在简介直接复用 `progress_label_face`（mini 档也从 9.0 提到 9.8）。
+   行距保持 0.42em，行数由剩余高度自动决定。
+
+新增 `46_refresh_sync_intro`：源码断言（`refreshCurrentChapter` / 切换进度提示 /
+`face = progress_label_face`）+ `open` 模式点工具栏刷新断言 `reader_refresh reload=1`
++ `home` 模式 `flow=home_sync` 断言 `sync_home pushed=`。
+
+补一条测试健壮性：`44_comic_open` 原来硬写 `XREAD_AUTOTEST_BOOK=姻缘宝典`，那本书被移出
+书架后插件退化到「优先小说」，拿不到 `comic_chapter` 日志 → 用例假失败。现在改成
+`XREAD_AUTOTEST_KIND=comic`（`open` 模式按 `latestChapterTitle` 含「话/話」挑漫画，
+小说用例不受影响），并先断言 `open_try … comic=1`，书架里一本漫画都没有时会明确报
+「没打开漫画」，而不是含糊的超时。
