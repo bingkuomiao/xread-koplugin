@@ -95,6 +95,10 @@ local C = {
     -- cleanup refresh restores e-ink quality after interaction settles.
     HOME_SECTION_CACHE_LAYERS = 3,
     HOME_SECTION_CLEAN_REFRESH_DELAY = 2.8,
+    -- 低内存档（KPW3 等 512MB 机型）切节后的画质补刷窗口更长：
+    -- 用户快速连切多个页签时，更长的 debounce 窗口能把多次补刷合并成一次，
+    -- 少一次 e-ink full 黑闪。补刷本身保留（仍会清残影），只是等用户停稳更久。
+    HOME_SECTION_CLEAN_REFRESH_DELAY_LOW = 5.0,
 
     -- Automatic maintenance blocked by memory/foreground pressure is parked
     -- without a polling timer and is woken by the next Home-idle event.

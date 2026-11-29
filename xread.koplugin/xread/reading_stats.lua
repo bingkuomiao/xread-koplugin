@@ -840,7 +840,38 @@ function ReadingStats:rebuild()
 
     self.content_frame[1] = self:buildContent()
 
-    Repaint.commit()
+    -- 切 tab 时面板已在屏、半透明遮罩与底下正文都没变，只有卡片内部内容换了。
+    -- 卡片是固定尺寸（L.card_w × L.card_h 不随 tab 变化）、不透明白底，居中于
+    -- L.left/L.top。因此只需对「卡片区域」做一次 full 区域刷：既清掉旧 tab 内容
+    -- 的 e-ink 残影，又不必整屏 full 黑闪（首次 show 的整屏基线刷在
+    -- showReadingStats 里已做）。同 key 交给 Repaint.paint 合并，快速连切只刷一次。
+    local L = self.L
+
+    if L and L.left and L.top and L.card_w and L.card_h then
+
+        local safety = 4
+
+        local card_rect = {
+
+            x = math.max(0, L.left - safety),
+
+            y = math.max(0, L.top - safety),
+
+            w = L.card_w + 2 * safety,
+
+            h = L.card_h + 2 * safety,
+
+        }
+
+        Repaint.paint("reading_stats.tab", "full", card_rect)
+
+    else
+
+        -- 布局信息缺失时退回整屏刷，保证内容一定被刷干净。
+
+        Repaint.commit()
+
+    end
 
 end
 function ReadingStats:buildContent()

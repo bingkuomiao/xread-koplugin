@@ -2051,6 +2051,11 @@ function HomeWidget:_mark_dirty(kind, previous_region)
             -- the user stops switching, preserving final e-ink quality.
             UIManager:setDirty(self,function() return "ui",region end)
             local clean_region=region:copy()
+            -- 低内存档（KPW3 等）用更长的补刷窗口：快速连切多个页签时把多次
+            -- full 补刷合并成一次，少一次黑闪；补刷本身保留以清残影。
+            local clean_delay=math.max(.8, Memory.is_low()
+                and (tonumber(Config.HOME_SECTION_CLEAN_REFRESH_DELAY_LOW) or 5.0)
+                or (tonumber(Config.HOME_SECTION_CLEAN_REFRESH_DELAY) or 2.8))
             local task=function()
                 if self._miu_closed then return end
                 self._section_clean_refresh_task=nil
@@ -2061,13 +2066,12 @@ function HomeWidget:_mark_dirty(kind, previous_region)
                     return
                 end
                 UIManager:setDirty(self,function() return "full",clean_region end)
-                logger.info("[MiuRead][HomeSwitchPerf] quality cleanup","delay_ms=",tostring(math.floor((tonumber(Config.HOME_SECTION_CLEAN_REFRESH_DELAY) or 2.8)*1000+.5)))
+                logger.info("[MiuRead][HomeSwitchPerf] quality cleanup","delay_ms=",tostring(math.floor(clean_delay*1000+.5)))
             end
             self._section_clean_refresh_task=task
             -- 同一视图快速连切页签时，只有最后一次的「补一次全刷」需要保留。
             -- 统一交给 Repaint.debounce，连撤销次数一起记进 stats。
-            Repaint.debounce("home.clean." .. tostring(self),
-                math.max(.8,tonumber(Config.HOME_SECTION_CLEAN_REFRESH_DELAY) or 2.8), task)
+            Repaint.debounce("home.clean." .. tostring(self), clean_delay, task)
         else
             UIManager:setDirty(self,function() return "ui",region end)
         end
