@@ -165,6 +165,9 @@ function M.show(text, opts)
         yield_slice(0.01)
     end
     UIManager:show(card)
+    -- 与提示卡同理：进度卡叠在正文上时 show 后先整屏清底，否则正文透字
+    -- （截图确认框透字，进度卡是同一底座，同样会中招）。
+    UIManager:setDirty("all", "full")
 
     if Autotest.enabled() then
         Autotest.logf("progress_card buttons=%s only_cancel=%s wait_button=%s",

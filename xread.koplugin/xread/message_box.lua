@@ -78,9 +78,14 @@ function M.show(opts)
 
     live = box
     UIManager:show(box)
+    -- e-ink 基线刷（关键）：卡片叠在正文/首页上时，UIManager 默认只局部刷卡片
+    -- 区域（ui 模式），不清底 → 正文旧像素透过卡片留白显示出来，就是「确认框
+    -- 文字和正文叠在一起」的根因。show 后立即同步标记整屏 full，让「清底 +
+    -- 画卡片」在同一次 flush 完成；后续不再重复刷，避免多次黑闪。
+    UIManager:setDirty("all", "full")
     -- autotest 几何：box_geom 每个按钮一行，用例 grep btn1=/btn2= 取坐标。
     box:reportGeometry("msgbox")
-    -- sticky 卡片出现在首页时可能被排队的首页重绘盖住，补一次整屏刷新。
+    -- sticky 卡片出现在首页时可能被排队的首页重绘盖住，补一次延迟整屏刷新。
     if box.sticky then Repaint.paint("msgbox", "full") end
 
     local timeout = tonumber(opts.timeout)
@@ -120,6 +125,8 @@ function M.toast(text, timeout)
     end
     toast_live = box
     UIManager:show(box)
+    -- 与模态卡同理：toast 叠在正文上时也要先整屏清底，否则正文透字。
+    UIManager:setDirty("all", "full")
     local t = tonumber(timeout) or 2.2
     if t > 0 then
         UIManager:scheduleIn(t, function()
