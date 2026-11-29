@@ -12,6 +12,7 @@ return {
     ui = nil,           -- 当前 ReaderUI
     fm = nil,           -- FileManager 里的插件实例（返回书架时用）
     panel = nil,        -- 屏幕中间呼出的快捷面板
+    more_panel = nil,   -- 「更多」全屏面板（FM 与 ReaderUI 两个实例共享，防叠两层）
     open_path = nil,    -- 当前真正在阅读器里打开的 TXT 路径（nil = 已退出书籍）
     txt_path = nil,     -- 本次会话写的 TXT
     txt_size = nil,     -- 打开/上次热加载时的文件大小，用于判断磁盘上有没有新章节

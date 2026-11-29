@@ -8,6 +8,7 @@
 
 local ltn12 = require("ltn12")
 local HttpClient = require("xread/http_client")
+local XUtil = require("xread.util")
 
 local json
 local ok_json = pcall(function() json = require("json") end)   -- KOReader 内置 json
@@ -202,17 +203,7 @@ end
 
 --- 递归清洗 LuaJSON 解码结果：JSON null 会被解码成 function 哨兵值，
 --- 直接用 tostring 会显示 "function: 0x..."，这里统一转成 nil。
-local function sanitizeJson(t)
-    if type(t) ~= "table" then return t end
-    for k, v in pairs(t) do
-        if type(v) == "function" then
-            t[k] = nil
-        elseif type(v) == "table" then
-            sanitizeJson(v)
-        end
-    end
-    return t
-end
+local sanitizeJson = XUtil.sanitizeJson
 
 --- 鉴权失败判定
 -- 后端两种表现都要认：HTTP 401/403，以及 HTTP 200 但 isSuccess=false 且提示里带

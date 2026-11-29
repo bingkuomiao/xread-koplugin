@@ -238,7 +238,10 @@ function Card:_build()
                 bold = btn.bold == true or n_btn == 1,
                 callback = function()
                     if btn.callback then pcall(btn.callback) end
-                    self:close()
+                    -- 「确定」这类按钮的业务回调可能只收起按钮行（hideButtons）让任务继续，
+                    -- 此时不能无条件关掉整张卡。默认仍关闭；需要保留卡片的按钮显式传
+                    -- close_on_tap=false（见 progress_toast 的「确定」）。
+                    if btn.close_on_tap ~= false then self:close() end
                 end,
             }
             row[#row + 1] = cb

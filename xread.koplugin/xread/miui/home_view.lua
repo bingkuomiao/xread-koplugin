@@ -4,7 +4,6 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
-local Font = require("ui/font")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local GestureBridge = require("xread.miui.gesture_bridge")
@@ -15,7 +14,6 @@ local InputContainer = require("ui/widget/container/inputcontainer")
 local LeftContainer = require("ui/widget/container/leftcontainer")
 local LineWidget = require("ui/widget/linewidget")
 local OverlapGroup = require("ui/widget/overlapgroup")
-local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
@@ -1427,7 +1425,7 @@ function HomeWidget:_render_grid(children, m, x, y, width, height, books, on_ope
     if Autotest.enabled() then
         Autotest.logf("home_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off",
             rows, columns, card_w, card_h)
-        pcall(function() io.stdout:flush() end)
+        Autotest.flush()
     end
     local capacity = columns * rows
     local slot = 0

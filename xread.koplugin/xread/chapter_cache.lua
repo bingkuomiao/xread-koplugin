@@ -4,6 +4,7 @@
 
 local DataStorage = require("datastorage")
 local util        = require("util")
+local XUtil = require("xread.util")
 local lfs         = require("libs/libkoreader-lfs")
 
 local ChapterCache = {}
@@ -16,14 +17,7 @@ local function safeName(s)
 end
 
 -- 简单 DJB2 散列，避免同名不同书互相覆盖
-local function hash(s)
-    local h = 5381
-    s = tostring(s or "")
-    for i = 1, #s do
-        h = (h * 33 + s:byte(i)) % 4294967296
-    end
-    return string.format("%08x", h)
-end
+local hash = XUtil.hash
 
 -- dirFor 缓存上限：超过就整体清空，避免长时间运行后无限增长
 local DIR_CACHE_MAX = 500

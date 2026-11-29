@@ -76,6 +76,11 @@ function M.show(text, opts)
                 buttons[#buttons + 1] = {
                     text = wait_button and "等待" or "确定",
                     bold = true,
+                    -- 「确定」= 收起按钮行、卡片变矮、任务继续（hideButtons 只重建内容）；
+                    -- 「等待」= 回调内部自己 M.close()。两者都不能让 Card 按钮包装
+                    -- 再无条件 self:close()：否则「确定」会把整卡关掉、进度不再可见。
+                    -- 故固定为 false，关闭完全交给各自回调控制。
+                    close_on_tap = false,
                     callback = function()
                         toast.confirmed = true
                         last_confirmed = true
@@ -84,7 +89,7 @@ function M.show(text, opts)
                             toast.waiting = true
                             if Autotest.enabled() then
                                 Autotest.log("progress_wait=1 task_kept=true")
-                                pcall(function() io.stdout:flush() end)
+                                Autotest.flush()
                             end
                             M.close()
                         else
@@ -100,6 +105,11 @@ function M.show(text, opts)
             show_close = false,
             buttons = buttons,
             on_close = function()
+                -- 与 message_box 同一模式：所有关闭路径（取消按钮 / ✕ / 返回键 /
+                -- 卡片外点击）都必经 Card:close → on_close，在这里清 live，
+                -- 避免 live 残留一个已关闭的带按钮卡、被 has_buttons 防护一直
+                -- 挡住后续进度刷新。中止判定不受影响：aborted 已存到 last_aborted。
+                if live == toast then live = nil end
                 -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上。
                 pcall(function() UIManager:setDirty("all", "ui") end)
             end,
@@ -124,7 +134,7 @@ function M.show(text, opts)
                 if card then card:reportGeometry("progress") end
             end)
         end
-        pcall(function() io.stdout:flush() end)
+        Autotest.flush()
     end
     return toast
 end

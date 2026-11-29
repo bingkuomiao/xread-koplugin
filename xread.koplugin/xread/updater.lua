@@ -22,22 +22,14 @@ local HttpClient = require("xread/http_client")
 local json = require("json")          -- KOReader 内置 LuaJSON（null 会解码成 function 哨兵）
 local md5lib = require("ffi/MD5")     -- md5.sumFile(filename) -> hex string
 local lfs = require("libs/libkoreader-lfs")
+local XUtil = require("xread.util")
 local logger = require("logger")
 local DataStorage = require("datastorage")
 
 local Updater = {}
 
 -- 递归清洗 LuaJSON 的 function 哨兵（与 client.lua sanitizeJson 一致）
-local function sanitizeJson(t)
-    if type(t) ~= "table" then return t end
-    for k, v in pairs(t) do
-        if type(v) == "function" then
-            t[k] = nil
-        elseif type(v) == "table" then
-            sanitizeJson(v)
-        end
-    end
-end
+local sanitizeJson = XUtil.sanitizeJson
 
 --- 从 _meta.lua 文本解析 version（不走 require，避免模块缓存读到旧值）
 local function parseVersionFromFile(text)
