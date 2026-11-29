@@ -17,6 +17,10 @@ local DataStorage = require("datastorage")
 local util        = require("util")
 local XUtil = require("xread.util")
 local lfs         = require("libs/libkoreader-lfs")
+-- 本模块在 runInSubProcess 子进程里执行：子进程的 _G 未初始化 KOReader 的
+-- 全局 _/T，直接用会报 attempt to call global '_' (a nil value)。显式引入。
+local _ = require("gettext")
+local T = require("ffi/util").template
 
 local BookExport = {}
 BookExport.__index = BookExport

@@ -51,11 +51,15 @@ local live
 local last_aborted = false
 local last_confirmed = false
 
+-- 模块加载时所在的主协程：用它区分「任务协程」与「主/测试线程」。
+-- 只有任务协程里才允许 yield；主线程上 coroutine.yield 会抛错。
+local MAIN_CO = coroutine.running()
+
 -- 让出一次时间片：UIManager 借这段时间处理点击/重绘，超时后再唤醒协程。
 -- 用户点了「等待」后卡片已被关掉，轮询协程仍必须 yield，否则 while 变忙等。
 local function yield_slice(delay)
     local co = coroutine.running()
-    if not co then return end
+    if not co or co == MAIN_CO then return end
     UIManager:scheduleIn(delay or .08, function()
         local ok, err = coroutine.resume(co)
         if not ok then logger.dbg("[MiuRead][ProgressToast] resume failed", tostring(err)) end
@@ -149,7 +153,14 @@ function M.show(text, opts)
     -- 顶部同步图标切到操作状态（更新中/下载中/…）；无有效标签时保持原连接状态。
     local activity = infer_activity(text, opts)
     toast.activity = activity
-    if activity then ActivityStatus.set(activity) end
+    if activity then
+        ActivityStatus.set(activity)
+        -- 关键：随后的业务多为同步阻塞网络请求，UI 主循环被占用。ActivityStatus.set
+        -- 只标记脏区、不立即重绘，若不主动让出一帧，状态栏要等到任务结束（状态已被
+        -- clear）才会画，用户永远看不到「×中」。yield_slice 在任务协程里交还一次
+        -- 主循环让状态栏先画出来；主线程/测试直调时它会自动跳过。
+        yield_slice(0.01)
+    end
     UIManager:show(card)
 
     if Autotest.enabled() then

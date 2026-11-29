@@ -607,17 +607,17 @@ function M.install(env)
                 if pushed > 0 then
                     logger.info("xread synced", pushed, "book progress entries")
                 end
-                -- 以前成功时只写日志：用户点「同步」看不到任何变化，以为按钮没作用。
-                -- 轻量提示 1.5s 自动消失，不打断阅读。
                 if Autotest.enabled() then
                     Autotest.logf("sync_home pushed=%d skipped_old=%d", pushed, skipped_old)
                 end
-                UIManager:show(require("ui/widget/infomessage"):new{
-                    text = pushed > 0
-                        and T(_("已同步 %1 本"), tostring(pushed))
-                        or _("进度已是最新"),
-                    timeout = 1.5,
-                })
+                -- 只在确实推送了进度时给结果提示；「进度已是最新」这类空结果
+                -- 不再弹微提示——过程状态已由顶部同步图标承担，无需打扰。
+                if pushed > 0 then
+                    UIManager:show(require("ui/widget/infomessage"):new{
+                        text = T(_("已同步 %1 本"), tostring(pushed)),
+                        timeout = 1.5,
+                    })
+                end
             end
             pcall(function() self:_refreshHomeIfOpen() end)
         end)
@@ -696,9 +696,15 @@ function M.install(env)
                 -- 否则取书架这段同步请求期间底层文件管理器会闪出来。
                 -- 先探活：地址不对时 2.5s 内提示，不把首页冻住十几秒。
                 if Autotest.enabled() then Autotest.log("refresh_tap") end
-                self:withBackend(function()
+                -- 顶部同步图标亮「更新中」：探活是异步的（fork + 轮询），这段 UI
+                -- 空闲窗口足以让状态栏把状态画出来；任务各出口统一 clear。
+                pcall(function() ActivityStatus.set(_("更新中")) end)
+                local function done() pcall(function() ActivityStatus.clear() end) end
+                -- withBackend 在地址为空/冷却期会直接返回 false 且不走 on_fail，
+                -- 这里兜底清状态，避免「更新中」残留在状态栏。
+                local started = self:withBackend(function()
                 self:runQuiet(function()
-                    if not self:ensureLogin() then return end
+                    if not self:ensureLogin() then done() return end
                     local ok, books = pcall(function() return self.client:getBookshelf(true) end)
                     if ok and type(books) == "table" and #books > 0 then
                         pcall(function() self.meta_cache:putShelf(books) end)
@@ -714,8 +720,10 @@ function M.install(env)
                             }
                         end)
                     end
+                    done()
                 end)
-                end)
+                end, { on_fail = done })
+                if not started then done() end
             end },
             { icon_key = "search", label = _("搜索"), callback = function() self:searchAndAddBook() end },
             { icon_key = "sync", label = _("同步"), callback = function() self:syncProgressFromHome() end },

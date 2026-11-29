@@ -593,7 +593,7 @@ function XRead:withBackend(fn, opts)
         if not ok_fn then
             logger.warn("xread guarded task failed:", tostring(err))
             local body, hint = readable_error_parts(err)
-            self:showInfo{ title = _("失败："), msg = body, note = hint }
+            self:showInfo{ title = _("失败"), msg = body, note = hint }
             if type(opts.on_fail) == "function" then
                 pcall(opts.on_fail, err)
             end
@@ -620,7 +620,7 @@ function XRead:runQuiet(fn)
                 msg = msg:match("(后端返回[^|]+)") or msg
             end
             local body, hint = readable_error_parts(msg)
-            self:showInfo{ title = _("失败："), msg = body, note = hint }
+            self:showInfo{ title = _("失败"), msg = body, note = hint }
         end
     end)
 end
@@ -651,7 +651,7 @@ function XRead:ensureLogin()
     local ok, err = pcall(function() self.client:login(user, pass) end)
     if not ok then
         local body, hint = readable_error_parts(err)
-        self:showInfo{ title = _("登录失败："), msg = body, note = hint }
+        self:showInfo{ title = _("登录失败"), msg = body, note = hint }
         return false
     end
     self._token_addr = address
@@ -689,7 +689,7 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
         local ok, err = pcall(function() self.client:login(username, password) end)
         if not ok then
             local body, hint = readable_error_parts(err)
-            self:showInfo{ title = _("账号已保存，但重新登录失败："), msg = body, note = hint }
+            self:showInfo{ title = _("账号已保存，但重新登录失败"), msg = body, note = hint }
         else
             self._token_addr = address
             self._token_user = username
@@ -1789,7 +1789,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
                 if not ok then
                     logger.warn("xread back to home failed:", tostring(err))
                     local body, hint = readable_error_parts(err)
-                    self:showInfo{ title = _("返回首页失败："), msg = body, note = hint }
+                    self:showInfo{ title = _("返回首页失败"), msg = body, note = hint }
                 elseif shelf and not shelf._miu_closed then
                     pcall(function() UIManager:close(shelf) end)
                 end

@@ -173,7 +173,7 @@ function M.install(env)
             end)
             if not ok_chapters or type(chapters) ~= "table" or #chapters == 0 then
                 Trapper:clear()
-                self:showInfo{ title = _("下载失败："), msg = _("无法获取目录") }
+                self:showInfo{ title = _("下载失败"), msg = _("无法获取目录") }
                 return
             end
             local total = #chapters
@@ -228,7 +228,7 @@ function M.install(env)
                 logger.warn("xread export fork failed:", tostring(pid))
                 Trapper:clear()
                 pcall(os.remove, prog_file)
-                self:showInfo{ title = _("下载失败："), msg = _("当前环境不支持后台任务") }
+                self:showInfo{ title = _("下载失败"), msg = _("当前环境不支持后台任务") }
                 return
             end
             -- 先关掉上面那条「正在准备目录…」：Trapper:clear() 会把它从窗口栈上摘掉，
@@ -290,7 +290,7 @@ function M.install(env)
             pcall(os.remove, prog_file)
             pcall(os.remove, res_file)
             if tag ~= "ok" or payload == "" then
-                self:showInfo{ title = _("下载失败："), msg = tostring(payload) }
+                self:showInfo{ title = _("下载失败"), msg = tostring(payload) }
                 return
             end
             local size = fileSize(payload)
@@ -430,7 +430,7 @@ function M.install(env)
             if not (ok_fork and pid) then
                 Trapper:clear()
                 pcall(os.remove, prog_file)
-                self:showInfo{ title = _("缓存失败："), msg = _("当前环境不支持后台任务") }
+                self:showInfo{ title = _("缓存失败"), msg = _("当前环境不支持后台任务") }
                 return
             end
             -- 主进程只轮询进度，不持有任何网络连接
@@ -578,7 +578,7 @@ function M.install(env)
         if not ok_loop then
             pcall(os.remove, path)
             local body, hint = readable_error_parts(loop_err)
-            self:showInfo{ title = _("漫画下载失败："), msg = body, note = hint }
+            self:showInfo{ title = _("漫画下载失败"), msg = body, note = hint }
             return
         end
         if total_img == 0 then
