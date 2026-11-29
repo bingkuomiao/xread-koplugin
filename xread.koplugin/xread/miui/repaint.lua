@@ -42,6 +42,8 @@ M.stats = {
     debounce_calls = 0,
     debounce_cancelled = 0,
     debounce_runs = 0,
+    full_commit = 0,    -- A 类立即刷次数
+    full_after = 0,     -- B 类合并后实际刷次数
 }
 
 local function perf(fmt, ...)
@@ -143,6 +145,44 @@ end
 function M.full_later(key, delay, target)
     M.debounce(key, delay, function()
         UIManager:setDirty(target or "all", "full")
+    end)
+end
+
+----------------------------------------------------------------------
+-- 统一整屏刷入口（v0.6.82 收敛 full 次数）。
+--
+-- 背景：一次「关闭浮层 → 紧接着 show 新卡」在 KPW3 上是两次物理全刷（各
+-- 300~500ms 黑闪）：关闭侧为清残影刷一次，show 侧为清底防透字又刷一次。
+-- 全插件散着 20+ 处裸 setDirty("all","full")，KOReader 只能合并同一 tick 的，
+-- 跨 tick 的合并不了。这里给两类 full 一个统一出口：
+--
+--   · M.commit()  —— A 类「必须立即生效」：show 前清底 / 全局反色 / 热重载兜底。
+--                     立即刷，并取消由 M.after() 挂起的补刷（新界面已顺带清底）。
+--   · M.after(key) —— B 类「操作结束后补刷残影」：关闭浮层/面板后。
+--                     延迟一小段合并；期间若来了 M.commit() 或新的 after(同 key)，
+--                     这次就撤销——避免「关 A→开 B」刷两次。
+--
+-- 注意：A 类绝不能降级为延迟/局部刷，否则 0.6.81 修的「正文透字」会复发。
+----------------------------------------------------------------------
+local SURFACE_KEY = "surface.after"
+local surface_gen = 0   -- 代次：commit 后递增，使挂起的 after 回调自动失效
+
+--- A 类：立即整屏 full 刷（清底/反色）。撤销挂起的 B 类补刷，避免紧接着又黑闪。
+function M.commit()
+    surface_gen = surface_gen + 1
+    M.cancel(SURFACE_KEY)
+    UIManager:setDirty("all", "full")
+    M.stats.full_commit = M.stats.full_commit + 1
+end
+
+--- B 类：关闭浮层/面板后补刷残影，延迟合并。
+-- 期间若有 M.commit()（新界面 show 已清底）或再次 after()，本次撤销。
+function M.after(delay)
+    local gen = surface_gen
+    M.debounce(SURFACE_KEY, delay or 0.12, function()
+        if gen ~= surface_gen then return end   -- 已被 commit 或更新的 after 取代
+        UIManager:setDirty("all", "full")
+        M.stats.full_after = M.stats.full_after + 1
     end)
 end
 

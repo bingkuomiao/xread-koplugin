@@ -13,6 +13,7 @@ local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local _ = require("gettext")
 local UICommon = require("xread.ui_common")
+local Repaint = require("xread.miui.repaint")
 
 local M = {}
 
@@ -202,7 +203,7 @@ function M.install(env)
 
         local function closePanel()
             if dialog then UIManager:close(dialog) end
-            UIManager:setDirty("all", "full")   -- 整屏重绘，防残影
+            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
         end
         local sw, sh = Screen:getWidth(), Screen:getHeight()
         local W = math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))

@@ -5,6 +5,7 @@
 -- 圆角白卡 + 两条滑块（章节进度 / 字号）+ 3×4 图标网格。
 
 local UICommon        = require("xread.ui_common")
+local Repaint         = require("xread.miui.repaint")
 
 local Prims           = require("xread.miui.ui_primitives")
 
@@ -757,7 +758,7 @@ function QuickPanel:close()
 
     UIManager:close(self)
 
-    UIManager:setDirty("all", "full")
+    Repaint.after()
 
     if cb then cb() end
 

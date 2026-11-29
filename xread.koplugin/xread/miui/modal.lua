@@ -33,6 +33,7 @@ local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local UIManager = require("ui/uimanager")
 local UICommon = require("xread.ui_common")
+local Repaint = require("xread.miui.repaint")
 
 local M = {}
 
@@ -102,7 +103,7 @@ function M.show(opts)
     -- 刷新残留的半更新像素，透出来的就是错位的重影字。整屏刷一次基线再叠遮罩，
     -- 重影消失。与 UIManager:show 在同一轮事件循环，KOReader 合并为一次物理刷。
     if opts.full_baseline ~= false then
-        UIManager:setDirty("all", "full")
+        Repaint.commit()
     end
     UIManager:show(d)
     return d

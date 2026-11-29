@@ -545,7 +545,7 @@ function XRead:_hideConnectingToast()
     -- 就会画上来。Box:close 默认走 120ms 延迟合并的局部刷新，残影还没清掉，
     -- 新卡已经叠上去（真机表现为「正在同步」和「正在连接」两张卡上下叠着）。
     -- 这里立即整屏刷新一次，保证过程卡先彻底消失。
-    pcall(function() UIManager:setDirty("all", "full") end)
+    pcall(function() Repaint.commit() end)
 end
 --- 首页秒开后的「软失败」提示：与 notifyBackendDown 的模态卡片同一套样式，
 --- 一句话说现状 + 给出路，本次启动只提示一次（手动关闭后才算看完）。
@@ -1917,8 +1917,8 @@ function XRead:showReaderCatalog(page, order)
             -- 用户没等跳章完成就返回：撤销「等新文档就绪再关目录」的挂起状态
             if self._switch_overlay == view then self._switch_overlay = nil end
             -- close() 会排队一个局部刷新，forceRePaint 只重绘帧缓冲不触发物理全刷，
-            -- 残留的是局部刷新外的旧像素（点一下屏幕才消失）：改为显式全量刷新
-            UIManager:setDirty("all", "full")
+            -- 残留的是局部刷新外的旧像素（点一下屏幕才消失）：改为补刷（合并）
+            Repaint.after()
         end,
         on_order_toggle = function(next_order)
             -- 切顺序时回到第 1 页：倒序就从最后一章开始看
@@ -1962,7 +1962,7 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
         if self._switch_overlay == view then
             self._switch_overlay = nil
             pcall(function() UIManager:close(view) end)
-            UIManager:setDirty("all", "full")
+            Repaint.after()
         end
     end)
     self:runQuiet(function()
@@ -2993,7 +2993,7 @@ function XRead:showMoreListPanel(title, items, opts)
         if dialog then UIManager:close(dialog) end
         if self._more_panel_view == dialog then self._more_panel_view = nil end
         if SHARED.more_panel == dialog then SHARED.more_panel = nil end
-        UIManager:setDirty("all", "full")
+        Repaint.after()
     end
     local MoreRow = InputContainer:extend{
         text = nil, width = nil, height = nil, callback = nil,

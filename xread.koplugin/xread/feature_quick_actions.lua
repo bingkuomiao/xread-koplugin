@@ -19,6 +19,7 @@ local ReadingStats = require("xread.reading_stats")
 local BookExport = require("xread.book_export")
 local MessageBox = require("xread.message_box")
 local ProgressToast = require("xread.progress_toast")
+local Repaint = require("xread.miui.repaint")
 
 local M = {}
 
@@ -206,7 +207,7 @@ function M.install(env)
         local function closeView(opening)
             self._local_view = nil
             if view then pcall(function() UIManager:close(view) end) end
-            if not opening then UIManager:setDirty("all", "full") end
+            if not opening then Repaint.after() end
         end
         -- 「返回」= 关掉本地阅读页 + 回到我的首页（不是回退到下面的旧画面）
         self._local_back = function()
@@ -315,7 +316,7 @@ function M.install(env)
             return
         end
         UIManager:show(view)
-        UIManager:setDirty("all", "full")
+        Repaint.commit()
     end
     -- 首页「夜晚」：整屏切换（正文、菜单、弹出页都跟着反色）。
     --
@@ -414,7 +415,7 @@ function M.install(env)
         -- 直接调用一次设备层的翻转，不走 broadcastEvent：
         -- 窗口栈里多个监听者各自翻转会相互抵消。
         pcall(function() DeviceListener:onToggleNightMode() end)
-        UIManager:setDirty("all", "full")
+        Repaint.commit()
         -- 全局反色后，正文局部夜晚的源色要跟着重算一次。
         self:_applyBookNightCss()
         if Autotest.enabled() then
@@ -432,7 +433,7 @@ function M.install(env)
             ui.doc_settings:flush()
         end)
         self:_applyBookNightCss()
-        UIManager:setDirty("all", "full")
+        Repaint.commit()
         if Autotest.enabled() then
             Autotest.log("book_night=" .. tostring(on)
                 .. " global_night=" .. tostring(self:_globalNightOn()))
@@ -508,7 +509,7 @@ function M.install(env)
     function XRead:refreshCurrentChapter()
         local path = tostring((self.ui and self.ui.document and self.ui.document.file) or "")
         local is_html = path ~= "" and path:lower():match("%.html?$") ~= nil
-        UIManager:setDirty("all", "full")
+        Repaint.commit()
         if is_html then self:reloadCurrent() end
         if Autotest.enabled() then
             Autotest.logf("reader_refresh reload=%d path=%s", is_html and 1 or 0, path)

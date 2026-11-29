@@ -20,6 +20,7 @@ local UICommon = require("xread.ui_common")
 local MessageBox = require("xread.message_box")
 local ProgressToast = require("xread.progress_toast")
 local BackendProbe = require("xread.backend_probe")
+local Repaint = require("xread.miui.repaint")
 
 local M = {}
 
@@ -477,7 +478,7 @@ function M.install(env)
                 Autotest.log("confirm_closed_about_panel")
             end
             -- 面板比确认框大：面板关掉后必须整屏重刷，否则它露在框外的边缘会留成残影
-            UIManager:setDirty("all", "full")
+            Repaint.after()
         end
         -- 唯一确认框：一句话说明，更新 + 重启合并成一次询问
         local body = T(_("新版本 %1 已就绪。"), tostring(info.remote_version))
@@ -622,7 +623,7 @@ function M.install(env)
             saveDraft()
             self._server_draft = nil
             if dialog then UIManager:close(dialog) end
-            UIManager:setDirty("all", "full")   -- 整屏重绘，防残影
+            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
         end
 
         local function refreshDialog()
@@ -802,7 +803,7 @@ function M.install(env)
             self._account_draft = nil
             if dialog then UIManager:close(dialog) end
             self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
-            UIManager:setDirty("all", "full")   -- 整屏重绘，防残影
+            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
         end
 
         local function refreshDialog()
@@ -1224,13 +1225,13 @@ function M.install(env)
             end
             function DialogClass:onClose()
                 UIManager:close(self)
-                UIManager:setDirty("all", "full")
+                Repaint.after()
                 return true
             end
             -- 子控件（书行/按钮）的 Tap 会先被消费；点卡片外空白冒泡到这里 → 关闭
             function DialogClass:onTap()
                 UIManager:close(self)
-                UIManager:setDirty("all", "full")
+                Repaint.after()
                 return true
             end
             dialog = DialogClass:new{}
@@ -1377,7 +1378,7 @@ function M.install(env)
 
         local function closeSelf()
             if dialog then UIManager:close(dialog) end
-            UIManager:setDirty("all", "full")   -- 整屏重绘，防残影
+            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
         end
 
         local function saveAndClose()

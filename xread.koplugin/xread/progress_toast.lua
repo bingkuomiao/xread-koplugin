@@ -25,6 +25,7 @@ local _ = require("gettext")
 -- 操作状态通道：进度卡出现/刷新/关闭时同步两处顶部状态栏的同步图标文字，
 -- 这样过程态无需依赖弹窗也能被看见（见 xread/activity_status.lua）。
 local ActivityStatus = require("xread.activity_status")
+local Repaint = require("xread.miui.repaint")
 
 -- 从进度文字推断简短操作标签：优先用调用方显式给的 opts.activity，
 -- 否则按「正在下载/正在缓存/正在同步/正在更新/正在切换…」归一成「×中」。
@@ -143,7 +144,8 @@ function M.show(text, opts)
                 -- 任何关闭路径都把同步图标恢复为连接状态（与 M.close 双保险）。
                 if toast.activity then ActivityStatus.clear() end
                 -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上（局部 ui 会留残影）。
-                pcall(function() UIManager:setDirty("all", "full") end)
+                -- 走 after()：若关闭后紧接着 show 新界面（commit），这次会被撤销。
+                pcall(function() Repaint.after() end)
             end,
         }
     end)
@@ -167,7 +169,7 @@ function M.show(text, opts)
     UIManager:show(card)
     -- 与提示卡同理：进度卡叠在正文上时 show 后先整屏清底，否则正文透字
     -- （截图确认框透字，进度卡是同一底座，同样会中招）。
-    UIManager:setDirty("all", "full")
+    Repaint.commit()
 
     if Autotest.enabled() then
         Autotest.logf("progress_card buttons=%s only_cancel=%s wait_button=%s",
@@ -213,8 +215,9 @@ function M.close()
     if toast.activity then ActivityStatus.clear() end
     local card = toast.card
     if card then pcall(function() card:close() end) end
-    -- Card:close 的 on_close 已触发整屏刷新；这里再兜一次，确保残影清除。
-    pcall(function() UIManager:setDirty("all", "full") end)
+    -- Card:close 的 on_close 已触发整屏刷新；这里再兜一次（同 key debounce 覆盖，
+    -- 不会多刷），确保卡片已被关掉时残影也能清除。
+    pcall(function() Repaint.after() end)
 end
 
 return M

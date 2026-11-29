@@ -7,6 +7,7 @@
 -- 阅读时长趋势柱状图、读得最多的书 Top 榜。
 -- 数据：KOReader 自带 statistics.sqlite3 + 插件自己的阅读会话记录（兜底）。
 local UICommon        = require("xread.ui_common")
+local Repaint         = require("xread.miui.repaint")
 
 local Prims           = require("xread.miui.ui_primitives")
 
@@ -839,7 +840,7 @@ function ReadingStats:rebuild()
 
     self.content_frame[1] = self:buildContent()
 
-    UIManager:setDirty("all", "full")
+    Repaint.commit()
 
 end
 function ReadingStats:buildContent()
@@ -1225,7 +1226,7 @@ function ReadingStats:close()
 
     UIManager:close(self)
 
-    UIManager:setDirty("all", "full")
+    Repaint.after()
 
 end
 

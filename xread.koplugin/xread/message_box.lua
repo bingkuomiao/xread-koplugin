@@ -82,7 +82,7 @@ function M.show(opts)
     -- 区域（ui 模式），不清底 → 正文旧像素透过卡片留白显示出来，就是「确认框
     -- 文字和正文叠在一起」的根因。show 后立即同步标记整屏 full，让「清底 +
     -- 画卡片」在同一次 flush 完成；后续不再重复刷，避免多次黑闪。
-    UIManager:setDirty("all", "full")
+    Repaint.commit()
     -- autotest 几何：box_geom 每个按钮一行，用例 grep btn1=/btn2= 取坐标。
     box:reportGeometry("msgbox")
     -- sticky 卡片出现在首页时可能被排队的首页重绘盖住，补一次延迟整屏刷新。
@@ -126,7 +126,7 @@ function M.toast(text, timeout)
     toast_live = box
     UIManager:show(box)
     -- 与模态卡同理：toast 叠在正文上时也要先整屏清底，否则正文透字。
-    UIManager:setDirty("all", "full")
+    Repaint.commit()
     local t = tonumber(timeout) or 2.2
     if t > 0 then
         UIManager:scheduleIn(t, function()
@@ -153,7 +153,8 @@ function M.close()
         box._closed = true
         pcall(function() UIManager:close(box) end)
         -- 关卡整屏刷：局部 ui 刷新会留下旧卡边框残影（见 dialog_card 的说明）。
-        Repaint.paint("msgbox", "full")
+        -- 走 after()：若紧接着又 show 新卡（commit），这次补刷会被撤销，只刷一次。
+        Repaint.after()
     end
 end
 
