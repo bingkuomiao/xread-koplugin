@@ -14,6 +14,10 @@ local function check(cond, name)
 end
 
 local base = "/mnt/d/WorkBuddy/2026-11-24-23-40-18/xread-koplugin/xread.koplugin"
+-- client.lua 现在 require("xread.util")（远端重构把公共 helper 收敛过去了），
+-- 而这里用 dofile 直接加载单文件，必须把插件根加进 package.path，否则报
+-- module 'xread.util' not found（宿主 KOReader 里有 plugins 路径，裸 luajit 没有）。
+package.path = base .. "/?.lua;" .. base .. "/?/init.lua;" .. package.path
 local Client = dofile(base .. "/xread/client.lua")
 local c = Client:new("http://127.0.0.1:7777")
 
