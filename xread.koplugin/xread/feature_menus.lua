@@ -22,6 +22,10 @@ local Perf = require("xread.perf")
 local ProgressToast = require("xread.progress_toast")
 local BackendProbe = require("xread.backend_probe")
 local Repaint = require("xread.miui.repaint")
+local ffiutil = require("ffi/util")
+local json
+pcall(function() json = require("json") end)
+if not json then pcall(function() json = require("dkjson") end) end
 
 local M = {}
 
@@ -246,55 +250,96 @@ function M.install(env)
         Perf.begin("update_check")
         self:saveSetting("update_last_check", tostring(os.time()))
         self:_scheduleNextUpdateCheck()
-        Trapper:wrap(function()
-                local ok, updater = pcall(function()
-                    return require("xread/updater"):new{ client = self.client }
-                end)
-                if not ok then Trapper:clear() return end
-                -- 列目录要有效 token：未登录时后端直接 400 NEED_LOGIN，这一轮就白跑，
-                -- 而 _update_checked 已置位 → 整个会话都不再提示更新。
-                -- 首页走本地缓存渲染时恰好还没登录，所以这里静默补一次登录（不弹窗）。
-                if not self.client.accessToken then
-                    local u = tostring(self:getSetting("username", "") or "")
-                    local p = tostring(self:getSetting("password", "") or "")
-                    local addr = tostring(self:getSetting("address", "") or "")
-                    if u ~= "" and p ~= "" then
-                        pcall(function()
-                            self.client.address = addr
-                            self.client:login(u, p)
-                            self._token_addr = addr
-                            self._token_user = u
-                        end)
-                    end
-                end
-                local ok_check, manifest, info = pcall(function() return self:checkUpdateBest(updater) end)
-                Perf.finish("update_check", "newer=" .. tostring(info and info.newer))
-                Trapper:clear()
-                if not ok_check or not manifest or not info then
-                    -- 静默失败，但留下可查的痕迹（离线/没登录是常态，不打扰用户）
-                    logger.warn("xread quiet update check failed:", tostring(ok_check and "no manifest" or manifest))
-                    return
-                end
-                if Autotest.enabled() then
-                    Autotest.log("update_checked newer=" .. tostring(info.newer)
-                        .. " local=" .. tostring(info.local_version)
-                        .. " remote=" .. tostring(info.remote_version))
-                end
-                if info.newer and self._update_notified ~= info.remote_version then
-                    self._update_notified = info.remote_version
-                    self._update_manifest = manifest
-                    self._update_info = info
-                    self._update_notes = tostring(manifest.notes or "")
-                    logger.info("xread update available",
-                        tostring(info.local_version), "->", tostring(info.remote_version))
-                    -- 正在看书就先攒着，回首页再提示，避免糊在正文上
-                    if SHARED.open_path or self._opening_book then
-                        self._update_pending_notice = true
-                    else
-                        self:_notifyUpdateWhenHomeReady()
-                    end
-                end
+        -- 以前的「登录 + 列 WebDAV 目录」在 UI 线程同步跑（socket.http 不让出），
+        -- 实测 2.17s + 2.92s ≈ 5s 完全冻屏。现在整段挪进 fork：
+        -- 子进程把结果写进管道，父进程只做 0.3s 一次的非阻塞 waitpid 轮询。
+        local client = self.client
+        local plugin = self
+        local address = tostring(self:getSetting("address", "") or "")
+        local user = tostring(self:getSetting("username", "") or "")
+        local pass = tostring(self:getSetting("password", "") or "")
+        local started = os.time()
+        local ok_fork, pid, fd = pcall(ffiutil.runInSubProcess, function(_pid, write_fd)
+            local ok_mod, json_mod = pcall(function() return require("json") end)
+            if not ok_mod or not json_mod then json_mod = require("dkjson") end
+            local function send(tbl)
+                if not write_fd then return end
+                local ok_enc, body = pcall(json_mod.encode, tbl)
+                if ok_enc then pcall(ffiutil.writeToFD, write_fd, body, true) end
+            end
+            local ok_u, updater = pcall(function()
+                return require("xread/updater"):new{ client = client }
             end)
+            if not ok_u then send{ ok = false, err = tostring(updater) } return end
+            -- 子进程里别写设置文件，避免和父进程抢同一份 xread.lua
+            client.onAuthChanged = nil
+            if not client.accessToken and user ~= "" and pass ~= "" then
+                pcall(function()
+                    client.address = address
+                    client:login(user, pass)
+                end)
+            end
+            local ok_check, manifest, info = pcall(function()
+                return plugin:checkUpdateBest(updater)
+            end)
+            send{
+                ok = ok_check and manifest ~= nil and info ~= nil,
+                manifest = manifest,
+                info = info,
+                err = ok_check and "" or tostring(manifest),
+            }
+        end, true)
+        if not (ok_fork and type(pid) == "number") then
+            Perf.finish("update_check", "fork_failed")
+            logger.warn("xread update check fork failed:", tostring(pid))
+            return
+        end
+        local function poll()
+            if not ffiutil.isSubProcessDone(pid, false) then
+                if os.time() - started < 25 then
+                    UIManager:scheduleIn(0.3, poll)
+                else
+                    pcall(ffiutil.readAllFromFD, fd)
+                    Perf.finish("update_check", "timeout")
+                end
+                return
+            end
+            local ok_read, raw = pcall(ffiutil.readAllFromFD, fd)
+            local ok_dec, res = pcall(function() return json.decode(raw or "") end)
+            if not (ok_read and ok_dec and type(res) == "table") then
+                Perf.finish("update_check", "bad_result")
+                logger.warn("xread quiet update check failed:", tostring(raw))
+                return
+            end
+            local manifest, info = res.manifest, res.info
+            Perf.finish("update_check", "newer=" .. tostring(info and info.newer)
+                .. " ok=" .. tostring(res.ok))
+            if not res.ok or type(manifest) ~= "table" or type(info) ~= "table" then
+                -- 静默失败，但留下可查的痕迹（离线/没登录是常态，不打扰用户）
+                logger.warn("xread quiet update check failed:", tostring(res.err))
+                return
+            end
+            if Autotest.enabled() then
+                Autotest.log("update_checked newer=" .. tostring(info.newer)
+                    .. " local=" .. tostring(info.local_version)
+                    .. " remote=" .. tostring(info.remote_version))
+            end
+            if info.newer and self._update_notified ~= info.remote_version then
+                self._update_notified = info.remote_version
+                self._update_manifest = manifest
+                self._update_info = info
+                self._update_notes = tostring(manifest.notes or "")
+                logger.info("xread update available",
+                    tostring(info.local_version), "->", tostring(info.remote_version))
+                -- 正在看书就先攒着，回首页再提示，避免糊在正文上
+                if SHARED.open_path or self._opening_book then
+                    self._update_pending_notice = true
+                else
+                    self:_notifyUpdateWhenHomeReady()
+                end
+            end
+        end
+        poll()
     end
     -- 关于本机：插件版本 / 后端版本 / 固件版本 / 检查更新
     function XRead:showAboutPanel()

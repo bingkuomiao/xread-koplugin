@@ -691,6 +691,8 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     self.client.userNS = nil
     self._token_addr = nil
     self._token_user = nil
+    -- 账号/地址一变，持久化的 token 立即作废，下次启动不再复用
+    self:saveSetting("auth_cache", nil)
     -- 换账号**或换服务器地址**都要清书架缓存：
     -- 只清用户名的情况，改地址后会继续显示上一个服务器的书架。
     if username ~= tostring(old_username or "") or address ~= tostring(old_address or "") then
@@ -777,6 +779,37 @@ function XRead:init()
         SHARED.client.address = address
     end
     self.client = SHARED.client
+    -- 登录态持久化：以前 token 只在内存里，每次启动都要同步登录一次
+    -- （实测 859~2165ms，后端慢的时候就是一次明显的冻屏）。
+    -- 保存时绑定「地址 + 账号」，换任何一项都不会拿旧 token 去打新服务器。
+    -- 密码本来就在同一份设置里，所以 401 时 client:_reauthorize() 能直接重登。
+    self.client.username = tostring(self:getSetting("username", "") or "")
+    self.client.password = tostring(self:getSetting("password", "") or "")
+    SHARED.save_auth = function(c)
+        pcall(function()
+            self:saveSetting("auth_cache", {
+                token = c.accessToken,
+                secureKey = c.secureKey,
+                userNS = c.userNS,
+                address = tostring(self:getSetting("address", "") or ""),
+                username = tostring(self:getSetting("username", "") or ""),
+            })
+        end)
+    end
+    self.client.onAuthChanged = function(c)
+        if SHARED.save_auth then SHARED.save_auth(c) end
+    end
+    local saved_auth = self:getSetting("auth_cache", nil)
+    if type(saved_auth) == "table" and type(saved_auth.token) == "string"
+        and tostring(saved_auth.address or "") == address
+        and tostring(saved_auth.username or "") == tostring(self.client.username) then
+        self.client.accessToken = saved_auth.token
+        self.client.secureKey = saved_auth.secureKey
+        self.client.userNS = saved_auth.userNS
+        self._token_addr = address
+        self._token_user = tostring(self.client.username)
+        logger.info("xread auth restored from settings")
+    end
     SHARED.settings = self.settings
     self.ui.menu:registerToMainMenu(self)
     self:hookMenuOrder()
@@ -1758,6 +1791,17 @@ end
 
 function XRead:showMiuiShelfGrid(books, page, cover_paths)
     SHARED.cover_paths = cover_paths
+    local data_sig = XUtil.booksSignature(books, page, cover_paths)
+    -- 封面/进度/页码都没变时直接复用现有书架 view。
+    -- 「首页 → 书架 → 返回首页 → 再进书架」原来每次都把 16 张书卡拆掉重建
+    -- （实测 shelf_build 189ms），这里省掉整轮构建，只做一次局部刷新。
+    local reuse = self._shelf_view
+    if reuse and not reuse._miu_closed and reuse._xread_data_sig == data_sig
+        and UIManager:isWidgetShown(reuse) then
+        if Autotest.enabled() then Autotest.log("shelf_view reused") end
+        UIManager:setDirty(reuse, "ui")
+        return
+    end
     if self._shelf_view then
         UIManager:close(self._shelf_view)
         self._shelf_view = nil
@@ -1833,6 +1877,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             if home and not home._miu_closed then self:_startHomeTicker(home) end
         end,
     }
+    view._xread_data_sig = data_sig
     self._shelf_view = view
     SHARED.shelf_view = view
     -- 首屏未缓存的封面走后台补，不阻塞书架显示

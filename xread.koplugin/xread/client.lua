@@ -162,7 +162,16 @@ function Client:login(username, password)
     self.accessToken = res.data and res.data.accessToken
     self.secureKey = res.data and res.data.secureKey
     self.userNS = res.data and res.data.userNS
+    self:_notifyAuth()
     return res
+end
+
+--- 鉴权状态变化回调：由插件层把 token 持久化，下次启动直接复用，
+--- 省掉一次 0.9~2.2s 的同步登录。登录和 401 自愈都会触发。
+function Client:_notifyAuth()
+    if type(self.onAuthChanged) == "function" then
+        pcall(self.onAuthChanged, self)
+    end
 end
 
 --- 统一 URL 拼接（对应前端 url() 函数逻辑）
@@ -209,16 +218,20 @@ end
 local sanitizeJson = XUtil.sanitizeJson
 
 --- 鉴权失败判定
--- 后端两种表现都要认：HTTP 401/403，以及 HTTP 200 但 isSuccess=false 且提示里带
--- token/登录/未授权（部分版本的 reader3 走后者）。
+-- 后端的鉴权失败有三种表现，都要认：
+--   ① HTTP 401/403；
+--   ② HTTP 200 但 isSuccess=false + 提示里带 token/登录/未授权；
+--   ③ HTTP 400 + errorMsg="NEED_LOGIN"——token 过期时实测就是这个，
+--      持久化 token 后每次启动都可能遇到，认不出来就会一直"取不到书架"。
 local function isAuthFailure(code, data)
     code = tonumber(code)
     if code == 401 or code == 403 then return true end
-    if code == 200 and type(data) == "table" and data.isSuccess == false then
+    if (code == 200 or code == 400) and type(data) == "table" and data.isSuccess == false then
         local msg = tostring(data.errorMsg or "")
         local lower = msg:lower()
         if lower:find("token", 1, true) or msg:find("登录", 1, true)
-            or msg:find("未授权", 1, true) or lower:find("unauthorized", 1, true) then
+            or msg:find("未授权", 1, true) or lower:find("unauthorized", 1, true)
+            or lower:find("need_login", 1, true) or lower:find("needlogin", 1, true) then
             return true
         end
     end
@@ -280,6 +293,7 @@ function Client:_reauthorize()
         self.accessToken = res.data and res.data.accessToken
         self.secureKey = res.data and res.data.secureKey
         self.userNS = res.data and res.data.userNS
+        self:_notifyAuth()
     end)
     self._reauthorizing = false
     if not ok then self.accessToken = nil end

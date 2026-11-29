@@ -8,6 +8,17 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-31 静默检查更新"
 
+# v0.6.85 起静默检查按「升级管理」周期节流（默认一天），时间戳存在设置里。
+# 本用例要独立验证一次完整检查，先清掉节流记录，否则会被跳过而拿不到标记。
+python3 - <<'PY_CLEAR'
+p = "/root/.config/koreader/settings/xread.lua"
+try:
+    lines = open(p).readlines()
+    open(p, "w").writelines(l for l in lines if "update_last_check" not in l)
+except Exception:
+    pass
+PY_CLEAR
+
 emu_start "home"
 emu_wait_mark "mode=home done" 180
 emu_wait_mark "update_checked newer=" 90

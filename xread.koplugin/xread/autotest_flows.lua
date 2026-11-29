@@ -98,6 +98,28 @@ function M.run(ctx)
                 self.ui:onHome()
                 autotest_mark("flow=home done")
             end)
+        elseif flow == "shelf_reenter" then
+            -- 连续两次进书架（数据不变）：验证书架 view 复用快路径
+            UIManager:scheduleIn(4, function()
+                self:showHome(1)
+                UIManager:scheduleIn(0.5, function()
+                    local books = self._shelf_books
+                    if books and #books > 0 then
+                        self:showMiuiShelfGrid(books, 1, {})
+                        self:showMiuiShelfGrid(books, 1, {})
+                    end
+                    autotest_mark("flow=shelf_reenter done")
+                end)
+            end)
+        elseif flow == "home_reenter" then
+            -- 连续两次进首页（中间不改书架数据）：验证 view 复用快路径
+            UIManager:scheduleIn(4, function()
+                self:showHome(1)
+                UIManager:scheduleIn(0.35, function()
+                    self:showHome(1)
+                    autotest_mark("flow=home_reenter done")
+                end)
+            end)
         elseif flow == "cache" then
             UIManager:scheduleIn(4, function()
                 self:showQuickPanel()

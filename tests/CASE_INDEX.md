@@ -140,6 +140,8 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | `tests/probe_remote_targz_multi.sh` | 同上的多文件替换版本（0.6.6 包体 + 0.6.7 main.lua） | 旧版 updater 无超时，NAS 抖动时可能长时间无响应 |
 | `tests/probe_targz_multi_local.sh` | 插件目录内 tar.gz 多文件替换（`changed=2 skipped=108`），不联网 | 需传 `NEW_PKG=<tar.gz 绝对路径>` |
 
+| `tests/cases/48_view_reuse_auth.sh` | v0.6.85 视图复用 / token 持久化 / 更新检查子进程：两次进首页第二次必须 `reused`（1.3ms）、两次进书架第二次打印 `shelf_view reused`；源码断言 `auth_cache` / `need_login` / `runInSubProcess` | 需 `XREAD_PERF=1`，否则看不到 `home_build` 采样行 |
+
 ## 归档说明
 
 - 每次 `run_all.sh` 生成 `reports/<时间戳>/`，内含 `SUMMARY.md`（PASS/FAIL 表）、`*.emu.log`（KOReader 原始日志）、`*.case.log`（用例判定日志）、`*.png`（截图）。

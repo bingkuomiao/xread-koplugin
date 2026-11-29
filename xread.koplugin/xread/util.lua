@@ -26,6 +26,21 @@ function M.safeFileName(name)
     return s
 end
 
+--- 书架数据指纹：用来判断「这批书和上次画的是不是同一份」。
+--- 只取会影响书卡显示的字段（URL/章节进度/更新时间），48 本拼串 < 10KB，
+--- 比为了复用一个 view 去解整个 JSON 便宜几个数量级。
+function M.booksSignature(books, page, covers)
+    local parts = {}
+    for i, b in ipairs(books or {}) do
+        parts[#parts + 1] = tostring(b.bookUrl or b.name or i) .. ":"
+            .. tostring(b.durChapterIndex or 0) .. ":"
+            .. tostring(b.durChapterTime or 0) .. ":"
+            .. tostring(b.latestChapterTitle or "") .. ":"
+            .. tostring(covers and covers[b] or covers and covers[b.bookUrl] or "")
+    end
+    return tostring(page or 1) .. "|" .. M.hash(table.concat(parts, ";"))
+end
+
 --- 原地移除 table 里的 function 值（JSON 解码出的 null 哨兵等），递归处理子表。
 --- 返回同一个 table，方便调用点直接接收结果；忽略返回值也安全。
 function M.sanitizeJson(t)

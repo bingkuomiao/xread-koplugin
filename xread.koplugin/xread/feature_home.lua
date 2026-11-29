@@ -13,6 +13,7 @@ local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local BookFilter = require("xread.book_filter")
+local XUtil = require("xread.util")
 local GridShelf = require("xread.shelf_grid")
 local MiuiShelf = require("xread.miui.full_shelf_view")
 local MiuiHome = require("xread.miui.home_view")
@@ -820,6 +821,19 @@ function M.install(env)
         if page < 1 then page = 1 end
         if page > total_pages then page = total_pages end
         self._home_shelf_page = page
+        local data_sig = XUtil.booksSignature(books, page)
+        -- 数据没变就别重建整页。原来「首页 → 书架 → 返回」以及进度回写后的
+        -- 1.2s 合并重建，都会把 8 张卡 + hero + 各分区 widget 全部拆了重做
+        -- （实测 MiuiHome.show 160ms，真机更贵）；这批书的内容和页码都没变时
+        -- 直接复用原 view，只做一次局部 dirty。
+        local reuse = self._home_view
+        if reuse and not reuse._miu_closed and reuse._xread_data_sig == data_sig
+            and UIManager:isWidgetShown(reuse) and not self._opening_book then
+            Perf.finish("home_build", "reused")
+            self._home_rebuild_at = precise_now()
+            UIManager:setDirty(reuse, "ui")
+            return
+        end
         local page_books = {}
         local start_i = (page - 1) * per_page + 1
         for _pi = start_i, math.min(#books, start_i + per_page - 1) do
@@ -951,6 +965,7 @@ function M.install(env)
         UIManager:scheduleIn(0, function()
             Perf.mark("home_painted")
         end)
+        view._xread_data_sig = data_sig
         self._home_view = view
         SHARED.home_view = view
         -- 首屏封面队列是否还在跑：更新提示要等它结束再弹（见 _notifyUpdateWhenHomeReady）
