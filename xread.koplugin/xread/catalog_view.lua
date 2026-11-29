@@ -421,9 +421,10 @@ function CatalogView:init()
 
     }
 
+    -- 作者行不带冒号（用户要求）：与下面「已读 3 / 269 章」保持同一种写法（标签 + 空格 + 值）
     local author_widget = TextWidget:new{
 
-        text = _("作者：") .. (self.book.author or "—"),
+        text = _("作者 ") .. (self.book.author or "—"),
 
         face = Font:getFace("cfont", scaled(13)),
 

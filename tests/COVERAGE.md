@@ -326,3 +326,33 @@ TC-39 与 TC-40 的相关断言同步更新到新文案/新锚点。
 新增 `43_hero_layout_v2`（几何断言 + 删除刷新计数 + 更新/测试连接两条网络路径）
 与 `44_comic_open`（真机链路：目录 → 正文 → 46 张图 → CBZ → 阅读器）。
 `42_hero_fixes` 的单测判定改为 `N passed, 0 failed`，不再写死 12 项。
+
+## 十八、v0.6.71 章节名左对齐 / 作者去冒号 / 「更多」面板点击链路
+
+用户报的三处观感 + 一个真 BUG：
+
+1. **正文菜单章节名左对齐**：`reader_toolbar._chapter_row` 里左格原来是
+   `halign = "center"`，短章节名（「第3章 报仇」）在 34% 宽的格子里飘到中间，
+   和上面的书名、下面的正文都不是一条竖线。改成 `halign = "left"`。
+2. **目录页作者行去掉冒号**：`catalog_view` 的「作者：师小生」→「作者 师小生」，
+   与下面「已读 3 / 269 章」（标签 + 空格 + 值）写法一致。
+3. **「点系统管理没反应」**（真 BUG，升级卡顿后必现）：
+   - 首页左上角标题 / 「更多 → 系统管理」都走 `openReaderMenuFromHome`。
+     以前只 `pcall(menu:onShowMenu)` 看有没有报错，菜单对象挂在已关闭的 ui 上时
+     不报错也不显示 → 兜底**再弹一次「更多」面板**。调用方本来就是从「更多」点进来的，
+     面板关了又开出同一个 → 屏幕上毫无变化 = 用户说的「没反应」。
+     现在按「窗口栈顶有没有变化」判定菜单是否真打开（`header_title menu_ok`），
+     真打不开才给一张 3 秒提示卡，不再重弹面板。
+   - 面板引用从 `self._more_panel_view` 提到 `SHARED.more_panel`：FM 与 ReaderUI
+     是两个插件实例，各有一份 self，互相看不见对方弹的面板 → 卡顿时连开两次就是
+     两层完全重叠的面板，点哪行都只是关掉上面那层。现在开面板前先关旧面板
+     （`more_panel_reuse`）。
+   - 行点击动作挪到 `UIManager:nextTick`：同一帧「关面板 + 开菜单」会被整屏重绘盖掉，
+     分开两个 tick 后菜单一定画在面板之后。
+4. **顺带修掉远端重构引入的回归**：`local autotest = Autotest.enabled()` 返回 boolean，
+   而下面全是 `autotest == "home"` 这类字符串比较 → 所有自动进入分支静默失配，
+   自动用例停在原生文件管理器直到 180s 超时。改回 `os.getenv("XREAD_AUTOTEST")`。
+
+新增 `45_more_panel_fix`：源码断言（左对齐 / 无冒号）+ `flow=more_double`
+（同一 tick 连开两次面板，断言 `more_panel_reuse`）+ 点「系统管理」断言
+`more_row_tap` 与 `header_title menu_ok` + 连点标题断言 `menu_ok` 只出现一次。

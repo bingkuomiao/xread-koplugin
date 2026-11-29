@@ -20,6 +20,14 @@ function M.buttonCenter(card, i)
     local m = card._m
     local n = card._n_btn or 0
     if not card._btn_widgets or i < 1 or i > n then return nil end
+    -- 首帧画完之后按钮 widget 的 dimen 就是屏幕绝对坐标，直接用它。
+    -- 手算公式假设「卡片垂直居中 + top_ratio 偏移」，但 Card 的 CenterContainer
+    -- 只贡献高度、x/y 会被 Widget:paintTo 重写成 (0,0)，偏移实际不生效；
+    -- 内容行数不同的卡片（进度卡）因此偏了 169px，点击全落空。
+    local wd = card._btn_widgets[i] and card._btn_widgets[i].dimen
+    if wd and wd.x and wd.y and wd.w and wd.h and wd.w > 0 and wd.y > 0 then
+        return math.floor(wd.x + wd.w / 2), math.floor(wd.y + wd.h / 2)
+    end
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local card_top = math.floor(-m.top_ratio * sh + (sh - card._card_h) / 2)
     local bw = math.floor(card.inner_w / n)

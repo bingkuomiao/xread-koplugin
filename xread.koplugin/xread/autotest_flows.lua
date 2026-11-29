@@ -156,10 +156,18 @@ function M.run(ctx)
             end)
         elseif flow == "progress" then
             -- 验收：带「取消 / 等待」的下载进度卡片（只展示几秒，不真的下书）
+            -- 后台预取章节会自己 show/close 进度卡，把这张测试卡顶掉或关掉；
+            -- 每 2 秒重顶一次，保证用例点击时卡片一定还在（尺寸不变，坐标稳定）。
             UIManager:scheduleIn(4, function()
-                ProgressToast.show(T(_("正在下载 %1%（%2/%3）"), "38", "8", "21"),
-                    { buttons = true, wait_button = true })
+                local function show_card()
+                    ProgressToast.show(T(_("正在下载 %1%（%2/%3）"), "38", "8", "21"),
+                        { buttons = true, wait_button = true, force = true })
+                end
+                show_card()
                 autotest_mark("flow=progress done")
+                for i = 1, 8 do
+                    UIManager:scheduleIn(2 * i, show_card)
+                end
             end)
         elseif flow == "update_notice" then
             -- 验收 v0.6.40：自动更新提示卡点「更新」应直接弹升级确认框，

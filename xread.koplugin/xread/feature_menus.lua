@@ -468,6 +468,10 @@ function M.install(env)
         if self._more_panel_view then
             local panel = self._more_panel_view
             self._more_panel_view = nil
+            -- 面板引用已提到 SHARED（FM/ReaderUI 两个实例共享）：这里也必须清，
+            -- 否则 SHARED.more_panel 残留一个已关闭的 dialog，下次开面板时
+            -- showMoreListPanel 会拿到失效引用、白关一次并误报 more_panel_reuse。
+            if SHARED.more_panel == panel then SHARED.more_panel = nil end
             pcall(function() UIManager:close(panel) end)
             if Autotest.enabled() then
                 Autotest.log("confirm_closed_about_panel")

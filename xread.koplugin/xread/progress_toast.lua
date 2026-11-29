@@ -47,14 +47,21 @@ end
 
 --- opts.buttons=true 显示「取消 / 确定（等待）」；短任务（同步）无按钮。
 function M.show(text, opts)
-    M.close()
     opts = type(opts) == "table" and opts or {}
+    -- 后台任务（无按钮的进度刷新）不要顶掉用户正在点的那张「取消 / 等待」卡：
+    -- 旧卡片被 close+重建后按钮回调全换新，用户刚点的位置落空，看起来像
+    -- 「点了没反应」。带按钮的卡只在带按钮（或 force）的调用里才被替换。
+    if live and live.has_buttons and not opts.buttons and not opts.force then
+        return live
+    end
+    M.close()
     local with_buttons = opts.buttons == true
     local wait_button = opts.wait_button == true
     local only_cancel = opts.only_cancel == true
 
     last_aborted, last_confirmed = false, false
-    local toast = { aborted = false, confirmed = false, waiting = false }
+    local toast = { aborted = false, confirmed = false, waiting = false,
+        has_buttons = with_buttons }
     local card_ok, card = pcall(function()
         local buttons
         if with_buttons then
@@ -69,10 +76,11 @@ function M.show(text, opts)
                 buttons[#buttons + 1] = {
                     text = wait_button and "等待" or "确定",
                     bold = true,
-                    -- 「确定」= 收起按钮行、卡片变矮、任务继续（hideButtons 只重建内容）。
-                    -- 必须阻止 Card 按钮包装的 self:close()，否则整卡被关、进度不再可见。
-                    -- 「等待」分支内部会自己 M.close()，这里保持默认 true 即可。
-                    close_on_tap = not wait_button,
+                    -- 「确定」= 收起按钮行、卡片变矮、任务继续（hideButtons 只重建内容）；
+                    -- 「等待」= 回调内部自己 M.close()。两者都不能让 Card 按钮包装
+                    -- 再无条件 self:close()：否则「确定」会把整卡关掉、进度不再可见。
+                    -- 故固定为 false，关闭完全交给各自回调控制。
+                    close_on_tap = false,
                     callback = function()
                         toast.confirmed = true
                         last_confirmed = true
@@ -97,6 +105,11 @@ function M.show(text, opts)
             show_close = false,
             buttons = buttons,
             on_close = function()
+                -- 与 message_box 同一模式：所有关闭路径（取消按钮 / ✕ / 返回键 /
+                -- 卡片外点击）都必经 Card:close → on_close，在这里清 live，
+                -- 避免 live 残留一个已关闭的带按钮卡、被 has_buttons 防护一直
+                -- 挡住后续进度刷新。中止判定不受影响：aborted 已存到 last_aborted。
+                if live == toast then live = nil end
                 -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上。
                 pcall(function() UIManager:setDirty("all", "ui") end)
             end,
@@ -114,8 +127,12 @@ function M.show(text, opts)
         Autotest.logf("progress_card buttons=%s only_cancel=%s wait_button=%s",
             tostring(with_buttons), tostring(only_cancel), tostring(wait_button))
         -- 卡片自身按 box_geom 输出按钮坐标；这里补进度卡专用的「等待」命中点。
+        -- 必须等首帧画完再报：按钮 widget 的 dimen 那时才是屏幕绝对坐标
+        -- （画之前只有手算值，进度卡内容行数和提示卡不同，会偏一整行）。
         if with_buttons and not only_cancel then
-            card:reportGeometry("progress")
+            UIManager:scheduleIn(0.35, function()
+                if card then card:reportGeometry("progress") end
+            end)
         end
         Autotest.flush()
     end
