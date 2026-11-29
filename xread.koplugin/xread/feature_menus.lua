@@ -614,10 +614,8 @@ function M.install(env)
         local dialog  -- forward
 
         local function saveDraft()
-            -- 真正的写入逻辑在 applyServerAddress（设置页的地址/端口也用它）。
-            -- skip_probe=true：探测统一放到关闭弹窗之后由 testConnection 做，
-            -- 避免「地址变更即时探测」与「关闭后测试连接」弹两张重复结果卡。
-            self:applyServerAddress(draft.ip, draft.port, true)
+            -- 真正的写入/探活逻辑在 applyServerAddress（设置页的地址/端口也用它）
+            self:applyServerAddress(draft.ip, draft.port)
         end
 
         local function saveAndClose()
@@ -625,9 +623,6 @@ function M.install(env)
             self._server_draft = nil
             if dialog then UIManager:close(dialog) end
             UIManager:setDirty("all", "full")   -- 整屏重绘，防残影
-            -- 关闭地址弹窗后自动测一次连接，微弹窗告知结果（用户不必再单独点「测试连接」）。
-            -- 延迟到下一 tick：等弹窗真正关闭、重绘完成再弹连接卡，避免两卡叠加闪烁。
-            UIManager:scheduleIn(0.15, function() self:testConnection() end)
         end
 
         local function refreshDialog()
@@ -1309,7 +1304,7 @@ function M.install(env)
         return tostring(ip or ""), tostring(port or "")
     end
     -- 写入地址并即时探活：设置页改地址/端口与地址管理页走同一条路
-    function XRead:applyServerAddress(ip, port, skip_probe)
+    function XRead:applyServerAddress(ip, port)
         ip = tostring(ip or ""):gsub("%s", "")
         port = tostring(port or ""):gsub("%s", "")
         if ip == "" then return false end
@@ -1325,9 +1320,7 @@ function M.install(env)
         -- 地址改动后：立刻解除「连不上」冷却，并异步测一次新地址
         -- （以前要等到下一次点开页面才发现地址还是错的，且没有任何回执）
         self:clearBackendDown()
-        -- skip_probe：地址管理弹窗关闭后统一由 testConnection 测一次并弹回执，
-        -- 这里就不再探测，避免同一地址弹两张结果卡。设置页改地址仍走这里的即时探测。
-        if changed and not skip_probe then
+        if changed then
             BackendProbe.check(addr, 2.5, function(ok, reason)
                 if ok then
                     self:showInfo{

@@ -154,17 +154,19 @@ local function progress_bar(width, height, progress)
     return row
 end
 
-local function section_header(title, width, height, on_more, on_source, filter_label)
+local function section_header(title, width, height, on_more, on_source, filter_label, on_title)
     local right_w = on_more and math.max(UiScale.dp(68, 58, 92), math.floor(width * .14)) or 0
     local gap = on_more and UiScale.dp(4, 3, 7) or 0
     local left_w = math.max(1, width - right_w - gap)
     local label = tostring(title or "") .. (on_source and " ▾" or "")
     local left_text = fixed_frame(left_w, height, {bordersize=0, background=Blitbuffer.COLOR_WHITE},
         LeftContainer:new{dimen=Geom:new{w=left_w,h=height}, TextWidget:new{
-            text=label, face=face("smallinfofont",10.5,14.5), bold=false,
+            text=label, face=face("smallinfofont",11.2,15.2), bold=true,
         }})
     local row = HorizontalGroup:new{align = "center"}
-    if on_source then row[#row + 1] = tappable(left_w, height, left_text, on_source)
+    -- 标题可点：优先 on_title（进书架页），否则沿用 on_source（切换书源）。
+    local left_cb = on_title or on_source
+    if left_cb then row[#row + 1] = tappable(left_w, height, left_text, left_cb)
     else row[#row + 1] = left_text end
     if on_more then
         row[#row + 1] = HorizontalSpan:new{width=gap}
@@ -1666,7 +1668,10 @@ function HomeWidget:_build_sections(children, m, compact, mode)
         or 0
     local books = self.opts.shelf_books or {}
     local title = tostring(self.opts.shelf_title or "")
-    local section_h = title ~= "" and math.max(UiScale.dp(22, 20, 30), math.min(UiScale.dp(29, 25, 35), math.floor(m.body_h * .031))) or 0
+    -- 标题行高度加大、上下留白更足：原来 title 行高偏小、字号偏细，
+    -- 在 KPW3 上「我的书架」夹在操作栏和封面之间显得拥挤。加高后文字垂直居中，
+    -- 视觉上和上下区域拉开距离；标题文字本身可点进书架页。
+    local section_h = title ~= "" and math.max(UiScale.dp(28, 25, 38), math.min(UiScale.dp(36, 32, 46), math.floor(m.body_h * .040))) or 0
 
     if not m.portrait then
         if #actions > 0 and y + action_h < bottom then
@@ -1684,7 +1689,7 @@ function HomeWidget:_build_sections(children, m, compact, mode)
         if build_static then
             local shelf_sy = y + (tabs_h > 0 and (tabs_h + math.max(3, math.floor(gap * .35))) or 0)
             if subtabs_h > 0 then shelf_sy = shelf_sy + subtabs_h + math.max(2, math.floor(gap * .25)) end
-            if section_h > 0 then shelf_sy = shelf_sy + section_h + math.max(2, math.floor(gap * .25)) end
+            if section_h > 0 then shelf_sy = shelf_sy + section_h + math.max(4, math.floor(gap * .55)) end
             local shelf_footer_h = math.max(34, math.min(44, math.floor(available_h * .10)))
             local shelf_grid_h = math.max(1, bottom - shelf_sy - shelf_footer_h)
             local _, _, _, _, shelf_card_w, shelf_card_h = self:_grid_geometry(m, shelf_w, shelf_grid_h, #books, 2)
@@ -1753,8 +1758,8 @@ function HomeWidget:_build_sections(children, m, compact, mode)
                 sy = sy + subtabs_h + math.max(2, math.floor(gap * .25))
             end
             if section_h > 0 then
-                self:_add(children, shelf_x, sy, section_header(title, shelf_w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label))
-                sy = sy + section_h + math.max(2, math.floor(gap * .25))
+                self:_add(children, shelf_x, sy, section_header(title, shelf_w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label, self.opts.on_shelf_title))
+                sy = sy + section_h + math.max(4, math.floor(gap * .55))
             end
             local footer_h = math.max(34, math.min(44, math.floor(available_h * .10)))
             local grid_h = math.max(1, bottom - sy - footer_h)
@@ -1797,7 +1802,7 @@ function HomeWidget:_build_sections(children, m, compact, mode)
             if #actions > 0 and shelf_y + action_h < bottom then shelf_y = shelf_y + action_h + gap end
             if shelf_y + tabs_h < bottom then shelf_y = shelf_y + tabs_h + math.max(3, math.floor(gap * .35)) end
             if subtabs_h > 0 and shelf_y + subtabs_h < bottom then shelf_y = shelf_y + subtabs_h + math.max(2, math.floor(gap * .25)) end
-            if section_h > 0 and shelf_y + section_h < bottom then shelf_y = shelf_y + section_h + math.max(2, math.floor(gap * .25)) end
+            if section_h > 0 and shelf_y + section_h < bottom then shelf_y = shelf_y + section_h + math.max(4, math.floor(gap * .55)) end
             local shelf_footer_h = math.max(36, math.min(48, math.floor(m.body_h * .045)))
             local shelf_grid_h = math.max(1, bottom - shelf_y - shelf_footer_h)
             local _, _, _, _, shelf_card_w, shelf_card_h = self:_grid_geometry(m, w, shelf_grid_h, #books, 2)
@@ -1885,8 +1890,8 @@ function HomeWidget:_build_sections(children, m, compact, mode)
         y = y + subtabs_h + math.max(2, math.floor(gap * .25))
     end
     if section_h > 0 and y + section_h < bottom then
-        self:_add(children, x, y, section_header(title, w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label))
-        y = y + section_h + math.max(2, math.floor(gap * .25))
+        self:_add(children, x, y, section_header(title, w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label, self.opts.on_shelf_title))
+        y = y + section_h + math.max(4, math.floor(gap * .55))
     end
     local footer_h = math.max(36, math.min(48, math.floor(m.body_h * .045)))
     local grid_h = math.max(1, bottom - y - footer_h)
@@ -2240,6 +2245,7 @@ function HomeWidget:updateSection(opts)
     if opts.on_shelf_all ~= nil then self.opts.on_shelf_all = opts.on_shelf_all end
     if opts.on_shelf_filter ~= nil then self.opts.on_shelf_filter = opts.on_shelf_filter end
     if opts.on_shelf_source ~= nil then self.opts.on_shelf_source = opts.on_shelf_source end
+    if opts.on_shelf_title ~= nil then self.opts.on_shelf_title = opts.on_shelf_title end
     if opts.shelf_filter_label ~= nil then self.opts.shelf_filter_label = opts.shelf_filter_label end
     self.opts.on_shelf_page = opts.on_shelf_page or self.opts.on_shelf_page
     self.opts.shelf_page = opts.shelf_page or self.opts.shelf_page

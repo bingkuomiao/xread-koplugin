@@ -907,6 +907,8 @@ function M.install(env)
                 -- 向前翻：首页内回上一页；showHome 内部在数据就绪后才换页
                 self:showHome((self._home_shelf_page or 1) + delta)
             end,
+            -- 点「我的书架」标题（含书架页签外的标题文字）→ 进入插件书架页
+            on_shelf_title = function() self:showBookshelf(1) end,
             on_quick_panel = function() self:openShelf() end,
             on_menu = function() self:showMorePanel() end,
             -- 点左上角「阅读X」标题呼出 KOReader 菜单（首页/书架/阅读记录…入口所在）
