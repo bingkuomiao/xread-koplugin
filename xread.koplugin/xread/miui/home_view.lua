@@ -263,10 +263,13 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local baseline_h = math.max(0, tonumber(shelf_cover_h) or 0)
     local baseline_w = math.max(0, tonumber(shelf_cover_w) or 0)
     local minimum_h = UiScale.dp(mini and 126 or 136, mini and 108 or 116, mini and 184 or 198)
-    local desired_h = math.max(minimum_h, baseline_h)
+    -- 最近阅读封面占比：在书架基准之上适度放大，让封面更醒目、右侧信息区收窄。
+    -- 放大系数同时抬高高宽目标，仍以 body_h 余量为硬上限、保持 .715 比例不拉伸。
+    local cover_gain = 1.18
+    local desired_h = math.max(minimum_h, math.floor(baseline_h * cover_gain))
     local cover_h = math.min(math.max(1, body_h - cover_top), desired_h)
-    local width_cap = math.max(1, math.floor(inner_w * (mini and .50 or .46)))
-    local desired_w = math.max(baseline_w, math.floor(cover_h * .715))
+    local width_cap = math.max(1, math.floor(inner_w * (mini and .58 or .54)))
+    local desired_w = math.max(math.floor(baseline_w * cover_gain), math.floor(cover_h * .715))
     local cover_w = math.min(width_cap, desired_w)
     -- Keep the same cover-box aspect rule as the shelf.  If width is the
     -- limiting factor, shrink height rather than squeezing the artwork.
