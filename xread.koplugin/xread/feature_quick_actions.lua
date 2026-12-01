@@ -21,6 +21,9 @@ local MessageBox = require("xread.message_box")
 local Perf = require("xread.perf")
 local ProgressToast = require("xread.progress_toast")
 local Repaint = require("xread.miui.repaint")
+local XUtil = require("xread.util")
+-- 0.6.138：漫画包内「第几页 ↔ 第几话」映射（CBZ 无 TOC，落点/页码全靠它）
+local ComicLayout = require("xread.comic_layout")
 
 local M = {}
 
@@ -30,6 +33,7 @@ function M.install(env)
     local BG = env.BG
     local stopBg = env.stopBg
     local pageChapterIndex = env.pageChapterIndex
+    local chapterTitleAgrees = env.chapterTitleAgrees
     local fileSize = env.fileSize
     local disableEndPopup = env.disableEndPopup
     local restoreEndPopup = env.restoreEndPopup
@@ -207,8 +211,7 @@ function M.install(env)
         -- 否则关本地书架 → 首页露一帧 → 阅读器才起来，表现为「闪一下首页」。
         local function closeView(opening)
             self._local_view = nil
-            if view then pcall(function() UIManager:close(view) end) end
-            if not opening then Repaint.after() end
+            if view then pcall(function() Repaint.close(view) end) end
         end
         -- 「返回」= 关掉本地阅读页 + 回到我的首页（不是回退到下面的旧画面）
         self._local_back = function()
@@ -286,6 +289,7 @@ function M.install(env)
         local name = path:match("([^/\\]+)%.[eE][pP][uU][bB]$")
             or path:match("([^/\\]+)$") or _("这本书")
         MessageBox.confirm{
+            title = _("删除书籍"),
             msg = T(_("删除本机的「%1」？"), name),
             note = _("服务器上的书和阅读进度不受影响。"),
             ok_text = _("删除"),
@@ -364,6 +368,34 @@ function M.install(env)
     -- 这里按「源色」把页脚底色 / 文字色一起翻过来：
     --   书内夜晚 ≠ 全局夜晚 → 页脚写深色（正片是黑底白字）
     --   相等           → 写浅色（正片白底黑字；全局夜晚时由整屏反色负责翻黑）
+    ------------------------------------------------------------------
+    -- 0.6.129：页尾刷新的统一出口。
+    --
+    -- 背景（「页尾页码先于正文出现」的机制）：
+    --   KOReader 的 footer:updateFooterText(true) 在 force_repaint 分支里做的是
+    --     UIManager:widgetRepaint(self.view.footer, 0, 0)
+    --     UIManager:setDirty(nil, "ui", self.footer_content.dimen)   -- 只含页尾区域
+    --   即「单独重绘页尾 + 立即局部刷」。正文的像素则由 ReaderView 的整屏刷新产生，
+    --   两者是两条独立的刷新链，没有共同事务边界。
+    --   换章走 switchDocument，新文档在 ReaderUI:init 阶段就已经把 footer.pageno /
+    --   pages 更新成新值（ReaderReady → ReaderFooter:onReaderReady / onPageUpdate），
+    --   而正文要等 UIManager:show 之后的整屏帧 + settle 补刷才落地。
+    --   此时任何一次 force 刷都会把「新页码」单独画到屏上，正文区域因未被刷新
+    --   仍保留上一章的像素 —— 表现就是「页码先出现、正文还是上一章」。
+    --
+    -- 因此所有页尾刷新都走这里：
+    --   · 换文档窗口内（SHARED.footer_gate）一律降级为 false：只更新文本与布局，
+    --     不单独刷；文本由随后的整屏刷（settle 0.35s / 1.1s）带出来。
+    --   · 非换文档窗口按调用方要求 force，行为与 0.6.128 一致。
+    -- 返回值：本次是否真的执行了「强制重绘页尾」。
+    function XRead:_footerUpdate(force)
+        local footer = self.ui and self.ui.view and self.ui.view.footer
+        if not footer or not footer.updateFooterText then return false end
+        if force and SHARED.footer_gate then force = false end
+        local ok = pcall(function() footer:updateFooterText(force) end)
+        return ok and force and true or false
+    end
+
     function XRead:_applyReaderChromeNight()
         local ui = self.ui
         if not ui then return end
@@ -383,7 +415,7 @@ function M.install(env)
                     dark and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
             end
             if footer.resetLayout then footer:resetLayout(true) end
-            if footer.updateFooterText then footer:updateFooterText(true) end
+            self:_footerUpdate(true)   -- 0.6.129：统一出口，换文档窗口内只更新文本
         end)
         if Autotest.enabled() then
             Autotest.log("chrome_night dark=" .. tostring(dark))
@@ -446,6 +478,12 @@ function M.install(env)
         if not ui then return end
         local ok = pcall(function() ui:handleEvent(Event:new("ChangeSize", delta)) end)
         if not ok then pcall(function() ui.font:onChangeSize(delta) end) end
+        -- 0.6.139：快捷面板的 ± 也要写进插件字号偏好，否则换个章节就被对齐回旧号数
+        pcall(function()
+            local v = tonumber(ui.font and ui.font.configurable
+                and ui.font.configurable.font_size)
+            if v then self:rememberFontSize(v) end
+        end)
     end
     -- 行距加减（百分比，100 = 原生行距）。走 crengine 的 setInterlineSpacePercent，
     -- 与 KOReader 原生「行距」设置是同一个值，所以两处显示一致。
@@ -473,8 +511,12 @@ function M.install(env)
     function XRead:jumpChapter(delta)
         local chapters = SHARED.chapters
         if not chapters then return end
-        local target = (SHARED.index or 1) + delta
-        if target < 1 or target > #chapters then
+        -- 0.6.116：跳过 isVolume 卷标题（无正文），按方向找最近的可读章
+        local from = SHARED.index or 1
+        local target = XUtil.resolveReadableIndex(chapters, from + delta, delta)
+        -- 0.6.138 全流程日志：面板「上一章 / 下一章」
+        self:dlog("jump_panel", "delta=%d from=%s to=%s", delta, tostring(from), tostring(target))
+        if not target then
             self:showInfo(_("已经到头了"))
             return
         end
@@ -484,10 +526,19 @@ function M.install(env)
     function XRead:jumpToChapter(target)
         local book, chapters = SHARED.book, SHARED.chapters
         if not book or not chapters or not chapters[target] then return end
+        -- 0.6.116：兜底——若目标是卷标题（无正文），往后找最近可读章
+        local readable = XUtil.resolveReadableIndex(chapters, target, 1)
+        if not readable then return end
+        -- 0.6.138 全流程日志：跳章落点（含被卷标题修正后的目标）
+        self:dlog("jump_chapter", "target=%d readable=%d from=%s", target, readable,
+            tostring(SHARED.index))
+        target = readable
         if SHARED.panel then
             local p = SHARED.panel
             SHARED.panel = nil
-            UIManager:close(p)
+            -- 0.6.133：面板是整屏压暗层，裸 close 会被兜底成整屏 partial，
+            -- 面板行线以灰影留在正文上；换章本身也会整屏重画，这里给 full 不增加刷次。
+            Repaint.close(p)
         end
         self:runQuiet(function()
             self:openAtChapter(book, chapters, target)
@@ -517,12 +568,16 @@ function M.install(env)
         end
         -- 轻量反馈：走统一 toast 通道（自动消失、不打断阅读），
         -- 不再各自 new 原生 InfoMessage。
-        self:toast(is_html and _("已刷新当前章节") or _("已重绘当前页"), 1.5)
+        -- 0.6.95：滞留时间 1.5s→3.5s——正文里点「刷新」后菜单刚收起、屏幕在重绘，
+        -- 1.5s 一闪而过根本看不清，延长到能读完再消失。
+        self:toast(is_html and _("已刷新当前章节") or _("已重绘当前页"), 3.5)
     end
 
     function XRead:syncProgress()
         local book, index = SHARED.book, SHARED.index
         if not book or not self.client then return end
+        -- 0.6.138 全流程日志：手动「同步进度」
+        self:dlog("sync_manual", "chapter=%d book=%s", tonumber(index) or 0, tostring(book.name))
         local ok = pcall(function()
             self.client:saveBookProgress(book, math.max(0, (index or 1) - 1))
         end)
@@ -646,6 +701,45 @@ function M.install(env)
     -- 翻页 / 换章监听：ReaderUI:handleEvent 会遍历自身数组里的 widget 调 onXxx，
     -- 往数组里注册一个小模块即可收到 PageUpdate / PosUpdate。
     -- 用于「正常翻到下一章后，菜单里的章节名还是旧的」这个问题。
+    ------------------------------------------------------------------
+    -- 0.6.132：换章状态统一入口（收敛原来散在两处的开环定时器）。
+    --
+    -- 「乱」的根源：目录跳章 / 往前翻桥 / 章末续章三条路径里，后面两条各自写了
+    -- 一遍 SHARED._chapter_turning = true + 「1.5s 后无条件清 nil」。这是开环控制：
+    --   · 文档还没就绪就到了 1.5s -> 守卫提前失效，连点会二次 switchDocument；
+    --   · 文档早已就绪但没到 1.5s -> 这段时间内往前翻被守卫吞掉（翻页「失灵」）。
+    -- 改为闭环：以 onReaderReady（新文档真正就绪）为唯一解锁点，8s 定时器只在
+    -- 网络失败/正文写入失败导致永远等不到 ready 时兜底，且带代次校验。
+    ------------------------------------------------------------------
+    function XRead:_beginChapterTurn(reason)
+        local gen = (SHARED._chapter_turning_gen or 0) + 1
+        SHARED._chapter_turning_gen = gen
+        SHARED._chapter_turning = true
+        SHARED._chapter_turn_reason = reason
+        if Autotest.enabled() then
+            Autotest.logf("chapter_turn begin reason=%s gen=%s", tostring(reason), tostring(gen))
+        end
+        UIManager:scheduleIn(8, function()
+            if SHARED._chapter_turning_gen == gen then
+                SHARED._chapter_turning = nil
+                SHARED._chapter_turn_reason = nil
+                if Autotest.enabled() then Autotest.log("chapter_turn timeout_unlock") end
+            end
+        end)
+        return gen
+    end
+
+    function XRead:_endChapterTurn()
+        if not SHARED._chapter_turning then return end
+        if Autotest.enabled() then
+            Autotest.logf("chapter_turn end reason=%s", tostring(SHARED._chapter_turn_reason))
+        end
+        SHARED._chapter_turning = nil
+        SHARED._chapter_turn_reason = nil
+        -- 让 _beginChapterTurn 挂起的 8s 兜底定时器自动失效
+        SHARED._chapter_turning_gen = (SHARED._chapter_turning_gen or 0) + 1
+    end
+
     function XRead:_ensureReaderPageWatcher()
         local ui = self.ui
         if not ui or self._page_watcher_ui == ui then return end
@@ -663,6 +757,18 @@ function M.install(env)
     end
     -- 同一帧里可能连发多个 PageUpdate（跨章时还有 PosUpdate），0.3s 防抖合并成一次刷新
     function XRead:_onReaderPageChanged()
+        -- 0.6.138：漫画话内翻页不做工具栏重建。
+        -- 章节名/百分比都按「第几话」算，话内翻页两者都不变（页码由原生页尾自己画），
+        -- 每页都刷一次工具栏文本是纯开销 —— 真机上表现为「章内向上翻页卡一下」。
+        local cl = SHARED.comic_layout
+        if type(cl) == "table" and #cl > 0 then
+            local ui = self.ui
+            local footer = ui and ui.view and ui.view.footer
+            local hit = ComicLayout.at(cl, footer and footer.pageno or 1)
+            if hit and hit.chapter == tonumber(SHARED.index) and hit.in_page > 1 then
+                return
+            end
+        end
         if self._page_chrome_task then
             pcall(function() UIManager:unschedule(self._page_chrome_task) end)
             self._page_chrome_task = nil
@@ -678,7 +784,7 @@ function M.install(env)
     end
     -- 按当前页码重算「第 N / M 章」和章节名，刷新正文工具栏 + 底栏。
     -- 原来只有 onReaderReady（打开/跳章）时刷一次，正常翻页跨章后一直是旧章节名。
-    function XRead:_refreshReaderChromeFromPage()
+    function XRead:_refreshReaderChromeFromPage(retry)
         Perf.begin("page_chrome")
         local ui = self.ui
         if not (ui and SHARED.book) then return end
@@ -689,6 +795,23 @@ function M.install(env)
         local idx = pageChapterIndex(ui, footer and footer.pageno, SHARED.chapters,
             SHARED.doc_first, SHARED.doc_last)
         if idx then SHARED.index = idx end
+        -- 0.6.137 自校验：换章瞬间原生 TOC 可能还挂着上一份文档，按页码算出来的
+        -- 章节就会差一两章（真机：正文实际 264，工具栏/目录 263）。这里拿「当前页的
+        -- TOC 标题」和算出来的章标题对一下，不一致就 0.4s 后重算（最多 3 次）：
+        -- TOC 重建完自然收敛，比一直显示错章号强。
+        retry = tonumber(retry) or 0
+        if idx and retry < 3 and chapterTitleAgrees then
+            local agree = chapterTitleAgrees(ui, footer and footer.pageno, SHARED.chapters, idx)
+            if agree == false then
+                if Autotest.enabled() then
+                    Autotest.logf("chrome_retry idx=%s retry=%s pageno=%s",
+                        tostring(idx), tostring(retry), tostring(footer and footer.pageno))
+                end
+                UIManager:scheduleIn(0.4, function()
+                    pcall(function() self:_refreshReaderChromeFromPage(retry + 1) end)
+                end)
+            end
+        end
         if Autotest.enabled() and idx then
             local first = tonumber(SHARED.doc_first)
             local last = tonumber(SHARED.doc_last)
@@ -717,19 +840,238 @@ function M.install(env)
                 progress_label = (total > 0 and tostring(math.floor(cur / total * 100 + 0.5)) or "0") .. "%",
             })
         end)
-        if footer and footer.updateFooterText then
-            pcall(function() footer:updateFooterText(true) end)
-        end
+        -- 0.6.132：翻页时插件不再单独刷页尾，交给 KOReader 原生。
+        -- 原生 onPageUpdate / onPosUpdate 都会调 ReaderFooter:onUpdateFooter()
+        -- -> updateFooterText(false)，readerfooter.lua 注释明确写了跳过翻页重绘：
+        -- 「We skip repaints on page turns/pos update, as that is redundant and slow」。
+        -- 文本已更新，由本次翻页的整屏刷新一起带出（章节名来自插件注入的 TOC，
+        -- 同样由原生生成器渲染）。0.6.128 在这里 updateFooterText(true) 会额外排
+        -- 一次「页尾区域 ui 刷」，因 0.3s 防抖落在翻页刷之后，实测每翻一页
+        -- 2 次物理刷新，第 2 次（1072x28）纯冗余。
+        -- 0.6.131 想改成「整屏 ui 刷」，但条件 not forced and not footer_gate
+        -- 恒为 false（_footerUpdate 返回 true 等价于不在 footer_gate 窗口内），
+        -- 是死代码，实测从未执行。这里一并删掉，避免误导。
+        -- 换文档窗口内的页尾门控仍由 _footerUpdate + SHARED.footer_gate 负责，
+        -- 与正常翻页路径互不干扰。
         Perf.finish("page_chrome")
     end
     -- 每次阅读器加载好文档记一个会话起点，退出时结算到阅读记录
     function XRead:onReaderReady()
         local doc = self.ui and self.ui.document
+        -- 0.6.138 全流程日志：文档就绪（开书 / 跳章 / 换书源 / 续章共用这一条）。
+        -- 放在最前面：后面会清 doc_switching，晚了就分不清是跳章还是开书。
+        pcall(function()
+            local footer = self.ui and self.ui.view and self.ui.view.footer
+            local path = tostring(doc and doc.file)
+            self:dlog("reader_ready", "kind=%s file=%s pages=%s chapter=%s/%s",
+                tostring(SHARED.doc_switching and "switch" or "open"),
+                path:match("[^/\\]+$") or path,
+                tostring(footer and footer.pages), tostring(SHARED.index),
+                tostring(SHARED.chapters and #SHARED.chapters))
+        end)
+        -- 0.6.116：新文档就绪 = 换文档完成，清除 switching 标志
+        SHARED.doc_switching = nil
+        -- 0.6.132：换章闭环解锁点（替代原来 1.5s 的猜时定时器）
+        self:_endChapterTurn()
         -- 跳章（switchDocument）会先关旧文档：onCloseDocument 把 SHARED.txt_path 清成 nil，
         -- 新文档就绪时若 SHARED.book 仍在（说明是从阅读X打开的书），必须把 txt_path 指回当前文件。
         -- 否则 onReaderTapZone 的 doc.file == SHARED.txt_path 判定失败，点正文中央呼不出工具栏。
         if doc and doc.file and not SHARED.txt_path and SHARED.book then
             SHARED.txt_path, SHARED.txt_size = doc.file, fileSize(doc.file)
+        end
+        -- 0.6.139：字号对齐。每章是独立 html，cre 字号按文档存在各自 sidecar 里，
+        -- 改了号数再往前翻回老章节会"变回旧字号"（真机反馈）。这里在新文档就绪、
+        -- 还没 show 出去的时候把插件记住的号数应用一次，保证整本书一致。
+        -- 只认 xread_books 目录下的文档，用户用 KOReader 直接看本地书不受影响。
+        pcall(function()
+            local f = doc and doc.file
+            if f and (not SHARED.txt_path or SHARED.txt_path == f)
+                and f:find("/xread_books/", 1, true) then
+                self:applyFontSizePref()
+            end
+        end)
+        -- 0.6.139：漫画状态自愈。
+        -- is_comic / comic_layout 原来是「打开漫画时设一次」的运行期变量：只要有一次
+        -- onCloseDocument 把它清成 nil（同文件重开、换话窗口里旧文档先关，都会走到），
+        -- 后续翻页与章节号逻辑就退回「按文本算」——表现为页码/话数错乱、页尾每翻一页重算。
+        -- 现在按「当前文档是不是 xread_books 下的 .cbz」直接复原，不再依赖历史时机。
+        pcall(function()
+            local f = doc and doc.file
+            if f and f:lower():sub(-4) == ".cbz" and f:find("/xread_books/", 1, true) then
+                local CL = require("xread.comic_layout")
+                SHARED.is_comic = true
+                local layout = CL.build(f)
+                if layout then
+                    SHARED.comic_layout = layout
+                    local first, last = CL.chapterRange(layout)
+                    if first and last then
+                        SHARED.doc_first, SHARED.doc_last = first, last
+                        SHARED.file_last = last
+                    end
+                end
+            end
+        end)
+        -- 0.6.105 起接管翻页边界；0.6.114 重写为「事后检测」，修掉章内翻页被吞的问题。
+    -- xread 把书按章拼成一个 HTML 文档，KOReader 原生只在这个文档内翻页：
+    --   · 往后翻到文档最后一页：KOReader 原生会发 EndOfBook（readerrolling.lua:919/948），
+    --     由 XRead:onEndOfBook 续开下一批（落点=下一章第一页）。这条可靠，桥完全不插手。
+    --   · 往前翻到文档第一页：KOReader 什么都不发（源码只在 diff>0 发 EndOfBook），
+    --     插件无从感知 —— 这才是唯一需要桥补的场景。
+    -- 0.6.113 的根因：用 getVisiblePageNumberCount() 判「到末尾」，但该方法返回的是
+    -- 「每屏可见页数(1~2)」而非文档总页数（readerrolling.lua:923 拿它算一次翻几页），
+    -- 于是 cur>=pages 几乎恒真 —— 每次往后翻都被当成边界换章，整批 5 章一次跳过，
+    -- 章内翻页彻底失效；往前 cur<=1 也恒真，变成一次翻一章。
+    -- 0.6.114 正解：完全照 KOReader 自己的判定口径——「翻页前后位置是否真的变了」
+    --   （readerrolling.lua:915/919、924/948 记录 old_pos/old_page 再比较）。
+    --   · 往后翻：一律交回原生，章内一页页翻；到文档尾由 EndOfBook 续章。
+    --   · 往前翻：先让原生翻，位置变了=章内正常翻页放行；位置没变=已到本文档最前，
+    --     才主动换全书上一章（落点=上一章最后一页）。
+    -- 控制器按 document.info.has_pages 二选一（HTML 走 ui.rolling），每个新 ReaderUI 装一次。
+    function XRead:_installChapterTurnBridge()
+        local ui = self.ui
+        local pager = (ui and ui.paging) or (ui and ui.rolling)
+        if not pager or pager._xread_chapter_bridge then return end
+        pager._xread_chapter_bridge = true
+        local owner = self
+        local orig = pager.onGotoViewRel
+        if type(orig) ~= "function" then return end
+        local is_rolling = (ui and ui.rolling == pager)
+
+        -- 当前位置：scroll 模式用精确像素位置 current_pos，其余用页码 current_page。
+        -- 用 tostring 比较避免浮点/整数类型差异造成的误判。
+        local function posOf(self_pager)
+            local view = self_pager.view
+            if is_rolling and view and view.view_mode == "scroll" then
+                return tostring(self_pager.current_pos or 0)
+            end
+            return tostring(self_pager.current_page or 0)
+        end
+
+        pager.onGotoViewRel = function(self_pager, diff, no_page_turn, ...)
+            local doc = self_pager.ui and self_pager.ui.document
+            -- 只接管 xread 书的单个 ±1 翻页；no_page_turn=true 是搜索等探测调用，放行。
+            -- 按键翻页第二参是 key table，不是 true，不会被误当探测。
+            local probe = (no_page_turn == true)
+            local is_xread = doc and doc.file and SHARED.txt_path == doc.file
+                and SHARED.book and type(SHARED.chapters) == "table" and #SHARED.chapters > 0
+            if probe or type(diff) ~= "number" or (diff ~= 1 and diff ~= -1)
+                or not is_xread or SHARED._chapter_turning then
+                return orig(self_pager, diff, no_page_turn, ...)
+            end
+
+            -- 往后翻：一律交回 KOReader 原生。章内一页页翻；到本批末尾原生发
+            -- EndOfBook，由 XRead:onEndOfBook 续开下一批。绝不再预判边界换章——
+            -- 那会把章内翻页全吞掉（0.6.113 bug）。
+            if diff > 0 then
+                return orig(self_pager, diff, no_page_turn, ...)
+            end
+
+            -- 往前翻：先让原生翻，再比较位置是否真的变了。
+            local before = posOf(self_pager)
+            local ret = orig(self_pager, diff, no_page_turn, ...)
+            if posOf(self_pager) ~= before then
+                return ret   -- 章内正常往前翻了一页，放行
+            end
+
+            -- 位置没变 = 已到本文档最前面（KOReader 此时不发任何事件）→ 换全书上一章
+            -- 0.6.116：目录里夹着 isVolume 卷标题（无正文），往前必须跳过它，
+            -- 否则落到卷节点取空正文 → 弹「没有获取到正文」（序章/第一章边界复现）。
+            local first = tonumber(SHARED.doc_first) or 1
+            local proposed = first - 1
+            if proposed < 1 then
+                return ret   -- 已是全书第 1 章，放行（卷节点由下面的 resolveReadableIndex 跳过）
+            end
+            local target = XUtil.resolveReadableIndex(SHARED.chapters, proposed, -1)
+            if not target or target < 1 then
+                return ret   -- 前面只剩卷标题，没有可读章，放行
+            end
+
+            owner:_beginChapterTurn("prev_bridge")   -- 0.6.132：闭环，onReaderReady 解锁
+            if Autotest.enabled() then
+                Autotest.logf("chapter_turn bridge prev from=%s to=%s",
+                    tostring(first), tostring(target))
+            end
+            -- 落点：上一章最后一页，接上阅读点（0.6.112）。
+            local after_open = function() owner:_landingAtChapterEnd(target) end
+            UIManager:nextTick(function()
+                owner:runQuiet(function()
+                    owner:openAtChapter(SHARED.book, SHARED.chapters, target, after_open)
+                end)
+            end)
+            return true
+        end
+    end
+
+    -- 0.6.112：换章落点——跳到「index 章」（新文档的第一章）的最后一页。
+    -- openAtChapter 拼的 HTML 从 index 章开始，文档中第 1 个章节块就是它；
+    -- 若拼进了后续章节，TOC 第 2 条的起始页 -1 即为本章最后一页；只有一章时用总页数。
+    -- 在新文档 after_open 回调里调用，必要时延后到下一 tick 让 TOC/布局稳定。
+    function XRead:_landingAtChapterEnd(index)
+        local function jump()
+            -- 0.6.115 关键修复：after_open = function() owner:_landingAtChapterEnd(target) end
+            -- 里的 owner 是「触发换章」的旧插件实例，它的 self.ui 仍指向旧 ReaderUI；
+            -- switchDocument 新建的 ReaderUI 只记在模块级 SHARED.ui（onReaderReady 里刷新）。
+            -- 若用旧 ui 取到旧文档，SHARED.txt_path(新章) ~= doc.file(旧章) 会直接 return，
+            -- GotoPage 从未发出 → 落到新文档第一页。这就是「跳章后往前翻落到上一章首页」的根因。
+            -- 正常续章不经过桥（上一章已在同一个拼好的文档里，章内往前翻即可），故不复现。
+            local ui = SHARED.ui or self.ui
+            local doc = ui and ui.document
+            if not doc or (SHARED.txt_path and SHARED.txt_path ~= doc.file) then return end
+            local target_page = nil
+            -- 0.6.138：漫画包优先——目标话在包内的最后一页。
+            -- CBZ 没有 TOC，靠布局才能算出「这一话的末页」；一话一包时它就是包的末页，
+            -- 历史的多话一包同样适用（别再用整包 pages，那会落到后面几话的末页上）。
+            local cl = SHARED.comic_layout
+            if type(cl) == "table" and #cl > 0 then
+                local _sp, ep = ComicLayout.rangeOf(cl, index)
+                if ep then target_page = ep end
+            end
+            local toc = ui.toc and ui.toc.toc
+            if not target_page and type(toc) == "table" and #toc >= 2 then
+                -- crengine 会为 <title> 生成一条空标题 TOC 条目（page=1）。_injectTocFromText
+                -- 会清理它，但本回调可能早于清理完成；这里按同一口径再过滤一次，
+                -- 否则未清理时 toc[2] 实为第 1 章，page-1 会落回第一页。
+                local chapters = {}
+                for _, e in ipairs(toc) do
+                    local t = e and e.title
+                    if type(t) == "string" and t:gsub("%s", "") ~= "" then
+                        chapters[#chapters + 1] = e
+                    end
+                end
+                -- 第 2 章起始页 - 1 = 第 1 章（目标章）末页
+                if #chapters >= 2 then
+                    local p2 = tonumber(chapters[2] and chapters[2].page) or 0
+                    if p2 > 1 then target_page = p2 - 1 end
+                end
+            end
+            if not target_page then
+                local pages = 0
+                pcall(function()
+                    local footer = ui.view and ui.view.footer
+                    pages = tonumber(footer and footer.pages) or 0
+                end)
+                if pages < 1 then
+                    pcall(function() pages = tonumber(doc.getPageCount and doc:getPageCount()) or 0 end)
+                end
+                if pages > 1 then target_page = pages end
+            end
+            if target_page and target_page > 0 then
+                pcall(function() ui:handleEvent(Event:new("GotoPage", target_page)) end)
+            end
+        end
+        UIManager:nextTick(jump)
+    end
+
+    -- 0.6.104 关键修复：跳章（switchDocument）时 onCloseDocument 会把 SHARED.open_path
+        -- 清成 nil（旧文档的 open_path 与关闭路径相同），但新文档就绪后 onReaderReady 以前
+        -- 只恢复 txt_path、不恢复 open_path。后果：后台补章任务 bgStep 检测 `not SHARED.open_path`
+        -- 会停摆 15 轮后被 stopBg("reader never opened") 杀掉——于是跳章后的文档永远只有
+        -- 拼接那一刻缓存里已有的章节（真机表现为只有 6 页），读到页尾就误报「已到本书最后一章」，
+        -- 向前/向后翻章也没有可翻的新内容。这里在新文档就绪后把 open_path/ui 指回当前文件，
+        -- 让后台补章继续接上，翻到页尾能持续热加载后续章节。
+        if doc and doc.file and SHARED.book and SHARED.txt_path == doc.file then
+            SHARED.open_path = doc.file
+            SHARED.ui = self.ui
         end
         if doc and doc.file and SHARED.txt_path == doc.file then
             SHARED.read_start = os.time()
@@ -751,6 +1093,9 @@ function M.install(env)
         self:setupCenterTap()
         -- 监听翻页：正常读到下一章时同步菜单里的章节名 / 底栏章节名
         self:_ensureReaderPageWatcher()
+        -- 0.6.105：接管翻页边界，让正文能翻到上一章 / 下一章（见方法定义处说明）。
+        -- switchDocument 会重建 ReaderUI + paging，所以每个新实例都要装一次。
+        self:_installChapterTurnBridge()
         -- 换书/切书源/跳章后，工具栏若还开着，标题仍是上一本书的名字（正文已变）。
         -- 用当前 SHARED.book 原地刷新标题/章节名，不必关掉重建。
         if SHARED.book and SHARED.chapters then
@@ -775,11 +1120,27 @@ function M.install(env)
         local overlay = self._switch_overlay
         if overlay then
             self._switch_overlay = nil
-            pcall(function() UIManager:close(overlay) end)
+            pcall(function() Repaint.close(overlay) end)
         end
-        -- footer 的 pageno 要等 ReaderView 重新布局后才是新文档的值，
-        -- 这里延后一点再按页码校正一次章节名（跳章后立即刷新会拿到旧页码）。
-        UIManager:scheduleIn(0.6, function()
+        -- 0.6.119 新残留修复：换章/开书时，若工具栏快捷面板还开着（如从目录项
+        -- 直接点了章、或面板与目录浮层同时挂在窗口栈里），新文档就绪后它不会随
+        -- switchDocument 自动关闭，于是「目录/缓存/下载…那一行面板 + 目录列表」
+        -- 一起叠在正文上（真机截图复现）。这里随目录浮层一并收掉，并补一次整屏刷
+        -- 清掉局部刷新范围外的旧像素，避免还要再点一下才消失。
+        local panel_closed = false
+        if SHARED.panel then
+            local panel = SHARED.panel
+            SHARED.panel = nil
+            pcall(function() Repaint.close(panel) end)
+            panel_closed = true
+        end
+        -- 0.6.132：两个覆盖层的 close 已各自排出整屏 full（同 tick 由 KOReader
+        -- 合并成一次），不再需要 0.12s 后的 after() 补刷。
+        -- 0.6.128：移除 0.6.123 的 1.35s 长延迟，恢复即时刷新。
+        -- 此前用「掐空门控 + 多重延迟」控制页码/正文先后，反复出现时序错位。
+        -- 现在页尾回归 ReaderFooter 原生绘制；这里只做章节名/进度的常规校正，
+        -- 短延迟 0.15s 仅用于等文档就绪，不再人为拖到正文 settle 之后。
+        UIManager:scheduleIn(0.15, function()
             pcall(function() self:_refreshReaderChromeFromPage() end)
         end)
     end
@@ -794,8 +1155,18 @@ function M.install(env)
                     and footer.ui and footer.ui.document
                     and footer.ui.document.file == SHARED.txt_path
                 if is_xread then
+                    -- 0.6.128：门控已移除，页码由 ReaderFooter 原生绘制。
                     local pageno = footer.pageno or 1
                     local pages = footer.pages or 1
+                    -- 0.6.138：漫画包没有 TOC，显示「本话内第几页 / 本话共几页」，
+                    -- 而不是整包页码（一包 5 话时后者会显示成 137/300 这种，对不上任何一话）。
+                    local cl = SHARED.comic_layout
+                    if type(cl) == "table" and #cl > 0 then
+                        local hit = ComicLayout.at(cl, pageno)
+                        if hit then
+                            return string.format("%d / %d", hit.in_page, hit.in_pages)
+                        end
+                    end
                     local toc = footer.ui.toc and footer.ui.toc.toc
                     if type(toc) == "table" and #toc > 0 then
                         -- 二分查找「最后一个起始页 <= 当前页」的章节。
@@ -841,6 +1212,7 @@ function M.install(env)
             -- getTocTitleByPage 返回空串 → 底栏只剩右边页码（用户反馈的「只有右边没有左边」）。
             -- xread 的书用章节表兜底，保证左边永远有可读的章节名。
             ReaderFooter.textGeneratorMap.book_chapter = function(footer)
+                -- 0.6.128：门控已移除，左侧章节名由 ReaderFooter 原生绘制。
                 local title
                 local ok_t, t = pcall(function()
                     return footer.ui.toc:getTocTitleByPage(footer.pageno)
@@ -910,7 +1282,7 @@ function M.install(env)
                 footer.footer_text.fgcolor = Blitbuffer.COLOR_BLACK
             end
             if footer.resetLayout then footer:resetLayout(true) end
-            if footer.updateFooterText then footer:updateFooterText(true) end
+            self:_footerUpdate(true)   -- 0.6.129：统一出口
         end)
     end
 
@@ -923,6 +1295,40 @@ function M.install(env)
             return
         end
         local ok, err = pcall(function()
+            -- 0.6.133：把页尾门控下沉到 footer 实例本身。
+            --
+            -- 0.6.129~0.6.132 只在插件自己的 `_footerUpdate` 出口把 force 降级，
+            -- 但 readerfooter.lua 内部还有好几条「绕过插件、直接调
+            -- updateFooterText / onUpdateFooter」的路径：
+            --   · ReaderFooter:onReaderReady -> rescheduleFooterAutoRefreshIfNeeded 的定时器
+            --     -> onUpdateFooter(shouldBeRepainted())  ← 首开/换章时返回 true
+            --   · refreshFooter() / 任何 UpdateFooterPage 事件
+            -- 它们照样走 force_repaint 分支「只重绘页尾 + 立即局部刷」。模拟器时序
+            -- （0.6.133 实测）：开章时正文 paintTo 在 t+0.462，而页尾强刷在 t+0.450 ——
+            -- 也就是每次开章仍残留 1 次「页码先于正文」。
+            --
+            -- 包在实例方法上，谁调用都逃不掉门控：窗口内 force 一律降级为 false
+            -- （文本照常重算，交给正文那一帧一起画）。KOReader 在 onReaderReady 里会把
+            -- updateFooterText 重新赋成 _updateFooterText，所以每次进这里都核对一次
+            -- 当前函数是否已被我们包过，被覆盖就重新包。
+            if footer.updateFooterText ~= footer._xread_gated then
+                local orig_update = footer.updateFooterText
+                if type(orig_update) == "function" then
+                    local gated = function(self_footer, force, full)
+                        -- 两个参数都要降级：force 走「只画页尾 + 局部刷」，full 走
+                        -- 「整屏 ui 刷 ReaderUI」，两者都是「页尾抢先落地」的形态。
+                        -- 门控窗口内一律只重算文本，等正文那一帧一起画。
+                        if SHARED.footer_gate then
+                            if force then force = false end
+                            if full then full = false end
+                        end
+                        return orig_update(self_footer, force, full)
+                    end
+                    footer._xread_gated = gated
+                    footer._xread_gated_orig = orig_update
+                    footer.updateFooterText = gated
+                end
+            end
             -- 备份原始设置（只在第一次进入时），再在副本上改。
             -- 原实现直接把 footer.settings（即 G_reader_settings 里的表）改掉并
             -- saveSetting + flush() 落盘：读一本 xread 的书之后，再打开任何原生
@@ -974,11 +1380,9 @@ function M.install(env)
             end
             -- updateFooterContainer 重建了 positioner（dimen 为空），必须强制重算布局
             footer:resetLayout(true)
-            -- updateFooterText 要等 footer 自己的 onReaderReady 才初始化为真实现，
-            -- 延迟调用确保能真正刷新文本
-            UIManager:scheduleIn(1, function()
-                if footer.updateFooterText then footer:updateFooterText(true) end
-            end)
+            -- 0.6.128：移除了 0.6.123/0.6.124 的 1.3s 延迟兜底刷新与页尾门控。
+            -- 页尾文字的刷新回归 KOReader 原生流程（翻页/渲染时自行 updateFooterText），
+            -- 不再人为延迟，避免「页码先于正文」或「正文先出、页码后出」的时序错位。
             -- 注意：这里**不再** G_reader_settings:saveSetting("footer", s) + flush()。
             -- 那两行会把定制永久写进用户全局配置，影响之后打开的所有原生书。
         end)
@@ -995,6 +1399,9 @@ function M.install(env)
         local doc = ui and ui.document
         if not (doc and ui.toc) then return end
         if not (doc.file and SHARED.txt_path == doc.file) then return end
+        -- 0.6.138：漫画包（CBZ）没有文本层，逐页 getTextFromXPointer 只会白跑
+        -- （几百页 × 每帧 25 页的扫描会拖慢首屏和翻页），目录直接用 comic_layout。
+        if SHARED.is_comic then return end
         -- 原生 TOC 已有内容（HTML h2）：直接用，不注入
         local native = ui.toc.toc
         if type(native) == "table" and #native > 0 then
@@ -1010,8 +1417,7 @@ function M.install(env)
             end
             if #cleaned > 0 then
                 ui.toc.toc = cleaned
-                local footer = ui.view and ui.view.footer
-                if footer and footer.updateFooterText then footer:updateFooterText(true) end
+                self:_footerUpdate(true)   -- 0.6.129：ReaderUI:init 阶段不再单独刷页尾
             end
             if Autotest.enabled() then
                 Autotest.log("toc injected: native " .. tostring(#native)
@@ -1058,8 +1464,7 @@ function M.install(env)
             elseif #items > 0 then
                 pcall(function()
                     ui.toc.toc = items
-                    local footer = ui.view and ui.view.footer
-                    if footer then footer:updateFooterText(true) end
+                    self:_footerUpdate(true)   -- 0.6.129：统一出口
                     if Autotest.enabled() then
                         Autotest.log("toc injected: " .. tostring(#items))
                     end
@@ -1084,7 +1489,7 @@ function M.install(env)
         if SHARED.panel then
             local panel = SHARED.panel
             SHARED.panel = nil
-            UIManager:close(panel)
+            Repaint.close(panel)   -- 0.6.133：整屏压暗层，纯关闭需 full
         end
         -- 文档路径：优先当前阅读器的 ui.document，其次插件实例快照的 self.document。
         -- self.document 是插件实例创建时传入的快照，reloadDocument 之后它会指向
@@ -1101,13 +1506,45 @@ function M.install(env)
             SHARED.ui = nil
         end
         if SHARED.txt_path == path then
+            -- 0.6.138 全流程日志：关书（跳章也会走这里，用 switching 区分）
+            self:dlog("close_book", "file=%s chapter=%s/%s switching=%s read=%ss",
+                tostring(path:match("[^/\\]+$") or path), tostring(SHARED.index),
+                tostring(SHARED.chapters and #SHARED.chapters),
+                tostring(SHARED.doc_switching or false),
+                tostring(SHARED.read_start and (os.time() - SHARED.read_start) or 0))
             -- 退出同步：关书时把当前章上传到云端。放在清空 SHARED.index 之前，
             -- 失败静默（后端刚判定不可达时直接跳过，不让关书卡在网络超时上）。
             self:_uploadProgressOnExit()
+            -- 0.6.119：退出时把刚读的书置顶书架缓存。openAtChapter 里的 0.5s 定时
+            -- 上报可能因换章/快速退出被打断，这里在真正退出（非跳章）时再兜一次，
+            -- 保证返回书架/首页时刚打开的书排在第一位。
+            if not SHARED.doc_switching and SHARED.book and self.meta_cache then
+                local idx = (tonumber(SHARED.index) or 1) - 1
+                if idx < 0 then idx = 0 end
+                pcall(function()
+                    self.meta_cache:updateShelfProgress(
+                        SHARED.book.bookUrl or SHARED.book.name, idx, os.time())
+                end)
+            end
             SHARED.txt_path = nil
             SHARED.txt_size = nil
+            -- 0.6.138：退出书籍（非跳章）时清掉漫画标记与页表，
+            -- 否则回书架后再开小说，pageChapterIndex 会拿漫画的页表算章节号。
+            -- 0.6.139：换章窗口里不清 —— 换话时旧文档先关，而新文档的
+            -- onReaderReady 会按 .cbz 后缀自己复原；清掉反而让新话丢掉漫画状态。
+            if not SHARED.doc_switching then
+                SHARED.is_comic, SHARED.comic_layout = nil, nil
+            end
             restoreEndPopup()
             if BG.job and BG.job.path == path then stopBg("closed book") end
+            -- 0.6.116：真正退出书籍（非跳章/非热加载）时清除本书本地分片缓存，
+            -- 这样目录页不再残留「已缓存」灰底，缓存样式严格跟随当前是否缓存。
+            -- 跳章（doc_switching=true）也走 onCloseDocument，必须排除，否则会把刚
+            -- 预缓存的章节清掉，导致来回翻章反复联网。
+            if not SHARED.doc_switching and SHARED.book then
+                local cc = self.chapter_cache
+                if cc and cc.remove then pcall(function() cc:remove(SHARED.book) end) end
+            end
         end
     end
     -- 读到本批末尾：若磁盘上已经追加了新章节，就热加载让用户接着往下翻
@@ -1124,6 +1561,12 @@ function M.install(env)
         logger.dbg("xread EndOfBook", path, "size", tostring(size), "loaded", tostring(SHARED.txt_size))
         if SHARED.txt_size and size > SHARED.txt_size + 512 then
             SHARED.txt_size = size
+            -- 0.6.105：这些新章马上会被 hotReload 加载进文档，同步更新 doc_last，
+            -- 否则 pageChapterIndex 仍按旧章数换算，翻页/工具栏/目录的章节号会错位，
+            -- 且翻页桥算「下一章」会用旧的 last+1 重复打开已有章节。
+            if SHARED.file_last and SHARED.file_last > (SHARED.doc_last or 0) then
+                SHARED.doc_last = SHARED.file_last
+            end
             UIManager:nextTick(function() hotReload(self.ui, path) end)
             return true
         end
@@ -1134,7 +1577,36 @@ function M.install(env)
             logger.info("xread end of book, waiting for next chunks")
             return true
         end
-        -- 本批章节已读完（后台也补完了）：同样吞掉事件。
+        -- 0.6.111 根本性修复：本批（预缓存 N 章）已读完，但全书还有后续章节时，
+        -- 直接开下一批继续读，不再误弹「已到本书最后一章」。
+        -- 这是「预缓存 5 章就只能在这 5 章里来回翻」的直接原因：
+        -- 翻页桥只 patch 了 ui.paging，而 xread 的 HTML 书走 ui.rolling、桥从未安装，
+        -- 末尾翻页落到原生 EndOfBook；这里作为可靠兜底继续换章。
+        local last_ch = tonumber(SHARED.doc_last) or 0
+        local total_ch = type(SHARED.chapters) == "table" and #SHARED.chapters or 0
+        -- 0.6.138 全流程日志：读到本批末尾时的判断依据（漫画靠它续话）
+        self:dlog("end_of_book", "doc_last=%s total=%s comic=%s size=%s",
+            tostring(SHARED.doc_last), tostring(total_ch),
+            tostring(SHARED.is_comic or false), tostring(size))
+        -- 0.6.116：往后续章也要跳过 isVolume 卷标题（无正文），
+        -- 否则序章读完 → 落到「第一卷 紫霞宗」卷节点 → 取空正文弹「没有获取到正文」。
+        local next_readable = (total_ch > 0 and last_ch < total_ch)
+            and XUtil.resolveReadableIndex(SHARED.chapters, last_ch + 1, 1) or nil
+        if next_readable and not SHARED._chapter_turning then
+            local target = next_readable
+            self:_beginChapterTurn("end_of_book")   -- 0.6.132：闭环，onReaderReady 解锁
+            if Autotest.enabled() then
+                Autotest.logf("end_of_book continue from=%s to=%s total=%s",
+                    tostring(last_ch), tostring(target), tostring(total_ch))
+            end
+            UIManager:nextTick(function()
+                self:runQuiet(function()
+                    self:openAtChapter(SHARED.book, SHARED.chapters, target)
+                end)
+            end)
+            return true
+        end
+        -- 真正的全书末章：同样吞掉事件。
         -- 不能让 KOReader 落回自带的「文档结束」动作（可能配置成打开文件管理器/下一本），
         -- 否则正文里连续点下一页会突然闪回书架。退出请走工具栏「书架 / 首页」。
         -- 但完全静默会让人误以为"翻页失灵/卡死"，所以第一次到底给一次轻提示。
@@ -1211,16 +1683,24 @@ function M.install(env)
                     ui:onClose()
                 end
             end
-            -- onHome 会拉起文件管理器并可能把它放到栈顶，盖住刚建好的首页
-            local FM = nil
-            pcall(function() FM = require("apps/filemanager/filemanager") end)
-            if FM and FM.instance and UIManager:isWidgetShown(FM.instance) then
-                pcall(function() UIManager:close(FM.instance) end)
-            end
-            -- 首页若被意外挤下去（仍存活），重新置顶
+            -- 0.6.111 关键修复：只有在首页确实同步建成时，才关掉 onHome 拉起的文件管理器。
+            -- showHome 在本地无书架缓存时会走 withBackend 异步分支直接 return、此刻首页未建；
+            -- 若此时仍无条件关 FM，关书 + 关 FM 后窗口栈变空 → KOReader 打印
+            -- "No dialogs left to show" 并退出（与 0.6.110 换账号退出同构）。
+            -- 保留 FM 兜底：异步首页建成后由 showHome 自己的单实例收尾关旧建新、盖到最上。
             local view = self._home_view
-            if view and not view._miu_closed and not UIManager:isWidgetShown(view) then
-                pcall(function() UIManager:show(view) end)
+            local home_ready = view and not view._miu_closed and UIManager:isWidgetShown(view)
+            if home_ready then
+                -- onHome 把文件管理器放到栈顶，盖住了刚建好的首页：关掉它让首页露出
+                local FM = nil
+                pcall(function() FM = require("apps/filemanager/filemanager") end)
+                if FM and FM.instance and UIManager:isWidgetShown(FM.instance) then
+                    pcall(function() Repaint.close(FM.instance) end)   -- 0.6.133：整屏面板，需 full
+                end
+                -- 首页若被意外挤下去（仍存活），重新置顶
+                if not UIManager:isWidgetShown(view) then
+                    pcall(function() UIManager:show(view) end)
+                end
             end
         end)
     end

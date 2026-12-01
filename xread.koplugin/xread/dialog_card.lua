@@ -43,10 +43,16 @@ local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
+-- 0.6.99：边框弧度/颜色与 KOReader 原生弹窗（搜索框 InputDialog）对齐——
+-- 直接用 Size.radius.window / Size.border.window，原生框就是这两个值。
+-- 测试环境可能没有 ui/size，pcall 回退保证单测可跑。
+local ok_size, Size = pcall(require, "ui/size")
+if not ok_size or type(Size) ~= "table" then Size = nil end
 local UICommon = require("xread/ui_common")
 -- 纯工具层：折行（card_text）与 autotest 几何观测（card_autotest）已从布局核心拆出。
 local CardText = require("xread.card_text")
 local CardAutotest = require("xread.card_autotest")
+local Repaint = require("xread.miui.repaint")
 
 local M = {}
 
@@ -104,7 +110,11 @@ local FACE_BTN = 17
 -- 只写「白天源色」，夜间交给系统整屏反色自动变黑底白字（二次反色会变回白板）。
 local C_BG = Blitbuffer.COLOR_WHITE
 local C_FG = Blitbuffer.COLOR_BLACK
+-- 0.6.96 样式整改（参考 KOReader 原生 InputDialog / 图3）：
+--   · C_LINE     黑色粗线：标题下方分隔线（图3标题下那条黑线）
+--   · C_LINE_SUB 浅灰细线：内容与按钮区之间、双按钮之间的分割线（图3那两条浅灰线）
 local C_LINE = Blitbuffer.COLOR_BLACK
+local C_LINE_SUB = Blitbuffer.COLOR_LIGHT_GRAY
 
 ----------------------------------------------------------------------
 -- 卡片度量（唯一来源）：MessageBox / ProgressToast / autotest 都从这里取，
@@ -112,14 +122,18 @@ local C_LINE = Blitbuffer.COLOR_BLACK
 ----------------------------------------------------------------------
 function M.metrics()
     local sw = Screen:getWidth()
+    -- 0.6.99：边框/圆角改用 KOReader 原生 Size（与搜索弹窗 InputDialog 同款）：
+    --   radius = Size.radius.window (scaleBySize(7))
+    --   border = Size.border.window (scaleBySize(1.5))
+    -- 原来写死 radius=12、border=2，和图3搜索框的弧度/线宽对不上。
     return {
         card_w = math.min(math.floor(sw * CARD_RATIO), Screen:scaleBySize(CARD_MAX)),
         pad = Screen:scaleBySize(PAD),
-        border = 2,
+        border = Size and Size.border.window or Screen:scaleBySize(2),
         top_ratio = GAP_TOP,
         btn_h = Screen:scaleBySize(BTN_H),
         div_h = Screen:scaleBySize(DIVIDER_H),
-        radius = CARD_RADIUS,
+        radius = Size and Size.radius.window or Screen:scaleBySize(7),
     }
 end
 
@@ -151,12 +165,23 @@ end
 ----------------------------------------------------------------------
 -- 分隔线（按钮栏顶部横线 / 双按钮之间竖线）
 ----------------------------------------------------------------------
-local Divider = Widget:extend{ width = nil, height = nil, dimen = nil }
+-- 0.6.97：分割线贯穿到卡片边缘。
+--   · 占位尺寸仍用 width/height（保持 VerticalGroup 布局与 autotest 坐标不变）；
+--   · 绘制时通过 x_off/x_ext/y_ext 把线「画出」padding 区，左/右/下延伸到边框内侧。
+--   横线：x_off=-pad, x_ext=2*pad（左右各延伸 pad，顶到边框内侧）
+--   竖线：y_ext=pad（向下延伸到卡片底边边框内侧）
+local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,
+                               x_off = nil, x_ext = nil, y_ext = nil }
 function Divider:init()
     self.dimen = Geom:new{ w = self.width or 1, h = self.height or 1 }
+    self.color = self.color or C_LINE_SUB   -- 默认浅灰细线
 end
 function Divider:paintTo(bb, x, y)
-    bb:paintRect(x, y, self.dimen.w, self.dimen.h, C_LINE)
+    bb:paintRect(
+        x + (self.x_off or 0), y,
+        self.dimen.w + (self.x_ext or 0),
+        self.dimen.h + (self.y_ext or 0),
+        self.color)
 end
 
 ----------------------------------------------------------------------
@@ -199,7 +224,16 @@ function Card:init()
     self.div_h = m.div_h
 
     self:_build()
-    self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.full_dimen } } }
+    -- 0.6.99 修复「点弹窗内空白也会选中按钮」：
+    --   不要在 Card 上注册 ges_events.Tap。KOReader 的手势分发是
+    --   WidgetContainer:handleEvent → propagateEvent(子 widget 优先)。Card 一旦
+    --   用整屏 range 注册 Tap，手势命中后会再 new 一个「Tap」事件并向下传播，
+    --   这个二次 Tap 事件被 CardButton:onTap 直接消费（onTap 不查坐标），
+    --   于是点正文/标题/按钮间空白都误触按钮。0.6.98 加在 Card:onTap 里的
+    --   坐标判断根本轮不到执行（子 widget 先返回 true）。
+    --   改为在 onGesture 里直接判断：按钮/✕ 由子 widget 先消费，只有点在卡内
+    --   非按钮区或卡外时才走这里。
+    self.ges_events = {}
     if Device:hasKeys() then
         self.key_events = { Close = { { Device.input.group.Back } } }
     end
@@ -215,15 +249,34 @@ function Card:_build()
     local face_note = Font:getFace("cfont", FACE_NOTE)
     local content = VerticalGroup:new{ align = "center" }
 
-    -- 槽位① head
+    -- 槽位① head（参考 KOReader 原生 InputDialog / 图3）：
+    -- 标题左对齐、加粗，下方一条黑色粗线通栏分隔标题与正文。
     local close_w = UICommon.closeButtonSize()
     local has_title = self.title and self.title ~= ""
     if has_title then
-        content[#content + 1] = TextWidget:new{
+        local title_widget = TextWidget:new{
             text = self.title, face = Font:getFace("cfont", FACE_TITLE), bold = true,
             fgcolor = C_FG, max_width = inner_w - close_w,
         }
+        -- 0.6.98 修复「标题不可见」：标题行必须占满 inner_w，才能在 align=center
+        -- 的 VerticalGroup 里贴左。旧版用「空格 TextWidget 撑宽」，真机上单空格
+        -- getSize().w 很小 → 标题行只有标题宽度 → 被居中到中间、与正文重叠/被 ✕ 盖住。
+        -- 改用 OverlapGroup 固定 dimen.w=inner_w，标题 widget 用 overlap_offset 贴左，
+        -- 右侧 close_w 留白交给 ✕（OverlapGroup 的 paintTo 按 offset 定位，真机可靠）。
+        local title_h = math.max(title_widget:getSize().h, Screen:scaleBySize(FACE_TITLE + 6))
+        local title_row = OverlapGroup:new{
+            dimen = Geom:new{ w = inner_w, h = title_h },
+            allow_mirroring = false, title_widget,
+        }
+        title_widget.overlap_offset = { 0, 0 }
+        content[#content + 1] = title_row
         content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_HEAD) }
+        -- 标题下黑色粗分割线（图3标题下那条黑线），左右贯穿到边框内侧。
+        content[#content + 1] = Divider:new{
+            width = inner_w, height = self.div_h, color = C_LINE,
+            x_off = -self.pad, x_ext = self.pad * 2,
+        }
+        content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }
     elseif self.show_close then
         content[#content + 1] = VerticalSpan:new{ width = close_w }
     end
@@ -252,7 +305,10 @@ function Card:_build()
     -- 下方是状态文字（连接中）。与 actions 的横线同款 Divider，视觉一致。
     if self.status_line and self.status_line ~= "" then
         content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }
-        content[#content + 1] = Divider:new{ width = inner_w, height = self.div_h }
+        content[#content + 1] = Divider:new{
+            width = inner_w, height = self.div_h,
+            x_off = -self.pad, x_ext = self.pad * 2,
+        }
         content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_MSG_NOTE) }
         addLines(self.status_line, face_body, false)
     end
@@ -262,7 +318,10 @@ function Card:_build()
     self._n_btn = n_btn
     if n_btn > 0 then
         content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }
-        content[#content + 1] = Divider:new{ width = inner_w, height = self.div_h }
+        content[#content + 1] = Divider:new{
+            width = inner_w, height = self.div_h,
+            x_off = -self.pad, x_ext = self.pad * 2,
+        }
         local row = HorizontalGroup:new{ align = "center" }
         local bw = math.floor(inner_w / n_btn)
         self._bw = bw
@@ -287,7 +346,12 @@ function Card:_build()
         end
         local actions = row
         if n_btn > 1 then
-            local vl = Divider:new{ width = self.div_h, height = self.btn_h }
+            -- 竖线贯穿到按钮区底部边缘：向下延伸 pad（按钮行底→边框内侧），
+            -- 顶部已贴住贯穿的按钮区横线，形成完整的十字分割。
+            local vl = Divider:new{
+                width = self.div_h, height = self.btn_h,
+                y_ext = self.pad,
+            }
             vl.overlap_offset = { bw - math.floor(self.div_h / 2), 0 }
             actions = OverlapGroup:new{
                 dimen = Geom:new{ w = inner_w, h = self.btn_h },
@@ -327,6 +391,9 @@ function Card:_build()
         padding = m.pad, margin = 0,
         layered,
     }
+    -- 0.6.98：保存卡片实体（paintTo 后 dimen 为屏幕绝对坐标），onTap 据此区分
+    -- 「点卡片内（含正文/空白）」与「点卡片外」——后者才算取消。
+    self._card_frame = card
     -- 注意：sw/sh 必须在这里重新取。init() 里的 local sw/sh 作用域不覆盖 _build()，
     -- 曾经漏掉 sw 导致 CenterContainer 的 dimen.w=nil → 居中算出 -card_w/2，卡片贴左被裁。
     local sw, sh = Screen:getWidth(), Screen:getHeight()
@@ -380,9 +447,34 @@ function Card:hideButtons()
     self:_redrawAfterRebuild(old_h)
 end
 
-function Card:onTap()
-    if self.dismissable then self:close() end
+--- 0.6.99 点击语义（真正在 onGesture 层拦截，修复 0.6.98 的误触）：
+---   KOReader 把手势先 propagate 给子 widget（按钮 / ✕ 各自 range 命中即消费），
+---   只有点在按钮外才会回落到 Card:onGesture。这里直接用卡片实体矩形判断：
+---   · 卡内（正文/标题/按钮间空白）→ 吞掉，什么都不做；
+---   · 卡外 → 只有 dismissable 卡才关闭（=取消）；sticky 卡不因点外取消。
+--- 关键：不再走 ges_events.Tap → Event:new("Tap") 二次传播的路子，否则
+--- CardButton:onTap 会被无差别触发（详见 init 里 ges_events 的注释）。
+function Card:_tapAt(ges)
+    local frame = self._card_frame
+    local pos = ges and ges.pos
+    if pos and frame and frame.dimen and frame.dimen.w > 0 then
+        if frame.dimen:contains(pos) then
+            return true   -- 点卡片内：吞掉，不关闭、不误触按钮
+        end
+    end
+    -- 点卡片外（或拿不到坐标）：沿用 dismissable 语义；
+    -- sticky 卡（必须用户明确处理）不因点弹窗外被取消。
+    if self.dismissable and not self.sticky then self:close() end
     return true
+end
+
+function Card:onGesture(ges)
+    return self:_tapAt(ges)
+end
+
+-- 兼容旧调用（autotest / 单测直接调 onTap）：KOReader 真实路径已走 onGesture。
+function Card:onTap(_arg, ges)
+    return self:_tapAt(ges or _arg)
 end
 function Card:onClose()
     self:close()
@@ -393,7 +485,7 @@ function Card:close()
     self._closed = true
     M.untrack(self)
     if self.on_close then pcall(self.on_close) end
-    pcall(function() UIManager:close(self) end)
+    pcall(function() Repaint.close(self) end)   -- 0.6.132：close 自带整屏 full
 end
 
 M.Card = Card

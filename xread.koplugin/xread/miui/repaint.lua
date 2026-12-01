@@ -31,6 +31,12 @@ local M = {}
 local _timers = {}
 local _paints = {}
 
+-- v0.6.133：重绘冻结状态。声明放在文件最前面，因为 M.commit()/M.close() 都要用
+-- （Lua 的 local 只对声明之后的代码可见，写成函数定义之后再声明就成了另一个空表）。
+-- 语义：active 期间 UIManager._repaint 直接 return（缓冲不画、屏不刷）；
+--       gen 是代次，只有最后一代有权解除；defer_gen 记录「等待下一个人接手」的那一代。
+local _freeze = { gen = 0, active = false, orig_repaint = nil, defer_gen = nil }
+
 --- 累计计数，诊断/自动验收用。
 M.stats = {
     full_requests = 0,
@@ -167,10 +173,29 @@ end
 local SURFACE_KEY = "surface.after"
 local surface_gen = 0   -- 代次：commit 后递增，使挂起的 after 回调自动失效
 
+--- defer 关闭时最多等多久让「下一个人」接手。取值权衡：
+---   · 太短（<0.1s）：nextTick 里排的动作还没跑到就自己解冻了，白等；
+---   · 太长（>0.4s）：动作确实不刷屏时（如纯后台检查更新），旧面板会多留一会儿。
+--- 0.25s 覆盖 nextTick、一次 0.05s 轮询、以及 Modal 重建卡片这类同步开销。
+local DEFER_WINDOW = 0.25
+
 --- A 类：立即整屏 full 刷（清底/反色）。撤销挂起的 B 类补刷，避免紧接着又黑闪。
 function M.commit()
     surface_gen = surface_gen + 1
     M.cancel(SURFACE_KEY)
+    -- 0.6.133：若上一步是「关旧浮层，等下一 tick 再开新面板」（Repaint.close(w,"defer")），
+    -- 这里就是那个「接手的人」：解除冻结时的一次整屏 full 同时覆盖「关掉旧面板」和
+    -- 「画上新面板」，不再像 0.6.132 那样关一次 full、开再一次 full（相隔 ~52ms 两次黑闪）。
+    if _freeze.defer_gen then
+        local g = _freeze.defer_gen
+        _freeze.defer_gen = nil
+        if M.resume_render(g) then
+            M.stats.full_commit = M.stats.full_commit + 1
+            M.stats.full_defer_merged = (M.stats.full_defer_merged or 0) + 1
+            perf("commit merged with deferred close")
+            return
+        end
+    end
     UIManager:setDirty("all", "full")
     M.stats.full_commit = M.stats.full_commit + 1
 end
@@ -184,6 +209,221 @@ function M.after(delay)
         UIManager:setDirty("all", "full")
         M.stats.full_after = M.stats.full_after + 1
     end)
+end
+
+--- 0.6.132：关闭「全屏 / 半透明覆盖层」的统一出口。
+--
+-- 依据 KOReader v2026.07.1 的 uimanager.lua：
+--   UIManager:close(w) 不传 refreshtype 时会调用 _refresh(nil)，而 _refresh
+--   在 mode==nil 时直接 return（源码注释：drop it to avoid enqueuing a useless
+--   full-screen refresh），一个刷新都不排队；但 close 又对下层 widget 调了
+--   setDirty，使 _repaint 的 dirty=true。于是 _repaint 末尾的兜底分支触发：
+--       "no refresh got enqueued. Will do a partial full screen refresh"
+--       -> _refresh("partial") 整屏
+--   e-ink 的 partial 不清旧墨，被关掉的目录 / 面板（尤其细线条按钮）就以灰影
+--   留在正文上，直到下一次 full 才消失 —— 即「返回时目录没消失就看到后面正文」。
+--
+-- 原来各关闭点用 close() + Repaint.after()（0.12s 后才补 full）。模拟器实测波形：
+--   close(rt=nil) -> fallback partial(1072x1448) -> 0.118s 后 full
+-- 多出一帧过渡图，且多一次物理刷新。
+--
+-- 这里把 "full" 直接作为 refreshtype 传给 close：_repaint 时队列已有 full，
+-- 兜底分支不再触发，第一次物理刷新就是整屏 full，退出即干净。
+-- 同时递增 surface_gen 并撤销挂起的 after，避免 0.12s 后再多刷一次 full。
+-- 「关 A -> 立刻开 B」时 B 的 Modal.show/Repaint.commit 也在同一 tick 排 full，
+-- KOReader 的 _refresh 会对相交区域做合并（full 优先），仍是 1 次全刷。
+function M.close(widget, mode)
+    if not widget then return end
+    surface_gen = surface_gen + 1
+    M.cancel(SURFACE_KEY)
+    -- 0.6.133：跨 tick「关旧 → 开新」的 defer 模式。
+    --
+    -- 0.6.132 的代价：行点击是「先 dismiss() 再 nextTick(动作)」，两次整屏 full 相隔
+    -- ~52ms（实测），真机上就是连闪两下黑。同一 tick 内的关启 KOReader 自己会合并，
+    -- 跨 tick 的合并不了，只能把「关」这一侧的刷推迟到「开」那一侧。
+    --
+    -- 做法：冻结上屏（_repaint 直接 return，缓冲与屏幕都不动，旧面板先留在屏上），
+    -- 下一个人调 M.commit()（Modal.show / MessageBox / 进度卡 / 设置页都会调）时
+    -- 解除冻结并做唯一一次整屏 full。窗口期内没有任何人接手，就由 watchdog 到点
+    -- 自己解冻 —— 仍然是 1 次 full，只是晚 DEFER_WINDOW 秒。
+    --
+    -- 只给「明确有后续动作的关闭」用：纯关闭/退出必须立刻整屏清干净，不能留 0.2s
+    -- 的旧画面（用户这时会去点屏幕上已经不存在的按钮）。
+    if mode == "defer" then
+        local gen = M.suspend_render(DEFER_WINDOW)
+        if gen then
+            _freeze.defer_gen = gen
+            UIManager:close(widget)
+            M.stats.full_close_defer = (M.stats.full_close_defer or 0) + 1
+            perf("close defer gen=%s", tostring(gen))
+            return
+        end
+        mode = nil   -- 冻结不可用（拿不到 _repaint）：退回普通整屏 full
+    end
+    UIManager:close(widget, mode or "full")
+    M.stats.full_close = (M.stats.full_close or 0) + 1
+    perf("close full mode=%s", tostring(mode or "full"))
+end
+
+----------------------------------------------------------------------
+-- v0.6.133：真正的「冻结重绘」。
+--
+-- 用途：换文档（switchDocument）期间让屏幕保持旧正文，避免「闪首页 / 闪白屏」。
+-- 0.6.113 起这段逻辑一直指望 KOReader 官方的 UIManager:setSuspendRepaints()，
+-- 但该方法只在较新版本的 KOReader 里才有（v2026.07.1 完全没有），pcall 把
+-- 「调用不存在的方法」静默吞掉后 owned_freeze 恒为 false —— 冻结与随后的
+-- settle 全刷在这些设备上是彻头彻尾的死代码。
+--
+-- 这里改成自带实现：KOReader 的上屏出口只有 UIManager:_repaint()，_refresh()
+-- 只负责把刷新请求排进 _refresh_stack，真正的 Screen:refresh 发生在 _repaint
+-- 末尾。因此冻结期间只要让 _repaint 直接 return，屏幕就完全不动；队列里的
+-- 请求在恢复时一律丢弃（区域已过期），换一次整屏 full 画完整的新正文。
+--
+-- 代次（gen）语义与 repaint 里其它延迟任务一致：连点换章时只有最后一次切换
+-- 有权解除冻结，避免前一次的回调解掉后一次的冻结。watchdog 兜底防永久冻结。
+-- （状态表 _freeze 声明在文件顶部，commit/close 也要读它。）
+
+--- 冻结上屏。返回本次冻结的代次，nil 表示无法冻结（调用方应放弃削弱保护）。
+-- @param timeout number|nil watchdog 秒数，默认 6s
+function M.suspend_render(timeout)
+    if not _freeze.active then
+        local orig = UIManager._repaint
+        if type(orig) ~= "function" then
+            -- 拿不到上屏出口就干脆不冻结：半冻结比不冻结更难排查
+            return nil
+        end
+        _freeze.orig_repaint = orig
+        UIManager._repaint = function(self, ...)
+            if _freeze.active then return end
+            return orig(self, ...)
+        end
+        _freeze.active = true
+    end
+    _freeze.gen = _freeze.gen + 1
+    local gen = _freeze.gen
+    UIManager:scheduleIn(timeout or 6, function()
+        if _freeze.active and _freeze.gen == gen then
+            pcall(function() M.resume_render(gen) end)
+        end
+    end)
+    perf("suspend_render gen=%d", gen)
+    return gen
+end
+
+--- 解除冻结。
+-- @param gen number|nil 传入则只允许「自己那一代」解除；nil 表示无条件解除
+-- @return boolean 是否真的解除了
+function M.resume_render(gen)
+    if not _freeze.active then return false end
+    if gen and _freeze.gen ~= gen then return false end
+    _freeze.active = false
+    -- 无论是「下一个人接手」还是「watchdog 到点」，等待标记都作废，
+    -- 否则后面每次 commit 都会去试一次已经无效的代次。
+    _freeze.defer_gen = nil
+    if _freeze.orig_repaint then
+        UIManager._repaint = _freeze.orig_repaint
+    end
+    -- 丢弃冻结期间积压的刷新请求：它们指向的区域/内容都已过期，
+    -- 恢复后统一整屏重画一次，避免先闪一堆旧区域再补全。
+    pcall(function() UIManager._refresh_stack = {} end)
+    UIManager:setDirty("all", "full")
+    perf("resume_render gen=%s", tostring(gen))
+    return true
+end
+
+--- 诊断/验收用：当前是否处于冻结状态。
+function M.is_render_suspended()
+    return _freeze.active == true
+end
+
+----------------------------------------------------------------------
+-- v0.6.133：按需补刷（换章 settle）。
+--
+-- 冻结恢复后正文可能还在 crengine 里补渲染，0.6.122 用「0.35s / 1.1s 各补一次
+-- 整屏 full」兜底。但冻结真正生效以后，这两次补刷在快设备上是纯浪费：
+-- 实测 resume 帧、0.35s 帧、1.1s 帧三者 MD5 完全相同 —— 每换一章白白多黑闪两次。
+--
+-- 这里改成「先比对缓冲再决定刷不刷」：对 Screen.bb 做固定网格采样指纹（默认
+-- 24×32 ≈ 768 像素，FFI 开销可忽略），只有画面相对上次检查点确实变了才补整屏
+-- full，并把检查点推进到当前帧。慢设备上 crengine 迟到的重绘仍会被这次补刷清掉，
+-- 快设备上则一次都不补。
+local _watch = {}
+
+--- 当前缓冲的稀疏指纹；拿不到缓冲时返回 nil（调用方退回保守行为）。
+-- 直接按字节抽样 Screen.bb 的像素内存：不走 getPixel（返回的是 Color 结构体，
+-- 换算颜色在多套 BB 实现下不一致，且 768 次类型转换比直接读内存慢一个量级）。
+-- 第二个返回值是「为什么拿不到」的原因，供 XREAD_DIAG 诊断用（正常路径忽略）。
+function M.screen_fingerprint()
+    local ok, res, why = pcall(function()
+        local Screen = require("device").screen
+        if not Screen or not Screen.bb then return nil, "no screen.bb" end
+        local bb = Screen.bb
+        -- bb 是 ffi 结构体，w/h 是 uint32、stride 是 size_t（cdata）；
+        -- 直接参与 math.floor 会报「number expected」，一律先 tonumber 成 Lua 数字。
+        local w  = tonumber(bb.w)
+        local bh = tonumber(bb.h)
+        local stride = tonumber(bb.stride)
+        if not (w and bh and stride and w > 0 and bh > 0 and stride > 0) then
+            return nil, "bad dims"
+        end
+        if bb.data == nil then return nil, "no bb.data" end
+        local ffi = require("ffi")
+        local p = ffi.cast("const uint8_t*", bb.data)
+        local total = stride * bh
+        local slots = 24 * 32
+        local step = math.floor(total / slots)
+        if step < 1 then step = 1 end
+        local acc = 0
+        local idx = 0
+        for _ = 1, slots do
+            idx = idx + step
+            if idx >= total then break end
+            acc = (acc * 33 + p[idx] + p[idx + 1]) % 4294967291
+        end
+        return acc, nil
+    end)
+    if not ok then return nil, tostring(res) end
+    return res, why
+end
+
+--- 画面确实变化时才补一次整屏 full。
+-- @param key string 逻辑任务名（同 key 覆盖）
+-- @param delay number 秒
+-- @param baseline number|nil 检查点；传 nil 表示沿用上次的检查点
+function M.full_if_changed(key, delay, baseline)
+    key = tostring(key or "")
+    if key == "" then return end
+    local st = _watch[key]
+    if not st or baseline ~= nil then
+        st = { base = baseline, skipped = 0, fired = 0 }
+        _watch[key] = st
+    end
+    M.debounce(key, delay, function()
+        if _watch[key] ~= st then return end
+        local h = M.screen_fingerprint()
+        if h == nil or st.base == nil then
+            -- 指纹不可用：保持旧行为（宁可多刷一次也不留残影）
+            UIManager:setDirty("all", "full")
+            st.fired = st.fired + 1
+            return
+        end
+        if h ~= st.base then
+            st.base = h
+            st.fired = st.fired + 1
+            UIManager:setDirty("all", "full")
+            perf("settle fire key=%s", key)
+        else
+            st.skipped = st.skipped + 1
+            perf("settle skip key=%s (no pixel change)", key)
+        end
+    end)
+end
+
+--- 诊断：某个 settle key 的跳过/执行次数。
+function M.settle_stats(key)
+    local st = _watch[tostring(key or "")]
+    if not st then return nil end
+    return { skipped = st.skipped, fired = st.fired }
 end
 
 --- 撤销一个还没执行的延迟任务。

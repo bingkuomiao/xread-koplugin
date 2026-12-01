@@ -43,6 +43,8 @@ local Button        = require("ui/widget/button")
 
 local InputContainer = require("ui/widget/container/inputcontainer")
 
+local Widget        = require("ui/widget/widget")
+
 local FocusManager  = require("ui/widget/focusmanager")
 
 local util          = require("util")
@@ -52,6 +54,9 @@ local _             = require("gettext")
 local T             = require("ffi/util").template
 local UiKit = require("xread.miui.ui_kit")
 local CatalogView = FocusManager:extend{
+    -- 0.6.116：目录是整屏覆盖层。设 covers_fullscreen 让 UIManager 重绘时跳过它
+    -- 下面的 ReaderUI（含底栏 footer），消除「点目录后底部残留章节名/页码」的残影。
+    covers_fullscreen = true,
 
     book = nil,
 
@@ -76,7 +81,7 @@ local CatalogView = FocusManager:extend{
 
     on_page_changed = nil,
 
-    cache_fn = nil,          -- function(chapter_index) → "active" | nil（正在后台缓存）
+    cache_fn = nil,          -- function(chapter_index) → "active" | "cached" | nil
 
     on_cache_changed = nil,  -- function(page) 状态变化时重建页面
 
@@ -115,62 +120,235 @@ end
 
 local wrapTitle = UiKit.wrap_title
 
--- 章节行：一列排布，行之间留一条细缝（列表区底色透出来当缝）。
--- 白天的三档状态：
---   · 当前章 / 选中章：黑底白字，仅这两类加粗
---   · 已预加载：深灰底(GRAY_6)白字，常规字重（不再靠加粗区分）
---   · 其它：白底黑字，常规字重
--- 夜间是整屏反色，这里只写白天的源色即可：黑底→白底、深灰底→浅灰底、
--- 白底→黑底，正好得到「白底黑字加粗 / 浅灰底黑字 / 黑底白字」的效果。
+-- 中文数字 → 阿拉伯数字（章节号用）。后端常返回「第一百二十一章」这种中文数字，
+-- 它比「第121章」宽一倍，会把标题和右侧「在读」挤出屏幕。逐字符按位/单位累加。
+local CN_DIGITS = {
+    ["零"]=0, ["〇"]=0, ["一"]=1, ["二"]=2, ["两"]=2, ["三"]=3, ["四"]=4,
+    ["五"]=5, ["六"]=6, ["七"]=7, ["八"]=8, ["九"]=9,
+}
+local CN_UNITS = { ["十"]=10, ["百"]=100, ["千"]=1000 }
+local function cnToNumber(s)
+    local total, section, digit = 0, 0, 0
+    local i = 1
+    while i <= #s do
+        -- 按 UTF-8 首字节判断字符长度（中文数字都是 3 字节）
+        local b = s:byte(i)
+        local len = (b < 0x80) and 1 or ((b < 0xE0) and 2 or ((b < 0xF0) and 3 or 4))
+        local ch = s:sub(i, i + len - 1)
+        i = i + len
+        local d = CN_DIGITS[ch]
+        if d then
+            digit = d
+        else
+            local u = CN_UNITS[ch]
+            if u then
+                section = section + (digit == 0 and 1 or digit) * u
+                digit = 0
+            elseif ch == "万" then
+                total = total + (section + digit) * 10000
+                section, digit = 0, 0
+            end
+        end
+    end
+    return total + section + digit
+end
+
+-- 判断一节纯数字串是否已是阿拉伯数字（半角/全角）。
+-- 不能用 [0-9０-９] 字节字符类：Lua 按字节匹配，中文「四」(E5 9B 9B)、
+-- 「五」(E4 BA 94)、「九」(E4 B9 9D) 的首字节落在全角数字 [０-９] 的字节范围内，
+-- 会被误判为数字而放行——这正是「第四/五/九章」没转、其它中文章却转了的原因。
+-- 改用逐 UTF-8 字符的数值区间比较（字符串比较按字节序，同长度中文不会误入）。
+local function isArabicDigits(s)
+    if s == "" then return false end
+    local i = 1
+    while i <= #s do
+        local b = s:byte(i)
+        local len = (b < 0x80) and 1 or ((b < 0xE0) and 2 or ((b < 0xF0) and 3 or 4))
+        local ch = s:sub(i, i + len - 1)
+        i = i + len
+        if not ((ch >= "0" and ch <= "9") or (ch >= "０" and ch <= "９")) then
+            return false
+        end
+    end
+    return true
+end
+
+-- 把「第NN章」里的中文数字规范成阿拉伯数字，减轻宽度压力。
+-- 「第一百二十一章」→「第121章」；已是阿拉伯数字的原样保留。
+local function normalizeChapterNo(no)
+    -- 先按「第 … 章」取中间串，绕开字节字符类对多字节汉字的边界误判。
+    local inner = no:match("^第%s*(.-)%s*章$")
+    if not inner or inner == "" then return no end
+    local bare = inner:gsub("%s", "")
+    if isArabicDigits(bare) then return no end  -- 已是阿拉伯数字（半角/全角）
+    local n = cnToNumber(bare)
+    if n > 0 then return "第" .. tostring(n) .. "章" end
+    return no
+end
+
+-- 把章节标题拆成「章节号 + 正文标题」两列（对应 toc-kit 的 .chapter__no / .chapter__title）。
+-- 后端标题形如「第108章 赫赫威名的锦帆贼」「第113章：油盐不进」「第 5 章.xxx」；
+-- 拆不出来就整段当标题、章节号留空，避免误伤没有编号的卷名/番外。
+local function splitChapterNo(text)
+    local s = tostring(text or "")
+    -- 第一步：只取「第NN章」前缀。中文/阿拉伯数字均可，允许「第 108 章」中的空格。
+    local no, rest = s:match("^(第%s*[0-9０-９一二三四五六七八九十百千零〇两万]+%s*章)(.-)$")
+    if not no then return "", s end
+    no = normalizeChapterNo(no)
+    -- 第二步：剥掉标题开头的一个分隔符 + 空白。多字节标点（：·）必须作为整体
+    -- 用 gsub 按字符串替换，不能放进 Lua 字符类（按字节匹配会切碎 UTF-8 留下乱码）。
+    local seps = { "：", ":", ".", "·", "-", "—", " " }
+    for _, sep in ipairs(seps) do
+        if rest:sub(1, #sep) == sep then rest = rest:sub(#sep + 1); break end
+    end
+    rest = rest:match("^%s*(.-)$") or rest
+    if rest == "" then return no, "" end
+    return no, rest
+end
+
+-- 目录章节行：Kindle E-Ink 灰度递进三态（参考 toc-kit/styles/components.css）。
+-- 只写白天源色；夜间由系统整屏反色，正好得到设计稿的「反色」效果。
+--   · 普通：白底黑字，常规字重，章节号浅灰
+--   · 已就绪 active/cached：中深灰底(0x66) + 反白字加粗——下载中与已缓存同色
+--   · 当前 / 选中：黑底反白字加粗 + 左侧指示条 + 「在读」标签——最强焦点
+-- 灰度递进：白(0xFF) → 中深灰(0x66) → 黑(0x00)。
+-- 0.6.94：中间档从 0xCC 调深到 0x66。整屏反色后三档为 0x00 / 0x99 / 0xFF，
+-- 原来 0xCC 反色成 0x33 与纯黑底只差 0x33，夜间两档深色块挤在一起难分辨。
 local ChapterRow = InputContainer:extend{
     text = nil, width = nil, height = nil, gap = 0,
+    chapter_index = nil,      -- 对应 chapters 的真实下标，供局部刷新查状态
     is_current = false, is_selected = false, cache_state = nil, callback = nil,
 }
 
+-- 三态视觉（用户要求「让正在下载只有一个焦点」+「已缓存也用灰底」）：
+--   · active（正在下载）/ cached（已缓存）：同为中深灰底(0x66) + 反白字加粗，单一焦点，无指示条/标签
+--   · current/in selected：黑底反白 + 指示条 +「在读」——唯一带指示条与标签的状态
+--   · 普通：白底黑字常规
+-- 0.6.94：中间档底由 0xCC 调深到 0x66，字由深字改反白（深底配深字白天看不清）。
+-- 整屏反色后中间档变 0x99 底黑字，与普通章黑底、当前章白底三档明显拉开。
 function ChapterRow:colors()
     if self.is_current or self.is_selected then
-        return Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK
+        -- 当前章：黑底反白，最重的一档；细边框用深灰勾出轮廓，减轻纯黑块突兀
+        return Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_4
     end
-    if self.cache_state == "active" or self.cache_state == "cached" then
-        -- 深灰底白字：比普通行重，比当前章轻
+    if self.cache_state == "cached" or self.cache_state == "active" then
+        -- 下载中 / 已缓存：中深灰底(0x66) + 反白字加粗，单一焦点（无指示条、无标签）
+        -- 反色后为 0x99 底 + 黑字，与黑底普通章、白底当前章三档分明。
         return Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_6
     end
+    -- 普通：白底黑字
     return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D
 end
 
-function ChapterRow:init()
+-- 状态变化时就地重建行内容（供局部刷新调用，避免整页重建黑闪）。
+-- 只重建 widget 树，不改 dimen/ges_events，所以不影响焦点与点击。
+function ChapterRow:rebuild()
     local pad = scaled(12)
     local bg, fg, border = self:colors()
-    -- 只有当前章、以及刚点选正要跳过去的那一章加粗；
-    -- 普通章（哪怕已预加载）一律常规字重，避免整列看起来都加粗。
-    local bold = self.is_current or self.is_selected
+    local is_cur = self.is_current or self.is_selected
+    local is_active = (not is_cur) and self.cache_state == "active"
+    local is_cached = (not is_cur) and self.cache_state == "cached"
     local box_w = math.max(scaled(20), self.width)
     local box_h = math.max(scaled(20), self.height - self.gap)
 
-    local tw = TextWidget:new{
-        text = self.text,
-        face = Font:getFace("cfont", scaled(15)),
-        bold = bold,
-        fgcolor = fg,
-        max_width = math.max(1, box_w - 2 * pad),
-    }
-    local tw_h = tw:getSize().h
+    local no_text, title_text = splitChapterNo(self.text)
+    if title_text == "" then title_text = no_text end
 
+    -- 章节号：当前章放大；三态都用各自前景色（黑底反白 / 灰底深字）；普通浅灰。
+    local no_face = Font:getFace("tfont", scaled(is_cur and 17 or 14))
+    local title_face = Font:getFace("cfont", scaled(15))
+    -- 章节号字色：三态用状态前景色（active/cached 已统一中灰底+深字），普通浅灰。
+    local no_fg = (is_cur or is_active or is_cached) and fg or Blitbuffer.COLOR_GRAY_6
+    -- 三态一律粗字（active/cached/current），普通章常规字重。
+    local no_bold = is_cur or is_active or is_cached
+    local title_bold = is_cur or is_active or is_cached
+
+    -- 右侧标记：只有当前章「在读」；active/cached 无标签，保持单一焦点。
+    local mark_text = is_cur and _("在读") or nil
+
+    -- 章节号不设 max_width，取自然宽度，保证「第121章」完整显示。
+    local no_widget = TextWidget:new{
+        text = no_text, face = no_face, bold = no_bold, fgcolor = no_fg,
+    }
+    local no_w = no_widget:getSize().w
+    local gap_no_title = scaled(6)
+    local gap_title_mark = scaled(4)
+    local mark_widget = mark_text and TextWidget:new{
+        text = mark_text, face = Font:getFace("cfont", scaled(12)),
+        bold = true, fgcolor = fg,
+    } or nil
+    local mark_w = mark_widget and mark_widget:getSize().w or 0
+    -- 标题可用宽度：右侧先给「在读」留出自然宽度，避免标题挤掉标签。
+    local title_max = box_w - 2 * pad - no_w - mark_w - gap_no_title - gap_title_mark
+    local title_widget = TextWidget:new{
+        text = title_text, face = title_face,
+        bold = title_bold, fgcolor = fg,
+        max_width = math.max(1, title_max),
+    }
+    local title_w = title_widget:getSize().w
+
+    local row = HorizontalGroup:new{
+        align = "center",
+        no_widget,
+        HorizontalSpan:new{ width = gap_no_title },
+        title_widget,
+    }
+    if mark_widget then
+        -- 「在读」右对齐：标题左侧留白 = 剩余空间，把标签顶到行右边缘；
+        -- 标题短时留白大，长时留白自动收敛，始终贴右且不与标题重叠。
+        local filler = math.max(0, title_max - title_w)
+        row[#row + 1] = HorizontalSpan:new{ width = filler }
+        row[#row + 1] = HorizontalSpan:new{ width = gap_title_mark }
+        row[#row + 1] = mark_widget
+    end
+
+    local content = row
+    -- 左侧指示条：只有当前章有（唯一带指示条 + 「在读」的状态）。
+    -- active 已回退为单一焦点（中灰底+粗字），不再有指示条。
+    if is_cur then
+        local bar_w = scaled(4)
+        local bar_h = math.floor(box_h * 0.62)
+        local indicator = Widget:new{ dimen = Geom:new{ w = bar_w, h = bar_h } }
+        function indicator:paintTo(bb, x, y)
+            bb:paintRect(x, y, bar_w, bar_h, fg)
+        end
+        content = HorizontalGroup:new{
+            align = "center",
+            indicator,
+            HorizontalSpan:new{ width = scaled(2) },
+            row,
+        }
+    end
+
+    local tw_h = math.max(no_widget:getSize().h, title_widget:getSize().h)
     self.frame = FrameContainer:new{
-        bordersize = 1, color = border, radius = scaled(6),
+        bordersize = is_cur and 1 or 0, color = border, radius = scaled(6),
         margin = 0, padding = 0,
         padding_left = pad, padding_right = pad,
         padding_top = math.max(0, math.floor((box_h - tw_h) / 2)),
         padding_bottom = 0,
         background = bg,
         width = box_w, height = box_h,
-        tw,
+        content,
     }
     self[1] = self.frame
+end
+
+function ChapterRow:init()
+    self:rebuild()
     self.dimen = Geom:new{ w = self.width, h = self.height }
     self.ges_events = {
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
     }
+end
+
+-- 状态变化时就地更新：state 为 "active"/"cached"/nil。
+-- 返回 true 表示状态确实变了（调用方据此决定是否刷这一行）。
+function ChapterRow:refreshCacheState(state)
+    if self.cache_state == state then return false end
+    self.cache_state = state
+    self:rebuild()
+    return true
 end
 
 function ChapterRow:onTap()
@@ -179,7 +357,10 @@ function ChapterRow:onTap()
 end
 
 function ChapterRow:onFocus()
-    if not (self.is_current or self.is_selected) then
+    -- 只给普通章（白底）加聚焦底色；三态（黑/深灰/中灰底）都不能被覆盖。
+    local special = self.is_current or self.is_selected
+        or self.cache_state == "active" or self.cache_state == "cached"
+    if not special then
         self.frame.background = Blitbuffer.COLOR_GRAY_E
         UIManager:setDirty(self, "ui")
     end
@@ -195,7 +376,11 @@ end
 function CatalogView.computeLayout()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local header_h = 0   -- 顶部“目录”标题行已去掉，章节列表占满内容区
-    local footer_h = scaled(44)
+    -- 0.6.126：底栏从 44 提到 50，与 nav_h 同步加高，保持上下留白 7/9 对称。
+    -- 0.6.125 只把按钮 padding 置 0，按钮高度回落到 nav_h=28；字号 scaled(14) 的
+    -- 中文在电纸书 cfont 下字高接近 28 这个临界值，底部仍被切一丝。加高 6px 后
+    -- 字号14有充足垂直余量，彻底消除「上一页/下一页」底部残留的半截笔画。
+    local footer_h = scaled(50)
     local body_h = sh - header_h - footer_h - scaled(12)
     local pad = scaled(8)
     local divider = 1
@@ -442,11 +627,13 @@ function CatalogView:init()
 
     local dur = tonumber(self.dur_index) or 0
 
+    -- 紧凑格式「已读 126/803」：KPW3 左栏很窄，带空格和「章」的三位数版本
+    -- （已读 126 / 803 章）会被截成「已读 126 / 8…」。去空格/去「章」并降一号字。
     local progress_widget = TextWidget:new{
 
-        text = T(_("已读 %1 / %2 章"), tostring(dur), tostring(total)),
+        text = T(_("已读 %1/%2"), tostring(dur), tostring(total)),
 
-        face = Font:getFace("cfont", scaled(13)),
+        face = Font:getFace("cfont", scaled(12)),
 
         fgcolor = Blitbuffer.COLOR_GRAY_6,
 
@@ -596,13 +783,24 @@ function CatalogView:init()
 
         face = Font:getFace("tfont", scaled(16)),
 
-        max_width = L.right_w - scaled(120),
+        bold = true,
 
+        max_width = L.right_w - scaled(140),
+
+    }
+
+    -- 右上「共 N 章」计数（toc-kit 的 .toc__count），弱化灰色。
+    local total_chapters = tonumber(self.book.totalChapterNum) or #chapters
+    local count_widget = TextWidget:new{
+        text = T(_("共 %1 章"), tostring(total_chapters)),
+        face = Font:getFace("cfont", scaled(12)),
+        fgcolor = Blitbuffer.COLOR_GRAY_6,
+        max_width = scaled(120),
     }
 
     local header_fill = math.max(scaled(8),
 
-        L.right_w - name_widget:getSize().w - scaled(20))
+        L.right_w - name_widget:getSize().w - count_widget:getSize().w - scaled(24))
 
     local right_header = FrameContainer:new{
 
@@ -617,6 +815,8 @@ function CatalogView:init()
             name_widget,
 
             HorizontalSpan:new{ width = header_fill },
+
+            count_widget,
 
         },
 
@@ -639,18 +839,16 @@ function CatalogView:init()
     while pos <= last do
         local bi = bookIndex(pos)
         local ch = chapters[bi] or {}
+        -- 标题不再追加「· 预加载中」：三态靠底色 + 字重区分
+        -- （下载中=中灰粗字 / 已缓存=深灰粗字反白 / 当前章=黑底+指示条+「在读」）。
         local label = ch.title or (_("第") .. bi .. _("章"))
         local cache_state = self.cache_fn and self.cache_fn(bi) or nil
-        if cache_state == "active" then
-            -- 这里反映的是本地预加载（浏览器缓存预加载章节数）的进度，
-            -- 不是服务器缓存任务，文案统一叫「预加载中」。
-            label = label .. " · " .. _("预加载中")
-        end
         local row = ChapterRow:new{
             text = label,
             width = L.cell_w,
             height = L.row_h,
             gap = L.gap,
+            chapter_index = bi,   -- 供局部刷新时查状态
             is_current = (bi - 1 == dur),
             is_selected = (selected ~= nil and bi == selected),
             cache_state = cache_state,
@@ -689,7 +887,9 @@ function CatalogView:init()
 
     local btn_margin = scaled(7)
 
-    local nav_h = scaled(28)
+    -- 0.6.126：从 28 提到 34，给字号 scaled(14) 的中文足够垂直余量，
+    -- 消除 padding=0 之后仍残留的「底部一丝被切」。footer_h 同步 +6 保持对称。
+    local nav_h = scaled(34)
 
     local half = math.floor(L.screen_w / 2)
 
@@ -701,7 +901,13 @@ function CatalogView:init()
 
             enabled = enabled, callback = callback,
 
+            -- 0.6.125：必须显式 padding=0。KOReader Button 默认 padding=Size.padding.button，
+            -- 会把按钮实际高度撑成 nav_h + 2*padding(+border)，而底栏给这一行只留了
+            -- nav_h=scaled(28)，溢出的下半截被底栏边框裁掉——真机表现为「上一页/下一页」
+            -- 只显示上半截字，而同一行没有 padding 的「24 / 36」(CenterContainer) 完整。
+            -- 显式置 0 后按钮高度精确等于 nav_h，与底栏 VerticalSpan 预留高度对齐。
             text_font_size = scaled(14), bordersize = 1, radius = 0, margin = 0,
+            padding = 0, padding_h = 0, padding_v = 0,
 
             -- 透明无底黑字；禁用态也保持黑字（flat_button 覆盖 enableDisable）
 
@@ -791,9 +997,20 @@ function CatalogView:init()
 
     self._focus_rows = focus_rows
 
-    -- 预加载高亮：每秒检查后台缓存状态，变化时重建目录页
+    -- 预加载高亮：状态变化时局部刷新变化的行（而非整页重建 + full 刷）。
+    -- 记录列表区几何，供 _refreshCacheRows 计算脏行区域。
+    self._layout = L
+    self._chapter_rows = chapter_rows
+    do
+        -- 右侧列表在 CenterContainer 内垂直居中；算出 grid 顶部绝对 y 与左边界 x。
+        local grid_h = #chapter_rows * L.row_h
+        local center_h = math.max(1, L.body_h - L.right_header_h - 1)
+        local center_off = math.max(0, math.floor((center_h - grid_h) / 2))
+        self._list_top_y = L.header_h + L.right_header_h + 1 + center_off
+        self._list_x = L.left_w + L.divider
+    end
 
-    if self.cache_fn and self.on_cache_changed then
+    if self.cache_fn then
 
         self._cache_sig = self:_cacheSignature()
 
@@ -835,6 +1052,41 @@ end
 local CACHE_TICK_INTERVAL = 1.5
 local CACHE_TICK_MAX_IDLE = 80
 
+-- 缓存状态变化时，只就地重建变化的那几行并局部刷新，不再整页重建 + full 刷。
+-- 这样灰底块从一章移到下一章时只有两行闪一下，用户能看清「下载中→已缓存」的推进；
+-- 也避免整页黑闪把它盖过去（KPW3 上尤其明显）。
+-- 坐标算不准 / 行没记下标时返回 false，让调用方回退到整页重建（保底）。
+function CatalogView:_refreshCacheRows()
+    if not self.cache_fn or not self._chapter_rows then return false end
+    local L = self._layout
+    if not L then return false end
+
+    local dirty = false
+    local min_y, max_y = math.huge, 0
+    for idx, row in ipairs(self._chapter_rows) do
+        local bi = row.chapter_index
+        if not bi then return false end
+        local state = self.cache_fn(bi) or nil
+        if row:refreshCacheState(state) then
+            dirty = true
+            -- 该行在列表中的绝对 y：列表顶 + (第几行-1)*(行高+gap)
+            local y = self._list_top_y + (idx - 1) * (L.row_h + L.gap)
+            min_y = math.min(min_y, y)
+            max_y = math.max(max_y, y + L.row_h)
+        end
+    end
+    if not dirty then return true end  -- 状态没变（签名误报），无需刷
+
+    -- 集合变化的行区域，做一次区域 full 刷：只闪这几行，清掉灰底块残影。
+    local region = Geom:new{
+        x = self._list_x, y = math.max(0, min_y),
+        w = L.cell_w, h = math.max(1, max_y - min_y),
+    }
+    -- KOReader 区域刷必须走函数返回 mode+region（第三个参数直接传不生效）。
+    UIManager:setDirty(self, function() return "full", region end)
+    return true
+end
+
 function CatalogView:_scheduleCacheTick()
 
     UIManager:scheduleIn(CACHE_TICK_INTERVAL, function()
@@ -847,9 +1099,11 @@ function CatalogView:_scheduleCacheTick()
 
             self._cache_sig = sig
 
-            local cb = self.on_cache_changed
-
-            if cb then pcall(cb, self.page) end
+            -- 优先局部刷新；失败则回退到整页重建回调（保底，兼容旧行为）。
+            if not self:_refreshCacheRows() then
+                local cb = self.on_cache_changed
+                if cb then pcall(cb, self.page) end
+            end
 
             return
 

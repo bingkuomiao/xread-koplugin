@@ -46,6 +46,24 @@ local function infer_activity(text, opts)
     return nil
 end
 
+-- 进度卡的标题（head 槽位）：与其它弹窗一样，每张进度卡都要有语义标题 +
+-- 标题下黑线。调用方可显式传 opts.title；否则按进度文字推断出与确认框同款
+-- 的四字标题（下载书籍 / 缓存书籍 / 同步进度 / …），保证缓存、下载这类长任务
+-- 的二次弹窗也有标题区域。没有可识别关键词时用兜底标题。
+local function infer_title(text, opts)
+    if opts and opts.title ~= nil and opts.title ~= "" then
+        return tostring(opts.title)
+    end
+    local s = tostring(text or "")
+    if s:find("切换书源", 1, true) then return _("切换书源") end
+    if s:find("缓存", 1, true) then return _("缓存书籍") end
+    if s:find("下载", 1, true) then return _("下载书籍") end
+    if s:find("同步", 1, true) then return _("同步进度") end
+    if s:find("更新", 1, true) then return _("更新软件") end
+    if s:find("刷新", 1, true) then return _("刷新数据") end
+    return _("任务进度")
+end
+
 local M = {}
 local live
 -- 上一次卡片的状态标志：即使卡片已 close（如点了「等待」），状态仍可读。
@@ -132,6 +150,7 @@ function M.show(text, opts)
             end
         end
         return DialogCard.Card:new{
+            title = infer_title(text, opts),
             msg = tostring(text or ""),
             show_close = false,
             buttons = buttons,

@@ -1,5 +1,7 @@
 local Autotest = require("xread.autotest")
 local Blitbuffer = require("ffi/blitbuffer")
+local _ = require("gettext")
+local T = require("ffi/util").template
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Geom = require("ui/geometry")
@@ -20,6 +22,7 @@ local U = require("xread.miui.util")
 local Ui = require("xread.miui.ui_components")
 local Memory = require("xread.miui.memory")
 local Prims = require("xread.miui.ui_primitives")
+local Repaint = require("xread.miui.repaint")
 
 local Screen = Device.screen
 
@@ -198,13 +201,15 @@ end
 function GridShelfWidget:_close()
     if self._closed then return true end
     self._closed = true
-    UIManager:close(self)
+    Repaint.close(self)   -- 0.6.132：关闭全屏书架必须排整屏 full
     return true
 end
 
--- 返回键：非第一页先退回上一页；第一页交给外部（回我的首页），没有外部回调才关页
+-- 标题左侧「返回」：**任何一页**都回上一级（我的首页 / 本地书架回首页）。
+-- 0.6.131：原来「非第一页先退回上一页」，用户在第 2、3 页点返回只是翻回上一页，
+-- 要连点好几次才出得去，和「返回」这个位置的语义（退出当前页面）不符。
+-- 分页本身有底部「‹ 2 / 3 ›」和左右滑动，翻页不再占用返回键。
 function GridShelfWidget:_back()
-    if self.page > 1 then return self:_change_page(-1) end
     if self.opts and type(self.opts.on_back) == "function" then
         pcall(self.opts.on_back, self)
         return true
@@ -259,16 +264,30 @@ function GridShelfWidget:_build()
     local right_w = self.opts.show_actions and (action_w * (hide_left and 1 or 2) + (hide_left and 0 or action_gap)) or 0
     local title_gap = UiScale.dp(5, 4, 8)
     local title_w = math.max(1, inner_w - back_w - title_gap - right_w)
+    -- 0.6.103：与首页 section_header 同款 toc-kit 标题——粗标题 + 灰色小字「共 N 本」。
+    -- 图1「本地书架」/ 图2「我的书架」原先只有粗标题、没有数量，这里统一补上。
+    -- opts.books 是全部藏书（分页在 widget 内部按 perpage 切），#books 与首页 shelf_total 同源。
+    local title_inner = HorizontalGroup:new{align = "center"}
+    title_inner[#title_inner + 1] = TextWidget:new{
+        text = tostring(self.opts.title or "全部书籍"),
+        face = face("cfont", 16, 22), bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
+    }
+    local count = tonumber(#(self.opts.books or {}))
+    if count and count > 0 then
+        title_inner[#title_inner + 1] = HorizontalSpan:new{width = UiScale.dp(7, 5, 10)}
+        title_inner[#title_inner + 1] = TextWidget:new{
+            text = T(_("共 %1 本"), tostring(math.floor(count))),
+            face = face("cfont", 9.8, 13, 8.2), fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+        }
+    end
+    local title_widget = Ui.align(title_inner, title_w, header_h, "left", "center")
     local header = HorizontalGroup:new{
         align = "center",
         tappable(back_w, header_h, Ui.icon("back", back_w, header_h, UiScale.dp(20, 18, 28), {
             face = UiScale.iconFace("cfont", 20, 28),
         }), function() self:_back() end),
         HorizontalSpan:new{width = title_gap},
-        Ui.textbox(tostring(self.opts.title or "全部书籍"), title_w, header_h,
-            face("cfont", 16, 22), {
-                bold = true, alignment = "left", halign = "left", valign = "center",
-            }),
+        title_widget,
     }
     if self.opts.show_actions then
         local right_label=tostring(self.opts.right_action_label or "筛选")
@@ -382,7 +401,8 @@ function GridShelfWidget:onShelfSwipe(_, ges)
 end
 function GridShelfWidget:onShelfNext() return self:_change_page(1) end
 function GridShelfWidget:onShelfPrevious() return self:_change_page(-1) end
-function GridShelfWidget:onBack() return self:_close() end
+-- 0.6.131：物理返回键与标题返回同一条路径——都回上一级，不再停留/翻页。
+function GridShelfWidget:onBack() return self:_back() end
 function GridShelfWidget:onShow()
     UIManager:setDirty(self, "full")
     self:_notify_page()

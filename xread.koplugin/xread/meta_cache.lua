@@ -134,15 +134,25 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts)
     local d = readJson(self:shelfPath())
     if not d or type(d.books) ~= "table" then return nil end
     local changed = false
+    local hit_pos = nil
     for _i, b in ipairs(d.books) do
         if tostring(b.bookUrl or "") == tostring(book_url or "") then
             b.durChapterIndex = tonumber(dur_index) or b.durChapterIndex
             b.durChapterTime = tonumber(when_ts) or os.time()
             changed = true
+            hit_pos = _i
             break
         end
     end
     if changed then
+        -- 0.6.119：刚打开/刚读的书排到书架第一位。
+        -- 首页与书架都直接用 getShelf() 的原始数组顺序渲染（不按 durChapterTime 排序），
+        -- 只改进度/时间不重排 → 真机表现为「读完退出，书架顺序没变，刚读的书不在第一」。
+        -- 这里把命中的书移到 d.books[1]，其余保持相对顺序。
+        if hit_pos and hit_pos > 1 then
+            local hit = table.remove(d.books, hit_pos)
+            table.insert(d.books, 1, hit)
+        end
         d.time = os.time()
         self._shelf_memo = nil
         return writeJson(self:shelfPath(), d)

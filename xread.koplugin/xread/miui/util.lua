@@ -586,4 +586,79 @@ function U.semver_compare(a,b)
     return 0
 end
 function U.semver_newer(a,b) return U.semver_compare(a,b)>0 end
+
+-- 章节号中文数字 → 阿拉伯数字（首页 hero 详情「最新章节」用）。
+-- 后端 latestChapterTitle 常返回「第一百二十一章」「第十二话」这类中文数字，
+-- 比「第121章」宽一倍，会挤占详情行。按 UTF-8 字符逐位累加，避开 Lua 字节类
+-- 把「四/五/九」首字节误判成全角数字的问题。只规范化开头的「第<数字><单位>」
+-- 前缀，标题正文（如「归途」）原样保留。
+local CH_CN_DIGITS = {
+    ["零"]=0, ["〇"]=0, ["一"]=1, ["二"]=2, ["两"]=2, ["三"]=3, ["四"]=4,
+    ["五"]=5, ["六"]=6, ["七"]=7, ["八"]=8, ["九"]=9,
+}
+local CH_CN_UNITS = { ["十"]=10, ["百"]=100, ["千"]=1000 }
+local CH_FULLWIDTH = { "０","１","２","３","４","５","６","７","８","９" }
+local function ch_halfwidth(s)
+    for i, c in ipairs(CH_FULLWIDTH) do s = s:gsub(c, tostring(i - 1)) end
+    return s
+end
+local function ch_cn_to_number(s)
+    local total, section, digit = 0, 0, 0
+    local i = 1
+    while i <= #s do
+        local b = s:byte(i)
+        local len = (b < 0x80) and 1 or ((b < 0xE0) and 2 or ((b < 0xF0) and 3 or 4))
+        local ch = s:sub(i, i + len - 1)
+        i = i + len
+        local d = CH_CN_DIGITS[ch]
+        if d then
+            digit = d
+        else
+            local u = CH_CN_UNITS[ch]
+            if u then
+                section = section + (digit == 0 and 1 or digit) * u
+                digit = 0
+            elseif ch == "万" then
+                total = total + (section + digit) * 10000
+                section, digit = 0, 0
+            end
+        end
+    end
+    return total + section + digit
+end
+local CH_UNITS_SET = { ["章"]=true, ["話"]=true, ["话"]=true, ["卷"]=true,
+    ["回"]=true, ["节"]=true, ["節"]=true, ["篇"]=true, ["部"]=true }
+local function ch_is_digit_char(c)
+    if c >= "0" and c <= "9" then return true end      -- 半角
+    if CH_CN_DIGITS[c] or CH_CN_UNITS[c] or c == "万" then return true end
+    for _, fw in ipairs(CH_FULLWIDTH) do if c == fw then return true end end
+    return false
+end
+local function ch_utf8_chars(s)
+    local t, i = {}, 1
+    while i <= #s do
+        local b = s:byte(i)
+        local len = (b < 0x80) and 1 or ((b < 0xE0) and 2 or ((b < 0xF0) and 3 or 4))
+        t[#t + 1] = s:sub(i, i + len - 1)
+        i = i + len
+    end
+    return t
+end
+function U.arabicChapterNo(s)
+    s = tostring(s or "")
+    local chars = ch_utf8_chars(s)
+    if chars[1] ~= "第" then return s end
+    local i = 2
+    while chars[i] and chars[i]:match("^%s$") do i = i + 1 end  -- 跳过「第」后空白
+    local start = i
+    while chars[i] and ch_is_digit_char(chars[i]) do i = i + 1 end
+    if i - 1 < start then return s end  -- 「第」后没有数字串，原样返回
+    local no = ch_halfwidth(table.concat(chars, "", start, i - 1))
+    while chars[i] and chars[i]:match("^%s$") do i = i + 1 end  -- 跳过数字后空白
+    local unit = chars[i]
+    if not unit or not CH_UNITS_SET[unit] then return s end  -- 单位不在白名单，原样返回
+    local n = tonumber(no) or ch_cn_to_number(no)
+    if not n or n <= 0 then return s end
+    return "第" .. tostring(n) .. unit .. table.concat(chars, "", i + 1)
+end
 return U

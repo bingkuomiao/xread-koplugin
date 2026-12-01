@@ -1259,9 +1259,7 @@ function ReadingStats:onClose()
 end
 function ReadingStats:close()
 
-    UIManager:close(self)
-
-    Repaint.after()
+    Repaint.close(self)   -- 0.6.132：close 自带整屏 full
 
 end
 

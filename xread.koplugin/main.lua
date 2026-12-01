@@ -41,6 +41,20 @@ local function reapSubProcess(pid, kill_first)
     pcall(ffiutil.terminateSubProcess, pid)
     ffiutil.isSubProcessDone(pid)
 end
+--- 非阻塞回收子进程：每 0.5s 用 waitpid(WNOHANG) 看一次，10s 还没结束就 kill。
+-- 不能直接用 reapSubProcess：它内部 sleep 轮询（最多 2s），在退出书籍这种路径上
+-- 等于又把 UI 冻 2 秒 —— 和要解决的问题同构。
+local function reapSubProcessAsync(pid, tries)
+    if not (pid and ffiutil and ffiutil.isSubProcessDone) then return end
+    tries = (tries or 0) + 1
+    local ok, done = pcall(ffiutil.isSubProcessDone, pid)
+    if ok and done then return end
+    if tries > 20 then
+        pcall(ffiutil.terminateSubProcess, pid)
+        return
+    end
+    UIManager:scheduleIn(0.5, function() reapSubProcessAsync(pid, tries) end)
+end
 local Client = require("xread.client")
 local CoverCache = require("xread.cover_cache")
 local BookFilter = require("xread.book_filter")
@@ -58,6 +72,11 @@ local UICommon = require("xread.ui_common")
 local BookExport = require("xread.book_export")
 -- 长任务进度框：单实例、文字原地刷新（替代 Trapper:info 的空框闪屏）
 local ProgressToast = require("xread.progress_toast")
+-- 开书/换章的引擎加载进度条：核心固定画在左上角，开书慢时会长时间挂在首页上。
+-- 这里按设置改成屏幕中部（默认）或隐藏，见 xread/engine_progress.lua。
+local EngineProgress = require("xread.engine_progress")
+-- 漫画包（CBZ）的「第几页 ↔ 第几话」映射：CBZ 没有 TOC，靠它才能显示/跳转正确的章
+local ComicLayout = require("xread.comic_layout")
 -- 操作状态通道：同步图标在后台任务期间显示「更新中/同步中/…」
 local ActivityStatus = require("xread.activity_status")
 -- 统一提示框：白底 + 2px 黑边 + 居中文字，全部提示都走它
@@ -84,11 +103,69 @@ local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/xread.lua"
 local BOOK_DIR = DataStorage:getDataDir() .. "/xread_books"
 -- 跨实例运行时状态已提取到 xread/shared.lua（单例，两个实例共用同一份）
 local SHARED = require("xread.shared")
---- 当前页 -> 当前章节序号（1 基）。
+-- 前向声明：标题比对要按正文拼 HTML 时同一套简繁规则换算（zhText 定义在下面）
+local zhText
+--- 章节标题归一化：去掉所有空白，便于和原生 TOC 的 h2 文本逐字对齐
+local function normTitle(s)
+    return (tostring(s or ""):gsub("%s+", ""))
+end
+--- 当前页所属的原生 TOC 标题（就是 h2 的原文）。拿不到返回 nil。
+local function tocTitleAtPage(ui, pageno)
+    if not (ui and ui.toc) then return nil end
+    local ok, t = pcall(function() return ui.toc:getTocTitleByPage(pageno) end)
+    if not ok or type(t) ~= "string" then return nil end
+    t = normTitle(t)
+    return t ~= "" and t or nil
+end
+--- 章标题是否等于 TOC 标题（h2 写入时做过简繁转换，这里也转一次再比）
+local function titleEq(raw, want)
+    if raw == nil or want == nil then return false end
+    if normTitle(raw) == want then return true end
+    local ok, conv = pcall(zhText, tostring(raw))
+    return ok and normTitle(conv) == want or false
+end
+--- 按「当前页的 TOC 标题」在 [first, first+count-1] 里反查章节号。
+--- 同名章（多个卷/重名节点）取离 guess 最近的那个，避免互相串。
+--- 找不到返回 nil（调用方回落到按页码比例）。
+local function chapterByTocTitle(ui, pageno, chapters, first, count, guess)
+    local want = tocTitleAtPage(ui, pageno)
+    if not want or type(chapters) ~= "table" then return nil end
+    local last = math.min(#chapters, first + count - 1)
+    local best, best_d
+    for i = math.max(1, first), last do
+        local ch = chapters[i]
+        local raw = type(ch) == "table" and (ch.title or ch.name) or nil
+        if titleEq(raw, want) then
+            local d = guess and math.abs(i - guess) or 0
+            if not best or d < best_d then best, best_d = i, d end
+        end
+    end
+    return best
+end
+--- 当前页 → 当前章节序号（1 基）。
 -- TOC 是「每章一个起始页」的升序数组（原生 h2 或正文扫描注入），
 -- 用二分找最后一个 page <= pageno 的条目；条目数与章节数对不上时按比例映射。
+-- 0.6.137：比例映射只在极端情况兜底。换章瞬间原生 TOC 可能还是「上一份文档」的、
+-- 或条目数恰好和本章数相同，按页码算就会落到隔壁章（真机：实际 264 章，
+-- 工具栏/目录显示 263）。h2 就是章节标题，所以先用「当前页的 TOC 标题」反查同名章，
+-- 命中即为精确值，与 TOC 新不新鲜、条目数对不对都无关。
 -- @return number|nil
 local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
+    -- 0.6.138：漫画（CBZ）没有 TOC，页码→章节只能靠包内布局换算。
+    -- 放在最前面，避免落到下面「无 TOC 且无文档范围 → return nil」的兜底：
+    -- 一旦返回 nil，SHARED.index 不再更新，工具栏章节名/目录「在读」/页尾
+    -- 章节名就会一直停在打开那一刻的那一话。
+    local cl = SHARED.comic_layout
+    if type(cl) == "table" and #cl > 0 then
+        local hit = ComicLayout.at(cl, pageno)
+        if hit and hit.chapter then
+            local total_c = type(chapters) == "table" and #chapters or 0
+            if total_c > 0 then
+                return math.max(1, math.min(total_c, hit.chapter))
+            end
+            return hit.chapter
+        end
+    end
     local toc = ui and ui.toc and ui.toc.toc
     local has_toc = type(toc) == "table" and #toc > 0
     local total = type(chapters) == "table" and #chapters or 0
@@ -113,22 +190,31 @@ local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
     -- 文档内第 idx 章 = 全书第 doc_first + idx - 1 章。
     local idx
     if doc_count > 0 then
-        if has_toc and #toc == doc_count then
-            idx = first + toc_idx - 1
+        -- 文档实际跨了几章：原生 TOC 是「已经解析完的这份文档」的目录，最可信。
+        -- doc_last 是我们自己记账（写入时 contig_end），后台补章把新章追加进文件后、
+        -- 文档已经能翻到新章了，doc_last 却要等 hotReload 才更新 —— 这期间
+        -- doc_count 偏小，按它推算就会停在老章上（真机：实际 264，工具栏/目录 263）。
+        local span = doc_count
+        if has_toc and #toc > span then span = #toc end
+        local guess
+        if has_toc then
+            -- TOC 条目 = 文档里的 h2 = 一章一个，直接按条目序号换算
+            guess = first + toc_idx - 1
         else
-            -- TOC 条目数和写进文件的章数对不上（换文档瞬间还挂着旧 TOC、
-            -- 或原生 TOC 里有标题被过滤）。以前这里按「全书章节数」做比例换算，
-            -- 换文档的一瞬间会算出 349 这种完全不存在的章节号，工具栏/底栏
-            -- 于是显示成另一章。现在改成按当前页在本文件里的相对位置换算，
-            -- 结果一定落在 [first, doc_last] 之内，最多差一两章，不会跳到别处。
+            -- 完全没有 TOC：只能按当前页在本文件里的相对位置换算
             local pages = 1
             pcall(function()
                 local footer = ui and ui.view and ui.view.footer
                 pages = tonumber(footer and footer.pages) or 1
             end)
             local pos = math.max(0, math.min(1, (pageno - 1) / math.max(1, pages)))
-            idx = first + math.floor(pos * doc_count)
+            guess = first + math.floor(pos * span)
         end
+        -- 0.6.137：h2 就是章节标题，所以用「当前页的 TOC 标题」在文档章范围内
+        -- 反查同名章。命中即为精确值（同名章取离 guess 最近的），
+        -- 与 TOC 的页码新不新鲜、条目数对不对都无关 —— 这一步兜住了上面两种推算。
+        local by_title = chapterByTocTitle(ui, pageno, chapters, first, span, guess)
+        idx = by_title or guess
     elseif has_toc then
         idx = toc_idx
         -- 没有文档范围信息（非 xread 文档）：条目数与章节数不符时按比例映射
@@ -141,6 +227,17 @@ local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
     if total > 0 then idx = math.max(1, math.min(total, idx)) end
     return idx
 end
+--- 算出来的章节是否和「当前页的原生 TOC 标题」一致。
+-- 换章/跳章瞬间原生 TOC 还没重建时会不一致，调用方据此稍后重算一次。
+-- 返回 true / false，拿不到任何一方信息时返回 nil（无从判断，别触发重算）。
+local function chapterTitleAgrees(ui, pageno, chapters, idx)
+    local want = tocTitleAtPage(ui, pageno)
+    if not want then return nil end
+    local ch = type(chapters) == "table" and chapters[tonumber(idx) or 0] or nil
+    local raw = type(ch) == "table" and (ch.title or ch.name) or nil
+    if raw == nil or tostring(raw) == "" then return nil end
+    return titleEq(raw, want)
+end
 local BG = { job = nil }
 -- 简繁转换模式：拼正文（textToHtmlParas / chapterBlock）时按它转字。
 -- 放在模块级是因为拼正文的函数是文件内 local，拿不到 self。
@@ -148,7 +245,7 @@ local BG = { job = nil }
 -- 绝大多数用户全程用不到，不需要在开机时把它读进来占内存。
 local ZhConvert
 
-local function zhText(s)
+zhText = function(s)
     local mode = SHARED.zh_mode
     if mode == "s" or mode == "t" then
         if not ZhConvert then
@@ -219,7 +316,9 @@ local function removeBookCacheFiles(book)
     if not ok then return 0 end
     local targets = {}
     for name in iter, obj do
-        if name:match("%.html$") or name:match("%.cbz$") then
+        -- 0.6.139：漫画标记文件（<stem>_.comic）跟着整本缓存一起清，
+        -- 否则删书/清缓存后这本书还带着「我是漫画」的旧结论。
+        if name:match("%.html$") or name:match("%.cbz$") or name:match("%.comic$") then
             for _, p in ipairs(prefixes) do
                 if name:sub(1, #p) == p then
                     targets[#targets + 1] = BOOK_DIR .. "/" .. name
@@ -230,6 +329,37 @@ local function removeBookCacheFiles(book)
     end
     for _, f in ipairs(targets) do pcall(os.remove, f) end
     return #targets
+end
+
+-- ---------- 漫画判定（0.6.139） ----------
+-- 一本书「是不是漫画」原来只靠两条一次性判断：本次进程里有没有开过漫画
+-- （SHARED.is_comic），或者本次请求的 HTML 里数到 >= 2 张图。
+-- 于是预取线程先把章节转成 "[图 N]" 文本写进缓存之后，判定就再也没机会跑 ——
+-- 漫画被当小说渲染成一屏 [图 N]，而且清缓存前永远不恢复（真机「有时有图有时没图」）。
+-- 现在把结论落盘成一个标记文件，跨重启有效；判定也提到「读缓存」之前。
+local function comicMarkPath(book)
+    return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_.comic"
+end
+--- 记录「这本书是漫画」（子进程里也可以直接调，父子共享文件系统）
+local function writeComicMark(book, hint)
+    pcall(function()
+        util.makePath(BOOK_DIR)
+        local f = io.open(comicMarkPath(book), "w")
+        if f then
+            f:write(tostring(hint or os.time()))
+            f:close()
+        end
+    end)
+end
+--- 这本书是否已知是漫画：运行期标记优先，其次看落盘标记。
+local function isComicBook(book)
+    if type(book) ~= "table" then return false end
+    if SHARED.is_comic and SHARED.book then
+        local a = tostring(SHARED.book.bookUrl or SHARED.book.name)
+        local b = tostring(book.bookUrl or book.name)
+        if a == b then return true end
+    end
+    return lfs.attributes(comicMarkPath(book), "mode") == "file"
 end
 
 local function fileSize(path)
@@ -324,18 +454,38 @@ function XRead:showInfo(text_or_opts)
         msg = tostring(text_or_opts or "")
     end
     if (not msg or msg == "") and not (title and title ~= "") then return end
+    -- 0.6.100：所有提示性弹窗（showInfo，单「知道了」按钮）标题统一为「操作提示」。
+    -- 调用点过去会把语义塞进 title（登录失败 / 下载失败 / 账号已保存但重登失败…），
+    -- 标题统一后这些语义并入正文，避免「一律操作提示」把有用信息吞掉。
+    -- 注意：带操作按钮的确认框（confirm / showBackendIssue）不经过本门面，
+    -- 它们的语义标题（下载书籍 / 缓存书籍 / 删除书籍 / 检查更新…）照旧保留。
+    if title and title ~= "" then
+        title = tostring(title)
+        if title ~= _("操作提示") then
+            msg = tostring(msg or "")
+            if msg == "" then
+                msg = title
+            elseif not msg:find(title, 1, true) then
+                msg = title .. "\n" .. msg
+            end
+        end
+    end
+    title = _("操作提示")
     -- 每个提示一个序号：自动演验收据此断言「同一张卡没有被自动关掉」
     self._notice_seq = (self._notice_seq or 0) + 1
     local id = self._notice_seq
     if Autotest.enabled() then
         local full = (title or "") .. (msg or "") .. (note or "")
+        -- 验收要核对文案本身（0.6.139 起账号失败提示精简为一句）
+        self._last_notice_text = tostring(msg or "") .. " || " .. tostring(note or "")
         Autotest.log("notice_shown id=" .. tostring(id) .. " len=" .. tostring(#full))
     end
     MessageBox.show{
         title = title,
         msg = msg,
         note = note,
-        dismissable = false,
+        -- 0.6.98：普通提示卡点「弹窗外」=关闭；点弹窗内非按钮区无反应。
+        dismissable = true,
         buttons = { { text = _("知道了"), bold = true } },
         on_close = function()
             if Autotest.enabled() then
@@ -362,6 +512,23 @@ function XRead:_uiHasOverlay()
 end
 -- 同步网络后台任务：弹层打开期间改期再跑（每 1.5s 重试，最多等 60s 就放弃）。
 -- 这些请求阻塞 UI 线程，若在弹层里触发，点选项会卡到请求结束才响应。
+--- 把「结果只影响缓存」的同步网络请求丢到子进程跑，UI 线程零阻塞。
+-- 0.6.137：退出书籍 → 回首页这条路上原本有两处同步 HTTP（退出上传进度、
+-- 回首页 1s 后的书架静默刷新），后端一慢就把 UI 冻住好几秒；用户看到的是
+-- 「点阅读X/插件管理没反应，过很久才恢复」。这两处的结果本来只写缓存，
+-- 晚几秒完全无所谓，没有理由占着主线程。
+-- 返回 true 表示已经交给子进程；false 表示环境没有 ffiutil（极老版本），
+-- 调用方自己决定要不要退化成同步请求。
+function XRead:_spawnNetTask(fn)
+    if not (ffiutil and type(ffiutil.runInSubProcess) == "function") then return false end
+    local ok, pid = pcall(ffiutil.runInSubProcess, fn, false)
+    if ok and type(pid) == "number" then
+        reapSubProcessAsync(pid)
+        return true
+    end
+    return false
+end
+
 function XRead:_scheduleNetJob(delay, job, max_wait)
     local waited = 0
     local function attempt()
@@ -443,6 +610,26 @@ local function readable_error_parts(msg)
     return s, nil
 end
 
+--- 去掉错误文案里的通用前缀，只留原因（0.6.139）
+-- 「登录失败: 密码错误」「后端返回 400：密码错误」→「密码错误」。
+-- 提示卡正文已经写了「登录失败」，note 再重复一遍就是冗余。
+-- 注意：全角冒号是多字节，不能用 [:：] 这种字节类去匹配（会切坏 UTF-8）。
+local FW_COLON = string.char(0xEF, 0xBC, 0x9A)   -- U+FF1A ：
+local function strip_error_prefix(msg)
+    local s = tostring(msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    for _ = 1, 2 do
+        s = s:gsub("^登录失败%s*", "")
+        s = s:gsub("^后端返回%s*%d+%s*", "")
+        if s:sub(1, #FW_COLON) == FW_COLON then
+            s = s:sub(#FW_COLON + 1)
+        elseif s:sub(1, 1) == ":" then
+            s = s:sub(2)
+        end
+        s = s:gsub("^%s+", "")
+    end
+    return s
+end
+
 -- ---------- 后端可用性守卫 ----------
 -- 背景：地址填错 / 后端没起时，插件里所有 HTTP 都是 UI 线程上的同步调用。
 -- 以前点「我的首页 / 我的书架 / 测试连接 / 更新」会整机冻结十几秒到半分钟，
@@ -495,6 +682,9 @@ function XRead:showBackendIssue(opts)
         msg = first or text
         if not note and rest and rest ~= "" then note = rest end
     end
+    -- note 兜底洗白：有调用点直接把底层异常 tostring 塞进 note，
+    -- 会把 client.lua:317: HTTP GET 失败: 400 这类源码位置/路径露给用户。
+    if note then note = readable_error(note) end
     MessageBox.confirm{
         title = opts.title or _("连不上服务器"),
         msg = msg,
@@ -577,10 +767,12 @@ function XRead:withBackend(fn, opts)
     opts = opts or {}
     local addr = self:backendAddress()
     if addr == "" or addr:match("^%s*$") then
-        self:showBackendIssue{
-            title = _("还没有设置后端地址"),
-            text = _("现在显示的是本地缓存，点「修改」填写 IP 和端口。"),
-        }
+        if not opts.quiet then
+            self:showBackendIssue{
+                title = _("还没有设置后端地址"),
+                text = _("现在显示的是本地缓存，点「修改」填写 IP 和端口。"),
+            }
+        end
         return false
     end
     local cooling = self:_backendDownReason()
@@ -594,7 +786,8 @@ function XRead:withBackend(fn, opts)
         -- 探活有结论：先收起「正在连接…」过程卡，后续提示（失败卡 / 业务 UI）才不会被它盖住
         self:_hideConnectingToast()
         if not ok then
-            self:notifyBackendDown(reason)
+            -- quiet：调用方自己回显（测试管理页就地写一行），不弹全屏失败卡
+            if not opts.quiet then self:notifyBackendDown(reason) end
             if type(opts.on_fail) == "function" then
                 pcall(opts.on_fail, reason)
             end
@@ -636,6 +829,53 @@ function XRead:runQuiet(fn)
         end
     end)
 end
+-- ---------- 登录态持久化（0.6.106） ----------
+-- token / secureKey / userNS 连同「地址 + 账号」一起写进设置。
+-- 启动时只有地址和账号都相符才恢复：换后端地址或换账号，都不会拿旧 token 去打新服务器。
+-- 这样第二次启动省掉一次 net_login（实测 0.86~2.66s，后端波动时更久）。
+local AUTH_STATE_KEY = "auth_state"
+
+function XRead:_persistAuthState()
+    local c = self.client
+    if not c or not c.accessToken then return end
+    local rec = {
+        token = c.accessToken,
+        secureKey = c.secureKey,
+        userNS = c.userNS,
+        address = tostring(c.address or ""),
+        username = tostring(c.username or self:getSetting("username", "") or ""),
+    }
+    self:saveSetting(AUTH_STATE_KEY, rec)
+end
+
+function XRead:_restoreAuthState()
+    local rec = self:getSetting(AUTH_STATE_KEY)
+    if type(rec) ~= "table" or not rec.token or rec.token == "" then return false end
+    local address = tostring(self:getSetting("address", "") or "")
+    local user = tostring(self:getSetting("username", "") or "")
+    -- 归属校验：地址或账号任一不符，旧 token 一律作废，避免带着它打新服务器
+    if tostring(rec.address or "") ~= address or tostring(rec.username or "") ~= user then
+        return false
+    end
+    local c = self.client
+    if not c then return false end
+    c.accessToken = rec.token
+    c.secureKey = rec.secureKey
+    c.userNS = rec.userNS
+    -- 恢复账号密码：token 万一失效，_reauthorize 要用它们静默重登
+    c.username = user
+    c.password = tostring(self:getSetting("password", "") or "")
+    self._token_addr = address
+    self._token_user = user
+    return true
+end
+
+function XRead:_clearAuthState()
+    -- 用官方 delSetting 显式删除（saveSetting(key, nil) 虽等价于删除，但语义不清）
+    self.settings:delSetting(AUTH_STATE_KEY)
+    self.settings:flush()
+end
+
 -- ---------- 登录 ----------
 
 function XRead:ensureLogin()
@@ -654,6 +894,8 @@ function XRead:ensureLogin()
         self.client.accessToken = nil
         self.client.secureKey = nil
         self.client.userNS = nil
+        -- 持久化凭据也一起清掉，否则下次启动又恢复到这个不属于当前地址的 token
+        pcall(function() self:_clearAuthState() end)
     end
     if user == "" or pass == "" then
         self:showInfo(_("请先在菜单中填写后端地址与账号密码"))
@@ -683,6 +925,11 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
         or password ~= tostring(old_password or "")
         or address ~= tostring(old_address or "")
     if not changed then return end
+    -- 0.6.111：账号/地址切换窗口期标记。下面会清 token + 清书架缓存，而 saveAndClose
+    -- 紧接着会刷新首页；若此时首页走「无缓存 → 探活 → 取书架失败」，会弹出误导性的
+    -- 「首页加载失败 / 暂时取不到书架」，盖住真正的原因（账号密码错）。
+    -- 置位期间 showHome 不再自行探活取书架；结论由 doLogin 给出（成功回填 / 失败提示账号密码）。
+    self._auth_switching = true
     self.client.address = address
     self.client.username = username
     self.client.password = password
@@ -691,8 +938,8 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     self.client.userNS = nil
     self._token_addr = nil
     self._token_user = nil
-    -- 账号/地址一变，持久化的 token 立即作废，下次启动不再复用
-    self:saveSetting("auth_cache", nil)
+    -- 旧 token 已作废：清掉持久化凭据，避免新账号登录前启动又恢复到旧账号的 token
+    pcall(function() self:_clearAuthState() end)
     -- 换账号**或换服务器地址**都要清书架缓存：
     -- 只清用户名的情况，改地址后会继续显示上一个服务器的书架。
     if username ~= tostring(old_username or "") or address ~= tostring(old_address or "") then
@@ -702,12 +949,39 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     local function doLogin()
         local ok, err = pcall(function() self.client:login(username, password) end)
         if not ok then
+            -- 0.6.111：登录失败即解除切换标记，并给出明确的账号密码提示。
+            -- 文案必须含「请检查用户名或密码」——用户改错账号保存时要能看懂是账号问题，
+            -- 而不是被「首页加载失败 / 暂时取不到书架」这种网络误导文案盖住。
+            -- 0.6.139：提示精简。原来正文是「账号已保存，但重新登录失败，请检查用户名或密码」，
+            -- note 又把服务器原话「登录失败: 密码错误」整行贴上去 —— 同一件事说三遍。
+            -- 现在固定一句结论，note 只留服务器原话去掉「登录失败:」前缀，当原因用。
             local body, hint = readable_error_parts(err)
-            self:showInfo{ title = _("账号已保存，但重新登录失败"), msg = body, note = hint }
-        else
-            self._token_addr = address
-            self._token_user = username
+            body = strip_error_prefix(body)
+            self:showInfo{
+                msg = _("账号已保存，登录失败，请检查用户名或密码"),
+                note = (body ~= "" and body) or hint or nil,
+            }
+            self._auth_switching = nil
+            return
         end
+        self._token_addr = address
+        self._token_user = username
+        -- 换账号后上面清掉了书架缓存：这里主动拉一次新账号的书架回填，
+        -- 否则每次进首页/书架都会走「探活 + 登录 + 全量拉取」慢路径（用户反馈的卡顿）。
+        -- 走 runQuiet 后台通道（错峰、不冻结 UI），失败无声（pcall 已吞，离线时不影响首页）。
+        UIManager:scheduleIn(0.35, function()
+            self:runQuiet(function()
+                local ok_shelf, books = pcall(function() return self.client:getBookshelf() end)
+                if ok_shelf and type(books) == "table" and #books > 0 then
+                    self.meta_cache:putShelf(books)
+                    -- 缓存回填后再刷新首页：此时 showHome 能同步命中缓存重建，
+                    -- 不会走无缓存的异步分支，也不会把窗口栈清空。
+                    self:_refreshHomeIfOpen()
+                end
+                -- 0.6.111：无论回填成败都解除切换标记（失败也别让首页永远不探活）。
+                self._auth_switching = nil
+            end)
+        end)
     end
     if defer_login then
         -- 先让设置页关掉、界面重绘完，再去登录
@@ -762,6 +1036,20 @@ function XRead:init()
     Perf.begin("plugin_init")
     Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
+    -- 诊断日志分流器（0.6.136）：把插件里所有 logger.* 也按级别写进
+    -- xread_debug.log。放在最前面：后面 init 里的每条日志都能被抓到。
+    pcall(function() self:initLogTap() end)
+    -- 开书进度条落点：核心默认画在 (0, margin) 左上角，宽 1/3 屏，加载超过 2s
+    -- 就出现；开书慢的书写（首次只有一章正文）会让它长时间挂在首页左上角。
+    -- 默认搬到屏幕中部，设置里可改成隐藏。替换的是 ReaderRolling 的类方法，
+    -- 装一次即对本进程所有阅读器实例生效（失败只记日志，不影响开书）。
+    pcall(function()
+        EngineProgress.install(self.openProgressMode and self:openProgressMode() or "center")
+        if Autotest.enabled() then
+            Autotest.log("open_progress mode=" .. tostring(EngineProgress.get_mode())
+                .. " installed=" .. tostring(EngineProgress.installed()))
+        end
+    end)
     -- 正文简繁转换模式（none / s 转简体 / t 转繁体）：拼正文时按这个模式转字
     SHARED.zh_mode = tostring(self:getSetting("zh_convert", "none") or "none")
     util.makePath(BOOK_DIR)
@@ -771,6 +1059,12 @@ function XRead:init()
         self:getSetting("address", "http://192.168.31.51:7777"),
         function() return SHARED.client end)
     self.chapter_cache = ChapterCache:new(BOOK_DIR .. "/chapters")
+    -- 0.6.116：缓存写入（含上一章预缓存 / 后台补章子进程）后主动通知目录页刷新灰底，
+    -- 让目录样式严格跟随缓存，而不依赖 1.5s 轮询。
+    ChapterCache.setOnPut(function(_book, _index)
+        self:_notifyCatalogCache()
+    end)
+    SHARED.catalog_cache_notify = function() self:_notifyCatalogCache() end
     self.meta_cache = MetaCache:new(BOOK_DIR .. "/meta")
     local address = self:getSetting("address", "http://192.168.31.51:7777")
     if not SHARED.client then
@@ -779,38 +1073,13 @@ function XRead:init()
         SHARED.client.address = address
     end
     self.client = SHARED.client
-    -- 登录态持久化：以前 token 只在内存里，每次启动都要同步登录一次
-    -- （实测 859~2165ms，后端慢的时候就是一次明显的冻屏）。
-    -- 保存时绑定「地址 + 账号」，换任何一项都不会拿旧 token 去打新服务器。
-    -- 密码本来就在同一份设置里，所以 401 时 client:_reauthorize() 能直接重登。
-    self.client.username = tostring(self:getSetting("username", "") or "")
-    self.client.password = tostring(self:getSetting("password", "") or "")
-    SHARED.save_auth = function(c)
-        pcall(function()
-            self:saveSetting("auth_cache", {
-                token = c.accessToken,
-                secureKey = c.secureKey,
-                userNS = c.userNS,
-                address = tostring(self:getSetting("address", "") or ""),
-                username = tostring(self:getSetting("username", "") or ""),
-            })
-        end)
-    end
-    self.client.onAuthChanged = function(c)
-        if SHARED.save_auth then SHARED.save_auth(c) end
-    end
-    local saved_auth = self:getSetting("auth_cache", nil)
-    if type(saved_auth) == "table" and type(saved_auth.token) == "string"
-        and tostring(saved_auth.address or "") == address
-        and tostring(saved_auth.username or "") == tostring(self.client.username) then
-        self.client.accessToken = saved_auth.token
-        self.client.secureKey = saved_auth.secureKey
-        self.client.userNS = saved_auth.userNS
-        self._token_addr = address
-        self._token_user = tostring(self.client.username)
-        logger.info("xread auth restored from settings")
-    end
     SHARED.settings = self.settings
+    -- 0.6.106 token 持久化：client 是纯网络层，把「登录/自愈成功后写回设置」
+    -- 的回调注入进来（autotest 里独立 new 的 client 不带这个回调，不污染设置）。
+    self.client.auth_sink = function() self:_persistAuthState() end
+    -- 启动时恢复上次登录态：地址+账号都相符才恢复，省掉一次同步 net_login。
+    -- 恢复失败（首装/换账号）保持 client 无 token，后续 ensureLogin 会正常登录并写回。
+    pcall(function() self:_restoreAuthState() end)
     self.ui.menu:registerToMainMenu(self)
     self:hookMenuOrder()
     -- 阅读器实例：登记当前打开的文件，让后台缓存知道“书还开着”
@@ -1155,13 +1424,60 @@ function XRead:init()
                 end
             end)
         end)
+    elseif autotest == "progressbar" then
+        -- 验收：开书进度条落点（不依赖后端与真实开书，直接驱动
+        -- ReaderRolling.showEngineProgress）。依次在 4 个百分比上画一次，
+        -- 再由导帧插桩导出屏幕缓冲，最后切 hide 验证「一点也不画」。
+        autotest_go(function()
+            local ok, rolling = pcall(require, "apps/reader/modules/readerrolling")
+            if not ok or type(rolling) ~= "table" then
+                Autotest.log("progressbar: readerrolling missing")
+                UIManager:quit()
+                return
+            end
+            local function geom_str(g)
+                if not g then return "nil" end
+                return string.format("x=%d y=%d w=%d h=%d label_h=%d mode=%s",
+                    g.x, g.y, g.w, g.h, g.label_h, tostring(g.mode))
+            end
+            EngineProgress.install("center")
+            EngineProgress.initial_delay = 0
+            EngineProgress.update_delay = 0
+            Autotest.log("progressbar installed=" .. tostring(EngineProgress.installed()))
+            local steps = { .15, .45, .75, 1 }
+            for i, p in ipairs(steps) do
+                UIManager:scheduleIn(.7 * (i - 1), function()
+                    pcall(function() rolling.showEngineProgress({}, p) end)
+                    Autotest.logf("progress_center p=%.2f screen=%dx%d geom=%s", p,
+                        Screen:getWidth(), Screen:getHeight(),
+                        geom_str(EngineProgress.debug_geom()))
+                end)
+            end
+            local wait_s = .7 * #steps + .4
+            UIManager:scheduleIn(wait_s, function()
+                -- 对照：走核心原实现（左上角）。同一个 fake self 连续调用会被
+                -- 核心自己的 2s 首次延迟挡住，这里把节流时间点预置成 0 直接画。
+                EngineProgress.set_mode("native")
+                pcall(function()
+                    rolling.showEngineProgress(
+                        { ui = { document = {} }, engine_progress_update_not_before = 0 }, .45)
+                end)
+                Autotest.logf("progress_native screen=%dx%d", Screen:getWidth(), Screen:getHeight())
+            end)
+            UIManager:scheduleIn(wait_s + .6, function()
+                EngineProgress.set_mode("hide")
+                pcall(function() rolling.showEngineProgress({}, .5) end)
+                Autotest.log("progress_hide geom=" .. geom_str(EngineProgress.debug_geom()))
+                Autotest.log("mode=progressbar done")
+                UIManager:quit()
+            end)
+        end)
     end
     Perf.finish("plugin_init")
     Perf.watchdog()
 end
 -- ---------- 主菜单 ----------
 
--- ---------- 主菜单 ----------
 function XRead:addToMainMenu(menu_items)
     -- 只保留一个「阅读X」入口：点开直接弹功能页（与原「阅读X · 更多」一致），不再单列「更多」
     menu_items.xread = {
@@ -1184,9 +1500,12 @@ function XRead:addToMainMenu(menu_items)
                 text = _("账号管理"),
                 callback = function() self:showAccountManage() end,
             },
+            -- 0.6.121：测试管理入口唯一收口到这里——位置紧贴「关于本机」之上，
+            -- 抽屉内含「测试连接开关」+「调试日志开关」（原「测试连接」已收纳）。
+            -- 「更多」面板里不再重复列这份入口。
             {
-                text = _("测试连接"),
-                callback = function() self:testConnection() end,
+                text = _("测试管理"),
+                callback = function() self:showTestManage() end,
             },
             {
                 text = _("关于本机"),
@@ -1197,17 +1516,35 @@ function XRead:addToMainMenu(menu_items)
 end
 -- 测试连接：成功回报「地址 + 耗时」，失败回报原因（脱敏截断）
 -- 菜单和验收脚本共用这一条路径，避免两处逻辑漂移
-function XRead:testConnection()
+-- opts.quiet      = true 时不弹回执/不弹「正在连接」过程卡（测试管理页就地回显）
+-- opts.on_result  = function(ok, short, full, note)：无论成败都会回调一次
+function XRead:testConnection(opts)
+    opts = opts or {}
+    local on_result = opts.on_result
+    local quiet = opts.quiet == true
     local addr = display_address(self:backendAddress())
     local t0 = now_ms()
+    -- 统一回执出口：面板拿 short（一行内放得下），独立调用走弹窗拿 full+note
+    local function report(ok, short, full, note)
+        if type(on_result) == "function" then
+            pcall(on_result, ok, short, full, note)
+        end
+        if quiet then return end
+        if note then
+            self:showInfo{ msg = full, note = note }
+        else
+            self:showInfo(full)
+        end
+    end
     -- 先做 2.5s 的可达性探测：地址/端口不通时立刻给结论，
     -- 不再让界面卡在同步 health 请求上等到超时。
-    self:withBackend(function()
+    local started = self:withBackend(function()
         local ok, res = pcall(function() return self.client:health({ timeout = 3 }) end)
         local ms = math.floor(now_ms() - t0 + 0.5)
         local good = ok and type(res) == "table" and res.isSuccess ~= false
         if good then
             logger.info("xread health ok", ms, "ms")
+            self:dlog("test_conn", "OK addr=%s ms=%s", tostring(addr), tostring(ms))
             -- 连接成功：立刻把顶部「已断开」纠正为「已连接」，别等下一轮心跳。
             -- 原来只弹提示，头部要等 60s 一轮的心跳或手动刷新才变，于是出现
             -- 「弹窗说已连接、顶部却显示已断开」的矛盾。
@@ -1215,7 +1552,9 @@ function XRead:testConnection()
             self:clearBackendDown()
             pcall(function() ActivityStatus.setBase(_("已连接"), true) end)
             -- 成功也给回执：结论 + 地址 + 耗时，能判断是否连错了机器
-            self:showInfo(T(_("已连接：%1（%2 ms）"), addr, tostring(ms)))
+            report(true,
+                T(_("已连接 · %1 ms"), tostring(ms)),
+                T(_("已连接：%1（%2 ms）"), addr, tostring(ms)))
             if Autotest.enabled() then Autotest.log("health_ok") end
             return
         end
@@ -1230,10 +1569,24 @@ function XRead:testConnection()
         if reason == "" then reason = _("后端无响应") end
         reason = readable_error(reason)
         logger.warn("xread health failed:", reason)
+        self:dlogw("test_conn", "FAIL addr=%s reason=%s", tostring(addr), tostring(reason))
         -- 端口通了但服务不健康：也进冷却，避免反复等
         self:markBackendDown(reason)
-        self:showInfo{ msg = T(_("连接失败：%1"), addr), note = reason }
-    end, { force = true, timeout = 2.5, connecting = true })
+        report(false,
+            T(_("连接失败：%1"), reason),
+            T(_("连接失败：%1"), addr), reason)
+    end, { force = true, timeout = 2.5, connecting = not quiet, quiet = quiet,
+           on_fail = function(reason)
+               -- 探活就没通：同样要给面板一个结论（原来只弹「后端不可达」卡）
+               report(false,
+                   T(_("连接失败：%1"), tostring(reason)),
+                   T(_("连接失败：%1"), addr), tostring(reason))
+           end })
+    if started == false then
+        -- 没填地址就没探活：别让面板一直停在「正在检测」
+        report(false, T(_("连接失败：%1"), _("未设置后端地址")),
+            _("还没有设置后端地址"))
+    end
 end
 
 -- ---------- 主菜单 ----------
@@ -1762,16 +2115,20 @@ function XRead:_makeHeroInfo(hero_book, cover_paths)
             end
         end)
     end
+    -- 0.6.101：章节号统一阿拉伯数字。后端 latestChapterTitle 可能是
+    --「第一百二十一章」这类中文数字，比阿拉伯数字宽一倍会挤占详情行。
+    latest_title = MiuiUtil.arabicChapterNo(latest_title)
     hero.latest_line = latest_title ~= "" and (_("最新 · ") .. latest_title) or ""
     -- 阅读进度行（用户指定）：从「阅读至 N% · 今天 22:37」改成
-    -- 「最近 · 第 107 章 · 今天 22:37」——章节号比百分比更有信息量，
+    -- 「已读 · 第 107 章 · 今天 22:37」——章节号比百分比更有信息量，
     -- 百分比仍由卡片底部进度条表达。
+    -- 0.6.101：「最近」改为「已读」，与「已读 N/M 章」口径一致。
     if read_time > 0 then
         local hour = os.date("%H:%M", read_time)
         local today = os.date("%Y%m%d")
         hero.when_text = os.date("%Y%m%d", read_time) == today
             and _("今天 ") .. hour or os.date("%m月%d日 ", read_time) .. hour
-        local bits = { _("最近") }
+        local bits = { _("已读") }
         if dur > 0 then bits[#bits + 1] = T(_("第 %1 章"), tostring(dur + 1)) end
         bits[#bits + 1] = hero.when_text
         hero.progress_line = table.concat(bits, " · ")
@@ -1791,17 +2148,6 @@ end
 
 function XRead:showMiuiShelfGrid(books, page, cover_paths)
     SHARED.cover_paths = cover_paths
-    local data_sig = XUtil.booksSignature(books, page, cover_paths)
-    -- 封面/进度/页码都没变时直接复用现有书架 view。
-    -- 「首页 → 书架 → 返回首页 → 再进书架」原来每次都把 16 张书卡拆掉重建
-    -- （实测 shelf_build 189ms），这里省掉整轮构建，只做一次局部刷新。
-    local reuse = self._shelf_view
-    if reuse and not reuse._miu_closed and reuse._xread_data_sig == data_sig
-        and UIManager:isWidgetShown(reuse) then
-        if Autotest.enabled() then Autotest.log("shelf_view reused") end
-        UIManager:setDirty(reuse, "ui")
-        return
-    end
     if self._shelf_view then
         UIManager:close(self._shelf_view)
         self._shelf_view = nil
@@ -1810,7 +2156,8 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
     local view
     view = MiuiShelf.show{
         books = miui_books,
-        title = _("我的书架 共 ") .. tostring(#books) .. _(" 本"),
+        title = _("我的书架"),
+        -- 标题「共 N 本」由 shelf_grid 用同款 toc-kit 样式渲染（与首页一致）
         page = page,
         on_select = function(mbook)
             self:openBook(mbook._xread_book)
@@ -1877,7 +2224,6 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             if home and not home._miu_closed then self:_startHomeTicker(home) end
         end,
     }
-    view._xread_data_sig = data_sig
     self._shelf_view = view
     SHARED.shelf_view = view
     -- 首屏未缓存的封面走后台补，不阻塞书架显示
@@ -1943,6 +2289,11 @@ function XRead:showReaderCatalog(page, order)
         UIManager:close(self._catalog_view)
         self._catalog_view = nil
     end
+    -- 0.6.137：同上——目录的「在读」高亮取自 SHARED.index，
+    -- 翻页后立刻点目录时防抖还没跑，会把「在读」标在上一章。先同步重算一次。
+    pcall(function()
+        if self._refreshReaderChromeFromPage then self:_refreshReaderChromeFromPage() end
+    end)
     -- 默认翻到当前章所在的那一页，不用从头翻
     if not page then
         local L = CatalogView.computeLayout()
@@ -1975,13 +2326,21 @@ function XRead:showReaderCatalog(page, order)
             self:jumpToChapterFromCatalog(view, book, chapters, i)
         end,
         on_back = function()
-            UIManager:close(view)
+            -- 0.6.131：整屏覆盖层关闭必须显式要求整屏 full 刷。
+            -- 原来只 close() + Repaint.after()（0.12s 后补刷）：
+            --   · close() 内部走的是 _refresh(nil) —— 空操作，一个刷新都不排队；
+            --   · 主循环随后的 _repaint 发现队列是空的，兜底发一次「整屏 partial」
+            --     （模拟器实测：close 后 0.6~1.0s 出现 mode=partial 全屏，
+            --     再过 0.25~0.3s 才由 Repaint.after() 补一次 full）。
+            --   e-ink 上那个整屏 partial 就是半透明的过渡帧：目录（尤其「返回 / 倒序」
+            --   这种细线条按钮）还没退干净，底下正文已经从缝里透出来 —— 用户报的现象。
+            -- 0.6.132：统一走 Repaint.close(view)，把 full 作为 refreshtype
+            -- 直接传给 close；不再用 commit()+forceRePaint()（后者会强制立刻重绘一次，
+            -- 与后续 show 叠加时可能多一次刷新）。
             self._catalog_view = nil
             -- 用户没等跳章完成就返回：撤销「等新文档就绪再关目录」的挂起状态
             if self._switch_overlay == view then self._switch_overlay = nil end
-            -- close() 会排队一个局部刷新，forceRePaint 只重绘帧缓冲不触发物理全刷，
-            -- 残留的是局部刷新外的旧像素（点一下屏幕才消失）：改为补刷（合并）
-            Repaint.after()
+            Repaint.close(view)
         end,
         on_order_toggle = function(next_order)
             -- 切顺序时回到第 1 页：倒序就从最后一章开始看
@@ -2006,17 +2365,81 @@ function XRead:chapterCacheState(book, i)
     if self.chapter_cache and self.chapter_cache:has(book, i) then return "cached" end
     return nil
 end
+
+-- 0.6.116：缓存落盘后调用，让打开的目录页立即重算灰底（严格跟随缓存）。
+-- 目录页自己有 1.5s 轮询，但空闲 80 次（约 2 分钟）会停；上一章预缓存 /
+-- 后台补章完成后主动戳一下，确保「缓存写入 → 目录样式变化」即时可见。
+function XRead:_notifyCatalogCache()
+    local view = self._catalog_view
+    if not view or view._closed then return end
+    pcall(function()
+        local sig = (type(view._cacheSignature) == "function")
+            and view:_cacheSignature() or nil
+        if sig ~= view._cache_sig then
+            view._cache_sig = sig
+            view._cache_idle = 0
+            if not view:_refreshCacheRows() then
+                local cb = view.on_cache_changed
+                if cb then cb(view.page) end
+            end
+        end
+    end)
+end
 -- 从目录点章节：目录先留着盖住底层书架，等新文档真正就绪（onReaderReady）再关。
 -- 之前是「关目录 + 立即全刷 + switchDocument」，中间空档会把书架画出来，
 -- 真机表现为点章节先闪一下书架再进正文。
 function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
+    -- 0.6.123：目录点哪就开哪，不再偷偷跳过卷标题。
+    -- 0.6.116 曾在这里用 resolveReadableIndex 把卷标题（isVolume）跳到下一章，
+    -- 根因是当时取空正文会弹窗；0.6.122 已改成「取不到正文用标题占位、绝不弹窗」，
+    -- 跳过逻辑失去意义反而违背用户意图——点「第一卷 紫霞宗」却跳到第一章正文。
+    -- 现在卷标题本身也是一章：有正文就显示正文，无正文就显示标题占位，绝不改落点。
     if os.getenv("XREAD_DIAG") == "1" then
         print(string.format("[XREAD_DIAG] catalog_tap i=%s total=%s title=%s cur=%s",
             tostring(i), tostring(chapters and #chapters),
             tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.index)))
     end
+    self:dlogd("catalog_tap", "i=%s total=%s title=%s cur=%s",
+        tostring(i), tostring(chapters and #chapters),
+        tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.index))
+    -- 0.6.138：点「已经在当前文档里」的章节不再重载文档，直接定位到该章起始页。
+    -- 真机反馈：在当前章第一页打开目录、双击当前章，屏幕会黑一下并重新加载一遍
+    -- （漫画更明显：要重新解析整个 CBZ）。同一份文档里跳章本来只是 GotoPage 的事。
+    do
+        local ui = self.ui
+        local df = tonumber(SHARED.doc_first)
+        local dl = tonumber(SHARED.doc_last)
+        local same_doc = ui and ui.document and ui.document.file
+            and SHARED.txt_path == ui.document.file
+        -- 同章也算：用户双击的正是当前章时，重新解析一遍文档纯属白等
+        -- （漫画要重新打开整个 CBZ），定位到章首即可。
+        if same_doc and df and dl and i >= df and i <= dl then
+            local page
+            local cl = SHARED.comic_layout
+            if type(cl) == "table" and #cl > 0 then
+                page = select(1, ComicLayout.rangeOf(cl, i))
+            else
+                local toc = ui.toc and ui.toc.toc
+                local entry = type(toc) == "table" and toc[i - df + 1] or nil
+                page = entry and tonumber(entry.page)
+            end
+            if page and page > 0 then
+                self:dlogd("catalog_locate", "i=%d page=%d same_doc=1", i, page)
+                self._catalog_view = nil
+                pcall(function() Repaint.close(view) end)
+                UIManager:nextTick(function()
+                    pcall(function() ui:handleEvent(Event:new("GotoPage", page)) end)
+                    pcall(function() self:_refreshReaderChromeFromPage() end)
+                end)
+                return
+            end
+        end
+    end
     if self._switch_overlay and self._switch_overlay ~= view then
-        pcall(function() UIManager:close(self._switch_overlay) end)
+        -- 0.6.133：这里关的是「另一个插件实例遗留的等待浮层」（FM / ReaderUI 各一份），
+        -- 纯关闭且紧接着就要进入换章冻结。裸 close 会被兜底成整屏 partial，
+        -- 把底下的旧正文先画出来一帧再冻结 —— 用户看到的就是「闪一下再跳章」。
+        pcall(function() Repaint.close(self._switch_overlay) end)
     end
     self._switch_overlay = view
     self._catalog_view = nil
@@ -2024,13 +2447,12 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
     UIManager:scheduleIn(15, function()
         if self._switch_overlay == view then
             self._switch_overlay = nil
-            pcall(function() UIManager:close(view) end)
-            Repaint.after()
+            pcall(function() Repaint.close(view) end)   -- 0.6.132：close 自带 full
         end
     end)
-    self:runQuiet(function()
-        self:openAtChapter(book, chapters, i)
-    end)
+    -- 0.6.117：目录点未缓存章节也走子进程预取 + 非阻塞等待，避免同步抓正文卡 UI。
+    -- 目录浮层保持盖住底衬，正文就绪后 openAtChapter 切换；失败由浮层兜底计时器收掉。
+    self:_openChapterPrefetched(book, chapters, i)
 end
 
 function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)
@@ -2052,9 +2474,11 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)
             self:jumpToChapterFromCatalog(view, book, chapters, i)
         end,
         on_back = function()
-            UIManager:close(view)
+            -- 0.6.131：同阅读器内目录——先整屏 full 刷干净再建书架。
+            -- 原来 forceRePaint() 在队列为空时会被兜底成「整屏 partial」，
+            -- 目录的按钮线条会半透明地留在正文上，再被书架盖掉。
             self._catalog_view = nil
-            UIManager:forceRePaint()
+            Repaint.close(view)   -- 0.6.132：先整屏 full 刷干净再建书架
             self:showBookshelf(self._shelf_page or 1)
         end,
         on_order_toggle = function(next_order)
@@ -2124,6 +2548,15 @@ function XRead:openBook(book)
     if chapters and start > #chapters then start = #chapters end
     -- 这一章正文是否已在本地：决定「点了就能开」还是「必须联网取」
     local cached_first = self.chapter_cache:has(book, start)
+    -- 0.6.138 全流程日志：点书这一刻的起点（目录来源 / 是否已缓存本章 / 起读章）
+    self:dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
+        tostring(book and book.name), start, tostring(chapters and #chapters or 0),
+        tostring(cached_first), tostring(using_stale))
+    -- 0.6.116 开书加速：无本地缓存时，fork 子进程并行抓当前章正文（与探活同跑），
+    -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
+    if not cached_first and chapters and not isComicBook(book) then
+        self:_prefetchCurrentContent(book, chapters, start)
+    end
 
     local function proceed()
         self:runQuiet(function()
@@ -2135,6 +2568,9 @@ function XRead:openBook(book)
             -- 失败/未开启时保持本地缓存位置，不影响开书。
             if self:syncOnOpenEnabled() then
                 local cloud = self:fetchCloudChapterIndex(book)
+                -- 0.6.138 全流程日志：开书云同步（读到哪一章以云端为准与否）
+                self:dlog("sync_open", "cloud=%s local=%d use=%s",
+                    tostring(cloud), start, tostring(cloud ~= nil and cloud ~= start))
                 if cloud and cloud ~= start then
                     start = cloud
                     book.durChapterIndex = cloud - 1
@@ -2167,7 +2603,10 @@ function XRead:openBook(book)
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
                 Autotest.log("opentime: chapters_ready=" .. autotest_now())
             end
-            self:openAtChapter(book, chs, st)
+            -- 0.6.117：无缓存的当前章不再在 UI 线程同步抓（12-15s 卡 UI）。
+            -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
+            -- 已有缓存或云同步改写 start 时，内部自动走原路径。
+            self:_openChapterPrefetched(book, chs, st)
         end)
     end
     if cached_first and chapters then
@@ -2190,15 +2629,118 @@ function XRead:_closeSwitchOverlay()
     local overlay = self._switch_overlay
     if overlay then
         self._switch_overlay = nil
-        pcall(function() UIManager:close(overlay) end)
+        -- 0.6.133：等待浮层是整屏压暗层，裸 close 会被 KOReader 兜底成整屏 partial，
+        -- 灰底残留要等下一次 full 才消失。统一走 Repaint.close（close 自带 full）。
+        pcall(function() Repaint.close(overlay) end)
     end
 end
 
-function XRead:_openHtmlSeamless(path)
+function XRead:_openHtmlSeamless(path, after_open)
     Perf.begin("reader_open")
+    -- 0.6.113：换章「闪首页 / 闪白屏」的正解。
+    -- 根因：switchDocument 先 onClose 旧阅读器、异步建新阅读器，中间 forceRePaint()
+    -- 会把窗口栈里的底衬（我的首页/书架）画出来 → 闪首页。
+    -- 纯色全屏 widget 遮挡会在旧阅读器还在时整屏刷成纯色 → 闪白屏，故不可用（0.6.112 教训）。
+    -- 正解：用 KOReader 官方 setSuspendRepaints 冻结重绘三函数（setDirty/_refresh/_repaint），
+    -- 从发起切换到新阅读器 show 完成之间屏幕保持旧正文；恢复后一次全刷画出新正文，
+    -- 中间帧完全不显示。网络/文件/事件照常跑，watchdog 6s 兜底防卡死。
+    -- 所有权：只有确实由我们启动的冻结才由我们恢复，避免误解除 KOReader 内部的 suspend。
+    local owned_freeze = false
+    local freeze_gen = nil
+    -- 0.6.116：标记「正在换文档」，让 onCloseDocument 区分跳章与真正退出（退出才清缓存）
+    SHARED.doc_switching = true
+    -- 0.6.129：换文档窗口门控。
+    -- 换章走 switchDocument 会在 ReaderUI:init 里重跑 onReaderReady，此时新正文
+    -- 还没有 show/绘制，而页尾文本已经变成新页码。0.6.128 里 onReaderReady 路径上的
+    -- footer:updateFooterText(true) 会「只重绘页尾区域并立即局部刷」
+    -- （readerfooter.lua 的 force_repaint 分支），于是新页码先落地、正文后落地。
+    -- 这里在换文档期间关掉「单独刷页尾」，文本照常更新，交给正文那一帧一起画。
+    -- 6.5s 硬兜底：换文档流程异常时不能把门控永久留在开着的状态。
+    SHARED.footer_gate = true
+    -- 0.6.130：门控必须带代次。连点换章时，上一次的 6.5s 兜底 / 1.15s 解锁定时器
+    -- 会在本次开章期间到点，把本次刚置上的 gate 清掉（实测 gate 恒为 nil，门控形同虚设）。
+    -- 与 repaint.lua 里 surface_gen 的处理方式一致：只允许「自己那一代」清自己。
+    SHARED.footer_gate_gen = (SHARED.footer_gate_gen or 0) + 1
+    local gate_gen = SHARED.footer_gate_gen
+    UIManager:scheduleIn(6.5, function()
+        if SHARED.footer_gate_gen == gate_gen then SHARED.footer_gate = nil end
+    end)
+    local ReaderUI = require("apps/reader/readerui")
+    local function resumeAndThen()
+        if owned_freeze then
+            owned_freeze = false
+            -- 0.6.133：原生 setSuspendRepaints 在多数机型/版本上不存在（v2026.07.1 就没有），
+            -- 已换成 Repaint.suspend_render/resume_render 的自带实现。
+            local resumed = false
+            pcall(function() resumed = Repaint.resume_render(freeze_gen) end)
+            pcall(function() UIManager:setDirty(nil, "full") end)
+            if not resumed then
+                -- 冻结已被更新的一次换章接管：恢复与 settle 都交给它，这里不再补刷，
+                -- 否则连点换章会叠出多次整屏全刷（真机就是连闪几下黑屏）。
+                SHARED.doc_switching = nil
+                if after_open then pcall(after_open) end
+                return
+            end
+            -- 0.6.122 根治「换章残留 + 过一会才显示全」：
+            -- reader 刚进窗口栈时 crengine 正文尚未渲染完，恢复瞬间的第一刷只会
+            -- 画出半屏正文/底衬残影，随后靠正文自己的局部 dirty 慢慢补上——
+            -- 真机表现为「先看到残留，过一段时间才显示全」。
+            -- 0.6.133：冻结真正生效后，原来「0.35s / 1.1s 无条件各补一次整屏 full」
+            -- 在快设备上是纯浪费（实测三帧 MD5 完全一致，每换章多黑闪两次）。
+            -- 改成比对缓冲指纹：画面没变就不刷，慢设备上迟到的重绘仍会被清掉。
+            UIManager:nextTick(function()
+                local base = Repaint.screen_fingerprint()
+                Repaint.full_if_changed("reader.switch.settle1", 0.35, base)
+                Repaint.full_if_changed("reader.switch.settle2", 1.1, base)
+            end)
+        end
+        -- 0.6.129：换文档结束后再解锁页尾单独刷新（0.35s/1.1s 两次 settle 全刷之后再放行），
+        -- 让「新页码」第一次出现在屏幕上时，一定与正文的整屏刷同一帧。
+        UIManager:scheduleIn(1.15, function()
+            if SHARED.footer_gate_gen == gate_gen then SHARED.footer_gate = nil end
+        end)
+        -- 0.6.116：换文档完成，清除 switching 标志（onReaderReady 也会清，双保险）
+        SHARED.doc_switching = nil
+        if after_open then pcall(after_open) end
+    end
+    -- 0.6.117 关键修复：换章「残留书架/首页、要再点一下才见正文」。
+    -- 根因：after_open 在 ReaderUI:init 里触发（readerui.lua:526），早于 UIManager:show(reader)。
+    -- 旧代码固定 0.12s 后恢复重绘；KPW3 等慢设备上 crengine 渲染 + show 可能超过 0.12s，
+    -- 恢复瞬间新 reader 还没进窗口栈，setDirty(nil,"full") 画的是栈底衬（书架/首页）→ 残影，
+    -- 用户再点一下触发重绘才显示正文。
+    -- 正解：冻结期间 reader 仍会正常 show 进栈（只是 setDirty 被 NOP 不重绘），
+    -- 轮询窗口栈确认「新 reader 已 show 且是当前文档」后再恢复重绘并全刷，画的一定是正文。
+    -- 3s / 60 次兜底（早于 watchdog 6s），避免极慢设备卡死。
+    local resume_tries = 0
+    local function waitReaderShown()
+        local inst = ReaderUI.instance
+        local shown = false
+        if inst and inst.document and inst.document.file == path then
+            local stack = UIManager._window_stack
+            if type(stack) == "table" then
+                for i = #stack, 1, -1 do
+                    if stack[i].widget == inst then shown = true break end
+                end
+            end
+        end
+        resume_tries = resume_tries + 1
+        if shown or resume_tries > 60 then
+            resumeAndThen()
+        else
+            UIManager:scheduleIn(0.05, waitReaderShown)
+        end
+    end
+    local wrapped_after_open = function()
+        -- after_open 触发时新 reader 尚未 show，延后到下一 tick 开始轮询窗口栈
+        UIManager:nextTick(waitReaderShown)
+    end
     UIManager:nextTick(function()
-        local ReaderUI = require("apps/reader/readerui")
         local tries = 0
+        -- 仅当当前没有其它 suspend 在跑时由我们冻结；重绘恢复交给 resumeAndThen。
+        -- 0.6.133：不再依赖 KOReader 的 setSuspendRepaints（多数版本没有，pcall 会静默
+        -- 失败导致冻结 + settle 全是死代码）；Repaint.suspend_render 内部自带 watchdog。
+        freeze_gen = Repaint.suspend_render(6)
+        owned_freeze = (freeze_gen ~= nil)
 
         local function doOpen()
             tries = tries + 1
@@ -2210,7 +2752,8 @@ function XRead:_openHtmlSeamless(path)
                     local tf = io.open(path, "a")
                     if tf then tf:close() end
                 end
-                self.ui:switchDocument(path, true)
+                -- wrapped_after_open 在 ReaderReady 后恢复重绘 + 执行真正的落点回调
+                self.ui:switchDocument(path, true, wrapped_after_open)
                 Perf.finish("reader_open", "switch")
                 if os.getenv("XREAD_AUTOTEST") == "opentime" then
                     Autotest.log("opentime: reader_shown="
@@ -2225,7 +2768,8 @@ function XRead:_openHtmlSeamless(path)
                 return
             end
             self._opening_book = false
-            pcall(function() ReaderUI:showReader(path, nil, true) end)
+            -- showReader 的 after_open_callback 是第 5 参（readerui.lua:616）。
+            pcall(function() ReaderUI:showReader(path, nil, true, nil, wrapped_after_open) end)
             Perf.finish("reader_open", "show")
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
                 Autotest.log("opentime: reader_shown="
@@ -2236,14 +2780,82 @@ function XRead:_openHtmlSeamless(path)
     end)
 end
 
-function XRead:openAtChapter(book, chapters, index)
+-- ---------- 正文字号：默认 20，且对全书每一章生效（0.6.139） ----------
+-- 背景：插件把书按「每批一章/几章」拼成独立 html，KOReader 的 cre 字号是**按文档**
+-- 存在各自 sidecar（cre_font_size）里的。于是在正文设置里把 22 改成 20 只对当前这一章
+-- 生效；往前翻回之前打开过的章节时，那个 html 的 sidecar 还是 22，字体就"变回去"了
+-- —— 真机反馈的「字体调整没有全部生效」。
+-- 做法：字号这个值由插件自己持有（font_size 设置项），每次新文档就绪时对齐一次。
+-- 只对阅读X打开的书生效，不影响用户用 KOReader 直接看本地书的字号。
+local FONT_SIZE_DEFAULT = 20
+function XRead:fontSizePref()
+    local v = tonumber(self:getSetting("font_size", tostring(FONT_SIZE_DEFAULT)))
+    if not v then v = FONT_SIZE_DEFAULT end
+    if v < 12 then v = 12 end
+    if v > 255 then v = 255 end
+    return v
+end
+--- 记住用户刚选的字号（正文设置「字号」/ 快捷面板 ± 都走这里）
+function XRead:rememberFontSize(size)
+    local v = tonumber(size)
+    if not v then return end
+    if v < 12 then v = 12 end
+    if v > 255 then v = 255 end
+    if math.abs(v - self:fontSizePref()) < 0.01 then return end
+    self:saveSetting("font_size", tostring(v))
+    self:dlog("font_pref", "set size=%s", tostring(v))
+end
+--- 把插件记住的字号应用到当前文档（不等价于 KOReader 原生菜单里的改字号）
+function XRead:applyFontSizePref()
+    local ui = self.ui
+    if not (ui and ui.document and ui.font) then return false end
+    local want = self:fontSizePref()
+    local cur = nil
+    pcall(function() cur = tonumber(ui.font.configurable and ui.font.configurable.font_size) end)
+    if cur and math.abs(cur - want) < 0.01 then return false end
+    local ok = pcall(function()
+        if ui.font.configurable then ui.font.configurable.font_size = want end
+        ui.document:setFontSize(Screen:scaleBySize(want))
+        -- 顺手写进本文件的 sidecar：下次打开这个 html 时 KOReader 读到的就是新号数，
+        -- 不会出现「先按旧号排版、再被我们纠正」的一次多余重排。
+        pcall(function()
+            if ui.doc_settings then
+                ui.doc_settings:saveSetting("cre_font_size", want)
+            end
+        end)
+        local Event = require("ui/event")
+        ui:handleEvent(Event:new("UpdatePos"))
+    end)
+    self:dlog("font_pref", "apply want=%s cur=%s ok=%s", tostring(want),
+        tostring(cur), tostring(ok))
+    return ok
+end
+
+function XRead:openAtChapter(book, chapters, index, after_open)
     Perf.begin("open_at_chapter")
     Perf.mark("at_begin")
     Perf.finish("open_book")
+    -- 0.6.138：换了书就必须清掉「上一本是不是漫画」的运行时标记。
+    -- SHARED.comic_layout 是全局单例，小说读完接着开小说时若不清，
+    -- pageChapterIndex 会拿漫画的页表去算小说的章节号（直接算错章）。
+    local same_book = SHARED.book and book and
+        tostring(SHARED.book.bookUrl or SHARED.book.name) == tostring(book.bookUrl or book.name)
+    if not same_book then
+        SHARED.is_comic, SHARED.comic_layout = nil, nil
+    end
+    -- 0.6.123：openAtChapter 不再改 index。目录/进度传入哪一章就打开哪一章。
+    -- 0.6.116 的 resolveReadableIndex 跳过是为避开取空弹窗，0.6.122 已用
+    -- 「标题占位不弹窗」根治，跳过反而让卷标题跳到别的章。翻页桥/续章的跳过
+    -- 仍在各自的调用方（feature_quick_actions）保留，不影响章内/跨章翻页。
     if os.getenv("XREAD_DIAG") == "1" then
-        print(string.format("[XREAD_DIAG] open_at index=%s total=%s title=%s",
+        local dch = type(chapters) == "table" and chapters[index] or nil
+        print(string.format("[XREAD_DIAG] open_at index=%s total=%s title=%s has_url=%s cached=%s shared_path=%s",
             tostring(index), tostring(chapters and #chapters),
-            tostring(chapters and chapters[index] and chapters[index].title)))
+            tostring(dch and (dch.title or dch.name)),
+            tostring(dch and ((type(dch.url) == "string" and dch.url ~= "")
+                or (type(dch.chapterUrl) == "string" and dch.chapterUrl ~= ""))),
+            tostring(type(chapters) == "table" and self.chapter_cache:get(book, index) ~= nil),
+            tostring(SHARED.txt_path)))
     end
     local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
     if max_chapters < 1 then max_chapters = 1 end
@@ -2255,17 +2867,74 @@ function XRead:openAtChapter(book, chapters, index)
     -- 先取第一章原始 HTML：既能判断漫画，也能复用成正文（不重复请求）
     local raw, raw_ok = nil, false
     local cached_first = self.chapter_cache:get(book, index)
-    if not cached_first then
+    -- 0.6.138 全流程日志：本章正文从哪来（本地分片 / 后端 / 简介兜底 / 标题占位）
+    local content_src = (cached_first and cached_first ~= "") and "cache" or nil
+    -- 0.6.139：漫画快速通道提到「正文缓存 / 简介兜底」之前。
+    -- 原来这里躲在 `if not cached_first` 里面，只要章节缓存里有一段文本（哪怕就是
+    -- "[图 1]…" 的占位）就永远进不来 —— 漫画被当小说渲染，且有缓存就再也不自愈。
+    -- 现在先问「这本书是不是漫画」：本地已有本话的包、或运行期/落盘的漫画标记，
+    -- 都直接走漫画通道；文本缓存对漫画毫无意义，不必也不该参与判断。
+    do
+        local cbz_local = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
+        local has_cbz = lfs.attributes(cbz_local, "mode") == "file"
+        if has_cbz or isComicBook(book) then
+            self:dlog("comic_open", "fast_path index=%d reason=%s bytes=%d", index,
+                has_cbz and "local_cbz" or "known_comic", fileSize(cbz_local))
+            return self:downloadComicAndOpen(book, chapters, index, after_open)
+        end
+    end
+    -- 0.6.118 关键修复：序章/简介/作品相关这类「无正文聚合节点」在网络请求之前
+    -- 就用 book 简介兜底，彻底避免目录点序章时 getBookContentRaw 取空 → 弹「没有获取到正文」。
+    -- 0.6.117 的兜底在联网之后，若另一条路径（预取完成回调）先一步渲染了正文，
+    -- 第二次同步调用仍会弹窗（真机表现为「正文已显示却又弹窗」）。
+    -- 判断口径：无 url 或标题为序章类；有 url 的正常第一章仍走网络，不受影响。
+    local pre_intro_done = false
+    if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
+        local pch = chapters[index]
+        local ptitle = tostring(pch.title or "")
+        local phas_url = (type(pch.url) == "string" and pch.url ~= "")
+            or (type(pch.chapterUrl) == "string" and pch.chapterUrl ~= "")
+        local pre_intro_node = (not phas_url) or ptitle:find("序章", 1, true)
+            or ptitle:find("楔子", 1, true) or ptitle:find("简介", 1, true)
+            or ptitle:find("作品相关", 1, true)
+        if pre_intro_node then
+            local pintro = ""
+            for _, key in ipairs({ "intro", "description", "desc", "summary",
+                    "bookIntro", "introduction", "brief", "introText" }) do
+                local s = tostring(book[key] or "")
+                if s ~= "" then
+                    local clean = MiuiUtil.intro_text(s)
+                    if clean ~= "" then pintro = clean break end
+                end
+            end
+            if pintro ~= "" then
+                cached_first = pintro
+                self.chapter_cache:put(book, index, pintro)
+                pre_intro_done = true
+                content_src = "intro"
+                if Autotest.enabled() then
+                    Autotest.logf("pre_intro fallback index=%s len=%d", tostring(index), #pintro)
+                end
+            end
+        end
+    end
+    if not cached_first and not pre_intro_done then
+        -- 0.6.139：走事件里还没判过漫画，才需要联网数图片。
+        -- （本地已有本话包 / 已知漫画这两条已经在上面短路，不再重复判断。）
         local ok, html = pcall(function() return self.client:getBookContentRaw(chapters[index], book) end)
         if ok and type(html) == "string" then
             raw, raw_ok = html, true
+            content_src = "network"
             -- 漫画判定：只数图片 URL，不再用「去标签后的正文长度 < 200」。
             -- 旧写法把 <script>/<style> 的内容也算进正文，漫画页的 JS 动辄几千字，
             -- text_len 轻易破 200，导致漫画被当成小说渲染成一串「[图 N]」占位。
             -- 小说正文偶尔也有 1 张插图，所以要 >= 2 张才判漫画，避免误伤。
             local urls = self.client:extractImageUrls(html)
             if #urls >= 2 then
-                return self:downloadComicAndOpen(book, chapters, index)
+                -- 判定为漫画就立刻落盘标记：下次开这本书（含重启后）直接走漫画通道，
+                -- 不再依赖「再数一次图片」这种易被缓存挡掉的一次性判断。
+                writeComicMark(book, "images=" .. tostring(#urls))
+                return self:downloadComicAndOpen(book, chapters, index, after_open)
             end
         end
     end
@@ -2275,11 +2944,75 @@ function XRead:openAtChapter(book, chapters, index)
             self.chapter_cache:put(book, index, cached_first)
         end
     end
+    -- 0.6.117 关键修复：第一章→序章（向前翻）报「没有获取到正文」。
+    -- 根因：目录首章常是「序章 / 简介 / 设定」聚合节点（无 url 或正文接口返回空），
+    -- 它不夹带在 isVolume 卷节点里，resolveReadableIndex 不会跳过它，
+    -- openAtChapter(1) 取正文为空 → 弹窗 → 无法翻到序章页尾。
+    -- 而「序章→第一章」走 onEndOfBook 续章拿到的是有 url 的第一章，故一向正常。
+    -- 正解：对「无 url 或标题为序章类」的非标准正文章，正文为空时用 book 的简介
+    -- （与首页 hero 同一字段集 + intro_text 清洗）兜底，落到序章页尾并写缓存供后续命中。
+    -- 只对这些特殊章兜底；有 url 的正常章节取不到正文仍照旧报错，不掩盖真网络故障。
+    if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
+        local ch = chapters[index]
+        local title = tostring(ch.title or "")
+        local has_url = (type(ch.url) == "string" and ch.url ~= "")
+            or (type(ch.chapterUrl) == "string" and ch.chapterUrl ~= "")
+        local is_intro_node = (not has_url) or index == 1
+            or title:find("序章", 1, true) or title:find("楔子", 1, true)
+            or title:find("简介", 1, true) or title:find("作品相关", 1, true)
+        if is_intro_node then
+            local intro = ""
+            for _, key in ipairs({ "intro", "description", "desc", "summary",
+                    "bookIntro", "introduction", "brief", "introText" }) do
+                local s = tostring(book[key] or "")
+                if s ~= "" then
+                    local clean = MiuiUtil.intro_text(s)
+                    if clean ~= "" then intro = clean break end
+                end
+            end
+            if intro ~= "" then
+                cached_first = intro
+                -- 只有真实简介才落盘缓存；纯占位不缓存，避免网络抖动时把占位写死
+                self.chapter_cache:put(book, index, intro)
+            elseif title ~= "" then
+                -- 简介也为空（后端确实没带）：用章节标题做一屏占位，
+                -- 保证「第一章→序章」跨章翻页不弹「没有获取到正文」、能落到序章页尾。
+                -- 不写缓存，下次正文可取到时仍会走正常路径。
+                cached_first = "　　" .. title .. "\n"
+            end
+            if Autotest.enabled() then
+                Autotest.logf("intro fallback index=%s len=%d", tostring(index),
+                    cached_first and #cached_first or 0)
+            end
+        end
+    end
     if not cached_first or cached_first == "" then
-        self:showInfo(_("没有获取到正文"))
-        -- 正文没拿到：把等着的目录收掉，别让兜底计时器 15s 后再关
-        self:_closeSwitchOverlay()
-        return
+        -- 0.6.122 决定性根治「目录点序章仍弹没有获取到正文」：
+        -- 真机录屏坐实——序章/某章正文已渲染在屏，弹窗却在之后弹出，说明存在
+        -- 第二次 openAtChapter 落到本分支。0.6.119 用「标题关键词」区分是否兜底，
+        -- 但关键词永远枚举不全（无 url 的卷节点 / 有 url 但正文接口返回空的节点 /
+        -- 参数快照丢失 book 简介的第二次调用），漏一个就弹窗 + return 中断换章。
+        -- 正解：这里不再弹窗、不再 return —— 任何取不到正文的情况都用
+        -- 「章节标题（退化到书名）」占位继续把文档打开，换章流程绝不中断。
+        -- 用户看到的是一屏占位标题（可正常翻页/再切章），远好过打断式弹窗。
+        -- 真实故障靠 dlog 落盘诊断（开关在「测试管理」里），不再用弹窗打断阅读。
+        local ch = type(chapters) == "table" and chapters[index] or nil
+        local title = ch and tostring(ch.title or ch.name or "") or ""
+        local has_url = ch and (
+            (type(ch.url) == "string" and ch.url ~= "")
+            or (type(ch.chapterUrl) == "string" and ch.chapterUrl ~= ""))
+        local fallback_title = title ~= "" and title or tostring(book.name or _("序章"))
+        cached_first = "　　" .. fallback_title .. "\n"
+        content_src = "placeholder"
+        if Autotest.enabled() then
+            Autotest.logf("final intro fallback index=%s title=%s", tostring(index), fallback_title)
+        end
+        if os.getenv("XREAD_DIAG") == "1" then
+            print(string.format("[XREAD_DIAG] final_fallback index=%s title=%s has_url=%s len=%d",
+                tostring(index), title, tostring(has_url), #cached_first))
+        end
+        self:dlogw("intro_fallback", "index=%s title=%s has_url=%s len=%d",
+            tostring(index), title, tostring(has_url), #cached_first)
     end
     Perf.mark("at_content")
     -- 拼 HTML：把本地已有的后续分片一并带上，第二次打开基本是秒开。
@@ -2319,7 +3052,15 @@ function XRead:openAtChapter(book, chapters, index)
     -- 中途某章没缓存上时上界比实际大，TOC 条目数就和 doc_count 对不上，
     -- 页码→章节换算会走进比例兜底，显示成完全不相干的章节。
     SHARED.doc_first, SHARED.doc_last = index, math.max(index, contig_end)
+    -- 0.6.105：file_last = 「磁盘文件里实际写入的最后一章」。
+    -- 与 doc_last（当前已加载进阅读器的文档章数）分开：后台补章会把新章追加到文件，
+    -- 但没有 hotReload 之前阅读器里的文档还是旧的，二者不能混用。
+    SHARED.file_last = math.max(index, contig_end)
     SHARED.txt_path, SHARED.txt_size = path, fileSize(path)
+    -- 0.6.138 全流程日志：文档拼装结果（写进文件的章节范围 / 体积 / 正文来源）
+    self:dlog("open_html", "path=%s src=%s chapters=%d..%d bytes=%d first_len=%d",
+        tostring(path), tostring(content_src or "?"), index, math.max(index, contig_end),
+        tonumber(SHARED.txt_size) or 0, #tostring(cached_first or ""))
     Perf.mark("at_written")
     Perf.finish("open_at_chapter")
     if os.getenv("XREAD_AUTOTEST") == "opentime" then
@@ -2327,6 +3068,7 @@ function XRead:openAtChapter(book, chapters, index)
     end
     -- 进度上报异步化：不让它阻塞文档打开（失败也不影响阅读）
     UIManager:scheduleIn(0.5, function()
+        self:dlogd("sync_open_report", "submit chapter=%d zero=%d", index, index - 1)
         pcall(function()
             self.client:saveBookProgress(book, index - 1)
             -- 同步写进书架缓存，首页「最近阅读」立即指向本书的最新进度
@@ -2355,9 +3097,215 @@ function XRead:openAtChapter(book, chapters, index)
     -- 盖上去后它们不会被画出来；反过来若在这里先关掉，KOReader 的
     -- 文件管理器会露出一帧（真机表现为点书闪一下 xread_books 目录）。
     -- 返回首页/书架时会直接复用，也不需要重新取书架。
+    -- 0.6.101：后台预缓存「上一章」正文到磁盘 chapter_cache（不写进当前 HTML、
+    -- 不动打开定位、不弹提示、不改变「浏览器缓存预加载章节数」配置）。
+    -- 这样正文里点工具栏「上一章」时，openAtChapter 的 chapter_cache:get 命中，
+    -- 直接拼进文档秒开，不必再联网抓。失败静默，下次开书再补。
+    self:_precachePrevChapter(book, chapters, index)
     -- 取消还在排队的封面下载：让开书前的网络/事件循环不被封面任务占着
     self._cover_generation = (self._cover_generation or 0) + 1
-    self:_openHtmlSeamless(path)
+    self:_openHtmlSeamless(path, after_open)
+end
+
+--- 0.6.101：开书后把「上一章」正文静默抓进 chapter_cache。
+-- 只在真的存在上一章、且本地还没缓存时抓；用 fork 子进程避免阻塞 UI，
+-- 父子进程共享文件系统，子进程直接 put 到 chapter_cache，主线程非阻塞轮询回收。
+-- 与「浏览器缓存预加载章节数」（往后 N 章）完全独立，互不干扰。
+function XRead:_precachePrevChapter(book, chapters, index)
+    -- 0.6.116：往前跳过 isVolume 卷标题（无正文），预缓存真正可读的上一章
+    local prev = XUtil.resolveReadableIndex(chapters, index - 1, -1)
+    if not prev or prev < 1 or type(chapters) ~= "table" or not chapters[prev] then return end
+    local cache, client = self.chapter_cache, self.client
+    if not cache or not client then return end
+    -- 已缓存就跳过（jumpToChapter 往回翻时上一章往往已在缓存里）
+    local ok_has, cached = pcall(function() return cache:has(book, prev) end)
+    if ok_has and cached then
+        self:dlogd("precache_prev", "skip index=%d reason=cached", prev)
+        return
+    end
+    self:dlogd("precache_prev", "begin index=%d", prev)
+    self:_scheduleNetJob(2.5, function()
+        -- 书没真正打开 / 已经换了别的书：放弃，避免给不相关的书写缓存
+        if not SHARED.open_path or SHARED.book ~= book then return end
+        local b, ch = book, chapters[prev]
+        local ok_fork, pid = pcall(ffiutil.runInSubProcess, function()
+            local ok, content = pcall(function()
+                return client:getBookContent(ch, b)
+            end)
+            if ok and type(content) == "string" and content ~= "" then
+                pcall(function() cache:put(b, prev, content) end)
+            end
+        end, false)
+        if not (ok_fork and type(pid) == "number") then
+            logger.warn("xread precache prev fork failed:", tostring(pid))
+            return
+        end
+        local function poll()
+            if not ffiutil.isSubProcessDone(pid, false) then
+                UIManager:scheduleIn(0.3, poll)
+                return
+            end
+            if Autotest.enabled() then
+                Autotest.log("precache prev chapter done index=" .. tostring(prev))
+            end
+            -- 0.6.116：上一章缓存由子进程写盘，主进程在这里主动刷新目录页灰底
+            if SHARED.catalog_cache_notify then pcall(SHARED.catalog_cache_notify) end
+        end
+        UIManager:scheduleIn(0.3, poll)
+    end)
+end
+
+-- 0.6.116：开书加速——本地无当前章正文时，fork 子进程「并行」抓正文写 chapter_cache。
+-- 原来点书后：探活(2.5s) → 云同步 → openAtChapter 里同步 getBookContentRaw(最长 15s+重试)，
+-- 全程串行阻塞 UI（表现为点书后要等好几秒）。这里在拿到目录、确定 start 后立刻把正文
+-- 抓取丢进子进程，和探活/云同步并行；等 openAtChapter 时 chapter_cache:get 多半已命中，
+-- 只剩拼 HTML + 打开（毫秒级），首屏更快。失败静默，openAtChapter 会走原来的同步兜底。
+-- 注意：云同步会改 start，故仅在未开启云同步时预取；否则预取的可能不是最终章而白费。
+function XRead:_prefetchCurrentContent(book, chapters, index, force)
+    -- force=true：调用方（跳章 / 跨批续章）已经确定了目标章，不存在「云同步会改写
+    -- start」的问题，必须预取，否则调用方只能同步抓正文 —— 真机上就是
+    -- 「向后翻页卡住一段时间才看到翻页成功」。
+    if self:syncOnOpenEnabled() and not force then
+        self:dlogd("prefetch_cur", "skip index=%d reason=sync_on_open", index or 0)
+        return
+    end
+    if type(chapters) ~= "table" or not chapters[index] then return end
+    local cache, client = self.chapter_cache, self.client
+    if not cache or not client then return end
+    -- 已缓存就不用预取
+    if cache:has(book, index) then
+        self:dlogd("prefetch_cur", "skip index=%d reason=cached", index)
+        return
+    end
+    local b, ch = book, chapters[index]
+    local key = tostring(b.bookUrl or b.name or "") .. "#" .. tostring(index)
+    -- 0.6.117：同一章已有在途预取就复用，避免探活结束时重复 fork 同一请求
+    local cur = SHARED._content_prefetch
+    if cur and cur.key == key and not cur.done then return end
+    -- 0.6.139：子进程里必须先判「是不是漫画」，再决定要不要写文本缓存。
+    -- 原来是直接 getBookContent（内部 toText）→ put。漫画的 HTML 转出来就是
+    -- "[图 1][图 2]…"，一旦落盘：openAtChapter 认为「本章已有正文」→ 跳过数图片
+    -- → 漫画被当小说渲染成一屏 [图 N]，而且清缓存前永远坏下去
+    -- （真机「漫画有时有图、有时一直等也没有图」就是这个竞态）。
+    -- 现在：数到 >= 2 张图 → 只写漫画标记文件，绝不碰文本缓存。
+    local ok_fork, pid = pcall(ffiutil.runInSubProcess, function()
+        local ok, html = pcall(function() return client:getBookContentRaw(ch, b) end)
+        if not (ok and type(html) == "string" and html ~= "") then return end
+        local urls = client:extractImageUrls(html)
+        if #urls >= 2 then
+            writeComicMark(b, "images=" .. tostring(#urls))
+            return
+        end
+        local content = client:toText(html)
+        if content and content ~= "" then
+            pcall(function() cache:put(b, index, content) end)
+        end
+    end, false)
+    if not (ok_fork and type(pid) == "number") then
+        logger.warn("xread current-content prefetch fork failed:", tostring(pid))
+        return
+    end
+    -- 记录任务：_openChapterPrefetched 据此非阻塞等待正文落盘，避免 UI 线程同步抓
+    local task = { key = key, pid = pid, done = false }
+    SHARED._content_prefetch = task
+    if Autotest.enabled() then
+        Autotest.logf("prefetch current content started index=%s", tostring(index))
+    end
+    self:dlogd("prefetch_cur", "begin index=%d pid=%s", index, tostring(pid))
+    local function poll()
+        if not ffiutil.isSubProcessDone(pid, false) then
+            UIManager:scheduleIn(0.2, poll)
+            return
+        end
+        task.done = true
+        -- 子进程写盘后主动刷新目录页灰底（若正好开着）
+        if SHARED.catalog_cache_notify then pcall(SHARED.catalog_cache_notify) end
+        self:dlogd("prefetch_cur", "done index=%d hit=%s comic=%s", index,
+            tostring(cache:has(book, index)), tostring(isComicBook(book)))
+        if Autotest.enabled() then
+            Autotest.log("prefetch current content done index=" .. tostring(index))
+        end
+    end
+    UIManager:scheduleIn(0.2, poll)
+end
+
+--- 0.6.117 开书 / 目录点章提速的核心：
+--- 正文抓取放到子进程（_prefetchCurrentContent），这里只做「非阻塞等待」——
+--- 每 0.2s 看一次缓存，正文一落盘就 openAtChapter（此时 chapter_cache 命中，秒开）。
+--- 全程 UI 可交互、不冻结，也不再在 UI 线程重复同步 getBookContentRaw（12-15s）。
+--- 子进程失败或 18s 仍未落盘则放弃等待，让 openAtChapter 走原来的同步兜底。
+function XRead:_openChapterPrefetched(book, chapters, index, after_open)
+    -- 0.6.118：doOpen 绝不能再套 runQuiet（Trapper:wrap）。
+    -- 调用方 openBook 的 proceed 本身已在 runQuiet 里；异步 poll 回调执行时外层
+    -- Trapper 上下文已结束，再 wrap 一层会让 openAtChapter 静默失败（真机表现为
+    -- 「点一次书进不去，多点几次缓存命中走同步路径才行」）。这里用轻量 pcall 兜底即可。
+    local function doOpen()
+        local ok, err = pcall(function()
+            self:openAtChapter(book, chapters, index, after_open)
+        end)
+        if not ok then
+            logger.warn("xread openChapterPrefetched failed:", tostring(err))
+            pcall(function() ProgressToast.close() end)
+            local body, hint = readable_error_parts(tostring(err))
+            self:showInfo{ title = _("失败"), msg = body, note = hint }
+        end
+    end
+    if self.chapter_cache:has(book, index) then
+        self:dlogd("open_chapter", "index=%d hit=cache", index)
+        doOpen()
+        return
+    end
+    -- 0.6.138：漫画的「正文」不是文本，章节缓存里永远不会有它。
+    -- 继续走「子进程预取文本 + 轮询等缓存」只会白下一次 HTML 并多等几百毫秒，
+    -- 直接进 openAtChapter 的漫画快速通道（本地有包就秒开，没有就只下这一话）。
+    -- 0.6.139：判定改用 isComicBook（运行期标记 + 落盘标记），重启后同样有效。
+    if isComicBook(book) then
+        self:dlogd("open_chapter", "index=%d hit=comic", index)
+        doOpen()
+        return
+    end
+    -- 未缓存：启动/复用子进程预取
+    -- 0.6.138：force=true —— 目标章已经由调用方敲定（不是「开书时可能被云同步改写」），
+    -- 之前这里在开启「开书云同步」时拿不到预取任务，直接落到 doOpen 里同步抓正文，
+    -- 于是每次跨批翻页 / 跳章都要卡一个 5~15s 的网络等待。
+    self:_prefetchCurrentContent(book, chapters, index, true)
+    local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
+    local task = SHARED._content_prefetch
+    if not task or task.key ~= key then
+        self:dlogw("open_chapter", "index=%d hit=none reason=no_prefetch_task", index)
+        doOpen()   -- fork 不可用 / 云同步改写 start：走原同步兜底
+        return
+    end
+    local tries = 0
+    local function poll()
+        if self.chapter_cache:has(book, index) then
+            if SHARED._content_prefetch == task then SHARED._content_prefetch = nil end
+            self:dlogd("open_chapter", "index=%d hit=prefetch wait=%.1fs", index, tries * 0.2)
+            doOpen()
+            return
+        end
+        -- 0.6.139：子进程发现这是漫画只会写标记、不会写正文缓存 —— 干等 18s 毫无意义，
+        -- 一看到标记就改走漫画通道（下载本话图片并打开 cbz）。
+        if isComicBook(book) then
+            if SHARED._content_prefetch == task then SHARED._content_prefetch = nil end
+            self:dlog("comic_open", "prefetch_mark index=%d wait=%.1fs", index, tries * 0.2)
+            doOpen()
+            return
+        end
+        -- 0.6.118：子进程已结束（done 或进程退出）即收敛，不再干等缓存；
+        -- 正文为空的序章会在 openAtChapter 里走简介兜底。
+        local alive = task.pid and not ffiutil.isSubProcessDone(task.pid, false)
+        if task.done or not alive or tries > 90 then   -- 18s 兜底
+            if SHARED._content_prefetch == task then SHARED._content_prefetch = nil end
+            self:dlogw("open_chapter", "index=%d hit=none reason=%s wait=%.1fs", index,
+                task.done and "prefetch_empty" or (not alive and "proc_exit" or "timeout"), tries * 0.2)
+            doOpen()
+            return
+        end
+        tries = tries + 1
+        UIManager:scheduleIn(0.2, poll)
+    end
+    UIManager:scheduleIn(0.2, poll)
 end
 
 -- ---------- 后台静默缓存 ----------
@@ -2485,6 +3433,10 @@ bgStep = function()
                 f:close()
             end
             job.end_index = i
+            -- 0.6.105：补章只更新「磁盘文件章数」file_last，不动 doc_last。
+            -- doc_last 代表「当前已加载进阅读器的文档章数」，只在 hotReload 成功后才推进，
+            -- 否则 0.6.104 那样边补边改会让 pageChapterIndex 换算错位。
+            SHARED.file_last = math.max(SHARED.file_last or 0, job.end_index)
             job.ok = (job.ok or 0) + 1
         else
             job.failed = (job.failed or 0) + 1
@@ -2523,7 +3475,12 @@ bgStep = function()
             if ok_n and next_i then
                 if ok_n ~= (job.ok or 0) or fail_n ~= (job.failed or 0) or (end_i or 0) ~= (job.end_index or 0) then
                     job.ok, job.failed = ok_n, fail_n
-                    if end_i then job.end_index = end_i end
+                    if end_i then
+                        job.end_index = end_i
+                        -- 0.6.105：同降级路径，补章只推进磁盘文件章数 file_last，
+                        -- doc_last 留到 hotReload 成功后同步（见 feature_quick_actions）。
+                        SHARED.file_last = math.max(SHARED.file_last or 0, end_i)
+                    end
                     changed = true
                 end
                 if next_i ~= (job.next or 0) then
@@ -2542,6 +3499,14 @@ bgStep = function()
     if changed then
         job.progress_done = (job.ok or 0) + (job.failed or 0)
         if job.on_progress then pcall(job.on_progress, job) end
+        -- 0.6.138 全流程日志：补章进度里程碑（每 10 章一条，避免 1.2s 一条刷爆日志）
+        if (job.end_index or 0) >= (job.logged_at or 0) + 10 then
+            job.logged_at = job.end_index
+            logger.info("xread bg cache progress", tostring(job.end_index) .. "/" .. tostring(job.last),
+                "ok=" .. tostring(job.ok or 0), "fail=" .. tostring(job.failed or 0))
+        end
+        -- 0.6.116：子进程写盘后，主进程立即刷新目录页灰底（严格跟随缓存）
+        if SHARED.catalog_cache_notify then pcall(SHARED.catalog_cache_notify) end
     end
     -- 用户已经读到本批末尾、正在等新章节：补上章后热加载
     if job.want_reload and changed then
@@ -2570,6 +3535,9 @@ end
 function startBg(job)
     stopBg("replaced")
     BG.job = job
+    -- 0.6.138 全流程日志：后台补章任务起（范围 + 章数）
+    logger.info("xread bg cache start", tostring(job.next) .. ".." .. tostring(job.last),
+        "path=" .. tostring(job.path))
     job.ok = job.ok or 0
     job.failed = job.failed or 0
     SHARED.cache_visual = nil
@@ -2593,6 +3561,8 @@ function XRead:startCacheMore(count)
     end
     local last = math.min(from + count - 1, #chapters)
     local total = last - from + 1
+    -- 0.6.138 全流程日志：手动「缓存更多」
+    self:dlog("cache_more", "begin from=%d to=%d count=%d", from, last, total)
     local panel = SHARED.panel
     startBg{
         client = self.client,
@@ -2748,6 +3718,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
                         Autotest.log("cache_confirm ok=缓存")
                     end
                     MessageBox.confirm{
+                        title = _("缓存书籍"),
                         msg = msg,
                         note = note,
                         ok_text = _("缓存"),
@@ -2806,6 +3777,12 @@ function XRead:showMiuiToolbar()
     if SHARED.panel then
         if SHARED.panel.closed then SHARED.panel = nil else return end
     end
+    -- 0.6.137：翻页后 SHARED.index 是在 0.3s 防抖里才更新的（_refreshReaderChromeFromPage）。
+    -- 用户在防抖窗口内呼出工具栏时，SHARED.index 还是上一章的，工具栏会显示成隔壁章
+    -- （真机反馈：正文实际 264 章，工具栏 263 章）。这里先同步重算一次再用。
+    pcall(function()
+        if self._refreshReaderChromeFromPage then self:_refreshReaderChromeFromPage() end
+    end)
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
     local font_size = 22
     pcall(function()
@@ -2924,12 +3901,16 @@ function XRead:_showLegacyQuickPanel()
     UIManager:show(panel)
 end
 -- ---------- 面板里各快捷动作 → xread/feature_quick_actions.lua ----------
+-- 验收（tests/autotest 的 unit_pageidx flow）要直接调纯函数，挂到类上便于自检
+XRead.pageChapterIndex = pageChapterIndex
+XRead.chapterTitleAgrees = chapterTitleAgrees
 require("xread.feature_quick_actions").install{
     XRead = XRead,
     SHARED = SHARED,
     BG = BG,
     stopBg = stopBg,
     pageChapterIndex = pageChapterIndex,
+    chapterTitleAgrees = chapterTitleAgrees,
     fileSize = fileSize,
     disableEndPopup = disableEndPopup,
     restoreEndPopup = restoreEndPopup,
@@ -3015,6 +3996,8 @@ function XRead:onReaderTapZone(ges, act)
     return true
 end
 -- ---------- 设置读写 ----------
+-- 日志分流器状态（定义提前到这里：saveSetting 要把新级别同步给它，见下）
+local log_tap = {}
 
 function XRead:getSetting(key, default)
     local v = self.settings:readSetting(key)
@@ -3025,7 +4008,201 @@ end
 function XRead:saveSetting(key, value)
     self.settings:saveSetting(key, value)
     self.settings:flush()
+    -- 日志级别的读方是分流器共用的那一份 settings（FM / ReaderUI 各有一个实例，
+    -- 各持一份 data）。改完顺手同步过去，否则另一个实例仍然按旧值决定写不写。
+    if key == "log_level" or key == "debug_log" then
+        local shared = log_tap.settings
+        if shared and shared ~= self.settings and shared.data then
+            shared.data[key] = value
+        end
+    end
 end
+
+-- ---------- 调试日志（0.6.120；0.6.131 改成三档级别）----------
+-- 「测试管理 → 前端日志级别」：调试 / 正常 / 警告，三个都不选 = 关闭。
+--   调试 = 警告 + 正常 + 调试（含翻章、目录点击这类流水，最啰嗦）
+--   正常 = 警告 + 正常（默认关注的诊断）
+--   警告 = 只记失败/降级（日志最小，专治「出事时只想看错误」）
+-- 落盘到 <dataDir>/xread_books/xread_debug.log；关闭时 dlog 直接返回，零 IO。
+-- 级别只影响「写不写这一行」，不改任何业务行为。
+--
+-- 0.6.136：插件里 90 多处诊断日志走的是 KOReader 的 logger.*（只 io.write 到启动
+-- 终端，任何情况下都不落 xread_debug.log）——用户按「调试」抓日志，文件里只有
+-- dlog* 那寥寥几行，其余全在终端里，等于抓不到。这里给全局 logger 装一个分流器：
+-- 以 xread / [MiuRead] 开头的行，除照常进控制台外，再按当前级别追加落盘。
+-- logger.dbg 在没开 KOReader DEBUG 时是 noop（控制台什么都不打），分流器仍会在
+-- 「调试」级别把它写进文件——正是想要的效果。
+local LOG_LEVEL_RANK = { debug = 3, normal = 2, warn = 1 }
+-- 只接管本插件自己的输出，KOReader 与其它插件的日志一条都不碰
+local LOG_TAP_PREFIX = { "xread", "[MiuRead]", "[XRead]" }
+-- log_tap 已在「设置读写」前声明（saveSetting 要同步级别）
+
+function XRead:debugLogPath()
+    return BOOK_DIR .. "/xread_debug.log"
+end
+
+-- 级别的唯一读法：所有实例都看 log_tap.settings 那一份，避免两个 XRead 实例
+-- 各自缓存 settings 造成的「一个开了、另一个还以为关着」。
+local function log_level_of(settings)
+    if not settings then return nil end
+    local ok, lv = pcall(function()
+        local v = tostring(settings:readSetting("log_level") or "")
+        if LOG_LEVEL_RANK[v] then return v end
+        -- 向后兼容 0.6.120~0.6.130 的开关：老配置 debug_log=1 视为「正常」
+        if tostring(settings:readSetting("debug_log") or "0") == "1" then return "normal" end
+        return nil
+    end)
+    if ok then return lv end
+    return nil
+end
+
+-- 当前级别："debug" | "normal" | "warn" | nil(关闭)
+function XRead:debugLogLevel()
+    return log_level_of(log_tap.settings or self.settings)
+end
+
+function XRead:debugLogEnabled()
+    return self:debugLogLevel() ~= nil
+end
+
+-- 追加一行到诊断日志。逐行 open/close（不常驻句柄）：用户 rm 掉文件后能立刻重建，
+-- 也不会因为句柄指向已删除的 inode 而「写了看不见」。
+local function log_append(text)
+    local path = log_tap.path
+    if not path then return end
+    local f = io.open(path, "a")
+    if not f then return end
+    pcall(function()
+        f:write(text, "\n")
+    end)
+    f:close()
+end
+
+-- 把 logger.info("xread ...", a, b) 拼成一行（logger 自己也是空格拼接）
+local function log_join(first, ...)
+    local n = select("#", ...)
+    if n == 0 then return tostring(first) end
+    local parts = { tostring(first) }
+    for _i = 1, n do
+        local v = select(_i, ...)
+        local ok, s = pcall(tostring, v)
+        parts[#parts + 1] = ok and s or "?"
+    end
+    return table.concat(parts, " ")
+end
+
+-- 包一层：命中前缀 → 先落盘（按级别过滤），再原样交给原函数打控制台
+local function log_tap_make(kind, rank, orig)
+    if type(orig) ~= "function" then return orig end
+    return function(first, ...)
+        if type(first) == "string" then
+            for _i = 1, #LOG_TAP_PREFIX do
+                local p = LOG_TAP_PREFIX[_i]
+                if first:sub(1, #p) == p then
+                    local body = log_join(first, ...)
+                    pcall(function()
+                        local cur = log_level_of(log_tap.settings)
+                        if not cur then return end
+                        if (LOG_LEVEL_RANK[cur] or 0) < rank then return end
+                        log_append(string.format("%s [%s] %s",
+                            os.date("[%m-%d %H:%M:%S]"), kind, body))
+                    end)
+                    break
+                end
+            end
+        end
+        return orig(first, ...)
+    end
+end
+
+-- 在 init 里调一次。装了之后插件所有 logger.* 都会进诊断日志文件。
+function XRead:initLogTap()
+    log_tap.settings = self.settings
+    log_tap.path = self:debugLogPath()
+    if log_tap.installed then return end
+    log_tap.installed = true
+    pcall(function() util.makePath(BOOK_DIR) end)
+    log_tap.raw = {
+        info = logger.info, warn = logger.warn, err = logger.err, dbg = logger.dbg,
+    }
+    -- 一次性体积保护：超过 2MB 先挪走再继续写（不做每行 stat，免得拖慢刷新）
+    pcall(function()
+        local f = io.open(log_tap.path, "r")
+        if not f then return end
+        local size = f:seek("end")
+        f:close()
+        if size and size > 2 * 1024 * 1024 then
+            os.remove(log_tap.path .. ".1")
+            os.rename(log_tap.path, log_tap.path .. ".1")
+        end
+    end)
+    local function apply()
+        local raw = log_tap.raw or {}
+        logger.info = log_tap_make("info", 2, raw.info)
+        logger.warn = log_tap_make("warn", 1, raw.warn)
+        logger.err  = log_tap_make("err",  1, raw.err)
+        logger.dbg  = log_tap_make("dbg",  3, raw.dbg)
+    end
+    log_tap.apply = apply
+    apply()
+    -- 0.6.138：把验收锚点接进诊断日志。119 处 Autotest.log/logf 覆盖了
+    -- 开书、目录、正文抓取、后台补章、跳章、跨章、缓存、书架刷新这些流程，
+    -- 但它们以前只在 XREAD_AUTOTEST 下 print，用户在「调试」级别抓到的
+    -- 日志里一条流程都没有。sink 按「调试」级别落盘（高频流水，正常级别太吵），
+    -- 关键里程碑仍由 dlog/dlogw 另行记一条。
+    pcall(function()
+        local ok_a, A = pcall(require, "xread.autotest")
+        if ok_a and A then
+            A.sink = function(text)
+                if not log_tap.path then return end
+                local cur = log_level_of(log_tap.settings)
+                if not cur then return end
+                if (LOG_LEVEL_RANK[cur] or 0) < LOG_LEVEL_RANK.debug then return end
+                log_append(string.format("%s [flow] %s", os.date("[%m-%d %H:%M:%S]"),
+                    tostring(text)))
+            end
+        end
+    end)
+    -- Logger:setLevel 会把四个函数整体换成 noop / 原函数（换掉分流器）。
+    -- 先摘再设再套，既保住分流器，也不破坏 KOReader 自己的级别语义。
+    local orig_set_level = logger.setLevel
+    if type(orig_set_level) == "function" and not logger._xread_setlevel_hooked then
+        logger._xread_setlevel_hooked = true
+        logger.setLevel = function(lg, lvl)
+            local raw = log_tap.raw or {}
+            logger.info, logger.warn = raw.info, raw.warn
+            logger.err, logger.dbg = raw.err, raw.dbg
+            local r = orig_set_level(lg, lvl)
+            -- setLevel 之后才是「当前级别的真函数」，重新抓一份再套分流器
+            log_tap.raw = {
+                info = logger.info, warn = logger.warn, err = logger.err, dbg = logger.dbg,
+            }
+            if log_tap.apply then log_tap.apply() end
+            return r
+        end
+    end
+end
+
+-- 内部出口：need 是这条日志的最低级别
+function XRead:_logWrite(need, tag, fmt, ...)
+    local cur = self:debugLogLevel()
+    if not cur then return end
+    if (LOG_LEVEL_RANK[cur] or 0) < (LOG_LEVEL_RANK[need] or 2) then return end
+    local ok, line = pcall(string.format, fmt, ...)
+    if not ok then line = tostring(fmt) end
+    local text = string.format("%s [%s] %s", os.date("[%m-%d %H:%M:%S]"), tostring(tag), line)
+    -- 控制台：用分流器之前的原始出口，否则这一行会被再写一遍文件
+    local raw_out = log_tap.raw and log_tap.raw.info
+    if type(raw_out) == "function" then pcall(raw_out, "xread diag", text) end
+    log_append(text)
+end
+
+-- 正常级以上都写（原有调用点语义不变）
+function XRead:dlog(tag, fmt, ...) return self:_logWrite("normal", tag, fmt, ...) end
+-- 只有「警告」「调试」两个级别写：失败 / 降级 / 兜底
+function XRead:dlogw(tag, fmt, ...) return self:_logWrite("warn", tag, fmt, ...) end
+-- 只有「调试」级别写：高频流水
+function XRead:dlogd(tag, fmt, ...) return self:_logWrite("debug", tag, fmt, ...) end
 -- ---------- 设置界面 ----------
 
 -- ---------- 更多面板（首页 ≡ / 设置入口） ----------
@@ -3067,11 +4244,15 @@ function XRead:showMoreListPanel(title, items, opts)
     local dialog  -- forward
     -- 统一关闭路径（✕ / 点空白 / 返回键 / 行点击）：清引用 + full 刷。
     -- 收敛到一处，既避免 four-copy 漂移，也保证 autotest 的 more_panel_reuse 语义。
-    local function dismiss()
-        if dialog then UIManager:close(dialog) end
+    -- 0.6.133：新增 defer 形参给「行点击」用 —— 见下面行回调的说明。
+    local function dismiss(defer)
         if self._more_panel_view == dialog then self._more_panel_view = nil end
         if SHARED.more_panel == dialog then SHARED.more_panel = nil end
-        Repaint.after()
+        if defer then
+            Repaint.close(dialog, "defer")
+        else
+            Repaint.close(dialog)   -- 0.6.132：关闭即整屏 full，无 partial 过渡帧
+        end
     end
     local MoreRow = InputContainer:extend{
         text = nil, width = nil, height = nil, callback = nil,
@@ -3133,7 +4314,13 @@ function XRead:showMoreListPanel(title, items, opts)
                     -- dismiss 统一做「关面板 + 清引用 + 整屏重绘」：这个面板是整屏的
                     -- （居中卡片 + 压暗遮罩），不整屏重绘底下会留旧卡片/底图残影
                     -- （「系统管理」打开 KOReader 菜单时最明显）。
-                    dismiss()
+                    -- 0.6.133：这里用 defer —— 关闭本身不刷屏，把这一次整屏 full 让给
+                    -- 下一 tick 打开的新界面（Modal.show / MessageBox / KOReader 菜单都会
+                    -- 调 Repaint.commit）。0.6.132 是「关一次 full + 开一次 full」，
+                    -- 实测间隔 52ms，真机上连闪两下；改成 defer 后只闪一次。
+                    -- 若该行动作压根不刷屏（纯后台任务），0.25s 后 watchdog 自己解冻，
+                    -- 仍然是 1 次 full，只是晚一点点 —— 不会出现「面板关不掉」。
+                    dismiss("defer")
                     -- 动作挪到下一 tick：同一帧里「关面板 + 开菜单」在卡顿（事件排队）
                     -- 时会被这次整屏重绘盖掉，屏幕上看不出任何变化（用户报的
                     -- 「点系统管理没反应」）。分开两个 tick，菜单一定画在面板之后。

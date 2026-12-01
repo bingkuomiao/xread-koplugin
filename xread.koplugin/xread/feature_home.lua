@@ -13,7 +13,6 @@ local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local BookFilter = require("xread.book_filter")
-local XUtil = require("xread.util")
 local GridShelf = require("xread.shelf_grid")
 local MiuiShelf = require("xread.miui.full_shelf_view")
 local MiuiHome = require("xread.miui.home_view")
@@ -131,7 +130,7 @@ function M.install(env)
                         title = _("边界测试"),
                         page = 1,
                         show_actions = true,
-                        on_back = function(v) pcall(function() UIManager:close(v) end) end,
+                        on_back = function(v) pcall(function() Repaint.close(v) end) end,
                     }
                 end)
                 self._edge_view = ok and view or nil
@@ -155,7 +154,7 @@ function M.install(env)
                         title = _("翻页测试"),
                         page = 1,
                         show_actions = true,
-                        on_back = function(v) pcall(function() UIManager:close(v) end) end,
+                        on_back = function(v) pcall(function() Repaint.close(v) end) end,
                     }
                 end)
                 self._paging_view = ok and view or nil
@@ -414,9 +413,11 @@ function M.install(env)
     function XRead:_rebuildHomeNow()
         if not (self._home_view and not self._home_view._miu_closed) then return end
         self._home_rebuild_at = precise_now()
-        self:_stopHomeTicker()
-        UIManager:close(self._home_view)
-        self._home_view = nil
+        -- 关键：绝不在这里提前关旧首页。
+        -- showHome 内部本就有正确收尾（数据就绪后才关旧建新，见其「单实例」段），
+        -- 提前关会让「换账号清缓存 → showHome 走异步 withBackend 直接 return」期间
+        -- 窗口栈变空 → KOReader 打印 "No dialogs left to show" 并把整个程序退出。
+        -- 停心跳/关旧页/建新页全部交给 showHome，异常时旧首页仍在，不会空栈退出。
         pcall(function() self:showHome(self._home_shelf_page or 1) end)
     end
 
@@ -616,7 +617,8 @@ function M.install(env)
                 -- 只在确实推送了进度时给结果提示；「进度已是最新」这类空结果
                 -- 不再弹微提示——过程状态已由顶部同步图标承担，无需打扰。
                 if pushed > 0 then
-                    self:toast(T(_("已同步 %1 本"), tostring(pushed)), 1.5)
+                    -- 0.6.95：与正文刷新反馈一致，1.5s→3s，避免一闪而过看不清。
+        self:toast(T(_("已同步 %1 本"), tostring(pushed)), 3)
                 end
             end
             pcall(function() self:_refreshHomeIfOpen() end)
@@ -632,10 +634,10 @@ function M.install(env)
             input = "",
             input_type = "string",
             buttons = {{
-                { text = _("取消"), callback = function() UIManager:close(d) end },
+                { text = _("取消"), callback = function() Repaint.close(d) end },
                 { text = _("搜索"), is_enter_default = true, callback = function()
                     local kw = d:getInputValue()
-                    UIManager:close(d)
+                    Repaint.close(d)
                     if not kw or kw == "" then return end
                     self:withBackend(function()
                     self:runQuiet(function()
@@ -774,13 +776,32 @@ function M.install(env)
                         local shelf = SHARED.shelf_view
                         if shelf and not shelf._miu_closed then return end
                         if not self.client.accessToken then return end
-                        local ok, fresh = pcall(function() return self.client:getBookshelf() end)
-                        if ok and fresh and #fresh > 0 then self.meta_cache:putShelf(fresh) end
+                        -- 0.6.137：这次刷新的结果只写缓存（当前首页不会重建），
+                        -- 却原来是同步 HTTP —— 后端一慢就把首页冻住，用户正好在这时
+                        -- 点菜单，表现为「点阅读X/插件管理没反应」。改到子进程跑：
+                        -- 子进程写完缓存文件，下次 getShelf 按 mtime 自动取到新数据。
+                        local client, meta = self.client, self.meta_cache
+                        local forked = self:_spawnNetTask(function()
+                            local ok2, fresh2 = pcall(function() return client:getBookshelf() end)
+                            if ok2 and fresh2 and #fresh2 > 0 then
+                                pcall(function() meta:putShelf(fresh2) end)
+                            end
+                        end)
+                        if not forked then
+                            -- 没有 ffiutil 的老环境：保持原来的同步请求
+                            local ok, fresh = pcall(function() return client:getBookshelf() end)
+                            if ok and fresh and #fresh > 0 then meta:putShelf(fresh) end
+                        end
                     end)
                 end
             end
         end
         if not books then
+            -- 0.6.111：账号/地址切换窗口期，缓存刚被清、还没用新账号回填。
+            -- 这里绝不自行探活取书架：一是取书架失败会弹「首页加载失败 / 暂时取不到书架」，
+            -- 正好盖住 doLogin 即将给出的「请检查用户名或密码」（用户改错账号时看懂是账号问题）；
+            -- 二是保留旧首页在屏，不打断用户。等 doLogin 回填缓存后再统一刷新。
+            if self._auth_switching then return end
             -- 本地完全没有书架缓存（首次安装 / 清过缓存）：
             -- 先探活再请求，地址不通时 2.5s 内给出明确提示，而不是卡到 socket 超时。
             if self._home_loading then return end
@@ -821,19 +842,6 @@ function M.install(env)
         if page < 1 then page = 1 end
         if page > total_pages then page = total_pages end
         self._home_shelf_page = page
-        local data_sig = XUtil.booksSignature(books, page)
-        -- 数据没变就别重建整页。原来「首页 → 书架 → 返回」以及进度回写后的
-        -- 1.2s 合并重建，都会把 8 张卡 + hero + 各分区 widget 全部拆了重做
-        -- （实测 MiuiHome.show 160ms，真机更贵）；这批书的内容和页码都没变时
-        -- 直接复用原 view，只做一次局部 dirty。
-        local reuse = self._home_view
-        if reuse and not reuse._miu_closed and reuse._xread_data_sig == data_sig
-            and UIManager:isWidgetShown(reuse) and not self._opening_book then
-            Perf.finish("home_build", "reused")
-            self._home_rebuild_at = precise_now()
-            UIManager:setDirty(reuse, "ui")
-            return
-        end
         local page_books = {}
         local start_i = (page - 1) * per_page + 1
         for _pi = start_i, math.min(#books, start_i + per_page - 1) do
@@ -911,6 +919,8 @@ function M.install(env)
             hero = hero,
             shelf_books = miui_books,
             shelf_title = _("我的书架"),
+            -- 标题「共 N 本」用真实总藏书数，不随首页预览分页变化（与书架页一致）
+            shelf_total = #books,
             shelf_page = page,
             shelf_pages = total_pages,
             home_actions = self:buildHomeActions(),
@@ -931,15 +941,18 @@ function M.install(env)
             on_shelf_page = function(delta)
                 -- 向后翻：进「我的书架」页（4 排书那页）
                 -- 不在取数据前关首页：关掉后底层文件管理器会露出一帧
+                -- 用首页已加载的书架缓存进入：首次进首页还没单独开过书架时，
+                -- 不再发一次 getBookshelf 请求（失败会弹「获取书架失败」）。
                 if (tonumber(delta) or 0) > 0 then
-                    self:showBookshelf(1)
+                    self:showBookshelf(1, self._shelf_books)
                     return
                 end
                 -- 向前翻：首页内回上一页；showHome 内部在数据就绪后才换页
                 self:showHome((self._home_shelf_page or 1) + delta)
             end,
             -- 点「我的书架」标题（含书架页签外的标题文字）→ 进入插件书架页
-            on_shelf_title = function() self:showBookshelf(1) end,
+            -- 用首页已加载的书架缓存进入，避免首次进入时重复请求失败弹错窗。
+            on_shelf_title = function() self:showBookshelf(1, self._shelf_books) end,
             on_quick_panel = function() self:openShelf() end,
             on_menu = function() self:showMorePanel() end,
             -- 点左上角「阅读X」标题呼出 KOReader 菜单（首页/书架/阅读记录…入口所在）
@@ -965,7 +978,6 @@ function M.install(env)
         UIManager:scheduleIn(0, function()
             Perf.mark("home_painted")
         end)
-        view._xread_data_sig = data_sig
         self._home_view = view
         SHARED.home_view = view
         -- 首屏封面队列是否还在跑：更新提示要等它结束再弹（见 _notifyUpdateWhenHomeReady）
@@ -1009,11 +1021,26 @@ function M.install(env)
         local rounds = 0
         local overlay_retry = 0   -- 被遮罩挡住的探活最多重试 6 次（约 30s），之后回正常节奏
         local last_minute, last_date
+        -- 0.6.134：固定 60s 间隔会让显示最多滞后 59 秒（用户观感就是「慢一分钟」）。
+        -- 对齐到下一个整分钟再触发，分钟一到就换字。
+        local function next_tick_delay()
+            local sec = os.time() % 60
+            return math.max(0.6, 60 - sec + 0.15)
+        end
         local tick
         tick = function()
-            if self._home_view ~= view or SHARED.open_path then
+            if self._home_view ~= view or view._miu_closed then
                 self._home_timer = nil
-                return   -- 首页已关闭 / 已进书，停止
+                return   -- 首页实例已替换/已关闭：心跳彻底停止（唯一终止条件）
+            end
+            -- 0.6.134：原来把 open_path 也写成终止条件，于是「启动那一刻书还开着」
+            -- 会让 ticker 在第一拍就自杀、且没有任何自愈路径 —— 首页时钟从此永久停摆
+            -- （用户只能靠重建首页才恢复）。书开着说明首页被阅读器盖住，此时不刷屏即可，
+            -- 但心跳必须保留：等真的回到首页，下一拍就能自动恢复走字。
+            if SHARED.open_path then
+                self._home_timer = tick
+                UIManager:scheduleIn(next_tick_delay(), tick)
+                return
             end
             rounds = rounds + 1
             -- 只在「分钟真的变了」时重绘：e-ink 上每一帧都是可见的闪动 + 耗电，
@@ -1021,13 +1048,23 @@ function M.install(env)
             pcall(function()
                 local now_str = os.date("%H:%M")
                 local date_str = os.date("%m月%d日 ") .. (week_text[(tonumber(os.date("%w")) or 0) + 1] or "")
-                if now_str ~= last_minute then
+                local minute_changed = now_str ~= last_minute
+                local date_changed = date_str ~= last_date
+                if minute_changed then
                     last_minute = now_str
                     view:updateHeader{ time_text = now_str }
                 end
-                if date_str ~= last_date then
+                -- 0.6.134：首页大钟原来被 date_changed 门控 —— 日期一天才变一次，
+                -- 于是卡片时钟只在进首页后的首 tick 更新一次，之后整天卡住，而顶部
+                -- 时间照常走（用户看到「顶部 08:20 / 卡片 08:17」）。分钟变化必须同时
+                -- 驱动大钟。两个条件合并成一次 updateDashboard，让 region 自然合并、
+                -- 一帧只刷一次（跨天时也不会连刷两次）。
+                if minute_changed or date_changed then
                     last_date = date_str
-                    view:updateDashboard{ clock_text = now_str, date_text = date_str }
+                    view:updateDashboard{
+                        clock_text = minute_changed and now_str or nil,
+                        date_text = date_changed and date_str or nil,
+                    }
                 end
             end)
             -- 后端探活每 4 轮（约 4 分钟）一次：首页只是显示「已连接/已断开」，
@@ -1064,7 +1101,7 @@ function M.install(env)
                     end
                 end
             end
-            UIManager:scheduleIn(60, tick)
+            UIManager:scheduleIn(next_tick_delay(), tick)
         end
         self._home_timer = tick
         -- 先立刻测一次连接
@@ -1082,12 +1119,15 @@ function M.install(env)
         Perf.begin("shelf_build")
         page = page or 1
         local ok, books
+        -- 0.6.138 全流程日志：书架刷新来源（本地缓存 / 后端拉取）
+        local src = cached_books and "cache" or "network"
         if cached_books then
             ok, books = true, cached_books
         else
             ok, books = pcall(function() return self.client:getBookshelf() end)
         end
         if not ok then
+            self:dlogw("shelf_refresh", "fail src=%s err=%s", src, tostring(books))
             self:showBackendIssue{
                 title = _("获取书架失败"),
                 msg = _("书架暂时取不到"),
@@ -1103,6 +1143,7 @@ function M.install(env)
         books = BookFilter.filterReadable(books)
         if #books == 0 then self:showInfo(_("书架中没有小说或漫画")); return end
         if not cached_books then self.meta_cache:putShelf(books) end
+        self:dlog("shelf_refresh", "ok src=%s books=%d page=%d", src, #books, page)
         self._shelf_books = books
         local layout = GridShelf.computeLayout(#books)
         local page_count = math.max(1, math.ceil(#books / layout.page_size))

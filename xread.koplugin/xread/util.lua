@@ -26,19 +26,24 @@ function M.safeFileName(name)
     return s
 end
 
---- 书架数据指纹：用来判断「这批书和上次画的是不是同一份」。
---- 只取会影响书卡显示的字段（URL/章节进度/更新时间），48 本拼串 < 10KB，
---- 比为了复用一个 view 去解整个 JSON 便宜几个数量级。
-function M.booksSignature(books, page, covers)
-    local parts = {}
-    for i, b in ipairs(books or {}) do
-        parts[#parts + 1] = tostring(b.bookUrl or b.name or i) .. ":"
-            .. tostring(b.durChapterIndex or 0) .. ":"
-            .. tostring(b.durChapterTime or 0) .. ":"
-            .. tostring(b.latestChapterTitle or "") .. ":"
-            .. tostring(covers and covers[b] or covers and covers[b.bookUrl] or "")
-    end
-    return tostring(page or 1) .. "|" .. M.hash(table.concat(parts, ";"))
+--- 判断一段「正文文本」是不是漫画图片占位（"[图 1] [图 2] …"）。
+-- 背景（0.6.139 真机复现）：漫画章节的 HTML 里每页是一张 <img>，被 toText 转成
+-- 纯文本后只剩一串 "[图 N]"。这段文本一旦写进章节缓存，openAtChapter 就会认为
+-- 「本章已有正文」而跳过「数图片判漫画」，漫画被当小说渲染成一整屏 [图 N]，
+-- 而且缓存不清就永远坏下去 —— 用户看到的就是「有时有图、有时一直等也没有图」。
+-- 判定：占位标记 >= 2 个，且去掉标记后剩下的文字很少（< 300 字节，约 100 汉字）。
+-- 小说里夹 1~2 张插图时正文仍很长，不会误伤。
+function M.is_comic_placeholder(text)
+    if type(text) ~= "string" or text == "" then return false end
+    local s = #text > 60000 and text:sub(1, 60000) or text
+    local n = 0
+    local rest = s:gsub("%[图%s*%d+%]", function()
+        n = n + 1
+        return ""
+    end)
+    if n < 2 then return false end
+    rest = rest:gsub("%s+", "")
+    return #rest < 300
 end
 
 --- 原地移除 table 里的 function 值（JSON 解码出的 null 哨兵等），递归处理子表。
@@ -53,6 +58,52 @@ function M.sanitizeJson(t)
         end
     end
     return t
+end
+
+--- 从 index 出发，沿 dir 方向找第一个「可读」章节下标，跳过卷标题节点。
+-- 后端目录会夹带 isVolume=true 的卷标题（如「第一卷 紫霞宗」），它没有正文 URL，
+-- 直接翻到它会 openAtChapter 取空正文 → 弹「没有获取到正文」。跨章换章必须先跳过。
+-- @param chapters 章节数组（1 基）
+-- @param index    起始下标（1 基）
+-- @param dir      +1 往后 / -1 往前；0 或 nil 表示「就地」（index 本身可读就返回它）
+-- @return 可读章节下标；越界返回 nil
+--- 判断一个目录节点是否为「卷标题」（无正文，需跳过）。
+-- 0.6.122：后端卷节点字段不统一——有的给 isVolume=true，有的给 isDirectory/
+-- isChapter=false，有的只给 type="volume"；目录里「第一卷 紫霄宫」「卷二」这类
+-- 被当正文打开就会取空。只要命中任一卷标记且自身无正文 URL，即认定为卷节点。
+function M.isVolumeNode(c)
+    if type(c) ~= "table" then return false end
+    -- 有正文 URL 的一律是可读章节，不被任何卷标记误伤
+    local has_url = (type(c.url) == "string" and c.url ~= "")
+        or (type(c.chapterUrl) == "string" and c.chapterUrl ~= "")
+    if has_url then return false end
+    if c.isVolume == true or c.is_directory == true or c.isDirectory == true then
+        return true
+    end
+    if c.type == "volume" or c.type == "vol" or c.nodeType == "volume" then
+        return true
+    end
+    -- 后端明确标记为「非章节」的节点
+    if c.isChapter == false or c.is_chapter == false then return true end
+    return false
+end
+
+function M.resolveReadableIndex(chapters, index, dir)
+    if type(chapters) ~= "table" or #chapters == 0 then return nil end
+    dir = dir or 0
+    local i = tonumber(index) or 1
+    local n = #chapters
+    if i < 1 then i = 1 end
+    if i > n then i = n end
+    local step = (dir < 0) and -1 or 1
+    -- 最多扫 n 次，避免全是卷节点时死循环
+    for _ = 1, n do
+        local c = chapters[i]
+        if not M.isVolumeNode(c) then return i end
+        i = i + step
+        if i < 1 or i > n then return nil end
+    end
+    return nil
 end
 
 return M

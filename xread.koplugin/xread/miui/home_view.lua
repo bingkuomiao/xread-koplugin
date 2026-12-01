@@ -39,6 +39,20 @@ local function face(name, nominal, maximum, minimum)
     return UiScale.face(name, nominal, maximum, minimum)
 end
 
+-- 与目录页 toc-kit 一致的 E-Ink 灰度语义：只写白天源色，夜间靠系统整屏反色。
+-- 三态靠「明度 + 结构指示 + 字重」区分，不用色块/动画。
+-- 注：0xCC 在 KOReader 是 COLOR_LIGHT_GRAY（不存在 COLOR_GRAY_C）；0x44 为 COLOR_GRAY_4。
+local INK = {
+    current   = Blitbuffer.COLOR_GRAY_4,      -- 当前/填充：深灰，避开纯黑拖影
+    on_current= Blitbuffer.COLOR_WHITE,       -- 当前项上的字/指示条
+    loading   = Blitbuffer.COLOR_LIGHT_GRAY,  -- 加载/轨道：中灰 #CCC
+    on_loading= Blitbuffer.COLOR_GRAY_2,      -- 加载项文字：高对比
+    muted     = Blitbuffer.COLOR_DARK_GRAY,   -- 辅助信息
+    border    = Blitbuffer.COLOR_GRAY_D,      -- 常规边框
+    border_strong = Blitbuffer.COLOR_GRAY_6,  -- 强边框/分隔线
+    gap       = Blitbuffer.COLOR_GRAY_E,      -- 间隙
+}
+
 local OffsetContainer = Prims.OffsetContainer
 local RoundedImageContainer = Prims.RoundedImage
 local fixed_frame = Prims.frame
@@ -149,20 +163,31 @@ local function progress_bar(width, height, progress)
     local filled = math.floor(width * progress + .5)
     local rest = math.max(0, width - filled)
     local row = HorizontalGroup:new{align = "center"}
-    if filled > 0 then table.insert(row, solid_bar(filled, height, Blitbuffer.COLOR_BLACK)) end
-    if rest > 0 then table.insert(row, solid_bar(rest, height, Blitbuffer.COLOR_GRAY)) end
+    -- toc-kit：浅灰轨(#CCC) + 深灰填充(#444)，静态无动画；避开纯黑拖影。
+    if filled > 0 then table.insert(row, solid_bar(filled, height, INK.current)) end
+    if rest > 0 then table.insert(row, solid_bar(rest, height, INK.loading)) end
     return row
 end
 
-local function section_header(title, width, height, on_more, on_source, filter_label, on_title)
+local function section_header(title, width, height, on_more, on_source, filter_label, on_title, count)
     local right_w = on_more and math.max(UiScale.dp(68, 58, 92), math.floor(width * .14)) or 0
     local gap = on_more and UiScale.dp(4, 3, 7) or 0
     local left_w = math.max(1, width - right_w - gap)
     local label = tostring(title or "") .. (on_source and " ▾" or "")
+    -- toc-kit 目录头语义：标题浓墨 + 「共 N 本」muted 展示数字（cfont）。
+    local left_inner = HorizontalGroup:new{align = "center", TextWidget:new{
+        text=label, face=face("smallinfofont",11.2,15.2), bold=true,
+    }}
+    local n = tonumber(count)
+    if n and n > 0 then
+        left_inner[#left_inner + 1] = HorizontalSpan:new{width = UiScale.dp(7, 5, 10)}
+        left_inner[#left_inner + 1] = TextWidget:new{
+            text = T(_("共 %1 本"), tostring(math.floor(n))),
+            face = face("cfont", 9.8, 13, 8.2), fgcolor = INK.muted,
+        }
+    end
     local left_text = fixed_frame(left_w, height, {bordersize=0, background=Blitbuffer.COLOR_WHITE},
-        LeftContainer:new{dimen=Geom:new{w=left_w,h=height}, TextWidget:new{
-            text=label, face=face("smallinfofont",11.2,15.2), bold=true,
-        }})
+        LeftContainer:new{dimen=Geom:new{w=left_w,h=height}, left_inner})
     local row = HorizontalGroup:new{align = "center"}
     -- 标题可点：优先 on_title（进书架页），否则沿用 on_source（切换书源）。
     local left_cb = on_title or on_source
@@ -174,6 +199,7 @@ local function section_header(title, width, height, on_more, on_source, filter_l
             fixed_frame(right_w, height, {bordersize=0, background=Blitbuffer.COLOR_WHITE},
                 Ui.text(tostring(filter_label or "筛选"),right_w,height,face("smallinfofont",10.5,14.5),{bold=true})), on_more)
     end
+    -- 去掉底部分隔线：标题区只保留文字，不再叠加细线。
     return row
 end
 
@@ -359,14 +385,43 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local recent_label_y = 0
     local recent_label
     if history_w > 0 then
-        recent_label = TextBoxWidget:new{
-            text = "最近阅读",
-            face = face("smallinfofont", mini and 8.4 or 8.8, mini and 11.4 or 12.0, mini and 7.0 or 7.2),
-            width = math.max(1, text_w - history_w), height = label_h, height_adjust = false,
-            height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
+        -- toc-kit「当前项」语义：左侧深灰指示条 + muted 眉标（已去掉「在读」描边徽章）。
+        -- 结构指示而非色块强调；静态无动画。
+        local label_w = math.max(1, text_w - history_w)
+        local mark_w = UiScale.dp(3, 2, 4)
+        local gap = UiScale.dp(4, 3, 6)
+        local eyebrow_face = face("smallinfofont", mini and 8.4 or 8.8, mini and 11.4 or 12.0, mini and 7.0 or 7.2)
+        local text_avail = math.max(1, label_w - mark_w - gap)
+        local eyebrow_row = HorizontalGroup:new{align = "center"}
+        -- 0.6.102：竖线指示条与「最近阅读」文字的下边缘对齐。
+        -- 旧实现把竖线放进 CenterContainer 做几何居中：块高 label_h*.62（≈11.8dp）
+        -- 在 label_h（≈19dp）里居中后，底部落到 ~0.8*label_h；而文字按字体 baseline
+        -- 排版，墨迹底只到 ~0.5*label_h，两者下边缘差出一大截（真机约 13px）。
+        -- 现在直接读文字控件算好的 baseline / line_height_px 来定位竖线，让它覆盖
+        -- 文字的实际墨迹带（底 ≈ baseline + 少量 descent，高 ≈ 0.85em），
+        -- 这样不同 dpi / mini 模式下竖线和文字始终上下齐平。
+        local eyebrow_text = TextBoxWidget:new{
+            text = "最近阅读", face = eyebrow_face, bold = true,
+            width = text_avail, height = label_h, height_adjust = false,
+            height_overflow_show_ellipsis = true, fgcolor = INK.muted,
         }
+        local baseline_y = eyebrow_text.line_glyph_baseline or math.floor(label_h * .78)
+        local em = math.floor((eyebrow_text.line_height_px or math.floor(label_h * .6)) / 1.3)
+        local mark_h = math.max(UiScale.dp(8, 7, 11), math.floor(em * .85))
+        local mark_top = math.max(0, math.floor(baseline_y + em * .05 - mark_h))
+        eyebrow_row[#eyebrow_row + 1] = OverlapGroup:new{
+            dimen = Geom:new{w = mark_w, h = label_h}, allow_mirroring = false,
+            OffsetContainer:new{
+                x_off = 0, y_off = mark_top,
+                fixed_frame(mark_w, mark_h, { bordersize = 0, background = INK.current }),
+            },
+        }
+        eyebrow_row[#eyebrow_row + 1] = HorizontalSpan:new{width = gap}
+        eyebrow_row[#eyebrow_row + 1] = eyebrow_text
+        recent_label = eyebrow_row
         if Autotest.enabled() then
-            Autotest.logf("hero_recent x=0 cover_x=0 y=%d align=cover", recent_label_y)
+            Autotest.logf("hero_recent x=0 cover_x=0 y=%d align=cover mark=1 badge=0",
+                recent_label_y)
         end
     end
     -- 书名：height_adjust 让控件高度收到「实际行数」，
@@ -493,13 +548,14 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     }}
     local bar_top = math.max(0, inner_h - bar_slot_h)
     local bar_y = bar_top + math.floor((bar_slot_h - bar_track_h) / 2)
+    -- toc-kit 静态进度条：浅灰轨(#CCC) + 深灰填充(#444)，避开纯黑拖影。
     body[#body + 1] = OffsetContainer:new{x_off = 0, y_off = bar_y, LineWidget:new{
-        background = Blitbuffer.COLOR_LIGHT_GRAY, dimen = Geom:new{w = inner_w, h = bar_track_h},
+        background = INK.loading, dimen = Geom:new{w = inner_w, h = bar_track_h},
     }}
     local bar_fill = math.max(0, math.min(inner_w, math.floor(inner_w * progress_value / 100 + .5)))
     if bar_fill > 0 then
         body[#body + 1] = OffsetContainer:new{x_off = 0, y_off = bar_y, LineWidget:new{
-            background = Blitbuffer.COLOR_BLACK, dimen = Geom:new{w = bar_fill, h = bar_track_h},
+            background = INK.current, dimen = Geom:new{w = bar_fill, h = bar_track_h},
         }}
     end
 
@@ -1758,7 +1814,7 @@ function HomeWidget:_build_sections(children, m, compact, mode)
                 sy = sy + subtabs_h + math.max(2, math.floor(gap * .25))
             end
             if section_h > 0 then
-                self:_add(children, shelf_x, sy, section_header(title, shelf_w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label, self.opts.on_shelf_title))
+                self:_add(children, shelf_x, sy, section_header(title, shelf_w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label, self.opts.on_shelf_title, self.opts.shelf_total or #books))
                 sy = sy + section_h + math.max(4, math.floor(gap * .55))
             end
             local footer_h = math.max(34, math.min(44, math.floor(available_h * .10)))
@@ -1890,7 +1946,7 @@ function HomeWidget:_build_sections(children, m, compact, mode)
         y = y + subtabs_h + math.max(2, math.floor(gap * .25))
     end
     if section_h > 0 and y + section_h < bottom then
-        self:_add(children, x, y, section_header(title, w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label, self.opts.on_shelf_title))
+        self:_add(children, x, y, section_header(title, w, section_h, self.opts.on_shelf_filter, self.opts.on_shelf_source, self.opts.shelf_filter_label, self.opts.on_shelf_title, self.opts.shelf_total or #books))
         y = y + section_h + math.max(4, math.floor(gap * .55))
     end
     local footer_h = math.max(36, math.min(48, math.floor(m.body_h * .045)))
@@ -2242,6 +2298,7 @@ function HomeWidget:updateSection(opts)
     self.opts.shelf_subtabs = opts.shelf_subtabs or {}
     self.opts.shelf_title = opts.shelf_title or self.opts.shelf_title
     self.opts.shelf_books = opts.shelf_books or {}
+    if opts.shelf_total ~= nil then self.opts.shelf_total = opts.shelf_total end
     self.opts.empty_text = opts.empty_text or self.opts.empty_text
     self.opts.on_open_book = opts.on_open_book or self.opts.on_open_book
     self.opts.on_hold_book = opts.on_hold_book or self.opts.on_hold_book

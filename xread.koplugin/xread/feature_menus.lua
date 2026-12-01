@@ -5,6 +5,9 @@
 -- 把 main.lua 的私有小工具（now_ms / readable_error / display_address / PAGE_MODES）
 -- 传进来，不复制实现，也不依赖全局变量。
 local Autotest = require("xread.autotest")
+local ffiutil = require("ffi/util")
+local ok_json_update, json_update = pcall(function() return require("json") end)
+if not ok_json_update then pcall(function() json_update = require("dkjson") end) end
 local UIManager = require("ui/uimanager")
 local InputDialog = require("ui/widget/inputdialog")
 local Menu = require("ui/widget/menu")
@@ -22,10 +25,6 @@ local Perf = require("xread.perf")
 local ProgressToast = require("xread.progress_toast")
 local BackendProbe = require("xread.backend_probe")
 local Repaint = require("xread.miui.repaint")
-local ffiutil = require("ffi/util")
-local json
-pcall(function() json = require("json") end)
-if not json then pcall(function() json = require("dkjson") end) end
 
 local M = {}
 
@@ -44,15 +43,21 @@ function M.install(env)
         -- 同一功能两处入口，用户会在两份列表里各点一遍。
         -- 「系统管理」= 点左上角「阅读X」的同一个入口（KOReader 自身菜单），
         -- 给「不想去点标题」的用户留一条明路；位置紧贴升级管理之前（都是「本机维护」类）。
+        -- 0.6.121 顺序调整（用户要求）：
+        --   「系统管理」= KOReader 自身菜单入口，改名「插件管理」，移到「加载管理」上面。
+        --   「测试管理」入口统一收口到 KOReader 主菜单「阅读X」→「关于本机」之上，
+        --   这里不再重复列一份（两处入口会让用户各点一遍、分不清哪个是主入口）。
         self:showMoreListPanel(_("更多"), {
             { label = _("我的书架"), callback = function() self:openShelf() end },
             -- 「本地书架」= 首页底部「本地阅读」按钮的同一入口（本机导出的 EPUB）。
             -- 放在「我的书架」后面：两者都是书架，先云端再本地。
             { label = _("本地书架"), callback = function() self:showLocalBooks() end },
+            -- 原「系统管理」：改名「插件管理」，并上移到「加载管理」之前。
+            -- 仍是同一个入口（点左上角「阅读X」打开的 KOReader 自身菜单）。
+            { label = _("插件管理"), callback = function() self:openReaderMenuFromHome() end },
             { label = _("加载管理"), callback = function() self:showBootManage() end },
-            { label = _("系统管理"), callback = function() self:openReaderMenuFromHome() end },
             -- 「升级管理」已从更多页移除：检查更新统一走「关于本机」，
-            -- 自动检查的周期沿用上次设置，不再单独给一个入口。
+            -- 升级只会在启动时静默查一次，之后都靠这里的「检查更新」手动触发。
             { label = _("关于本机"), callback = function() self:showAboutPanel() end },
         }, { hint = _("点击条目进入；点空白处返回。") })
     end
@@ -64,7 +69,9 @@ function M.install(env)
     local BOOT_TARGETS = {
         { key = "home",     label = _("我的首页"), desc = nil },
         { key = "shelf",    label = _("我的书架"), desc = nil },
-        { key = "koreader", label = _("进入 KOReader"), desc = _("原生界面") },
+        -- 0.6.120：第三个选项名改为「原生界面」四个字（原来是「进入 KOReader　原生界面」）。
+        -- key 仍是 koreader，开机行为不变，只改显示文案。
+        { key = "koreader", label = _("原生界面"), desc = nil },
     }
 
     function XRead:bootTarget()
@@ -89,9 +96,345 @@ function M.install(env)
                 end,
             }
         end
-        self:showMoreListPanel(_("首页管理"), items, {
+        -- 0.6.120：弹窗标题从「首页管理」改为「加载管理」，与「更多」面板入口名一致。
+        self:showMoreListPanel(_("加载管理"), items, {
             hint = _("开机后自动进入的界面，下次开机生效。"),
         })
+    end
+
+    -- ---------- 测试管理：服务端连通性 + 前端日志级别 ----------
+    -- 0.6.131：按用户要求改成「我的首页 → 设置 → 缓存管理」那套版式——
+    -- 白底圆角分组卡片、行内「左侧粗体标签 + 右侧分段按钮」，选中黑底白字。
+    -- 交互也与设置页一致：点一次生效，再点一次取消（取消 = 回到默认/关闭）。
+    -- 原来这里是「更多面板」式的一列长条，和设置页是两套观感。
+    --
+    -- 两行：
+    --   服务端联通性测试  [测试]                    点一下开始，再点一下取消
+    --   前端日志级别      [调试][正常][警告]        点一下生效，再点一下取消
+    local LOG_LEVEL_OPTIONS = {
+        { key = "debug",  label = _("调试") },
+        { key = "normal", label = _("正常") },
+        { key = "warn",   label = _("警告") },
+    }
+    function XRead:showTestManage()
+        local VerticalGroup = require("ui/widget/verticalgroup")
+        local HorizontalGroup = require("ui/widget/horizontalgroup")
+        local HorizontalSpan = require("ui/widget/horizontalspan")
+        local VerticalSpan = require("ui/widget/verticalspan")
+        local FrameContainer = require("ui/widget/container/framecontainer")
+        local CenterContainer = require("ui/widget/container/centercontainer")
+        local LeftContainer = require("ui/widget/container/leftcontainer")
+        local RightContainer = require("ui/widget/container/rightcontainer")
+        local InputContainer = require("ui/widget/container/inputcontainer")
+        local TextWidget = require("ui/widget/textwidget")
+        local TextBoxWidget = require("ui/widget/textboxwidget")
+        local LineWidget = require("ui/widget/linewidget")
+        local GestureRange = require("ui/gesturerange")
+        local Font = require("ui/font")
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Geom = require("ui/geometry")
+        local Modal = require("xread.miui.modal")
+
+        -- 尺寸与 showSettings 完全同一套：两个页面并排看不会一个宽一个窄
+        local sw, sh = Screen:getWidth(), Screen:getHeight()
+        local W = math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))
+        local pad = Screen:scaleBySize(18)
+        local inner_w = W - pad * 2
+        local hpad = Screen:scaleBySize(16)
+        local content_w = inner_w - 2 * hpad
+        local row_h = math.max(Screen:scaleBySize(44),
+            math.min(Screen:scaleBySize(58), math.floor(sh * 0.05)))
+        local face_title = Font:getFace("cfont", 22)
+        local face_row = Font:getFace("cfont", 17)
+        local face_seg = Font:getFace("cfont", 15)
+        local face_hint = Font:getFace("smallinfofont", 13)
+        local label_w = math.floor(content_w * 0.50)
+        local ctl_w = math.max(1, content_w - label_w)
+        local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
+
+        local dialog
+        local level = self:debugLogLevel()   -- "debug"|"normal"|"warn"|nil
+        local test_running = false
+        local test_gen = 0
+
+        -- 分段按钮：与设置页「服务器缓存预加载章节数」同一个形状
+        -- （1px 黑边、圆角 6、选中黑底白字）。可原地改文字/选中态，不重建面板，
+        -- 所以点一下不会整屏闪一次。
+        local SegButton = InputContainer:extend{
+            text = nil, width = nil, height = nil, active = false, callback = nil,
+        }
+        function SegButton:_redraw()
+            local bg = self.active and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
+            local fg = self.active and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+            local tw = TextWidget:new{
+                text = tostring(self.text or ""), face = face_seg, bold = self.active,
+                fgcolor = fg, max_width = math.max(1, self.width - Screen:scaleBySize(8)),
+            }
+            self.text_widget = tw
+            self[1] = FrameContainer:new{
+                bordersize = 1, color = Blitbuffer.COLOR_BLACK, radius = 6,
+                background = bg, width = self.width, height = self.height,
+                padding = 0, margin = 0,
+                CenterContainer:new{
+                    dimen = Geom:new{ w = math.max(1, self.width - 2),
+                        h = math.max(1, self.height - 2) },
+                    tw,
+                },
+            }
+        end
+        function SegButton:init()
+            self:_redraw()
+            self.dimen = Geom:new{ w = self.width, h = self.height }
+            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+        end
+        function SegButton:setActive(v)
+            if self.active == v then return end
+            self.active = v
+            self:_redraw()
+        end
+        function SegButton:setText(t)
+            if tostring(self.text or "") == tostring(t or "") then return end
+            self.text = t
+            self:_redraw()
+        end
+        function SegButton:onTap()
+            if self.callback then self.callback() end
+            return true
+        end
+        -- 自动验收：报出每个按钮的中心坐标，用例按「文字 → 坐标」点击
+        function SegButton:paintTo(bb, x, y)
+            if not self._pos_logged and Autotest.enabled() then
+                self._pos_logged = true
+                Autotest.logf("test_seg text=%s x=%d y=%d w=%d h=%d active=%s",
+                    tostring(self.text or ""),
+                    math.floor(x + self.width / 2), math.floor(y + self.height / 2),
+                    self.width, self.height, tostring(self.active))
+            end
+            return InputContainer.paintTo(self, bb, x, y)
+        end
+
+        local test_btn
+        local status_tw    -- 连通性结论
+        local level_tw     -- 日志级别当前值
+        local level_btns = {}
+
+        local function paint()
+            if dialog and not dialog._closed then
+                UIManager:setDirty(dialog, "ui")
+            end
+        end
+        local function setText(tw, text)
+            if not tw then return end
+            pcall(function()
+                tw:setText(tostring(text or ""))
+                tw:getSize()
+            end)
+        end
+        local function setStatus(text) setText(status_tw, text) end
+        local function setLevelText(text) setText(level_tw, text) end
+        local LEVEL_STATUS = {
+            debug  = _("当前级别：调试（最详细，含翻章/点目录等流水）"),
+            normal = _("当前级别：正常（关注的诊断）"),
+            warn   = _("当前级别：警告（只记失败与降级）"),
+        }
+
+        -- 日志级别：点一次生效，点同一个再取消（= 关闭诊断日志）
+        local function setLevel(key)
+            if level == key then
+                level = nil
+            else
+                level = key
+            end
+            self:saveSetting("log_level", level or "")
+            -- 老读法（0.6.120~0.6.130 只有开关）同步写一份，降级回老版本也不丢状态
+            self:saveSetting("debug_log", level and "1" or "0")
+            if level then
+                self:_logWrite("warn", "test", "===== 前端日志级别=%s =====", tostring(level))
+            end
+            for _i, btn in ipairs(level_btns) do
+                btn:setActive(btn.level_key == level)
+            end
+            setLevelText(level and LEVEL_STATUS[level] or _("当前级别：已关闭诊断日志"))
+            paint()
+        end
+
+        local function runTest()
+            if test_running then
+                -- 再点一次 = 取消本次测试（已经发出的探测结果丢弃）
+                test_running = false
+                test_gen = test_gen + 1
+                test_btn:setActive(false)
+                test_btn:setText(_("测试"))
+                setStatus(_("已取消本次测试。"))
+                paint()
+                return
+            end
+            test_running = true
+            test_gen = test_gen + 1
+            local gen = test_gen
+            test_btn:setActive(true)
+            test_btn:setText(_("测试中…"))
+            setStatus(T(_("正在检测 %1 …"), display_address(self:backendAddress())))
+            paint()
+            self:testConnection{
+                quiet = true,
+                on_result = function(ok, short)
+                    if gen ~= test_gen then return end   -- 已取消/已重开，丢弃
+                    test_running = false
+                    test_btn:setActive(false)
+                    test_btn:setText(_("测试"))
+                    setStatus(short or (ok and _("已连接") or _("连接失败")))
+                    paint()
+                end,
+            }
+        end
+
+        -- ---------- 行零件（与设置页同款） ----------
+        local function ctlRow(label_text, ctl)
+            return HorizontalGroup:new{ align = "center",
+                HorizontalSpan:new{ width = hpad },
+                LeftContainer:new{ dimen = Geom:new{ w = label_w, h = row_h },
+                    TextWidget:new{
+                        text = label_text, face = face_row, bold = true,
+                        max_width = label_w, fgcolor = Blitbuffer.COLOR_BLACK,
+                    } },
+                RightContainer:new{ dimen = Geom:new{ w = ctl_w, h = row_h }, ctl },
+                HorizontalSpan:new{ width = hpad },
+            }
+        end
+        local function rowLine()
+            return HorizontalGroup:new{ align = "center",
+                HorizontalSpan:new{ width = hpad },
+                LineWidget:new{ dimen = Geom:new{ w = content_w, h = 1 },
+                    background = Blitbuffer.COLOR_GRAY_D },
+                HorizontalSpan:new{ width = hpad },
+            }
+        end
+
+        test_btn = SegButton:new{
+            text = _("测试"), width = math.min(ctl_w, Screen:scaleBySize(120)),
+            height = seg_h, active = false, callback = runTest,
+        }
+        local seg_gap = Screen:scaleBySize(8)
+        local seg_w = math.max(Screen:scaleBySize(52),
+            math.floor((ctl_w - seg_gap * (#LOG_LEVEL_OPTIONS - 1)) / #LOG_LEVEL_OPTIONS))
+        local seg_group = HorizontalGroup:new{ align = "center" }
+        for _i, opt in ipairs(LOG_LEVEL_OPTIONS) do
+            local btn
+            btn = SegButton:new{
+                text = opt.label, width = seg_w, height = seg_h,
+                active = (level == opt.key),
+                callback = function() setLevel(opt.key) end,
+            }
+            btn.level_key = opt.key
+            level_btns[#level_btns + 1] = btn
+            seg_group[#seg_group + 1] = btn
+            if _i < #LOG_LEVEL_OPTIONS then
+                seg_group[#seg_group + 1] = HorizontalSpan:new{ width = seg_gap }
+            end
+        end
+
+        local test_row = ctlRow(_("服务端联通性测试"), test_btn)
+        local level_row = ctlRow(_("前端日志级别"), seg_group)
+        -- ---------- 引擎加载进度（0.6.139 起只保留「隐藏」） ----------
+        -- 进度条默认就是屏幕居中的，没有「居中还选什么」的问题，所以不再是
+        -- 「居中 / 隐藏」两态分段按钮，而是一个开关：关 = 按默认居中画，开 = 隐藏。
+        -- 用户能决定的只有「要不要藏起来」这一件事。
+        local open_current = self:openProgressMode() == "hide" and "hide" or "center"
+        local open_btn
+        local function setOpenProgress(key, from_click)
+            key = (key == "hide") and "hide" or "center"
+            if from_click and key == open_current then return end
+            open_current = key
+            self:saveSetting("open_progress", key)
+            pcall(function() require("xread.engine_progress").set_mode(key) end)
+            if open_btn then open_btn:setActive(key == "hide") end
+            paint()
+        end
+        -- 文案固定写「隐藏」：它是一个「要不要藏起来」的勾选框，
+        -- 高亮 = 已隐藏，不亮 = 按默认居中画（不再有「居中」这个选项）。
+        open_btn = SegButton:new{
+            text = _("隐藏"),
+            width = math.min(ctl_w, Screen:scaleBySize(120)),
+            height = seg_h, active = (open_current == "hide"),
+            callback = function() setOpenProgress(open_current == "hide" and "center" or "hide", true) end,
+        }
+        local open_row = ctlRow(_("引擎加载进度"), open_btn)
+        local card = FrameContainer:new{
+            bordersize = 1, color = Blitbuffer.COLOR_GRAY_B, radius = 8,
+            padding = 0, margin = 0, background = Blitbuffer.COLOR_WHITE,
+            width = inner_w,
+            VerticalGroup:new{ align = "left", test_row, rowLine(), level_row,
+                rowLine(), open_row },
+        }
+
+        -- 状态行固定高度：文字变了也不会把整张卡片顶得上下跳
+        -- 0.6.137：用户要「灰色但别太浅」——0x55 的中深灰 + 加粗，
+        -- 既和上面的黑色行标签区分开，又不会像 0xAA 那样在墨水屏上发虚。
+        local HINT_FG = Blitbuffer.COLOR_GRAY_5
+        local status_h = Screen:scaleBySize(22)
+        status_tw = TextWidget:new{
+            text = _("尚未测试（点右侧「测试」检测后端连通性）"),
+            face = face_hint, bold = true, fgcolor = HINT_FG, max_width = inner_w,
+        }
+        level_tw = TextWidget:new{
+            text = level and LEVEL_STATUS[level] or _("当前级别：已关闭诊断日志"),
+            face = face_hint, bold = true, fgcolor = HINT_FG, max_width = inner_w,
+        }
+        local status_box = LeftContainer:new{
+            dimen = Geom:new{ w = inner_w, h = status_h }, status_tw,
+        }
+        local level_box = LeftContainer:new{
+            dimen = Geom:new{ w = inner_w, h = status_h }, level_tw,
+        }
+
+        local title_tw = TextWidget:new{
+            text = _("测试管理"), face = face_title, bold = true,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        local close_w = UICommon.closeButtonSize()
+        local stretch = inner_w - title_tw:getSize().w - close_w
+        if stretch < 0 then stretch = 0 end
+
+        local box = VerticalGroup:new{ align = "left" }
+        box[#box + 1] = HorizontalGroup:new{ align = "center",
+            title_tw, HorizontalSpan:new{ width = stretch },
+            UICommon.closeButtonAtEdge(function()
+                Repaint.close(dialog)   -- 0.6.132：close 自带 full
+            end, pad, close_w) }
+        box[#box + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
+        box[#box + 1] = card
+        box[#box + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
+        box[#box + 1] = status_box
+        box[#box + 1] = level_box
+        box[#box + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
+        box[#box + 1] = TextBoxWidget:new{
+            text = T(_("诊断日志文件：%1"), self:debugLogPath()),
+            face = face_hint, width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY,
+        }
+
+        local frame = FrameContainer:new{
+            bordersize = 2, radius = 8, padding = pad,
+            background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK,
+            box,
+        }
+        dialog = Modal.show{
+            frame = frame,
+            on_close = function()
+                Repaint.close(dialog)   -- 0.6.132：close 自带 full
+            end,
+        }
+        if Autotest.enabled() then
+            -- 验收脚本没有真实触摸通道：把控件暴露出来，用例可直接触发（生产环境不设）
+            self._test_manage_ui = {
+                test = test_btn, levels = level_btns,
+                run_test = runTest, set_level = setLevel,
+                open_progress = open_btn, set_open_progress = setOpenProgress,
+            }
+            Autotest.logf("test_manage_open level=%s open_progress=%s",
+                tostring(level), tostring(open_current))
+            Autotest.flush()
+        end
     end
     -- 开机时自动进入：等 FileManager 首帧画完再切，避免被它的首帧盖住。
     -- 验收脚本（XREAD_AUTOTEST）自己控制进入方式，这里不抢。
@@ -171,175 +514,177 @@ function M.install(env)
         }
     end
     -- ---------- 升级管理：自动检查周期 ----------
-    -- 一小时 / 一天 / 一周 / 启动时（默认一天）。周期只管「自动检查」，
-    -- 手动「检查更新」不受影响。周期改完立即重排下一次检查。
-    local UPDATE_PERIODS = {
-        { key = "1h",   label = _("一小时") },
-        { key = "1d",   label = _("一天") },
-        { key = "1w",   label = _("一周") },
-        { key = "boot", label = _("启动时") },
-    }
-    local UPDATE_PERIOD_SECONDS = { ["1h"] = 3600, ["1d"] = 86400, ["1w"] = 7 * 86400 }
-
-    function XRead:updateCheckPeriod()
-        local v = tostring(self:getSetting("update_period", "1d") or "1d")
-        for _i, p in ipairs(UPDATE_PERIODS) do
-            if p.key == v then return v end
-        end
-        return "1d"
-    end
-
-    function XRead:showUpdateManage()
-        local cur = self:updateCheckPeriod()
-        local items = {}
-        for _i, p in ipairs(UPDATE_PERIODS) do
-            local key = p.key
-            items[#items + 1] = {
-                label = (key == cur and "● " or "○ ") .. p.label,
-                callback = function()
-                    self:saveSetting("update_period", key)
-                    self:_scheduleNextUpdateCheck()
-                    self:showUpdateManage()   -- 重建回显当前选择
-                end,
-            }
-        end
-        self:showMoreListPanel(_("升级管理"), items, {
-            hint = _("自动检查新版本的周期；发现新版才提示。"),
-        })
-    end
-    -- 书架/首页显示后错峰静默检查新版本（失败完全无声，仅首次发现时提示一次）
+    -- 升级检查策略：每次启动静默查一次，之后靠「关于本机 → 检查更新」手动触发。
+    -- 周期设置（1h/1d/1w/启动时）的入口早已从「更多」移除，整块周期代码一并删掉。
+    -- 书架/首页显示后错峰静默检查一次（失败完全无声，仅首次发现新版时提示一次）。
     function XRead:quietUpdateCheck(delay)
         if os.getenv("XREAD_NO_UPDATER") == "1" then return end
-        -- 首页会反复重建，别每次都发一遍列目录请求：整个会话只起一条检查链
+        -- 首页会反复重建，别每次都发一遍列目录请求：整个会话只查这一次
         if self._update_check_started then return end
-        -- 按「升级管理」里选的周期节流。这一条以前是每次启动都查，而查一次要在
-        -- UI 线程上同步跑「登录 + 列 WebDAV 目录」：实测 2.17s + 2.92s ≈ 5s，
-        -- 这 5 秒里点任何按钮都没反应（用户反馈的「卡一下之后点更多/系统管理没反应」
-        -- 就是它）。周期没到就直接跳过，一次都不发请求。
-        local secs = UPDATE_PERIOD_SECONDS[self:updateCheckPeriod()]
-        local last = tonumber(self:getSetting("update_last_check", "0")) or 0
-        if secs and last > 0 and os.time() - last < secs then
-            logger.info("xread update check skipped: within period, next in",
-                secs - (os.time() - last), "s")
-            return
-        end
         self._update_check_started = true
-        self._update_checked = true
         -- 延后到 45s：开机前 30s 是用户最可能连点的时候，别在这时候抢 UI 线程
         UIManager:scheduleIn(delay or 45, function() self:_runUpdateCheck() end)
     end
 
-    --- 按「升级管理」里的周期排下一次自动检查（「启动时」= 不重复）
-    function XRead:_scheduleNextUpdateCheck()
-        if os.getenv("XREAD_NO_UPDATER") == "1" then return end
-        if self._update_timer then
-            pcall(function() UIManager:unschedule(self._update_timer) end)
-            self._update_timer = nil
-        end
-        local secs = UPDATE_PERIOD_SECONDS[self:updateCheckPeriod()]
-        if not secs then return end
-        self._update_timer = function()
-            self._update_timer = nil
-            self:_runUpdateCheck()
-        end
-        UIManager:scheduleIn(secs, self._update_timer)
+    local _update_check_seq = 0
+    --- 子进程结果临时文件（写时先写 .tmp 再 rename，父进程不会读到半截 JSON）
+    function XRead:_updateResultPath()
+        _update_check_seq = _update_check_seq + 1
+        local dir = os.getenv("TMPDIR")
+        if not dir or dir == "" then dir = "/tmp" end
+        return string.format("%s/xread_update_check_%d_%d.json", dir, os.time(), _update_check_seq)
     end
 
-    --- 跑一次静默检查；先排下一次，本轮失败也不会把周期链断掉
+    --- 拿到 manifest/info 后的统一处理（子进程/同步降级两条路径共用）
+    function XRead:_handleUpdateResult(manifest, info)
+        if Autotest.enabled() then
+            Autotest.log("update_checked newer=" .. tostring(info.newer)
+                .. " local=" .. tostring(info.local_version)
+                .. " remote=" .. tostring(info.remote_version))
+        end
+        if info.newer and self._update_notified ~= info.remote_version then
+            self._update_notified = info.remote_version
+            self._update_manifest = manifest
+            self._update_info = info
+            self._update_notes = tostring(manifest.notes or "")
+            logger.info("xread update available",
+                tostring(info.local_version), "->", tostring(info.remote_version))
+            -- 正在看书就先攒着，回首页再提示，避免糊在正文上
+            if SHARED.open_path or self._opening_book then
+                self._update_pending_notice = true
+            else
+                self:_notifyUpdateWhenHomeReady()
+            end
+        end
+    end
+
+    --- 子进程内执行：登录 + 列目录 + 版本比较，结果 JSON 写临时文件。
+    -- 绝不能碰 UI；token 写回回调在此关掉，避免父子进程同时写设置文件。
+    function XRead:_childUpdateCheck(result_path)
+        local function writeResult(tbl)
+            local ok_enc, text = pcall(function() return json_update.encode(tbl) end)
+            if not ok_enc or type(text) ~= "string" then return end
+            local f = io.open(result_path .. ".tmp", "w")
+            if not f then return end
+            f:write(text)
+            f:close()
+            os.rename(result_path .. ".tmp", result_path)
+        end
+        local ok, res = pcall(function()
+            local client = self.client
+            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程
+            client.auth_sink = nil
+            -- 列目录要有效 token：未登录时后端直接 400 NEED_LOGIN，这一轮就白跑。
+            -- 子进程里静默补一次登录（不弹窗、不写设置），只为拿一个可用 token。
+            if not client.accessToken then
+                local u = tostring(self:getSetting("username", "") or "")
+                local p = tostring(self:getSetting("password", "") or "")
+                local addr = tostring(self:getSetting("address", "") or "")
+                if u ~= "" and p ~= "" then
+                    client.address = addr
+                    client:login(u, p)
+                end
+            end
+            local updater = require("xread/updater"):new{ client = client }
+            local manifest, info = self:checkUpdateBest(updater)
+            return { ok = true, manifest = manifest, info = info }
+        end)
+        if ok and type(res) == "table" then
+            writeResult(res)
+        else
+            writeResult({ ok = false, err = tostring(res) })
+        end
+    end
+
+    --- 同步降级检查（仅当 ffiutil.runInSubProcess 不可用，或 fork 失败时）。
+    -- 行为与子进程版一致：静默、失败不打扰用户；仍跑在主线程，故仅在老设备上走到。
+    function XRead:_runUpdateCheckSyncLegacy()
+        Trapper:wrap(function()
+            local ok, updater = pcall(function()
+                return require("xread/updater"):new{ client = self.client }
+            end)
+            if not ok then Trapper:clear() return end
+            if not self.client.accessToken then
+                local u = tostring(self:getSetting("username", "") or "")
+                local p = tostring(self:getSetting("password", "") or "")
+                local addr = tostring(self:getSetting("address", "") or "")
+                if u ~= "" and p ~= "" then
+                    pcall(function()
+                        self.client.address = addr
+                        self.client:login(u, p)
+                        self._token_addr = addr
+                        self._token_user = u
+                    end)
+                end
+            end
+            local ok_check, manifest, info = pcall(function() return self:checkUpdateBest(updater) end)
+            Perf.finish("update_check", "newer=" .. tostring(info and info.newer) .. ",sync")
+            Trapper:clear()
+            if not ok_check or not manifest or not info then
+                logger.warn("xread quiet update check failed:", tostring(ok_check and "no manifest" or manifest))
+                return
+            end
+            self:_handleUpdateResult(manifest, info)
+        end)
+    end
+
+    --- 跑一次静默检查；先排下一次，本轮失败也不会把周期链断掉。
+    -- 登录 + 列目录 + 版本比较整体挪进子进程：UI 线程只做 0.3s 一次的非阻塞轮询，
+    -- 彻底消除开机那次「同步登录 2.17s + 列目录 2.92s ≈ 5s 界面冻结」。
     function XRead:_runUpdateCheck()
         Perf.begin("update_check")
-        self:saveSetting("update_last_check", tostring(os.time()))
-        self:_scheduleNextUpdateCheck()
-        -- 以前的「登录 + 列 WebDAV 目录」在 UI 线程同步跑（socket.http 不让出），
-        -- 实测 2.17s + 2.92s ≈ 5s 完全冻屏。现在整段挪进 fork：
-        -- 子进程把结果写进管道，父进程只做 0.3s 一次的非阻塞 waitpid 轮询。
-        local client = self.client
-        local plugin = self
-        local address = tostring(self:getSetting("address", "") or "")
-        local user = tostring(self:getSetting("username", "") or "")
-        local pass = tostring(self:getSetting("password", "") or "")
-        local started = os.time()
-        local ok_fork, pid, fd = pcall(ffiutil.runInSubProcess, function(_pid, write_fd)
-            local ok_mod, json_mod = pcall(function() return require("json") end)
-            if not ok_mod or not json_mod then json_mod = require("dkjson") end
-            local function send(tbl)
-                if not write_fd then return end
-                local ok_enc, body = pcall(json_mod.encode, tbl)
-                if ok_enc then pcall(ffiutil.writeToFD, write_fd, body, true) end
-            end
-            local ok_u, updater = pcall(function()
-                return require("xread/updater"):new{ client = client }
-            end)
-            if not ok_u then send{ ok = false, err = tostring(updater) } return end
-            -- 子进程里别写设置文件，避免和父进程抢同一份 xread.lua
-            client.onAuthChanged = nil
-            if not client.accessToken and user ~= "" and pass ~= "" then
-                pcall(function()
-                    client.address = address
-                    client:login(user, pass)
-                end)
-            end
-            local ok_check, manifest, info = pcall(function()
-                return plugin:checkUpdateBest(updater)
-            end)
-            send{
-                ok = ok_check and manifest ~= nil and info ~= nil,
-                manifest = manifest,
-                info = info,
-                err = ok_check and "" or tostring(manifest),
-            }
-        end, true)
-        if not (ok_fork and type(pid) == "number") then
-            Perf.finish("update_check", "fork_failed")
-            logger.warn("xread update check fork failed:", tostring(pid))
+        -- 每次启动只查一次，不再排周期任务；想再查走「关于本机 → 检查更新」
+        if not (type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function") then
+            self:_runUpdateCheckSyncLegacy()
             return
         end
-        local function poll()
-            if not ffiutil.isSubProcessDone(pid, false) then
-                if os.time() - started < 25 then
-                    UIManager:scheduleIn(0.3, poll)
-                else
-                    pcall(ffiutil.readAllFromFD, fd)
-                    Perf.finish("update_check", "timeout")
-                end
-                return
-            end
-            local ok_read, raw = pcall(ffiutil.readAllFromFD, fd)
-            local ok_dec, res = pcall(function() return json.decode(raw or "") end)
-            if not (ok_read and ok_dec and type(res) == "table") then
-                Perf.finish("update_check", "bad_result")
-                logger.warn("xread quiet update check failed:", tostring(raw))
-                return
-            end
-            local manifest, info = res.manifest, res.info
-            Perf.finish("update_check", "newer=" .. tostring(info and info.newer)
-                .. " ok=" .. tostring(res.ok))
-            if not res.ok or type(manifest) ~= "table" or type(info) ~= "table" then
-                -- 静默失败，但留下可查的痕迹（离线/没登录是常态，不打扰用户）
-                logger.warn("xread quiet update check failed:", tostring(res.err))
-                return
-            end
-            if Autotest.enabled() then
-                Autotest.log("update_checked newer=" .. tostring(info.newer)
-                    .. " local=" .. tostring(info.local_version)
-                    .. " remote=" .. tostring(info.remote_version))
-            end
-            if info.newer and self._update_notified ~= info.remote_version then
-                self._update_notified = info.remote_version
-                self._update_manifest = manifest
-                self._update_info = info
-                self._update_notes = tostring(manifest.notes or "")
-                logger.info("xread update available",
-                    tostring(info.local_version), "->", tostring(info.remote_version))
-                -- 正在看书就先攒着，回首页再提示，避免糊在正文上
-                if SHARED.open_path or self._opening_book then
-                    self._update_pending_notice = true
-                else
-                    self:_notifyUpdateWhenHomeReady()
-                end
-            end
+        local result_path = self:_updateResultPath()
+        local ok_fork, pid = pcall(ffiutil.runInSubProcess, function()
+            self:_childUpdateCheck(result_path)
+        end, false)
+        if not (ok_fork and type(pid) == "number") then
+            logger.warn("xread update check fork failed:", tostring(pid))
+            self:_runUpdateCheckSyncLegacy()
+            return
         end
-        poll()
+        local t0 = os.time()
+        local function poll()
+            local f = io.open(result_path, "r")
+            if f then
+                local text = f:read("*a") or ""
+                f:close()
+                pcall(os.remove, result_path)
+                -- 子进程已写完文件、即将退出，这里阻塞回收近乎为 0，避免僵尸
+                pcall(function() ffiutil.isSubProcessDone(pid, true) end)
+                local ok_dec, data = pcall(function() return json_update.decode(text) end)
+                Perf.finish("update_check", "via=subprocess")
+                if ok_dec and type(data) == "table" and data.ok and data.manifest and data.info then
+                    self:_handleUpdateResult(data.manifest, data.info)
+                else
+                    logger.warn("xread quiet update check failed (child):",
+                        tostring(ok_dec and data and data.err or "no result"))
+                end
+                return
+            end
+            -- 子进程已退出却没写结果（崩溃/被杀）：不必等满超时
+            local alive = true
+            pcall(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+            if not alive then
+                pcall(os.remove, result_path)
+                Perf.finish("update_check", "via=subprocess,no-result")
+                logger.warn("xread update check child exited without result")
+                return
+            end
+            if os.time() - t0 > 25 then
+                pcall(function() ffiutil.terminateSubProcess(pid) end)
+                pcall(function() ffiutil.isSubProcessDone(pid, false) end)
+                pcall(os.remove, result_path)
+                Perf.finish("update_check", "via=subprocess,timeout")
+                return
+            end
+            UIManager:scheduleIn(0.3, poll)
+        end
+        UIManager:scheduleIn(0.3, poll)
     end
     -- 关于本机：插件版本 / 后端版本 / 固件版本 / 检查更新
     function XRead:showAboutPanel()
@@ -483,7 +828,7 @@ function M.install(env)
                     local reason = ok and _("服务端与插件目录内都没有可用的更新包")
                         or readable_error(manifest)
                     logger.warn("xread update check failed:", tostring(reason))
-                    self:showInfo{ msg = _("检查更新失败"), note = T(_("原因：%1"), reason) }
+                    self:showInfo{ title = _("检查更新"), msg = _("检查更新失败"), note = T(_("原因：%1"), reason) }
                     return
                 end
                 self._update_manifest = manifest
@@ -492,7 +837,7 @@ function M.install(env)
                 self._update_pending_notice = nil
                 if not info.newer then
                     -- 非失败但需要回执：不然点了没反应像卡住
-                    self:showInfo(T(_("当前 %1 已是最新版本"), tostring(info.local_version)))
+                    self:showInfo{ title = _("检查更新"), msg = T(_("当前 %1 已是最新版本"), tostring(info.local_version)) }
                     return
                 end
                 self._update_notified = info.remote_version
@@ -534,18 +879,18 @@ function M.install(env)
             -- 否则 SHARED.more_panel 残留一个已关闭的 dialog，下次开面板时
             -- showMoreListPanel 会拿到失效引用、白关一次并误报 more_panel_reuse。
             if SHARED.more_panel == panel then SHARED.more_panel = nil end
-            pcall(function() UIManager:close(panel) end)
+            pcall(function() Repaint.close(panel) end)   -- 0.6.132
             if Autotest.enabled() then
                 Autotest.log("confirm_closed_about_panel")
             end
-            -- 面板比确认框大：面板关掉后必须整屏重刷，否则它露在框外的边缘会留成残影
-            Repaint.after()
+            -- 0.6.132：整屏 full 已由 Repaint.close(panel) 同 tick 排出，无需再补刷。
         end
         -- 唯一确认框：一句话说明，更新 + 重启合并成一次询问
         local body = T(_("新版本 %1 已就绪。"), tostring(info.remote_version))
         local owner = self
         local box
         box = MessageBox.confirm{
+            title = _("检查更新"),
             msg = body,
             note = _("安装后自动重启，阅读进度不受影响。"),
             ok_text = _("升级"),
@@ -593,8 +938,10 @@ function M.install(env)
             self._update_info = nil
             logger.info("xread update installed:",
                 tostring(changed), "changed,", tostring(skipped), "skipped")
+            -- 0.6.95：精简括号内容，避免一行放不下换行。
+            -- 原「变更 %1 个文件，跳过 %2 个未变更」→「变更%1个，未变更%2个文件」。
             self:showInfo{
-                msg = T(_("更新完成（变更 %1 个文件，跳过 %2 个未变更）"),
+                msg = T(_("更新完成（变更%1个，未变更%2个文件）"),
                     tostring(changed), tostring(skipped)),
                 note = _("正在重启 KOReader…"),
             }
@@ -683,13 +1030,15 @@ function M.install(env)
         local function saveAndClose()
             saveDraft()
             self._server_draft = nil
-            if dialog then UIManager:close(dialog) end
-            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
+            Repaint.close(dialog)   -- 0.6.132：close 自带 full
         end
 
         local function refreshDialog()
-            if dialog then UIManager:close(dialog) end
-            -- 只换波形、不整屏深刷：原来每改一个字段就全屏黑白闪一次
+            -- 0.6.133：改一个字段就重建卡片。这里刻意用 ui（局部）而不是 full ——
+            -- 整屏黑白闪一次太扎眼；旧卡片边框被新卡片整屏覆盖，退出时 saveAndClose
+            -- 的 full 会彻底清掉。走 Repaint.close 是为了顺手撤销挂起的 after 补刷
+            -- （否则 0.12s 后会多刷一次 full）。
+            if dialog then Repaint.close(dialog, "ui") end
             UIManager:setDirty("all", "ui")
             self:showServerManage()
         end
@@ -701,12 +1050,12 @@ function M.install(env)
                 input = tostring(draft[key] or ""),
                 input_type = "string",
                 buttons = {{
-                    { text = _("取消"), callback = function() UIManager:close(d) end },
+                    { text = _("取消"), callback = function() Repaint.close(d) end },
                     {
                         text = _("确定"), is_enter_default = true,
                         callback = function()
                             draft[key] = d:getInputValue()
-                            UIManager:close(d)
+                            Repaint.close(d)
                             refreshDialog()
                         end,
                     },
@@ -862,13 +1211,13 @@ function M.install(env)
         local function saveAndClose()
             saveDraft()
             self._account_draft = nil
-            if dialog then UIManager:close(dialog) end
+            Repaint.close(dialog)   -- 0.6.132：close 自带 full
             self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
-            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
         end
 
         local function refreshDialog()
-            if dialog then UIManager:close(dialog) end
+            -- 0.6.133：同上，替换式重开走 ui 局部刷，避免改一项整屏黑闪
+            if dialog then Repaint.close(dialog, "ui") end
             UIManager:setDirty("all", "ui")
             self:showAccountManage()
         end
@@ -881,12 +1230,12 @@ function M.install(env)
                 input_type = is_password and "password" or "string",
                 text = is_password and _("密码将以明文保存在本地配置文件中") or nil,
                 buttons = {{
-                    { text = _("取消"), callback = function() UIManager:close(d) end },
+                    { text = _("取消"), callback = function() Repaint.close(d) end },
                     {
                         text = _("确定"), is_enter_default = true,
                         callback = function()
                             draft[key] = d:getInputValue()
-                            UIManager:close(d)
+                            Repaint.close(d)
                             refreshDialog()
                         end,
                     },
@@ -1047,7 +1396,8 @@ function M.install(env)
         local dialog  -- forward
 
         local function refresh(new_page)
-            if dialog then UIManager:close(dialog) end
+            -- 0.6.133：翻页 = 换一屏条目，旧卡片的行线会被新卡片盖住；用 ui 局部刷
+            if dialog then Repaint.close(dialog, "ui") end
             self:_showShelfManageDialog(books, selected, new_page or page)
         end
         local BookRow = InputContainer:extend{
@@ -1122,6 +1472,7 @@ function M.install(env)
             end
             if #urls == 0 then self:showInfo(_("先勾选要删除的书")); return end
             MessageBox.confirm{
+                title = _("删除书籍"),
                 msg = T(_("删除所选 %1 本书？"), #urls),
                 note = _("服务器上的书、缓存和进度都会移除，无法撤销。"),
                 ok_text = _("删除"),
@@ -1232,7 +1583,9 @@ function M.install(env)
             text = _("返回"), width = Screen:scaleBySize(100), height = btn_h,
             text_font_size = 15, bordersize = 1, radius = 6,
             callback = function()
-                if dialog then UIManager:close(dialog) end
+                -- 0.6.133：「返回」是纯关闭（后面不再 show 新卡片），裸 close 会被
+                -- 兜底成整屏 partial，卡片细边框以灰影留在正文上。必须给 full。
+                if dialog then Repaint.close(dialog) end
             end,
         }
         local frame = FrameContainer:new{
@@ -1285,14 +1638,12 @@ function M.install(env)
                 self[1] = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
             end
             function DialogClass:onClose()
-                UIManager:close(self)
-                Repaint.after()
+                Repaint.close(self)   -- 0.6.132：close 自带 full
                 return true
             end
             -- 子控件（书行/按钮）的 Tap 会先被消费；点卡片外空白冒泡到这里 → 关闭
             function DialogClass:onTap()
-                UIManager:close(self)
-                Repaint.after()
+                Repaint.close(self)   -- 0.6.132：close 自带 full
                 return true
             end
             dialog = DialogClass:new{}
@@ -1329,6 +1680,8 @@ function M.install(env)
         if changed then
             self.client.address = addr
             self.client.accessToken = nil   -- 换地址后需重登
+            -- 0.6.106：清掉持久化的登录态，否则下次启动会拿旧地址/旧账号的 token
+            pcall(function() self:_clearAuthState() end)
             if self.cover_cache then self.cover_cache.base_url = addr end
         end
         -- 地址改动后：立刻解除「连不上」冷却，并异步测一次新地址
@@ -1438,8 +1791,7 @@ function M.install(env)
         end
 
         local function closeSelf()
-            if dialog then UIManager:close(dialog) end
-            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
+            Repaint.close(dialog)   -- 0.6.132：close 自带 full
         end
 
         local function saveAndClose()
@@ -1450,8 +1802,8 @@ function M.install(env)
         end
 
         local function refreshDialog()
-            if dialog then UIManager:close(dialog) end
-            -- 只换波形、不整屏深刷：原来每改一个字段就全屏黑白闪一次
+            -- 0.6.133：替换式重开，保持 ui 局部刷（避免每改一项整屏黑闪）
+            if dialog then Repaint.close(dialog, "ui") end
             UIManager:setDirty("all", "ui")
             self:showSettings()
         end
@@ -1548,12 +1900,12 @@ function M.install(env)
                 input_type = is_password and "password" or "string",
                 text = is_password and _("密码将以明文保存在本地配置文件中") or nil,
                 buttons = {{
-                    { text = _("取消"), callback = function() UIManager:close(d) end },
+                    { text = _("取消"), callback = function() Repaint.close(d) end },
                     {
                         text = _("确定"), is_enter_default = true,
                         callback = function()
                             local value = d:getInputValue()
-                            UIManager:close(d)
+                            Repaint.close(d)
                             on_ok(value)
                         end,
                     },

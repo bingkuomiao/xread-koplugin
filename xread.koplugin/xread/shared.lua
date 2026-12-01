@@ -23,10 +23,27 @@ return {
     -- TOC 只覆盖这一段，翻页换算全书章节号时需要它。
     doc_first = nil,
     doc_last = nil,
+    -- 0.6.138：漫画（CBZ）包内的「第几页 ↔ 第几话」布局，
+    -- 由 xread/comic_layout.lua 扫描包内图片名得到。CBZ 没有 TOC，
+    -- 没有这份布局就完全算不出当前在读第几话。
+    comic_layout = nil,
+    -- 当前打开的是否为漫画包（翻页/续章/落点走漫画分支）
+    is_comic = nil,
     cover_paths = nil,  -- 书架这一页已缓存的封面，目录页复用
     prev_end_action = nil,
     -- 正文简繁转换模式（none / s 转简体 / t 转繁体）。
     -- 原来是 main.lua 的模块级 local，拆模块后 zhText 与正文设置分处两个文件，
     -- 放在共享状态里两边才看得到同一个值。
     zh_mode = "none",
+    -- 0.6.116：缓存写入后通知目录页刷新灰底的回调（由 XRead init 注册，
+    -- 供 local 函数 bgStep / 上一章预缓存 poll 在子进程写盘后调用）。
+    catalog_cache_notify = nil,
+    -- 0.6.116：switchDocument 换章/换文档期间为 true，用于区分「跳章关旧文档」与「真正退出书籍」，
+    -- 避免退出清缓存时误把跳章当作退出而清掉刚缓存的章节。
+    doc_switching = nil,
+    -- 0.6.128：已移除 0.6.124 引入的页尾文字门控（_footer_pending / _footer_pending_gen）。
+    -- 门控试图用「掐空生成器 + 延迟解锁」控制页码与正文的先后，但无论解锁提前还是
+    -- 延后，真机上始终有「页码先于正文」或「正文先出、页码后出」的时序错位。
+    -- 现回归 KOReader 原生页尾绘制：页码由 ReaderFooter 自己随翻页/渲染刷新，
+    -- 不再人为延迟或门控。
 }

@@ -87,6 +87,17 @@ function M.install(env)
         return tostring(self:getSetting("sync_on_exit", "0") or "0") == "1"
     end
 
+    -- ---------- 打开书籍时的引擎加载进度条 ----------
+    -- KOReader 核心在加载/渲染超过 2 秒时画一条进度条，位置固定在屏幕左上角。
+    -- 开书慢时（首次只有一章、要等后端与 crengine）它会长时间挂在首页上，
+    -- 观感像残影/故障。这里给两种落点：居中显示（默认）/ 隐藏。
+    -- 实现见 xread/engine_progress.lua（替换 ReaderRolling.showEngineProgress）。
+    function XRead:openProgressMode()
+        local v = tostring(self:getSetting("open_progress", "center") or "center")
+        if v ~= "hide" then v = "center" end
+        return v
+    end
+
     -- 云端进度快照（模块级）：60s 内连续开书只拉一次书架，
     -- 避免每开一本书都在 UI 线程上多等一个网络往返。
     local CLOUD_PROGRESS = { at = 0, map = nil }
@@ -116,18 +127,42 @@ function M.install(env)
 
     --- 退出同步的实际动作：把当前章推到云端，并同步写进本地书架缓存
     function XRead:_uploadProgressOnExit()
-        if not self:syncOnExitEnabled() then return end
+        if not self:syncOnExitEnabled() then
+            self:dlogd("sync_exit", "skip reason=disabled")
+            return
+        end
         local book, idx = SHARED.book, tonumber(SHARED.index)
         if not (book and idx) then return end
-        if not self:_backendUsable() then return end
+        if not self:_backendUsable() then
+            self:dlogw("sync_exit", "skip chapter=%d reason=backend_unusable", idx)
+            return
+        end
         local zero = math.max(0, idx - 1)
-        local ok = pcall(function() self.client:saveBookProgress(book, zero) end)
-        if not ok then return end
-        pcall(function()
-            self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time())
+        -- 0.6.138 全流程日志：退出同步（异步执行，所以这里只记「已提交」）
+        self:dlog("sync_exit", "submit chapter=%d zero=%d book=%s",
+            idx, zero, tostring(book.name))
+        -- 0.6.137：这一句原来是同步 HTTP（超时 5s，token 过期时还会先登录一次），
+        -- 而它跑在 onCloseDocument 里 —— 关书时 UI 线程直接冻住，用户看到的就是
+        -- 「退出后点阅读X/插件管理半天没反应」。改到子进程：失败静默，
+        -- 下次开书/退出会再报一次进度，语义不变。
+        local client, meta = self.client, self.meta_cache
+        local book_url = book.bookUrl or book.name
+        local forked = self:_spawnNetTask(function()
+            pcall(function() client:saveBookProgress(book, zero) end)
+            pcall(function()
+                meta:updateShelfProgress(book_url, zero, os.time())
+            end)
         end)
+        if not forked then
+            -- 没有 ffiutil 的老环境：保持原来的同步上传
+            local ok = pcall(function() client:saveBookProgress(book, zero) end)
+            if not ok then return end
+            pcall(function()
+                meta:updateShelfProgress(book_url, zero, os.time())
+            end)
+        end
         if Autotest.enabled() then
-            Autotest.log("sync_exit chapter=" .. tostring(idx))
+            Autotest.log("sync_exit chapter=" .. tostring(idx) .. " async=" .. tostring(forked))
         end
     end
     -- 简繁切换：切完要把当前正文文件按新模式重拼一遍再热重载，
@@ -195,15 +230,14 @@ function M.install(env)
         local dialog  -- forward
 
         local function refreshDialog()
-            if dialog then UIManager:close(dialog) end
-            -- 只换波形、不整屏深刷，避免每改一项就全屏黑白闪一次
+            -- 0.6.133：替换式重开，保持 ui 局部刷（不整屏黑闪），但走统一出口
+            if dialog then Repaint.close(dialog, "ui") end
             UIManager:setDirty("all", "ui")
             self:showBookSettingsPanel()
         end
 
         local function closePanel()
-            if dialog then UIManager:close(dialog) end
-            Repaint.after()   -- 关闭后补刷防残影；若紧接着开新界面会被 commit 取消
+            Repaint.close(dialog)   -- 0.6.132：close 自带 full
         end
         local sw, sh = Screen:getWidth(), Screen:getHeight()
         local W = math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))
@@ -391,7 +425,8 @@ function M.install(env)
                 local f = self.ui and self.ui.font
                 v = f and f.configurable and tonumber(f.configurable.font_size)
             end)
-            return tostring(v or 22)
+            -- 0.6.139：兜底值改用插件持有的偏号（默认 20），不再是写死的 22
+            return tostring(v or self:fontSizePref())
         end
         local font_face_row = row(_("字体"),
             currentFontFace() ~= "" and currentFontFace() or _("系统默认"),
@@ -429,7 +464,7 @@ function M.install(env)
             end, { arrow = true })
         local font_size_row = row(_("字号"), currentFontSize() .. "px", function()
             local items = {}
-            local cur = tonumber(currentFontSize()) or 22
+            local cur = tonumber(currentFontSize()) or self:fontSizePref()
             for _i, s in ipairs({16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38}) do
                 items[#items + 1] = {
                     label = tostring(s),
@@ -440,6 +475,9 @@ function M.install(env)
                             if fo then
                                 fo.configurable.font_size = s
                                 self.ui.document:setFontSize(Screen:scaleBySize(s))
+                                -- 0.6.139：记进插件设置，新章节打开时按这个号数对齐
+                                -- （每章是独立 html，只改当前文档的话翻回老章会变回去）
+                                self:rememberFontSize(s)
                                 local Event = require("ui/event")
                                 self.ui:handleEvent(Event:new("UpdatePos"))
                             end
@@ -474,6 +512,10 @@ function M.install(env)
         local exit_sync_row = toggleRow(_("退出上传进度"), self:syncOnExitEnabled(), function()
             self:saveSetting("sync_on_exit", self:syncOnExitEnabled() and "0" or "1")
         end)
+
+        -- ---------- 打开管理（0.6.136 已搬到「测试管理」弹窗） ----------
+        -- 开书进度条落点属于「诊断/试验性」开关，和日志级别放在一起更顺手，
+        -- 正文设置里只保留页面 / 字体 / 同步三组，不再单开一组。
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("页面管理"))
         rows[#rows + 1] = card({ indent_row, footer_row })

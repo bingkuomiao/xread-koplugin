@@ -74,6 +74,11 @@ local GridShelf = FocusManager:extend{
 
 local scaled = UiKit.scaled
 
+-- 与首页 section_header 用同一套 face 缩放，保证两处标题样式完全一致。
+local UiScale = require("xread.miui.ui_scale")
+local function face(name, nominal, maximum, minimum)
+    return UiScale.face(name, nominal, maximum, minimum)
+end
 
 -- 自己按字符宽度折成两行，避免 TextBoxWidget 在固定高度下只显示一行。
 
@@ -418,11 +423,14 @@ function GridShelf:init()
     local last = math.min(#books, first + page_size - 1)
     -- 细顶栏：小字号 + 数量 + 分隔线，不再是一整行巨型标题。
 
+    -- 与首页 section_header 同款 toc-kit 标题：粗黑标题 + 灰色小字「共 N 本」。
     local header_text = TextWidget:new{
 
         text = self.title or _("我的书架"),
 
-        face = Font:getFace("tfont", scaled(14)),
+        face = face("smallinfofont", 11.2, 15.2),
+
+        bold = true,
 
         fgcolor = Blitbuffer.COLOR_BLACK,
 
@@ -432,11 +440,11 @@ function GridShelf:init()
 
     local count_text = TextWidget:new{
 
-        text = T(_("共 %1 本 · 长按封面看目录"), tostring(#books)),
+        text = T(_("共 %1 本"), tostring(#books)),
 
-        face = Font:getFace("cfont", scaled(11)),
+        face = face("cfont", 9.8, 13, 8.2),
 
-        fgcolor = Blitbuffer.COLOR_GRAY_6,
+        fgcolor = Blitbuffer.COLOR_DARK_GRAY,
 
     }
 
@@ -454,25 +462,17 @@ function GridShelf:init()
 
             CenterContainer:new{
 
-                dimen = Geom:new{ w = L.screen_w, h = L.header_h - 1 },
+                dimen = Geom:new{ w = L.screen_w, h = L.header_h },
 
                 HorizontalGroup:new{
 
                     header_text,
 
-                    HorizontalSpan:new{ width = scaled(12) },
+                    HorizontalSpan:new{ width = scaled(7) },
 
                     count_text,
 
                 },
-
-            },
-
-            LineWidget:new{
-
-                dimen = Geom:new{ w = L.screen_w, h = 1 },
-
-                background = Blitbuffer.COLOR_GRAY_D,
 
             },
 

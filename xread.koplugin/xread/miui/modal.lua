@@ -58,8 +58,9 @@ function M.show(opts)
 
     -- 单实例：先关掉在屏的旧浮层（只 close widget；旧的 on_close 语义由它自己的
     -- 关闭路径负责，这里不重复触发业务回调，避免 saveDraft 被调用两次）。
+    -- 0.6.133：走 Repaint.close（自带 full），与下面 Repaint.commit() 同 tick 合并成 1 次。
     if still_shown(live) then
-        pcall(function() UIManager:close(live) end)
+        pcall(function() Repaint.close(live) end)
     end
     live = nil
     -- 与卡片底座互斥：show 前关掉在屏的提示卡/进度卡（保留 sticky 卡）。

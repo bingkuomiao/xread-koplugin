@@ -10,6 +10,12 @@ local lfs         = require("libs/libkoreader-lfs")
 local ChapterCache = {}
 ChapterCache.__index = ChapterCache
 
+-- 0.6.116：缓存写入通知器。目录页样式要严格跟随缓存，缓存落盘后必须让
+-- 打开的目录页立即重算灰底，而不是等 1.5s 轮询（且轮询 idle 80 次后会停）。
+-- 用模块级单例回调（进程内唯一），由 XRead 在创建 chapter_cache 后注册。
+local _onPut = nil
+function ChapterCache.setOnPut(fn) _onPut = fn end
+
 local function safeName(s)
     s = tostring(s or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
     if #s > 60 then s = s:sub(1, 60) end
@@ -70,11 +76,19 @@ function ChapterCache:has(book, index)
 end
 
 function ChapterCache:get(book, index)
-    local f = io.open(self:pathFor(book, index), "r")
+    local path = self:pathFor(book, index)
+    local f = io.open(path, "r")
     if not f then return nil end
     local data = f:read("*a")
     f:close()
     if not data or data == "" then return nil end
+    -- 0.6.139：「[图 1][图 2]…」是漫画被误当文本的产物，不是正文。
+    -- 命中这类脏缓存就地删除，让调用方重新走网络并重新判漫画
+    -- （老用户机器上已经躺着的坏缓存靠这里自愈，不需要手动清缓存）。
+    if XUtil.is_comic_placeholder(data) then
+        pcall(os.remove, path)
+        return nil
+    end
     return data
 end
 
@@ -83,6 +97,11 @@ end
 -- 而缓存没有校验机制，下次会把这半截当成整章读进来，且永远不会自愈。
 function ChapterCache:put(book, index, text)
     if not text or text == "" then return nil end
+    -- 0.6.139：漫画的「正文」是一串 [图 N] 占位，绝不能进文本缓存 ——
+    -- 写进去就等于把这本书钉死成「小说」，之后每次打开都跳过漫画判定。
+    if XUtil.is_comic_placeholder(text) then
+        return nil
+    end
     util.makePath(self:dirFor(book))
     local path = self:pathFor(book, index)
     local tmp = path .. ".tmp"
@@ -94,7 +113,10 @@ function ChapterCache:put(book, index, text)
         os.remove(tmp)
         return nil
     end
-    if os.rename(tmp, path) then return path end
+    if os.rename(tmp, path) then
+        if _onPut then pcall(_onPut, book, index) end
+        return path
+    end
     -- rename 不可用时（个别文件系统）退化为直接覆盖写
     os.remove(tmp)
     local f2 = io.open(path, "w")
@@ -105,6 +127,7 @@ function ChapterCache:put(book, index, text)
         os.remove(path)
         return nil
     end
+    if _onPut then pcall(_onPut, book, index) end
     return path
 end
 

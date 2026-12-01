@@ -150,6 +150,16 @@ function Client:health(opts)
     return self:httpGet(self.address .. "/reader3/health", { timeout = t })
 end
 
+--- 鉴权参数落盘回调（0.6.106 token 持久化）
+-- client 本身不持有 settings（它是纯网络层，autotest 里也会独立 new 一个），
+-- 所以由 main.lua 把「写回设置」的函数注入进来；没注入时是空操作，
+-- 这样独立 new 的 client（如自动更新验收）不会污染真实设置文件。
+function Client:_persistAuth()
+    if type(self.auth_sink) == "function" then
+        pcall(self.auth_sink, self)
+    end
+end
+
 --- 登录，成功后自动保存鉴权参数（封面本地资源接口需要）
 function Client:login(username, password)
     self.username, self.password = username, password
@@ -159,19 +169,18 @@ function Client:login(username, password)
     }, { timeout = 8 })
     Perf.finish("net_login")
     assert(res.isSuccess, "登录失败: " .. tostring(res.errorMsg))
+    -- 0.6.139：有的后端在「密码错误」时也返回 isSuccess=true，只是 data 里不带
+    -- accessToken。以前这种响应会被当成登录成功，于是改错密码后毫无提示
+    -- （真机反馈「改错密码没有提示，改错账号反而有」）。没有令牌一律按失败处理。
+    local token = res.data and res.data.accessToken
+    assert(type(token) == "string" and token ~= "",
+        "登录失败: " .. (tostring(res.errorMsg or "") ~= ""
+            and tostring(res.errorMsg) or "服务器未返回访问令牌"))
     self.accessToken = res.data and res.data.accessToken
     self.secureKey = res.data and res.data.secureKey
     self.userNS = res.data and res.data.userNS
-    self:_notifyAuth()
+    self:_persistAuth()
     return res
-end
-
---- 鉴权状态变化回调：由插件层把 token 持久化，下次启动直接复用，
---- 省掉一次 0.9~2.2s 的同步登录。登录和 401 自愈都会触发。
-function Client:_notifyAuth()
-    if type(self.onAuthChanged) == "function" then
-        pcall(self.onAuthChanged, self)
-    end
 end
 
 --- 统一 URL 拼接（对应前端 url() 函数逻辑）
@@ -218,17 +227,22 @@ end
 local sanitizeJson = XUtil.sanitizeJson
 
 --- 鉴权失败判定
--- 后端的鉴权失败有三种表现，都要认：
---   ① HTTP 401/403；
---   ② HTTP 200 但 isSuccess=false + 提示里带 token/登录/未授权；
---   ③ HTTP 400 + errorMsg="NEED_LOGIN"——token 过期时实测就是这个，
---      持久化 token 后每次启动都可能遇到，认不出来就会一直"取不到书架"。
+-- 后端两种表现都要认：HTTP 401/403，以及 HTTP 200 但 isSuccess=false 且提示里带
+-- token/登录/未授权（部分版本的 reader3 走后者）。
 local function isAuthFailure(code, data)
     code = tonumber(code)
     if code == 401 or code == 403 then return true end
-    if (code == 200 or code == 400) and type(data) == "table" and data.isSuccess == false then
-        local msg = tostring(data.errorMsg or "")
-        local lower = msg:lower()
+    local msg = type(data) == "table" and tostring(data.errorMsg or "") or ""
+    local lower = msg:lower()
+    -- 0.6.106：实测部分后端在 token 失效时返回的是 HTTP 400 + NEED_LOGIN，
+    -- 而不是 401。原来的判定只认 401/403 和 200+关键词，认不出这个组合，
+    -- 导致自愈不触发、整个会话所有接口都失败（书架空/目录空）。
+    if code == 400 and (msg:find("NEED_LOGIN", 1, true)
+            or lower:find("need_login", 1, true)
+            or lower:find("needlogin", 1, true)) then
+        return true
+    end
+    if code == 200 and type(data) == "table" and data.isSuccess == false then
         if lower:find("token", 1, true) or msg:find("登录", 1, true)
             or msg:find("未授权", 1, true) or lower:find("unauthorized", 1, true)
             or lower:find("need_login", 1, true) or lower:find("needlogin", 1, true) then
@@ -293,7 +307,8 @@ function Client:_reauthorize()
         self.accessToken = res.data and res.data.accessToken
         self.secureKey = res.data and res.data.secureKey
         self.userNS = res.data and res.data.userNS
-        self:_notifyAuth()
+        -- 自愈拿到的新 token 也要写回设置，否则下次启动又用旧的失效 token
+        self:_persistAuth()
     end)
     self._reauthorizing = false
     if not ok then self.accessToken = nil end

@@ -21,6 +21,7 @@ local Prims = require("xread.miui.ui_primitives")
 local Ui = require("xread.miui.ui_components")
 local UiScale = require("xread.miui.ui_scale")
 local U = require("xread.miui.util")
+local Repaint = require("xread.miui.repaint")
 
 local Screen = Device.screen
 local live_toolbar
@@ -46,13 +47,20 @@ local function icon_box(icon, width, height, enabled, size)
     })
 end
 
-local function circle_icon_button(icon, width, height, enabled)
+local function circle_icon_button(icon, width, height, enabled, align)
     local circle = math.min(Skin.dp(36, 31, 46), math.floor(height * .78), math.floor(width * .78))
     local frame = Skin.frame(circle, circle, {
         bordersize = Skin.line("thin"), padding = 0, radius = math.floor(circle / 2),
         background = Blitbuffer.COLOR_WHITE,
         color = enabled ~= false and Blitbuffer.COLOR_GRAY or (Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_GRAY),
     }, icon_box(icon, circle, circle, enabled, math.floor(circle * .60)))
+    -- 0.6.99：align="right" 时圆圈贴按钮框右边缘（字号行的末尾「+」，
+    -- 让它的可见右边缘 = 上下图标行末格图标的可见右边缘）。默认仍居中。
+    if align == "right" then
+        return Ui.align(frame, width, height, "right", "center")
+    elseif align == "left" then
+        return Ui.align(frame, width, height, "left", "center")
+    end
     return CenterContainer:new{dimen = Geom:new{w = width, h = height}, frame}
 end
 
@@ -359,7 +367,7 @@ function Toolbar:_close(action, cancel_pending)
     end
     if self.closed then return true end
     self.closed = true
-    UIManager:close(self)
+    Repaint.close(self)   -- 0.6.132：关闭叠加层必须排整屏 full
     return true
 end
 
@@ -572,7 +580,7 @@ function Toolbar:_content_row(root, entries, x, y, width, height)
     end
 end
 
-function Toolbar:_stepper(root, setting, x, y, width, height, ref_key)
+function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_halign, plus_align)
     setting = type(setting) == "table" and setting or {}
     local label_w = math.floor(width * .29)
     local button_w = math.max(Skin.dp(42, 36, 54), math.floor(width * .17))
@@ -586,7 +594,11 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key)
         enabled = type(setting.callback) == "function",
         callback = function() self:_activate(setting.callback, setting.label or "设置") end,
     }
-    label_tap[1] = Ui.textbox(tostring(setting.label or ""), label_w, height, face, {alignment = "center", halign = "center", bold = true})
+    -- 0.6.99：字号行 label 可左对齐到 stepper 左边缘（配合 _typeset_row 的左右
+    -- 内缩，「字号/行距」文字左边缘就与上下图标行的首格图标左边缘齐平）。
+    -- 默认仍居中，其它调用点行为不变。
+    local lalign = label_halign or "center"
+    label_tap[1] = Ui.textbox(tostring(setting.label or ""), label_w, height, face, {alignment = lalign, halign = lalign, bold = true})
 
     local minus = TapBox:new{
         dimen = Geom:new{w = button_w, h = height},
@@ -600,7 +612,7 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key)
         enabled = type(setting.on_increase) == "function",
         callback = function() self:_inline(setting.on_increase, tostring(setting.label or "") .. "+", value_widget) end,
     }
-    plus[1] = circle_icon_button("plus", button_w, height, true)
+    plus[1] = circle_icon_button("plus", button_w, height, true, plus_align)
 
     root[#root + 1] = OffsetContainer:new{
         x_off = x, y_off = y,
@@ -610,10 +622,24 @@ end
 
 function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     typeset = type(typeset) == "table" and typeset or {}
-    -- 字号/行距两组步进器对称平分整行，左右结构一致保证上下行对齐
-    local half = math.floor(width / 2)
-    self:_stepper(root, typeset.font or {}, x, y, half, height, "font_value")
-    self:_stepper(root, typeset.spacing or {}, x + half, y, width - half, height, "spacing_value")
+    -- 0.6.99 对齐修复：
+    --   上一行「目录/缓存/下载/删除/书架」与下一行「夜晚/刷新/切换/设置」都是
+    --   5 等分格、图标在格内居中，所以首格图标左边缘 = x + cell/2 - icon/2，
+    --   末格图标右边缘 = x + width - (cell/2 - icon/2)。
+    --   字号行原来直接平分整行（从 x 到 x+width），label 居中、末尾「+」圆圈
+    --   顶到右边缘，于是「字号」比上下图标更靠左、「+」比上下图标更靠右。
+    --   这里按同样的半格内缩 edge = (cell - icon)/2 收进左右边界，并把 label
+    --   改为左对齐（见 _stepper），使两个字行的可见左右边缘与上下图标齐平。
+    local cell = math.floor(width / 5)
+    local icon = math.min(Skin.dp(31, 27, 40), math.floor(height * .80))
+    local edge = math.max(0, math.floor((cell - icon) / 2))
+    local inner_w = math.max(1, width - edge * 2)
+    local half = math.floor(inner_w / 2)
+    -- 左组「字号」label 左对齐贴到内缩后的左边缘；右组末尾「+」圆圈右对齐
+    -- 贴到内缩后的右边缘。两组中间的数值/圆圈间距保持不变。
+    self:_stepper(root, typeset.font or {}, x + edge, y, half, height, "font_value", "left")
+    self:_stepper(root, typeset.spacing or {}, x + edge + half, y, inner_w - half, height,
+        "spacing_value", nil, "right")
 end
 
 function Toolbar:_light_row(root, setting, x, y, width, height)

@@ -32,6 +32,10 @@ function M.show(opts)
     local note = opts.note and tostring(opts.note) or nil
     local main_text = (msg and msg ~= "") and msg or text
     if main_text == "" and not (opts.title and opts.title ~= "") then return nil end
+    -- 0.6.96 样式统一：每张卡都要有标题（图3：标题左对齐 + 下方黑线）。
+    -- 未传 title 的 confirm / show 调用统一补四字默认标题，覆盖所有路径。
+    local card_title = opts.title
+    if not card_title or card_title == "" then card_title = _("操作提示") end
     -- 后端不可达这类卡片必须等用户处理，后台失败提示不能把它冲掉。
     -- 只有「仍真正在屏幕上」的 sticky 卡才挡后续弹窗：卡片关闭后 live 若因
     -- 任何路径残留，isWidgetShown 为 false，不能让它把之后的 confirm 全吞掉
@@ -53,7 +57,7 @@ function M.show(opts)
             text = text,
             msg = msg,
             note = note,
-            title = opts.title,
+            title = card_title,
             buttons = opts.buttons,
             status_line = opts.status_line,
             show_close = true,
@@ -111,6 +115,8 @@ function M.toast(text, timeout)
     local ok, box = pcall(function()
         return DialogCard.Card:new{
             msg = text,
+            -- 0.6.96 样式统一：横幅也走「标题左对齐 + 下方黑线」同款结构。
+            title = _("操作提示"),
             show_close = false,
             dismissable = false,
             top_ratio = -0.24,   -- 负值 = 卡片中心下移，落在屏幕偏下
@@ -151,10 +157,8 @@ function M.close()
         live = nil
         DialogCard.untrack(box)
         box._closed = true
-        pcall(function() UIManager:close(box) end)
-        -- 关卡整屏刷：局部 ui 刷新会留下旧卡边框残影（见 dialog_card 的说明）。
-        -- 走 after()：若紧接着又 show 新卡（commit），这次补刷会被撤销，只刷一次。
-        Repaint.after()
+        -- 0.6.132：close 直接带 full，同 tick 与随后 show 的 commit 合并成一次。
+        pcall(function() Repaint.close(box) end)
     end
 end
 
@@ -174,7 +178,10 @@ function M.confirm(opts)
         msg = opts.msg,
         note = opts.note,
         timeout = nil,
-        dismissable = false,
+        -- 0.6.98：普通确认框点「弹窗外」=取消（用户要求：取消走 ✕ 或弹窗外）；
+        -- sticky 卡（连不上服务器等必须处理的）仍不可点外取消。
+        -- 点「弹窗内」的非按钮区域一律无反应，由 Card:onTap 的坐标判断兜底。
+        dismissable = opts.sticky ~= true,
         full_refresh = opts.full_refresh == true,
         sticky = opts.sticky == true,
         buttons = {

@@ -15,6 +15,14 @@
 
 local M = {}
 
+--- 可选的第二出口（0.6.138 新增）。
+-- 这些锚点原本只是「验收脚本的观测点」，生产环境一个都不输出 —— 用户把
+-- 「测试管理 → 前端日志级别」开到「调试」想抓一次完整开书/翻章流程时，
+-- 文件里一条流程都看不到。这里留一个 sink 钩子：插件初始化时装上，
+-- 锚点除照旧 print（验收模式）外，再交给 sink 决定是否落盘。
+-- 由 main.lua 的 initLogTap 安装；未装时为 nil，行为与旧版完全一致。
+M.sink = nil
+
 --- 是否处于自动演验收模式。每次调用都读环境变量，与收敛前
 --- `if os.getenv("XREAD_AUTOTEST") then` 的行为完全一致（含空串为真的语义）。
 function M.enabled()
@@ -22,17 +30,21 @@ function M.enabled()
 end
 
 --- 输出一条锚点，s 是已拼好的 tag 内容（不含前缀）。
---- 只在验收模式下打印；生产环境零副作用。
+--- 验收模式下打印；已装 sink 时（打开诊断日志）额外落盘。
 function M.log(s)
+    local text = tostring(s)
+    local sink = M.sink
+    if sink then pcall(sink, text) end
     if not M.enabled() then return end
-    print("[XREAD_AUTOTEST] " .. tostring(s))
+    print("[XREAD_AUTOTEST] " .. text)
 end
 
 --- 格式化输出一条锚点：等价于 M.log(string.format(fmt, ...))，
 --- 供原来是 print(string.format("[XREAD_AUTOTEST] ...", ...)) 的调用点使用。
 function M.logf(fmt, ...)
-    if not M.enabled() then return end
-    print(string.format("[XREAD_AUTOTEST] " .. fmt, ...))
+    local ok, text = pcall(string.format, fmt, ...)
+    if not ok then text = tostring(fmt) end
+    M.log(text)
 end
 
 --- 立即刷新 stdout，便于验收脚本及时 grep 到刚打印的锚点。
