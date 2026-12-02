@@ -1,0 +1,630 @@
+diff --git a/xread.koplugin/_meta.lua b/xread.koplugin/_meta.lua
+index 97d73b8..f66cc6b 100644
+--- a/xread.koplugin/_meta.lua
++++ b/xread.koplugin/_meta.lua
+@@ -1,5 +1,5 @@
+ return {
+     fullname = "阅读X",
+     description = "对接 xread-fpk 后端，在 KOReader 中阅读网络小说；点书即读，后续章节后台静默缓存；屏幕中间轻点呼出快捷面板，支持阅读记录统计。",
+-    version = "0.6.139",
++    version = "0.6.142",
+ }
+diff --git a/xread.koplugin/main.lua b/xread.koplugin/main.lua
+index dbdf885..4f6b801 100644
+--- a/xread.koplugin/main.lua
++++ b/xread.koplugin/main.lua
+@@ -1513,6 +1513,10 @@ function XRead:addToMainMenu(menu_items)
+             },
+         },
+     }
++    -- 0.6.141：记下这份子项表，首页点标题时用它把菜单直接落进「阅读X」这一层
++    -- （feature_home.lua 的 _enterXReadMenuLevel 按这张表和文本定位那一行）。
++    self._xreadMenuSub = menu_items.xread.sub_item_table
++    self._xreadMenuText = menu_items.xread.text
+ end
+ -- 测试连接：成功回报「地址 + 耗时」，失败回报原因（脱敏截断）
+ -- 菜单和验收脚本共用这一条路径，避免两处逻辑漂移
+@@ -2547,7 +2551,10 @@ function XRead:openBook(book)
+     if start < 1 then start = 1 end
+     if chapters and start > #chapters then start = #chapters end
+     -- 这一章正文是否已在本地：决定「点了就能开」还是「必须联网取」
+-    local cached_first = self.chapter_cache:has(book, start)
++    -- 0.6.142：改用带 url 的 get 判定（不再只看文件在不在）——
++    -- 序号命中的可能是目录刷新前的旧章，那种「已缓存」会让开书直接开错章。
++    local _first_ch = type(chapters) == "table" and chapters[start] or nil
++    local cached_first = self.chapter_cache:get(book, start, _first_ch and _first_ch.url) ~= nil
+     -- 0.6.138 全流程日志：点书这一刻的起点（目录来源 / 是否已缓存本章 / 起读章）
+     self:dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
+         tostring(book and book.name), start, tostring(chapters and #chapters or 0),
+@@ -2866,7 +2873,9 @@ function XRead:openAtChapter(book, chapters, index, after_open)
+     local bg_last = last
+     -- 先取第一章原始 HTML：既能判断漫画，也能复用成正文（不重复请求）
+     local raw, raw_ok = nil, false
+-    local cached_first = self.chapter_cache:get(book, index)
++    -- 0.6.142：缓存分片带章节身份，读的时候把本章 url 一起传进去做校验
++    local cur_ch = type(chapters) == "table" and chapters[index] or nil
++    local cached_first = self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
+     -- 0.6.138 全流程日志：本章正文从哪来（本地分片 / 后端 / 简介兜底 / 标题占位）
+     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
+     -- 0.6.139：漫画快速通道提到「正文缓存 / 简介兜底」之前。
+@@ -2909,7 +2918,7 @@ function XRead:openAtChapter(book, chapters, index, after_open)
+             end
+             if pintro ~= "" then
+                 cached_first = pintro
+-                self.chapter_cache:put(book, index, pintro)
++                self.chapter_cache:put(book, index, pintro, cur_ch and cur_ch.url)
+                 pre_intro_done = true
+                 content_src = "intro"
+                 if Autotest.enabled() then
+@@ -2941,7 +2950,7 @@ function XRead:openAtChapter(book, chapters, index, after_open)
+     if not cached_first and raw_ok then
+         cached_first = self.client:toText(raw)
+         if cached_first and cached_first ~= "" then
+-            self.chapter_cache:put(book, index, cached_first)
++            self.chapter_cache:put(book, index, cached_first, cur_ch and cur_ch.url)
+         end
+     end
+     -- 0.6.117 关键修复：第一章→序章（向前翻）报「没有获取到正文」。
+@@ -2973,7 +2982,7 @@ function XRead:openAtChapter(book, chapters, index, after_open)
+             if intro ~= "" then
+                 cached_first = intro
+                 -- 只有真实简介才落盘缓存；纯占位不缓存，避免网络抖动时把占位写死
+-                self.chapter_cache:put(book, index, intro)
++                self.chapter_cache:put(book, index, intro, cur_ch and cur_ch.url)
+             elseif title ~= "" then
+                 -- 简介也为空（后端确实没带）：用章节标题做一屏占位，
+                 -- 保证「第一章→序章」跨章翻页不弹「没有获取到正文」、能落到序章页尾。
+@@ -3024,7 +3033,8 @@ function XRead:openAtChapter(book, chapters, index, after_open)
+     }
+     local contig_end = index - 1
+     for i = index, last do
+-        local text = self.chapter_cache:get(book, i)
++        local ch_i = chapters[i]
++        local text = self.chapter_cache:get(book, i, ch_i and ch_i.url)
+         if not text then break end
+         parts[#parts + 1] = chapterBlock(
+             chapters[i] and chapters[i].title or ("第" .. i .. "章"), text)
+@@ -3133,7 +3143,7 @@ function XRead:_precachePrevChapter(book, chapters, index)
+                 return client:getBookContent(ch, b)
+             end)
+             if ok and type(content) == "string" and content ~= "" then
+-                pcall(function() cache:put(b, prev, content) end)
++                pcall(function() cache:put(b, prev, content, ch and ch.url) end)
+             end
+         end, false)
+         if not (ok_fork and type(pid) == "number") then
+@@ -3198,7 +3208,7 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
+         end
+         local content = client:toText(html)
+         if content and content ~= "" then
+-            pcall(function() cache:put(b, index, content) end)
++            pcall(function() cache:put(b, index, content, ch and ch.url) end)
+         end
+     end, false)
+     if not (ok_fork and type(pid) == "number") then
+@@ -3426,7 +3436,7 @@ bgStep = function()
+         }
+         local ok, content = pcall(function() return job.client:getBookContent(ch, job.book) end)
+         if ok and content and content ~= "" then
+-            job.cache:put(job.book, i, content)
++            job.cache:put(job.book, i, content, ch and ch.url)
+             local f = io.open(job.path, "a")
+             if f then
+                 f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
+diff --git a/xread.koplugin/xread/chapter_cache.lua b/xread.koplugin/xread/chapter_cache.lua
+index da251a2..56170c8 100644
+--- a/xread.koplugin/xread/chapter_cache.lua
++++ b/xread.koplugin/xread/chapter_cache.lua
+@@ -1,6 +1,12 @@
+ -- xread.koplugin/xread/chapter_cache.lua
+ -- 每章正文的本地分片缓存：<data>/xread_books/chapters/<书名-hash>/00037.txt
+ -- 作用：第二次打开同一本书时可以直接拼 TXT 秒开，不必再等网络。
++--
++-- 0.6.142（KPW3 500MB 内存口径）：
++--   * 关书不再整本删除，改为「记最近使用 + 裁窗口 + 额度回收」；
++--   * 分片首行写章节身份（url 的 hash），读时校验，目录刷新后不会错章秒开；
++--   * 全程只落盘、单章粒度读写，不引入内存缓存层；
++--     清理动作都是小步执行，绝不在关书这一帧里遍历几千个文件。
+ 
+ local DataStorage = require("datastorage")
+ local util        = require("util")
+@@ -16,6 +22,27 @@ ChapterCache.__index = ChapterCache
+ local _onPut = nil
+ function ChapterCache.setOnPut(fn) _onPut = fn end
+ 
++-- 分片首行的章节身份前缀。写成注释行，被误当正文读到时也不会显示出来
++-- （get 里始终会剥掉这一行）。
++local HEAD = "--xread:ch="
++
++-- 遍历「书目录」：必须跳过 "." 和 ".."。
++-- 不跳过的后果是真实且致命的 —— purgeDir(root .. "/.") 会把整个 chapters 根
++-- 连所有书一起清掉，而 stats 还会把 "." ".." 当成两本书数进去。
++local function eachBookDir(root, fn)
++    pcall(function()
++        for name in lfs.dir(root) do
++            name = tostring(name)
++            if name ~= "." and name ~= ".." then
++                local dir = root .. "/" .. name
++                if lfs.attributes(dir, "mode") == "directory" then
++                    fn(dir)
++                end
++            end
++        end
++    end)
++end
++
+ local function safeName(s)
+     s = tostring(s or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
+     if #s > 60 then s = s:sub(1, 60) end
+@@ -28,10 +55,13 @@ local hash = XUtil.hash
+ -- dirFor 缓存上限：超过就整体清空，避免长时间运行后无限增长
+ local DIR_CACHE_MAX = 500
+ 
++-- 有效分片的最小体积：再短一定是写坏的半截文件
++local MIN_BYTES = 32
++
+ function ChapterCache:new(root)
+     local dir = root or (DataStorage:getDataDir() .. "/xread_books/chapters")
+     util.makePath(dir)
+-    return setmetatable({ root = dir, _dir_cache = {} }, self)
++    return setmetatable({ root = dir, _dir_cache = {}, _gc_scheduled = false }, self)
+ end
+ 
+ --- 书籍缓存目录
+@@ -75,28 +105,48 @@ function ChapterCache:has(book, index)
+     return true
+ end
+ 
+-function ChapterCache:get(book, index)
++--- 读一章正文。url 可选：给了就校验章节身份，对不上当未命中（并删掉错片）。
++function ChapterCache:get(book, index, url)
+     local path = self:pathFor(book, index)
+     local f = io.open(path, "r")
+     if not f then return nil end
+     local data = f:read("*a")
+     f:close()
+-    if not data or data == "" then return nil end
++    if not data or #data < MIN_BYTES then
++        pcall(os.remove, path)
++        return nil
++    end
++    local body = data
++    if data:sub(1, #HEAD) == HEAD then
++        local nl = data:find("\n", 1, true)
++        local head = nl and data:sub(#HEAD + 1, nl - 1) or data:sub(#HEAD + 1)
++        local expect = (url and tostring(url) ~= "") and tostring(hash(tostring(url))) or nil
++        -- 目录刷新后同一序号可能换了章：身份不符必须当未命中，
++        -- 否则「秒开」开到的是错章正文，比重新下载更糟。
++        -- 注意这里"只返回 nil、不删文件"：这个分片对"另一个 url 的同一序号"
++        -- 可能正是有效内容（目录刷新只是重排了序号），删了等于替别人毁缓存。
++        -- 调用方拿到 nil 会重新下载并覆盖本序号，脏数据不会长期留着。
++        if expect and head ~= expect then
++            return nil
++        end
++        body = nl and data:sub(nl + 1) or ""
++    end
++    if body == "" then return nil end
+     -- 0.6.139：「[图 1][图 2]…」是漫画被误当文本的产物，不是正文。
+     -- 命中这类脏缓存就地删除，让调用方重新走网络并重新判漫画
+     -- （老用户机器上已经躺着的坏缓存靠这里自愈，不需要手动清缓存）。
+-    if XUtil.is_comic_placeholder(data) then
++    if XUtil.is_comic_placeholder(body) then
+         pcall(os.remove, path)
+         return nil
+     end
+-    return data
++    return body
+ end
+ 
+ --- 原子写入：先写 .tmp 再 rename 覆盖
+ -- 原实现直接写目标文件：写一半被杀/断电，就会留下半截正文，
+ -- 而缓存没有校验机制，下次会把这半截当成整章读进来，且永远不会自愈。
+-function ChapterCache:put(book, index, text)
+-    if not text or text == "" then return nil end
++function ChapterCache:put(book, index, text, url)
++    if not text or text == "" or #text < MIN_BYTES then return nil end
+     -- 0.6.139：漫画的「正文」是一串 [图 N] 占位，绝不能进文本缓存 ——
+     -- 写进去就等于把这本书钉死成「小说」，之后每次打开都跳过漫画判定。
+     if XUtil.is_comic_placeholder(text) then
+@@ -104,10 +154,14 @@ function ChapterCache:put(book, index, text)
+     end
+     util.makePath(self:dirFor(book))
+     local path = self:pathFor(book, index)
++    local payload = text
++    if url and tostring(url) ~= "" then
++        payload = HEAD .. tostring(hash(tostring(url))) .. "\n" .. text
++    end
+     local tmp = path .. ".tmp"
+     local f = io.open(tmp, "w")
+     if not f then return nil end
+-    local okw = f:write(text)
++    local okw = f:write(payload)
+     f:close()
+     if not okw then
+         os.remove(tmp)
+@@ -121,7 +175,7 @@ function ChapterCache:put(book, index, text)
+     os.remove(tmp)
+     local f2 = io.open(path, "w")
+     if not f2 then return nil end
+-    local okw2 = f2:write(text)
++    local okw2 = f2:write(payload)
+     f2:close()
+     if not okw2 then
+         os.remove(path)
+@@ -145,4 +199,128 @@ function ChapterCache:remove(book)
+     if self._dir_cache then self._dir_cache[tostring(book.bookUrl or book.name or "book")] = nil end
+ end
+ 
++--- 记录本书最近使用时间（关书时调用）
++-- 只碰 mtime，不写数据块；lfs.touch 不可用时退化为写一个几字节的 .used。
++function ChapterCache:touch(book)
++    local dir = self:dirFor(book)
++    local stamp = dir .. "/.used"
++    local ok = false
++    pcall(function() ok = lfs.touch(stamp) end)
++    if ok then return true end
++    local f = io.open(stamp, "w")
++    if not f then return false end
++    f:write(tostring(os.time()))
++    f:close()
++    return true
++end
++
++--- 只保留「上次读到的那一章附近 ±window」的分片，其余删掉。
++-- 单次遍历目录，通常只删个位数文件（窗口每关书都维护一次，不会攒成山）。
++function ChapterCache:trimBook(book, around, window)
++    around = tonumber(around) or 1
++    window = tonumber(window) or 0
++    if window < 0 then window = 0 end
++    local dir = self:dirFor(book)
++    local n_removed, n_kept = 0, 0
++    pcall(function()
++        for name in lfs.dir(dir) do
++            local idx = tostring(name):match("^0*([%d]+)%.txt$")
++            if idx then
++                idx = tonumber(idx)
++                if idx and math.abs(idx - around) > window then
++                    if os.remove(dir .. "/" .. name) then n_removed = n_removed + 1 end
++                else
++                    n_kept = n_kept + 1
++                end
++            end
++        end
++    end)
++    return n_removed, n_kept
++end
++
++--- 单本目录占用（只统计 xx.txt，不含 .used / .tmp）
++function ChapterCache:dirBytes(dir)
++    local bytes = 0
++    pcall(function()
++        for name in lfs.dir(dir) do
++            if tostring(name):match("^0*[%d]+%.txt$") then
++                local attr = lfs.attributes(dir .. "/" .. name)
++                if attr and attr.size then bytes = bytes + attr.size end
++            end
++        end
++    end)
++    return bytes
++end
++
++--- 全部缓存占用（字节 / 分片数 / 本数）
++function ChapterCache:stats()
++    local bytes, files, books = 0, 0, 0
++    eachBookDir(self.root, function(dir)
++        books = books + 1
++        bytes = bytes + self:dirBytes(dir)
++        local n = 0
++        pcall(function()
++            for f in lfs.dir(dir) do
++                if tostring(f):match("^0*[%d]+%.txt$") then n = n + 1 end
++            end
++        end)
++        files = files + n
++    end)
++    return { bytes = bytes, files = files, books = books }
++end
++
++--- 按额度回收：从「最久没读的书」开始整本删除，直到总量 ≤ limit_mb。
++-- 只算文件大小、不读正文；在空闲时调用。
++function ChapterCache:gc(limit_mb)
++    local limit = math.floor((tonumber(limit_mb) or 32) * 1024 * 1024)
++    if limit <= 0 then return 0 end
++    local entries, total = {}, 0
++    eachBookDir(self.root, function(dir)
++        local size = self:dirBytes(dir)
++        local used = dir .. "/.used"
++        local attr = lfs.attributes(used, "modification")
++            or lfs.attributes(dir, "modification") or 0
++        entries[#entries + 1] = { dir = dir, size = size, used = attr }
++        total = total + size
++    end)
++    if total <= limit then return 0 end
++    table.sort(entries, function(a, b) return (a.used or 0) < (b.used or 0) end)
++    local freed = 0
++    for _i, e in ipairs(entries) do
++        if total - freed <= limit then break end
++        pcall(function() require("ffi/util").purgeDir(e.dir) end)
++        freed = freed + (e.size or 0)
++    end
++    if freed > 0 and self._dir_cache then self._dir_cache = {} end
++    return freed
++end
++
++--- 空闲时回收一次（每进程最多排一次），正在看书就跳过。
++function ChapterCache:gcSoon(limit_mb)
++    if self._gc_scheduled then return end
++    self._gc_scheduled = true
++    local ok_um = pcall(require, "ui/uimanager")
++    if not ok_um then return end
++    local UIManager = require("ui/uimanager")
++    local self_cc = self
++    UIManager:scheduleIn(8, function()
++        local ok_shared = pcall(require, "xread.shared")
++        local SHARED = ok_shared and require("xread.shared") or nil
++        if SHARED and SHARED.open_path then return end   -- 回到书架再说
++        pcall(function() self_cc:gc(limit_mb) end)
++        self_cc._gc_scheduled = false
++    end)
++end
++
++--- 清空所有章节缓存（设置页入口），返回释放的字节数
++function ChapterCache:clearAll()
++    local freed = 0
++    eachBookDir(self.root, function(dir)
++        freed = freed + self:dirBytes(dir)
++        pcall(function() require("ffi/util").purgeDir(dir) end)
++    end)
++    self._dir_cache = {}
++    return freed
++end
++
+ return ChapterCache
+diff --git a/xread.koplugin/xread/feature_book_cache.lua b/xread.koplugin/xread/feature_book_cache.lua
+index ef30450..166e71b 100644
+--- a/xread.koplugin/xread/feature_book_cache.lua
++++ b/xread.koplugin/xread/feature_book_cache.lua
+@@ -204,11 +204,11 @@ function M.install(env)
+             local ok_fork, pid = pcall(ffiutil.runInSubProcess, function()
+ 
+                 local function getContent(i, ch)
+-                    local cached = cache:get(book, i)
++                    local cached = cache:get(book, i, ch and ch.url)
+                     if cached and cached ~= "" then return cached end
+                     local ok, text = pcall(function() return client:getBookContent(ch, book) end)
+                     if ok and type(text) == "string" and text ~= "" then
+-                        pcall(function() cache:put(book, i, text) end)
++                        pcall(function() cache:put(book, i, text, ch and ch.url) end)
+                         return text
+                     end
+                     return nil       -- nil = 该章失败，由 book_export 统计并计入门槛
+diff --git a/xread.koplugin/xread/feature_book_settings.lua b/xread.koplugin/xread/feature_book_settings.lua
+index 8e7a0aa..c33ba02 100644
+--- a/xread.koplugin/xread/feature_book_settings.lua
++++ b/xread.koplugin/xread/feature_book_settings.lua
+@@ -181,9 +181,9 @@ function M.install(env)
+             local parts = { chapterHtmlHead(book.name or "") }
+             local n = 0
+             for i = index, last do
+-                local text = self.chapter_cache:get(book, i)
+-                if not text then break end
+                 local ch = chapters[i]
++                local text = self.chapter_cache:get(book, i, ch and ch.url)
++                if not text then break end
+                 parts[#parts + 1] = chapterBlock(ch and ch.title or ("第" .. i .. "章"), text)
+                 n = n + 1
+             end
+diff --git a/xread.koplugin/xread/feature_home.lua b/xread.koplugin/xread/feature_home.lua
+index 07357b5..5ef767a 100644
+--- a/xread.koplugin/xread/feature_home.lua
++++ b/xread.koplugin/xread/feature_home.lua
+@@ -501,7 +501,59 @@ function M.install(env)
+             end
+         end)
+     end
+-    -- 首页点左上角标题：呼出 KOReader 菜单（阅读X 入口所在）
++    -- 首页点左上角标题：呼出 KOReader 原生菜单，并直接落进「阅读X」这一层
++    -- 0.6.141（用户要求）：点标题后的画面 =「先顶出 KOReader 原生菜单工具栏，再点列表里的
++    -- 阅读X」——即直接看到那六条功能项（我的首页/我的书架/地址管理/账号管理/测试管理/关于本机），
++    -- 而不是工具页那列插件清单。菜单本体仍是 KOReader 原生的（页签、返回、分页都在）。
++    -- 做法就是替用户点一下那一行：调 TouchMenu:onMenuSelect，它内部 push item_table_stack
++    -- 并 updateItems，和手指点下去走的是同一条路径。
++    function XRead:_enterXReadMenuLevel(menu)
++        local container = menu and menu.menu_container
++        local mm = container and container[1]
++        if not mm then return false end
++        local want_sub, want_text = self._xreadMenuSub, self._xreadMenuText
++
++        local function is_target(item)
++            if type(item) ~= "table" then return false end
++            local st = item.sub_item_table
++            if want_sub and st == want_sub then return true end
++            return st ~= nil and #st > 0 and want_text ~= nil
++                and tostring(item.text or "") == tostring(want_text)
++        end
++        local function find_in(tbl)
++            for _i, item in ipairs(tbl or {}) do
++                if is_target(item) then return item end
++            end
++            return nil
++        end
++
++        -- 当前页签里就有（正常情况：工具页签）——等价于点它一下
++        local item = find_in(mm.item_table)
++        if item and type(mm.onMenuSelect) == "function" then
++            pcall(function() mm:onMenuSelect(item) end)
++            return true
++        end
++        -- 落在别的页签：先切过去，再点
++        for ti, tab in ipairs(mm.tab_item_table or {}) do
++            if find_in(tab) then
++                if pcall(function() mm:switchMenuTab(ti) end) then
++                    -- 页签高亮跟着切，否则画面停在旧页签的图标上、内容却是「阅读X」的条目
++                    pcall(function()
++                        if mm.bar and type(mm.bar.switchToTab) == "function" then
++                            mm.bar:switchToTab(ti)
++                        end
++                    end)
++                    local item2 = find_in(mm.item_table)
++                    if item2 then
++                        pcall(function() mm:onMenuSelect(item2) end)
++                        return true
++                    end
++                end
++                break
++            end
++        end
++        return false
++    end
+     function XRead:openReaderMenuFromHome()
+         -- 直接调菜单对象的 onShowMenu：以前广播 Event("ShowMenu")，
+         -- 但 FileManager/ReaderUI 本身都不处理这个事件（只有菜单模块处理），
+@@ -523,8 +575,23 @@ function M.install(env)
+                 local before = top_widget()
+                 pcall(function() menu:onShowMenu() end)
+                 local after = top_widget()
+-                if after and after ~= before then
++                -- 判定「菜单真的画上了」：老版看窗口栈顶有没有变；新版 KOReader 的栈结构
++                -- 和时机都不一样（实测栈顶比较恒为相等，于是明明菜单开着却走到失败分支），
++                -- 所以以菜单自己建出来的 menu_container 为准，再用栈里有没有它做交叉确认。
++                local shown = menu.menu_container ~= nil
++                if shown and after == before then
++                    local in_stack = false
++                    for _j, entry in ipairs(UIManager._window_stack or {}) do
++                        if entry and entry.widget == menu.menu_container then in_stack = true break end
++                    end
++                    shown = in_stack or (#(UIManager._window_stack or {}) == 0)
++                end
++                if shown then
+                     if Autotest.enabled() then Autotest.log("header_title menu_ok") end
++                    -- 菜单画出来之后再进一层，落到「阅读X」的六条功能项上。
++                    UIManager:nextTick(function()
++                        pcall(function() self:_enterXReadMenuLevel(menu) end)
++                    end)
+                     return
+                 end
+             end
+diff --git a/xread.koplugin/xread/feature_menus.lua b/xread.koplugin/xread/feature_menus.lua
+index a33ddf1..47764d1 100644
+--- a/xread.koplugin/xread/feature_menus.lua
++++ b/xread.koplugin/xread/feature_menus.lua
+@@ -109,7 +109,7 @@ function M.install(env)
+     -- 原来这里是「更多面板」式的一列长条，和设置页是两套观感。
+     --
+     -- 两行：
+-    --   服务端联通性测试  [测试]                    点一下开始，再点一下取消
++    --   后端连通测试  [测试]                    点一下开始，再点一下取消
+     --   前端日志级别      [调试][正常][警告]        点一下生效，再点一下取消
+     local LOG_LEVEL_OPTIONS = {
+         { key = "debug",  label = _("调试") },
+@@ -334,7 +334,7 @@ function M.install(env)
+             end
+         end
+ 
+-        local test_row = ctlRow(_("服务端联通性测试"), test_btn)
++        local test_row = ctlRow(_("后端连通测试"), test_btn)
+         local level_row = ctlRow(_("前端日志级别"), seg_group)
+         -- ---------- 引擎加载进度（0.6.139 起只保留「隐藏」） ----------
+         -- 进度条默认就是屏幕居中的，没有「居中还选什么」的问题，所以不再是
+@@ -360,12 +360,55 @@ function M.install(env)
+             callback = function() setOpenProgress(open_current == "hide" and "center" or "hide", true) end,
+         }
+         local open_row = ctlRow(_("引擎加载进度"), open_btn)
++        -- ---------- 章节缓存（0.6.142） ----------
++        -- 额度四档循环：16 / 32 / 64 / 128 MB（KPW3 默认 32）；
++        -- 「清除」立即清空全部章节分片，回执释放量。
++        local CACHE_MB_CHOICES = { 16, 32, 64, 128 }
++        local cache_mb = tonumber(self:getSetting("chapter_cache_mb", 32)) or 32
++        local cache_mb_btn, cache_clear_btn
++        local function cacheLabel(mb) return T(_("%1 MB"), tostring(mb)) end
++        local function cycleCacheMb()
++            local i = 1
++            for _i, v in ipairs(CACHE_MB_CHOICES) do
++                if v == cache_mb then i = _i break end
++            end
++            i = (i % #CACHE_MB_CHOICES) + 1
++            cache_mb = CACHE_MB_CHOICES[i]
++            self:saveSetting("chapter_cache_mb", cache_mb)
++            if cache_mb_btn then cache_mb_btn:setText(cacheLabel(cache_mb)) end
++            paint()
++        end
++        local function clearChapterCache()
++            local freed = 0
++            pcall(function()
++                if self.chapter_cache and self.chapter_cache.clearAll then
++                    freed = self.chapter_cache:clearAll()
++                end
++            end)
++            self:toast(T(_("已清除章节缓存：%1"),
++                string.format("%.1f MB", (tonumber(freed) or 0) / 1048576)), 3)
++            paint()
++        end
++        local cache_gap = Screen:scaleBySize(8)
++        local mb_w = math.max(Screen:scaleBySize(70), math.floor((ctl_w - cache_gap) * 0.55))
++        local clear_w = math.max(Screen:scaleBySize(60), ctl_w - cache_gap - mb_w)
++        cache_mb_btn = SegButton:new{
++            text = cacheLabel(cache_mb), width = mb_w, height = seg_h,
++            active = false, callback = cycleCacheMb,
++        }
++        cache_clear_btn = SegButton:new{
++            text = _("清除"), width = clear_w, height = seg_h,
++            active = false, callback = clearChapterCache,
++        }
++        local cache_group = HorizontalGroup:new{ align = "center",
++            cache_mb_btn, HorizontalSpan:new{ width = cache_gap }, cache_clear_btn }
++        local cache_row = ctlRow(_("章节缓存"), cache_group)
+         local card = FrameContainer:new{
+             bordersize = 1, color = Blitbuffer.COLOR_GRAY_B, radius = 8,
+             padding = 0, margin = 0, background = Blitbuffer.COLOR_WHITE,
+             width = inner_w,
+             VerticalGroup:new{ align = "left", test_row, rowLine(), level_row,
+-                rowLine(), open_row },
++                rowLine(), open_row, rowLine(), cache_row },
+         }
+ 
+         -- 状态行固定高度：文字变了也不会把整张卡片顶得上下跳
+@@ -430,6 +473,8 @@ function M.install(env)
+                 test = test_btn, levels = level_btns,
+                 run_test = runTest, set_level = setLevel,
+                 open_progress = open_btn, set_open_progress = setOpenProgress,
++                cache_mb = cache_mb_btn, cache_clear = cache_clear_btn,
++                cycle_cache_mb = cycleCacheMb, clear_cache = clearChapterCache,
+             }
+             Autotest.logf("test_manage_open level=%s open_progress=%s",
+                 tostring(level), tostring(open_current))
+diff --git a/xread.koplugin/xread/feature_quick_actions.lua b/xread.koplugin/xread/feature_quick_actions.lua
+index 2ceea93..ce57b5d 100644
+--- a/xread.koplugin/xread/feature_quick_actions.lua
++++ b/xread.koplugin/xread/feature_quick_actions.lua
+@@ -1541,9 +1541,30 @@ function M.install(env)
+             -- 这样目录页不再残留「已缓存」灰底，缓存样式严格跟随当前是否缓存。
+             -- 跳章（doc_switching=true）也走 onCloseDocument，必须排除，否则会把刚
+             -- 预缓存的章节清掉，导致来回翻章反复联网。
++            -- 0.6.142：关书不再整本删缓存。
++            -- 原来的做法让「第二次打开秒开」在跨会话时永远不成立：每次开书都要
++            -- 重下当前章 + 后续几章 + 上一章。现在只做三件事：
++            --   1) 记下本书最近使用时间（额度回收按它排序）；
++            --   2) 裁掉「上次读到位置 ±window」以外的旧分片，占用有上限；
++            --   3) 排一次空闲额度回收（正在看书就跳过，回书架才跑）。
++            -- 目录灰底的语义也随之变成「本机已有这一章」，不再靠删缓存对齐样式。
+             if not SHARED.doc_switching and SHARED.book then
+                 local cc = self.chapter_cache
+-                if cc and cc.remove then pcall(function() cc:remove(SHARED.book) end) end
++                -- 位置取「正在读的那一章」：index 是当前章，doc_first 是本次
++                -- 拼进 TXT 的第一章（两者一般相同，取不到就跳过裁剪，别乱删）。
++                local idx = tonumber(SHARED.index) or tonumber(SHARED.doc_first)
++                if cc then
++                    pcall(function() cc:touch(SHARED.book) end)
++                    if idx then
++                        pcall(function()
++                            cc:trimBook(SHARED.book, idx,
++                                tonumber(self:getSetting("chapter_cache_window", 20)) or 20)
++                        end)
++                    end
++                    pcall(function()
++                        cc:gcSoon(tonumber(self:getSetting("chapter_cache_mb", 32)) or 32)
++                    end)
++                end
+             end
+         end
+     end
