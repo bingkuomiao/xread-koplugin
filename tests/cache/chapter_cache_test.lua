@@ -1,0 +1,33 @@
+package.path = "./common/?.lua;./frontend/?.lua;./?.lua;./plugins/xread.koplugin/?.lua;" .. package.path
+package.preload["libs/libkoreader-lfs"] = function()
+  local f = assert(package.loadlib("./libs/libkoreader-lfs.so", "luaopen_lfs"))
+  return f()
+end
+require("ffi/loadlib")
+local CC = require("xread.chapter_cache")
+os.execute("rm -rf /tmp/cctest")
+local c = CC:new("/tmp/cctest")
+local book = { name = "测试书", bookUrl = "http://xread/book/1" }
+local U1, U2 = "http://xread/ch/1", "http://xread/ch/1?v=2"
+local body = string.rep("正", 120)
+assert(c:put(book, 1, body, U1))
+assert(c:get(book, 1, U1) == body, "roundtrip")
+print("1 写读 OK，剥头后长度", #c:get(book, 1, U1))
+assert(c:put(book, 1, body .. "新", U2))
+assert(c:get(book, 1, U1) == nil, "旧 url 应判废")
+assert(c:get(book, 1, U2) == body .. "新")
+print("2 身份校验 OK（旧 url 判废）")
+local dir = c:dirFor(book)
+local f = io.open(dir .. "/00002.txt", "w"); f:write(body); f:close()
+assert(c:get(book, 2, U1) == body, "老分片兼容")
+print("3 老无头分片兼容 OK")
+for i = 3, 40 do c:put(book, i, body, "http://xread/ch/" .. i) end
+local del, keep = c:trimBook(book, 10, 20)
+print("4 trimBook around=10 window=20 → 删", del, "留", keep)
+c:touch(book)
+local st = c:stats()
+print(string.format("5 stats: %d files / %d books / %.1f KB", st.files, st.books, st.bytes/1024))
+print(string.format("6 gc(0.05MB): %.2f MB", c:gc(0.05)))
+print(string.format("7 clearAll: %.2f MB", c:clearAll()))
+assert(c:stats().files == 0)
+print("ALL PASS")

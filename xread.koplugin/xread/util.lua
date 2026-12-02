@@ -19,6 +19,22 @@ function M.hash(s)
     return string.format("%08x", h)
 end
 
+--- 0.6.151（D19）：64 位指纹，两路独立累加（DJB2 + 乘 131 的变体）。
+--- 32 位 DJB2 只有 4G 空间，书多/书源多时理论上会撞；撞了就是「A 书读到 B 书缓存」。
+--- 这里拼成 16 位十六进制，并且**只吃 bookUrl**（不吃书名），
+--- 所以「同一本书改名」不会换目录/换文件名，不再产生孤儿缓存（D19 的第二半）。
+--- 乘法常量取小（33 / 131），双精度下 h*131 最大 ~5.6e11，远小于 2^53，不丢位。
+function M.hash64(s)
+    s = tostring(s or "")
+    local h1, h2 = 5381, 7919
+    for i = 1, #s do
+        local b = s:byte(i)
+        h1 = (h1 * 33 + b) % 4294967296
+        h2 = (h2 * 131 + b) % 4294967296
+    end
+    return string.format("%08x%08x", h1, h2)
+end
+
 --- 把书名 sanitize 成安全文件名主干：非法字符替换为下划线，最长 80 字节。
 function M.safeFileName(name)
     local s = tostring(name or "book"):gsub("[%/\\:%*%?\"<>|]", "_")

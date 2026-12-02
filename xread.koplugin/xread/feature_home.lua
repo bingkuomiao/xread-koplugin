@@ -501,7 +501,59 @@ function M.install(env)
             end
         end)
     end
-    -- 首页点左上角标题：呼出 KOReader 菜单（阅读X 入口所在）
+    -- 首页点左上角标题：呼出 KOReader 原生菜单，并直接落进「阅读X」这一层
+    -- 0.6.141（用户要求）：点标题后的画面 =「先顶出 KOReader 原生菜单工具栏，再点列表里的
+    -- 阅读X」——即直接看到那六条功能项（我的首页/我的书架/地址管理/账号管理/测试管理/关于本机），
+    -- 而不是工具页那列插件清单。菜单本体仍是 KOReader 原生的（页签、返回、分页都在）。
+    -- 做法就是替用户点一下那一行：调 TouchMenu:onMenuSelect，它内部 push item_table_stack
+    -- 并 updateItems，和手指点下去走的是同一条路径。
+    function XRead:_enterXReadMenuLevel(menu)
+        local container = menu and menu.menu_container
+        local mm = container and container[1]
+        if not mm then return false end
+        local want_sub, want_text = self._xreadMenuSub, self._xreadMenuText
+
+        local function is_target(item)
+            if type(item) ~= "table" then return false end
+            local st = item.sub_item_table
+            if want_sub and st == want_sub then return true end
+            return st ~= nil and #st > 0 and want_text ~= nil
+                and tostring(item.text or "") == tostring(want_text)
+        end
+        local function find_in(tbl)
+            for _i, item in ipairs(tbl or {}) do
+                if is_target(item) then return item end
+            end
+            return nil
+        end
+
+        -- 当前页签里就有（正常情况：工具页签）——等价于点它一下
+        local item = find_in(mm.item_table)
+        if item and type(mm.onMenuSelect) == "function" then
+            pcall(function() mm:onMenuSelect(item) end)
+            return true
+        end
+        -- 落在别的页签：先切过去，再点
+        for ti, tab in ipairs(mm.tab_item_table or {}) do
+            if find_in(tab) then
+                if pcall(function() mm:switchMenuTab(ti) end) then
+                    -- 页签高亮跟着切，否则画面停在旧页签的图标上、内容却是「阅读X」的条目
+                    pcall(function()
+                        if mm.bar and type(mm.bar.switchToTab) == "function" then
+                            mm.bar:switchToTab(ti)
+                        end
+                    end)
+                    local item2 = find_in(mm.item_table)
+                    if item2 then
+                        pcall(function() mm:onMenuSelect(item2) end)
+                        return true
+                    end
+                end
+                break
+            end
+        end
+        return false
+    end
     function XRead:openReaderMenuFromHome()
         -- 直接调菜单对象的 onShowMenu：以前广播 Event("ShowMenu")，
         -- 但 FileManager/ReaderUI 本身都不处理这个事件（只有菜单模块处理），
@@ -523,8 +575,23 @@ function M.install(env)
                 local before = top_widget()
                 pcall(function() menu:onShowMenu() end)
                 local after = top_widget()
-                if after and after ~= before then
+                -- 判定「菜单真的画上了」：老版看窗口栈顶有没有变；新版 KOReader 的栈结构
+                -- 和时机都不一样（实测栈顶比较恒为相等，于是明明菜单开着却走到失败分支），
+                -- 所以以菜单自己建出来的 menu_container 为准，再用栈里有没有它做交叉确认。
+                local shown = menu.menu_container ~= nil
+                if shown and after == before then
+                    local in_stack = false
+                    for _j, entry in ipairs(UIManager._window_stack or {}) do
+                        if entry and entry.widget == menu.menu_container then in_stack = true break end
+                    end
+                    shown = in_stack or (#(UIManager._window_stack or {}) == 0)
+                end
+                if shown then
                     if Autotest.enabled() then Autotest.log("header_title menu_ok") end
+                    -- 菜单画出来之后再进一层，落到「阅读X」的六条功能项上。
+                    UIManager:nextTick(function()
+                        pcall(function() self:_enterXReadMenuLevel(menu) end)
+                    end)
                     return
                 end
             end

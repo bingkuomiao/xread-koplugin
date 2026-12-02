@@ -60,22 +60,61 @@ local function readHdr(path)
     return { time = tonumber(t) or 0, total = tonumber(total) or 0, n = tonumber(n) or 0 }
 end
 
-local function writeHdr(path, time, total, n)
-    local f = io.open(hdrPath(path), "w")
+-- 0.6.148（D9）：目录 JSON / .hdr 原来是「直接写目标文件」。
+-- 目录预取在子进程里写、开书时父进程也可能写，并发下就会有人读到半截 JSON
+-- （解码失败 → 当未命中 → 白跑一次网络）或半行 .hdr（新鲜度判断用错数）。
+-- 改成「先写本进程独占的 .tmp，再 rename 覆盖」：rename 是原子的，
+-- 要么读到旧的完整文件，要么读到新的完整文件。
+local _uniq_base, _uniq_seq
+
+local function uniqSuffix()
+    if not _uniq_base then
+        _uniq_base = tostring(os.time())
+        pcall(function()
+            -- os.tmpname 的名字带进程信息，fork 出来的父子进程不会撞车
+            local t = os.tmpname()
+            pcall(os.remove, t)
+            local s = tostring(t):gsub("[^%w]", "")
+            if #s >= 6 then _uniq_base = s:sub(-6) end
+        end)
+    end
+    _uniq_seq = (_uniq_seq or 0) + 1
+    return _uniq_base .. "-" .. tostring(_uniq_seq)
+end
+
+local function atomicWrite(path, s)
+    local tmp = path .. "." .. uniqSuffix() .. ".tmp"
+    local f = io.open(tmp, "w")
     if not f then return nil end
-    f:write(string.format("%d\t%d\t%d\n", tonumber(time) or 0, tonumber(total) or 0, tonumber(n) or 0))
+    local okw = f:write(s)
     f:close()
+    if not okw then
+        pcall(os.remove, tmp)
+        return nil
+    end
+    local okr = os.rename(tmp, path)
+    if not okr then
+        pcall(os.remove, tmp)
+        -- 个别文件系统不支持 rename 覆盖：退化为直接写（至少不丢缓存）
+        local f2 = io.open(path, "w")
+        if not f2 then return nil end
+        local ok2 = f2:write(s)
+        f2:close()
+        if not ok2 then return nil end
+    end
+    return path
+end
+
+local function writeHdr(path, time, total, n)
+    atomicWrite(hdrPath(path),
+        string.format("%d\t%d\t%d\n", tonumber(time) or 0, tonumber(total) or 0, tonumber(n) or 0))
     return true
 end
 
 local function writeJson(path, data)
     local ok, s = pcall(function() return json.encode(data) end)
     if not ok or type(s) ~= "string" then return nil end
-    local f = io.open(path, "w")
-    if not f then return nil end
-    f:write(s)
-    f:close()
-    return path
+    return atomicWrite(path, s)
 end
 
 function MetaCache:new(root)
@@ -199,8 +238,20 @@ function MetaCache:warm()
 end
 
 function MetaCache:chaptersPath(book)
-    local key = hash(book.bookUrl or book.name or "book")
-    return self.dir .. "/chapters_" .. key .. ".json"
+    local id = book.bookUrl or book.name or "book"
+    -- 0.6.151（D19）：目录缓存文件也升到 64 位指纹，与 chapter_cache/BOOK_DIR 同一口径。
+    -- 32 位撞了会把「A 书的目录」喂给 B 书 —— 表现是章名/章数全错，比缺缓存严重得多。
+    local key = XUtil.hash64(id)
+    local path = self.dir .. "/chapters_" .. key .. ".json"
+    -- 旧 8 位文件懒迁移，避免升级后所有书都要重拉目录
+    local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+    if ok_lfs and lfs and not lfs.attributes(path, "mode") then
+        local legacy = self.dir .. "/chapters_" .. hash(id) .. ".json"
+        if legacy ~= path and lfs.attributes(legacy, "mode") == "file" then
+            pcall(os.rename, legacy, path)
+        end
+    end
+    return path
 end
 
 -- 读目录缓存。total 变化时（后端目录有更新）自动失效。

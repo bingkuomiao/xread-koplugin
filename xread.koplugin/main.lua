@@ -109,13 +109,46 @@ local zhText
 local function normTitle(s)
     return (tostring(s or ""):gsub("%s+", ""))
 end
+--- 0.6.146：crengine 会为 HTML 的 <title> 生成一条「空标题」TOC 条目（page 通常为 1）。
+--- 这条假条目会让「TOC 第几条 → 第几章」整体偏一章：
+---   · 读「序章」时页尾/工具栏显示成「第 1 章」（真机反馈）；
+---   · 读第 421 章（第四百二十章）时工具栏/目录落到第 422 章。
+--- 这里统一按「标题非空」过滤；按 toc 表身份缓存，避免每次重绘都重建。
+local function xreadTocEntries(ui)
+    local tm = ui and ui.toc
+    local raw = tm and tm.toc
+    if type(raw) ~= "table" or #raw == 0 then return nil, nil end
+    local cache = tm._xread_toc_cache
+    if cache and cache.src == raw then return cache.list, raw end
+    local list = {}
+    for i = 1, #raw do
+        local e = raw[i]
+        local t = e and e.title
+        if type(t) == "string" and t:gsub("%s", "") ~= "" then
+            list[#list + 1] = e
+        end
+    end
+    tm._xread_toc_cache = { src = raw, list = list }
+    return list, raw
+end
 --- 当前页所属的原生 TOC 标题（就是 h2 的原文）。拿不到返回 nil。
 local function tocTitleAtPage(ui, pageno)
     if not (ui and ui.toc) then return nil end
-    local ok, t = pcall(function() return ui.toc:getTocTitleByPage(pageno) end)
-    if not ok or type(t) ~= "string" then return nil end
-    t = normTitle(t)
-    return t ~= "" and t or nil
+    local p = tonumber(pageno) or 1
+    local ok, t = pcall(function() return ui.toc:getTocTitleByPage(p) end)
+    if ok and type(t) == "string" and normTitle(t) ~= "" then return normTitle(t) end
+    -- 原生命中的是 <title> 那条空标题条目：按过滤后的条目再查一次
+    local list = xreadTocEntries(ui)
+    if not list then return nil end
+    local best
+    for i = 1, #list do
+        if (tonumber(list[i].page) or 0) <= p then best = list[i] end
+    end
+    if best and type(best.title) == "string" then
+        local bt = normTitle(best.title)
+        if bt ~= "" then return bt end
+    end
+    return nil
 end
 --- 章标题是否等于 TOC 标题（h2 写入时做过简繁转换，这里也转一次再比）
 local function titleEq(raw, want)
@@ -166,7 +199,7 @@ local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
             return hit.chapter
         end
     end
-    local toc = ui and ui.toc and ui.toc.toc
+    local toc = xreadTocEntries(ui)
     local has_toc = type(toc) == "table" and #toc > 0
     local total = type(chapters) == "table" and #chapters or 0
     local first = tonumber(doc_first) or 1
@@ -296,13 +329,53 @@ local function chapterBlock(title, text)
 end
 
 local safeFileName = XUtil.safeFileName
---- 本地整本缓存的文件名主干：书名 + bookUrl 指纹
--- 只用书名时，不同书源的**同名书**会共用同一个 .html/.cbz 文件：
--- 后台缓存 A 书会覆盖 B 书的文件，打开时读到的是另一本书的正文。
--- 指纹用 DJB2（与 chapter_cache 一致），保证同名不同源互不干扰。
+--- 本地整本缓存的文件名主干：bookUrl 的 64 位指纹
+-- 0.6.151（D19）：原来拼「书名 + 32 位 DJB2」——
+--   ① 32 位只有 4G 空间，书源多/书名长时有撞库风险（撞了就是读别人的正文）；
+--   ② 书名一变（后端改名）主干就变，旧 .html/.cbz/.comic 全成孤儿，白占额度。
+-- 现在只吃 bookUrl（无 bookUrl 才退回 origin/书名），16 位十六进制，
+-- 改名不换文件。旧命名由 migrateLegacyBookFiles / removeBookCacheFiles 兜底清理。
 local function bookCacheStem(book)
-    local url = tostring(book.bookUrl or book.origin or "")
-    return safeFileName(book.name) .. "_" .. XUtil.hash(url)
+    local url = tostring(book.bookUrl or book.origin or book.name or "")
+    return XUtil.hash64(url)
+end
+
+--- 0.6.151（D19）：把旧命名（<书名>_<8位hash>_N.ext 等）迁移到新主干。
+-- 只有「新文件不存在 + 旧文件存在」才 rename，纯本地操作、无网络、按书跑一次。
+-- 兼容三种旧写法：
+--   <safe(name)>_<hash32>_<N>.cbz / .html          （0.6.139~0.6.150）
+--   <safe(name)>_<N>.cbz / .html                    （0.6.138 及更早，无指纹）
+local function migrateLegacyBookFiles(book)
+    if type(book) ~= "table" then return end
+    local new_stem = bookCacheStem(book)
+    local name = tostring(book.name or "")
+    if name == "" then return end
+    local safe = safeFileName(name)
+    local url = tostring(book.bookUrl or book.origin or name)
+    local legacy_stems = { safe .. "_" .. XUtil.hash(url) .. "_", safe .. "_" }
+    local ok, iter, obj = pcall(lfs.dir, BOOK_DIR)
+    if not ok then return end
+    for fname in iter, obj do
+        fname = tostring(fname)
+        if fname:match("%.cbz$") or fname:match("%.html$") or fname:match("%.comic$") then
+            for _, pre in ipairs(legacy_stems) do
+                if #fname > #pre and fname:sub(1, #pre) == pre then
+                    local rest = fname:sub(#pre + 1)          -- <N>.cbz / <N>.html / _.comic
+                    -- 标记文件固定叫 <stem>_.comic，rest 本身已带前导下划线；包是 <stem>_<N>.*
+                    local target
+                    if fname:match("%.comic$") then
+                        target = BOOK_DIR .. "/" .. new_stem .. "_.comic"
+                    else
+                        target = BOOK_DIR .. "/" .. new_stem .. "_" .. rest
+                    end
+                    if lfs.attributes(target, "mode") == nil then
+                        pcall(os.rename, BOOK_DIR .. "/" .. fname, target)
+                    end
+                    break
+                end
+            end
+        end
+    end
 end
 --- 删除某本书在 BOOK_DIR 下的整本缓存文件（.html / .cbz）
 -- 删书时原来只清了章节分片和目录缓存，整本缓存的 html/cbz 会一直留在磁盘上。
@@ -318,7 +391,10 @@ local function removeBookCacheFiles(book)
     for name in iter, obj do
         -- 0.6.139：漫画标记文件（<stem>_.comic）跟着整本缓存一起清，
         -- 否则删书/清缓存后这本书还带着「我是漫画」的旧结论。
-        if name:match("%.html$") or name:match("%.cbz$") or name:match("%.comic$") then
+        -- 0.6.143：.cbz.part / .part.txt / .done 是漫画包边车文件，删书必须一起清
+        if name:match("%.html$") or name:match("%.cbz$") or name:match("%.comic$")
+            or name:match("%.part$") or name:match("%.part%.txt$") or name:match("%.done$")
+            or name:match("%.man$") then
             for _, p in ipairs(prefixes) do
                 if name:sub(1, #p) == p then
                     targets[#targets + 1] = BOOK_DIR .. "/" .. name
@@ -340,18 +416,56 @@ end
 local function comicMarkPath(book)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_.comic"
 end
+
+--- 0.6.148（D2）：判定收紧用的「去标签正文长度」。
+-- 老口径只数图片 URL（>= 2 张就算漫画），小说夹一张封面 + 一张插图就会被
+-- 永久钉成漫画；而当年的补救写法「去标签后 < 200 字」又把 <script>/<style>
+-- 的内容算进正文（漫画页 JS 动辄几千字），两头都错。
+-- 这里先把 script/style/注释整段挖掉再数，只数真正可见的文字。
+local function visibleTextLen(html)
+    local s = tostring(html or ""):lower()
+    s = s:gsub("<script.-</%s*script", " ")
+    s = s:gsub("<style.-</%s*style", " ")
+    s = s:gsub("<!%-%-.-%-%->", " ")
+    s = s:gsub("<[^>]*>", " ")
+    s = s:gsub("&nbsp;", " "):gsub("&#%d+;", " "):gsub("&%a+;", " ")
+    s = s:gsub("%s+", "")
+    return #s
+end
+
+--- 图片是否占主体：图片 >= 2 张且可见文字很少，才判漫画
+-- 阈值 150 字：网文一章正文几千字，漫画页通常只有标题/上一话这类导航文字。
+local COMIC_TEXT_MAX = 150
+local function looksLikeComic(html, urls)
+    if type(urls) ~= "table" or #urls < 2 then return false end
+    return visibleTextLen(html) < COMIC_TEXT_MAX
+end
+
 --- 记录「这本书是漫画」（子进程里也可以直接调，父子共享文件系统）
+-- 0.6.148：标记里写入书籍指纹。同名不同书 / 改名后的旧标记不会再串到新书上。
 local function writeComicMark(book, hint)
     pcall(function()
         util.makePath(BOOK_DIR)
         local f = io.open(comicMarkPath(book), "w")
         if f then
-            f:write(tostring(hint or os.time()))
+            f:write(string.format("book=%s\nsrc=%s\nt=%d\n",
+                tostring(XUtil.hash(tostring(book.bookUrl or book.name or ""))),
+                tostring(hint or "unknown"), os.time()))
             f:close()
         end
     end)
 end
+
+local function readWhole(path)
+    local f = io.open(path, "r")
+    if not f then return nil end
+    local s = f:read("*a")
+    f:close()
+    return s
+end
+
 --- 这本书是否已知是漫画：运行期标记优先，其次看落盘标记。
+-- 0.6.148：落盘标记带书籍指纹，对不上就当没有（避免同名书串味）。
 local function isComicBook(book)
     if type(book) ~= "table" then return false end
     if SHARED.is_comic and SHARED.book then
@@ -359,7 +473,14 @@ local function isComicBook(book)
         local b = tostring(book.bookUrl or book.name)
         if a == b then return true end
     end
-    return lfs.attributes(comicMarkPath(book), "mode") == "file"
+    local path = comicMarkPath(book)
+    if lfs.attributes(path, "mode") ~= "file" then return false end
+    local content = readWhole(path) or ""
+    local mark = content:match("book=([%w]+)")
+    if mark and mark ~= tostring(XUtil.hash(tostring(book.bookUrl or book.name or ""))) then
+        return false        -- 旧书/同名书留下的标记，不算
+    end
+    return true
 end
 
 local function fileSize(path)
@@ -1513,6 +1634,10 @@ function XRead:addToMainMenu(menu_items)
             },
         },
     }
+    -- 0.6.141：记下这份子项表，首页点标题时用它把菜单直接落进「阅读X」这一层
+    -- （feature_home.lua 的 _enterXReadMenuLevel 按这张表和文本定位那一行）。
+    self._xreadMenuSub = menu_items.xread.sub_item_table
+    self._xreadMenuText = menu_items.xread.text
 end
 -- 测试连接：成功回报「地址 + 耗时」，失败回报原因（脱敏截断）
 -- 菜单和验收脚本共用这一条路径，避免两处逻辑漂移
@@ -1644,6 +1769,37 @@ end
 -- 网络请求放到 fork 子进程里：getChapterList 最长 30s+重试，原来在主线程
 -- 同步跑会把「返回首页后点更多/翻页/点书」冻结到请求结束。子进程直接写
 -- meta_cache 的磁盘 JSON（父子进程共享文件系统），主线程只需非阻塞轮询回收。
+-- ---------- 目录预取的并发与取消（0.6.151 / D20） ----------
+-- 目录预取（_bgFetchChapters）在 fork 里跑 getChapterList，最长 30s+重试。
+-- 原来只校验「排队代次」：已经 fork 出去的请求不受开书影响，用户点书后
+-- 后台还有最多 4 个 fork 在抢同一条 HTTP/socket，真机上表现为「点书更慢、
+-- 开书后首屏等更久」，500MB 设备还会被并发内存放大拖垮。
+-- 现在：① 同时在途最多 2 个；② 开书瞬间把在途的 terminate + waitpid 回收。
+local BG_DIR_PREFETCH_MAX = 2
+
+function XRead:_bgDirPrefetchCount()
+    local t = SHARED._bg_dir_pids
+    local n = 0
+    if t then for _ in pairs(t) do n = n + 1 end end
+    return n
+end
+
+--- 取消所有在途的目录预取子进程（开书/删书/退出插件时调）。
+-- 子进程只写 meta_cache 的 JSON（原子写，D9），中途终止不会写坏缓存。
+function XRead:_cancelBgDirPrefetch(reason)
+    local t = SHARED._bg_dir_pids
+    if not t then return 0 end
+    local n = 0
+    for pid in pairs(t) do
+        n = n + 1
+        pcall(ffiutil.terminateSubProcess, pid)
+        if reapSubProcessAsync then pcall(reapSubProcessAsync, pid, 1) end
+    end
+    SHARED._bg_dir_pids = {}
+    if n > 0 then self:dlog("prefetch_dir", "cancel n=%d reason=%s", n, tostring(reason)) end
+    return n
+end
+
 -- @param refresh 1 = 让后端重新抓目录（慢，实测漫画 21s+）；默认 0 吃后端缓存
 function XRead:_bgFetchChapters(book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
@@ -1654,6 +1810,11 @@ function XRead:_bgFetchChapters(book, delay, refresh)
         if not self.client.accessToken then return end
         -- 弹层正开着（更多/设置/账号等）时再确认一次
         if self:_uiHasOverlay() then return end
+        -- 0.6.151（D20）：在途 fork 够了就跳过本轮，别把 4 条 30s 请求堆在一起
+        if self:_bgDirPrefetchCount() >= BG_DIR_PREFETCH_MAX then
+            self:dlogd("prefetch_dir", "skip book=%s reason=inflight", tostring(book and book.name))
+            return
+        end
         local client, cache = self.client, self.meta_cache
         local b = book
         Perf.begin("prefetch_fork")
@@ -1672,12 +1833,16 @@ function XRead:_bgFetchChapters(book, delay, refresh)
         end
         -- 非阻塞轮询；isSubProcessDone(pid,false) 内部 waitpid(WNOHANG)，
         -- 子进程一退出就顺手回收，不产生僵尸。失败无声，下次再补。
+        -- 0.6.151（D20）：登记在途 pid，开书时统一取消；轮询收尾时注销。
+        SHARED._bg_dir_pids = SHARED._bg_dir_pids or {}
+        SHARED._bg_dir_pids[pid] = book and tostring(book.name or "") or "?"
         local function poll()
             Perf.phase("prefetch_poll")
             if not ffiutil.isSubProcessDone(pid, false) then
                 UIManager:scheduleIn(0.3, poll)
                 return
             end
+            if SHARED._bg_dir_pids then SHARED._bg_dir_pids[pid] = nil end
             if Autotest.enabled() then
                 Autotest.log("prefetch chapters done")
             end
@@ -2547,7 +2712,10 @@ function XRead:openBook(book)
     if start < 1 then start = 1 end
     if chapters and start > #chapters then start = #chapters end
     -- 这一章正文是否已在本地：决定「点了就能开」还是「必须联网取」
-    local cached_first = self.chapter_cache:has(book, start)
+    -- 0.6.142：改用带 url 的 get 判定（不再只看文件在不在）——
+    -- 序号命中的可能是目录刷新前的旧章，那种「已缓存」会让开书直接开错章。
+    local _first_ch = type(chapters) == "table" and chapters[start] or nil
+    local cached_first = self.chapter_cache:get(book, start, _first_ch and _first_ch.url) ~= nil
     -- 0.6.138 全流程日志：点书这一刻的起点（目录来源 / 是否已缓存本章 / 起读章）
     self:dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
         tostring(book and book.name), start, tostring(chapters and #chapters or 0),
@@ -2831,10 +2999,16 @@ function XRead:applyFontSizePref()
     return ok
 end
 
-function XRead:openAtChapter(book, chapters, index, after_open)
+function XRead:openAtChapter(book, chapters, index, after_open, land)
     Perf.begin("open_at_chapter")
     Perf.mark("at_begin")
     Perf.finish("open_book")
+    -- 0.6.151（D20）：用户已经点进来了，在途的目录预取（最多 2 条、最长 30s）
+    -- 继续跑只会和开书抢同一路网络；这里 terminate + waitpid 收掉。
+    pcall(function() self:_cancelBgDirPrefetch("open_book") end)
+    -- 0.6.151（D19）：旧命名（书名+32位hash）的 .html/.cbz/_.comic 迁到新主干，
+    -- 免得改名/升级后缓存全成孤儿，用户看着「缓存过却又要重下」。
+    if type(book) == "table" then pcall(migrateLegacyBookFiles, book) end
     -- 0.6.138：换了书就必须清掉「上一本是不是漫画」的运行时标记。
     -- SHARED.comic_layout 是全局单例，小说读完接着开小说时若不清，
     -- pageChapterIndex 会拿漫画的页表去算小说的章节号（直接算错章）。
@@ -2866,7 +3040,9 @@ function XRead:openAtChapter(book, chapters, index, after_open)
     local bg_last = last
     -- 先取第一章原始 HTML：既能判断漫画，也能复用成正文（不重复请求）
     local raw, raw_ok = nil, false
-    local cached_first = self.chapter_cache:get(book, index)
+    -- 0.6.142：缓存分片带章节身份，读的时候把本章 url 一起传进去做校验
+    local cur_ch = type(chapters) == "table" and chapters[index] or nil
+    local cached_first = self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
     -- 0.6.138 全流程日志：本章正文从哪来（本地分片 / 后端 / 简介兜底 / 标题占位）
     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
     -- 0.6.139：漫画快速通道提到「正文缓存 / 简介兜底」之前。
@@ -2909,7 +3085,7 @@ function XRead:openAtChapter(book, chapters, index, after_open)
             end
             if pintro ~= "" then
                 cached_first = pintro
-                self.chapter_cache:put(book, index, pintro)
+                self.chapter_cache:put(book, index, pintro, cur_ch and cur_ch.url)
                 pre_intro_done = true
                 content_src = "intro"
                 if Autotest.enabled() then
@@ -2930,7 +3106,7 @@ function XRead:openAtChapter(book, chapters, index, after_open)
             -- text_len 轻易破 200，导致漫画被当成小说渲染成一串「[图 N]」占位。
             -- 小说正文偶尔也有 1 张插图，所以要 >= 2 张才判漫画，避免误伤。
             local urls = self.client:extractImageUrls(html)
-            if #urls >= 2 then
+            if looksLikeComic(html, urls) then
                 -- 判定为漫画就立刻落盘标记：下次开这本书（含重启后）直接走漫画通道，
                 -- 不再依赖「再数一次图片」这种易被缓存挡掉的一次性判断。
                 writeComicMark(book, "images=" .. tostring(#urls))
@@ -2941,7 +3117,7 @@ function XRead:openAtChapter(book, chapters, index, after_open)
     if not cached_first and raw_ok then
         cached_first = self.client:toText(raw)
         if cached_first and cached_first ~= "" then
-            self.chapter_cache:put(book, index, cached_first)
+            self.chapter_cache:put(book, index, cached_first, cur_ch and cur_ch.url)
         end
     end
     -- 0.6.117 关键修复：第一章→序章（向前翻）报「没有获取到正文」。
@@ -2973,7 +3149,7 @@ function XRead:openAtChapter(book, chapters, index, after_open)
             if intro ~= "" then
                 cached_first = intro
                 -- 只有真实简介才落盘缓存；纯占位不缓存，避免网络抖动时把占位写死
-                self.chapter_cache:put(book, index, intro)
+                self.chapter_cache:put(book, index, intro, cur_ch and cur_ch.url)
             elseif title ~= "" then
                 -- 简介也为空（后端确实没带）：用章节标题做一屏占位，
                 -- 保证「第一章→序章」跨章翻页不弹「没有获取到正文」、能落到序章页尾。
@@ -3024,7 +3200,8 @@ function XRead:openAtChapter(book, chapters, index, after_open)
     }
     local contig_end = index - 1
     for i = index, last do
-        local text = self.chapter_cache:get(book, i)
+        local ch_i = chapters[i]
+        local text = self.chapter_cache:get(book, i, ch_i and ch_i.url)
         if not text then break end
         parts[#parts + 1] = chapterBlock(
             chapters[i] and chapters[i].title or ("第" .. i .. "章"), text)
@@ -3104,6 +3281,19 @@ function XRead:openAtChapter(book, chapters, index, after_open)
     self:_precachePrevChapter(book, chapters, index)
     -- 取消还在排队的封面下载：让开书前的网络/事件循环不被封面任务占着
     self._cover_generation = (self._cover_generation or 0) + 1
+    -- 0.6.149（D11/跳章落点）：跳章/续章必须落到「目标章第一页」。
+    -- 每章是一个独立 html，crengine 的 sidecar 会记住这个文件上次读到的页码，
+    -- 于是目录点第 300 章可能落在 300 文件的上次页码（实测 58/58），
+    -- 随后 pageChapterIndex 按页码算出 304 章 —— 用户看到的就是「跳章不准、错章」。
+    -- 开书（恢复进度）不传 land，继续沿用 sidecar 的续读页码；只有显式跳章才强制落章首。
+    if land ~= "end" then
+        local force = (land == "start")
+        local inner_after = after_open
+        after_open = function()
+            if inner_after then pcall(inner_after) end
+            self:_landingAtChapterStart(index, force)
+        end
+    end
     self:_openHtmlSeamless(path, after_open)
 end
 
@@ -3118,7 +3308,9 @@ function XRead:_precachePrevChapter(book, chapters, index)
     local cache, client = self.chapter_cache, self.client
     if not cache or not client then return end
     -- 已缓存就跳过（jumpToChapter 往回翻时上一章往往已在缓存里）
-    local ok_has, cached = pcall(function() return cache:has(book, prev) end)
+    local ok_has, cached = pcall(function()
+        return cache:has(book, prev, chapters[prev] and chapters[prev].url)
+    end)
     if ok_has and cached then
         self:dlogd("precache_prev", "skip index=%d reason=cached", prev)
         return
@@ -3133,7 +3325,7 @@ function XRead:_precachePrevChapter(book, chapters, index)
                 return client:getBookContent(ch, b)
             end)
             if ok and type(content) == "string" and content ~= "" then
-                pcall(function() cache:put(b, prev, content) end)
+                pcall(function() cache:put(b, prev, content, ch and ch.url) end)
             end
         end, false)
         if not (ok_fork and type(pid) == "number") then
@@ -3173,15 +3365,21 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
     local cache, client = self.chapter_cache, self.client
     if not cache or not client then return end
     -- 已缓存就不用预取
-    if cache:has(book, index) then
+    if cache:has(book, index, chapters[index] and chapters[index].url) then
         self:dlogd("prefetch_cur", "skip index=%d reason=cached", index)
         return
     end
     local b, ch = book, chapters[index]
     local key = tostring(b.bookUrl or b.name or "") .. "#" .. tostring(index)
-    -- 0.6.117：同一章已有在途预取就复用，避免探活结束时重复 fork 同一请求
-    local cur = SHARED._content_prefetch
-    if cur and cur.key == key and not cur.done then return end
+    -- 0.6.149（D12）：在途任务从「单槽」改成按 book#index 的小表（上限 3 条）。
+    -- 单槽的毛病：跳章 A→B 时 B 的任务直接覆盖 A，A 的 poll 闭包还活着、A 的子进程
+    -- 也还在跑，回收与判断都对不上号；反过来 B 想复用 A 的槽又只能看 key 猜。
+    -- 现在按 key 取、按 key 清，超限时显式把最旧那条 terminate + 异步 waitpid，
+    -- 不再留下没有回收的僵尸。
+    local tasks = SHARED._prefetch_tasks
+    if not tasks then tasks = {}; SHARED._prefetch_tasks = tasks end
+    local cur = tasks[key]
+    if cur and not cur.done then return end
     -- 0.6.139：子进程里必须先判「是不是漫画」，再决定要不要写文本缓存。
     -- 原来是直接 getBookContent（内部 toText）→ put。漫画的 HTML 转出来就是
     -- "[图 1][图 2]…"，一旦落盘：openAtChapter 认为「本章已有正文」→ 跳过数图片
@@ -3192,13 +3390,13 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
         local ok, html = pcall(function() return client:getBookContentRaw(ch, b) end)
         if not (ok and type(html) == "string" and html ~= "") then return end
         local urls = client:extractImageUrls(html)
-        if #urls >= 2 then
+        if looksLikeComic(html, urls) then
             writeComicMark(b, "images=" .. tostring(#urls))
             return
         end
         local content = client:toText(html)
         if content and content ~= "" then
-            pcall(function() cache:put(b, index, content) end)
+            pcall(function() cache:put(b, index, content, ch and ch.url) end)
         end
     end, false)
     if not (ok_fork and type(pid) == "number") then
@@ -3206,8 +3404,22 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
         return
     end
     -- 记录任务：_openChapterPrefetched 据此非阻塞等待正文落盘，避免 UI 线程同步抓
-    local task = { key = key, pid = pid, done = false }
-    SHARED._content_prefetch = task
+    local task = { key = key, pid = pid, done = false, t = os.time() }
+    -- 小表上限 3：超出时把最旧的一条清掉并显式回收子进程
+    local count, oldest_key, oldest = 0, nil, nil
+    for k, v in pairs(tasks) do
+        count = count + 1
+        if not oldest or (tonumber(v.t or 0) < tonumber(oldest.t or 0)) then
+            oldest_key, oldest = k, v
+        end
+    end
+    if count >= 3 and oldest_key and oldest_key ~= key then
+        tasks[oldest_key] = nil
+        if oldest and oldest.pid then pcall(reapSubProcessAsync, oldest.pid, 1) end
+        self:dlogd("prefetch_cur", "evict key=%s pid=%s", tostring(oldest_key),
+            tostring(oldest and oldest.pid))
+    end
+    tasks[key] = task
     if Autotest.enabled() then
         Autotest.logf("prefetch current content started index=%s", tostring(index))
     end
@@ -3234,14 +3446,14 @@ end
 --- 每 0.2s 看一次缓存，正文一落盘就 openAtChapter（此时 chapter_cache 命中，秒开）。
 --- 全程 UI 可交互、不冻结，也不再在 UI 线程重复同步 getBookContentRaw（12-15s）。
 --- 子进程失败或 18s 仍未落盘则放弃等待，让 openAtChapter 走原来的同步兜底。
-function XRead:_openChapterPrefetched(book, chapters, index, after_open)
+function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
     -- 0.6.118：doOpen 绝不能再套 runQuiet（Trapper:wrap）。
     -- 调用方 openBook 的 proceed 本身已在 runQuiet 里；异步 poll 回调执行时外层
     -- Trapper 上下文已结束，再 wrap 一层会让 openAtChapter 静默失败（真机表现为
     -- 「点一次书进不去，多点几次缓存命中走同步路径才行」）。这里用轻量 pcall 兜底即可。
     local function doOpen()
         local ok, err = pcall(function()
-            self:openAtChapter(book, chapters, index, after_open)
+            self:openAtChapter(book, chapters, index, after_open, land)
         end)
         if not ok then
             logger.warn("xread openChapterPrefetched failed:", tostring(err))
@@ -3250,7 +3462,8 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open)
             self:showInfo{ title = _("失败"), msg = body, note = hint }
         end
     end
-    if self.chapter_cache:has(book, index) then
+    local _hit_ch = chapters and chapters[index]
+    if self.chapter_cache:has(book, index, _hit_ch and _hit_ch.url) then
         self:dlogd("open_chapter", "index=%d hit=cache", index)
         doOpen()
         return
@@ -3270,16 +3483,22 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open)
     -- 于是每次跨批翻页 / 跳章都要卡一个 5~15s 的网络等待。
     self:_prefetchCurrentContent(book, chapters, index, true)
     local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
-    local task = SHARED._content_prefetch
+    local tasks = SHARED._prefetch_tasks
+    local task = tasks and tasks[key]
     if not task or task.key ~= key then
         self:dlogw("open_chapter", "index=%d hit=none reason=no_prefetch_task", index)
         doOpen()   -- fork 不可用 / 云同步改写 start：走原同步兜底
         return
     end
+    local function clearTask()
+        if SHARED._prefetch_tasks and SHARED._prefetch_tasks[key] == task then
+            SHARED._prefetch_tasks[key] = nil
+        end
+    end
     local tries = 0
     local function poll()
         if self.chapter_cache:has(book, index) then
-            if SHARED._content_prefetch == task then SHARED._content_prefetch = nil end
+            clearTask()
             self:dlogd("open_chapter", "index=%d hit=prefetch wait=%.1fs", index, tries * 0.2)
             doOpen()
             return
@@ -3287,7 +3506,7 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open)
         -- 0.6.139：子进程发现这是漫画只会写标记、不会写正文缓存 —— 干等 18s 毫无意义，
         -- 一看到标记就改走漫画通道（下载本话图片并打开 cbz）。
         if isComicBook(book) then
-            if SHARED._content_prefetch == task then SHARED._content_prefetch = nil end
+            clearTask()
             self:dlog("comic_open", "prefetch_mark index=%d wait=%.1fs", index, tries * 0.2)
             doOpen()
             return
@@ -3296,7 +3515,7 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open)
         -- 正文为空的序章会在 openAtChapter 里走简介兜底。
         local alive = task.pid and not ffiutil.isSubProcessDone(task.pid, false)
         if task.done or not alive or tries > 90 then   -- 18s 兜底
-            if SHARED._content_prefetch == task then SHARED._content_prefetch = nil end
+            clearTask()
             self:dlogw("open_chapter", "index=%d hit=none reason=%s wait=%.1fs", index,
                 task.done and "prefetch_empty" or (not alive and "proc_exit" or "timeout"), tries * 0.2)
             doOpen()
@@ -3426,7 +3645,7 @@ bgStep = function()
         }
         local ok, content = pcall(function() return job.client:getBookContent(ch, job.book) end)
         if ok and content and content ~= "" then
-            job.cache:put(job.book, i, content)
+            job.cache:put(job.book, i, content, ch and ch.url)
             local f = io.open(job.path, "a")
             if f then
                 f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
@@ -3595,8 +3814,13 @@ function XRead:cacheHintText(book, chapters, index)
     -- 两件事必须分清，否则用户会以为"缓存"= 下载到本机：
     --   ① 本地已预取到设备的章节数（countCachedAhead，只 stat）
     --   ② 点这个按钮做的是「把整本缓存到服务器」（cacheBookSSE）
+    -- 0.6.150（D13）：漫画的单位是「话」，小说是「章」，别再混用。
+    local comic = false
+    pcall(function() comic = isComicBook(book) and true or false end)
+    local unit = comic and _("话") or _("章")
     if cached >= remain then return _("本地已全部缓存 · 点按同步整本到服务器") end
-    return T(_("本地已缓存 %1/%2 章 · 点按同步整本到服务器"), tostring(cached), tostring(remain))
+    return T(_("本地已缓存 %1/%2 %3 · 点按同步整本到服务器"),
+        tostring(cached), tostring(remain), unit)
 end
 -- 面板里点“缓存后续章节”：从当前章往后补 N 章，进度实时回显在面板上
 -- 只做存在性检查（has，一次 stat），不读正文（get 会把整章读进内存）。
@@ -3605,10 +3829,36 @@ end
 -- 另加扫描上限：整本都已缓存时不必真的数完 3000 章。
 local COUNT_CACHED_MAX_SCAN = 500
 
+--- 漫画包路径：一话一包 <BOOK_DIR>/<stem>_<index>.cbz
+-- 与 feature_book_cache 里的 comicPathOf 保持同一命名口径。
+local function comicPackPath(book, i)
+    return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
+end
+
 function XRead:countCachedAhead(book, chapters, index)
     local n = 0
-    if not self.chapter_cache then return 0 end
     local last = math.min(#chapters, index + COUNT_CACHED_MAX_SCAN - 1)
+    -- 0.6.150（D13）：漫画缓存是「一话一包」的 .cbz，不是章节 .txt 分片。
+    -- 旧实现只查 chapter_cache:has（文本分片），漫画因此永远显示 0/N，
+    -- 即使后台已经预取好几话，用户也会以为预取没生效、反复点「缓存」。
+    local comic = false
+    pcall(function() comic = isComicBook(book) and true or false end)
+    if comic then
+        local okcc, ComicCache = pcall(require, "xread.comic_cache")
+        for i = index, last do
+            local p = comicPackPath(book, i)
+            local good
+            if okcc and ComicCache then
+                -- 完整包 = 文件在 + .done 在（下齐了才 markDone）
+                good = ComicCache.packOk(p) and ComicCache.hasDone(p)
+            else
+                good = (lfs.attributes(p, "mode") == "file")
+            end
+            if good then n = n + 1 else break end
+        end
+        return n
+    end
+    if not self.chapter_cache then return 0 end
     for i = index, last do
         if self.chapter_cache:has(book, i) then n = n + 1 else break end
     end
@@ -3629,6 +3879,17 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         local t = ch and (ch.title or ch.name)
         if t and tostring(t) ~= "" then return tostring(t) end
         return T(_("第 %1 章"), tostring(index))
+    end
+
+    local function chapterNo()
+        -- 0.6.147：中间位置格用「标题里的章号」，与目录行的编号同源。
+        -- 章节表第一条是「序章」这类无编号条目时，列表位置会比标题章号大 1，
+        -- 以前工具栏写 421、目录写第420章，看着像错章。取不到就退回列表位置。
+        local ch = chapters[index]
+        local t = ch and (ch.title or ch.name)
+        local ok, n = pcall(function() return CatalogView.chapterNo(t) end)
+        if ok and tonumber(n) then return tonumber(n) end
+        return index
     end
 
     local function fontLabel()
@@ -3676,7 +3937,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             time_label = os.date("%H:%M"),
             battery_label = battery_label,
             chapter_label = chapterLabel(),
-            location_label = T(_("第 %1 / %2 章"), tostring(index), tostring(total)),
+            location_label = T(_("第 %1 / %2 章"), tostring(chapterNo()), tostring(total)),
             progress_label = tostring(percent) .. "%",
             wifi_callback = nil,
             sync_label = health_text,
@@ -4405,6 +4666,22 @@ require("xread.feature_menus").install{
 }
 
 -- ---------- 书内设置 / 排版 / 同步 → xread/feature_book_settings.lua ----------
+--- 0.6.148（D2）：撤销「这本书是漫画」的结论（误判逃生门）。
+-- 只删标记 + 清掉该书可能残留的「[图 N]」文本分片，正文下次打开走网络。
+function XRead:clearComicMark(book)
+    book = book or SHARED.book
+    if type(book) ~= "table" then return false end
+    pcall(os.remove, comicMarkPath(book))
+    if SHARED.book then
+        local a = tostring(SHARED.book.bookUrl or SHARED.book.name)
+        local b = tostring(book.bookUrl or book.name)
+        if a == b then SHARED.is_comic = false end
+    end
+    pcall(function() self.chapter_cache:remove(book) end)
+    pcall(function() self:dlog("comic_mark", "cleared book=%s", tostring(book.name)) end)
+    return true
+end
+
 require("xread.feature_book_settings").install{
     XRead = XRead,
     SHARED = SHARED,
@@ -4412,6 +4689,7 @@ require("xread.feature_book_settings").install{
     chapterBlock = chapterBlock,
     fileSize = fileSize,
     hotReload = hotReload,
+    isComicBook = isComicBook,
 }
 
 -- ---------- 移除书籍 / 整本预缓存 / 漫画 → xread/feature_book_cache.lua ----------
@@ -4425,6 +4703,9 @@ require("xread.feature_book_cache").install{
     readable_error = readable_error,
     readable_error_parts = readable_error_parts,
     reapSubProcess = reapSubProcess,
+    writeComicMark = writeComicMark,
+    isComicBook = isComicBook,
+    comicMarkPath = comicMarkPath,
 }
 
 return XRead

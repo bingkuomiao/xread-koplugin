@@ -24,6 +24,8 @@ function M.install(env)
     local chapterBlock = env.chapterBlock
     local fileSize = env.fileSize
     local hotReload = env.hotReload
+    -- 0.6.148（D2）：漫画标记的唯一判定实现（main.lua）
+    local isComicBook = env.isComicBook
 
     function XRead:paraIndentEnabled()
         return tostring(self:getSetting("para_indent", "1") or "1") ~= "0"
@@ -175,15 +177,20 @@ function M.install(env)
         local book, chapters, index = SHARED.book, SHARED.chapters, SHARED.index
         if not (ui and ui.document and book and chapters and index) then return end
         if SHARED.txt_path ~= ui.document.file then return end   -- 不是从阅读X打开的书
+        -- 0.6.148（D18）：漫画文档是 .cbz 包，绝不能拿正文 HTML 去覆盖它
+        if tostring(SHARED.txt_path or ""):sub(-4) == ".cbz" then
+            self:showInfo(_("漫画不支持简繁转换"))
+            return
+        end
         local ok = pcall(function()
             local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
             local last = math.min(index + max_chapters - 1, #chapters)
             local parts = { chapterHtmlHead(book.name or "") }
             local n = 0
             for i = index, last do
-                local text = self.chapter_cache:get(book, i)
-                if not text then break end
                 local ch = chapters[i]
+                local text = self.chapter_cache:get(book, i, ch and ch.url)
+                if not text then break end
                 parts[#parts + 1] = chapterBlock(ch and ch.title or ("第" .. i .. "章"), text)
                 n = n + 1
             end
@@ -503,6 +510,25 @@ function M.install(env)
             refreshDialog()
         end))
 
+        -- ---------- 漫画误判的逃生门（0.6.148 / D2） ----------
+        -- 判定已经收紧成「图片占主体才判漫画」，但历史标记是永久落盘的：
+        -- 被误判成漫画的小说，正文永远不显示。这里给一行「按小说打开」，
+        -- 清掉标记后重开本书即走文本通道。
+        local comic_rows = {}
+        do
+            local is_comic = false
+            pcall(function()
+                is_comic = isComicBook and isComicBook(SHARED.book)
+            end)
+            if is_comic then
+                comic_rows[1] = row(_("按小说打开"), _("清除漫画标记"), function()
+                    pcall(function() self:clearComicMark(SHARED.book) end)
+                    closePanel()
+                    self:showInfo(_("已清除漫画标记，重新打开本书即按小说显示"))
+                end, { arrow = true })
+            end
+        end
+
         -- ---------- 同步管理：两个开关，可以同时开 ----------
         -- 翻页管理已从这里移出（与首页齿轮「设置 → 翻页管理」重复，同一功能两处入口）。
         -- 标签写全「做什么」，下面不再挂两行解释小字：解释只会把面板撑长。
@@ -521,6 +547,10 @@ function M.install(env)
         rows[#rows + 1] = card({ indent_row, footer_row })
         rows[#rows + 1] = groupTitle(_("字体管理"))
         rows[#rows + 1] = card({ font_face_row, font_size_row, bold_row, zh_row })
+        if #comic_rows > 0 then
+            rows[#rows + 1] = groupTitle(_("书籍类型"))
+            rows[#rows + 1] = card(comic_rows)
+        end
         rows[#rows + 1] = groupTitle(_("同步管理"))
         rows[#rows + 1] = card({ enter_sync_row, exit_sync_row })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }

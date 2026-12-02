@@ -541,7 +541,9 @@ function M.install(env)
             Repaint.close(p)
         end
         self:runQuiet(function()
-            self:openAtChapter(book, chapters, target)
+            -- 0.6.149（D11）：跳章不再在 UI 线程同步 getBookContentRaw（最长 15s 卡死）。
+            -- 走「子进程预取 + 非阻塞轮询」，正文落盘即打开；落点由 land="start" 保证章首。
+            self:_openChapterPrefetched(book, chapters, target, nil, "start")
         end)
     end
 
@@ -995,7 +997,7 @@ function M.install(env)
             local after_open = function() owner:_landingAtChapterEnd(target) end
             UIManager:nextTick(function()
                 owner:runQuiet(function()
-                    owner:openAtChapter(SHARED.book, SHARED.chapters, target, after_open)
+                    owner:openAtChapter(SHARED.book, SHARED.chapters, target, after_open, "end")
                 end)
             end)
             return true
@@ -1060,6 +1062,56 @@ function M.install(env)
             end
         end
         UIManager:nextTick(jump)
+    end
+
+    -- 0.6.149：换章落点——保证阅读位置落在「index 章」（新文档的第一章）的页范围内。
+    -- 为什么必须有：crengine 会给每个 html 建 sidecar，记住上次读到的页码。
+    -- 目录点第 300 章时新文档若是以前读过（或恰好继承了大页码），会落在该文件
+    -- 的旧页码上（实测 300 文件落到 58/58），pageChapterIndex 顺着页码算出 304 章，
+    -- 表现为「点第 300 章却显示 304 章 / 错章正文」。开书恢复进度同理：后端只记章号，
+    -- sidecar 却可能停在本批的后面几章（实测开书应落 421，实际落到 422）。
+    -- force=true：显式跳章/续章，一律落章首；force=false：开书恢复，页码在章内就保留，
+    -- 越界（落到后面的章）才纠正回章首。
+    function XRead:_landingAtChapterStart(index, force)
+        local function jump()
+            local ui = SHARED.ui or self.ui
+            local doc = ui and ui.document
+            if not doc or (SHARED.txt_path and SHARED.txt_path ~= doc.file) then return end
+            local target_page, range_end = nil, nil
+            local cl = SHARED.comic_layout
+            if type(cl) == "table" and #cl > 0 then
+                local sp, ep = ComicLayout.rangeOf(cl, index)
+                target_page, range_end = sp, ep
+            else
+                local toc = ui.toc and ui.toc.toc
+                if type(toc) == "table" then
+                    -- 与 _injectTocFromText 同口径：过滤掉 <title> 生成的空标题条目
+                    local entries = {}
+                    for _, e in ipairs(toc) do
+                        local t = e and e.title
+                        if type(t) == "string" and t:gsub("%s", "") ~= "" then
+                            entries[#entries + 1] = e
+                        end
+                    end
+                    local k = (tonumber(index) or 0) - (tonumber(SHARED.doc_first) or 1) + 1
+                    if k < 1 then k = 1 end
+                    target_page = tonumber(entries[k] and entries[k].page)
+                    local nxt = tonumber(entries[k + 1] and entries[k + 1].page)
+                    if nxt and nxt > 1 then range_end = nxt - 1 end
+                end
+            end
+            local f = ui.view and ui.view.footer
+            local pageno = tonumber(f and f.pageno) or 1
+            if not range_end then range_end = tonumber(f and f.pages) or pageno end
+            if not target_page or target_page < 1 then target_page = 1 end
+            if force or pageno < target_page or pageno > range_end then
+                pcall(function() ui:handleEvent(Event:new("GotoPage", target_page)) end)
+                pcall(function() self:_refreshReaderChromeFromPage() end)
+            end
+        end
+        UIManager:nextTick(jump)
+        -- TOC 可能比首帧晚一拍建好，1.0s 后再对一次（幂等）
+        UIManager:scheduleIn(1.0, function() pcall(jump) end)
     end
 
     -- 0.6.104 关键修复：跳章（switchDocument）时 onCloseDocument 会把 SHARED.open_path
@@ -1541,9 +1593,40 @@ function M.install(env)
             -- 这样目录页不再残留「已缓存」灰底，缓存样式严格跟随当前是否缓存。
             -- 跳章（doc_switching=true）也走 onCloseDocument，必须排除，否则会把刚
             -- 预缓存的章节清掉，导致来回翻章反复联网。
+            -- 0.6.142：关书不再整本删缓存。
+            -- 原来的做法让「第二次打开秒开」在跨会话时永远不成立：每次开书都要
+            -- 重下当前章 + 后续几章 + 上一章。现在只做三件事：
+            --   1) 记下本书最近使用时间（额度回收按它排序）；
+            --   2) 裁掉「上次读到位置 ±window」以外的旧分片，占用有上限；
+            --   3) 排一次空闲额度回收（正在看书就跳过，回书架才跑）。
+            -- 目录灰底的语义也随之变成「本机已有这一章」，不再靠删缓存对齐样式。
             if not SHARED.doc_switching and SHARED.book then
+                -- 0.6.150（D8）：真正离开这本书（回书架/开别的书）时先停漫画预取队列：
+                --   · terminate 正在下包的子进程并 waitpid 回收（原来只 isSubProcessDone
+                --     轮询、从不收尾，切话多了就留一堆僵尸）；
+                --   · 顺手删掉 .part 残片，避免被下次的 junk 清理当成半成品。
+                -- 跳章/换话（doc_switching）不清：同一条队列要继续给新话打前站。
+                pcall(function() self:_cancelComicPrefetch("close_book") end)
                 local cc = self.chapter_cache
-                if cc and cc.remove then pcall(function() cc:remove(SHARED.book) end) end
+                -- 位置取「正在读的那一章」：index 是当前章，doc_first 是本次
+                -- 拼进 TXT 的第一章（两者一般相同，取不到就跳过裁剪，别乱删）。
+                local idx = tonumber(SHARED.index) or tonumber(SHARED.doc_first)
+                if cc then
+                    pcall(function() cc:touch(SHARED.book) end)
+                    if idx then
+                        pcall(function()
+                            cc:trimBook(SHARED.book, idx,
+                                tonumber(self:getSetting("chapter_cache_window", 20)) or 20)
+                        end)
+                    end
+                    pcall(function()
+                        cc:gcSoon(tonumber(self:getSetting("chapter_cache_mb", 64)) or 64)
+                    end)
+                    -- 0.6.143：漫画包按「留最近几话 + 总额」回收，只删包不动 _.comic
+                    if SHARED.is_comic then
+                        pcall(function() self:trimComicCache(SHARED.book, idx) end)
+                    end
+                end
             end
         end
     end
@@ -1601,7 +1684,9 @@ function M.install(env)
             end
             UIManager:nextTick(function()
                 self:runQuiet(function()
-                    self:openAtChapter(SHARED.book, SHARED.chapters, target)
+                    -- 0.6.149（D11）：本批续章同样走异步预取，不在 UI 线程同步抓正文；
+                    -- 落点固定到下一批第一章第一页。
+                    self:_openChapterPrefetched(SHARED.book, SHARED.chapters, target, nil, "start")
                 end)
             end)
             return true

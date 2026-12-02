@@ -58,6 +58,8 @@ function M.install(env)
             { label = _("加载管理"), callback = function() self:showBootManage() end },
             -- 「升级管理」已从更多页移除：检查更新统一走「关于本机」，
             -- 升级只会在启动时静默查一次，之后都靠这里的「检查更新」手动触发。
+            -- 0.6.145：缓存管理放在「关于本机」上面（用户要求，它属于本机维护类）。
+            { label = _("缓存管理"), callback = function() self:showCacheManage() end },
             { label = _("关于本机"), callback = function() self:showAboutPanel() end },
         }, { hint = _("点击条目进入；点空白处返回。") })
     end
@@ -109,7 +111,7 @@ function M.install(env)
     -- 原来这里是「更多面板」式的一列长条，和设置页是两套观感。
     --
     -- 两行：
-    --   服务端联通性测试  [测试]                    点一下开始，再点一下取消
+    --   后端连通测试  [测试]                    点一下开始，再点一下取消
     --   前端日志级别      [调试][正常][警告]        点一下生效，再点一下取消
     local LOG_LEVEL_OPTIONS = {
         { key = "debug",  label = _("调试") },
@@ -334,7 +336,7 @@ function M.install(env)
             end
         end
 
-        local test_row = ctlRow(_("服务端联通性测试"), test_btn)
+        local test_row = ctlRow(_("后端连通测试"), test_btn)
         local level_row = ctlRow(_("前端日志级别"), seg_group)
         -- ---------- 引擎加载进度（0.6.139 起只保留「隐藏」） ----------
         -- 进度条默认就是屏幕居中的，没有「居中还选什么」的问题，所以不再是
@@ -1725,8 +1727,382 @@ function M.install(env)
         return n
     end
 
+    -- ---------- 缓存管理（0.6.144） ----------
+    -- 从「设置」搬到「更多 → 关于本机 → 缓存管理」：设置页只留地址/账号/翻页，
+    -- 缓存相关的四项（前端预加载章节、后端预加载章节、章节额度、漫画额度）
+    -- 集中在这个独立弹窗里，改完即存，不需要退出再点「保存」。
+    function XRead:showCacheManage()
+        local VerticalGroup = require("ui/widget/verticalgroup")
+        local HorizontalGroup = require("ui/widget/horizontalgroup")
+        local HorizontalSpan = require("ui/widget/horizontalspan")
+        local VerticalSpan = require("ui/widget/verticalspan")
+        local FrameContainer = require("ui/widget/container/framecontainer")
+        local CenterContainer = require("ui/widget/container/centercontainer")
+        local LeftContainer = require("ui/widget/container/leftcontainer")
+        local RightContainer = require("ui/widget/container/rightcontainer")
+        local InputContainer = require("ui/widget/container/inputcontainer")
+        local TextWidget = require("ui/widget/textwidget")
+        local Button = require("ui/widget/button")
+        local LineWidget = require("ui/widget/linewidget")
+        local GestureRange = require("ui/gesturerange")
+        local Font = require("ui/font")
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Geom = require("ui/geometry")
+        local Modal = require("xread.miui.modal")
+
+        local sw, sh = Screen:getWidth(), Screen:getHeight()
+        local W = math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))
+        local pad = Screen:scaleBySize(18)
+        local inner_w = W - pad * 2
+        local hpad = Screen:scaleBySize(16)
+        local content_w = inner_w - 2 * hpad
+        -- 标签列比设置页略宽一点：「前端章节预缓存额度」比原来长两个字
+        local label_w = math.floor(content_w * 0.54)
+        local ctl_w = math.max(1, content_w - label_w)
+        local row_h = math.max(Screen:scaleBySize(44),
+            math.min(Screen:scaleBySize(58), math.floor(sh * 0.05)))
+        local face_title = Font:getFace("cfont", 22)
+        local face_group = Font:getFace("cfont", 15)
+        local face_row = Font:getFace("cfont", 17)
+        local face_hint = Font:getFace("smallinfofont", 13)
+        local seg_h = row_h - Screen:scaleBySize(14)
+        local seg_gap = Screen:scaleBySize(8)
+        local dialog  -- forward
+
+        local function closeSelf()
+            Repaint.close(dialog)
+        end
+
+        local function refreshDialog()
+            if dialog then Repaint.close(dialog, "ui") end
+            UIManager:setDirty("all", "ui")
+            self:showCacheManage()
+        end
+
+        local function ctlRow(label_text, ctl)
+            return HorizontalGroup:new{ align = "center",
+                HorizontalSpan:new{ width = hpad },
+                LeftContainer:new{ dimen = Geom:new{ w = label_w, h = row_h },
+                    TextWidget:new{
+                        text = label_text, face = face_row, bold = true,
+                        max_width = label_w, fgcolor = Blitbuffer.COLOR_BLACK,
+                    } },
+                RightContainer:new{ dimen = Geom:new{ w = ctl_w, h = row_h }, ctl },
+                HorizontalSpan:new{ width = hpad },
+            }
+        end
+        local function rowLine()
+            return HorizontalGroup:new{ align = "center",
+                HorizontalSpan:new{ width = hpad },
+                LineWidget:new{ dimen = Geom:new{ w = content_w, h = 1 },
+                    background = Blitbuffer.COLOR_GRAY_D },
+                HorizontalSpan:new{ width = hpad },
+            }
+        end
+        local function groupTitle(text)
+            return VerticalGroup:new{ align = "left",
+                VerticalSpan:new{ width = Screen:scaleBySize(14) },
+                TextWidget:new{
+                    text = text, face = face_group, bold = true,
+                    fgcolor = Blitbuffer.COLOR_GRAY_5,
+                },
+            }
+        end
+        local function card(rows)
+            local box = VerticalGroup:new{ align = "left" }
+            for i = 1, #rows do
+                box[#box + 1] = rows[i]
+                if i < #rows then box[#box + 1] = rowLine() end
+            end
+            return FrameContainer:new{
+                bordersize = 1, color = Blitbuffer.COLOR_GRAY_B, radius = 8,
+                padding = 0, margin = 0, background = Blitbuffer.COLOR_WHITE,
+                width = inner_w, box,
+            }
+        end
+
+        -- 黑底白字的分段按钮（KOReader 自带 Button 画不出选中态，沿用设置页的自绘件）
+        local SegButton = InputContainer:extend{
+            text = nil, width = nil, height = nil, active = false, callback = nil,
+        }
+        function SegButton:init()
+            local bg = self.active and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
+            local fg = self.active and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+            local tw = TextWidget:new{
+                text = self.text, face = Font:getFace("cfont", 15),
+                bold = self.active, fgcolor = fg,
+            }
+            self[1] = FrameContainer:new{
+                bordersize = 1, color = Blitbuffer.COLOR_BLACK, radius = 6,
+                background = bg, width = self.width, height = self.height,
+                padding = 0, margin = 0,
+                CenterContainer:new{
+                    dimen = Geom:new{ w = math.max(1, self.width - 2),
+                        h = math.max(1, self.height - 2) },
+                    tw,
+                },
+            }
+            self.dimen = Geom:new{ w = self.width, h = self.height }
+            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+        end
+        function SegButton:onTap()
+            if self.callback then self.callback() end
+            return true
+        end
+
+        -- ---------- 前端缓存预加载章节（− n ＋） ----------
+        local step_btn_w = Screen:scaleBySize(46)
+        local value_w = Screen:scaleBySize(62)
+        local value_widget
+        local function bumpChapters(delta)
+            local v = math.max(1, math.min(200, (tonumber(self:getSetting("max_chapters", "3")) or 3) + delta))
+            self:saveSetting("max_chapters", tostring(v))
+            if value_widget and value_widget.setText then
+                pcall(function()
+                    value_widget:setText(tostring(v))
+                    value_widget:getSize()
+                end)
+                UIManager:setDirty(dialog or "all", "ui")
+            else
+                refreshDialog()
+            end
+        end
+        local function stepButton(text, delta)
+            return Button:new{
+                text = text, text_font_face = "cfont", text_font_size = 20,
+                text_font_bold = true, bordersize = 1, radius = 6,
+                width = step_btn_w, height = seg_h,
+                callback = function() bumpChapters(delta) end,
+            }
+        end
+        value_widget = TextWidget:new{
+            text = tostring(tonumber(self:getSetting("max_chapters", "3")) or 3),
+            face = face_row, bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        local stepper = HorizontalGroup:new{ align = "center",
+            stepButton("－", -1),
+            CenterContainer:new{ dimen = Geom:new{ w = value_w, h = row_h }, value_widget },
+            stepButton("＋", 1),
+        }
+        local stepper_row = ctlRow(_("前端缓存预加载章节"), stepper)
+
+        -- ---------- 后端缓存预加载章节（50 章 / 100 章 / 全部） ----------
+        local DEPTH_OPTIONS = {
+            { key = "50", label = _("50 章") },
+            { key = "100", label = _("100 章") },
+            { key = "all", label = _("全部") },
+        }
+        local depth = tostring(self:getSetting("cache_depth", "50") or "50")
+        if depth ~= "all" and depth ~= "100" and depth ~= "none" then depth = "50" end
+        local seg_w = math.max(Screen:scaleBySize(56),
+            math.floor((ctl_w - seg_gap * (#DEPTH_OPTIONS - 1)) / #DEPTH_OPTIONS))
+        local depth_group = HorizontalGroup:new{ align = "center" }
+        for _i, opt in ipairs(DEPTH_OPTIONS) do
+            local key, active = opt.key, depth == opt.key
+            depth_group[#depth_group + 1] = SegButton:new{
+                text = opt.label, width = seg_w, height = seg_h, active = active,
+                callback = function()
+                    -- 再点一次同一个 = 取消（不缓存），与设置页原来的语义一致
+                    self:saveSetting("cache_depth", active and "none" or key)
+                    refreshDialog()
+                end,
+            }
+            if _i < #DEPTH_OPTIONS then
+                depth_group[#depth_group + 1] = HorizontalSpan:new{ width = seg_gap }
+            end
+        end
+        local depth_row = ctlRow(_("后端缓存预加载章节"), depth_group)
+
+        -- ---------- 两个额度行：64M / 128M / 清除 ----------
+        local quota_w = math.max(Screen:scaleBySize(56),
+            math.floor((ctl_w - seg_gap * 2) / 3))
+        local function quotaRow(label_text, setting_key, default_mb, clear_fn, clear_label)
+            local now = tonumber(self:getSetting(setting_key, default_mb)) or default_mb
+            local group = HorizontalGroup:new{ align = "center" }
+            for _i, mb in ipairs({ 64, 128 }) do
+                local mb_v = mb
+                group[#group + 1] = SegButton:new{
+                    text = T(_("%1M"), tostring(mb_v)),
+                    width = quota_w, height = seg_h,
+                    active = (now == mb_v),
+                    callback = function()
+                        self:saveSetting(setting_key, mb_v)
+                        refreshDialog()
+                    end,
+                }
+                group[#group + 1] = HorizontalSpan:new{ width = seg_gap }
+            end
+            group[#group + 1] = SegButton:new{
+                text = _("清除"), width = quota_w, height = seg_h, active = false,
+                callback = function()
+                    local freed = 0
+                    pcall(function() freed = clear_fn() end)
+                    self:toast(T(_("已清除%1：%2"), clear_label,
+                        string.format("%.1f MB", (tonumber(freed) or 0) / 1048576)), 3)
+                end,
+            }
+            return ctlRow(label_text, group)
+        end
+        local quota_row = quotaRow(_("前端章节预缓存额度"), "chapter_cache_mb", 64,
+            function()
+                if self.chapter_cache and self.chapter_cache.clearAll then
+                    return self.chapter_cache:clearAll()
+                end
+                return 0
+            end, _("章节缓存"))
+        local comic_row = quotaRow(_("前端漫画预缓存额度"), "comic_cache_mb", 64,
+            function()
+                if self.clearComicCache then return self:clearComicCache() end
+                return 0
+            end, _("漫画缓存"))
+
+        -- ---------- 0.6.151（D15）：漫画三个「只在 settings 里、没有入口」的开关 ----------
+        -- comic_chapters / comic_open_budget / comic_pages_limit 以前只能改配置文件，
+        -- 真机上用户没法调「预取几话 / 首话等多久 / 首屏先下几页」，出问题只能猜。
+        local function mkStepBtn(text, cb)
+            return Button:new{
+                text = text, text_font_face = "cfont", text_font_size = 20,
+                text_font_bold = true, bordersize = 1, radius = 6,
+                width = step_btn_w, height = seg_h,
+                callback = cb,
+            }
+        end
+        local function stepperRow(label_text, key, default_v, min_v, max_v, suffix)
+            local cur = tonumber(self:getSetting(key, tostring(default_v))) or default_v
+            if cur < min_v then cur = min_v elseif cur > max_v then cur = max_v end
+            local w_widget
+            local function setVal(v)
+                v = math.max(min_v, math.min(max_v, v))
+                self:saveSetting(key, tostring(v))
+                if w_widget and w_widget.setText then
+                    pcall(function()
+                        w_widget:setText(tostring(v) .. (suffix or ""))
+                        w_widget:getSize()
+                    end)
+                    UIManager:setDirty(dialog or "all", "ui")
+                else
+                    refreshDialog()
+                end
+            end
+            local function curVal()
+                return math.max(min_v, math.min(max_v,
+                    tonumber(self:getSetting(key, tostring(default_v))) or default_v))
+            end
+            w_widget = TextWidget:new{
+                text = tostring(cur) .. (suffix or ""), face = face_row, bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+            }
+            return ctlRow(label_text, HorizontalGroup:new{ align = "center",
+                mkStepBtn("－", function() setVal(curVal() - 1) end),
+                CenterContainer:new{ dimen = Geom:new{ w = value_w, h = row_h }, w_widget },
+                mkStepBtn("＋", function() setVal(curVal() + 1) end),
+            })
+        end
+        local function segRow(label_text, key, default_key, options)
+            local cur = tostring(self:getSetting(key, default_key) or default_key)
+            local w = math.max(Screen:scaleBySize(56),
+                math.floor((ctl_w - seg_gap * (#options - 1)) / #options))
+            local group = HorizontalGroup:new{ align = "center" }
+            for i, opt in ipairs(options) do
+                local k = opt.key
+                group[#group + 1] = SegButton:new{
+                    text = opt.label, width = w, height = seg_h, active = (cur == k),
+                    callback = function()
+                        self:saveSetting(key, k)
+                        refreshDialog()
+                    end,
+                }
+                if i < #options then
+                    group[#group + 1] = HorizontalSpan:new{ width = seg_gap }
+                end
+            end
+            return ctlRow(label_text, group)
+        end
+        local pref_row = stepperRow(_("打开漫画后预取几话"), "comic_chapters", 2, 1, 5, "")
+        local budget_row = segRow(_("首话下载最长等待"), "comic_open_budget", "30", {
+            { key = "15", label = _("15 秒") },
+            { key = "30", label = _("30 秒") },
+            { key = "60", label = _("60 秒") },
+        })
+        local pages_row = segRow(_("首屏先下几页"), "comic_pages_limit", "0", {
+            { key = "0", label = _("整话") },
+            { key = "10", label = _("10 页") },
+            { key = "20", label = _("20 页") },
+        })
+        -- chapter_cache_ttl 只管「目录 JSON 的新鲜度」，跟章节正文缓存无关。
+        -- 名字容易让人以为能控制分片，这里单独成组并写明「目录缓存有效期」。
+        local ttl_row = segRow(_("目录缓存有效期"), "chapter_cache_ttl", "1800", {
+            { key = "600", label = _("10 分钟") },
+            { key = "1800", label = _("30 分钟") },
+            { key = "3600", label = _("1 小时") },
+        })
+
+        -- ---------- 组装 ----------
+        local rows = VerticalGroup:new{ align = "left" }
+        rows[#rows + 1] = groupTitle(_("预加载"))
+        rows[#rows + 1] = card({ stepper_row, depth_row })
+        rows[#rows + 1] = groupTitle(_("额度"))
+        rows[#rows + 1] = card({ quota_row, comic_row })
+        -- 0.6.151（D15）：三个漫画项 + 目录缓存有效期，终于有了可点的入口
+        rows[#rows + 1] = groupTitle(_("漫画预取"))
+        rows[#rows + 1] = card({ pref_row, budget_row, pages_row })
+        rows[#rows + 1] = groupTitle(_("目录"))
+        rows[#rows + 1] = card({ ttl_row })
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
+        rows[#rows + 1] = TextWidget:new{
+            text = _("改完立即生效并保存。额度按「最近使用」回收，只删旧缓存，不动章节进度。\n"
+                .. "「首话下载最长等待」到点就先打开已下到的页，其余在后台补齐；\n"
+                .. "「目录缓存有效期」只影响目录列表多久重新拉一次，与正文缓存无关。"),
+            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
+            max_width = inner_w,
+        }
+
+        local title_tw = TextWidget:new{
+            text = _("缓存管理"), face = face_title, bold = true,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        local close_w = UICommon.closeButtonSize()
+        -- closeButtonAtEdge 热区宽 = close_w + pad，标题行必须扣掉这 pad，
+        -- 否则整行比卡片宽 pad 像素，会触发横向滚动条、最右侧按钮被切
+        local stretch = inner_w - title_tw:getSize().w - close_w - pad
+        if stretch < 0 then stretch = 0 end
+
+        local box = VerticalGroup:new{ align = "left" }
+        box[#box + 1] = HorizontalGroup:new{ align = "center",
+            title_tw, HorizontalSpan:new{ width = stretch },
+            UICommon.closeButtonAtEdge(closeSelf, pad, close_w) }
+        box[#box + 1] = rows
+
+        local max_body_h = sh - pad * 2 - Screen:scaleBySize(48)
+        local ok_size, body_size = pcall(function() return box:getSize() end)
+        local body = box
+        if ok_size and body_size and body_size.h > max_body_h then
+            local ok_sc, ScrollableContainer = pcall(require, "ui/widget/container/scrollablecontainer")
+            if ok_sc and ScrollableContainer then
+                body = ScrollableContainer:new{
+                    dimen = Geom:new{ w = inner_w, h = math.max(1, max_body_h) },
+                    _show_v_scrollbar = true,
+                    _show_h_scrollbar = false,
+                    box,
+                }
+            end
+        end
+
+        local frame = FrameContainer:new{
+            bordersize = 2, radius = 8, padding = pad,
+            background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK,
+            body,
+        }
+        -- 点空白 / 返回键关闭：所有改动已经即时保存，这里不需要再 saveDraft
+        dialog = Modal.show{
+            frame = frame,
+            on_close = closeSelf,
+        }
+    end
+
     function XRead:showSettings()
-        -- 首页齿轮「设置」：地址管理 / 账号管理 / 翻页管理 / 缓存管理。
+        -- 首页齿轮「设置」：地址管理 / 账号管理 / 翻页管理。
+        -- 0.6.144/0.6.145：缓存管理从这里移出，改到「更多 → 缓存管理」（在「关于本机」上面）。
         -- 版式用「分组卡片」：每组一个圆角白框、组内行之间一条细线、组与组之间留白。
         -- 原来所有行挤成一竖列，分组标题和下一行贴在一起，看着很挤。
         local VerticalGroup = require("ui/widget/verticalgroup")
@@ -1784,8 +2160,6 @@ function M.install(env)
             self:saveSetting("nickname", draft.nickname)
             self:saveSetting("username", draft.username)
             self:saveSetting("password", draft.password)
-            self:saveSetting("max_chapters", tostring(draft.max_chapters))
-            self:saveSetting("cache_depth", tostring(draft.cache_depth))
             -- 账号/密码变更：清旧 token、按新账号重登（延迟到面板关掉之后）
             self:_syncCredentials(old_username, old_password, old_address, true)
         end
@@ -1979,110 +2353,7 @@ function M.install(env)
                 { value_face = face_desc, selected = chosen })
         end
 
-        -- ---------- 缓存管理 ----------
-        local step_btn_w = Screen:scaleBySize(46)
-        local step_btn_h = row_h - Screen:scaleBySize(14)
-        local value_w = Screen:scaleBySize(62)
-        local value_widget
-        local function bumpChapters(delta)
-            draft.max_chapters = math.max(1, math.min(200, (tonumber(draft.max_chapters) or 3) + delta))
-            if value_widget and value_widget.setText then
-                pcall(function()
-                    value_widget:setText(tostring(draft.max_chapters))
-                    value_widget:getSize()
-                end)
-                UIManager:setDirty(dialog or "all", "ui")
-            else
-                refreshDialog()
-            end
-        end
-        local function stepButton(text, delta)
-            return Button:new{
-                text = text, text_font_face = "cfont", text_font_size = 20,
-                text_font_bold = true, bordersize = 1, radius = 6,
-                width = step_btn_w, height = step_btn_h,
-                callback = function() bumpChapters(delta) end,
-            }
-        end
-        value_widget = TextWidget:new{
-            text = tostring(draft.max_chapters), face = face_row, bold = true,
-            fgcolor = Blitbuffer.COLOR_BLACK,
-        }
-        local function ctlRow(label_text, ctl)
-            return HorizontalGroup:new{ align = "center",
-                HorizontalSpan:new{ width = hpad },
-                LeftContainer:new{ dimen = Geom:new{ w = label_w, h = row_h },
-                    TextWidget:new{
-                        text = label_text, face = face_row, bold = true,
-                        max_width = label_w, fgcolor = Blitbuffer.COLOR_BLACK,
-                    } },
-                RightContainer:new{ dimen = Geom:new{ w = ctl_w, h = row_h }, ctl },
-                HorizontalSpan:new{ width = hpad },
-            }
-        end
-        local stepper = HorizontalGroup:new{ align = "center",
-            stepButton("－", -1),
-            CenterContainer:new{ dimen = Geom:new{ w = value_w, h = row_h }, value_widget },
-            stepButton("＋", 1),
-        }
-        local stepper_row = ctlRow(_("浏览器缓存预加载章节数"), stepper)
-        -- 服务器缓存预加载章节数：50 章 / 100 章 / 全部。
-        -- 单选：点一次生效（黑底白字），再点一次取消；三个都不选 = 不缓存。
-        -- KOReader 的 Button 只支持黑字，画不出黑底白字，这里自绘一个分段按钮。
-        local SegButton = InputContainer:extend{
-            text = nil, width = nil, height = nil, active = false, callback = nil,
-        }
-        function SegButton:init()
-            local bg = self.active and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
-            local fg = self.active and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
-            local tw = TextWidget:new{
-                text = self.text, face = Font:getFace("cfont", 15),
-                bold = self.active, fgcolor = fg,
-            }
-            self[1] = FrameContainer:new{
-                bordersize = 1, color = Blitbuffer.COLOR_BLACK, radius = 6,
-                background = bg, width = self.width, height = self.height,
-                padding = 0, margin = 0,
-                CenterContainer:new{
-                    dimen = Geom:new{ w = math.max(1, self.width - 2),
-                        h = math.max(1, self.height - 2) },
-                    tw,
-                },
-            }
-            self.dimen = Geom:new{ w = self.width, h = self.height }
-            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
-        end
-        function SegButton:onTap()
-            if self.callback then self.callback() end
-            return true
-        end
-        local DEPTH_OPTIONS = {
-            { key = "50", label = _("50 章") },
-            { key = "100", label = _("100 章") },
-            { key = "all", label = _("全部") },
-        }
-        local seg_gap = Screen:scaleBySize(8)
-        local seg_w = math.max(Screen:scaleBySize(56),
-            math.floor((ctl_w - seg_gap * (#DEPTH_OPTIONS - 1)) / #DEPTH_OPTIONS))
-        local seg_group = HorizontalGroup:new{ align = "center" }
-        for _i, opt in ipairs(DEPTH_OPTIONS) do
-            local key = opt.key
-            local active = draft.cache_depth == key
-            seg_group[#seg_group + 1] = SegButton:new{
-                text = opt.label,
-                width = seg_w, height = step_btn_h,
-                active = active,
-                callback = function()
-                    -- 再点一次同一个 = 取消（不缓存）
-                    draft.cache_depth = active and "none" or key
-                    refreshDialog()
-                end,
-            }
-            if _i < #DEPTH_OPTIONS then
-                seg_group[#seg_group + 1] = HorizontalSpan:new{ width = seg_gap }
-            end
-        end
-        local depth_row = ctlRow(_("服务器缓存预加载章节数"), seg_group)
+
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("地址管理"))
         rows[#rows + 1] = card({ address_row, port_row })
@@ -2090,8 +2361,6 @@ function M.install(env)
         rows[#rows + 1] = card({ nickname_row, username_row, password_row })
         rows[#rows + 1] = groupTitle(_("翻页管理"))
         rows[#rows + 1] = card(page_rows)
-        rows[#rows + 1] = groupTitle(_("缓存管理"))
-        rows[#rows + 1] = card({ stepper_row, depth_row })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }
         rows[#rows + 1] = TextWidget:new{
             text = _("点空白处或按返回键关闭并保存；地址/端口立即生效。"),
@@ -2099,11 +2368,6 @@ function M.install(env)
             max_width = inner_w,
         }
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(3) }
-        rows[#rows + 1] = TextWidget:new{
-            text = _("缓存章节数：点一次生效（黑底白字），再点一次取消；都不选 = 不缓存。"),
-            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
-            max_width = inner_w,
-        }
         local card_box = VerticalGroup:new{ align = "left" }
         -- 标题行右侧「✕」：点空白关闭收不到手势时也有可见的关闭入口
         local title_tw = TextWidget:new{
@@ -2111,7 +2375,9 @@ function M.install(env)
             fgcolor = Blitbuffer.COLOR_BLACK,
         }
         local close_w = UICommon.closeButtonSize()
-        local stretch = inner_w - title_tw:getSize().w - close_w
+        -- ✕ 的热区宽度是 size + pad（贴右边框），这里把这段 pad 也算进去，
+        -- 否则标题行比卡片宽 pad，整个卡片被撑宽、底部出现横向滚动条。
+        local stretch = inner_w - title_tw:getSize().w - close_w - pad
         if stretch < 0 then stretch = 0 end
         card_box[#card_box + 1] = HorizontalGroup:new{ align = "center",
             title_tw, HorizontalSpan:new{ width = stretch },
@@ -2127,6 +2393,7 @@ function M.install(env)
                 body = ScrollableContainer:new{
                     dimen = Geom:new{ w = inner_w, h = math.max(1, max_body_h) },
                     _show_v_scrollbar = true,
+                    _show_h_scrollbar = false,
                     card_box,
                 }
             end

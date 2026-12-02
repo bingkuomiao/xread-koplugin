@@ -206,6 +206,16 @@ local function splitChapterNo(text)
     return no, rest
 end
 
+--- 0.6.147：从章节标题里取「章号」（阿拉伯数字，中文数字已归一化）。取不到返回 nil。
+--- 工具栏的「第 N / M 章」和目录行上的「第 N 章」必须同源：章节表第一条是「序章」时，
+--- 列表位置 421 对应的标题写的是「第四百二十章」，两处各显示一套编号就会被当成错章。
+function CatalogView.chapterNo(text)
+    local no = splitChapterNo(text)
+    if no == "" then return nil end
+    local n = tonumber(no:match("第%s*(%d+)%s*章"))
+    return n
+end
+
 -- 目录章节行：Kindle E-Ink 灰度递进三态（参考 toc-kit/styles/components.css）。
 -- 只写白天源色；夜间由系统整屏反色，正好得到设计稿的「反色」效果。
 --   · 普通：白底黑字，常规字重，章节号浅灰
