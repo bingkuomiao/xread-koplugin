@@ -3,7 +3,7 @@
 > 更新：2026-12-13 · 配套版本 **v0.6.291**（225 文件 / 141 Lua，规范包 `xread.koplugin_v0.6.291_<时间>.tar.gz`）
 > 当前工程位置：`/root/work/rev2/tests`（用例）与 `/root/work/xread204r2/xread.koplugin`（源码）
 > 用途：① 说明正文阅读中进度同步的实现方案；② 在另一台有 WSL2 的机器上从零搭起模拟测试环境；③ 规范 zip 热更新流程。
-> 一键脚本见 `wsl-setup/quickstart.sh` 与 `koplugin一键测试.bat`（放资料库 koplugin 文件夹的测试包内）。
+> 早期测试包（koplugin-test-kit / wsl-setup 脚本）已废弃，统一在开发机 `/root/work/rev2/tests` 跑回归。
 
 ---
 
@@ -59,7 +59,7 @@ Windows 10/11，WSL2 正常（有 VT-x 的机器 `wsl --install` 即可，本包
 # 方式 A（推荐，联网安装）
 wsl --install -d Ubuntu
 
-# 方式 B（离线导入，rootfs 包 326MB，从原机 D:\WorkBuddy\2026-11-22-00-23-49\wsl-setup\ubuntu22.04-rootfs.tar.gz 拷贝）
+# 方式 B（离线导入，rootfs 包 326MB，原机自备）
 wsl --import Ubuntu D:\WSL\Ubuntu <路径>\ubuntu22.04-rootfs.tar.gz
 wsl -d Ubuntu -u root   # rootfs 导入默认 root 登录；wsl --install 装的是普通用户，命令里去掉 -u root 亦可
 ```
@@ -76,37 +76,37 @@ tar -xJf /mnt/d/<路径>/koreader.tar.xz -C /opt/koreader
 ls /opt/koreader   # 应看到 bin/ lib/ share/
 ```
 
-### 第 3 步：部署插件与测试包
+### 第 3 步：部署插件
 
-上传到资料库 koplugin 文件夹的 **koplugin-test-kit.zip** 解压后包含：
+仓库根目录（clone 后即可跑）：
 
 ```
-koplugin-test-kit.zip
-├── xread.koplugin/                          # 最新源码 v0.6.291（225 文件）
-├── xread.koplugin.zip                       # 可直接装真机的插件包
-├── publish/xread.koplugin_v0.6.291_*.tar.gz # 规范命名热更新包（tar.gz 发布版 / zip 测试版）
-├── KOPlugin热更新发布说明.md                # 热更新发布流程（含设备端包留档规则）
-├── tools/build_release.py                   # 可复现出包（同 stamp 多次构建 md5 一致）
-├── tools/release.sh                         # 一次出发布版 tar.gz + 测试版 zip
-└── tools/release.sh                         # 一次出发布版(tar.gz) + 测试版(zip)
-# 回归工程不随仓库分发：在开发机 /root/work/rev2/tests（152 例，run_all.sh --resume 可续跑）
-└── wsl-setup/                               # quickstart.sh / webdav_e2e.sh（真实 NAS 端到端）
+xread-koplugin/
+├── README.md                     # 安装、回归、出包
+├── KOPlugin热更新发布说明.md      # 热更新机制与发布记录
+├── WSL2模拟测试指南.md            # 本文
+└── xread.koplugin/
+    ├── main.lua / _meta.lua
+    ├── xread/                    # 业务分层（core / net / data / host / home / session / quick / menus / ui / miui）
+    ├── dev/                      # autotest 注入，不进发布包
+    └── tools/                    # release.sh / build_release.py / lint.sh
 ```
 
-放到 Windows 下任意目录（如 `D:\koplugin\`），即可在 WSL 内通过 `/mnt/d/koplugin/...` 访问；路径不再硬编码。
+回归工程不随仓库分发，在开发机 `/root/work/rev2/tests`（152 例）；下文 `TESTS` 均指该目录。
 
 ```bash
-# 部署插件到模拟器
-cp -r <解压目录>/xread.koplugin /opt/koreader/lib/koreader/plugins/xread.koplugin
+# 部署插件到模拟器（在仓库根目录执行）
+cp -r xread.koplugin /opt/koreader/lib/koreader/plugins/xread.koplugin
 ```
 
-**一键自动执行**（Windows PowerShell / Git Bash，把路径改成你的解压目录）：
+**跑回归**（开发机 WSL 内）：
 
-```powershell
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/wsl-setup/quickstart.sh'
+```bash
+cd /root/work/rev2/tests
+bash run_all.sh --resume     # 全量 152 例；逐用例落盘，中断后重跑自动跳过已 PASS
 ```
 
-脚本依次完成：安装依赖（xdotool/imagemagick/xvfb）→ 校验 KOReader 模拟器 → 写登录凭据 → 部署最新插件 → 跑全套自动回归 → 打印报告路径与 PASS/FAIL 汇总。人工实时操作另用 `manual_test.sh`（浏览器 noVNC）。
+人工看界面用 Xvfb 会话 + 截图（见文末「常用命令」）。
 
 ### 第 4 步：登录凭据
 
@@ -127,31 +127,18 @@ return {
 EOF
 ```
 
-### 第 5 步：人工测试（浏览器实时操作）
+### 第 5 步：出包 / 回归
 
 ```powershell
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/<解压目录>/wsl-setup/manual_test.sh'
-```
-
-- 终端窗口保持打开，浏览器访问 `http://localhost:6080/vnc.html`；
-- 默认直达 miuread 首页；`XREAD_START=shelf|none` 换起点（详见包内 MANUAL_TEST.md）；
-- WSL2 若 localhost:6080 连不上（NAT 端口问题）：临时用 WSL IP（`wsl hostname -I`）访问，或在 `%UserProfile%\.wslconfig` 加 `networkingMode=mirrored` 后 `wsl --shutdown` 重启。
-
-### 第 6 步：自动测试 / 发布
-
-```powershell
-# 一键（装依赖+部署+回归）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/wsl-setup/quickstart.sh'
-
-# 发布出包 + 全套 17 项自动测试（大改动后必跑，全 PASS 才交付）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/xread.koplugin/tools/release.sh'
+# 出包（发布版 tar.gz + 测试版 zip，内含可复现校验）
+wsl.exe -d Ubuntu -u root -e bash -lc 'cd /root/xread-koplugin-src/xread.koplugin && bash tools/release.sh'
 
 # 只验证不重新打包 / 指定用例
 wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh'
 wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention 17_cover_api'
 
 # 真实 NAS 端到端热更新（先上传到服务端；参数=把本地降级到的版本）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/wsl-setup/webdav_e2e.sh 0.5.9'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/webdav_e2e.sh 0.5.9'
 ```
 
 报告（含截图）在 `/root/work/rev2/tests/reports/<时间戳>/SUMMARY.md`；改代码后重跑启动命令即自动同步源码。
@@ -226,6 +213,4 @@ bash /root/work/rev2/tests/run_all.sh --only 02_reading_open 12_update_zip
 # 校验服务端热更新包（列目录 + md5 对拍）
 curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'
 
-# 页面截图 14 张（flow=more 等子页）上传资料库用
-bash wsl-setup/capture_pages.sh
 ```

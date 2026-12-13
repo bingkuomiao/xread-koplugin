@@ -243,7 +243,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 | `cases/12_update_zip.sh`（回归工程，不入库） | 列目录模式 zip 更新全流程（本地 http.server，不依赖 NAS） |
 | `cases/16_filelist_latest.sh`（回归工程，不入库） | 列目录挑最高语义版本（时间戳更新的低版本不误装）、包内版本裁决 |
 | `cases/13_package_retention.sh`（回归工程，不入库） | 设备端包留存策略：预置 4 个历史包，验证只保留最近 3 次 |
-| `wsl-setup/webdav_e2e.sh` | 真实 NAS 端到端：本地降级 → 走 webdav 列目录更新 → 校验版本/文件/落盘结构 |
+| `webdav_e2e.sh`（回归工程，不入库） | 真实 NAS 端到端：本地降级 → 走 webdav 列目录更新 → 校验版本/文件/落盘结构 |
 
 ## 八、验证命令
 
@@ -256,7 +256,7 @@ curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" 
 bash /root/work/rev2/tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention
 
 # 真实 NAS 端到端（需先把 release/<版本>/v1 的 tar.gz + .md5 + filelist.json 上传到 plugin/）
-bash wsl-setup/webdav_e2e.sh 0.5.7     # 参数=把本地降级到的版本
+bash /root/work/rev2/tests/webdav_e2e.sh 0.5.7   # 参数=把本地降级到的版本
 
 # 查看线上目录清单（浏览器或登录 token 后接口）
 # GET /reader3/getWebdavFileList?path=/plugin&accessToken=<登录token>
