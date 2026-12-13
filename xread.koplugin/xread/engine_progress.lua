@@ -167,7 +167,7 @@ local function patched(self, percent)
     end
     local ok, err = Safe.safe(paint, percent)
     if not ok then
-        logger.warn("[MiuRead][EngineProgress] paint failed", tostring(err))
+        logger.warn("[XRead][EngineProgress] paint failed", tostring(err))
         reset()
         return
     end
@@ -191,13 +191,13 @@ local function ensure_installed()
     local ok, ReaderRolling = Safe.probe(require, "apps/reader/modules/readerrolling")
     if not ok or type(ReaderRolling) ~= "table"
         or type(ReaderRolling.showEngineProgress) ~= "function" then
-        logger.warn("[MiuRead][EngineProgress] showEngineProgress not found, skip")
+        logger.warn("[XRead][EngineProgress] showEngineProgress not found, skip")
         return false
     end
     ORIGINAL = ReaderRolling.showEngineProgress
     ReaderRolling.showEngineProgress = patched
     INSTALLED = true
-    logger.info("[MiuRead][EngineProgress] installed, mode=" .. tostring(mode))
+    logger.info("[XRead][EngineProgress] installed, mode=" .. tostring(mode))
     return true
 end
 

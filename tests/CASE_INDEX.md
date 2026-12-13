@@ -25,7 +25,7 @@ tests/
 | 03_toolbar | 阅读工具栏 | `open` + `FLOW=panel` | `flow=panel` 标记、`ReaderToolbar build` 日志 | ~90s |
 | 04_catalog | 章节目录 | `open` + `FLOW=catalog` | `flow=catalog` 标记、目录截图（章节列表/当前章高亮人工复核） | ~90s |
 | 05_back_to_shelf | 正文返回书架 | `open` + `FLOW=panel` + 点(918,313) | `tapped 书架`、`close_book_to_shelf done`、点击前后截图（后台缓存停止日志仅条件出现，不作失败条件） | ~100s |
-| 06_home | miuread 首页 | `XREAD_AUTOTEST=home` | `mode=home` 标记、hero 卡/网格截图 | ~90s |
+| 06_home | xread 首页（自绘） | `XREAD_AUTOTEST=home` | `mode=home` 标记、hero 卡/网格截图 | ~90s |
 | 07_stats | 阅读记录 | `open` + `FLOW=stats` | `flow=stats` 标记、无 `reading stats failed` | ~90s |
 | 08_toolbar_catalog_tap | 工具栏点目录 | `open` + `FLOW=panel` + 点击 | `tapped 目录` 日志、点击前后两张截图 | ~100s |
 | 09_syntax | 全量 Lua 语法 | LuaJIT `loadfile` | 部署目录所有 `.lua` 可解析 | <5s |

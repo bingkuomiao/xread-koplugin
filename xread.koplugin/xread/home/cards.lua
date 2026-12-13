@@ -313,7 +313,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     elseif unified_source == "local" or book.local_file == true then
         source_line = "本地书"
     else
-        source_line = "微信读书"
+        source_line = ""
     end
 
     -- 封面右侧信息，按参考图自上而下分行：
@@ -581,7 +581,7 @@ end
 -- Full-width recent book: the small stats share existing *internal* space.
 -- No dashboard card or additional home geometry is created.
 local function hero_card_classic(book, width, height, callback, hold_callback, show_cover, stats_mode,
-        weread_stats, local_stats, on_weread_stats, on_local_stats)
+        local_stats, on_local_stats)
     local frame_inset = home_card_outer_inset()
     local frame_w = math.max(1, width - frame_inset * 2)
     local frame_h = math.max(1, height - frame_inset * 2)
@@ -623,7 +623,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     local source = clean(book.source_text)
     if source == '' then
         local key = tostring(book.unified_source or book.external_source or book.source or '')
-        source = key == 'local' and '本地书' or '微信读书'
+        source = key == 'local' and '本地书' or ''
     end
     local meta = {}
     for _, value in ipairs({author, category}) do if value ~= '' then meta[#meta + 1] = value end end
@@ -645,11 +645,9 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     local intro_available = description ~= ''
     if not intro_available then description = '暂无简介' end
 
-    -- Both sources may be displayed, one may be displayed, or neither.
-    -- They occupy the vacant top-right of the existing text column only.
-    local show_wechat = stats_mode == 'weread' or stats_mode == 'both'
+    -- 0.6.294：统计区只保留本地阅读一种来源。
     local show_local = stats_mode == 'local' or stats_mode == 'both'
-    local source_count = (show_wechat and 1 or 0) + (show_local and 1 or 0)
+    local source_count = show_local and 1 or 0
     -- beta.23: use slightly less width for mini-stats, while giving their
     -- two groups more *vertical* breathing room inside the existing hero.
     -- Neither value feeds home hero height or bookshelf layout calculations.
@@ -661,7 +659,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     local mid_h = math.min(math.max(0, inner_h - title_h),
         math.max(row_h * 3, math.floor(inner_h * (source_count > 0 and .465 or 0))))
     if source_count == 0 or stats_w < min_stats_w or mid_h < UiScale.dp(59, 52, 81) then
-        source_count=0;show_wechat=false;show_local=false;stats_w=0
+        source_count=0;show_local=false;stats_w=0
         mid_h=math.min(math.max(0,inner_h-title_h),row_h*3)
     end
     local meta_w = source_count > 0 and math.max(1, text_w - stats_w - stats_gap) or text_w
@@ -777,9 +775,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
         stat_hits[#stat_hits+1]={kind=kind,x=stats_x,y=y,w=stats_w,h=h}
     end
     if source_count>0 then
-        local index=0
-        if show_wechat then index=index+1;add_stat(index,'微信读书','weread',weread_stats,'weread') end
-        if show_local then index=index+1;add_stat(index,'本地阅读','book',local_stats,'local') end
+        add_stat(1,'本地阅读','book',local_stats,'local')
     end
 
     if intro_h>0 and description~='' then
@@ -812,7 +808,6 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
                 end
                 for _,hit in ipairs(stat_hits) do
                     if x>=hit.x and x<hit.x+hit.w and y>=hit.y and y<hit.y+hit.h then
-                        if hit.kind=='weread' and on_weread_stats then on_weread_stats();return end
                         if hit.kind=='local' and on_local_stats then on_local_stats();return end
                     end
                 end

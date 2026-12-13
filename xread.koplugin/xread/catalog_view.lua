@@ -3,7 +3,7 @@ local LocalUtil = require("xread.core.local_util")
 local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/catalog_view.lua
 
--- 仿微信读书目录页：左侧书籍信息，右侧章节列表，底部分页。
+-- 自绘目录页：左侧书籍信息，右侧章节列表，底部分页。
 
 local Autotest = require("xread.autotest")
 local Timer = require("xread.core.timer")

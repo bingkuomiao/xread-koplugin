@@ -483,7 +483,7 @@ function U.move_file_safe(source,target,validator)
     end
 
     local target_exists=U.file_exists(target)
-    local old_backup=target..".miuread-old-"..tostring(os.time()).."-"..tostring(math.random(1000,9999))
+    local old_backup=target..".xread-old-"..tostring(os.time()).."-"..tostring(math.random(1000,9999))
     if target_exists then
         local backed_up,backup_error=os.rename(target,old_backup)
         if not backed_up then return nil,"existing target backup failed: "..tostring(backup_error) end
@@ -492,7 +492,7 @@ function U.move_file_safe(source,target,validator)
     local moved,move_error=os.rename(source,target)
     local mode="rename"
     if not moved then
-        local stage=target..".miuread-copying-"..tostring(os.time()).."-"..tostring(math.random(1000,9999))
+        local stage=target..".xread-copying-"..tostring(os.time()).."-"..tostring(math.random(1000,9999))
         os.remove(stage)
         local copied,copy_error=U.copy_file_stream(source,stage)
         if not copied then

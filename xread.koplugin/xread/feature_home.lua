@@ -1,5 +1,5 @@
 -- xread.koplugin/xread/home.lua
--- miuread 首页（视觉层）：最近阅读、操作行、分类页签、我的书架预览、
+-- 自绘首页（视觉层）：最近阅读、操作行、分类页签、我的书架预览、
 -- 以及首页自动验收（XREAD_AUTOTEST_FLOW）里的 home_* 流程。
 --
 -- 从 main.lua 拆出（Batch 2），方法仍挂在同一个 XRead 类上。
@@ -37,7 +37,7 @@ function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
 
-    -- ---------- 第二步：miuread 首页（视觉层，数据来自 xread 书架） ----------
+    -- ---------- 第二步：自绘首页（视觉层，数据来自 xread 书架） ----------
 
     function XRead:openHome()
         -- 0.6.170（R2）：回首页是阅读状态释放的兜底入口。
@@ -567,7 +567,7 @@ function M.setup(env)
         UIManager:show(d)
         Err.safe("misc", "home.keyboard", nil, function() d:onShowKeyboard() end)
     end
-    -- 首页中部功能按钮排（参考 miuread：更新/搜索/同步/夜晚/设置）
+    -- 首页中部功能按钮排（更新/搜索/同步/夜晚/设置）
     function XRead:buildHomeActions()
         return {
             { icon_key = "refresh", label = _("更新"), callback = function()

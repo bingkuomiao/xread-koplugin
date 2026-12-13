@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-06 miuread 风格首页
+# TC-06 xread 自绘风格首页
 # 步骤：XREAD_AUTOTEST=home 自动打开首页
 # 预期：mode=home 标记；hero 卡/阅读数据/书架网格截图正常
 CASE_ID="06_home"

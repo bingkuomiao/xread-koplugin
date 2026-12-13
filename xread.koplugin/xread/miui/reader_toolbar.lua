@@ -148,7 +148,7 @@ function SliderBar:_set_from_position(ges, force)
     if self.on_change then
         local ok, result = Safe.safe(self.on_change, target, force and "commit" or "drag")
         if not ok then
-            logger.warn("[MiuRead][ReaderToolbar] slider action failed", tostring(result))
+            logger.warn("[XRead][ReaderToolbar] slider action failed", tostring(result))
             return true
         end
         if result == false then return true end
@@ -350,9 +350,9 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
 end
 
 local Toolbar = InputContainer:extend{
-    name = "miuread_reader_toolbar",
-    _miuread_transient = true,
-    _miuread_modal_surface = true,
+    name = "xread_reader_toolbar",
+    _xread_transient = true,
+    _xread_modal_surface = true,
     -- Full-screen gesture capture, partial opaque ink frame.
     covers_fullscreen = false,
     stop_events_propagation = true,
@@ -380,7 +380,7 @@ end
 function Toolbar:_activate(action, label, direct)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
     self.action_locked = true
-    logger.info("[MiuRead][ReaderToolbar] tapped", tostring(label or "unknown"))
+    logger.info("[XRead][ReaderToolbar] tapped", tostring(label or "unknown"))
     -- 0.6.217：direct=true 的动作（目前只有「首页」）不再走 _close → after_close
     -- 的「先关面板、两拍后再执行」链路。那样用户会先看到面板收起、正文露出，
     -- 然后才切首页。这里先以 repaint=false 摘掉面板，并由 onCloseWidget 跳过
@@ -398,7 +398,7 @@ function Toolbar:_activate(action, label, direct)
         local ok, err = Err.safe("ui", "reader_toolbar.home_direct",
             { label = tostring(label or "unknown") }, action)
         if not ok then
-            logger.warn("[MiuRead][ReaderToolbar] direct action failed",
+            logger.warn("[XRead][ReaderToolbar] direct action failed",
                 tostring(label or "unknown"), tostring(err))
         end
         if freeze_gen then
@@ -416,7 +416,7 @@ end
 function Toolbar:_activate_hold(action, label)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
     self.action_locked = true
-    logger.info("[MiuRead][ReaderToolbar] held", tostring(label or "unknown"))
+    logger.info("[XRead][ReaderToolbar] held", tostring(label or "unknown"))
     return self:_close(action)
 end
 
@@ -424,7 +424,7 @@ function Toolbar:_inline(action, label, value_widget, suffix)
     if self.closed or self._controls_ready~=true or type(action) ~= "function" then return true end
     local ok, result = Safe.safe(action)
     if not ok then
-        logger.warn("[MiuRead][ReaderToolbar] inline action failed", tostring(label or "unknown"), tostring(result))
+        logger.warn("[XRead][ReaderToolbar] inline action failed", tostring(label or "unknown"), tostring(result))
         return true
     end
     if result ~= false and value_widget and type(value_widget.setText) == "function" and result ~= nil then
@@ -726,7 +726,7 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
         if type(callback) ~= "function" then return end
         local ok, result = Safe.safe(callback)
         if not ok then
-            logger.warn("[MiuRead][ReaderToolbar] light step failed", tostring(direction), tostring(result))
+            logger.warn("[XRead][ReaderToolbar] light step failed", tostring(direction), tostring(result))
             return
         end
         if result ~= false then slider:setValue(tonumber(result) or slider.value, true) end
@@ -1078,7 +1078,7 @@ function M.show(opts,key)
         live_toolbar=nil
         return nil,tostring(show_err or "show failed")
     end
-    logger.info("[MiuRead][ReaderToolbar] build timing",
+    logger.info("[XRead][ReaderToolbar] build timing",
         "reused=", "false",
         "build_ms=",tostring(math.floor((built-started)*1000+.5)),
         "submit_ms=",tostring(math.floor((os.clock()-built)*1000+.5)))

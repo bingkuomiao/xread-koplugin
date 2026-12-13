@@ -5,7 +5,7 @@ local DialogTransition = require("xread.miui.dialog_transition")
 
 local M = {}
 
--- Keep MiuRead modal surfaces exclusive without touching full-screen views,
+-- Keep XRead modal surfaces exclusive without touching full-screen views,
 -- progress overlays or toasts. A new primary panel retires the previous primary
 -- panel before it is submitted to UIManager.
 function M.close_all(except)
@@ -19,8 +19,8 @@ function M.close_all(except)
         local window = stack[index]
         local widget = window and window.widget or nil
         if widget and widget ~= except and not seen[widget]
-            and widget._miuread_modal_surface == true
-            and widget._miuread_recovery_surface ~= true
+            and widget._xread_modal_surface == true
+            and widget._xread_recovery_surface ~= true
             and UIManager:isWidgetShown(widget) then
             seen[widget] = true
             local ok, err
@@ -32,7 +32,7 @@ function M.close_all(except)
             if ok then
                 closed = closed + 1
             else
-                logger.warn("[MiuRead][TransientGuard] close failed", tostring(widget.name or "widget"), tostring(err))
+                logger.warn("[XRead][TransientGuard] close failed", tostring(widget.name or "widget"), tostring(err))
             end
         end
     end

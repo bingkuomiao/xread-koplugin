@@ -1,7 +1,7 @@
 #!/bin/bash
 # TC-162 首页局部刷新不得整表替换 opts（0.6.293）
 #
-# 背景：用户从 0.6.288/289 起看到首页左上角变成「觅阅」、账号变「未登录」、
+# 背景：用户从 0.6.288/289 起看到首页标题变成外部视觉层的品牌名、账号变「未登录」、
 #   书架变"书架还是空的"。不是代码被污染，是 0.6.289 把「本地阅读」统计改成
 #   上屏后 0.15s 再算，算完调用 hv:update({local_stats=...}, "content")；
 #   而 HomeWidget:update 原来是 self.opts = opts（整表替换），补丁一进来
@@ -9,7 +9,7 @@
 # 判据（静态契约）：
 #   1) HomeWidget:update 里有浅合并（for k, v in pairs(base/opts)），不再直接 self.opts = opts；
 #   2) 保留 opts 为空时的兜底 self.opts = self.opts or {}；
-#   3) 首页标题兜底不再是 miui 品牌名「觅阅」。
+#   3) 首页标题兜底不再是外部视觉层的品牌名。
 CASE_ID="162_home_update_merge"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -21,6 +21,9 @@ import re, sys, io
 root = sys.argv[1]
 hv = io.open(root + "/xread/miui/home_view.lua", encoding="utf-8").read()
 ly = io.open(root + "/xread/home/layout.lua", encoding="utf-8").read()
+
+# 历史品牌名用转义写，避免本用例自身把该字面量带回仓库
+BANNED_TITLE = "\u89c5\u9605"
 
 def bad(msg):
     print("FAIL " + msg)
@@ -38,8 +41,8 @@ if "for k, v in pairs(opts) do merged[k] = v end" not in body:
     bad("HomeWidget:update 缺少补丁覆盖（浅合并不完整）")
 if "self.opts = opts or self.opts or {}" in hv:
     bad("home_view 中仍有整表替换的旧写法")
-if '"觅阅"' in ly:
-    bad("layout.lua 标题兜底仍是「觅阅」（opts 丢字段时会露出另一套品牌名）")
+if BANNED_TITLE in ly:
+    bad("layout.lua 标题兜底仍是外部视觉层品牌名（opts 丢字段时会露出另一套品牌名）")
 if 'self.opts.title or "阅读X"' not in ly:
     bad("layout.lua 标题兜底不是「阅读X」")
 

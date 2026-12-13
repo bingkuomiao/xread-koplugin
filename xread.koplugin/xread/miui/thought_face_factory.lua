@@ -75,13 +75,13 @@ function FaceFactory:findEmojiFont()
     if self.emoji_checked then return nil end
 
     -- Release packages stage a pinned Google Noto Emoji monochrome font inside
-    -- MiuRead. Prefer that deterministic asset before any device/user font so
+    -- XRead. Prefer that deterministic asset before any device/user font so
     -- Kindle, Kobo and Android render the same real Emoji glyphs.
     local bundled_candidates = {
-        "plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
-        "/mnt/us/koreader/plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
-        "/mnt/onboard/.adds/koreader/plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
-        "/sdcard/koreader/plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
+        "plugins/xread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
+        "/mnt/us/koreader/plugins/xread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
+        "/mnt/onboard/.adds/koreader/plugins/xread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
+        "/sdcard/koreader/plugins/xread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
     }
     local ok_ds, DataStorage = Safe.probe(require, "datastorage")
     if ok_ds and DataStorage then
@@ -89,7 +89,7 @@ function FaceFactory:findEmojiFont()
             if type(DataStorage[method]) == "function" then
                 local ok_dir, data_dir = Safe.safe(DataStorage[method], DataStorage)
                 if ok_dir and type(data_dir) == "string" and data_dir ~= "" then
-                    bundled_candidates[#bundled_candidates + 1] = data_dir .. "/plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf"
+                    bundled_candidates[#bundled_candidates + 1] = data_dir .. "/plugins/xread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf"
                 end
             end
         end
@@ -99,7 +99,7 @@ function FaceFactory:findEmojiFont()
         if resolved then
             self.emoji_path = resolved
             self.emoji_checked = true
-            logger.info("[MiuRead][ThoughtEmoji] bundled emoji font:", resolved)
+            logger.info("[XRead][ThoughtEmoji] bundled emoji font:", resolved)
             return resolved
         end
     end
@@ -111,14 +111,14 @@ function FaceFactory:findEmojiFont()
         if resolved then
             self.emoji_path = resolved
             self.emoji_checked = true
-            logger.info("[MiuRead][ThoughtEmoji] fallback emoji font:", resolved)
+            logger.info("[XRead][ThoughtEmoji] fallback emoji font:", resolved)
             return resolved
         end
     end
 
     local candidates = {
-        "plugins/miuread.koplugin/fonts/NotoEmoji-Regular.ttf",
-        "/mnt/us/koreader/plugins/miuread.koplugin/fonts/NotoEmoji-Regular.ttf",
+        "plugins/xread.koplugin/fonts/NotoEmoji-Regular.ttf",
+        "/mnt/us/koreader/plugins/xread.koplugin/fonts/NotoEmoji-Regular.ttf",
         "/mnt/us/koreader/fonts/NotoEmoji-Regular.ttf",
         "/mnt/us/fonts/NotoEmoji-Regular.ttf",
         "/mnt/onboard/.adds/koreader/fonts/NotoEmoji-Regular.ttf",
@@ -133,14 +133,14 @@ function FaceFactory:findEmojiFont()
         if type(DataStorage.getDataDir) == "function" then
             local ok_dir, data_dir = Safe.safe(DataStorage.getDataDir, DataStorage)
             if ok_dir and type(data_dir) == "string" and data_dir ~= "" then
-                candidates[#candidates + 1] = data_dir .. "/plugins/miuread.koplugin/fonts/NotoEmoji-Regular.ttf"
+                candidates[#candidates + 1] = data_dir .. "/plugins/xread.koplugin/fonts/NotoEmoji-Regular.ttf"
                 candidates[#candidates + 1] = data_dir .. "/fonts/NotoEmoji-Regular.ttf"
             end
         end
         if type(DataStorage.getFullDataDir) == "function" then
             local ok_dir, data_dir = Safe.safe(DataStorage.getFullDataDir, DataStorage)
             if ok_dir and type(data_dir) == "string" and data_dir ~= "" then
-                candidates[#candidates + 1] = data_dir .. "/plugins/miuread.koplugin/fonts/NotoEmoji-Regular.ttf"
+                candidates[#candidates + 1] = data_dir .. "/plugins/xread.koplugin/fonts/NotoEmoji-Regular.ttf"
                 candidates[#candidates + 1] = data_dir .. "/fonts/NotoEmoji-Regular.ttf"
             end
         end
@@ -151,7 +151,7 @@ function FaceFactory:findEmojiFont()
         if resolved then
             self.emoji_path = resolved
             self.emoji_checked = true
-            logger.info("[MiuRead][ThoughtEmoji] fallback emoji font:", resolved)
+            logger.info("[XRead][ThoughtEmoji] fallback emoji font:", resolved)
             return resolved
         end
     end
@@ -167,7 +167,7 @@ function FaceFactory:findEmojiFont()
                 if resolved then
                     self.emoji_path = resolved
                     self.emoji_checked = true
-                    logger.info("[MiuRead][ThoughtEmoji] fallback emoji font:", resolved)
+                    logger.info("[XRead][ThoughtEmoji] fallback emoji font:", resolved)
                     return resolved
                 end
             end
@@ -178,7 +178,7 @@ function FaceFactory:findEmojiFont()
     self.emoji_checked = true
     if not self.emoji_missing_logged then
         self.emoji_missing_logged = true
-        logger.info("[MiuRead][ThoughtEmoji] bundled/system emoji font missing; using emergency text fallbacks")
+        logger.info("[XRead][ThoughtEmoji] bundled/system emoji font missing; using emergency text fallbacks")
     end
     return nil
 end
@@ -267,7 +267,7 @@ function FaceFactory:_buildFace(path, size, scale_size)
 
     local ok, ftsize = Safe.safe(Freetype.newFaceSize, path, scaled_size)
     if not ok or not ftsize then
-        logger.warn("[MiuRead][ThoughtPopup] unable to open fallback font:", tostring(path))
+        logger.warn("[XRead][ThoughtPopup] unable to open fallback font:", tostring(path))
         return nil
     end
 
@@ -392,7 +392,7 @@ function FaceFactory:_getFace(font_name, size, fallback_name, scale_size)
     return legacy_face(font_name, size, fallback_name, scale_size == false)
 end
 
--- Logical KOReader size: used by MiuRead UI and preview widgets. The factory
+-- Logical KOReader size: used by XRead UI and preview widgets. The factory
 -- applies Screen:scaleBySize exactly once, matching Font:getFace semantics.
 function FaceFactory:getFace(font_name, size, fallback_name)
     return self:_getFace(font_name, size, fallback_name, true)

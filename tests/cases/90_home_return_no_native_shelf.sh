@@ -38,7 +38,7 @@ else
     echo "$line2" | grep -q 'fm_top=false'    || fail "关书后原生文件管理器在栈顶（会闪现）"
 fi
 
-grep -qF '[MiuRead][HomePaint]' "$EMU_LOG" || fail "首页最终没有上屏（无 HomePaint 日志）"
+grep -qF '[XRead][HomePaint]' "$EMU_LOG" || fail "首页最终没有上屏（无 HomePaint 日志）"
 
 case_finish
 emu_stop

@@ -90,12 +90,12 @@ end
 -- 0.6.136：插件里 90 多处诊断日志走的是 KOReader 的 logger.*（只 io.write 到启动
 -- 终端，任何情况下都不落 xread_debug.log）——用户按「调试」抓日志，文件里只有
 -- dlog* 那寥寥几行，其余全在终端里，等于抓不到。这里给全局 logger 装一个分流器：
--- 以 xread / [MiuRead] 开头的行，除照常进控制台外，再按当前级别追加落盘。
+-- 以 xread / [XRead] 开头的行，除照常进控制台外，再按当前级别追加落盘。
 -- logger.dbg 在没开 KOReader DEBUG 时是 noop（控制台什么都不打），分流器仍会在
 -- 「调试」级别把它写进文件——正是想要的效果。
 local LOG_LEVEL_RANK = { debug = 3, normal = 2, warn = 1 }
 -- 只接管本插件自己的输出，KOReader 与其它插件的日志一条都不碰
-local LOG_TAP_PREFIX = { "xread", "[MiuRead]", "[XRead]" }
+local LOG_TAP_PREFIX = { "xread", "[XRead]", "[XRead]" }
 -- log_tap 已在「设置读写」前声明（saveSetting 要同步级别）
 
 -- 0.6.205：清除诊断日志（含 .1 轮转）。

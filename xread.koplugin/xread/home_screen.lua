@@ -243,7 +243,6 @@ function M.setup(env)
             home_actions = self:buildHomeActions(),
             tabs = {},
             shelf_subtabs = {},
-            show_weread_stats = false,
             show_local_stats = true,
             local_stats = week_stats,
             show_clock_card = true,
@@ -251,7 +250,6 @@ function M.setup(env)
             date_text = HomeDate.format(),
             -- 「本地阅读」卡片：标题进本地书架，数据区进阅读记录
             on_local_stats = function() self:showLocalBooks() end,
-            on_weread_stats = function() self:showReadingStats() end,
             on_open_book = function(mbook) self:openBook(mbook._xread_book) end,
             -- 长按封面 = 从书架移除（原来弹目录页，和短按进书重复了）
             on_hold_book = function(mbook) self:removeBookFlow(mbook._xread_book) end,

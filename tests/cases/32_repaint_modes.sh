@@ -22,7 +22,7 @@ for mode in full ui partial; do
     assert_no_fatal
 
     grep -q "force=$mode" "$EMU_LOG" || fail "[$mode] 没有走强制模式（force 日志缺失）"
-    grep -qF "[MiuRead][HomePaint] mode=$mode" "$EMU_LOG" \
+    grep -qF "[XRead][HomePaint] mode=$mode" "$EMU_LOG" \
         || fail "[$mode] 首页上屏模式与强制值不一致（预期 HomePaint mode=$mode）"
     emu_stop
 done

@@ -1,9 +1,9 @@
--- Let KOReader Gesture Manager actions remain available while a MiuRead
+-- Let KOReader Gesture Manager actions remain available while a XRead
 -- fullscreen page or dialog is the topmost widget.
 --
 -- We deliberately dispatch only zones owned by Gesture Manager. Forwarding
 -- every FileManager/ReaderUI zone would also trigger native page swipes and
--- menu fallbacks underneath MiuRead, which would make the two UIs fight over
+-- menu fallbacks underneath XRead, which would make the two UIs fight over
 -- the same gesture.
 local Safe = require("xread.err").scope("gesturebridge")
 local logger = require("logger")
@@ -41,9 +41,9 @@ local function gesture_manager(ui)
     return nil
 end
 
-local function stabilize_miuread_root()
+local function stabilize_xread_root()
     local function settle()
-        local session = rawget(_G, "__MIUREAD_HOME_SESSION")
+        local session = rawget(_G, "__XREAD_HOME_SESSION")
         if type(session) ~= "table" or session.suppressed == true
             or session.native_visit == true or session.exiting == true
             or UIManager._exit_code ~= nil then return end
@@ -97,15 +97,15 @@ function Bridge.dispatch(ges, options)
                 end, debug.traceback)
                 dispatching = false
                 if not ok_action then
-                    logger.warn("[MiuRead][GestureBridge] action failed", tostring(id), tostring(consumed))
+                    logger.warn("[XRead][GestureBridge] action failed", tostring(id), tostring(consumed))
                     return false
                 end
                 if consumed then
-                    logger.info("[MiuRead][GestureBridge] KOReader gesture handled", tostring(id))
+                    logger.info("[XRead][GestureBridge] KOReader gesture handled", tostring(id))
                     -- A configured action may create or reorder native widgets.
-                    -- Keep MiuRead above non-modal FileManager pages, while
+                    -- Keep XRead above non-modal FileManager pages, while
                     -- leaving ReaderUI and modal KOReader dialogs untouched.
-                    stabilize_miuread_root()
+                    stabilize_xread_root()
                     return true
                 end
                 return false
@@ -134,7 +134,7 @@ function Bridge.handle(base, widget, event)
         local pointer_action = gesture == "tap" or gesture == "touch"
             or gesture == "hold" or gesture == "hold_release"
             or gesture == "double_tap" or gesture == "two_finger_tap"
-        -- Buttons, cards and title-bar controls on the visible MiuRead surface
+        -- Buttons, cards and title-bar controls on the visible XRead surface
         -- always get pointer input first. Temporarily disable the fullscreen
         -- propagation fence while asking the widget tree whether it actually
         -- consumed the gesture; otherwise that fence would make every blank
@@ -147,12 +147,12 @@ function Bridge.handle(base, widget, event)
             end, debug.traceback)
             widget.stop_events_propagation = old_stop
             if not ok_base then
-                logger.warn("[MiuRead][GestureBridge] visible surface handler failed", tostring(consumed))
+                logger.warn("[XRead][GestureBridge] visible surface handler failed", tostring(consumed))
                 return old_stop == true
             end
             if consumed then return true end
             if Bridge.dispatch(ges) then return true end
-            -- A fullscreen MiuRead surface still owns otherwise-unused taps;
+            -- A fullscreen XRead surface still owns otherwise-unused taps;
             -- only configured Gesture Manager actions are allowed through.
             if old_stop == true then return true end
             return consumed

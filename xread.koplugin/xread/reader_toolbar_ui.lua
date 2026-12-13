@@ -34,8 +34,8 @@ function M.setup(env)
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
 
--- ---------- 第三步：miuread 阅读工具栏（视觉层，数据仍走 xread） ----------
--- 用 xread 自有状态构造 miuread reader_toolbar 的 opts；读什么/跳到哪全部走 xread。
+-- ---------- 第三步：自绘阅读工具栏（视觉层，数据仍走 xread） ----------
+-- 用 xread 自有状态构造阅读工具栏的 opts；读什么/跳到哪全部走 xread。
 
 function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     local total = #chapters

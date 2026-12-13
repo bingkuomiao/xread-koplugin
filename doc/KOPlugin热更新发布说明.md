@@ -2,8 +2,8 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-13
 >
-> **当前线上版本 v0.6.292**：`xread.koplugin_v0.6.292_20261213-1715.tar.gz`（576388 B，md5 `f996a1f0dbd193b688079bbcde8cfb9f`）
-> 配套 `zip`（692304 B，md5 `165270dff2ffed8c21019e530382a968`）与 `filelist.json` 已同步到 NAS `plugin/` 目录（远端保留 292/291/290 三个规范包）。
+> **当前线上版本 v0.6.294**：`xread.koplugin_v0.6.294_20261213-2048.tar.gz`（566030 B，md5 `a6520e7a10e2aa5e5a178631c422f2ee`）
+> 配套 `zip`（682242 B，md5 `f50f8edb2eb657450213cbd4933fd59b`）与 `filelist.json` 已同步到 NAS `plugin/` 目录（远端保留 294/293/292 三个规范包）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -148,7 +148,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 线上已发布 `xread.koplugin_v0.6.3_20261125-170752.zip`（110 文件，md5 `4ffef28d…`），`--check` 校验通过。
 
 **v0.6.4 发布（2026-11-25）**
-- 恢复原生菜单「阅读X」入口（用户决定加回）：`addToMainMenu` + `registerToMainMenu` + 排序钩子（排在微信读书之后；微信读书未装时置顶），子菜单与之前一致（我的首页/我的书架/地址管理/账号管理/测试连接/关于本机）；
+- 恢复原生菜单「阅读X」入口（用户决定加回）：`addToMainMenu` + `registerToMainMenu` + 排序钩子（0.6.294 起固定放在菜单最前），子菜单与之前一致（我的首页/我的书架/地址管理/账号管理/测试连接/关于本机）；
 - 本地更新包固定放**插件目录内**（不再扫描同级目录）；检查更新顺序改为**先远端后本地**；
 - TC-19 重写（插件目录内放包 + 同级目录负向验证）实测 PASS；模拟器冒烟验证菜单入口与子菜单截图确认；
 - 线上已发布 `xread.koplugin_v0.6.4_20261125-172200.zip`（110 文件，191885 字节，md5 `bc0bd3de…`），`--check` 校验通过。
@@ -191,7 +191,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
   - 远端端到端复跑：0.6.6 → 0.6.7，`changed 1 skipped 109`，留档 `xread_update/xread.koplugin_v0.6.7_20261125-214505/`，自动重启回文件管理器，无 traceback。
 
 **v0.6.8 发布（2026-11-25）**
-- 按钮点击闪现 KOReader 页面：统一改为「同一 UI tick 内完成关书/换页」——开书不再提前关首页/书架（阅读器全屏覆盖），正文「首页/书架」与首页「更新/返回」都不再留 0.15s/0.4s 延时；书架返回不再 `setDirty("all","full")`。模拟器逐帧监视：ReaderUI → miuread_home / miuread_full_shelf、home → shelf → home 的中间帧均无敌克管理器。
+- 按钮点击闪现 KOReader 页面：统一改为「同一 UI tick 内完成关书/换页」——开书不再提前关首页/书架（阅读器全屏覆盖），正文「首页/书架」与首页「更新/返回」都不再留 0.15s/0.4s 延时；书架返回不再 `setDirty("all","full")`。模拟器逐帧监视：ReaderUI → xread_home / xread_full_shelf、home → shelf → home 的中间帧均无敌克管理器。
 - 账号管理：改用户名/密码/地址后统一清旧 token 按新账号重登，换账号清旧书架缓存；首页昵称、阅读工具栏、地址管理、封面下载、更新检查全部跟着新账号走。
 - 关闭按钮统一样式：新增 `xread/ui_common.lua`，所有弹出页（更多/地址/账号/书籍设置/阅读记录/快捷面板）右上角统一为「圆形浅灰底 + 居中 ✕」并贴右上角。
 - 按钮语义按后端核实并修正：
@@ -203,7 +203,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 实测（2026-11-26，真实 NAS + 模拟器）：
   - 线上发布 `xread.koplugin_v0.6.8_20261126-002251.tar.gz`（167977 字节 / 111 文件，md5 `6e8f6efc31bc0a89abf68cb2cb7a6604`），远端 md5/sidecar/filelist 一致，`--check` 通过；
   - 远端端到端：模拟器降级 0.6.6 → 检查更新 → 唯一确认框「更新并重启」→ 装完自动重启，`_meta.lua` 0.6.8，`changed 1 skipped 110`；
-  - 逐帧窗口监视：正文 → 首页为 `ReaderUI → miuread_home`，正文 → 书架为 `ReaderUI → miuread_full_shelf`，书架返回为 `home → shelf → home`，中间没有 KOReader 文件管理器帧。
+  - 逐帧窗口监视：正文 → 首页为 `ReaderUI → xread_home`，正文 → 书架为 `ReaderUI → xread_full_shelf`，书架返回为 `home → shelf → home`，中间没有 KOReader 文件管理器帧。
 
 **v0.6.9 发布（2026-11-26）**
 - 更多面板移除「缓存管理」：菜单项、`showCacheManage`/`showCacheLevels`、autotest `more_cache` 分支全部清除；面板现为 5 项（我的书架 / 地址管理 / 账号管理 / 翻页管理 / 关于本机）。正文「缓存」按钮与后台整本缓存不受影响。
@@ -214,7 +214,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 实测：更多面板截图确认无缓存管理；手动检查更新回执截图为「当前 0.6.8 已是最新版本」。
 
 **v0.6.10 发布（2026-11-26）**
-- 最近阅读卡片按微信读书样式重排封面右侧信息：作者 · 书源 / 阅读至 N% · 上次阅读时间 / 来源 · 共 N 章 / 上次读到第 X 章 / 简介（多行），文字统一高对比色；
+- 最近阅读卡片按轻阅读样式重排封面右侧信息：作者 · 书源 / 阅读至 N% · 上次阅读时间 / 来源 · 共 N 章 / 上次读到第 X 章 / 简介（多行），文字统一高对比色；
 - 卡片右上角「历史 ›」改为刷新图标 ↻：只刷新这一张 hero 卡（`MiuiHome.update_hero`），不重建整页、不打断 30s 心跳与封面重试循环；拉书架强制 `getBookshelf(true)` 并写回缓存；局部刷新失败才退回整页重建。与现有「更新」按钮（整页重建）职责分离，不冲突；
 - 正文工具栏新增「下载」按钮（目录 / 缓存 / 下载 / 删除 / 书架）：把整本书导出为 EPUB 到 KOReader/Kindle 本地文档目录（Kindle 上是 `/mnt/us/documents`，其它平台用 `Device.home_dir`/`getDefaultDir`，兜底数据目录）。后端无整本下载接口，按目录逐章 `getBookContent`，优先命中本地章节缓存；带进度提示，完成后回报路径/章数/大小；
 - 新增 `xread/book_export.lua`（EPUB 打包：mimetype/container.xml/content.opf/toc.ncx/content.html），发布包 112 文件。

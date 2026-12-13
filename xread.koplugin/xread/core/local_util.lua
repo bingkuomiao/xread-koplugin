@@ -701,7 +701,7 @@ local function readable_error_parts(msg)
 end
 
 
--- ---------- 菜单排序：把“阅读X”挪到微信读书下面 ----------
+-- ---------- 菜单排序：把「阅读X」挪到菜单最前 ----------
 local function moveItemAfter(tab_item_table, key, after_key)
     if type(tab_item_table) ~= "table" then return false end
     for _i, tab in ipairs(tab_item_table) do
@@ -719,7 +719,7 @@ local function moveItemAfter(tab_item_table, key, after_key)
                     if key_pos < after_pos then after_pos = after_pos - 1 end
                     table.insert(tab, after_pos + 1, item)
                 elseif not after_pos and key_pos ~= 1 then
-                    -- 没找到参照项（比如微信读书没装）：放到这一页最前面
+                    -- 没有参照项（after_key 为空或不存在）：放到这一页最前面
                     local item = table.remove(tab, key_pos)
                     table.insert(tab, 1, item)
                 end

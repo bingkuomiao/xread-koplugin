@@ -49,7 +49,7 @@ echo "$line" | grep -q 'shown=true' || fail "阅读X按钮没有打开菜单"
 echo "$line" | grep -q 'in_stack=true' || fail "菜单容器不在窗口栈中"
 echo "$line" | grep -q 'has_menu=true' || fail "没有拿到菜单对象"
 
-grep -qF '[MiuRead][HomePaint]' "$EMU_LOG" || fail "首页最终没有上屏"
+grep -qF '[XRead][HomePaint]' "$EMU_LOG" || fail "首页最终没有上屏"
 grep -q 'header_title menu_ok' "$EMU_LOG" || fail "未记录菜单打开成功（走了兜底分支）"
 if grep -qF '系统菜单暂时打不开' "$EMU_LOG"; then
     fail "仍出现「系统菜单暂时打不开」兜底提示"

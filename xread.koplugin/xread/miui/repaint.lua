@@ -62,7 +62,7 @@ function M.full_mode()
     local forced = os.getenv("XREAD_REPAINT_MODE")
     if forced == "full" or forced == "ui" or forced == "partial" or forced == "fast" then
         _full_mode_cache = forced
-        probe(function() logger.info("[MiuRead][Repaint] force=" .. forced) end)
+        probe(function() logger.info("[XRead][Repaint] force=" .. forced) end)
         return _full_mode_cache
     end
     _full_mode_cache = "full"

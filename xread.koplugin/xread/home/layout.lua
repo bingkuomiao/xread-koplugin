@@ -107,7 +107,7 @@ function M._build_header(self, children, m)
     local sync_width=math.min(math.floor(header_w*.19),icon_size+UiScale.dp(3,2,5)+measured(sync,label_face,true)+inside*2)
     local time_string=tostring(self.opts.time_text or "--:--")
     local time_cell
-    -- 0.6.293：兜底标题与插件名对齐（原为 miui 品牌名「觅阅」，一旦 opts 丢字段
+    -- 0.6.293：兜底标题与插件名对齐（原先沿用外部视觉层的品牌名，一旦 opts 丢字段
     -- 就会在用户面前露出另一套品牌，见 home_view:update 的浅合并修复）。
     add("title",measured(self.opts.title or "阅读X",title_face,true)+inside*2,function(w)
         return Ui.text(self.opts.title or "阅读X",w,m.header_h,title_face,{bold=true})
@@ -425,7 +425,7 @@ if #actions > 0 and y + action_h < bottom then
 end
 local available_h = math.max(1, bottom - y)
 local hero_w = math.max(UiScale.dp(205, 180, 300), math.floor(w * .245))
-local dashboard_visible=self.opts.show_clock_card~=false or self.opts.show_weread_stats~=false or self.opts.show_local_stats~=false
+local dashboard_visible=self.opts.show_clock_card~=false or self.opts.show_local_stats~=false
 local dashboard_w = dashboard_visible and math.max(UiScale.dp(205, 180, 300), math.floor(w * .245)) or 0
 local dashboard_x = x + hero_w + gap
 local shelf_x = dashboard_x + (dashboard_visible and dashboard_w + gap or 0)
@@ -445,9 +445,8 @@ if build_static then
     end
     local dash_gap = math.max(UiScale.dp(3, 3, 6), math.floor(gap * .72)); local outer_inset=Cards.home_card_outer_inset()
     local dashboard_y=y+outer_inset; local dashboard_h=math.max(1,available_h-outer_inset*2)
-    local show_weread=self.opts.show_weread_stats~=false
     local show_local=self.opts.show_local_stats~=false
-    local stats_count=(show_weread and 1 or 0)+(show_local and 1 or 0)
+    local stats_count=show_local and 1 or 0
     local show_clock=self.opts.show_clock_card~=false
     local clock_h=0
     self._dashboard_text_refs={}
@@ -463,30 +462,14 @@ if build_static then
         self._dashboard_field_dimens.date=Geom:new{x=dashboard_x,y=dashboard_y,w=dashboard_w,h=clock_h}
     end
     if stats_count>0 then
+        -- 0.6.294：仪表盘只剩「本地阅读」一张卡（外部阅读来源的统计卡已整体移除）。
         local stats_y=dashboard_y+(show_clock and clock_h+dash_gap or 0)
         local stats_total_h=math.max(1,dashboard_h-(show_clock and clock_h+dash_gap or 0))
-        if stats_count==1 then
-            local title=show_weread and "微信读书" or "本地阅读"
-            local data=show_weread and self.opts.weread_stats or self.opts.local_stats
-            local callback=show_weread and self.opts.on_weread_stats or self.opts.on_local_stats
-            local card=dashboard_stats_card(title,data,dashboard_w,stats_total_h,callback,true,self.opts.on_weread_stats)
-            self:_add(children,dashboard_x,stats_y,card)
-            local slot_key=show_weread and "weread" or "local_stats"
-            self._dashboard_card_slots[slot_key]={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h,title=title,callback=callback,expanded=true}
-            self._dashboard_field_dimens[slot_key]=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h}
-        else
-            local stats_h=math.max(1,math.floor((stats_total_h-dash_gap)/2))
-            local final_stats_h=math.max(1,stats_total_h-dash_gap-stats_h)
-            local weread_card=dashboard_stats_card("微信读书",self.opts.weread_stats,dashboard_w,stats_h,self.opts.on_weread_stats)
-            self:_add(children,dashboard_x,stats_y,weread_card)
-            self._dashboard_card_slots.weread={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h,title="微信读书",callback=self.opts.on_weread_stats}
-            self._dashboard_field_dimens.weread=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h}
-            local local_y=stats_y+stats_h+dash_gap
-            local local_card=dashboard_stats_card("本地阅读",self.opts.local_stats,dashboard_w,final_stats_h,self.opts.on_local_stats,false,self.opts.on_weread_stats)
-            self:_add(children,dashboard_x,local_y,local_card)
-            self._dashboard_card_slots.local_stats={parent=children,index=#children,x=dashboard_x,y=local_y,w=dashboard_w,h=final_stats_h,title="本地阅读",callback=self.opts.on_local_stats}
-            self._dashboard_field_dimens.local_stats=Geom:new{x=dashboard_x,y=local_y,w=dashboard_w,h=final_stats_h}
-        end
+        local card=dashboard_stats_card("本地阅读",self.opts.local_stats,dashboard_w,stats_total_h,
+            self.opts.on_local_stats,true,self.opts.on_local_stats)
+        self:_add(children,dashboard_x,stats_y,card)
+        self._dashboard_card_slots.local_stats={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h,title="本地阅读",callback=self.opts.on_local_stats,expanded=true}
+        self._dashboard_field_dimens.local_stats=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h}
     end
 end
 self.section_dimen = Geom:new{x = shelf_x, y = y, w = shelf_w, h = available_h}
@@ -518,7 +501,7 @@ end
 
 function M._portrait_hero_height(self, m, compact)
     local dashboard_visible = self.opts.show_clock_card ~= false
-        or self.opts.show_weread_stats ~= false or self.opts.show_local_stats ~= false
+        or self.opts.show_local_stats ~= false
     local hero_h
     if not dashboard_visible then
         local has_description = self.opts.hero
@@ -568,8 +551,7 @@ if y + hero_h < bottom then
             else
                 self:_add(children, x, y, Cards.hero_card_classic(self.opts.hero, hero_w, hero_h,
                     self.opts.hero.on_tap, self.opts.on_hold_book, self.opts.show_shelf_covers~=false,
-                    self.opts.embedded_stats_mode or 'both',self.opts.weread_stats,self.opts.local_stats,
-                    self.opts.on_weread_stats,self.opts.on_local_stats))
+                    self.opts.embedded_stats_mode or 'both',self.opts.local_stats,self.opts.on_local_stats))
             end
         else
             self:_add(children, x, y, Cards.welcome_card(hero_w, hero_h, self.opts.on_empty_account))
@@ -581,9 +563,8 @@ if y + hero_h < bottom then
         local outer_inset=Cards.home_card_outer_inset()
         local dashboard_y=y+outer_inset
         local dashboard_h=math.max(1,hero_h-outer_inset*2)
-        local show_weread=self.opts.show_weread_stats~=false
         local show_local=self.opts.show_local_stats~=false
-        local stats_count=(show_weread and 1 or 0)+(show_local and 1 or 0)
+        local stats_count=show_local and 1 or 0
         local show_clock=self.opts.show_clock_card~=false
         local clock_h=0
         self._dashboard_text_refs={}
@@ -600,31 +581,14 @@ if y + hero_h < bottom then
             self._dashboard_field_dimens.date=Geom:new{x=dashboard_x,y=dashboard_y,w=dashboard_w,h=clock_h}
         end
         if stats_count>0 then
+            -- 0.6.294：仪表盘只剩「本地阅读」一张卡（外部阅读来源的统计卡已整体移除）。
             local stats_y=dashboard_y+(show_clock and clock_h+dash_gap or 0)
             local stats_h=math.max(1,dashboard_h-(show_clock and clock_h+dash_gap or 0))
-            if stats_count==1 then
-                local title=show_weread and "微信读书" or "本地阅读"
-                local data=show_weread and self.opts.weread_stats or self.opts.local_stats
-                local callback=show_weread and self.opts.on_weread_stats or self.opts.on_local_stats
-                local card=dashboard_stats_card(title,data,dashboard_w,stats_h,callback,true,self.opts.on_weread_stats)
-                self:_add(children,dashboard_x,stats_y,card)
-                local slot_key=show_weread and "weread" or "local_stats"
-                self._dashboard_card_slots[slot_key]={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h,title=title,callback=callback,expanded=true}
-                self._dashboard_field_dimens[slot_key]=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h}
-            else
-                local pair_gap=dash_gap
-                local weread_w=math.max(1,math.floor((dashboard_w-pair_gap)/2))
-                local local_w=math.max(1,dashboard_w-pair_gap-weread_w)
-                local local_x=dashboard_x+weread_w+pair_gap
-                local weread_card=dashboard_stats_card("微信读书",self.opts.weread_stats,weread_w,stats_h,self.opts.on_weread_stats)
-                self:_add(children,dashboard_x,stats_y,weread_card)
-                self._dashboard_card_slots.weread={parent=children,index=#children,x=dashboard_x,y=stats_y,w=weread_w,h=stats_h,title="微信读书",callback=self.opts.on_weread_stats}
-                self._dashboard_field_dimens.weread=Geom:new{x=dashboard_x,y=stats_y,w=weread_w,h=stats_h}
-                local local_card=dashboard_stats_card("本地阅读",self.opts.local_stats,local_w,stats_h,self.opts.on_local_stats,false,self.opts.on_weread_stats)
-                self:_add(children,local_x,stats_y,local_card)
-                self._dashboard_card_slots.local_stats={parent=children,index=#children,x=local_x,y=stats_y,w=local_w,h=stats_h,title="本地阅读",callback=self.opts.on_local_stats}
-                self._dashboard_field_dimens.local_stats=Geom:new{x=local_x,y=stats_y,w=local_w,h=stats_h}
-            end
+            local card=dashboard_stats_card("本地阅读",self.opts.local_stats,dashboard_w,stats_h,
+                self.opts.on_local_stats,true,self.opts.on_local_stats)
+            self:_add(children,dashboard_x,stats_y,card)
+            self._dashboard_card_slots.local_stats={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h,title="本地阅读",callback=self.opts.on_local_stats,expanded=true}
+            self._dashboard_field_dimens.local_stats=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h}
         end
     end
     y = y + hero_h + gap

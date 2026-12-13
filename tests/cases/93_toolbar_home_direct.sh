@@ -49,8 +49,8 @@ line2=$(grep -m1 'home_return_after top_home=' "$EMU_LOG" 2>/dev/null)
 log "  $line2"
 echo "$line2" | grep -q 'top_home=true' || fail "首页未在栈顶"
 echo "$line2" | grep -q 'fm_top=false' || fail "原生文件管理器在栈顶"
-grep -qF '[MiuRead][HomePaint]' "$EMU_LOG" || fail "首页最终没有上屏"
-grep -qF '[MiuRead][ReaderToolbar] build' "$EMU_LOG" || fail "工具栏未真正构建，测试未覆盖按钮路径"
+grep -qF '[XRead][HomePaint]' "$EMU_LOG" || fail "首页最终没有上屏"
+grep -qF '[XRead][ReaderToolbar] build' "$EMU_LOG" || fail "工具栏未真正构建，测试未覆盖按钮路径"
 emu_shot
 assert_shot 20000
 

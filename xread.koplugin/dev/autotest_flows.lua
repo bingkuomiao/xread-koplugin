@@ -641,8 +641,7 @@ function M.run(ctx)
                     { "night_off", function() Night.toggleNightMode(self) end },
                     { "settings", function() self:showSettings() end },
                     { "local_stats", function() self:showLocalBooks() end },
-                    { "weread_stats", function() self:showReadingStats() end },
-                    { "shelf_title", function() self:showBookshelf(1, self._shelf_books) end },
+                                        { "shelf_title", function() self:showBookshelf(1, self._shelf_books) end },
                     { "quick_panel", function() self:openShelf() end },
                     { "more_panel", function() self:showMorePanel() end },
                     { "reader_menu", function() self:openReaderMenuFromHome() end },
@@ -732,7 +731,7 @@ function M.run(ctx)
                     local tb = nil
                     for i = #stack, 1, -1 do
                         local w = stack[i] and stack[i].widget
-                        if w and (w.name == "miuread_reader_toolbar" or w._miuread_transient) then
+                        if w and (w.name == "xread_reader_toolbar" or w._xread_transient) then
                             tb = w
                             break
                         end
@@ -758,7 +757,7 @@ function M.run(ctx)
                     local tb = nil
                     for i = #stack, 1, -1 do
                         local w = stack[i] and stack[i].widget
-                        if w and (w.name == "miuread_reader_toolbar" or w._miuread_transient) then
+                        if w and (w.name == "xread_reader_toolbar" or w._xread_transient) then
                             tb = w
                             break
                         end
@@ -800,7 +799,7 @@ function M.run(ctx)
                     local tb = nil
                     for i = #stack, 1, -1 do
                         local w = stack[i] and stack[i].widget
-                        if w and (w.name == "miuread_reader_toolbar" or w._miuread_transient) then
+                        if w and (w.name == "xread_reader_toolbar" or w._xread_transient) then
                             tb = w
                             break
                         end
@@ -841,7 +840,7 @@ function M.run(ctx)
                     local tb = nil
                     for i = #stack, 1, -1 do
                         local w = stack[i] and stack[i].widget
-                        if w and (w.name == "miuread_reader_toolbar" or w._miuread_transient) then
+                        if w and (w.name == "xread_reader_toolbar" or w._xread_transient) then
                             tb = w
                             break
                         end
@@ -887,7 +886,7 @@ function M.run(ctx)
                     local tb = nil
                     for i = #stack, 1, -1 do
                         local w = stack[i] and stack[i].widget
-                        if w and (w.name == "miuread_reader_toolbar" or w._miuread_transient) then
+                        if w and (w.name == "xread_reader_toolbar" or w._xread_transient) then
                             tb = w
                             break
                         end

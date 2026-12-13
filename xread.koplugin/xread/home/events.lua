@@ -49,7 +49,7 @@ function M.handleEvent(self, event)
         local pointer_action=gesture=="tap" or gesture=="hold" or gesture=="hold_release"
             or gesture=="double_tap" or gesture=="two_finger_tap"
 
-        -- Visible MiuRead controls get pointer input first. If no child consumes
+        -- Visible XRead controls get pointer input first. If no child consumes
         -- the pointer gesture, hand it to KOReader's configured Gesture Manager
         -- before this fullscreen page stops propagation.
         if pointer_action then

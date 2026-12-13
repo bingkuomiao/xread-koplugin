@@ -41,7 +41,7 @@ local ChapterCache = require("xread.chapter_cache")
 local WallClock = require("xread.wall_clock")
 local wallClock = WallClock.now
 local MetaCache = require("xread.meta_cache")
--- miuread 视觉层（第一步：书架 / 第二步：首页 / 第三步：阅读工具栏）；数据层仍走 xread.client
+-- 自绘视觉层（第一步：书架 / 第二步：首页 / 第三步：阅读工具栏）；数据层仍走 xread.client
 local Repaint = require("xread.miui.repaint")
 local ComicPlate = require("xread.comic_plate")
 local MiuiUtil = require("xread.miui.util")
@@ -106,7 +106,8 @@ function XRead:hookMenuOrder()
     local orig = menu.setUpdateItemTable
     menu.setUpdateItemTable = function(m, ...)
         orig(m, ...)
-        Safe.safe(moveItemAfter, m.tab_item_table, "xread", "weread")
+        -- 0.6.294：不再参照外部插件条目，直接把「阅读X」放到菜单最前。
+        Safe.safe(moveItemAfter, m.tab_item_table, "xread", nil)
     end
 end
 -- ---------- 插件实例 ----------
@@ -386,9 +387,9 @@ function XRead:warmup()
     end)
 end
 
--- ---------- 第一步：miuread 书架视觉层（数据仍走 xread.client） ----------
+-- ---------- 第一步：自绘书架视觉层（数据仍走 xread.client） ----------
 -- 把「最近在读」的书组装成首页 hero 数据。
--- 封面右侧信息按微信读书样式分行：作者·来源 / 阅读进度·上次时间 / 分类·章数 / 简介
+-- 封面右侧信息分行：作者·来源 / 阅读进度·上次时间 / 分类·章数 / 简介
 -- 供 showHome 与「刷新最近阅读」局部刷新共用，避免两处格式漂移。
 function XRead:_makeHeroInfo(hero_book, cover_paths)
     return HeroInfo.build(self, hero_book, cover_paths)

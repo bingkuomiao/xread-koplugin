@@ -33,7 +33,7 @@ local function current_modal_frame()
     for i = #stack, 1, -1 do
         local window = stack[i]
         local widget = window and window.widget
-        if widget and widget._miuread_modal_surface == true then
+        if widget and widget._xread_modal_surface == true then
             local rect = widget.bubble_dimen or widget.popup_dimen
                 or widget.frame_dimen or widget.panel_dimen
             if rect then return Geometry.rect(rect, 3) end
@@ -59,7 +59,7 @@ function M.after_close(region, action, label)
             if token ~= M.generation then return end
             local ok, err = Safe.safe(action)
             if not ok then
-                logger.warn("[MiuRead][DialogTransition] action failed", tostring(label or "dialog"), tostring(err))
+                logger.warn("[XRead][DialogTransition] action failed", tostring(label or "dialog"), tostring(err))
             end
             -- New UI may be larger or smaller; its own show() dirties its
             -- complete frame. Repaint the OLD footprint on the current stack

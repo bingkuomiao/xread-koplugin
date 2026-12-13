@@ -188,12 +188,12 @@ local Card = InputContainer:extend{
     -- 轻提示（toast）用负值把卡片下移到屏幕偏下，避开正文/进度卡中心，减少打扰；
     -- nil 时用默认 top_ratio（模态卡，居中偏上）。
     top_ratio = nil,
-    _miuread_transient = true,
-    _miuread_modal_surface = true,
+    _xread_transient = true,
+    _xread_modal_surface = true,
 }
 
 function Card:init()
-    if self.sticky then self._miuread_transient = false end
+    if self.sticky then self._xread_transient = false end
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.full_dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.dimen = self.full_dimen

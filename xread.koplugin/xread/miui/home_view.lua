@@ -19,7 +19,7 @@ local Layout = require("xread.home.layout")
 local Events = require("xread.home.events")
 
 local HomeWidget = InputContainer:extend{
-    name = "miuread_home",
+    name = "xread_home",
     covers_fullscreen = true,
     stop_events_propagation = true,
     opts = nil,
@@ -83,8 +83,8 @@ local function foreground_over_home(home)
     if not home_index then return false end
     for index=home_index+1,#stack do
         local widget=stack[index] and stack[index].widget
-        if widget and (widget._miuread_modal_surface==true
-            or widget._miuread_home_occluder==true) then return true end
+        if widget and (widget._xread_modal_surface==true
+            or widget._xread_home_occluder==true) then return true end
     end
     return false
 end
@@ -150,7 +150,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
                     return
                 end
                 Repaint.setDirty(self, Repaint.full_mode(), clean_region)
-                logger.info("[MiuRead][HomeSwitchPerf] quality cleanup","delay_ms=",tostring(math.floor(clean_delay*1000+.5)))
+                logger.info("[XRead][HomeSwitchPerf] quality cleanup","delay_ms=",tostring(math.floor(clean_delay*1000+.5)))
             end
             self._section_clean_refresh_task=task
             -- 同一视图快速连切页签时，只有最后一次的「补一次全刷」需要保留。
@@ -172,7 +172,7 @@ function HomeWidget:update(opts, refresh_kind)
     elseif refresh_kind == "page" and self.dimen then previous_region = self.dimen:copy() end
     -- 0.6.293：局部刷新传进来的是「补丁」而不是「全量 opts」（如统计卡算完只传
     -- {local_stats=...}）。原来直接整表替换，会把 title/account_name/shelf_books
-    -- 等字段全丢掉，_rebuild() 于是回落到默认值：标题变「觅阅」、账号变「未登录」、
+    -- 等字段全丢掉，_rebuild() 于是回落到默认值：标题变外部品牌名、账号变「未登录」、
     -- 书架变空态。这里改成浅合并，补丁只覆盖自己带的键。
     if opts then
         local merged = {}
@@ -290,33 +290,29 @@ function HomeWidget:updateDashboard(fields)
     -- TextWidget is no longer enough. Replace just the relevant card in the
     -- static layer; the recent-reading cover and shelf stay untouched.
     local slots=type(self._dashboard_card_slots)=="table" and self._dashboard_card_slots or {}
-    local card_fields={weread_stats="weread",local_stats="local_stats"}
-    for key,slot_key in pairs(card_fields) do
-        if fields[key]~=nil then
-            self.opts[key]=fields[key]
-            changed=true
-            local slot=slots[slot_key]
-            if slot and slot.parent and slot.index and slot.w and slot.h then
-                local card=Layout.dashboard_stats_card(slot.title,fields[key],slot.w,slot.h,slot.callback,
-                    slot.expanded==true,self.opts.on_weread_stats)
-                local old=slot.parent[slot.index]
-                slot.parent[slot.index]=Cards.OffsetContainer:new{x_off=slot.x,y_off=slot.y,card}
-                if old and old~=slot.parent[slot.index] and old.free then Cards.guard(old.free,old) end
-                local region=dimens[slot_key]
-                if region then changed_region=changed_region and changed_region:combine(region) or region:copy() end
-            else
-                local visible=(slot_key=="weread" and self.opts.show_weread_stats~=false)
-                    or (slot_key=="local_stats" and self.opts.show_local_stats~=false)
-                if visible then fallback=true end
-            end
+    -- 0.6.294：仪表盘只剩「本地阅读」一个统计槽位。
+    if fields.local_stats~=nil then
+        self.opts.local_stats=fields.local_stats
+        changed=true
+        local slot_key="local_stats"
+        local slot=slots[slot_key]
+        if slot and slot.parent and slot.index and slot.w and slot.h then
+            local card=Layout.dashboard_stats_card(slot.title,fields.local_stats,slot.w,slot.h,slot.callback,
+                slot.expanded==true,self.opts.on_local_stats)
+            local old=slot.parent[slot.index]
+            slot.parent[slot.index]=Cards.OffsetContainer:new{x_off=slot.x,y_off=slot.y,card}
+            if old and old~=slot.parent[slot.index] and old.free then Cards.guard(old.free,old) end
+            local region=dimens[slot_key]
+            if region then changed_region=changed_region and changed_region:combine(region) or region:copy() end
+        else
+            if self.opts.show_local_stats~=false then fallback=true end
         end
     end
 
     if not changed then return true end
     local mode=tostring(self.opts.embedded_stats_mode or 'both')
-    local classic=self.opts.show_clock_card==false and self.opts.show_weread_stats==false
-        and self.opts.show_local_stats==false
-    if classic and mode~='none' and (fields.weread_stats~=nil or fields.local_stats~=nil) then
+    local classic=self.opts.show_clock_card==false and self.opts.show_local_stats==false
+    if classic and mode~='none' and fields.local_stats~=nil then
         -- updateHero reuses the same static geometry; no extra dashboard slot.
         return self:updateHero(self.opts.hero)
     end
@@ -390,10 +386,10 @@ function HomeWidget:updateSection(opts)
     -- Old layers stay alive in the bounded cache. They are freed on eviction,
     -- full rebuild or home close, so switching back does not recreate covers.
     self:_mark_dirty("section", previous_region)
-    logger.info("[MiuRead][HomeSwitch] layer",
+    logger.info("[XRead][HomeSwitch] layer",
         "key=",tostring(cache_id or "none"),"cache_hit=",tostring(cache_hit),
         "ms=",tostring(math.floor((os.clock()-started)*1000+.5)))
-    logger.info("[MiuRead][HomeSwitchPerf] section patched",
+    logger.info("[XRead][HomeSwitchPerf] section patched",
         "cache_hit=",tostring(cache_hit),"cards=",tostring(#(self.opts.shelf_books or {})),
         "cpu_ms=",tostring(math.floor((os.clock()-started)*1000+.5)),"refresh=ui_then_full")
     return self
@@ -464,7 +460,7 @@ function HomeWidget:updateBook(book_id)
     local bottom=math.min(Screen:getHeight(),slot.y+slot.h+safety)
     local region=Geom:new{x=x,y=y,w=math.max(1,right-x),h=math.max(1,bottom-y)}
     UIManager:setDirty(self,function() return "ui",region end)
-    logger.info("[MiuRead][HomeBook] updated", "book=",key,"w=",tostring(slot.w),"h=",tostring(slot.h))
+    logger.info("[XRead][HomeBook] updated", "book=",key,"w=",tostring(slot.w),"h=",tostring(slot.h))
     return true
 end
 
@@ -507,7 +503,7 @@ end
 
 function HomeWidget:onMenu()
     self:_notify_resume_interaction("menu")
-    logger.info("[MiuRead][Home] physical menu")
+    logger.info("[XRead][Home] physical menu")
     if self.opts and self.opts.on_menu then self.opts.on_menu() end
     return true
 end
@@ -516,17 +512,17 @@ function HomeWidget:onBack()
     if self.opts and self.opts.on_back then
         local ok,handled=Cards.guard(self.opts.on_back)
         if ok and handled==true then
-            logger.info("[MiuRead][Home] back handled by current section")
+            logger.info("[XRead][Home] back handled by current section")
             return true
         end
     end
-    -- The MiuRead home is the root page. Back must not leak to FileManager.
-    logger.info("[MiuRead][Home] back consumed at root")
+    -- The XRead home is the root page. Back must not leak to FileManager.
+    logger.info("[XRead][Home] back consumed at root")
     return true
 end
 function HomeWidget:onHome()
     self:_notify_resume_interaction("home")
-    logger.info("[MiuRead][Home] home consumed at root")
+    logger.info("[XRead][Home] home consumed at root")
     return true
 end
 
@@ -537,8 +533,8 @@ function HomeWidget:_close_rotation_transients()
     local stack = UIManager._window_stack or {}
     for index = #stack, 1, -1 do
         local widget = stack[index] and stack[index].widget or nil
-        if widget and widget ~= self and widget._miuread_transient == true
-            and widget.name ~= "miuread_full_shelf"
+        if widget and widget ~= self and widget._xread_transient == true
+            and widget.name ~= "xread_full_shelf"
             and UIManager:isWidgetShown(widget) then
             Cards.guard(UIManager.close, UIManager, widget)
         end
@@ -608,7 +604,7 @@ function HomeWidget:_schedule_dimension_refresh()
         self._dimension_refresh_task=nil
         local changed=self:_commit_pending_dimensions(false)
         if changed then Repaint.setDirty(self, Repaint.full_mode()) end
-        logger.info("[MiuRead][Rotation] home committed",
+        logger.info("[XRead][Rotation] home committed",
             "samples=",tostring(attempts),"changed=",tostring(changed),
             "size=",tostring(sw).."x"..tostring(sh),"rotation=",tostring(rotation))
     end
@@ -636,7 +632,7 @@ local HomeView = {}local function stacked_home_widgets()
     local rows = {}
     for _, window in ipairs(UIManager._window_stack or {}) do
         local widget = window and window.widget or nil
-        if widget and widget.name == "miuread_home" and not widget._miu_closed then rows[#rows + 1] = widget end
+        if widget and widget.name == "xread_home" and not widget._miu_closed then rows[#rows + 1] = widget end
     end
     return rows
 end
@@ -658,7 +654,7 @@ function HomeView.prune_duplicates()
             closed = closed + 1
         end
     end
-    if closed > 0 then logger.warn("[MiuRead][Home] duplicate roots removed", tostring(closed)) end
+    if closed > 0 then logger.warn("[XRead][Home] duplicate roots removed", tostring(closed)) end
     return closed
 end
 function HomeView.current() return live_widget end
@@ -682,7 +678,7 @@ function HomeView.park()
     -- Reader keeps only the currently visible lightweight shell. Inactive
     -- rendered section layers (and their cover surfaces) are released here.
     if type(live_widget._clear_inactive_section_cache)=="function" then live_widget:_clear_inactive_section_cache() end
-    logger.info("[MiuRead][HomeShell] parked light","active_section=",tostring(live_widget.opts and live_widget.opts.section_cache_key or ""))
+    logger.info("[XRead][HomeShell] parked light","active_section=",tostring(live_widget.opts and live_widget.opts.section_cache_key or ""))
     return true
 end
 function HomeView.suspend()
@@ -713,11 +709,11 @@ function HomeView.unpark(skip_dirty,opts)
     local mode = rebuilt and Repaint.full_mode() or "ui"
     if skip_dirty~=true then Repaint.setDirty(live_widget, mode)
     elseif rebuilt then Repaint.setDirty(live_widget, mode) end
-    Cards.guard(function() logger.info("[MiuRead][HomePaint] mode=" .. mode .. " rebuilt=" .. tostring(rebuilt)) end)
+    Cards.guard(function() logger.info("[XRead][HomePaint] mode=" .. mode .. " rebuilt=" .. tostring(rebuilt)) end)
     return true
 end
 -- FileManager is recreated after ReaderUI closes so KOReader's docless
--- plugins (including Gesture Manager) remain alive beneath MiuRead. Move the
+-- plugins (including Gesture Manager) remain alive beneath XRead. Move the
 -- already-built home above that native base without closing/rebuilding it.
 function HomeView.raise(skip_dirty)
     HomeView.prune_duplicates()
@@ -778,31 +774,31 @@ end
 function HomeView.refresh(kind)
     if not HomeView.is_shown() then return false end
     local ok, err = Cards.guard(live_widget.update, live_widget, live_widget.opts or {}, kind or "content")
-    if not ok then logger.warn("[MiuRead][Home] refresh failed", tostring(err)); return false end
+    if not ok then logger.warn("[XRead][Home] refresh failed", tostring(err)); return false end
     return true
 end
 function HomeView.update_header(fields)
     if not HomeView.is_shown() or not live_widget.updateHeader then return false end
     local ok, updated = Cards.guard(live_widget.updateHeader, live_widget, fields or {})
-    if not ok then logger.warn("[MiuRead][Home] header update failed", tostring(updated)); return false end
+    if not ok then logger.warn("[XRead][Home] header update failed", tostring(updated)); return false end
     return updated~=false
 end
 function HomeView.update_time(text)
     if not HomeView.is_shown() or not live_widget.updateDashboard then return false end
     local ok, updated = Cards.guard(live_widget.updateDashboard, live_widget, {clock_text=tostring(text or "--:--")})
-    if not ok then logger.warn("[MiuRead][Home] clock update failed", tostring(updated)); return false end
+    if not ok then logger.warn("[XRead][Home] clock update failed", tostring(updated)); return false end
     return updated~=false
 end
 function HomeView.update_dashboard(fields)
     if not HomeView.is_shown() or not live_widget.updateDashboard then return false end
     local ok, updated = Cards.guard(live_widget.updateDashboard, live_widget, fields or {})
-    if not ok then logger.warn("[MiuRead][Home] dashboard update failed", tostring(updated)); return false end
+    if not ok then logger.warn("[XRead][Home] dashboard update failed", tostring(updated)); return false end
     return updated~=false
 end
 function HomeView.update_section(opts)
     if not HomeView.is_shown() or not live_widget.updateSection then return false end
     local ok, err = Cards.guard(live_widget.updateSection, live_widget, opts or {})
-    if not ok then logger.warn("[MiuRead][Home] section update failed", tostring(err)); return false end
+    if not ok then logger.warn("[XRead][Home] section update failed", tostring(err)); return false end
     return true
 end
 function HomeView.shelf_thumbnail_size(oversample)
@@ -824,13 +820,13 @@ end
 function HomeView.update_book(book_id)
     if not HomeView.is_shown() or not live_widget.updateBook then return false end
     local ok, updated = Cards.guard(live_widget.updateBook, live_widget, book_id)
-    if not ok then logger.warn("[MiuRead][Home] book update failed", tostring(updated)); return false end
+    if not ok then logger.warn("[XRead][Home] book update failed", tostring(updated)); return false end
     return updated==true
 end
 function HomeView.update_hero(hero)
     if not HomeView.is_shown() or not live_widget.updateHero then return false end
     local ok, updated = Cards.guard(live_widget.updateHero, live_widget, hero)
-    if not ok then logger.warn("[MiuRead][Home] hero update failed", tostring(updated)); return false end
+    if not ok then logger.warn("[XRead][Home] hero update failed", tostring(updated)); return false end
     return updated~=false
 end
 function HomeView.show(opts, refresh_kind)
@@ -839,7 +835,7 @@ function HomeView.show(opts, refresh_kind)
     if HomeView.is_shown() then
         local ok, err = Cards.guard(live_widget.update, live_widget, opts, refresh_kind)
         if ok then return live_widget end
-        logger.warn("[MiuRead][Home] in-place update failed", tostring(err))
+        logger.warn("[XRead][Home] in-place update failed", tostring(err))
     end
     if live_widget and not live_widget._miu_closed then
         live_widget._miu_superseded = true
@@ -848,7 +844,7 @@ function HomeView.show(opts, refresh_kind)
     end
     local ok, widget = Cards.guard(HomeWidget.new, HomeWidget, {opts = opts})
     if not ok or not widget then
-        logger.err("[MiuRead][Home] build failed", tostring(widget))
+        logger.err("[XRead][Home] build failed", tostring(widget))
         return nil, tostring(widget)
     end
     home_generation = home_generation + 1
@@ -863,7 +859,7 @@ function HomeView.show(opts, refresh_kind)
     if force == "full" or force == "ui" or force == "partial" then show_mode = force end
     UIManager:show(widget, show_mode, widget.dimen)
     Cards.guard(function()
-        logger.info("[MiuRead][HomePaint] mode=" .. show_mode .. " gen=" .. tostring(home_generation))
+        logger.info("[XRead][HomePaint] mode=" .. show_mode .. " gen=" .. tostring(home_generation))
     end)
     HomeView.prune_duplicates()
     return widget

@@ -10,10 +10,10 @@ local Registry = {}
 local source = debug.getinfo(1, "S").source or ""
 if source:sub(1, 1) == "@" then source = source:sub(2) end
 local module_dir = source:match("^(.*[/\\])") or ""
--- 本模块已从 miuread/miuread.koplugin 搬到 xread.koplugin/xread/miui/，
+-- 本模块位于 xread.koplugin/xread/miui/，
 -- 向上两级回到插件根，再拼 icons 目录。
 local plugin_root = module_dir:gsub("xread[/\\]miui[/\\]$", "")
-local icon_root = plugin_root .. "resources/icons/miuread/"
+local icon_root = plugin_root .. "resources/icons/xread/"
 
 -- Lucide 1.34.0 outlines, remapped to local filenames. Glyph aliases keep
 -- older menus working; missing names fall through to the same-named SVG.
@@ -120,7 +120,7 @@ function Registry.widget(value, size, opts)
     local miss=tostring(key or value or "")
     if not missing_once[miss] then
         missing_once[miss]=true
-        logger.warn("[MiuRead][IconRegistry] missing icon","key=",miss,"path=",tostring(path or ""),"fallback=more")
+        logger.warn("[XRead][IconRegistry] missing icon","key=",miss,"path=",tostring(path or ""),"fallback=more")
     end
     image=image_widget(icon_root .. "more.svg", size)
     if image then return image end

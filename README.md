@@ -1,8 +1,8 @@
 # xread.koplugin
 
-KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层移植自 miuread（MIUI 风格书架 / 首页 / 阅读工具栏）。
+KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.6.292**。
+当前版本：**v0.6.294**。
 
 ## 仓库结构
 

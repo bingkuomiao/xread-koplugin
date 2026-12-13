@@ -1,7 +1,7 @@
 local Safe = require("xread.err").scope("readingstats")
 local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/reading_stats.lua
--- 阅读记录（Overall 统计弹窗，样式参考微信读书统计页）：
+-- 阅读记录（Overall 统计弹窗，自绘统计页样式）：
 -- Week / Month / Year / Total 四个范围、总时长与四项小统计、
 -- 阅读时长趋势柱状图、读得最多的书 Top 榜。
 -- 数据：KOReader 自带 statistics.sqlite3 + 插件自己的阅读会话记录（兜底）。

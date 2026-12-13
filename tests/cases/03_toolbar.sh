@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-03 miuread 阅读工具栏
+# TC-03 xread 阅读工具栏
 # 步骤：进书后 flow=panel 自动呼出工具栏
 # 预期：flow=panel 标记 + ReaderToolbar build 日志；工具栏截图正常
 CASE_ID="03_toolbar"
@@ -12,7 +12,7 @@ emu_wait_mark "flow=panel done" 60
 emu_settle 10
 emu_shot
 assert_shot 20000
-assert_log_contains '\[MiuRead\]\[ReaderToolbar\].*build' '工具栏已构建'
+assert_log_contains '\[XRead\]\[ReaderToolbar\].*build' '工具栏已构建'
 assert_no_fatal
 
 case_finish

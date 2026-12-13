@@ -67,7 +67,7 @@ function M.show(opts)
         }
     end)
     if not ok or not box then
-        logger.warn("[MiuRead][MessageBox] create failed", tostring(box))
+        logger.warn("[XRead][MessageBox] create failed", tostring(box))
         -- 兜底：卡片建不起来时绝不能把话吞掉，用原生 InfoMessage 撑 30s。
         Safe.safe(function()
             local InfoMessage = require("ui/widget/infomessage")
@@ -128,7 +128,7 @@ function M.toast(text, timeout)
         }
     end)
     if not ok or not box then
-        logger.warn("[MiuRead][MessageBox] toast create failed", tostring(box))
+        logger.warn("[XRead][MessageBox] toast create failed", tostring(box))
         return nil
     end
     toast_live = box

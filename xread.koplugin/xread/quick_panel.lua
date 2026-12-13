@@ -2,7 +2,7 @@ local Safe = require("xread.err").scope("quickpanel")
 local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/quick_panel.lua
 
--- 轻点屏幕中间呼出的浮动面板（样式参考微信读书 iOS 面板）：
+-- 轻点屏幕中间呼出的浮动面板（自绘样式）：
 
 -- 圆角白卡 + 两条滑块（章节进度 / 字号）+ 3×4 图标网格。
 

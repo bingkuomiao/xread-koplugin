@@ -1,5 +1,5 @@
 -- xread/bookshelf_view.lua — 插件书架页的构建（0.6.206 从 feature_home 抽出） 
--- 首页「我的书架」翻页后进入的整页书架：取数据（可选缓存）→ 过滤 → 分页 → 预取目录/封面 → 交给 miuread 书架视图（0.6.279 起不再有旧版回退）。
+-- 首页「我的书架」翻页后进入的整页书架：取数据（可选缓存）→ 过滤 → 分页 → 预取目录/封面 → 交给自绘书架视图（0.6.279 起不再有旧版回退）。
 -- 只负责构建与展示，数据契约仍走 xread.client / meta_cache。
 local Perf = require("xread.perf")
 local Plog = require("xread.core.plog")

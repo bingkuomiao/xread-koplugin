@@ -83,7 +83,7 @@ local function yield_slice(delay)
     if not co or co == MAIN_CO then return end
     UIManager:scheduleIn(delay or .08, function()
         local ok, err = coroutine.resume(co)
-        if not ok then logger.dbg("[MiuRead][ProgressToast] resume failed", tostring(err)) end
+        if not ok then logger.dbg("[XRead][ProgressToast] resume failed", tostring(err)) end
     end)
     coroutine.yield()
 end
@@ -174,7 +174,7 @@ function M.show(text, opts)
         }
     end)
     if not card_ok or not card then
-        logger.warn("[MiuRead][ProgressToast] create failed", tostring(card))
+        logger.warn("[XRead][ProgressToast] create failed", tostring(card))
         return nil
     end
     toast.card = card

@@ -140,8 +140,8 @@ local function book_card(book, width, height, on_select, on_hold, opts)
     return card
 end
 
-local GridShelfWidget = InputContainer:extend{    name = "miuread_full_shelf",
-    _miuread_transient = true,
+local GridShelfWidget = InputContainer:extend{    name = "xread_full_shelf",
+    _xread_transient = true,
     covers_fullscreen = true,
     stop_events_propagation = true,   -- 空白点击不落到下层 FileManager，防止误开 KOReader 菜单
     opts = nil,
@@ -358,10 +358,10 @@ end
 
 function GridShelfWidget:init()
     -- 0.6.267（问题归档 #2）：书架是盖在首页之上的全屏层。
-    -- 首页原来只把 dialog/toolbar 这类 _miuread_modal_surface 当遮挡物，
+    -- 首页原来只把 dialog/toolbar 这类 _xread_modal_surface 当遮挡物，
     -- 于是首页在书架下面仍照常 setDirty（时钟心跳、进度回写），
     -- 真机上就是翻到书架/回书架时中间夹一帧首页。这里显式声明遮挡关系。
-    self._miuread_home_occluder = true
+    self._xread_home_occluder = true
     self.page = tonumber(self.opts and self.opts.page) or 1
     -- 0.6.155：翻页键不再只在「带物理按键」的设备上注册。
     -- 原来整块都包在 Device:hasKeys() 里，桌面/模拟器和手机（无实体翻页键）上

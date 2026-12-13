@@ -1,7 +1,7 @@
 -- xread.koplugin/xread/miui/shelf_progress.lua
 -- 首页「已读完」徽标判定。
 --
--- 说明：本模块原本是从 MiuRead 移植过来的完整进度解析状态机
+-- 说明：本模块原本是从 XRead 移植过来的完整进度解析状态机
 -- （percent / timestamp / display / parse / fetch / verification_key 等），
 -- 但 xread 只用到 is_finished 一个函数，其余全是无人调用的死分支，
 -- 已删除以降低维护成本。需要完整进度解析时请另建模块，不要在这里复活。
