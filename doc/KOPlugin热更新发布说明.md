@@ -250,6 +250,13 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 出包：`xread.koplugin_v0.6.297_20261214-0107.tar.gz` 568871 B（md5 `21f06803ee621a57e3b9247cba568eda`）/ `.zip` 685292 B（md5 `d60ef15ee94ca7b2316bff639c916206`），223 文件，两次构建 md5 一致，无 `dev/`。
 - **已上传 NAS `plugin/`**：两个包 + 两个 `.md5` + `filelist.json`；远端 `md5sum` 与本地一致，`getWebdavFileList` 可列出，插件「检查更新」会挑中 297。
 
+**v0.6.298 / 0.6.299 / 0.6.300 发布（2026-12-14，已出包，NAS 未上传）**
+- v0.6.298：目录一屏 12 行的漫画判定改为视图构建期算一次（`state()` 不再逐行 `lfs.attributes`）；预取子进程写分片前摘掉 `onPut`（fork 会继承目录视图，原来在子进程里白跑签名+刷色）；目录刷新加 `XREAD_PERF=1` 采样（`catalog_refresh rows/changed/rebuild_ms/region`）；`doc/README.md` 新增「已知限制」（>800 章按体积判断、预取灰底最多延迟一拍）。
+- v0.6.299：新增 `xread/core/cache_states.lua`，建行 / 签名 / 局部刷色共用一份「本页缓存状态快照」（原来同一页同一瞬间算两遍 12 次 `state()`）；`163` 契约随快照下沉更新。实测 12 行整树重建 0.9 ms，故「只换色不重建」按数据放弃，未做。
+- v0.6.300：新增 `xread/core/cache_tick.lua`，轮询从「2s×80 拍」改成按秒计：活跃期 2s，静止 20s 后 4s，累计静止 160s 自停（窗口不变，拍数 80→45）。
+- 产物：298 tar.gz 570626 B md5 `2475edd8…` / zip 686405 B `2b4a4d86…`（223 文件）；299 571541 B `b371d92b…` / 687834 B `1fda3063…`（224 文件）；300 572503 B `5054cab4…` / 688987 B `3895027f…`（225 文件，源码 228 文件 / 144 Lua）。均 REPRODUCIBLE。
+- 新增用例 `166_catalog_state_probe`、`167_cache_states_snapshot`、`168_cache_tick_backoff`；按用户要求本轮不做全量回归，仅跑 09/04/06/159/161/162/163/164/166/167/168/10 全部 PASS。
+
 ## 六、常见问题
 
 | 现象 | 原因 / 处理 |

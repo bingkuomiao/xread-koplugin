@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.6.297**。
+当前版本：**v0.6.300**。
 
 ## 仓库结构
 
@@ -13,8 +13,8 @@ xread-koplugin/
 │   ├── KOPlugin热更新发布说明.md 热更新机制、包格式、发布记录
 │   ├── WSL1模拟测试指南.md       WSL1（无 VT-x）环境搭建与常见坑
 │   └── WSL2模拟测试指南.md       WSL2 环境搭建与常用命令
-├── tests/              全量回归（160 个 case，152 例进全量；run_all.sh --resume 可续跑）
-└── xread.koplugin/     插件源码（226 文件 / 142 Lua）
+├── tests/              全量回归（163 个 case，155 例进全量；run_all.sh --resume 可续跑）
+└── xread.koplugin/     插件源码（228 文件 / 144 Lua）
 ```
 
 ## 常用入口

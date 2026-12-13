@@ -160,6 +160,9 @@ local function spawnWorker(job)
     end
     job.progress_file = prog_file
     local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
+        -- 0.6.298：子进程不碰 UI。fork 继承来的目录视图只是副本，写分片时的 onPut
+        -- 会让子进程白跑一遍签名 + 刷色；这里先摘掉回调，灰底推进交给主进程轮询。
+        Safe.safe(job.cache.detachNotify, job.cache)
         local n_ok, n_fail, end_i = job.ok or 0, job.failed or 0, job.end_index or 0
 
         local function writeProg(next_i, done)

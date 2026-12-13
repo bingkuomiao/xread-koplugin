@@ -82,6 +82,9 @@ local started = {}
 --- 当前正在跑的采样段名（卡顿看门狗把它打出来，用来定位「卡在哪一步」）
 M.current = "-"
 
+--- 采样是否开启。调用方要自己跳过计时/计数时用它，别在热路径里反复 getenv。
+function M.on() return enabled() end
+
 --- 开始一段计时（同 key 重复 begin 会覆盖起点）
 function M.begin(key)
     if not enabled() then return end

@@ -10,7 +10,7 @@ local lfs = require("libs/libkoreader-lfs")
 local ComicCache = require("xread.comic_cache")
 local Paths = require("xread.core.paths")
 
-function M.state(self, ctx, book, i, chapters)
+function M.state(self, ctx, book, i, chapters, is_comic)
     local guard, SHARED = ctx.guard, ctx.SHARED
     local bookCacheStem, isComicBook = ctx.bookCacheStem, ctx.isComicBook
     local BOOK_DIR = Paths.bookDir()
@@ -19,8 +19,15 @@ function M.state(self, ctx, book, i, chapters)
     -- 0.6.229：漫画是「一话一包」的 .cbz，缓存状态不能看文本分片（原来永远 nil，
     -- 目录里只有「在读」一档，看不出哪些话已经缓存）。这里按包是否存在判 cached，
     -- 预取中的那一话判 active，和小说目录的三档保持一致。
-    local comic = false
-    guard(function() comic = isComicBook(book) and true or false end)
+    -- 0.6.298：目录一屏 12 行，同一本书的漫画判定是常量。视图构建期算一次传进来，
+    -- 别再逐行 lfs.attributes（小说书不吃 SHARED.is_comic 短路，12 行就是 12 次 stat）。
+    local comic
+    if is_comic ~= nil then
+        comic = is_comic and true or false
+    else
+        comic = false
+        guard(function() comic = isComicBook(book) and true or false end)
+    end
     if comic then
         local bkey = tostring(book.bookUrl or book.name or "")
         local cvis = SHARED.comic_visual

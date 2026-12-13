@@ -19,6 +19,12 @@ ChapterCache.__index = ChapterCache
 local _onPut = nil
 function ChapterCache.setOnPut(fn) _onPut = fn end
 
+--- 0.6.298：fork 出来的子进程在写分片前，先把目录刷新回调摘掉。
+-- fork 会把父进程的 _onPut 闭包和 _catalog_view 一起复制过来；目录恰好开着时，
+-- 子进程每写一章都会跑一遍「签名 + 刷色」，算的是 fork 副本，纯浪费（还可能在子进程里
+-- 新建 TextWidget）。预取进度由主进程 2s 轮询感知，不需要子进程通知。
+function ChapterCache.detachNotify() _onPut = nil end
+
 -- 分片首行的章节身份前缀。写成注释行，被误当正文读到时也不会显示出来 （get 里始终会剥掉这一行）。
 local HEAD = "--xread:ch="
 

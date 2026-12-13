@@ -22,6 +22,8 @@ local UIManager     = require("ui/uimanager")
 
 local ImageWidget   = require("ui/widget/imagewidget")
 local Perf          = require("xread.perf")
+local CacheStates   = require("xread.core.cache_states")
+local CacheTick     = require("xread.core.cache_tick")
 
 local TextWidget    = require("ui/widget/textwidget")
 
@@ -425,6 +427,11 @@ function CatalogView:init()
     local first = (self.page - 1) * page_size + 1
 
     local last = math.min(#chapters, first + page_size - 1)
+    -- 0.6.299：一屏 12 行的缓存状态只算一次。原来建行算 12 次、紧接着签名又算 12 次
+    -- （同一瞬间、同一页、同一本书），纯重复；现在建行 / 签名 / 局部刷色共用这份快照。
+    if self.cache_fn then
+        self._cache_sig = self:_cacheSignature()
+    end
     -- 左栏：封面 + 书名 + 作者 + 进度 + 书架按钮
 
     local inner_left_w = L.left_w - 2 * L.pad
@@ -722,7 +729,10 @@ function CatalogView:init()
     -- 0.6.297：页头总数与左栏/页尾同口径——最后一条的编号（无编号条目不计），
     -- 解析不到才回退后端 totalChapterNum。
     local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
+    -- 0.6.298：漫画判定是「整本书」的量，一屏 12 行结果恒定。这里算一次存到视图上，
+    -- 每行的 cache_fn 直接传值（state() 不再逐行 stat）。页头「共 N 话/章」也用这一份。
     local is_comic = LocalUtil.isComicBook(self.book) and true or false
+    self._book_is_comic = is_comic
     local count_widget = TextWidget:new{
         text = CatalogView.countLabel(total_chapters, is_comic),
         face = Font:getFace("cfont", scaled(12)),
@@ -775,7 +785,8 @@ function CatalogView:init()
         -- 和菜单栏中格/页尾的「第 420 / …」不会各显示一套编号。
         local label = CatalogView.chapterLabel(ch.title)
         if label == "" then label = T(_("第 %1 章"), tostring(bi)) end
-        local cache_state = self.cache_fn and self.cache_fn(bi) or nil
+        -- 0.6.299：直接取本页快照，不再逐行 cache_fn（签名那份已经算好了）
+        local cache_state = self._cache_states and self._cache_states[bi] or nil
         local row = ChapterRow:new{
             text = label,
             width = L.cell_w,
@@ -947,8 +958,7 @@ function CatalogView:init()
 
     if self.cache_fn then
 
-        self._cache_sig = self:_cacheSignature()
-
+        -- 0.6.299：签名在建行前就算过了（见上面 self._cache_sig 那行），这里不再重算。
         self._cache_idle = 0
 
         self:_scheduleCacheTick()
@@ -961,39 +971,30 @@ end
 
 function CatalogView:_cacheSignature()
 
+    -- 0.6.299：循环下沉到 xread/core/cache_states.lua（纯函数、可单测）。
+    -- 这里算出来的 states 同时供建行与 _refreshCacheRows 使用——签名说变了的行，
+    -- 刷色时拿到的就是同一个值，不会出现「签名变了但刷色又算出别的」。
     local chapters = self.chapters or {}
 
     local page_size = self._page_size or 12
 
-    local first = (self.page - 1) * page_size + 1
+    local book_is_comic = self._book_is_comic
 
-    local last = math.min(#chapters, first + page_size - 1)
+    local cache_fn = self.cache_fn
 
-    local sig = {}
+    local states, sig = CacheStates.collect(#chapters, self.page, page_size,
+        self.order == "desc",
+        function(bi) return cache_fn and cache_fn(bi, book_is_comic) or nil end)
 
-    local count = #chapters
+    self._cache_states = states
 
-    local desc = self.order == "desc"
-
-    for i = first, last do
-
-        -- 0.6.297：屏幕上第 i 格对应 bookIndex(i)。原来直接把 i 当章号喂给 cache_fn，
-        -- 倒序时签名盯的是开头几章、屏幕显示的是末尾几章——该刷新时不刷新，不该刷新时
-        -- 反而每次都变（多算一遍）。与 _refreshCacheRows 的 bi 口径对齐。
-        local bi = desc and (count - i + 1) or i
-
-        sig[#sig + 1] = tostring(self.cache_fn and self.cache_fn(bi) or "")
-
-    end
-
-    return table.concat(sig, ",")
+    return sig
 
 end
 
--- 预加载高亮的轮询：1.5s 一次（对当前页 12 章各一次 stat）， 连续 80 次（约 2 分钟）没有任何变化就自动停 —— 目录页常开着不动时
--- 不该一直占 CPU；用户翻页/重开目录会重新建视图，轮询自然恢复。
-local CACHE_TICK_INTERVAL = 2.0
-local CACHE_TICK_MAX_IDLE = 80
+-- 预加载高亮的轮询：开书后 2s 一拍（对当前页各行一次 state()），静止 20s 后降到 4s，
+-- 累计静止 160s 自停——目录页常开着不动时不该一直唤醒主线程；翻页/重开目录会重建视图，
+-- 轮询自然恢复。时间策略在 xread/core/cache_tick.lua（0.6.300 从「2s×80 拍」改成按秒计）。
 
 -- 缓存状态变化时，只就地重建变化的那几行并局部刷新，不再整页重建 + full 刷。 这样灰底块从一章移到下一章时只有两行闪一下，用户能看清「下载中→已缓存」的推进；
 -- 也避免整页黑闪把它盖过去（KPW3 上尤其明显）。 坐标算不准 / 行没记下标时返回 false，让调用方回退到整页重建（保底）。
@@ -1002,13 +1003,30 @@ function CatalogView:_refreshCacheRows()
     local L = self._layout
     if not L then return false end
 
+    -- 0.6.298（M1）：只测不改。XREAD_PERF=1 时打一行——这一轮看了几行、重建了几个行组件、
+    -- 重建共花多少 ms、脏区多大。用来判断「只换色不重建」到底值不值，不靠猜。
+    local perf_on = Perf.on()
+    if perf_on then Perf.begin("catalog_refresh") end
+    local n_rebuild, ms_rebuild = 0, 0
+
     local dirty = false
     local min_y, max_y = math.huge, 0
     for idx, row in ipairs(self._chapter_rows) do
         local bi = row.chapter_index
         if not bi then return false end
-        local state = self.cache_fn(bi) or nil
-        if row:refreshCacheState(state) then
+        -- 0.6.299：优先用签名那份快照；没有（外部直接调）才回退到 cache_fn。
+        local state = self._cache_states and self._cache_states[bi]
+            or self.cache_fn(bi, self._book_is_comic) or nil
+        local changed
+        if perf_on then
+            local t0 = Perf.now_ms()
+            changed = row:refreshCacheState(state)
+            ms_rebuild = ms_rebuild + (Perf.now_ms() - t0)
+        else
+            changed = row:refreshCacheState(state)
+        end
+        if changed then
+            n_rebuild = n_rebuild + 1
             dirty = true
             -- 该行在列表中的绝对 y：列表顶 + (第几行-1)*行高。
             -- 0.6.274（#2）：原来按 (行高+gap) 递推，gap 只在行内留白、并不参与排布，
@@ -1033,6 +1051,11 @@ function CatalogView:_refreshCacheRows()
     }
     -- KOReader 区域刷必须走函数返回 mode+region（第三个参数直接传不生效）。
     Repaint.setDirty(self, function() return "full", region end)
+    if perf_on then
+        Perf.finish("catalog_refresh", string.format(
+            "rows=%d changed=%d rebuild_ms=%.1f region=%dx%d",
+            #self._chapter_rows, n_rebuild, ms_rebuild, region.w, region.h))
+    end
     return true
 end
 
@@ -1040,7 +1063,10 @@ function CatalogView:_scheduleCacheTick()
 
     self._cache_tick_key = self._cache_tick_key or ("catalog.cache_tick." .. tostring(self))
 
-    Timer.after(self._cache_tick_key, CACHE_TICK_INTERVAL, function()
+    -- 0.6.300：静止越久、间隔越宽（2s → 4s），但累计静止时间仍以 160s 为上限。
+    local interval_this = CacheTick.interval(self._cache_idle or 0)
+
+    Timer.after(self._cache_tick_key, interval_this, function()
 
         if self._closed then return end
 
@@ -1068,9 +1094,10 @@ function CatalogView:_scheduleCacheTick()
 
         end
 
-        self._cache_idle = (self._cache_idle or 0) + 1
+        -- 0.6.300：按「秒」累计静止时长（间隔会变，不能数拍）。
+        self._cache_idle = (self._cache_idle or 0) + interval_this
 
-        if self._cache_idle >= CACHE_TICK_MAX_IDLE then return end
+        if CacheTick.should_stop(self._cache_idle) then return end
 
         self:_scheduleCacheTick()
 

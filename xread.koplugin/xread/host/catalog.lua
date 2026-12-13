@@ -115,7 +115,7 @@ function XRead:showReaderCatalog(page, order)
         on_page_changed = function(new_page)
             self:showReaderCatalog(new_page, order)
         end,
-        cache_fn = function(i) return self:chapterCacheState(book, i, chapters) end,
+        cache_fn = function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end,
         on_cache_changed = function(p) self:showReaderCatalog(p, order) end,
     }
     self._catalog_view = view
@@ -260,7 +260,7 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)
         on_page_changed = function(new_page)
             self:showCatalog(book, chapters, dur_index, new_page, cover_path, order)
         end,
-        cache_fn = function(i) return self:chapterCacheState(book, i, chapters) end,
+        cache_fn = function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end,
         on_cache_changed = function(p)
             self:showCatalog(book, chapters, dur_index, p, cover_path, order)
         end,
@@ -281,8 +281,8 @@ local function chapterState()
 end
 
 -- 目录页预加载高亮：第 i 章正在后台缓存时返回 "active"
-function XRead:chapterCacheState(book, i, chapters)
-    return chapterState().state(self, Ctx, book, i, chapters)
+function XRead:chapterCacheState(book, i, chapters, is_comic)
+    return chapterState().state(self, Ctx, book, i, chapters, is_comic)
 end
 
 function XRead:_notifyCatalogCache()
