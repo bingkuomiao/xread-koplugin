@@ -1,0 +1,574 @@
+-- xread/session/bg_cache.lua
+-- 0.6.287（287-E）：后台静默缓存（从 main 搬出）。
+-- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
+-- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
+
+local D = require("xread.session.deps")
+local Err = D.Err
+local Safe = Err.scope("session.bg_cache")
+local function guard(fn, ...)
+    return Err.safe("session.bg_cache", "session.bg_cache.guard", nil, fn, ...)
+end
+local Autotest, Plog, Perf, Poll, UIManager, logger = D.Autotest, D.Plog, D.Perf, D.Poll, D.UIManager, D.logger
+local _, T, ffiutil, lfs, LocalUtil, Paths = D._, D.T, D.ffiutil, D.lfs, D.LocalUtil, D.Paths
+local ComicLayout, ActivityStatus, SHARED, BG, pageChapterIndex, chapterTitleAgrees = D.ComicLayout, D.ActivityStatus, D.SHARED, D.BG, D.pageChapterIndex, D.chapterTitleAgrees
+local chapterBlock, bookCacheStem, comicMarkPath, isComicBook, fileSize, hotReload = D.chapterBlock, D.bookCacheStem, D.comicMarkPath, D.isComicBook, D.fileSize, D.hotReload
+local disableEndPopup, reapSubProcess, reapSubProcessAsync = D.disableEndPopup, D.reapSubProcess, D.reapSubProcessAsync
+local wallClock = D.wallClock
+local Timer = require("xread.core.timer")
+
+
+local M = { start = nil }
+
+function M.setup(env)
+    local XRead = env.XRead
+    local BOOK_DIR = Paths.bookDir()
+    local bgStep
+    local startBg
+    -- 0.6.287：本段有两个 main 侧常量/函数跟着搬过来
+    local BG_DIR_PREFETCH_MAX = 2
+    -- 在途目录预取计数（原 main 的同名私有函数，随本段一起搬）
+
+local function _bgDirPrefetchCount()
+    local t = SHARED._bg_dir_pids
+    local n = 0
+    if t then for _ in pairs(t) do n = n + 1 end end
+    return n
+end
+
+function XRead:_cancelBgDirPrefetch(reason)
+    local t = SHARED._bg_dir_pids
+    if not t then return 0 end
+    local n = 0
+    for pid in pairs(t) do
+        n = n + 1
+        Safe.safe(ffiutil.terminateSubProcess, pid)
+        if reapSubProcessAsync then Safe.safe(reapSubProcessAsync, pid, 1) end
+    end
+    SHARED._bg_dir_pids = {}
+    if n > 0 then Plog.dlog("prefetch_dir", "cancel n=%d reason=%s", n, tostring(reason)) end
+    return n
+end
+
+function XRead:_bgFetchChapters(book, delay, refresh)
+    -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
+    local gen = self._prefetch_generation or 0
+    self:_scheduleNetJob(delay, function()
+        if (self._prefetch_generation or 0) ~= gen then return end
+        if SHARED.open_path or self._opening_book then return end
+        if not self.client.accessToken then return end
+        -- 弹层正开着（更多/设置/账号等）时再确认一次
+        if self:_uiHasOverlay() then return end
+        -- 0.6.151（D20）：在途 fork 够了就跳过本轮，别把 4 条 30s 请求堆在一起
+        if _bgDirPrefetchCount() >= BG_DIR_PREFETCH_MAX then
+            Plog.dlogd("prefetch_dir", "skip book=%s reason=inflight", tostring(book and book.name))
+            return
+        end
+        -- 0.6.259：失败退避。目录拉取超时（换源/后端抖动）时旧实现每隔几秒重试一次，
+        -- 每次都往终端和日志刷一条 [ERR] + 20 行 traceback（真机表现为「循环打印」）。
+        -- 同一本书失败后 5 分钟不再试，用户开书时仍会同步重试，不影响可用性。
+        local backoff_key = tostring((book and (book.bookUrl or book.name)) or "")
+        local backoff = SHARED._bg_dir_fail or {}
+        SHARED._bg_dir_fail = backoff
+        if (backoff[backoff_key] or 0) > os.time() then
+            Plog.dlogd("prefetch_dir", "skip book=%s reason=backoff", tostring(book and book.name))
+            return
+        end
+        local client, cache = self.client, self.meta_cache
+        local b = book
+        Perf.begin("prefetch_fork")
+        local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
+            -- 后台预取是「错峰补数据」，失败属正常（后端抖动/换源挂掉），
+            -- 这里用静默 probe：失败只留一行摘要 + 退避，不写 [ERR] 与 traceback。
+            local ok, chapters = Err.probe("misc", "prefetch_dir.get", function()
+                return client:getChapterList(b, { refresh = refresh })
+            end)
+            if ok and type(chapters) == "table" and #chapters > 0 then
+                guard(function() cache:putChapters(b, chapters) end)
+            else
+                backoff[backoff_key] = os.time() + 300
+                Plog.dlogw("prefetch_dir", "fail book=%s backoff=300s",
+                    tostring(b and b.name))
+            end
+        end, false)
+        Perf.finish("prefetch_fork")
+        if not (ok_fork and type(pid) == "number") then
+            logger.warn("xread prefetch fork failed:", tostring(pid))
+            return
+        end
+        -- 非阻塞轮询；isSubProcessDone(pid,false) 内部 waitpid(WNOHANG)，
+        -- 子进程一退出就顺手回收，不产生僵尸。失败无声，下次再补。
+        -- 0.6.151（D20）：登记在途 pid，开书时统一取消；轮询收尾时注销。
+        SHARED._bg_dir_pids = SHARED._bg_dir_pids or {}
+        SHARED._bg_dir_pids[pid] = book and tostring(book.name or "") or "?"
+        Poll.every(0.3, function()
+            Perf.phase("prefetch_poll")
+            if not ffiutil.isSubProcessDone(pid, false) then return true end
+            if SHARED._bg_dir_pids then SHARED._bg_dir_pids[pid] = nil end
+            if Autotest.enabled() then
+                Autotest.log("prefetch chapters done")
+            end
+            logger.info("xread prefetched chapters for", tostring(book.name))
+            return false
+        end)
+    end)
+end
+
+local function scheduleBg(delay)
+    -- R5：新文件不许裸 scheduleIn；同一 key 再排会撤掉上一拍，正好是它原本的语义。
+    Timer.after("bg_cache.step", delay or 1.2, function() bgStep() end)
+end
+
+local function stopBg(reason)
+    local job = BG.job
+    BG.job = nil
+    SHARED.cache_visual = nil
+    -- 后台静默缓存也在顶部同步图标显示「缓存中」；结束即回落（带最短展示时长）。
+    guard(function() ActivityStatus.clear() end)
+    -- 阅读中后台缓存跑完也不能恢复「文档结束」动作：
+    -- 否则读到本批末尾（3 章）时 KOReader 会执行原生结束动作，
+    -- 真机表现为连续点下一页突然闪回书架/文件管理器。
+    -- 只有真正退出书籍（onCloseDocument / closed book）才恢复。
+    if not job then return end
+    job.stopped = true
+    -- 收掉抓取子进程（若还在跑），并真正回收（waitpid）避免僵尸。
+    -- 原来只调 terminateSubProcess 而不再 waitpid：SIGKILL 之后内核不会自动
+    -- 回收，defunct 条目会一直挂到 KOReader 退出。
+    if job.proc_pid then
+        Safe.safe(reapSubProcess, job.proc_pid, true)
+    end
+    if job.progress_file then Safe.probe(os.remove, job.progress_file) end
+    -- 注意：进度只按“用户实际打开的章”保存（openAtChapter 里写过一次），
+    -- 这里不能写 end_index，否则只是后台多缓存了几章，进度就会被推到很后面。
+    logger.info("xread bg cache stop:", tostring(reason or ""),
+        "cached to chapter", tostring(job.end_index))
+end
+-- 0.6.286（286-C）：停止实现交给 bg_state——关书、换书、点缓存按钮都走同一个入口。
+BG.stop_impl = stopBg   -- 0.6.287：句柄归 bg_state，本段负责注册实现
+
+local function spawnWorker(job)
+    local prog_file = job.path .. ".bgprog"
+    -- 先写一版基线进度，避免子进程首章完成前主进程读到旧/空文件
+    do
+        local f = io.open(prog_file .. ".tmp", "w")
+        if f then
+            f:write(string.format("next=%d ok=%d fail=%d end_index=%d",
+                job.next, job.ok or 0, job.failed or 0, job.end_index or 0))
+            f:close()
+            os.rename(prog_file .. ".tmp", prog_file)
+        end
+    end
+    job.progress_file = prog_file
+    local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
+        local n_ok, n_fail, end_i = job.ok or 0, job.failed or 0, job.end_index or 0
+
+        local function writeProg(next_i, done)
+            local f = io.open(prog_file .. ".tmp", "w")
+            if not f then return end
+            f:write(string.format("next=%d ok=%d fail=%d end_index=%d %s",
+                next_i, n_ok, n_fail, end_i, done and "DONE" or ""))
+            f:close()
+            os.rename(prog_file .. ".tmp", prog_file)
+        end
+        local i = job.next
+        while i <= job.last do
+            local ch = job.chapters[i]
+            local okc, content = Safe.safe(job.client.getBookContent, job.client, ch, job.book)
+            if okc and type(content) == "string" and content ~= "" then
+                Safe.safe(job.cache.put, job.cache, job.book, i, content)
+                local f = io.open(job.path, "a")
+                if f then
+                    f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
+                    f:close()
+                end
+                n_ok = n_ok + 1
+                end_i = i
+            else
+                n_fail = n_fail + 1
+                logger.warn("xread bg worker chapter failed:", i, tostring(content))
+            end
+            i = i + 1
+            writeProg(i, i > job.last)
+        end
+    end, false)
+    if ok_fork and pid then
+        job.proc_pid = pid
+    else
+        -- fork 不可用（极端环境）：降级为主进程逐章模式（老行为，会短暂阻塞 UI）
+        job.proc_pid = nil
+        logger.warn("xread bg worker fork failed:", tostring(pid))
+    end
+end
+
+bgStep = function()
+    local job = BG.job
+    if not job then return end
+    if job.stopped then BG.job = nil; return end
+    -- 书还没真正打开：等一会儿；始终没打开就放弃
+    if not SHARED.open_path then
+        job.waits = (job.waits or 0) + 1
+        if job.waits > 15 then
+            stopBg("reader never opened")
+        else
+            scheduleBg(2)
+        end
+        return
+    end
+    -- 用户已经退出这本书 / 换了别的书：立刻中断
+    if SHARED.open_path ~= job.path then
+        stopBg("left book")
+        return
+    end
+    if job.next > job.last then
+        stopBg("done")
+        return
+    end
+    -- fork 失败的降级路径：老逻辑主进程同步抓一章（会短暂阻塞 UI，但功能可用）
+    if not job.proc_pid then
+        local i = job.next
+        local ch = job.chapters[i]
+        SHARED.cache_visual = {
+            book_url = job.book and job.book.bookUrl,
+            active = i,
+            last = job.last,
+        }
+        local ok, content = guard(function() return job.client:getBookContent(ch, job.book) end)
+        if ok and content and content ~= "" then
+            job.cache:put(job.book, i, content, ch and ch.url)
+            local f = io.open(job.path, "a")
+            if f then
+                f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
+                f:close()
+            end
+            job.end_index = i
+            -- 0.6.165（Batch2）：按实际文件体积收口。单章特别大时（400KB 以上），
+            -- 不要把计划内的后续章继续追加进同一个 HTML；直接结束本批，下一批重新开文件。
+            if job.target_bytes and fileSize(job.path) >= job.target_bytes then
+                job.last = math.min(job.last, job.end_index)
+            end
+            -- 0.6.105：补章只更新「磁盘文件章数」file_last，不动 doc_last。
+            -- doc_last 代表「当前已加载进阅读器的文档章数」，只在 hotReload 成功后才推进，
+            -- 否则 0.6.104 那样边补边改会让 pageChapterIndex 换算错位。
+            SHARED.file_last = math.max(SHARED.file_last or 0, job.end_index)
+            job.ok = (job.ok or 0) + 1
+        else
+            job.failed = (job.failed or 0) + 1
+            logger.warn("xread bg cache chapter failed:", i, tostring(content))
+        end
+        job.next = i + 1
+        job.progress_done = (job.ok or 0) + (job.failed or 0)
+        if job.on_progress then Safe.safe(job.on_progress, job) end
+        if job.want_reload then
+            job.want_reload = false
+            SHARED.txt_size = fileSize(job.path)
+            -- 0.6.164（跨批账本）：后台补章触发的自动热加载，必须在 reload 前把
+            -- doc_last 推到 file_last。旧代码只在「用户手动读到末尾」那条路径同步，
+            -- 后台追加/重解析走这里时 doc_last 仍停在旧批次末章，于是下一批已经
+            -- 能翻页了，账本却认为「下一章越界」，出现 chapter_index_out_of_range。
+            if job.path == SHARED.txt_path and (SHARED.file_last or 0) >= (SHARED.doc_last or 0) then
+                SHARED.doc_last = SHARED.file_last
+            end
+            local ui = SHARED.ui
+            UIManager:nextTick(function() hotReload(ui, job.path) end)
+        end
+        if job.next > job.last then
+            if job.on_done then Safe.safe(job.on_done, job) end
+            stopBg("done")
+            -- 后台缓存完成不再弹窗打扰阅读（目录页高亮已足够提示）
+            return
+        end
+        scheduleBg(1.2)
+        return
+    end
+    -- 子进程模式：读进度文件推进状态（UI 线程只做文件读取，毫秒级，不阻塞点击）
+    local changed, done = false, false
+    if job.progress_file then
+        local f = io.open(job.progress_file, "r")
+        if f then
+            local s = f:read("*a") or ""
+            f:close()
+            local next_i = tonumber(s:match("next=(%d+)"))
+            local ok_n   = tonumber(s:match("ok=(%d+)"))
+            local fail_n = tonumber(s:match("fail=(%d+)"))
+            local end_i  = tonumber(s:match("end_index=(%d+)"))
+            done = s:find("DONE", 1, true) ~= nil
+            if ok_n and next_i then
+                if ok_n ~= (job.ok or 0) or fail_n ~= (job.failed or 0) or (end_i or 0) ~= (job.end_index or 0) then
+                    job.ok, job.failed = ok_n, fail_n
+                    if end_i then
+                        job.end_index = end_i
+                        -- 0.6.105：同降级路径，补章只推进磁盘文件章数 file_last，
+                        -- doc_last 留到 hotReload 成功后同步（见 feature_quick_actions）。
+                        SHARED.file_last = math.max(SHARED.file_last or 0, end_i)
+                    end
+                    changed = true
+                end
+                if next_i ~= (job.next or 0) then
+                    job.next = next_i
+                    changed = true
+                end
+            end
+        end
+    end
+    -- 目录页预加载高亮状态：active = 正在下载的那一章（cache_visual.lua 侧读取）
+    SHARED.cache_visual = (job.next <= job.last) and {
+        book_url = job.book and job.book.bookUrl,
+        active = job.next,
+        last = job.last,
+    } or nil
+    if changed then
+        job.progress_done = (job.ok or 0) + (job.failed or 0)
+        if job.on_progress then Safe.safe(job.on_progress, job) end
+        -- 0.6.138 全流程日志：补章进度里程碑（每 10 章一条，避免 1.2s 一条刷爆日志）
+        if (job.end_index or 0) >= (job.logged_at or 0) + 10 then
+            job.logged_at = job.end_index
+            logger.info("xread bg cache progress", tostring(job.end_index) .. "/" .. tostring(job.last),
+                "ok=" .. tostring(job.ok or 0), "fail=" .. tostring(job.failed or 0))
+        end
+        -- 0.6.116：子进程写盘后，主进程立即刷新目录页灰底（严格跟随缓存）
+        if SHARED.catalog_cache_notify then Safe.safe(SHARED.catalog_cache_notify) end
+    end
+    -- 用户已经读到本批末尾、正在等新章节：补上章后热加载
+    if job.want_reload and changed then
+        job.want_reload = false
+        SHARED.txt_size = fileSize(job.path)
+        -- 0.6.164（跨批账本）：同上方同步路径，子进程补章后的热加载同样要推进 doc_last。
+        if job.path == SHARED.txt_path and (SHARED.file_last or 0) >= (SHARED.doc_last or 0) then
+            SHARED.doc_last = SHARED.file_last
+        end
+        local ui = SHARED.ui
+        UIManager:nextTick(function() hotReload(ui, job.path) end)
+    end
+    if done or job.next > job.last then
+        if job.on_done then Safe.safe(job.on_done, job) end
+        stopBg("done")
+        -- 后台缓存完成不再弹窗打扰阅读（目录页高亮已足够提示）
+        return
+    end
+    -- 子进程异常退出且未写 DONE（崩溃/被系统杀）：重启一次继续，最多 2 次
+    if ffiutil.isSubProcessDone(job.proc_pid) then
+        job.restarts = (job.restarts or 0) + 1
+        if job.restarts > 2 then
+            stopBg("worker died")
+            return
+        end
+        spawnWorker(job)
+    end
+    scheduleBg(1.2)
+end
+
+function startBg(job)
+    -- 0.6.152（D21）：最后一道闸。调用方漏判漫画时，绝不能把章节 HTML 追加进 .cbz：
+    -- worker 是 `io.open(job.path, "a")` 写的，写坏的是整个漫画包（zip 结构废掉）。
+    local okcc, ComicCache = Safe.probe(require, "xread.comic_cache")
+    if okcc and ComicCache and ComicCache.pathIsComicPack(job and job.path) then
+        logger.warn("xread bg cache refused: comic pack path", tostring(job and job.path))
+        return false
+    end
+    stopBg("replaced")
+    BG.job = job
+    -- 0.6.138 全流程日志：后台补章任务起（范围 + 章数）
+    logger.info("xread bg cache start", tostring(job.next) .. ".." .. tostring(job.last),
+        "path=" .. tostring(job.path))
+    job.ok = job.ok or 0
+    job.failed = job.failed or 0
+    SHARED.cache_visual = nil
+    disableEndPopup()
+    -- 后台静默缓存：无进度卡，但顶部同步图标显示「缓存中」，让用户看得见在干活。
+    guard(function() ActivityStatus.set(_("缓存中")) end)
+    spawnWorker(job)
+    scheduleBg(2.5)   -- 先让阅读器把书打开、首屏排好版
+end
+
+function XRead:startCacheMore(count)
+    -- 0.6.170：缓存按钮重入保护。连点会 stopBg 旧 worker 再起新 worker，
+    -- 同一段章节被反复从头抓，网络和闪存都白耗。
+    if BG.job and not BG.job.stopped then
+        Plog.dlog("cache_more", "dedupe running")
+        return false, _("正在缓存中")
+    end
+    local book, chapters = SHARED.book, SHARED.chapters
+    local path = SHARED.txt_path
+    if not book or not chapters or not path then
+        return false, _("当前书无法缓存")
+    end
+    -- 0.6.152（D21）：漫画是「一话一包」的 .cbz，后台补章会往 path 追加章节 HTML，
+    -- 漫画这里 path 就是包本身，追进去等于毁包。漫画有自己的预取队列，直接拒绝。
+    if isComicBook(book) then
+        Plog.dlog("cache_more", "skip reason=comic book=%s", tostring(book.name))
+        return false, _("漫画不支持按章缓存，请使用漫画预取")
+    end
+    local index = SHARED.index or 1
+    local cached = self:countCachedAhead(book, chapters, index)
+    local from = index + cached
+    if from > #chapters then
+        return false, _("剩余章节已全部缓存")
+    end
+    local last = math.min(from + count - 1, #chapters)
+    local total = last - from + 1
+    -- 0.6.138 全流程日志：手动「缓存更多」
+    Plog.dlog("cache_more", "begin from=%d to=%d count=%d", from, last, total)
+    local panel = SHARED.panel
+    startBg{
+        client = self.client,
+        cache = self.chapter_cache,
+        book = book,
+        chapters = chapters,
+        path = path,
+        start_index = from,
+        end_index = from - 1,
+        next = from,
+        last = last,
+        manual = true,
+        on_progress = function(job)
+            if panel and SHARED.panel == panel then
+                panel:setCacheHint(T(_("缓存中 %1/%2"),
+                    tostring(job.progress_done or 0), tostring(total)))
+            end
+        end,
+        on_done = function()
+            if panel and SHARED.panel == panel then
+                panel:setCacheHint(self:cacheHintText(book, chapters, index))
+            end
+        end,
+    }
+    return true
+end
+
+function XRead:cacheHintText(book, chapters, index)
+    -- 0.6.172：结果短时缓存。countCachedAhead 最多要 stat 500 个分片，
+    -- 真机（慢闪存）上就是「点中部要等一下面板才出来」的一部分耗时；
+    -- 连点呼面板时同一本书同一位置会反复算同一个结果，没必要。
+    local memo = self._cache_hint_memo
+    local key = tostring(book and (book.bookUrl or book.name) or "")
+    local now = os.time()
+    if memo and memo.key == key and math.abs((tonumber(index) or 0) - (memo.idx or 0)) <= 5
+        and (now - (memo.at or 0)) <= 15 then
+        return memo.text
+    end
+    local cached = self:countCachedAhead(book, chapters, index)
+    local remain = #chapters - index + 1
+    -- 两件事必须分清，否则用户会以为"缓存"= 下载到本机：
+    --   ① 本地已预取到设备的章节数（countCachedAhead，只 stat）
+    --   ② 点这个按钮做的是「把整本缓存到服务器」（cacheBookSSE）
+    -- 0.6.150（D13）：漫画的单位是「话」，小说是「章」，别再混用。
+    local comic = false
+    guard(function() comic = isComicBook(book) and true or false end)
+    local unit = comic and _("话") or _("章")
+    local text
+    if cached >= remain then
+        text = _("本地已全部缓存 · 点按同步整本到服务器")
+    else
+        text = T(_("本地已缓存 %1/%2 %3 · 点按同步整本到服务器"),
+            tostring(cached), tostring(remain), unit)
+    end
+    self._cache_hint_memo = { key = key, idx = tonumber(index) or 0, at = now, text = text }
+    return text
+end
+-- 面板「缓存后续章节」的存在性计数：只做 has（一次 stat），不读正文。每次开工具栏、每次进度回调都会跑，用 get 时
+-- 「已缓存 200 章 = 读 200 个文件 + 200 次目录 hash」是工具栏点一下才出来的主因；另加扫描上限，整本已缓存时不必数完 3000 章。
+local COUNT_CACHED_MAX_SCAN = 500
+
+function XRead:_primeComicSidecar(path, index, land)
+    if not path then return end
+    local page
+    if land == "start" then
+        page = 1
+    else
+        local cl = SHARED.comic_layout
+        if type(cl) == "table" and #cl > 0 then
+            local ok, _sp, ep = guard(function() return ComicLayout.rangeOf(cl, index) end)
+            if ok and tonumber(ep) then page = tonumber(ep) end
+        end
+    end
+    if not page or page < 1 then
+        -- 兜底：布局没建好时按包内清单取页数（一话一包时 pages 就是本话总页数）
+        local okcc, ComicCache = Safe.probe(require, "xread.comic_cache")
+        local okm, man = false, nil
+        if okcc and ComicCache then
+            okm, man = guard(function() return ComicCache.readMan(path) end)
+        end
+        local pages = okm and tonumber(man and (man.pages or man.total)) or nil
+        if land ~= "start" and pages and pages >= 1 then page = pages end
+    end
+    if not page or page < 1 then return end
+    local okds, DocSettings = Safe.probe(require, "docsettings")
+    if not okds or not DocSettings then return end
+    local ok2, ds = Safe.safe(DocSettings.open, DocSettings, path)
+    if not (ok2 and ds and type(ds.data) == "table") then return end
+    ds.data.last_page = page
+    local ok3 = guard(function() ds:flush() end)
+    Plog.dlogd("comic_prime", "path=%s land=%s page=%d flush=%s",
+        tostring(path:match("[^/\\]+$")), tostring(land), page, tostring(ok3))
+end
+
+local function comicPackPath(book, i)
+    return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
+end
+
+function XRead:countCachedAhead(book, chapters, index)
+    local n = 0
+    local last = math.min(#chapters, index + COUNT_CACHED_MAX_SCAN - 1)
+    -- 0.6.150（D13）：漫画缓存是「一话一包」的 .cbz，不是章节 .txt 分片。
+    -- 旧实现只查 chapter_cache:has（文本分片），漫画因此永远显示 0/N，
+    -- 即使后台已经预取好几话，用户也会以为预取没生效、反复点「缓存」。
+    local comic = false
+    guard(function() comic = isComicBook(book) and true or false end)
+    if comic then
+        local okcc, ComicCache = Safe.probe(require, "xread.comic_cache")
+        for i = index, last do
+            local p = comicPackPath(book, i)
+            local good
+            if okcc and ComicCache then
+                -- 0.6.203r2：截断包（预算/限页截断）也能读，只是没下全。
+                -- 只认 .done 会让工具栏一直显示 0/N，用户反复点「缓存」重复下载；
+                -- 有 .man 说明是本插件按当前这话写的包，直接算可读。
+                good = ComicCache.packOk(p)
+                    and (ComicCache.hasDone(p) or ComicCache.readMan(p) ~= nil)
+            else
+                good = (lfs.attributes(p, "mode") == "file")
+            end
+            if good then n = n + 1 else break end
+        end
+        return n
+    end
+    if not self.chapter_cache then return 0 end
+    for i = index, last do
+        -- 0.6.159（D23）：带章节 url 判定，目录灰底不再虚报「同序号旧分片」为已缓存。
+        local ch = chapters and chapters[i]
+        local url = ch and (ch.url or ch.chapterUrl) or nil
+        if self.chapter_cache:has(book, i, url) then n = n + 1 else break end
+    end
+    return n
+end
+-- ---------- 设置界面 ----------
+
+-- ---------- 书内设置 / 排版 / 同步 → xread/feature_book_settings.lua ----------
+-- ---------- 0.6.239（P0）：装配统一入口 ----------
+-- 0.6.285（285-B）：feature 的依赖同样只注入真 token（见 plugin_host FEATURE_SPECS）。
+-- 由 LocalUtil 派生的 18 个键在 host 侧统一展开，装配面从 25 键收到 8 键。
+XRead.pageChapterIndex = pageChapterIndex
+XRead.chapterTitleAgrees = chapterTitleAgrees
+
+--- 0.6.148（D2）：撤销「这本书是漫画」的结论（误判逃生门）。
+-- 只删标记 + 清掉该书可能残留的「[图 N]」文本分片，正文下次打开走网络。
+function XRead:clearComicMark(book)
+    book = book or SHARED.book
+    if type(book) ~= "table" then return false end
+    Safe.probe(os.remove, comicMarkPath(book))
+    if SHARED.book then
+        local a = tostring(SHARED.book.bookUrl or SHARED.book.name)
+        local b = tostring(book.bookUrl or book.name)
+        if a == b then SHARED.is_comic = false end
+    end
+    guard(function() self.chapter_cache:remove(book) end)
+    guard(function() Plog.dlog("comic_mark", "cleared book=%s", tostring(book.name)) end)
+    return true
+end
+
+    BG.stop_impl = stopBg
+    BG.start_impl = startBg
+    M.stop = stopBg
+end
+
+return M
