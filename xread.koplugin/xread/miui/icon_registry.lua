@@ -1,3 +1,4 @@
+local Safe = require("xread.err").scope("iconregistry")
 local Blitbuffer = require("ffi/blitbuffer")
 local ImageWidget = require("ui/widget/imagewidget")
 local TextWidget = require("ui/widget/textwidget")
@@ -91,7 +92,7 @@ local missing_once = {}
 local function image_widget(path, size)
     if not (path and path ~= "" and lfs.attributes(path, "mode") == "file") then return nil end
     local image
-    local ok = pcall(function()
+    local ok = Safe.safe(function()
         image = ImageWidget:new{
             file = path,
             width = size,
@@ -102,7 +103,7 @@ local function image_widget(path, size)
         image:getSize()
     end)
     if ok and image then return image end
-    if image and type(image.free) == "function" then pcall(image.free, image) end
+    if image and type(image.free) == "function" then Safe.safe(image.free, image) end
     return nil
 end
 
@@ -130,6 +131,32 @@ function Registry.widget(value, size, opts)
         bold = opts.bold ~= false,
         fgcolor = opts.fgcolor or Blitbuffer.COLOR_BLACK,
     }
+end
+
+-- 0.6.200：两档图标尺寸 + 状态取色。
+-- 图标是 SVG 光栅化成位图，任意尺寸都会发虚；统一吸到 24/32 两档，
+-- 与 Lucide 原始画布对齐（24 为默认线性图标基准，32 用于工具栏/空态）。
+Registry.SIZES = { sm = 24, md = 32 }
+
+function Registry.snap(size)
+    local n = tonumber(size) or Registry.SIZES.sm
+    return n <= 28 and Registry.SIZES.sm or Registry.SIZES.md
+end
+
+--- 图标状态色：normal/selected/pressed/disabled 分别给前景色；
+--- e-ink 上 selected 与 normal 同为黑色（灰度屏靠形状/描边区分，不靠颜色）。
+function Registry.state_fg(state, mode)
+    local ok, Tokens = Safe.probe(require, "xread.miui.tokens")
+    local role = "text"
+    if state == "selected" then
+        role = (mode == "eink") and "text" or "accent"
+    elseif state == "pressed" then
+        role = "text"
+    elseif state == "disabled" then
+        role = "disabled"
+    end
+    if ok and Tokens then return Tokens.color(role, mode) end
+    return Blitbuffer.COLOR_BLACK
 end
 
 return Registry

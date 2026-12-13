@@ -1,0 +1,451 @@
+-- xread.koplugin/xread/menus/server.lua
+
+local Safe = require("xread.err").scope("server")
+local UIManager = require("ui/uimanager")
+local Menu = require("ui/widget/menu")
+local Trapper = require("ui/trapper")
+local Device = require("device")
+local Screen = require("device").screen
+local util = require("util")
+local logger = require("logger")
+local _ = require("gettext")
+local T = require("ffi/util").template
+local MessageBox = require("xread.message_box")
+local BackendProbe = require("xread.backend_probe")
+local Repaint = require("xread.miui.repaint")
+
+local M = {}
+
+function M.setup(env)
+    local XRead = env.XRead
+    local readable_error = env.readable_error
+    local display_address = env.display_address
+    local PAGE_MODES = env.PAGE_MODES
+
+    function XRead:showPageManage()
+        -- 4 种翻页分区方案：点条目即选中并生效（阅读中即时重注册分区）
+        local cur = self:currentPageMode()
+        local items = {}
+        for key, mode in pairs(PAGE_MODES) do
+            items[#items + 1] = {
+                key = key,
+                label = mode.label,
+                desc = mode.desc,
+                selected = key == cur,
+            }
+        end
+        -- 稳定排序：默认方案在前，其余按字母
+        table.sort(items, function(a, b)
+            if (a.key == "default") ~= (b.key == "default") then return a.key == "default" end
+            return a.key < b.key
+        end)
+        local rows = {}
+        for _idx, it in ipairs(items) do
+            local prefix = it.selected and _("● ") or _("○ ")
+            rows[#rows + 1] = {
+                label = prefix .. it.label,
+                callback = function()
+                    self:saveSetting("page_mode", it.key)
+                    Safe.safe(function() self:setupCenterTap() end)   -- 阅读中即时生效
+                end,
+            }
+        end
+        self:showMoreListPanel(_("翻页管理"), rows, {
+            hint = _("四种翻页分区方案，点条目选择；中间一排即呼出阅读工具栏。选中后立即生效。"),
+        })
+    end
+
+    function XRead:showServerManage()
+        -- 0.6.230：卡片骨架在 xread.ui.form_panel，这里只声明地址两个字段
+        local FormPanel = require("xread.ui.form_panel")
+        local draft = self._server_draft
+        if not draft then
+            -- 与设置页共用同一份地址解析，避免两处规则不一致
+            local ip, port = self:serverAddressParts()
+            draft = {
+                ip = tostring(ip or ""),
+                port = tostring(port or ""),
+            }
+            self._server_draft = draft
+        end
+
+        self._form_panel_dialog = FormPanel.show{
+            title = _("地址管理"),
+            draft = draft,
+            fields = {
+                { key = "ip", label = _("服务端地址") },
+                { key = "port", label = _("服务端端口") },
+            },
+            hints = {
+                T(_("当前地址：%1"), tostring(self:getSetting("address", "") or "")),
+                _("点空白处或按返回键关闭并保存。"),
+            },
+            reopen = function() self:showServerManage() end,
+            on_save = function(d)
+                -- 真正的写入/探活逻辑在 applyServerAddress（设置页的地址/端口也用它）
+                self:applyServerAddress(d.ip, d.port)
+                self._server_draft = nil
+            end,
+        }
+    end
+
+    function XRead:showShelfManage()
+        self:runQuiet(function()
+            if not self:ensureLogin() then return end
+            local ok, books = Safe.safe(function() return self.client:getBookshelf() end)
+            if not ok or type(books) ~= "table" or #books == 0 then
+                self:showInfo(_("书架为空"))
+                return
+            end
+            self:_showShelfManageDialog(books, {}, 1)
+        end)
+    end
+
+    function XRead:_showShelfManageDialog(books, selected, page)
+        local VerticalGroup = require("ui/widget/verticalgroup")
+        local HorizontalGroup = require("ui/widget/horizontalgroup")
+        local HorizontalSpan = require("ui/widget/horizontalspan")
+        local FrameContainer = require("ui/widget/container/framecontainer")
+        local CenterContainer = require("ui/widget/container/centercontainer")
+        local InputContainer = require("ui/widget/container/inputcontainer")
+        local TextBoxWidget = require("ui/widget/textboxwidget")
+        local TextWidget = require("ui/widget/textwidget")
+        local LineWidget = require("ui/widget/linewidget")
+        local Button = require("ui/widget/button")
+        local GestureRange = require("ui/gesturerange")
+        local Font = require("ui/font")
+        local Blitbuffer = require("ffi/blitbuffer")
+        local Geom = require("ui/geometry")
+        local sw, sh = Screen:getWidth(), Screen:getHeight()
+        local W = math.min(sw - 80, 760)
+        local pad = math.floor(sw * 0.03)
+        local inner_w = W - pad * 2
+        local face_title = Font:getFace("cfont", 22)
+        local face_row = Font:getFace("cfont", 17)
+        local face_hint = Font:getFace("smallinfofont", 13)
+        local row_h = Screen:scaleBySize(46)
+        local btn_h = Screen:scaleBySize(44)
+        local rows_per_page = 12
+        local page_count = math.max(1, math.ceil(#books / rows_per_page))
+        if page < 1 then page = 1 end
+        if page > page_count then page = page_count end
+        local dialog  -- forward
+
+        local function refresh(new_page)
+            -- 0.6.133：翻页 = 换一屏条目，旧卡片的行线会被新卡片盖住；用 ui 局部刷
+            if dialog then Repaint.close(dialog, "ui") end
+            self:_showShelfManageDialog(books, selected, new_page or page)
+        end
+        local BookRow = InputContainer:extend{
+            text = nil, checked = false, width = nil, height = nil, callback = nil,
+        }
+
+        function BookRow:init()
+            local hpad = Screen:scaleBySize(12)
+            local mark_w = Screen:scaleBySize(46)
+            local mark = TextWidget:new{
+                text = self.checked and _("☑") or _("☐"),
+                face = face_row, bold = true,
+                fgcolor = self.checked and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+                max_width = mark_w,
+            }
+            local tw = TextWidget:new{
+                text = self.text,
+                face = face_row,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+                max_width = self.width - hpad * 2 - mark_w,
+            }
+            self.frame = FrameContainer:new{
+                bordersize = 0, margin = 0,
+                background = self.checked and Blitbuffer.COLOR_GRAY_E or Blitbuffer.COLOR_WHITE,
+                padding = 0,
+                padding_left = hpad, padding_right = hpad,
+                width = self.width, height = self.height,
+                CenterContainer:new{
+                    dimen = Geom:new{ w = self.width - 2 * hpad, h = self.height },
+                    HorizontalGroup:new{
+                        align = "center", mark,
+                        HorizontalSpan:new{ width = Screen:scaleBySize(8) },
+                        tw,
+                    },
+                },
+            }
+            self[1] = self.frame
+            self.dimen = Geom:new{ w = self.width, h = self.height }
+            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+        end
+
+        function BookRow:onTap()
+            if self.callback then self.callback() end
+            return true
+        end
+        local first = (page - 1) * rows_per_page + 1
+        local last = math.min(#books, first + rows_per_page - 1)
+        local rows = VerticalGroup:new{ align = "left" }
+        for i = first, last do
+            local book = books[i]
+            local url = tostring(book.bookUrl or book.name or i)
+            rows[#rows + 1] = BookRow:new{
+                text = (book.name or "?") .. "　" .. (book.author or ""),
+                checked = selected[url] == true,
+                width = inner_w, height = row_h,
+                callback = function()
+                    selected[url] = not selected[url]
+                    refresh()
+                end,
+            }
+        end
+        local sel_count = 0
+        for _ in pairs(selected) do sel_count = sel_count + 1 end
+
+        local function doDelete()
+            local urls = {}
+            local by_url = {}
+            for i, book in ipairs(books) do
+                local url = tostring(book.bookUrl or book.name or i)
+                by_url[url] = book
+                if selected[url] then urls[#urls + 1] = url end
+            end
+            if #urls == 0 then self:showInfo(_("先勾选要删除的书")); return end
+            MessageBox.confirm{
+                title = _("删除书籍"),
+                msg = T(_("删除所选 %1 本书？"), #urls),
+                note = _("服务器上的书、缓存和进度都会移除，无法撤销。"),
+                ok_text = _("删除"),
+                callback = function(ok)
+                    if not ok then return end
+                    Trapper:wrap(function()
+                        local ok_n, fail_n = 0, 0
+                        for _ui, url in ipairs(urls) do
+                            local b = by_url[url]
+                            local okd = Safe.safe(function() self.client:deleteBook(b) end)
+                            if okd then ok_n = ok_n + 1 else fail_n = fail_n + 1 end
+                        end
+                        Trapper:clear()
+                        if fail_n > 0 then self:showInfo(T(_("删除失败 %1 本"), fail_n)) end
+                        -- 本地书架缓存同步清掉：否则退回首页还是旧列表（删了还在）
+                        -- 0.6.192：先把删前的本地顺序存下来，回填时用 mergeShelf 保住
+                        -- 「刚读的书在最前」的排序（被删的书后端不再返回，merge 会自然剔除）。
+                        local local_before = nil
+                        Safe.safe(function() local_before = self.meta_cache:getShelf(nil) end)
+                        Safe.safe(function() self.meta_cache:clearShelf() end)
+                        Safe.safe(function()
+                            local ok_f, fresh = Safe.safe(function() return self.client:getBookshelf() end)
+                            if ok_f and type(fresh) == "table" and #fresh > 0 then
+                                fresh = self.meta_cache:mergeShelf(fresh, local_before) or fresh
+                                self.meta_cache:putShelf(fresh)
+                            end
+                        end)
+                        self._home_refresh_at = 0
+                        -- 重开时重新拉书架
+                        self:showShelfManage()
+                    end)
+                end,
+            }
+        end
+
+        local function doMoveGroup()
+            local targets = {}
+            local by_url = {}
+            for i, book in ipairs(books) do
+                local url = tostring(book.bookUrl or book.name or i)
+                by_url[url] = book
+                if selected[url] then targets[#targets + 1] = book end
+            end
+            if #targets == 0 then self:showInfo(_("先勾选要移动的书")); return end
+            self:runQuiet(function()
+                if not self:ensureLogin() then return end
+                local okg, groups = Safe.safe(function() return self.client:getBookGroups() end)
+                if not okg or type(groups) ~= "table" then
+                    self:showInfo(_("获取分组失败"))
+                    return
+                end
+                local items = {
+                    { text = _("未分组"), group_id = "" },
+                }
+                for _, g in ipairs(groups) do
+                    items[#items + 1] = {
+                        text = tostring(g.groupName or g.name or g.groupId),
+                        group_id = tostring(g.groupId or g.id or ""),
+                    }
+                end
+                for _it, it in ipairs(items) do
+                    local gid = it.group_id
+                    it.callback = function()
+                        Trapper:wrap(function()
+                            local ok_n, fail_n = 0, 0
+                            for _ti, b in ipairs(targets) do
+                                local nb = util.tableDeepCopy(b) or b
+                                nb.group = gid
+                                local okm = Safe.safe(function() self.client:saveBook(nb) end)
+                                if okm then ok_n = ok_n + 1 else fail_n = fail_n + 1 end
+                            end
+                            Trapper:clear()
+                            if fail_n > 0 then self:showInfo(T(_("移动失败 %1 本"), fail_n)) end
+                        end)
+                    end
+                end
+                UIManager:show(Menu:new{
+                    title = T(_("移动 %1 本到分组"), #targets),
+                    item_table = items,
+                    width = Screen:getWidth(),
+                    height = Screen:getHeight(),
+                })
+            end)
+        end
+        -- 底部按钮行
+        local del_btn = Button:new{
+            text = _("删除所选"), width = (inner_w - Screen:scaleBySize(20)) / 2, height = btn_h,
+            text_font_size = 17, bordersize = 1, radius = 6,
+            callback = function() doDelete() end,
+        }
+        local move_btn = Button:new{
+            text = _("移动分组"), width = (inner_w - Screen:scaleBySize(20)) / 2, height = btn_h,
+            text_font_size = 17, bordersize = 1, radius = 6,
+            callback = function() doMoveGroup() end,
+        }
+        local prev_btn = Button:new{
+            text = _("上一页"), width = Screen:scaleBySize(120), height = btn_h,
+            text_font_size = 15, bordersize = 1, radius = 6,
+            enabled = page > 1,
+            callback = function() refresh(page - 1) end,
+        }
+        local next_btn = Button:new{
+            text = _("下一页"), width = Screen:scaleBySize(120), height = btn_h,
+            text_font_size = 15, bordersize = 1, radius = 6,
+            enabled = page < page_count,
+            callback = function() refresh(page + 1) end,
+        }
+        local page_label = TextWidget:new{
+            text = tostring(page) .. " / " .. tostring(page_count),
+            face = face_row, fgcolor = Blitbuffer.COLOR_GRAY,
+        }
+        local back_btn = Button:new{
+            text = _("返回"), width = Screen:scaleBySize(100), height = btn_h,
+            text_font_size = 15, bordersize = 1, radius = 6,
+            callback = function()
+                -- 0.6.133：「返回」是纯关闭（后面不再 show 新卡片），裸 close 会被
+                -- 兜底成整屏 partial，卡片细边框以灰影留在正文上。必须给 full。
+                if dialog then Repaint.close(dialog) end
+            end,
+        }
+        local frame = FrameContainer:new{
+            bordersize = 2, color = Blitbuffer.COLOR_BLACK,
+            background = Blitbuffer.COLOR_WHITE, radius = 8,
+            padding = pad, margin = 0,
+            VerticalGroup:new{
+                align = "left",
+                TextBoxWidget:new{
+                    text = _("书架管理"), face = face_title, bold = true,
+                    width = inner_w, fgcolor = Blitbuffer.COLOR_BLACK,
+                },
+                HorizontalSpan:new{ width = Screen:scaleBySize(10) },
+                TextBoxWidget:new{
+                    text = T(_("已选 %1 本 · 第 %2 / %3 页"), sel_count, page, page_count)
+                        .. _("　点条目勾选/取消"),
+                    face = face_hint, width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY,
+                },
+                HorizontalSpan:new{ width = Screen:scaleBySize(10) },
+                LineWidget:new{ dimen = Geom:new{ w = inner_w, h = 1 }, background = Blitbuffer.COLOR_GRAY_D },
+                HorizontalSpan:new{ width = Screen:scaleBySize(10) },
+                rows,
+                HorizontalSpan:new{ width = Screen:scaleBySize(12) },
+                CenterContainer:new{
+                    dimen = Geom:new{ w = inner_w, h = btn_h },
+                    HorizontalGroup:new{ del_btn, HorizontalSpan:new{ width = Screen:scaleBySize(20) }, move_btn },
+                },
+                HorizontalSpan:new{ width = Screen:scaleBySize(10) },
+                CenterContainer:new{
+                    dimen = Geom:new{ w = inner_w, h = btn_h },
+                    HorizontalGroup:new{
+                        back_btn,
+                        HorizontalSpan:new{ width = Screen:scaleBySize(24) },
+                        prev_btn,
+                        HorizontalSpan:new{ width = Screen:scaleBySize(16) },
+                        page_label,
+                        HorizontalSpan:new{ width = Screen:scaleBySize(16) },
+                        next_btn,
+                    },
+                },
+            },
+        }
+        if Device:hasKeys() then
+            -- 必须用实例（:new）入窗：直接 show 类不会跑 _init，手势广播会 ipairs(nil) 崩溃
+            local DialogClass = InputContainer:extend{}
+            function DialogClass:init()
+                self.dimen = Geom:new{ w = sw, h = sh }
+                self.key_events = { Close = { { Device.input.group.Back } } }
+                self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = Geom:new{ w = sw, h = sh } } } }
+                self[1] = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
+            end
+            function DialogClass:onClose()
+                Repaint.close(self)   -- 0.6.132：close 自带 full
+                return true
+            end
+            -- 子控件（书行/按钮）的 Tap 会先被消费；点卡片外空白冒泡到这里 → 关闭
+            function DialogClass:onTap()
+                Repaint.close(self)   -- 0.6.132：close 自带 full
+                return true
+            end
+            dialog = DialogClass:new{}
+        else
+            dialog = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
+        end
+        UIManager:show(dialog)
+        -- 任务统一静默执行（不再有进度框），show 之后整体重绘一次，避免残影
+        Repaint.setDirty(dialog, "full")
+    end
+
+    function XRead:serverAddressParts()
+        local addr = tostring(self:getSetting("address", "") or "")
+        local host = addr:gsub("^%w+://", "")
+        local ip, port = host:match("^([^:/]+):(%d+)$")
+        if not ip then
+            ip, port = host:match("^([^:/]+)$")
+            if not ip then
+                ip, port = host, ""
+            end
+        end
+        return tostring(ip or ""), tostring(port or "")
+    end
+
+    function XRead:applyServerAddress(ip, port)
+        ip = tostring(ip or ""):gsub("%s", "")
+        port = tostring(port or ""):gsub("%s", "")
+        if ip == "" then return false end
+        local addr = "http://" .. ip
+        if port ~= "" then addr = addr .. ":" .. port end
+        self:saveSetting("address", addr)
+        local changed = addr ~= self.client.address
+        if changed then
+            self.client.address = addr
+            self.client.accessToken = nil   -- 换地址后需重登
+            -- 0.6.106：清掉持久化的登录态，否则下次启动会拿旧地址/旧账号的 token
+            Safe.safe(function() self:_clearAuthState() end)
+            if self.cover_cache then self.cover_cache.base_url = addr end
+        end
+        -- 地址改动后：立刻解除「连不上」冷却，并异步测一次新地址
+        -- （以前要等到下一次点开页面才发现地址还是错的，且没有任何回执）
+        self:clearBackendDown()
+        if changed then
+            BackendProbe.check(addr, 2.5, function(ok, reason)
+                if ok then
+                    self:showInfo{
+                        msg = T(_("地址已保存：%1"), display_address(addr)),
+                        note = _("连接正常"),
+                    }
+                else
+                    self:showInfo{
+                        msg = T(_("地址已保存：%1"), display_address(addr)),
+                        note = T(_("但连接失败：%1\n\n请核对 IP、端口，以及后端服务是否已启动。"),
+                            readable_error(reason)),
+                    }
+                end
+            end)
+        end
+        return true
+    end
+
+end
+
+return M

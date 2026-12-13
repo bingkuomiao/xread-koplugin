@@ -1,0 +1,72 @@
+-- xread.koplugin/xread/menus/account.lua
+--
+-- 0.6.230：卡片骨架（字段行 / 编辑弹窗 / 标题行 ✕ / 分割线 / Modal）抽到
+-- xread.ui.form_panel，这里只留「账号这三个字段 + 保存时同步登录态」。
+
+local _ = require("gettext")
+
+local M = {}
+
+function M.setup(env)
+    local XRead = env.XRead
+
+    function XRead:showAccountManage()
+        local FormPanel = require("xread.ui.form_panel")
+        local draft = self._account_draft
+        if not draft then
+            draft = {
+                nickname = tostring(self:getSetting("nickname", "") or ""),
+                username = tostring(self:getSetting("username", "") or ""),
+                password = tostring(self:getSetting("password", "") or ""),
+            }
+            self._account_draft = draft
+        end
+
+        -- 空值显示「(未设置)」，密码非空只显示 ******
+        local function shown(key, is_password)
+            local v = tostring(draft[key] or "")
+            if v == "" then return _("(未设置)") end
+            if is_password then return "******" end
+            return v
+        end
+
+        self._form_panel_dialog = FormPanel.show{
+            title = _("账号管理"),
+            draft = draft,
+            fields = {
+                {
+                    key = "nickname", label = _("昵称"),
+                    format = function() return shown("nickname") end,
+                },
+                {
+                    key = "username", label = _("账号"),
+                    format = function() return shown("username") end,
+                },
+                {
+                    key = "password", label = _("密码"), password = true,
+                    format = function() return shown("password", true) end,
+                },
+            },
+            hints = { _("昵称显示在首页顶部；点空白处或按返回键关闭并保存。") },
+            reopen = function() self:showAccountManage() end,
+            on_save = function(d)
+                local old_username = self:getSetting("username", "")
+                local old_password = self:getSetting("password", "")
+                local old_address = self:getSetting("address", "")
+                self:saveSetting("nickname", d.nickname)
+                self:saveSetting("username", d.username)
+                self:saveSetting("password", d.password)
+                -- 用户名/密码改了：登录态与所有用到用户名的地方一起切过去
+                -- 延迟登录：让设置页/账号页先关掉，再在后台走登录（最长 12s，不能卡住关闭动作）
+                self:_syncCredentials(old_username, old_password, old_address, true)
+                self._account_draft = nil
+            end,
+            on_after_close = function()
+                self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
+            end,
+        }
+    end
+
+end
+
+return M

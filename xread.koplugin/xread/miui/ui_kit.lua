@@ -1,6 +1,8 @@
 -- 共享 UI 原语：尺寸换算、数值夹取、圆角填充、标题折行。
 -- 书架 / 目录 / 统计 / 快捷面板原来各存一份实现（4 份 scaled、2 份 wrapTitle、
--- 2 份 fillRound、2 份 clamp），这里收敛为唯一来源，改一处即全部生效。
+-- 2 份 fillRound），这里收敛为唯一来源，改一处即全部生效。
+-- 0.6.277：原 clamp 转发已删，唯一实现在 xread/ui/metrics.lua（别再包一层，包一层就又成两份入口）。
+local Safe = require("xread.err").scope("uikit")
 local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen
 local TextWidget = require("ui/widget/textwidget")
@@ -11,12 +13,6 @@ local M = {}
 -- 按屏幕缩放，四舍五入到整像素
 function M.scaled(px)
     return math.floor(px * (Screen:scaleBySize(1000) / 1000) + 0.5)
-end
-
-function M.clamp(v, a, b)
-    if v < a then return a end
-    if v > b then return b end
-    return v
 end
 
 -- 圆角矩形填充：按色深选 8bit / RGB32 接口
@@ -67,7 +63,7 @@ end
 function M.release_tree(widget)
     if not widget or widget == M then return end
     if type(widget.free) == "function" then
-        pcall(widget.free, widget)
+        Safe.safe(widget.free, widget)
     end
 end
 

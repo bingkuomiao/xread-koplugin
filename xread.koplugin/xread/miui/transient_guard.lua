@@ -1,3 +1,4 @@
+local Safe = require("xread.err").scope("transientguard")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local DialogTransition = require("xread.miui.dialog_transition")
@@ -24,9 +25,9 @@ function M.close_all(except)
             seen[widget] = true
             local ok, err
             if type(widget._close) == "function" then
-                ok, err = pcall(widget._close, widget, nil, true)
+                ok, err = Safe.safe(widget._close, widget, nil, true)
             else
-                ok, err = pcall(UIManager.close, UIManager, widget)
+                ok, err = Safe.safe(UIManager.close, UIManager, widget)
             end
             if ok then
                 closed = closed + 1

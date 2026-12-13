@@ -5,6 +5,7 @@
 -- every FileManager/ReaderUI zone would also trigger native page swipes and
 -- menu fallbacks underneath MiuRead, which would make the two UIs fight over
 -- the same gesture.
+local Safe = require("xread.err").scope("gesturebridge")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
 
@@ -12,11 +13,11 @@ local Bridge = {}
 local dispatching = false
 
 local function active_ui()
-    local ok_reader, ReaderUI = pcall(require, "apps/reader/readerui")
+    local ok_reader, ReaderUI = Safe.probe(require, "apps/reader/readerui")
     if ok_reader and ReaderUI and ReaderUI.instance and ReaderUI.instance.document then
         return ReaderUI.instance
     end
-    local ok_fm, FileManager = pcall(require, "apps/filemanager/filemanager")
+    local ok_fm, FileManager = Safe.probe(require, "apps/filemanager/filemanager")
     if ok_fm and FileManager and FileManager.instance then
         return FileManager.instance
     end
@@ -25,7 +26,7 @@ end
 
 local function gesture_manager(ui)
     if not ui then return nil end
-    local ok_direct, direct = pcall(function() return ui.gestures end)
+    local ok_direct, direct = Safe.safe(function() return ui.gestures end)
     if ok_direct and type(direct) == "table" and type(direct.gestures) == "table" then
         return direct
     end
@@ -46,9 +47,9 @@ local function stabilize_miuread_root()
         if type(session) ~= "table" or session.suppressed == true
             or session.native_visit == true or session.exiting == true
             or UIManager._exit_code ~= nil then return end
-        local ok_reader, ReaderUI = pcall(require, "apps/reader/readerui")
+        local ok_reader, ReaderUI = Safe.probe(require, "apps/reader/readerui")
         if ok_reader and ReaderUI and ReaderUI.instance and ReaderUI.instance.document then return end
-        local ok_home, HomeView = pcall(require, "xread.miui.home_view")
+        local ok_home, HomeView = Safe.probe(require, "xread.miui.home_view")
         if ok_home and HomeView and HomeView.is_shown and HomeView.is_shown() then
             HomeView.raise()
         end
@@ -85,13 +86,13 @@ function Bridge.dispatch(ges, options)
         local id = def and def.id
         local allowed = true
         if type(options) == "table" and type(options.id_filter) == "function" then
-            local ok_filter, value = pcall(options.id_filter, id)
+            local ok_filter, value = Safe.safe(options.id_filter, id)
             allowed = ok_filter and value == true
         end
         if allowed and configured(gm, id, ges) and zone.gs_range and type(zone.handler) == "function" then
-            local ok_match, matches = pcall(zone.gs_range.match, zone.gs_range, ges)
+            local ok_match, matches = Safe.safe(zone.gs_range.match, zone.gs_range, ges)
             if ok_match and matches then
-                local ok_action, consumed = xpcall(function()
+                local ok_action, consumed = xSafe.safe(function()
                     return zone.handler(ges)
                 end, debug.traceback)
                 dispatching = false
@@ -141,7 +142,7 @@ function Bridge.handle(base, widget, event)
         if pointer_action then
             local old_stop = widget.stop_events_propagation
             if old_stop == true then widget.stop_events_propagation = false end
-            local ok_base, consumed = xpcall(function()
+            local ok_base, consumed = xSafe.safe(function()
                 return base.handleEvent(widget, event)
             end, debug.traceback)
             widget.stop_events_propagation = old_stop

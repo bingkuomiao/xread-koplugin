@@ -1,3 +1,4 @@
+local Safe = require("xread.err").scope("fullshelfview")
 local Autotest = require("xread.autotest")
 local Blitbuffer = require("ffi/blitbuffer")
 local _ = require("gettext")
@@ -8,69 +9,41 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
-local ImageWidget = require("ui/widget/imagewidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LineWidget = require("ui/widget/linewidget")
 local OverlapGroup = require("ui/widget/overlapgroup")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
+local Timer = require("xread.core.timer")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local UiScale = require("xread.miui.ui_scale")
+local Tokens = require("xread.miui.tokens")
 local U = require("xread.miui.util")
 local Ui = require("xread.miui.ui_components")
-local Memory = require("xread.miui.memory")
 local Prims = require("xread.miui.ui_primitives")
+local Pager = require("xread.miui.pager")
 local Repaint = require("xread.miui.repaint")
+local Perf = require("xread.perf")
+local Layout = require("xread.ui.layout")
 
 local Screen = Device.screen
 
-local function face(name, nominal, maximum, minimum)
-    return UiScale.face(name, nominal, maximum, minimum)
-end
-
 local OffsetContainer = Prims.OffsetContainer
-local RoundedImage = Prims.RoundedImage
 local fixed_frame = Prims.frame
 
 local function tappable(width, height, child, callback, hold_callback)
     return Prims.tappable(width, height, child, callback, hold_callback)
 end
 
--- stretch=true 时按盒子尺寸拉伸铺满（首页书架同款），不留等比缩放的上下白边；
--- 默认仍按等比 best-fit，供「我的书架」保持原样。
-local function image_widget(path, width, height, stretch)
-    path = tostring(path or "")
-    if path == "" then return nil end
-    local image
-    local ok = pcall(function()
-        -- 注意：不能写 `stretch and nil or 0` —— Lua 里 nil or 0 仍是 0，
-        -- 会悄悄退回等比缩放，封面顶部又出现一条空白。
-        local params = {
-            file = path,
-            width = width,
-            height = height,
-            file_do_cache = Memory.cover_do_cache(),
-        }
-        if not stretch then params.scale_factor = 0 end
-        image = ImageWidget:new(params)
-        image:getSize()
-        image.width = nil
-        image.height = nil
-    end)
-    if not ok or not image then
-        if image and type(image.free) == "function" then pcall(image.free, image) end
-        return nil
-    end
-    local rounded = RoundedImage:new{
-        width = width,
-        height = height,
-        radius = UiScale.radius(7, 5, 12),
-        ink_boost = .11,
-    }
-    rounded[1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, image}
-    return rounded
+-- 0.6.192：封面统一成首页「最近阅读」那张卡片的样式（用户要求）：
+--   ① 按盒子尺寸拉伸铺满（不再 scale_factor=0 等比留白边，封面上下的白条消失）；
+--   ② 圆角与首页一致（7/5/13，原来书架是 12）；
+--   ③ 墨色加粗一致（ink_boost .08，首页默认；原来书架 .11 偏重）。
+-- 0.6.279：封面图收敛到 Prims.cover（圆角 5/13、墨色 .08 只在那一处定义）。
+local function image_widget(path, width, height)
+    return Prims.cover(path, width, height, { ink_boost = .08, perf = "shelf_card_image" })
 end
 
 local function placeholder(width, height, title, author, top_inset)
@@ -88,21 +61,19 @@ local function placeholder(width, height, title, author, top_inset)
     if reserve > 0 then
         body[#body + 1] = VerticalSpan:new{width = reserve}
     end
-    body[#body + 1] = TextBoxWidget:new{
-        text = U.utf8_truncate(title, 24, "…"), face = face("cfont", 10.8, 15.5), bold = true,
-        width = math.max(1, content_w - UiScale.dp(4, 3, 7)), height = title_h,
-        height_adjust = false, height_overflow_show_ellipsis = true, alignment = "center",
-    }
+    -- 0.6.290：占位封面里这两行都是单行短文本，原来用 TextBoxWidget 会走多行
+    -- 排版 + 溢出省略的整条路径（16 张卡片实测占掉书架构建的近一半）。换成
+    -- 单行 TextWidget（Ui.text 自带 max_width + 省略号），视觉一致、排版便宜。
+    body[#body + 1] = Ui.text(U.utf8_truncate(title, 24, "…"),
+        math.max(1, content_w - UiScale.dp(4, 3, 7)), title_h, Tokens.tf("list.title"),
+        { bold = true })
     if author ~= "" then
-        body[#body + 1] = TextBoxWidget:new{
-            text = U.utf8_truncate(author, 18, "…"), face = face("smallinfofont", 7.8, 10.8),
-            width = math.max(1, content_w - UiScale.dp(4, 3, 7)), height = math.max(1, content_h - title_h),
-            height_adjust = false, height_overflow_show_ellipsis = true, alignment = "center",
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
-        }
+        body[#body + 1] = Ui.text(U.utf8_truncate(author, 18, "…"),
+            math.max(1, content_w - UiScale.dp(4, 3, 7)), math.max(1, content_h - title_h),
+            Tokens.tf("list.author"), { fgcolor = Blitbuffer.COLOR_DARK_GRAY })
     end
     return fixed_frame(width, height, {
-        bordersize = UiScale.line("thin"), radius = UiScale.radius(7, 5, 12),
+        bordersize = UiScale.line("thin"), radius = Tokens.rd("md", 5, 13),
         padding = pad, background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_GRAY,
     }, body)
 end
@@ -117,16 +88,17 @@ local function outlined_badge(text, width, height)
     for _, off in ipairs(offsets) do
         layer[#layer + 1] = OffsetContainer:new{x_off = off[1], y_off = off[2],
             CenterContainer:new{dimen = Geom:new{w = width, h = height}, TextWidget:new{
-                text = text, face = face("smallinfofont", 8.4, 12.2), bold = true, fgcolor = Blitbuffer.COLOR_WHITE,
+                text = text, face = Tokens.tf("list.badge"), bold = true, fgcolor = Blitbuffer.COLOR_WHITE,
             }}}
     end
     layer[#layer + 1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, TextWidget:new{
-        text = text, face = face("smallinfofont", 8.4, 12.2), bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
+        text = text, face = Tokens.tf("list.badge"), bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
     }}
     return layer
 end
 
 local function book_card(book, width, height, on_select, on_hold, opts)
+    local perf_t0 = Perf.now_ms()
     -- 本地书架只要封面：不画「已下载 ✓ / 阅读进度」角标，封面也铺满不留白边。
     local plain = opts and opts.plain_covers == true
     local title_h = UiScale.dp(31, 27, 44)
@@ -135,7 +107,6 @@ local function book_card(book, width, height, on_select, on_hold, opts)
     local cover_w = math.max(UiScale.dp(76, 65, 126), math.min(math.floor(width * .92), math.floor(cover_h * .715)))
     local badge_h = UiScale.dp(18, 16, 25)
     local badge_inset = UiScale.dp(3, 2, 5)
-    local progress = math.max(0, math.min(100, tonumber(book.progress) or 0))
     local status = U.trim(tostring(book.status_text or book.download_status or ""))
     local downloaded = book.generated == true or book.downloaded == true
         or tostring(book.shelf_section or "") == "generated"
@@ -158,20 +129,15 @@ local function book_card(book, width, height, on_select, on_hold, opts)
         align = "center",
         layer,
         VerticalSpan:new{width = gap},
-        TextBoxWidget:new{
-            text = tostring(book.title or "未命名"),
-            face = face("cfont", 11.6, 16.5),
-            bold = true,
-            width = width,
-            height = title_h,
-            height_adjust = false,
-            height_overflow_show_ellipsis = true,
-            alignment = "center",
-        },
+        Ui.text(tostring(book.title or "未命名"), width, title_h,
+            Tokens.tf("grid.cover_title"), { bold = true }),
     }
-    return tappable(width, height, body,
+    local card = tappable(width, height, body,
         function(anchor) if on_select then on_select(book, anchor) end end,
         on_hold and function(anchor) on_hold(book, anchor) end or nil)
+    Perf.add("shelf_card", Perf.now_ms() - perf_t0, string.format("cover=%d downloaded=%d",
+        book.cover_path and 1 or 0, downloaded and 1 or 0))
+    return card
 end
 
 local GridShelfWidget = InputContainer:extend{    name = "miuread_full_shelf",
@@ -186,17 +152,8 @@ local GridShelfWidget = InputContainer:extend{    name = "miuread_full_shelf",
     _miu_closed = false,
 }
 
-function GridShelfWidget:_metrics()
-    local m = UiScale.metrics()
-    local sw, sh = m.sw, m.sh
-    local margin = math.max(UiScale.dp(9, 8, 17), math.floor(math.min(sw, sh) * .012))
-    local header_h = UiScale.dp(54, 48, 74)
-    local footer_h = UiScale.dp(45, 40, 62)
-    local gap = UiScale.dp(6, 5, 10)
-    -- 封面收小一档，竖屏 4 行 / 横屏 3 行（用户要求多显示一行）
-    local rows = m.portrait and 4 or 3
-    return m, margin, header_h, footer_h, gap, rows
-end
+-- 0.6.274：几何常量统一在 xread/ui/layout.lua 的 M.miui_shelf 里，
+-- 这里的 _metrics 已删除（同一套数值写两份正是「每页 12 vs 16」错位的根源）。
 
 function GridShelfWidget:_close()
     if self._closed then return true end
@@ -211,7 +168,7 @@ end
 -- 分页本身有底部「‹ 2 / 3 ›」和左右滑动，翻页不再占用返回键。
 function GridShelfWidget:_back()
     if self.opts and type(self.opts.on_back) == "function" then
-        pcall(self.opts.on_back, self)
+        Safe.safe(self.opts.on_back, self)
         return true
     end
     return self:_close()
@@ -227,11 +184,32 @@ function GridShelfWidget:_change_page(delta)
     return true
 end
 
+-- 0.6.229：首页是书架的「第 0 页」。
+-- 书架第 1 页再往前 = 首页（第 0 页）；0.6.276 起末页再往后没有下一页，不再环回。
+function GridShelfWidget:_go_home()
+    if self.opts and type(self.opts.on_swipe_back) == "function" then
+        Safe.safe(self.opts.on_swipe_back, self)
+        return true
+    end
+    return false
+end
+
+function GridShelfWidget:_prev()
+    if self.page > 1 then return self:_change_page(-1) end
+    return self:_go_home()
+end
+
+function GridShelfWidget:_next()
+    if self.page < self.pages then return self:_change_page(1) end
+    -- 0.6.276：已经是末页，右键/向左滑都没有下一页，就停在末页（不环回首页）。
+    return true
+end
+
 function GridShelfWidget:_notify_page()
     if not self.opts or not self.opts.on_page_changed then return end
     local first = (self.page - 1) * self.perpage + 1
     local last = math.min(#(self.opts.books or {}), first + self.perpage - 1)
-    pcall(self.opts.on_page_changed, self.page, first, last, self)
+    Safe.safe(self.opts.on_page_changed, self.page, first, last, self)
 end
 
 function GridShelfWidget:_add(group, x, y, child)
@@ -239,11 +217,15 @@ function GridShelfWidget:_add(group, x, y, child)
 end
 
 function GridShelfWidget:_build()
-    local m, margin, header_h, footer_h, gap, rows = self:_metrics()
-    local sw, sh = m.sw, m.sh
+    Perf.begin("shelf_build_header")
+    -- 0.6.274：几何收口到 Layout.miui_shelf，书架页算页范围与封面尺寸跟这里同源，
+    -- 不再出现「视图每页 16 张、外面按每页 12 张补封面」的错位。
+    local L = Layout.miui_shelf(#(self.opts.books or {}))
+    local sw, sh = L.screen_w, L.screen_h
     self._last_screen_w, self._last_screen_h = sw, sh
     self._last_rotation = Screen.getRotationMode and Screen:getRotationMode() or nil
-    local columns = 4
+    local margin, header_h, footer_h, gap = L.margin, L.header_h, L.footer_h, L.gap
+    local rows, columns = L.rows, L.columns
     self.perpage = columns * rows
     self.pages = math.max(1, math.ceil(#(self.opts.books or {}) / self.perpage))
     self.page = math.max(1, math.min(self.pages, tonumber(self.page) or 1))
@@ -270,14 +252,14 @@ function GridShelfWidget:_build()
     local title_inner = HorizontalGroup:new{align = "center"}
     title_inner[#title_inner + 1] = TextWidget:new{
         text = tostring(self.opts.title or "全部书籍"),
-        face = face("cfont", 16, 22), bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
+        face = Tokens.tf("grid.header_title"), bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
     }
     local count = tonumber(#(self.opts.books or {}))
     if count and count > 0 then
         title_inner[#title_inner + 1] = HorizontalSpan:new{width = UiScale.dp(7, 5, 10)}
         title_inner[#title_inner + 1] = TextWidget:new{
             text = T(_("共 %1 本"), tostring(math.floor(count))),
-            face = face("cfont", 9.8, 13, 8.2), fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            face = Tokens.tf("list.header_count"), fgcolor = Blitbuffer.COLOR_DARK_GRAY,
         }
     end
     local title_widget = Ui.align(title_inner, title_w, header_h, "left", "center")
@@ -299,7 +281,7 @@ function GridShelfWidget:_build()
                     face = UiScale.iconFace("cfont", 17, 24),
                 })
             else
-                left_child=Ui.text(left_label, action_w, header_h, face("smallinfofont", 9.6, 13.5), {
+                left_child=Ui.text(left_label, action_w, header_h, Tokens.tf("list.action"), {
                     bold=true, halign="center", valign="center",
                 })
             end
@@ -307,7 +289,7 @@ function GridShelfWidget:_build()
             header[#header + 1] = HorizontalSpan:new{width = action_gap}
         end
         header[#header + 1] = tappable(action_w, header_h,
-            Ui.text(right_label, action_w, header_h, face("smallinfofont", 9.6, 13.5), {
+            Ui.text(right_label, action_w, header_h, Tokens.tf("list.action"), {
                 bold = true, halign = "center", valign = "center",
             }), self.opts.on_right_action)
     end
@@ -316,13 +298,15 @@ function GridShelfWidget:_build()
         background = Blitbuffer.COLOR_GRAY,
         dimen = Geom:new{w = sw - margin * 2, h = UiScale.line("thin")},
     })
+    Perf.finish("shelf_build_header", "page=" .. tostring(self.page))
 
-    local grid_y = margin + header_h + UiScale.line("thin") + gap
-    local grid_h = math.max(1, sh - grid_y - footer_h - margin)
-    local col_gap = UiScale.dp(4, 3, 7)
-    local row_gap = UiScale.dp(5, 4, 9)
-    local card_w = math.floor((sw - margin * 2 - col_gap * (columns - 1)) / columns)
-    local card_h = math.floor((grid_h - row_gap * (rows - 1)) / rows)
+    Perf.begin("shelf_build_cards")
+
+    -- 0.6.259：用户反馈「我的书架」标题下分割线离第一排书籍太近，
+    -- 这里在 gap 之外再加一段固定留白（分割线不贴卡片）。
+    local grid_y = L.grid_y
+    local col_gap, row_gap = L.col_gap, L.row_gap
+    local card_w, card_h = L.card_w, L.card_h
     if Autotest.enabled() then
         Autotest.logf("full_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off",
             rows, columns, card_w, card_h)
@@ -331,40 +315,36 @@ function GridShelfWidget:_build()
     local first = (self.page - 1) * self.perpage + 1
     local last = math.min(#(self.opts.books or {}), first + self.perpage - 1)
     local slot = 0
+    -- 记住每一格的节点与坐标：封面异步补到一张时只换这一格，避免整页重建的闪
+    self._cards = {}
     for index = first, last do
         local row = math.floor(slot / columns)
         local col = slot % columns
         local book = self.opts.books[index]
-        self:_add(layers,
-            margin + col * (card_w + col_gap),
-            grid_y + row * (card_h + row_gap),
-            book_card(book, card_w, card_h, self.opts.on_select, self.opts.on_hold, self.opts))
+        local cx = margin + col * (card_w + col_gap)
+        local cy = grid_y + row * (card_h + row_gap)
+        self:_add(layers, cx, cy, book_card(book, card_w, card_h,
+            self.opts.on_select, self.opts.on_hold, self.opts))
+        self._cards[slot + 1] = {
+            node = layers[#layers], x = cx, y = cy, w = card_w, h = card_h,
+        }
         slot = slot + 1
     end
+    Perf.finish("shelf_build_cards", "count=" .. tostring(slot))
+    Perf.flush("shelf_card", "count=" .. tostring(slot))
+    Perf.flush("shelf_card_image")
 
-    local arrow_w = UiScale.dp(74, 66, 108)
-    local middle_w = math.max(1, sw - margin * 2 - arrow_w * 2)
-    local footer = HorizontalGroup:new{
-        align = "center",
-        tappable(arrow_w, footer_h, TextWidget:new{
-            text = "‹",
-            face = UiScale.iconFace("cfont", 18, 25),
-            bold = true,
-            fgcolor = self.page > 1 and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
-        }, self.page > 1 and function() self:_change_page(-1) end or nil),
-        CenterContainer:new{dimen = Geom:new{w = middle_w, h = footer_h}, TextWidget:new{
-            text = tostring(self.page) .. " / " .. tostring(self.pages),
-            face = face("smallinfofont", 10.5, 14.5),
-            bold = true,
-        }},
-        tappable(arrow_w, footer_h, TextWidget:new{
-            text = "›",
-            face = UiScale.iconFace("cfont", 18, 25),
-            bold = true,
-            fgcolor = self.page < self.pages and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
-        }, self.page < self.pages and function() self:_change_page(1) end or nil),
-    }
+    -- 0.6.155：翻页箭头可点区域放大。
+    Perf.begin("shelf_build_footer")
+    -- 用户反馈「当前翻页区域可点击的范围太小」：原来左右各 74dp 的窄条，
+    -- 手指经常点在空白上没反应。这里把每侧的可点宽度提到屏宽的 20%
+    -- （不小于原来的 74dp），视觉上仍是居中的 ‹ ›，看到的位置和能点的位置一致。
+    -- 0.6.279：分页条与首页共用 xread/miui/pager.lua。末页右键不环回这条语义
+    -- 现在只在 pager.lua 里定义一次（page < pages 才亮）。
+    local footer = Pager.footer(sw - margin * 2, footer_h, self.page, self.pages,
+        function(delta) if delta < 0 then self:_prev() else self:_next() end end)
     self:_add(layers, margin, sh - margin - footer_h, footer)
+    Perf.finish("shelf_build_footer")
     -- 每次翻页/刷新都重建整棵树。旧树不释放的话，它下面的每张封面
     -- Blitbuffer 都会一直挂着（file_do_cache=false 时归 widget 所有），
     -- PW3 上翻十几页就能把可用内存吃光。free() 在 WidgetContainer 上是
@@ -372,17 +352,37 @@ function GridShelfWidget:_build()
     local previous = self[1]
     self[1] = layers
     if previous and previous ~= layers and type(previous.free) == "function" then
-        pcall(previous.free, previous)
+        Safe.safe(previous.free, previous)
     end
 end
 
 function GridShelfWidget:init()
+    -- 0.6.267（问题归档 #2）：书架是盖在首页之上的全屏层。
+    -- 首页原来只把 dialog/toolbar 这类 _miuread_modal_surface 当遮挡物，
+    -- 于是首页在书架下面仍照常 setDirty（时钟心跳、进度回写），
+    -- 真机上就是翻到书架/回书架时中间夹一帧首页。这里显式声明遮挡关系。
+    self._miuread_home_occluder = true
     self.page = tonumber(self.opts and self.opts.page) or 1
+    -- 0.6.155：翻页键不再只在「带物理按键」的设备上注册。
+    -- 原来整块都包在 Device:hasKeys() 里，桌面/模拟器和手机（无实体翻页键）上
+    -- 左右方向键完全没反应。现在：
+    --   · 物理翻页键（PgFwd/PgBack，有就注册）
+    --   · 左右方向键（Left/Right，无键盘的设备不吃事件，不影响触摸）
+    self.key_events = self.key_events or {}
+    local group = (Device.input and Device.input.group) or {}
+    local function addKey(name, keys)
+        local list = self.key_events[name] or {}
+        for _i, k in ipairs(keys) do
+            if k ~= nil and k ~= "" then list[#list + 1] = { k } end
+        end
+        self.key_events[name] = list
+    end
+    addKey("ShelfNext", { "Right" })
+    addKey("ShelfPrevious", { "Left" })
     if Device:hasKeys() then
-        self.key_events = self.key_events or {}
-        if Device.input and Device.input.group and Device.input.group.Back then self.key_events.Back = {{Device.input.group.Back}} end
-        if Device.input and Device.input.group and Device.input.group.PgFwd then self.key_events.ShelfNext = {{Device.input.group.PgFwd}} end
-        if Device.input and Device.input.group and Device.input.group.PgBack then self.key_events.ShelfPrevious = {{Device.input.group.PgBack}} end
+        if group.Back then self.key_events.Back = {{group.Back}} end
+        if group.PgFwd then addKey("ShelfNext", group.PgFwd) end
+        if group.PgBack then addKey("ShelfPrevious", group.PgBack) end
     end
     self:_build()
 end
@@ -394,28 +394,49 @@ function GridShelfWidget:updateItems()
     return true
 end
 
+--- 只换掉某一本书的卡片（封面异步补到一张就刷一格）。
+-- 旧实现每补到一张封面就 updateItems() 整页重建：KPW3 上 16 张卡片连同封面
+-- 一起反复解码重画，肉眼就是「最后一行封面反复加载」。index 用整本书的全局下标。
+function GridShelfWidget:updateItem(index, book)
+    if self._miu_closed then return false end
+    local first = (self.page - 1) * self.perpage + 1
+    local slot = (tonumber(index) or 0) - first + 1
+    local rec = self._cards and self._cards[slot]
+    if not rec or not rec.node then return false end
+    local b = book or (self.opts.books or {})[index]
+    if not b then return false end
+    local card = book_card(b, rec.w, rec.h, self.opts.on_select, self.opts.on_hold, self.opts)
+    local old = rec.node[1]
+    rec.node[1] = card
+    if old and old ~= card and type(old.free) == "function" then Safe.safe(old.free, old) end
+    Repaint.setDirty(self, function() return "ui", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h} end)
+    return true
+end
+
 function GridShelfWidget:onShelfSwipe(_, ges)
-    if ges and ges.direction == "west" then return self:_change_page(1) end
-    if ges and ges.direction == "east" then return self:_change_page(-1) end
+    if ges and ges.direction == "west" then return self:_next() end
+    if ges and ges.direction == "east" then return self:_prev() end
     return false
 end
-function GridShelfWidget:onShelfNext() return self:_change_page(1) end
-function GridShelfWidget:onShelfPrevious() return self:_change_page(-1) end
+function GridShelfWidget:onShelfNext() return self:_next() end
+function GridShelfWidget:onShelfPrevious() return self:_prev() end
 -- 0.6.131：物理返回键与标题返回同一条路径——都回上一级，不再停留/翻页。
 function GridShelfWidget:onBack() return self:_back() end
 function GridShelfWidget:onShow()
-    UIManager:setDirty(self, "full")
+    Repaint.setDirty(self, "full")
     self:_notify_page()
-    if self.opts and self.opts.on_rendered then UIManager:scheduleIn(0, function() pcall(self.opts.on_rendered, self) end) end
+    if self.opts and self.opts.on_rendered then
+        Timer.after(Timer.key_for(self, "on_rendered"), 0, function() Safe.safe(self.opts.on_rendered, self) end)
+    end
 end
 function GridShelfWidget:onCloseWidget()
     self._miu_closed = true
     self._dimension_generation=(tonumber(self._dimension_generation) or 0)+1
-    if self._dimension_task then UIManager:unschedule(self._dimension_task); self._dimension_task=nil end
+    if self._dimension_task then Timer.cancel(Timer.key_for(self, "dimension")); self._dimension_task=nil end
     if self.opts and self.opts.on_close then
         local callback = self.opts.on_close
         self.opts.on_close = nil
-        pcall(callback, self)
+        Safe.safe(callback, self)
     end
 end
 function GridShelfWidget:onSetDimensions()
@@ -424,7 +445,7 @@ end
 function GridShelfWidget:_schedule_dimension_refresh()
     self._dimension_generation = (tonumber(self._dimension_generation) or 0) + 1
     local generation = self._dimension_generation
-    if self._dimension_task then UIManager:unschedule(self._dimension_task) end
+    if self._dimension_task then Timer.cancel(Timer.key_for(self, "dimension")) end
     local last_w, last_h, stable, attempts = nil, nil, 0, 0
     local task
     task=function()
@@ -437,13 +458,13 @@ function GridShelfWidget:_schedule_dimension_refresh()
             self._dimension_task=nil
             if sw==self._last_screen_w and sh==self._last_screen_h and rotation==self._last_rotation then return end
             self:_build()
-            UIManager:setDirty(self,"full")
+            Repaint.setDirty(self,"full")
             return
         end
-        UIManager:scheduleIn(.08,task)
+        Timer.after(Timer.key_for(self, "dimension"), .08, task)
     end
     self._dimension_task=task
-    UIManager:scheduleIn(.06,task)
+    Timer.after(Timer.key_for(self, "dimension"), .06, task)
     return true
 end
 function GridShelfWidget:onScreenResize() return self:_schedule_dimension_refresh() end

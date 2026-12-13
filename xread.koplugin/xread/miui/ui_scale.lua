@@ -1,3 +1,4 @@
+local Safe = require("xread.err").scope("uiscale")
 local Device = require("device")
 local Font = require("ui/font")
 local ThoughtFaceFactory
@@ -16,12 +17,8 @@ local MODE_FACTORS = {
     large = {font = 1.49, icon = 1.34, spacing = 1.08},
 }
 
-local function clamp(value, minimum, maximum)
-    value = tonumber(value) or 0
-    if minimum ~= nil and value < minimum then value = minimum end
-    if maximum ~= nil and value > maximum then value = maximum end
-    return value
-end
+-- 0.6.232：数值夹取统一到 xread/ui/layout.lua，这里只做别名（语义已对齐：先 tonumber 归一）。
+local clamp = require("xread.ui.metrics").clamp
 
 -- metrics() 原来每次调用都要读屏幕尺寸 + pcall(scaleBySize) + 开方，
 -- 而 dp/face/line/radius 全都会调它，一次布局要跑上千次。
@@ -57,11 +54,11 @@ end
 local function text_face(name, size)
     if ui_font_name then
         if not ThoughtFaceFactory then
-            local ok, module = pcall(require, "xread.miui.thought_face_factory")
+            local ok, module = Safe.probe(require, "xread.miui.thought_face_factory")
             if ok then ThoughtFaceFactory = module end
         end
         if ThoughtFaceFactory then
-            local ok, face = pcall(ThoughtFaceFactory.getFace, ThoughtFaceFactory, ui_font_name, size, name)
+            local ok, face = Safe.safe(ThoughtFaceFactory.getFace, ThoughtFaceFactory, ui_font_name, size, name)
             if ok and face then return face end
         end
     end
@@ -78,7 +75,7 @@ function UiScale.metrics()
     local long = math.max(sw, sh)
     local density = 1
     if type(Screen.scaleBySize) == "function" then
-        local ok, scaled = pcall(Screen.scaleBySize, Screen, 100)
+        local ok, scaled = Safe.safe(Screen.scaleBySize, Screen, 100)
         if ok and tonumber(scaled) and tonumber(scaled) > 0 then
             density = tonumber(scaled) / 100
         end
@@ -117,7 +114,7 @@ function UiScale.dp(value, minimum, maximum)
     logical = clamp(logical, minimum, maximum)
     local raw = logical
     if type(Screen.scaleBySize) == "function" then
-        local ok, scaled = pcall(Screen.scaleBySize, Screen, logical)
+        local ok, scaled = Safe.safe(Screen.scaleBySize, Screen, logical)
         if ok and tonumber(scaled) then raw = tonumber(scaled) end
     end
     local result = math.max(0, math.floor(raw + .5))

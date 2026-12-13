@@ -10,6 +10,7 @@
 -- 判定不依赖 Device.model（Simulator/真机/Kobo/Android 都通吃），
 -- 也提供 XREAD_MEM_TIER=low|normal 环境变量用于在模拟器上强制跑低内存路径。
 
+local Safe = require("xread.err").scope("memory")
 local logger = require("logger")
 
 local M = {}
@@ -122,12 +123,17 @@ function M.describe()
         M.cover_cache_left(), M.cover_cache_spent())
 end
 
+-- 0.6.198：Lua 堆水位线（KB -> MB）。给 XRead:memGuard 用；这一步只测量、不回收。
+function M.lua_heap_mb()
+    return collectgarbage("count") / 1024
+end
+
 function M.reset()
     cached = nil
     cover_budget = nil
 end
 
-pcall(function()
+Safe.safe(function()
     logger.dbg("[XRead][Memory]", M.describe())
 end)
 

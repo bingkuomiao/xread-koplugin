@@ -1,3 +1,4 @@
+local Safe = require("xread.err").scope("readertoolbar")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
@@ -11,17 +12,21 @@ local OverlapGroup = require("ui/widget/overlapgroup")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
+local Timer = require("xread.core.timer")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local Widget = require("ui/widget/widget")
 local logger = require("logger")
 local TransientGuard = require("xread.miui.transient_guard")
 local DialogTransition = require("xread.miui.dialog_transition")
 local Skin = require("xread.miui.reader_skin")
+local Tokens = require("xread.miui.tokens")
 local Prims = require("xread.miui.ui_primitives")
 local Ui = require("xread.miui.ui_components")
 local UiScale = require("xread.miui.ui_scale")
 local U = require("xread.miui.util")
 local Repaint = require("xread.miui.repaint")
+local Overlay = require("xread.ui.overlay")
+local Err = require("xread.err")
 
 local Screen = Device.screen
 local live_toolbar
@@ -42,7 +47,7 @@ end
 local function icon_box(icon, width, height, enabled, size)
     return Ui.icon(tostring(icon or ""), width, height, math.min(width, height, size or Skin.dp(22, 19, 30)), {
         icon_key = tostring(icon or ""),
-        face = Skin.face("cfont", 17.2, 23.2, 14.4),
+        face = Tokens.tf("toolbar.title"),
         fgcolor = enabled ~= false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
     })
 end
@@ -141,7 +146,7 @@ function SliderBar:_set_from_position(ges, force)
     local target = math.floor(self.min + ratio * (self.max - self.min) + .5)
     local actual = target
     if self.on_change then
-        local ok, result = pcall(self.on_change, target, force and "commit" or "drag")
+        local ok, result = Safe.safe(self.on_change, target, force and "commit" or "drag")
         if not ok then
             logger.warn("[MiuRead][ReaderToolbar] slider action failed", tostring(result))
             return true
@@ -228,8 +233,8 @@ local function status_intrinsic_width(entry, height)
     local icon_w = entry.icon and Skin.dp(29, 25, 38) or 0
     local gap = entry.icon and Skin.dp(4, 3, 6) or 0
     local face = entry.multiline
-        and Skin.face("cfont", 9.8, 12.8, 8.4)
-        or Skin.face("cfont", 10.5, 13.8, 8.9)
+        and Tokens.tf("toolbar.action_compact")
+        or Tokens.tf("toolbar.action")
     local label = tostring(entry.label or ""):gsub("[\r\n]+", " ")
     local tw = text_pixel_width(label, face, entry.bold ~= false or entry.alert == true)
     if entry.multiline then tw = math.ceil(tw * 0.62) end
@@ -248,8 +253,8 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
     local text_align = entry.text_align or (entry.icon and "left" or "center")
     local bold = entry.bold ~= false or entry.alert == true
     local label_face = entry.multiline
-        and Skin.face("cfont", 9.8, 12.8, 8.4)
-        or Skin.face("cfont", 10.5, 13.8, 8.9)
+        and Tokens.tf("toolbar.action_compact")
+        or Tokens.tf("toolbar.action")
     -- 一律单行：原来用 TextBoxWidget 自动折行，昵称一长就折成「首页 昵 / 称」，
     -- 看着像「首页」和昵称挤在一起。这里先按可用宽度截断，再补省略号。
     local function format_label(value)
@@ -329,7 +334,7 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
         align = "center",
         icon_widget,
         centered_text(entry.label or "", width, label_h,
-            Skin.face("cfont", 10.4, 13.8, 8.8), {
+            Tokens.tf("toolbar.tab"), {
                 bold = entry.active == true,
                 fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
             }),
@@ -367,14 +372,44 @@ function Toolbar:_close(action, cancel_pending)
     end
     if self.closed then return true end
     self.closed = true
-    Repaint.close(self)   -- 0.6.132：关闭叠加层必须排整屏 full
+    -- 0.6.212：工具栏也走 Overlay 的统一关闭与真实栈兜底。
+    Overlay.close(self, { channel = "toolbar" })
     return true
 end
 
-function Toolbar:_activate(action, label)
+function Toolbar:_activate(action, label, direct)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
     self.action_locked = true
     logger.info("[MiuRead][ReaderToolbar] tapped", tostring(label or "unknown"))
+    -- 0.6.217：direct=true 的动作（目前只有「首页」）不再走 _close → after_close
+    -- 的「先关面板、两拍后再执行」链路。那样用户会先看到面板收起、正文露出，
+    -- 然后才切首页。这里先以 repaint=false 摘掉面板，并由 onCloseWidget 跳过
+    -- DialogTransition 的旧画面恢复；action 内部会建好首页再关 ReaderUI，
+    -- 最后统一 Repaint.commit，一次落到首页。
+    if direct == true and type(action) == "function" then
+        self.pending_action = nil
+        self.closed = true
+        self._xread_skip_transition = true
+        if live_toolbar == self then live_toolbar = nil end
+        -- 冻结上屏：摘面板、建首页、关 ReaderUI 都在屏不刷的状态下完成，
+        -- 最后 resume 一次整屏 full，直接把首页画出来，中间不出现正文帧。
+        local freeze_gen = Repaint.suspend_render(3)
+        Overlay.close(self, { channel = "toolbar", repaint = false })
+        local ok, err = Err.safe("ui", "reader_toolbar.home_direct",
+            { label = tostring(label or "unknown") }, action)
+        if not ok then
+            logger.warn("[MiuRead][ReaderToolbar] direct action failed",
+                tostring(label or "unknown"), tostring(err))
+        end
+        if freeze_gen then
+            Err.safe("ui", "reader_toolbar.resume_direct", nil,
+                function() Repaint.resume_render(freeze_gen) end)
+        else
+            Err.safe("ui", "reader_toolbar.commit_direct", nil,
+                function() Repaint.commit() end)
+        end
+        return true
+    end
     return self:_close(action)
 end
 
@@ -387,7 +422,7 @@ end
 
 function Toolbar:_inline(action, label, value_widget, suffix)
     if self.closed or self._controls_ready~=true or type(action) ~= "function" then return true end
-    local ok, result = pcall(action)
+    local ok, result = Safe.safe(action)
     if not ok then
         logger.warn("[MiuRead][ReaderToolbar] inline action failed", tostring(label or "unknown"), tostring(result))
         return true
@@ -425,7 +460,7 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
             {icon = "menu", icon_only = true, enabled = type(header.more_callback) == "function", weight = 0.62},
         }
         callbacks = {
-            function() self:_activate(header.home_callback, "首页") end,
+            function() self:_activate(header.home_callback, "首页", true) end,
             nil,
             function() self:_activate(header.wifi_callback, "Wi-Fi") end,
             function() self:_activate(header.bluetooth_callback, "蓝牙") end,
@@ -452,7 +487,7 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
             {icon = "menu", icon_only = true, enabled = type(header.more_callback) == "function", weight = 0.62},
         }
         callbacks = {
-            function() self:_activate(header.home_callback, "首页") end,
+            function() self:_activate(header.home_callback, "首页", true) end,
             nil,
             function() self:_activate(header.wifi_callback, "Wi-Fi") end,
             function() self:_activate(header.sync_callback, "同步") end,
@@ -512,7 +547,7 @@ function Toolbar:_title_row(root, header, x, y, width, height)
         callback = function() self:_activate(header.book_callback, "当前书籍") end,
     }
     local title_box=centered_text(header.title or "正在阅读", width, height,
-        Skin.face("cfont", 13.7, 18.0, 11.3), {bold = true})
+        Tokens.tf("toolbar.section"), {bold = true})
     if title_box and title_box[1] then self._text_refs.title=title_box[1] end
     tap[1] = title_box
     root[#root + 1] = OffsetContainer:new{x_off = x, y_off = y, tap}
@@ -534,15 +569,15 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
     }
     -- 章节名严格单行：先按可用宽度截断再交给 TextWidget（不会自动折行）
     local chapter_text = fit_line(tostring(header.chapter_label or "☰ 目录"), left_w,
-        Skin.face("cfont", 10.5, 13.8, 8.9), true)
+        Tokens.tf("toolbar.action"), true)
     -- 章节名左对齐（用户要求）：原来在 34% 的格子里居中，短标题「第3章 报仇」
     -- 会飘到中间，和上面的书名、下面的正文都不是一条竖线。左对齐后贴着内容区左边缘。
     local chapter_box=Ui.text(chapter_text, left_w, height,
-        Skin.face("cfont", 10.5, 13.8, 8.9), {alignment = "left", halign = "left", bold = true})
+        Tokens.tf("toolbar.action"), {alignment = "left", halign = "left", bold = true})
     if chapter_box and chapter_box[1] then self._text_refs.chapter=chapter_box[1] end
     chapter[1] = chapter_box
 
-    local location_face = Skin.face("cfont", 10.1, 13.3, 8.6)
+    local location_face = Tokens.tf("toolbar.location")
     local location_text = fit_line(tostring(header.location_label or "当前阅读位置"), middle_w,
         location_face, false)
     local location_box=Ui.text(location_text, middle_w, height,
@@ -558,7 +593,7 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
     -- 进度百分比只作展示，后面的「›」入口按钮去掉（不需要从这里进入阅读记录）
     local progress_text=tostring(header.progress_label or "")
     local progress_box=Ui.text(progress_text, right_w, height,
-        Skin.face("cfont", 10.3, 13.6, 8.7), {alignment = "right", halign = "right", bold = true})
+        Tokens.tf("toolbar.chapter"), {alignment = "right", halign = "right", bold = true})
     if progress_box and progress_box[1] then self._text_refs.progress=progress_box[1] end
     progress[1] = progress_box
     root[#root + 1] = OffsetContainer:new{x_off = x, y_off = y, HorizontalGroup:new{align = "center", chapter, location, progress}}
@@ -585,7 +620,7 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
     local label_w = math.floor(width * .29)
     local button_w = math.max(Skin.dp(42, 36, 54), math.floor(width * .17))
     local value_w = math.max(1, width - label_w - button_w * 2)
-    local face = Skin.face("cfont", 10.8, 14.2, 9.1)
+    local face = Tokens.tf("toolbar.menu_label")
     local value_widget, value_container = dynamic_value(setting.value or "", value_w, height, face, true)
     if ref_key then self._text_refs[ref_key]=value_widget end
 
@@ -654,7 +689,7 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
     local label_text_w = math.max(1, label_w - icon_w - value_text_w)
     local value_widget = TextWidget:new{
         text = tostring(math.floor((tonumber(setting.value) or 0) + .5)),
-        face = Skin.face("cfont", 11.2, 14.8, 9.5),
+        face = Tokens.tf("toolbar.menu_item"),
         bold = true,
         fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
     }
@@ -662,7 +697,7 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
         align = "center",
         icon_box(setting.icon or "frontlight", icon_w, height, enabled, Skin.dp(24, 20, 31)),
         Ui.textbox(tostring(setting.label or ""), label_text_w, height,
-            Skin.face("cfont", 10.7, 14.1, 9.0), {alignment = "left", halign = "left", bold = true}),
+            Tokens.tf("toolbar.menu_hint"), {alignment = "left", halign = "left", bold = true}),
         CenterContainer:new{dimen = Geom:new{w = value_text_w, h = height}, value_widget},
     }
     local label = TapBox:new{dimen = Geom:new{w = label_w, h = height}, enabled = false}
@@ -689,7 +724,7 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
 
     local function adjust(callback, direction)
         if type(callback) ~= "function" then return end
-        local ok, result = pcall(callback)
+        local ok, result = Safe.safe(callback)
         if not ok then
             logger.warn("[MiuRead][ReaderToolbar] light step failed", tostring(direction), tostring(result))
             return
@@ -863,7 +898,7 @@ function Toolbar:refreshFrontlightState()
         local setting=type(self.opts[key])=="table" and self.opts[key] or nil
         local slider=self._sliders and self._sliders[key] or nil
         if setting and slider and type(setting.get_value)=="function" then
-            local ok,value=pcall(setting.get_value)
+            local ok,value=Safe.safe(setting.get_value)
             if ok and tonumber(value) then
                 slider:setValue(tonumber(value),false)
                 changed=true
@@ -936,6 +971,12 @@ function Toolbar:init()
 end
 
 function Toolbar:onTapDismiss(_, ges)
+    -- 0.6.172：刚呼出的 0.6s 内不响应「点面板外收起」。
+    -- 中部连点呼面板时，第一下把面板放进窗口栈，第二下（往往 <0.3s）会落到
+    -- 本 widget 的 TapDismiss 上，把刚开的面板立刻关掉：真机手感就是
+    -- 「点中部面板闪一下/要连点好几次才出来，不跟手」。
+    -- 用 scheduleIn 计时（真实时间），不用 os.clock（LuaJIT 下是 CPU 时间，空闲时几乎不走）。
+    if self._swallow_dismiss then return true end
     local pos = ges and ges.pos
     if pos and (pos.y < 0 or pos.y > self.panel_h or pos.x < 0 or pos.x > self.panel_dimen.w) then
         return self:_close()
@@ -949,6 +990,10 @@ end
 function Toolbar:onClose() return self:_close() end
 function Toolbar:onShow()
     self._controls_ready=false
+    self._swallow_dismiss=true
+    Timer.after(Timer.key_for(self, "swallow_dismiss"), 0.6, function()
+        if not self.closed then self._swallow_dismiss=false end
+    end)
     UIManager:nextTick(function()
         if not self.closed and live_toolbar==self then self._controls_ready=true end
     end)
@@ -960,6 +1005,10 @@ function Toolbar:onCloseWidget()
     self.pending_action = nil
     self.closed = true
     if live_toolbar == self then live_toolbar = nil end
+    if self._xread_skip_transition then
+        self._xread_skip_transition = nil
+        return
+    end
     DialogTransition.after_close(region, action, "ReaderToolbar")
 end
 
@@ -967,6 +1016,9 @@ local M = {}
 function M.close()
     if live_toolbar and not live_toolbar.closed then live_toolbar:_close(nil, true) end
     live_toolbar = nil
+end
+function M.isOpen()
+    return (live_toolbar and not live_toolbar.closed) and true or false
 end
 function M.refreshFrontlight()
     if live_toolbar and not live_toolbar.closed and type(live_toolbar.refreshFrontlightState)=="function" then
@@ -987,7 +1039,7 @@ function M.refreshHeader(header)
     for k, v in pairs(type(opts.header) == "table" and opts.header or {}) do h[k] = v end
     for k, v in pairs(type(header) == "table" and header or {}) do h[k] = v end
     merged.header = h
-    local ok = pcall(live_toolbar.updateFromOptions, live_toolbar, merged)
+    local ok = Safe.safe(live_toolbar.updateFromOptions, live_toolbar, merged)
     return ok and true or false
 end
 function M.invalidate()
@@ -1005,13 +1057,23 @@ function M.show(opts,key)
     local started=os.clock()
     M.close()
     key=tostring(key or "reader")
-    local ok,toolbar=pcall(Toolbar.new,Toolbar,{opts=opts or {}})
+    local ok,toolbar=Safe.safe(Toolbar.new,Toolbar,{opts=opts or {}})
     if not ok or not toolbar then return nil,tostring(toolbar) end
     local built=os.clock()
     toolbar.cache_key=key
     toolbar.closed=false
     live_toolbar=toolbar
-    local shown,show_err=pcall(UIManager.show,UIManager,toolbar,"ui",toolbar.panel_dimen)
+    -- 0.6.172：面板是瞬态 UI，真机上 android/e-ink 局部刷新面积大（满宽 60% 高），
+    -- 「ui」要等一次完整局部刷新才可见，手感就是慢半拍。默认先用 fast（A2）把内容
+    -- 立刻砸到屏上，再在 0.5s 后用 ui 精修一次；清晰度最终一致，但首帧快得多。
+    local rt = tostring((opts or {}).refresh or "fast")
+    -- 0.6.212：通道化 + 统一真实栈兜底；保留原来的 fast/ui 首帧策略。
+    local shown,show_err=Safe.safe(Overlay.show, toolbar, {
+        channel = "toolbar",
+        commit = false,
+        show_mode = rt,
+        show_dimen = toolbar.panel_dimen,
+    })
     if not shown then
         live_toolbar=nil
         return nil,tostring(show_err or "show failed")

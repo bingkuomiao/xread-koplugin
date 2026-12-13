@@ -1,3 +1,4 @@
+local Safe = require("xread.err").scope("dialogtransition")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local Geometry = require("xread.miui.modal_geometry")
@@ -56,7 +57,7 @@ function M.after_close(region, action, label)
         -- arbitrary 40/50ms delay which varies across e-ink devices.
         UIManager:nextTick(function()
             if token ~= M.generation then return end
-            local ok, err = pcall(action)
+            local ok, err = Safe.safe(action)
             if not ok then
                 logger.warn("[MiuRead][DialogTransition] action failed", tostring(label or "dialog"), tostring(err))
             end

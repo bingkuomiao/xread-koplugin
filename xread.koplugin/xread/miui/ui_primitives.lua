@@ -11,6 +11,7 @@
 --
 -- 注意 reader_skin.lua 的 fixed_frame 没有并进来：那版把 background 默认成
 -- 白色，而首页/书架这两版默认不填背景（让底层可见），合并会改变像素。
+local Safe = require("xread.err").scope("uiprimitives")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local FrameContainer = require("ui/widget/container/framecontainer")
@@ -21,6 +22,9 @@ local Widget = require("ui/widget/widget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 
 local U = require("xread.miui.util")
+local ImageWidget = require("ui/widget/imagewidget")
+local Memory = require("xread.miui.memory")
+local Tokens = require("xread.miui.tokens")
 
 local M = {}
 
@@ -146,7 +150,7 @@ function RoundedImage:paintTo(bb, x, y)
     if self[1] then self[1]:paintTo(bb, x, y) end
     local boost = math.max(0, math.min(.18, tonumber(self.ink_boost) or 0))
     if boost > 0 and bb and type(bb.darkenRect) == "function" then
-        pcall(bb.darkenRect, bb, x, y, self.width, self.height, boost)
+        Safe.safe(bb.darkenRect, bb, x, y, self.width, self.height, boost)
     end
     local r = math.max(0, math.min(math.floor(self.radius or 0), math.floor(math.min(self.width, self.height) / 2)))
     if r <= 1 or not bb or type(bb.paintRect) ~= "function" then return end
@@ -175,6 +179,48 @@ function M.rounded_image(width, height, radius, ink_boost, child)
     }
 end
 
+-- ---------- 封面图 ----------
+-- 首页「最近阅读」卡片和满屏书架的格子封面原来各有一份 image_widget，
+-- 两边的圆角/墨色/缓存策略只能靠注释对齐（书架那份注释就写着「统一成首页那张」）。
+-- 0.6.279：合成这一个实现，参数只有一个 ink_boost（封面提对比强度）。
+-- @param opts.ink_boost 墨色提亮强度，默认 .08
+-- @param opts.perf 若给了字符串，按这个标签记账「造图耗时」（书架在用）
+-- @return 圆角封面控件；path 为空或图坏了返回 nil
+function M.cover(path, width, height, opts)
+    opts = opts or {}
+    path = tostring(path or "")
+    if path == "" then return nil end
+    local Perf
+    local t0
+    if opts.perf then
+        Perf = require("xread.perf")
+        t0 = Perf.now_ms()
+    end
+    local image
+    local ok = Safe.safe(function()
+        image = ImageWidget:new{
+            file = path,
+            width = width,
+            height = height,
+            -- 一律拉伸铺满：等比 best-fit 会在上下留白条，封面看着像被缩了一圈。
+            use_legacy_image_scaling = false,
+            -- 低内存设备不进全局 ImageCache：缓存里每张封面都是常驻 Blitbuffer，
+            -- 首页+书架+翻过的页会一直堆着；交给 widget 自己持有，widget 树 free() 时回收。
+            file_do_cache = Memory.cover_do_cache(),
+        }
+        image:getSize()
+    end)
+    if not ok or not image then
+        if image and type(image.free) == "function" then Safe.safe(image.free, image) end
+        if Perf then Perf.add(opts.perf, Perf.now_ms() - t0, "failed") end
+        return nil
+    end
+    if Perf then Perf.add(opts.perf, Perf.now_ms() - t0, "ok") end
+    return M.rounded_image(width, height, Tokens.rd("md", 5, 13),
+        tonumber(opts.ink_boost) or .08,
+        CenterContainer:new{dimen = Geom:new{w = width, h = height}, image})
+end
+
 -- ---------- 定尺白框 ----------
 -- 尺寸写死的 FrameContainer：宽度不受内容影响，内容居中。
 -- options: bordersize / padding / margin / radius / background / color
@@ -198,6 +244,95 @@ function M.frame(width, height, options, content)
             },
             content or Widget:new{dimen = Geom:new{w = 1, h = 1}},
         },
+    }
+end
+
+-- ---------- 三态按钮 ----------
+-- 0.6.201：按下 / 禁用 / 加载三态从「只有数据层」落到真实控件。
+-- 以前的 text_button 只有白底 + 回调，页码到头（callback=nil）看起来仍是可点的；
+-- 加载态也没有任何反馈。这里用 tokens + states 直接画，三态可区分。
+local TextWidget = require("ui/widget/textwidget")
+local UIManager = require("ui/uimanager")
+
+local Button = InputContainer:extend{
+    width = 1, height = 1,
+    kind = "secondary", state = "normal", mode = nil,
+    label = "", face = nil,
+    callback = nil,
+    bordersize = 1, radius = 0,
+    _pressed = false,
+}
+
+function Button:init()
+    self.dimen = Geom:new{w = self.width, h = self.height}
+    self.ges_events = {TapSelect = {GestureRange:new{ges = "tap", range = self.dimen}}}
+    self._label = TextWidget:new{
+        text = tostring(self.label or ""),
+        face = self.face,
+        bold = true,
+        fgcolor = Blitbuffer.COLOR_BLACK,
+    }
+    self._frame = M.frame(self.width, self.height, {
+        bordersize = self.bordersize,
+        radius = self.radius,
+        background = Blitbuffer.COLOR_WHITE,
+    }, self._label)
+end
+
+function Button:_state_now()
+    if self._pressed and (self.state == "normal" or self.state == "selected") then
+        return "pressed"
+    end
+    return self.state
+end
+
+function Button:paintTo(bb, x, y)
+    self.dimen.x, self.dimen.y = x, y
+    local ok_t, Tokens = Safe.probe(require, "xread.miui.tokens")
+    local ok_s, States = Safe.probe(require, "xread.miui.states")
+    if ok_t and ok_s then
+        local st = States.style(self.kind, self:_state_now(), self.mode or Tokens.default_mode())
+        self._frame.background = st.bg
+        self._frame.color = st.line
+        self._label.fgcolor = st.fg
+        if st.dim then
+            self._label.alpha = 0.6
+        else
+            self._label.alpha = 1
+        end
+    end
+    self._frame:paintTo(bb, x, y)
+end
+
+function Button:onTapSelect()
+    if self.state == "disabled" or self.state == "loading" then return true end
+    if not self.callback then return true end
+    -- 先亮 100ms 再执行回调：e-ink 上能看到按压反馈，又不会让翻页明显变慢。
+    self._pressed = true
+    UIManager:setDirty(self, "ui")
+    UIManager:scheduleIn(0.10, function()
+        self._pressed = false
+        UIManager:setDirty(self, "ui")
+        if self.callback then self.callback(self.dimen:copy()) end
+    end)
+    return true
+end
+
+--- opts: kind / state / mode / face / bordersize / radius
+function M.button(label, width, height, callback, opts)
+    opts = opts or {}
+    local state = opts.state
+    if not state then state = callback and "normal" or "disabled" end
+    return Button:new{
+        width = width, height = height,
+        label = label,
+        callback = callback,
+        kind = opts.kind or "secondary",
+        state = state,
+        mode = opts.mode,
+        face = opts.face,
+        bordersize = opts.bordersize or 1,
+        radius = opts.radius or 0,
     }
 end
 

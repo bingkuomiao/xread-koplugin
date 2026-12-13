@@ -1,30 +1,20 @@
--- xread.koplugin/xread/miui/repaint.lua
--- 刷新 / 延迟任务的合并器。
---
--- 背景：e-ink 上一次 "full" 刷新是真实的物理全刷（PW3 约 300~500ms 黑白闪），
--- 比 CPU 开销贵得多。插件里有一批「操作结束后稍等一会儿，再补一次全刷清残影」
--- 的逻辑（首页切节后的 quality cleanup、目录重建、弹层关闭等）。
--- 用户快速连点几次时，这些延迟任务会各自排一个定时器，等时间到了连续触发
--- 好几次全刷 —— 于是「点得快一点就黑闪好几下」。
---
--- 这个模块做三件事：
---   1. debounce(key, delay, fn)：同 key 的延迟任务只保留最后一个（覆盖式）。
---   2. paint(key, mode, rect, window)：同 key 的标脏请求在时间窗口内合并成一次，
---      full 优先于 ui，区域取并集。用于 dialog_transition / message_box 这类
---      「同一交互里连着标脏好几次」的路径。
---   3. full_later(key, delay, target)：延迟全刷，天然去抖。
---
--- 不做 setDirty 的同步降级：KOReader 的 setDirty 只是标记 dirty，同一轮事件
--- 循环里的多次标记本来就会合并成一次物理刷新；把 full 降成 ui 会留残影。
--- 本模块合并的是「跨 tick、但同属一次交互」的重复请求，那是 KOReader 帮不了的。
---
--- 所有合并动作都记在 M.stats 里；设置 XREAD_PERF_LOG=1 会在每次合并/冲刷后打
--- 一行 logger.dbg，方便在真机上确认门限是否真的生效（WSL 上测不出 e-ink 耗时）。
+-- xread.koplugin/xread/miui/repaint.lua 刷新 / 延迟任务的合并器。  背景：e-ink 上一次 "full" 刷新是真实的物理全刷（PW3 约 300~500ms 黑白闪），
+-- 比 CPU 开销贵得多。插件里有一批「操作结束后稍等一会儿，再补一次全刷清残影」 的逻辑（首页切节后的 quality cleanup、目录重建、弹层关闭等）。
+-- 用户快速连点几次时，这些延迟任务会各自排一个定时器，等时间到了连续触发 好几次全刷 —— 于是「点得快一点就黑闪好几下」。  这个模块做三件事：
+-- 1. debounce(key, delay, fn)：同 key 的延迟任务只保留最后一个（覆盖式）。 2. paint(key, mode, rect, window)：同 key 的标脏请求在时间窗口内合并成一次，
+-- full 优先于 ui，区域取并集。用于 dialog_transition / message_box 这类 「同一交互里连着标脏好几次」的路径。
+-- 3. full_later(key, delay, target)：延迟全刷，天然去抖。  不做 setDirty 的同步降级：KOReader 的 setDirty 只是标记 dirty，同一轮事件
+-- 循环里的多次标记本来就会合并成一次物理刷新；把 full 降成 ui 会留残影。 本模块合并的是「跨 tick、但同属一次交互」的重复请求，那是 KOReader 帮不了的。 
+-- 所有合并动作都记在 M.stats 里；设置 XREAD_PERF_LOG=1 会在每次合并/冲刷后打 一行 logger.dbg，方便在真机上确认门限是否真的生效（WSL 上测不出 e-ink 耗时）。
 
 local UIManager = require("ui/uimanager")
+local Timer = require("xread.core.timer")
 local logger = require("logger")
 local Geom = require("ui/geometry")
 local Geometry = require("xread.miui.modal_geometry")
+local Err = require("xread.err")
+local function guard(fn, ...) return Err.safe("repaint", "repaint.guard", nil, fn, ...) end
+local function probe(fn, ...) return Err.probe("repaint", "repaint.probe", fn, ...) end
 
 local M = {}
 
@@ -55,13 +45,78 @@ M.stats = {
 local function perf(fmt, ...)
     if os.getenv("XREAD_PERF_LOG") ~= "1" then return end
     -- LuaJIT 不允许在嵌套闭包里直接用 ...，先在里面格式化好再送 logger
-    local ok, msg = pcall(string.format, fmt, ...)
+    local ok, msg = guard(string.format, fmt, ...)
     if not ok then return end
-    pcall(function() logger.dbg("[XRead][Perf] " .. msg) end)
+    probe(function() logger.dbg("[XRead][Perf] " .. msg) end)
+end
+
+-- 0.6.195：非 e-ink（模拟器 / 普通 LCD）上把整屏 full 降成 ui。
+-- full 在 SDL 上是一次整窗重画：WSLg/桌面下会白闪，鼠标指针在那几帧里看不见指到哪
+-- （用户 0.6.193 反馈的现象）。e-ink 上 full 是清残影必需的物理全刷，不能降。
+-- 只在「整屏」语义上降级；局部区域请求本来就是 ui/partial。
+local _full_mode_cache
+function M.full_mode()
+    if _full_mode_cache then return _full_mode_cache end
+    -- 0.6.200：三档波形的验收基线需要能强制模式（只在测试环境里设）。
+    -- 生产不设这个变量，行为与 0.6.195 完全一致。
+    local forced = os.getenv("XREAD_REPAINT_MODE")
+    if forced == "full" or forced == "ui" or forced == "partial" or forced == "fast" then
+        _full_mode_cache = forced
+        probe(function() logger.info("[MiuRead][Repaint] force=" .. forced) end)
+        return _full_mode_cache
+    end
+    _full_mode_cache = "full"
+    guard(function()
+        local Device = require("device")
+        if Device and Device.hasEinkScreen and not Device:hasEinkScreen() then
+            _full_mode_cache = "ui"
+        end
+    end)
+    return _full_mode_cache
+end
+
+--- 统一标脏出口（v0.6.204）。
+-- 以前 8 处业务代码直接写 UIManager:setDirty(x, "full")，绕过了 full_mode()：
+-- 在模拟器/LCD 上仍按 e-ink 语义整窗重画（白闪、指针消失），而首页那批已经
+-- 走 full_mode() 的地方不会。这里收成一个入口，业务侧只允许调本函数。
+-- 兼容两种 KOReader 形态：
+--   · mode 是字符串："full" 先过 full_mode()；
+--   · mode 是函数（区域回调）：包一层，回调返回的 "full" 也过 full_mode()。
+-- 不做合并/延迟——合并语义仍归 M.paint / M.full_later，这里只负责模式归一。
+function M.setDirty(target, mode, region)
+    if type(mode) == "function" then
+        local raw = mode
+        mode = function()
+            local m, r = raw()
+            if m == "full" then m = M.full_mode() end
+            return m, r
+        end
+    elseif mode == "full" then
+        mode = M.full_mode()
+    end
+    UIManager:setDirty(target, mode, region)
+end
+
+-- 0.6.195：非 e-ink 上把 KOReader 自己的 "fast" 波形也降成 "ui"。
+-- 回首页时 ReaderUI 关闭 → KOReader 会新起一个 FileManager 实例并 show(fast)；
+-- 在 SDL 上 fast 仍是一次整窗重画（日志 Enqueued full），就是回首页那一下白闪、
+-- 鼠标指针看不见。e-ink 上 fast 是 A2 局部波形，必须保留，所以只改非 e-ink。
+do
+    local ok = guard(function()
+        local Device = require("device")
+        if not (Device and Device.hasEinkScreen and not Device:hasEinkScreen()) then return end
+        if type(UIManager.setDirty) ~= "function" or UIManager._xread_fast_downgraded then return end
+        local orig = UIManager.setDirty
+        UIManager.setDirty = function(self, target, refreshtype, region, dithering)
+            if refreshtype == "fast" then refreshtype = "ui" end
+            return orig(self, target, refreshtype, region, dithering)
+        end
+        UIManager._xread_fast_downgraded = true
+    end)
 end
 
 local function now()
-    local ok, socket = pcall(require, "socket")
+    local ok, socket = probe(require, "socket")
     if ok and socket and socket.gettime then
         return socket.gettime()
     end
@@ -78,7 +133,7 @@ function M.debounce(key, delay, fn)
     M.stats.debounce_calls = M.stats.debounce_calls + 1
     local previous = _timers[key]
     if previous then
-        pcall(function() UIManager:unschedule(previous.fn) end)
+        Timer.cancel("repaint.db." .. key)
         previous.cancelled = true
         M.stats.debounce_cancelled = M.stats.debounce_cancelled + 1
         perf("debounce cancel key=%s", key)
@@ -89,15 +144,15 @@ function M.debounce(key, delay, fn)
         _timers[key] = nil
         if entry.cancelled then return end
         M.stats.debounce_runs = M.stats.debounce_runs + 1
-        local ok, err = pcall(fn)
+        local ok, err = guard(fn)
         if not ok then
-            pcall(function()
+            guard(function()
                 logger.warn("[XRead][Repaint] task failed", key, tostring(err))
             end)
         end
     end
     _timers[key] = entry
-    UIManager:scheduleIn(delay or 0, entry.fn)
+    Timer.after("repaint.db." .. key, delay or 0, entry.fn)
 end
 
 --- 把同一交互里对同一 key 的多次标脏合并成一次。
@@ -125,12 +180,14 @@ function M.paint(key, mode, rect, window)
             if pending.mode == "full" then M.stats.full_issued = M.stats.full_issued + 1 end
             perf("paint flush key=%s mode=%s waited=%.3f merged=%d",
                 key, pending.mode, now() - pending.flush_at, pending.merged)
-            pcall(function()
-                UIManager:setDirty("all", pending.mode,
+            guard(function()
+                local m = pending.mode
+                if m == "full" then m = M.full_mode() end
+                UIManager:setDirty("all", m,
                     pending.rect and Geom:new(pending.rect) or nil)
             end)
         end
-        UIManager:scheduleIn(window or 0.12, pending.timer)
+        Timer.after("repaint.paint." .. key, window or 0.12, pending.timer)
         return
     end
 
@@ -150,7 +207,7 @@ end
 -- target 用 "all" 表示整屏；传 widget 时只标记该 widget。
 function M.full_later(key, delay, target)
     M.debounce(key, delay, function()
-        UIManager:setDirty(target or "all", "full")
+        M.setDirty(target or "all", "full")
     end)
 end
 
@@ -196,7 +253,7 @@ function M.commit()
             return
         end
     end
-    UIManager:setDirty("all", "full")
+    UIManager:setDirty("all", M.full_mode())
     M.stats.full_commit = M.stats.full_commit + 1
 end
 
@@ -206,7 +263,7 @@ function M.after(delay)
     local gen = surface_gen
     M.debounce(SURFACE_KEY, delay or 0.12, function()
         if gen ~= surface_gen then return end   -- 已被 commit 或更新的 after 取代
-        UIManager:setDirty("all", "full")
+        UIManager:setDirty("all", M.full_mode())
         M.stats.full_after = M.stats.full_after + 1
     end)
 end
@@ -260,6 +317,7 @@ function M.close(widget, mode)
         end
         mode = nil   -- 冻结不可用（拿不到 _repaint）：退回普通整屏 full
     end
+    if (mode or "full") == "full" then mode = M.full_mode() end
     UIManager:close(widget, mode or "full")
     M.stats.full_close = (M.stats.full_close or 0) + 1
     perf("close full mode=%s", tostring(mode or "full"))
@@ -301,9 +359,9 @@ function M.suspend_render(timeout)
     end
     _freeze.gen = _freeze.gen + 1
     local gen = _freeze.gen
-    UIManager:scheduleIn(timeout or 6, function()
+    Timer.after("repaint.freeze." .. tostring(gen), timeout or 6, function()
         if _freeze.active and _freeze.gen == gen then
-            pcall(function() M.resume_render(gen) end)
+            guard(function() M.resume_render(gen) end)
         end
     end)
     perf("suspend_render gen=%d", gen)
@@ -325,8 +383,8 @@ function M.resume_render(gen)
     end
     -- 丢弃冻结期间积压的刷新请求：它们指向的区域/内容都已过期，
     -- 恢复后统一整屏重画一次，避免先闪一堆旧区域再补全。
-    pcall(function() UIManager._refresh_stack = {} end)
-    UIManager:setDirty("all", "full")
+    guard(function() UIManager._refresh_stack = {} end)
+    UIManager:setDirty("all", M.full_mode())
     perf("resume_render gen=%s", tostring(gen))
     return true
 end
@@ -354,7 +412,7 @@ local _watch = {}
 -- 换算颜色在多套 BB 实现下不一致，且 768 次类型转换比直接读内存慢一个量级）。
 -- 第二个返回值是「为什么拿不到」的原因，供 XREAD_DIAG 诊断用（正常路径忽略）。
 function M.screen_fingerprint()
-    local ok, res, why = pcall(function()
+    local ok, res, why = guard(function()
         local Screen = require("device").screen
         if not Screen or not Screen.bb then return nil, "no screen.bb" end
         local bb = Screen.bb
@@ -403,14 +461,14 @@ function M.full_if_changed(key, delay, baseline)
         local h = M.screen_fingerprint()
         if h == nil or st.base == nil then
             -- 指纹不可用：保持旧行为（宁可多刷一次也不留残影）
-            UIManager:setDirty("all", "full")
+            UIManager:setDirty("all", M.full_mode())
             st.fired = st.fired + 1
             return
         end
         if h ~= st.base then
             st.base = h
             st.fired = st.fired + 1
-            UIManager:setDirty("all", "full")
+            UIManager:setDirty("all", M.full_mode())
             perf("settle fire key=%s", key)
         else
             st.skipped = st.skipped + 1
@@ -431,7 +489,7 @@ function M.cancel(key)
     local entry = _timers[tostring(key or "")]
     if not entry then return false end
     entry.cancelled = true
-    pcall(function() UIManager:unschedule(entry.fn) end)
+    Timer.cancel("repaint.db." .. key)
     _timers[key] = nil
     return true
 end
@@ -440,13 +498,13 @@ end
 function M.cancel_all()
     for key, entry in pairs(_timers) do
         entry.cancelled = true
-        pcall(function() UIManager:unschedule(entry.fn) end)
         _timers[key] = nil
     end
     for key, pending in pairs(_paints) do
-        pcall(function() UIManager:unschedule(pending.timer) end)
         _paints[key] = nil
     end
+    -- 句柄统一在 Timer 里，按前缀一次撤干净（含 pending.timer 与 freeze 看门狗）
+    Timer.cancel_prefix("repaint.")
 end
 
 --- 诊断/测试用：某个 key 是否还有待执行任务。

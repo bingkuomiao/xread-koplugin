@@ -1,3 +1,4 @@
+local Safe = require("xread.err").scope("util")
 local lfs = require("libs/libkoreader-lfs")
 local U = {}
 -- 墙上时钟（秒，带小数）。
@@ -5,12 +6,12 @@ local U = {}
 -- UI 卡在同步网络请求上的那几十秒它几乎不走。用它做 0.2s 防抖的后果是
 -- 点一次按钮后，接下来几十秒内的每次点击都被判成「还在防抖期」直接丢掉，
 -- 用户看到的就是「首页按钮点了没反应」。
-local socket_ok, socket_lib = pcall(require, "socket")
+local socket_ok, socket_lib = Safe.probe(require, "socket")
 function U.now()
     if socket_ok and socket_lib and socket_lib.gettime then
         return socket_lib.gettime()
     end
-    local ok, ffiutil = pcall(require, "ffi/util")
+    local ok, ffiutil = Safe.probe(require, "ffi/util")
     if ok and ffiutil and ffiutil.gettime then
         return ffiutil.gettime()
     end
@@ -298,7 +299,12 @@ function U.intro_text(s)
             out[#out + 1] = t
         end
     end
-    return table.concat(out, "\n"), dropped
+    local joined = table.concat(out, "\n")
+    if joined == "" and v ~= "" then
+        -- 0.6.265（#16）：整段被判成噪声时退回收窄原文，别再落到「暂无简介」。
+        joined = U.trim((v:gsub("<[^>]+>", " "):gsub("%s+", " "))):sub(1, 120)
+    end
+    return joined, dropped
 end
 local function raw_file_exists(p)
     local f=io.open(p,"rb")
@@ -314,7 +320,7 @@ local function recover_previous_file(p)
     if lfs.attributes(dir,"mode")~="directory" then return false end
     local best,best_time=nil,-1
     local escaped=name:gsub("([^%w])","%%%1")
-    local listed,iter,state=pcall(lfs.dir,dir)
+    local listed,iter,state=Safe.probe(lfs.dir,dir)
     if not listed or type(iter)~="function" then return false end
     for item in iter,state do
         if item==name..".previous" or item:match("^"..escaped.."%.previous%-%d+%-%d+$") then
@@ -353,7 +359,7 @@ local function cleanup_previous_files(p)
     local dir,name=tostring(p or ""):match("^(.*)/([^/]+)$")
     if not dir or dir=="" then dir="."; name=tostring(p or "") end
     if lfs.attributes(dir,"mode")~="directory" then return end
-    local listed,iter,state=pcall(lfs.dir,dir)
+    local listed,iter,state=Safe.probe(lfs.dir,dir)
     if not listed or type(iter)~="function" then return end
     local escaped=name:gsub("([^%w])","%%%1")
     for item in iter,state do
@@ -422,7 +428,7 @@ function U.remove_tree(p)
         return nil,err
     end
     if mode~="directory" then return true end
-    local ok,iter,state=pcall(lfs.dir,p)
+    local ok,iter,state=Safe.probe(lfs.dir,p)
     if not ok or type(iter)~="function" then return nil,tostring(iter or state or "无法读取目录") end
     for x in iter,state do
         if x~="." and x~=".." then
@@ -470,7 +476,7 @@ function U.move_file_safe(source,target,validator)
     if source=="" or target=="" then return nil,"invalid path" end
     if not U.file_exists(source) then return nil,"source missing" end
     if validator then
-        local called,valid,validation_error=pcall(validator,source)
+        local called,valid,validation_error=Safe.safe(validator,source)
         if not called or valid~=true then
             return nil,"source validation failed: "..tostring(called and validation_error or valid)
         end
@@ -494,7 +500,7 @@ function U.move_file_safe(source,target,validator)
             return nil,"rename failed: "..tostring(move_error).."; copy failed: "..tostring(copy_error)
         end
         if validator then
-            local called,valid,validation_error=pcall(validator,stage)
+            local called,valid,validation_error=Safe.safe(validator,stage)
             if not called or valid~=true then
                 os.remove(stage)
                 if target_exists then os.rename(old_backup,target) end
@@ -512,7 +518,7 @@ function U.move_file_safe(source,target,validator)
     end
 
     if validator then
-        local called,valid,validation_error=pcall(validator,target)
+        local called,valid,validation_error=Safe.safe(validator,target)
         if not called or valid~=true then
             os.remove(target)
             if target_exists then os.rename(old_backup,target) end
@@ -531,7 +537,7 @@ function U.extract_balanced_json(text,marker)
     local p=text:find(marker,1,true); if not p then return nil end; p=text:find("{",p,true); if not p then return nil end
     local depth,quote,esc=0,false,false; for i=p,#text do local c=text:sub(i,i); if quote then if esc then esc=false elseif c=="\\" then esc=true elseif c=='"' then quote=false end else if c=='"' then quote=true elseif c=="{" then depth=depth+1 elseif c=="}" then depth=depth-1; if depth==0 then return text:sub(p,i) end end end end
 end
-function U.clamp(v,a,b) v=tonumber(v) or a; if v<a then return a elseif v>b then return b end return v end
+function U.clamp(v,a,b) return require("xread.ui.metrics").clamp(v,a,b) end   -- 0.6.243：实现在 metrics 叶子
 function U.percent(n,d) d=tonumber(d) or 0; if d<=0 then return 0 end return math.floor(U.clamp((tonumber(n) or 0)*100/d,0,100)+.5) end
 function U.now_text(t) t=tonumber(t) or 0; return t>0 and os.date("%Y-%m-%d %H:%M:%S",t) or "—" end
 function U.shell_quote(s) return "'"..tostring(s):gsub("'","'\\''").."'" end

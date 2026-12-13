@@ -3,6 +3,7 @@
 -- CJK and optional monochrome Emoji faces. All failures fall back to KOReader's
 -- normal Font:getFace path so a missing font can never block the popup.
 
+local Safe = require("xread.err").scope("thoughtfacefactory")
 local Font = require("ui/font")
 local FontList = require("fontlist")
 local Freetype = require("ffi/freetype")
@@ -21,7 +22,7 @@ local FaceFactory = {
 
 local function file_exists(path)
     if type(path) ~= "string" or path == "" then return false end
-    local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+    local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
     if ok_lfs and lfs and type(lfs.attributes) == "function" then
         return lfs.attributes(path, "mode") == "file"
     end
@@ -32,7 +33,7 @@ end
 
 local function realpath(path)
     if not file_exists(path) then return nil end
-    local ok, ffiutil = pcall(require, "ffi/util")
+    local ok, ffiutil = Safe.probe(require, "ffi/util")
     if ok and ffiutil and type(ffiutil.realpath) == "function" then
         return ffiutil.realpath(path) or path
     end
@@ -44,7 +45,7 @@ local function resolve_bundled_font(fontname)
     local direct = FontList.fontdir and (FontList.fontdir .. "/" .. fontname) or nil
     if direct and file_exists(direct) then return realpath(direct) end
 
-    local ok, fonts = pcall(FontList.getFontList, FontList)
+    local ok, fonts = Safe.safe(FontList.getFontList, FontList)
     if not ok or type(fonts) ~= "table" then return nil end
     for _, path in ipairs(fonts) do
         if type(path) == "string" then
@@ -82,11 +83,11 @@ function FaceFactory:findEmojiFont()
         "/mnt/onboard/.adds/koreader/plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
         "/sdcard/koreader/plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf",
     }
-    local ok_ds, DataStorage = pcall(require, "datastorage")
+    local ok_ds, DataStorage = Safe.probe(require, "datastorage")
     if ok_ds and DataStorage then
         for _, method in ipairs({"getDataDir", "getFullDataDir"}) do
             if type(DataStorage[method]) == "function" then
-                local ok_dir, data_dir = pcall(DataStorage[method], DataStorage)
+                local ok_dir, data_dir = Safe.safe(DataStorage[method], DataStorage)
                 if ok_dir and type(data_dir) == "string" and data_dir ~= "" then
                     bundled_candidates[#bundled_candidates + 1] = data_dir .. "/plugins/miuread.koplugin/fonts/NotoEmoji-VariableFont_wght.ttf"
                 end
@@ -130,14 +131,14 @@ function FaceFactory:findEmojiFont()
     }
     if ok_ds and DataStorage then
         if type(DataStorage.getDataDir) == "function" then
-            local ok_dir, data_dir = pcall(DataStorage.getDataDir, DataStorage)
+            local ok_dir, data_dir = Safe.safe(DataStorage.getDataDir, DataStorage)
             if ok_dir and type(data_dir) == "string" and data_dir ~= "" then
                 candidates[#candidates + 1] = data_dir .. "/plugins/miuread.koplugin/fonts/NotoEmoji-Regular.ttf"
                 candidates[#candidates + 1] = data_dir .. "/fonts/NotoEmoji-Regular.ttf"
             end
         end
         if type(DataStorage.getFullDataDir) == "function" then
-            local ok_dir, data_dir = pcall(DataStorage.getFullDataDir, DataStorage)
+            local ok_dir, data_dir = Safe.safe(DataStorage.getFullDataDir, DataStorage)
             if ok_dir and type(data_dir) == "string" and data_dir ~= "" then
                 candidates[#candidates + 1] = data_dir .. "/plugins/miuread.koplugin/fonts/NotoEmoji-Regular.ttf"
                 candidates[#candidates + 1] = data_dir .. "/fonts/NotoEmoji-Regular.ttf"
@@ -158,7 +159,7 @@ function FaceFactory:findEmojiFont()
     -- Last chance: some KOReader builds expose user/system font paths without
     -- a predictable basename. Accept only paths whose names explicitly say
     -- Emoji, avoiding accidental dependency on unrelated plugin assets.
-    local ok, fonts = pcall(FontList.getFontList, FontList)
+    local ok, fonts = Safe.safe(FontList.getFontList, FontList)
     if ok and type(fonts) == "table" then
         for _, path in ipairs(fonts) do
             if type(path) == "string" and path:lower():find("emoji", 1, true) then
@@ -208,7 +209,7 @@ end
 
 function FaceFactory:init()
     if self.initialized then return end
-    pcall(function()
+    Safe.safe(function()
         local cre = require("document/credocument")
         if cre and type(cre.engineInit) == "function" then cre:engineInit() end
     end)
@@ -229,7 +230,7 @@ function FaceFactory:getFontPaths(font_name)
     end
 
     local paths, seen = {}, {}
-    local ok, cre = pcall(function()
+    local ok, cre = Safe.safe(function()
         local module = require("document/credocument")
         return module and type(module.engineInit) == "function" and module:engineInit() or module
     end)
@@ -237,7 +238,7 @@ function FaceFactory:getFontPaths(font_name)
         for index = 1, 4 do
             local bold = index >= 3
             local italic = index == 2 or index == 4
-            local ok_path, path = pcall(cre.getFontFaceFilenameAndFaceIndex, font_name, bold, italic)
+            local ok_path, path = Safe.safe(cre.getFontFaceFilenameAndFaceIndex, font_name, bold, italic)
             path = ok_path and realpath(path) or nil
             if path and not seen[path] then
                 seen[path] = true
@@ -258,13 +259,13 @@ function FaceFactory:_buildFace(path, size, scale_size)
     -- must do the same or they become dramatically smaller on 300-ppi Kindles.
     local scaled_size = orig_size
     if scale_size ~= false and Screen and type(Screen.scaleBySize) == "function" then
-        local ok_scale, value = pcall(Screen.scaleBySize, Screen, orig_size)
+        local ok_scale, value = Safe.safe(Screen.scaleBySize, Screen, orig_size)
         if ok_scale and tonumber(value) and tonumber(value) > 0 then
             scaled_size = math.max(8, math.floor(tonumber(value) + .5))
         end
     end
 
-    local ok, ftsize = pcall(Freetype.newFaceSize, path, scaled_size)
+    local ok, ftsize = Safe.safe(Freetype.newFaceSize, path, scaled_size)
     if not ok or not ftsize then
         logger.warn("[MiuRead][ThoughtPopup] unable to open fallback font:", tostring(path))
         return nil
@@ -335,7 +336,7 @@ local function unscale_size(final_size)
     if not Screen or type(Screen.scaleBySize) ~= "function" then return final_size end
     local best, best_diff = final_size, math.huge
     for logical = 8, math.min(255, final_size + 32) do
-        local ok, scaled = pcall(Screen.scaleBySize, Screen, logical)
+        local ok, scaled = Safe.safe(Screen.scaleBySize, Screen, logical)
         scaled = ok and tonumber(scaled) or nil
         if scaled then
             local diff = math.abs(scaled - final_size)
@@ -349,7 +350,7 @@ end
 local function legacy_face(font_name, size, fallback_name, size_is_final)
     local logical_size = size_is_final and unscale_size(size) or size
     if type(font_name) == "string" and font_name ~= "" then
-        local ok, face = pcall(Font.getFace, Font, font_name, logical_size)
+        local ok, face = Safe.safe(Font.getFace, Font, font_name, logical_size)
         if ok and face then return face end
     end
     return Font:getFace(fallback_name or "cfont", logical_size)
