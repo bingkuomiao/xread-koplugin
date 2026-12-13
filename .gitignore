@@ -16,8 +16,6 @@ dist/
 tests/reports/
 tests/.resume/
 tests/*.log
-wsl-setup/probe*/
-wsl-setup/*.log
 tmp/
 
 # 出包产物
