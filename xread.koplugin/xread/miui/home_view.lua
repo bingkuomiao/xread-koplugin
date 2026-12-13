@@ -170,7 +170,19 @@ function HomeWidget:update(opts, refresh_kind)
     elseif refresh_kind == "header" and self.header_dimen then previous_region = self.header_dimen:copy()
     elseif refresh_kind == "content" and self.content_dimen then previous_region = self.content_dimen:copy()
     elseif refresh_kind == "page" and self.dimen then previous_region = self.dimen:copy() end
-    self.opts = opts or self.opts or {}
+    -- 0.6.293：局部刷新传进来的是「补丁」而不是「全量 opts」（如统计卡算完只传
+    -- {local_stats=...}）。原来直接整表替换，会把 title/account_name/shelf_books
+    -- 等字段全丢掉，_rebuild() 于是回落到默认值：标题变「觅阅」、账号变「未登录」、
+    -- 书架变空态。这里改成浅合并，补丁只覆盖自己带的键。
+    if opts then
+        local merged = {}
+        local base = self.opts or {}
+        for k, v in pairs(base) do merged[k] = v end
+        for k, v in pairs(opts) do merged[k] = v end
+        self.opts = merged
+    else
+        self.opts = self.opts or {}
+    end
     if type(self.opts.on_interaction)=="function" then
         self._miu_resume_interaction_callback=self.opts.on_interaction
     end

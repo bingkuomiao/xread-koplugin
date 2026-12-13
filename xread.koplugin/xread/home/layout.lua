@@ -107,8 +107,10 @@ function M._build_header(self, children, m)
     local sync_width=math.min(math.floor(header_w*.19),icon_size+UiScale.dp(3,2,5)+measured(sync,label_face,true)+inside*2)
     local time_string=tostring(self.opts.time_text or "--:--")
     local time_cell
-    add("title",measured(self.opts.title or "觅阅",title_face,true)+inside*2,function(w)
-        return Ui.text(self.opts.title or "觅阅",w,m.header_h,title_face,{bold=true})
+    -- 0.6.293：兜底标题与插件名对齐（原为 miui 品牌名「觅阅」，一旦 opts 丢字段
+    -- 就会在用户面前露出另一套品牌，见 home_view:update 的浅合并修复）。
+    add("title",measured(self.opts.title or "阅读X",title_face,true)+inside*2,function(w)
+        return Ui.text(self.opts.title or "阅读X",w,m.header_h,title_face,{bold=true})
     end,self.opts.on_header_title,0)
     local account_cell
     add("account",account_width,function(w)

@@ -1,0 +1,56 @@
+#!/bin/bash
+# TC-162 首页局部刷新不得整表替换 opts（0.6.293）
+#
+# 背景：用户从 0.6.288/289 起看到首页左上角变成「觅阅」、账号变「未登录」、
+#   书架变"书架还是空的"。不是代码被污染，是 0.6.289 把「本地阅读」统计改成
+#   上屏后 0.15s 再算，算完调用 hv:update({local_stats=...}, "content")；
+#   而 HomeWidget:update 原来是 self.opts = opts（整表替换），补丁一进来
+#   title / account_name / shelf_books / hero 全被丢掉，_rebuild() 回落到默认值。
+# 判据（静态契约）：
+#   1) HomeWidget:update 里有浅合并（for k, v in pairs(base/opts)），不再直接 self.opts = opts；
+#   2) 保留 opts 为空时的兜底 self.opts = self.opts or {}；
+#   3) 首页标题兜底不再是 miui 品牌名「觅阅」。
+CASE_ID="162_home_update_merge"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-162 首页 update 浅合并与标题兜底"
+
+out=$(python3 - "$PLUGIN_SRC" <<'PY'
+import re, sys, io
+
+root = sys.argv[1]
+hv = io.open(root + "/xread/miui/home_view.lua", encoding="utf-8").read()
+ly = io.open(root + "/xread/home/layout.lua", encoding="utf-8").read()
+
+def bad(msg):
+    print("FAIL " + msg)
+    sys.exit(0)
+
+m = re.search(r"function HomeWidget:update\(opts, refresh_kind\)(.*?)\nend\n", hv, re.S)
+if not m:
+    bad("找不到 HomeWidget:update")
+body = m.group(1)
+if re.search(r"^\s*self\.opts\s*=\s*opts\s+or\s+self\.opts", body, re.M):
+    bad("HomeWidget:update 仍是整表替换（局部刷新会丢 title/account_name/shelf_books）")
+if "for k, v in pairs(base) do merged[k] = v end" not in body:
+    bad("HomeWidget:update 缺少 base 拷贝（浅合并不完整）")
+if "for k, v in pairs(opts) do merged[k] = v end" not in body:
+    bad("HomeWidget:update 缺少补丁覆盖（浅合并不完整）")
+if "self.opts = opts or self.opts or {}" in hv:
+    bad("home_view 中仍有整表替换的旧写法")
+if '"觅阅"' in ly:
+    bad("layout.lua 标题兜底仍是「觅阅」（opts 丢字段时会露出另一套品牌名）")
+if 'self.opts.title or "阅读X"' not in ly:
+    bad("layout.lua 标题兜底不是「阅读X」")
+
+print("OK update 浅合并、标题兜底为阅读X")
+PY
+)
+
+log "  $out"
+case "$out" in
+    OK*) : ;;
+    *)   fail "${out#FAIL }" ;;
+esac
+
+case_finish
