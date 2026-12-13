@@ -2,8 +2,8 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-13
 >
-> **当前线上版本 v0.6.291**：`xread.koplugin_v0.6.291_20261213-1511.tar.gz`（579337 B，md5 `da6c04defdac569d43157156a869b129`）
-> 配套 `zip`（696576 B，md5 `cc3fa98ca9758b5823646aeb9de210cd`）与 `filelist.json` 已同步到 NAS `plugin/` 目录。
+> **当前线上版本 v0.6.292**：`xread.koplugin_v0.6.292_20261213-1715.tar.gz`（576388 B，md5 `f996a1f0dbd193b688079bbcde8cfb9f`）
+> 配套 `zip`（692304 B，md5 `165270dff2ffed8c21019e530382a968`）与 `filelist.json` 已同步到 NAS `plugin/` 目录（远端保留 292/291/290 三个规范包）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
