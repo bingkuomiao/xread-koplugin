@@ -11,7 +11,8 @@ xread-koplugin/
 ├── doc/                文档（全部在这里）
 │   ├── README.md                 安装、开发、回归、出包（主文档）
 │   ├── KOPlugin热更新发布说明.md 热更新机制、包格式、发布记录
-│   └── WSL2模拟测试指南.md       模拟器环境搭建与常用命令
+│   ├── WSL1模拟测试指南.md       WSL1（无 VT-x）环境搭建与常见坑
+│   └── WSL2模拟测试指南.md       WSL2 环境搭建与常用命令
 ├── tests/              全量回归（154 个 case，152 例进全量；run_all.sh --resume 可续跑）
 └── xread.koplugin/     插件源码（225 文件 / 141 Lua）
 ```
@@ -20,6 +21,7 @@ xread-koplugin/
 
 - 安装与使用 → [`doc/README.md`](doc/README.md)
 - 出包（发布版 tar.gz + 测试版 zip）→ [`doc/README.md`](doc/README.md) 的「发布」一节
+- WSL1 环境 → [`doc/WSL1模拟测试指南.md`](doc/WSL1模拟测试指南.md)
 - 热更新机制 → [`doc/KOPlugin热更新发布说明.md`](doc/KOPlugin热更新发布说明.md)
 - 跑回归 → `cd tests && bash run_all.sh --resume`
 - 静态检查 → `bash xread.koplugin/tools/lint.sh`

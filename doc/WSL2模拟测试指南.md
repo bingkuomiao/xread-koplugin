@@ -138,17 +138,17 @@ wsl.exe -d Ubuntu -u root -e bash -lc 'cd /root/xread-koplugin-src/xread.koplugi
 
 # 只验证不重新打包 / 指定用例
 wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh'
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention 17_cover_api'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 29_updater_guard 10_package_consistency 41_build_reproducible 101_cover_pipeline_globals'
 
 # 真实 NAS 端到端热更新（先上传到服务端；参数=把本地降级到的版本）
 wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/webdav_e2e.sh 0.5.9'
 ```
 
 报告（含截图）在 `tests/reports/<时间戳>/SUMMARY.md`（不入库）；改代码后重跑启动命令即自动同步源码。
-- TC-12 = 列目录模式 zip 热更新全流程（filelist.json + zip + md5 sidecar，含同名解压目录校验）；
-- TC-16 = 列目录挑最新（filelist.json 放两个包：高版本 / 时间戳更新的低版本，验证按语义版本挑中高版本、不误装旧包、包内版本裁决）；
-- TC-13 = 包留存策略（设备端只保留最近 3 次）；
-- TC-17 = 统一封面接口纯 Lua 单测（LuaJIT + mock socket.http，不依赖模拟器/NAS）：验证 `path=<customCoverUrl||coverUrl 原值>`、统一带 accessToken/secureKey/userNS、未登录网络书 URL 正确、Referer 为合法 header、本地书 401 重登重试。
+- `29_updater_guard` = 升级器装包防线（造旧包 / 版本不符包 / 路径穿越包，验证版本裁决与不越界）；
+- `10_package_consistency` = 运行时 tar / 交付 zip / 源码 / 部署目录四方一致（含包内不得混入 tests/）；
+- `41_build_reproducible` = 同一 stamp 两次构建 md5 一致；
+- `101_cover_pipeline_globals` = 统一封面接口纯 Lua 单测（LuaJIT + mock socket.http，不依赖模拟器/NAS）：验证 `path=<customCoverUrl||coverUrl 原值>`、统一带 accessToken/secureKey/userNS、未登录网络书 URL 正确、Referer 为合法 header、本地书 401 重登重试。
 前三者用本地 http.server 模拟，只有 `webdav_e2e.sh` 需连真实 NAS。旧散文件更新用例（原 TC-11）已随老版本兼容代码一并移除。
 
 > 热更新现为纯列目录模式：列 `/plugin` 目录（webdav `getWebdavFileList` / raw `filelist.json`）按包名语义版本挑最新包，无 manifest 清单、无回退。发布端 `tools/release.sh` 一次出 tar.gz（发布版，进 filelist）+ zip（测试版，不进 filelist），各带同名 `.md5` sidecar；服务端保留最近 3 个包。详见 `KOPlugin热更新发布说明.md`。
@@ -159,13 +159,13 @@ wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/webdav_e2e.sh 0.5.9'
 
 ```powershell
 # 全流程：阅读X → 书架 → 开小说 → 正文 → 目录 → 跳章 → 正文阅读 → 返回书架 → 返回首页（13 步截图）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 14_full_flow_touch'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 02_reading_open'
 # 首页所有可点击按钮（每个按钮独立会话，互不干扰）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 15a_home_buttons'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 06_home'
 # 阅读工具栏所有按钮
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 15b_toolbar_buttons'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 03_toolbar'
 # 首页「更多」页所有菜单项
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 15c_more_menu'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 100_home_more_plugin'
 ```
 
 **真机触摸关键坐标**（Xvfb 屏幕 1072×1448，与截图一致）：
@@ -211,7 +211,7 @@ cd /opt/koreader && ./lib/koreader/luajit -e "local f,e=loadfile('lib/koreader/p
 DISPLAY=:99 import -window root /mnt/d/<路径>/manual_shot.png
 
 # 指定用例（用 cases/ 下的文件名，不要带 .sh）
-bash tests/run_all.sh --only 02_reading_open 12_update_zip
+bash tests/run_all.sh --only 02_reading_open 29_updater_guard
 
 # 校验服务端热更新包（列目录 + md5 对拍）
 curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'

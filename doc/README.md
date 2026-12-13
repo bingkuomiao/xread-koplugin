@@ -44,7 +44,7 @@ xread-koplugin/
 
 ## 本地开发 / 回归测试
 
-环境：WSL Ubuntu + KOReader 模拟器（详见 `doc/WSL2模拟测试指南.md`）。
+环境：WSL Ubuntu + KOReader 模拟器。WSL1（无 VT-x）见 `doc/WSL1模拟测试指南.md`，WSL2 见 `doc/WSL2模拟测试指南.md`。
 
 仓库自带全量回归：`tests/` 下 **154 个 case**，其中 152 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
 
@@ -108,4 +108,5 @@ cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
 | --- | --- |
 | `doc/README.md` | 本文件：安装、开发、回归、出包 |
 | `doc/KOPlugin热更新发布说明.md` | 热更新机制、包格式、历史发布记录 |
+| `doc/WSL1模拟测试指南.md` | 无 VT-x 机器的 WSL1 搭法、差异与常见坑 |
 | `doc/WSL2模拟测试指南.md` | 模拟器环境、用例组织与常用命令 |

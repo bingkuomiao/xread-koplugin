@@ -240,9 +240,9 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 | `xread.koplugin/tools/release.sh` | **当前发布入口**：一次出发布版 tar.gz + 测试版 zip，各自 md5，只登记 tar.gz 进 filelist.json，内置可复现校验 |
 | `xread.koplugin/tools/build_release.py` | 底层可复现构建（同 stamp 多次 md5 一致），被 release.sh 调用 |
 | `_meta.lua` | 版本号唯一事实来源 |
-| `tests/cases/12_update_zip.sh` | 列目录模式 zip 更新全流程（本地 http.server，不依赖 NAS） |
-| `tests/cases/16_filelist_latest.sh` | 列目录挑最高语义版本（时间戳更新的低版本不误装）、包内版本裁决 |
-| `tests/cases/13_package_retention.sh` | 设备端包留存策略：预置 4 个历史包，验证只保留最近 3 次 |
+| `tests/cases/29_updater_guard.sh` | 升级器装包防线：造旧包 / 版本不符包 / 路径穿越包，验证版本裁决与不越界 |
+| `tests/cases/10_package_consistency.sh` | 运行时 tar / 交付 zip / 源码 / 部署一致，包内不得混入 tests/ |
+| `tests/cases/41_build_reproducible.sh` | 同一 stamp 两次构建 md5 一致 |
 | `tests/webdav_e2e.sh` | 真实 NAS 端到端：本地降级 → 走 webdav 列目录更新 → 校验版本/文件/落盘结构 |
 
 ## 八、验证命令
@@ -253,7 +253,7 @@ curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" 
 # 与本地 release/<版本>/v1/ 下的 .md5 sidecar 逐行比对
 
 # 本地模拟更新全流程（WSL Ubuntu）：列目录更新 + 挑最新 + 包留存
-bash tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention
+bash tests/run_all.sh --only 29_updater_guard 10_package_consistency 41_build_reproducible
 
 # 真实 NAS 端到端（需先把 release/<版本>/v1 的 tar.gz + .md5 + filelist.json 上传到 plugin/）
 bash tests/webdav_e2e.sh 0.5.7   # 参数=把本地降级到的版本
