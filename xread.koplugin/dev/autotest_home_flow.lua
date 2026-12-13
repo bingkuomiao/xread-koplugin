@@ -1,0 +1,2153 @@
+-- xread.koplugin/xread/autotest_home_flow.lua
+-- 首页自动验收 flow（0.6.209 从 feature_home.lua 拆出）。
+-- 仅由 XREAD_AUTOTEST=home / XREAD_AUTOTEST_FLOW 使用；方法仍挂在 XRead 上。
+local Night = require("xread.reader_night")
+local Autotest = require("xread.autotest")
+local UIManager = require("ui/uimanager")
+local InputDialog = require("ui/widget/inputdialog")
+local Trapper = require("ui/trapper")
+local Event = require("ui/event")
+local Screen = require("device").screen
+local logger = require("logger")
+local _ = require("gettext")
+local T = require("ffi/util").template
+local BookFilter = require("xread.book_filter")
+local Layout = require("xread.ui.layout")
+local MiuiShelf = require("xread.miui.full_shelf_view")
+local MiuiHome = require("xread.miui.home_view")
+local Repaint = require("xread.miui.repaint")
+local UiScale = require("xread.miui.ui_scale")
+local ReadingStats = require("xread.reading_stats")
+local ProgressToast = require("xread.progress_toast")
+local Perf = require("xread.perf")
+local ActivityStatus = require("xread.activity_status")
+local WallClock = require("xread.wall_clock")
+
+local M = {}
+
+function M.install(env)
+    local XRead = env.XRead
+    local SHARED = env.SHARED
+    local BackendProbe = env.BackendProbe
+
+    function XRead:_runHomeAutotestFlow(flow)
+        flow = tostring(flow or "")
+        local function mark(tag) Autotest.log("" .. tag) end
+        if flow == "display_size" then
+            -- 三档界面字号依次重建首页：验证 compact/standard/large 都不溢出、不崩。
+            -- 这是 UiScale 唯一会改变全局几何的开关，改动布局常量时必须跑一遍。
+            UIManager:scheduleIn(4, function()
+                local UiScale = require("xread.miui.ui_scale")
+                local modes = { "standard", "compact", "large" }
+                local i = 0
+                local step
+                step = function()
+                    i = i + 1
+                    if i > #modes then
+                        UiScale.setDisplayMode("standard")
+                        mark("flow=display_size done")
+                        return
+                    end
+                    local mode = modes[i]
+                    UiScale.setDisplayMode(mode)
+                    pcall(function()
+                        if self._home_view then
+                            UIManager:close(self._home_view)
+                            self._home_view = nil
+                        end
+                        self:showHome(1)
+                    end)
+                    mark("flow=display_size mode=" .. mode
+                        .. " sw=" .. tostring(Screen:getWidth())
+                        .. " sh=" .. tostring(Screen:getHeight()))
+                    UIManager:scheduleIn(4, step)
+                end
+                step()
+            end)
+        elseif flow == "rotate" then
+            -- 横屏/竖屏各重建一次首页：布局必须按新尺寸重算，封面不能越界。
+            UIManager:scheduleIn(6, function()
+                local function rebuild()
+                    if self._home_view then
+                        UIManager:close(self._home_view)
+                        self._home_view = nil
+                    end
+                    pcall(function() self:showHome(1) end)
+                end
+                pcall(function() Screen:setRotationMode(1) end)
+                UIManager:scheduleIn(3, function()
+                    rebuild()
+                    UIManager:scheduleIn(4, function()
+                        mark("flow=rotate landscape=" .. tostring(Screen:getWidth())
+                            .. "x" .. tostring(Screen:getHeight()))
+                        pcall(function() Screen:setRotationMode(0) end)
+                        UIManager:scheduleIn(3, function()
+                            rebuild()
+                            UIManager:scheduleIn(4, function()
+                                mark("flow=rotate done portrait=" .. tostring(Screen:getWidth())
+                                    .. "x" .. tostring(Screen:getHeight()))
+                            end)
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "remove_twice" then
+            -- 0.6.179 回归：长按删除确认框 → 关闭（等价点「忽略」）→ 再长按必须还能弹。
+            -- 只验证「防重入标记在框关闭后是否解除」，不真的删书。
+            UIManager:scheduleIn(8, function()
+                local books = self.meta_cache:getShelf(nil) or {}
+                local book = books[1]
+                if not book then mark("flow=remove_twice no_book") return end
+                self:removeBookFlow(book)
+                local box1 = self._remove_confirm_box
+                UIManager:scheduleIn(3, function()
+                    local box = require("xread.message_box")
+                    box.close()   -- 与点「忽略」走同一条关闭路径
+                    mark("flow=remove_twice closed1 showing="
+                        .. tostring(UIManager:isWidgetShown(box1)))
+                    UIManager:scheduleIn(1, function()
+                        self:removeBookFlow(book)
+                        UIManager:scheduleIn(2, function()
+                            local box2 = self._remove_confirm_box
+                            mark("flow=remove_twice done reopened="
+                                .. tostring(UIManager:isWidgetShown(box2))
+                                .. " newbox=" .. tostring(box2 ~= box1))
+                            box.close()
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "about" then
+            -- 0.6.179 回归：首页直接开「关于本机」，看后端版本与固件版本行。
+            UIManager:scheduleIn(6, function()
+                self:showAboutPanel()
+                mark("flow=about done")
+                if os.getenv("XREAD_SHOT") == "1" then
+                    local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
+                    for i = 1, 3 do
+                        local n = i
+                        UIManager:scheduleIn(3 + n * 4, function()
+                            pcall(function()
+                                local f = base:gsub("%.png$", "") .. "_" .. tostring(n) .. ".png"
+                                require("device").screen.bb:writePNG(f)
+                                Autotest.log("shot=" .. f)
+                            end)
+                        end)
+                    end
+                end
+            end)
+        elseif flow == "settings" then
+            -- 0.6.184 回归：设置页不再有「滑动操作」区块（手势管理已下线）
+            UIManager:scheduleIn(6, function()
+                self:showSettings()
+                mark("flow=settings done")
+                if os.getenv("XREAD_SHOT") == "1" then
+                    local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
+                    for i = 1, 2 do
+                        local n = i
+                        UIManager:scheduleIn(2 + n * 2, function()
+                            pcall(function()
+                                local f = base:gsub("%.png$", "") .. "_" .. tostring(n) .. ".png"
+                                require("device").screen.bb:writePNG(f)
+                                Autotest.log("shot=" .. f)
+                            end)
+                        end)
+                    end
+                end
+            end)
+        elseif flow == "cache_ttl_unit" then
+            -- 0.6.187（R10）单元验收：45 天没碰过的书整本清掉、2 天的留着、
+            -- 正在读的那本（keep_dir）即使过期也留着。
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local CC = require("xread.chapter_cache")
+                    local lfs = require("libs/libkoreader-lfs")
+                    local util = require("util")
+                    local root = "/tmp/xr_cc_ttl"
+                    pcall(function() lfs.rmdir(root) end)
+                    util.makePath(root)
+                    local now = os.time()
+                    local age_log = {}
+                    local function mk(name, age_days)
+                        local dir = root .. "/" .. name
+                        util.makePath(dir)
+                        local f = io.open(dir .. "/00001.txt", "w")
+                        if f then f:write("x") f:close() end
+                        local used = dir .. "/.used"
+                        f = io.open(used, "w")
+                        if f then f:write("1") f:close() end
+                        -- koreader 的 lfs.touch 不吃 atime/mtime 两个参数（返回 nil），
+                        -- 用例里直接用 shell 的 touch -d 把 .used 改成 N 天前
+                        pcall(os.execute, string.format("touch -d '%d days ago' '%s'", age_days, used))
+                        age_log[#age_log + 1] = string.format("%s:age=%s", name,
+                            tostring(now - (lfs.attributes(used, "modification") or now)))
+                    end
+                    mk("bookOld", 45)      -- 期望被清
+                    mk("bookKeep", 45)     -- 期望保留（正在读）
+                    mk("bookFresh", 2)     -- 期望保留
+                    local cc = CC:new(root)
+                    local freed, books = cc:gcByAge(30 * 86400, root .. "/bookKeep")
+                    local old_left = lfs.attributes(root .. "/bookOld", "mode") and 1 or 0
+                    local keep_left = lfs.attributes(root .. "/bookKeep", "mode") and 1 or 0
+                    local fresh_left = lfs.attributes(root .. "/bookFresh", "mode") and 1 or 0
+                    mark(string.format("cache_ttl_unit freed=%s books=%s old_left=%d keep_left=%d fresh_left=%d",
+                        tostring(freed), tostring(books), old_left, keep_left, fresh_left))
+                    mark("cache_ttl_unit ages " .. table.concat(age_log, " | "))
+                end)
+            end)
+        elseif flow == "release_state_unit" then
+            -- 0.6.188（O4）：releaseReadingState 的两条入口语义要可验收
+            --   无 force、open_path 还在 → 必须拒绝（false），否则换章窗口会误清目录
+            --   force（onCloseDocument 已确认不是换章）→ 必须放行（true）并清空阅读态
+            --   SHARED.books 是书架数据不是阅读态，必须保留
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local plugin = self
+                    local saved = {
+                        book = SHARED.book, chapters = SHARED.chapters, index = SHARED.index,
+                        doc_first = SHARED.doc_first, doc_last = SHARED.doc_last,
+                        file_last = SHARED.file_last, open_path = SHARED.open_path,
+                        books = SHARED.books,
+                        chrome_idx = SHARED._chrome_idx, chrome_file = SHARED._chrome_file,
+                        end_turn_path = SHARED._end_turn_path,
+                        end_turn_target = SHARED._end_turn_target,
+                        end_turn_at = SHARED._end_turn_at,
+                        turning = SHARED._chapter_turning,
+                        turning_reason = SHARED._chapter_turn_reason,
+                        turning_gen = SHARED._chapter_turning_gen,
+                    }
+                    local books_ref = SHARED.books or { { name = "unit_shelf_book", author = "unit" } }
+                    SHARED.book = { name = "unit_book", author = "unit" }
+                    SHARED.chapters = { { title = "第1章" }, { title = "第2章" } }
+                    SHARED.index = 2
+                    SHARED.doc_first, SHARED.doc_last, SHARED.file_last = 1, 2, 2
+                    SHARED.open_path = "/tmp/xr_release_unit.html"
+                    SHARED.books = books_ref
+                    -- 0.6.193：把 release 会清掉的其余现场字段也铺上，验证「全字段清空」
+                    SHARED._chrome_idx, SHARED._chrome_file = 2, SHARED.open_path
+                    SHARED._end_turn_path, SHARED._end_turn_target, SHARED._end_turn_at =
+                        SHARED.open_path, 3, os.time()
+                    SHARED._chapter_turning, SHARED._chapter_turn_reason = true, "end_of_book"
+                    SHARED._chapter_turning_gen = 7
+
+                    local noforce = plugin:releaseReadingState("unit_noforce")
+                    local forced = plugin:releaseReadingState("unit_force", true)
+                    local cleared = (SHARED.book == nil and SHARED.chapters == nil
+                        and SHARED.index == nil and SHARED.doc_last == nil
+                        and SHARED.file_last == nil and SHARED.doc_first == nil
+                        and SHARED._chrome_idx == nil and SHARED._chrome_file == nil
+                        and SHARED._end_turn_path == nil and SHARED._end_turn_target == nil
+                        and SHARED._end_turn_at == nil
+                        and SHARED._chapter_turning == nil
+                        and SHARED._chapter_turn_reason == nil)
+                    local gen_bumped = SHARED._chapter_turning_gen ~= 7
+                    local books_keep = (SHARED.books == books_ref)
+
+                    -- 现场还原，别把单测状态漏给后面的流程
+                    SHARED.book, SHARED.chapters, SHARED.index =
+                        saved.book, saved.chapters, saved.index
+                    SHARED.doc_first, SHARED.doc_last, SHARED.file_last =
+                        saved.doc_first, saved.doc_last, saved.file_last
+                    SHARED.open_path, SHARED.books = saved.open_path, saved.books
+                    SHARED._chrome_idx, SHARED._chrome_file = saved.chrome_idx, saved.chrome_file
+                    SHARED._end_turn_path, SHARED._end_turn_target, SHARED._end_turn_at =
+                        saved.end_turn_path, saved.end_turn_target, saved.end_turn_at
+                    SHARED._chapter_turning, SHARED._chapter_turn_reason =
+                        saved.turning, saved.turning_reason
+                    SHARED._chapter_turning_gen = saved.turning_gen
+
+                    local ok = (noforce == false) and (forced == true) and cleared
+                        and gen_bumped and books_keep
+                    mark(string.format(
+                        "release_state_unit noforce=%s force=%s cleared=%s gen_bumped=%s books_keep=%s verdict=%s",
+                        tostring(noforce), tostring(forced), tostring(cleared),
+                        tostring(gen_bumped), tostring(books_keep), ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "end_tail_unit" then
+            -- 0.6.188（R6/O8）：末章追加三级决策的纯函数单测（不起 ReaderUI、不联网）
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    -- 0.6.250：XRead:endOfBookTailPlan 委托已删除，改调模块导出的纯函数
+                    local TailPlan = require("xread.feature_quick_actions").endOfBookTailPlan
+                    local chapters = {}
+                    for i = 1, 10 do chapters[i] = { title = "第" .. i .. "章" } end
+                    local inc = TailPlan(5, 8, 10, chapters)   -- 目录可寻址 → 增量
+                    local rel = TailPlan(5, 8, 5, chapters)     -- 目录不够 → 重载
+                    local skp = TailPlan(8, 8, 10, chapters)    -- 账本已对齐 → 跳过
+                    local nil_guard = TailPlan(nil, nil, nil, nil)
+                    local ok = (inc == "incremental") and (rel == "reload")
+                        and (skp == "skip") and (nil_guard == "skip")
+                    mark(string.format("end_tail_unit inc=%s reload=%s skip=%s nil=%s verdict=%s",
+                        tostring(inc), tostring(rel), tostring(skp), tostring(nil_guard),
+                        ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "catalog_3000_unit" then
+            -- 0.6.189（R3/O6/O3）：3000 章目录的构建成本与内存基线。
+            -- 目录是分页的（每屏 12 行），所以正确实现下「建第 1 页」和「建第 200 页」
+            -- 的耗时应当同量级；如果谁退回成「先把 3000 行都建出来」，这里会立刻暴露。
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local CatalogView = require("xread.catalog_view")
+                    local L = CatalogView.computeLayout()
+                    local page_size = L and L.page_size or 0
+                    local collect = collectgarbage
+                    collect("collect")
+                    local heap0 = collect("count")
+                    local chs = {}
+                    for i = 1, 3000 do
+                        chs[i] = { title = string.format("第%d章 测试标题%d", i, i), url = "u" .. i }
+                    end
+                    collect("collect")
+                    local heap1 = collect("count")
+                    local function build(page)
+                        local t0 = os.clock()
+                        local v = CatalogView:new{
+                            book = { name = "perf_book", author = "perf" },
+                            chapters = chs,
+                            dur_index = 99,
+                            page = page,
+                            order = "asc",
+                            back_label = "返回",
+                            on_select = function() end,
+                            on_back = function() end,
+                            on_order_toggle = function() end,
+                            on_page_changed = function() end,
+                        }
+                        local ms = (os.clock() - t0) * 1000
+                        return v, ms
+                    end
+                    local v1, ms1 = build(1)
+                    local v200, ms200 = build(200)
+                    local pages = math.max(1, math.ceil(3000 / math.max(1, page_size)))
+                    collect("collect")
+                    local heap2 = collect("count")
+                    -- 0.6.193：不只拿公式和自己比 —— 直接读视图算出的 page_count，
+                    -- 再给内存增量设上限（3000 章只建单页，不该把整份行表常驻）。
+                    -- 增量基准是 heap1（只装好章表、还没建视图），不是 heap0，
+                    -- 否则会把 3000 章表本身（~535KB）算成「渲染增量」，恒超限。
+                    local real_pages = (type(v1) == "table" and tonumber(v1.page_count)) or -1
+                    local delta_kb = heap2 - heap1
+                    local table_kb = heap1 - heap0
+                    local elapsed = ms1 + ms200
+                    local ok = (page_size > 0)
+                        and (real_pages == pages)
+                        and (ms200 <= ms1 * 3 + 30)
+                        and (delta_kb <= 512)          -- 单页渲染的常驻增量上限（KB）
+                        and (elapsed <= 800)           -- 两页构建的总耗时上限（ms）
+                    mark(string.format(
+                        "catalog_3000_unit ch=3000 page_size=%d pages=%d real_pages=%d build1_ms=%.1f build200_ms=%.1f table_kb=%.0f after_build_kb=%.0f verdict=%s",
+                        page_size, pages, real_pages, ms1, ms200, table_kb, delta_kb,
+                        ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "perf_bench_unit" then
+            -- 0.6.194：性能基准（纯 Lua，CPU 时间口径，不联网、不动用户数据）。
+            -- 覆盖书架缓存命中/未命中、合并、写盘、章节 JSON 解码、3000 章目录分页构建。
+            -- 输出：[XREAD_AUTOTEST] bench <name> n=.. ms_avg=.. ms_total=.. mem_kb=..
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local MetaCache = require("xread.meta_cache")
+                    local CatalogView = require("xread.catalog_view")
+                    local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+                    local ok_json, json = pcall(require, "json")
+                    local mc = MetaCache:new()
+                    local books = mc:getShelf(nil) or {}
+                    local shelf_path = mc:shelfPath()
+                    local function bench(label, n, fn, note)
+                        local t0 = os.clock()
+                        for i = 1, n do fn(i) end
+                        local total = (os.clock() - t0) * 1000
+                        Autotest.logf("bench %s n=%d ms_avg=%.2f ms_total=%.1f mem_kb=%.0f %s",
+                            label, n, total / n, total, collectgarbage("count"), note or "")
+                    end
+                    -- ① 书架缓存命中（mtime stat + 内存副本）
+                    bench("shelf_hit", 200, function() mc:getShelf(nil) end,
+                        "books=" .. tostring(#books))
+                    -- ② 书架缓存未命中（读盘 + JSON 解码）
+                    if ok_json then
+                        bench("shelf_parse", 20, function()
+                            local f = io.open(shelf_path, "r")
+                            if f then
+                                local s = f:read("*a"); f:close()
+                                pcall(function() json.decode(s) end)
+                            end
+                        end, "bytes=" .. tostring(ok_lfs and lfs.attributes(shelf_path, "size") or 0))
+                    end
+                    -- ③ 合并（本地 55 + 后端 55）
+                    bench("shelf_merge", 100, function() mc:mergeShelf(books, books) end,
+                        "books=" .. tostring(#books))
+                    -- ④ 写盘（55 本）
+                    bench("shelf_write", 20, function() mc:putShelf(books) end,
+                        "books=" .. tostring(#books))
+                    -- ⑤ 章节 JSON 解码（取最大的一份，模拟开书时的目录载入）
+                    local big_path, big_kb = nil, 0
+                    if ok_lfs then
+                        pcall(function()
+                            for f in lfs.dir(mc.dir) do
+                                if f:match("^chapters_%w+%.json$") then
+                                    local p = mc.dir .. "/" .. f
+                                    local kb = math.floor((lfs.attributes(p, "size") or 0) / 1024)
+                                    if kb > big_kb then big_path, big_kb = p, kb end
+                                end
+                            end
+                        end)
+                    end
+                    if ok_json and big_path then
+                        bench("chapters_parse", 10, function()
+                            local f = io.open(big_path, "r")
+                            if f then
+                                local s = f:read("*a"); f:close()
+                                pcall(function() json.decode(s) end)
+                            end
+                        end, "file_kb=" .. tostring(big_kb))
+                    end
+                    -- ⑥ 3000 章目录分页构建（第 1 页 / 第 200 页）
+                    local L = CatalogView.computeLayout()
+                    local page_size = L and L.page_size or 0
+                    local chs = {}
+                    for i = 1, 3000 do
+                        chs[i] = { title = "第" .. i .. "章 测试标题" .. i, url = "u" .. i }
+                    end
+                    local function build(page)
+                        return CatalogView:new{
+                            book = { name = "perf_book", author = "perf" },
+                            chapters = chs, dur_index = 99, page = page,
+                            order = "asc", back_label = "返回",
+                            on_select = function() end, on_back = function() end,
+                            on_order_toggle = function() end, on_page_changed = function() end,
+                        }
+                    end
+                    bench("catalog_page1", 5, function() build(1) end, "page_size=" .. tostring(page_size))
+                    bench("catalog_page200", 5, function() build(200) end, "page_size=" .. tostring(page_size))
+                    mark("flow=perf_bench_unit done books=" .. tostring(#books))
+                end)
+            end)
+        elseif flow == "shelf_merge_unit" then
+            -- 0.6.190（Q3）/ 0.6.192：刷新书架时「合并不覆盖」的确定性单测。
+            -- 构造：本地 [A(进度 300, 刚读), B]；后端 [C(新书), B(进度 3, 旧), A(进度 5, 旧)]
+            -- 期望：顺序 C,A,B（后端新书插最前、其余按本地顺序）；
+            --       A 的进度仍是 300（本地较新，不被后端旧值覆盖）。
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local MetaCache = require("xread.meta_cache")
+                    local root = "/tmp/xr_shelf_merge"
+                    pcall(os.execute, "rm -rf " .. root)
+                    local mc = MetaCache:new(root)
+                    local now = os.time()
+                    local A_local = { name = "A书", author = "a", bookUrl = "u://a",
+                        durChapterIndex = 300, durChapterTime = now }
+                    local B_local = { name = "B书", author = "b", bookUrl = "u://b",
+                        durChapterIndex = 9, durChapterTime = now - 100 }
+                    mc:putShelf({ A_local, B_local })
+                    local B_remote = { name = "B书", author = "b", bookUrl = "u://b",
+                        durChapterIndex = 3, durChapterTime = now - 5000 }
+                    local C_remote = { name = "C书", author = "c", bookUrl = "u://c",
+                        durChapterIndex = 1, durChapterTime = now - 50 }
+                    local A_remote = { name = "A书", author = "a", bookUrl = "u://a",
+                        durChapterIndex = 5, durChapterTime = now - 9000 }
+                    local merged = mc:mergeShelf({ C_remote, B_remote, A_remote }, mc:getShelf(nil))
+                    local order = ""
+                    if type(merged) == "table" then
+                        for _i, b in ipairs(merged) do
+                            order = order .. (order == "" and "" or ",") .. tostring(b.name)
+                        end
+                    end
+                    local a_idx = nil
+                    for _i, b in ipairs(merged or {}) do
+                        if b.bookUrl == "u://a" then a_idx = tonumber(b.durChapterIndex) end
+                    end
+                    local ok = (order == "C书,A书,B书") and (a_idx == 300)
+                    -- 0.6.192：再确认合并结果落盘后读回来顺序不变（刷新/同步都用这条路径写回）
+                    local persisted = ""
+                    pcall(function()
+                        mc:putShelf(merged)
+                        for _i, b in ipairs(mc:getShelf(nil) or {}) do
+                            persisted = persisted .. (persisted == "" and "" or ",") .. tostring(b.name)
+                        end
+                    end)
+                    ok = ok and (persisted == "C书,A书,B书")
+                    mark(string.format("shelf_merge_unit order=%s a_idx=%s persisted=%s verdict=%s",
+                        order, tostring(a_idx), persisted, ok and "PASS" or "FAIL"))
+                    pcall(os.execute, "rm -rf " .. root)
+                end)
+            end)
+        elseif flow == "boot_manage" then
+            UIManager:scheduleIn(4, function()
+                self:showBootManage()
+                mark("flow=boot_manage done")
+            end)
+        elseif flow == "about_edge" then
+            UIManager:scheduleIn(4, function()
+                self:showAboutPanel(true)
+                mark("flow=about_edge done")
+            end)
+        elseif flow == "cache_manage" then
+            -- 0.6.183 回归：缓存管理面板（额度行 / 实际总占用明细不能溢出压字）
+            UIManager:scheduleIn(6, function()
+                self:showCacheManage()
+                mark("flow=cache_manage done")
+                if os.getenv("XREAD_SHOT") == "1" then
+                    local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
+                    for i = 1, 2 do
+                        local n = i
+                        UIManager:scheduleIn(2 + n * 2, function()
+                            pcall(function()
+                                local f = base:gsub("%.png$", "") .. "_" .. tostring(n) .. ".png"
+                                require("device").screen.bb:writePNG(f)
+                                Autotest.log("shot=" .. f)
+                            end)
+                        end)
+                    end
+                end
+            end)
+        elseif flow == "update_check" then
+            -- 0.6.181 回归：手动「检查更新」在没有任何可用包时，弹窗必须是
+            -- 「检查更新 / 当前 x 已是最新版本」，不应出现「检查更新失败」。
+            UIManager:scheduleIn(8, function()
+                self:checkForUpdateInteractive()
+                mark("flow=update_check fired")
+                if os.getenv("XREAD_SHOT") == "1" then
+                    local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
+                    for i = 1, 5 do
+                        local n = i
+                        UIManager:scheduleIn(10 + n * 8, function()
+                            pcall(function()
+                                local f = base:gsub("%.png$", "") .. "_" .. tostring(n) .. ".png"
+                                require("device").screen.bb:writePNG(f)
+                                Autotest.log("shot=" .. f)
+                            end)
+                        end)
+                    end
+                end
+            end)
+        elseif flow == "layout_edge" then
+            -- 边界数据：超长书名 / 空作者 / 无封面 / 进度 0 / 超过一页，
+            -- 直接用假 books 开全屏书架，不依赖后端。
+            UIManager:scheduleIn(5, function()
+                local books = {}
+                for i = 1, 13 do
+                    books[i] = {
+                        bookUrl = "edge://" .. tostring(i),
+                        title = (i == 1) and string.rep("超长书名压测", 10) or ("边界书 " .. tostring(i)),
+                        author = (i == 2) and "" or ("作者" .. tostring(i)),
+                        progress = (i == 3) and 0 or ((i * 7) % 101),
+                    }
+                end
+                local ok, view = pcall(function()
+                    return MiuiShelf.show{
+                        books = books,
+                        title = _("边界测试"),
+                        page = 1,
+                        show_actions = true,
+                        on_back = function(v) pcall(function() Repaint.close(v) end) end,
+                    }
+                end)
+                self._edge_view = ok and view or nil
+                mark("flow=layout_edge done ok=" .. tostring(ok) .. " n=" .. tostring(#books))
+            end)
+        elseif flow == "shelf_paging" then
+            -- 全屏书架翻页：每页重建整棵树，验证旧树被释放后不崩、翻页数正确。
+            UIManager:scheduleIn(5, function()
+                local books = {}
+                for i = 1, 30 do
+                    books[i] = {
+                        bookUrl = "page://" .. tostring(i),
+                        title = "翻页测试 " .. tostring(i),
+                        author = "作者",
+                        progress = i % 100,
+                    }
+                end
+                local ok, view = pcall(function()
+                    return MiuiShelf.show{
+                        books = books,
+                        title = _("翻页测试"),
+                        page = 1,
+                        show_actions = true,
+                        on_back = function(v) pcall(function() Repaint.close(v) end) end,
+                    }
+                end)
+                self._paging_view = ok and view or nil
+                mark("flow=shelf_paging open ok=" .. tostring(ok)
+                    .. " pages=" .. tostring(ok and view and view.pages or 0))
+                if not ok or not view then return end
+                UIManager:scheduleIn(3, function()
+                    pcall(function() view:_change_page(1) end)
+                    UIManager:scheduleIn(3, function()
+                        pcall(function() view:_change_page(1) end)
+                        UIManager:scheduleIn(3, function()
+                            pcall(function() view:_change_page(-1) end)
+                            UIManager:scheduleIn(2, function()
+                                mark("flow=shelf_paging done page=" .. tostring(view.page)
+                                    .. " pages=" .. tostring(view.pages))
+                            end)
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "shelf_swipe_back_unit" then
+            -- 0.6.229：书架第 1 页继续向右滑必须回到首页；非第 1 页仍先翻上一页。
+            UIManager:scheduleIn(5, function()
+                local books = {}
+                for i = 1, 50 do
+                    books[i] = { bookUrl = "back://" .. tostring(i), title = "回退测试 " .. tostring(i), author = "作者", progress = 0 }
+                end
+                local backs = 0
+                local ok, view = pcall(function()
+                    return MiuiShelf.show{
+                        books = books, title = _("回退测试"), page = 1, show_actions = true,
+                        on_back = function(v) pcall(function() Repaint.close(v) end) end,
+                        on_swipe_back = function() backs = backs + 1 end,
+                    }
+                end)
+                if not ok or not view then
+                    mark("flow=shelf_swipe_back_unit done verdict=FAIL reason=no_view")
+                    return
+                end
+                UIManager:scheduleIn(2, function()
+                    local pages = view.pages
+                    pcall(function() view:onShelfSwipe(nil, { direction = "east" }) end)
+                    local p1 = view.page
+                    local b1 = backs
+                    pcall(function() view:onShelfSwipe(nil, { direction = "west" }) end)
+                    local p2 = view.page
+                    pcall(function() view:onShelfSwipe(nil, { direction = "east" }) end)
+                    local p3 = view.page
+                    pcall(function() view:onShelfSwipe(nil, { direction = "east" }) end)
+                    local p4 = view.page
+                    local b4 = backs
+                    -- 0.6.276：末页继续向后滑 / 点右箭头：停在本页，不再环回首页。
+                    view.page = pages
+                    pcall(function() view:onShelfSwipe(nil, { direction = "west" }) end)
+                    local pn = view.page
+                    local bn = backs
+                    -- 第 1 页点左箭头：回首页（第 0 页）。
+                    view.page = 1
+                    pcall(function() view:_prev() end)
+                    local bp = backs
+                    -- 末页点右箭头：不动作，不动 backs。
+                    view.page = pages
+                    pcall(function() view:_next() end)
+                    local bnext = backs
+                    local pass = (pages >= 2 and p1 == 1 and b1 == 1 and p2 == 2 and p3 == 1
+                        and p4 == 1 and b4 == 2 and pn == pages and bn == 2
+                        and bp == 3 and bnext == 3)
+                    mark(string.format("flow=shelf_swipe_back_unit done pages=%d p1=%d backs1=%d p2=%d p3=%d p4=%d backs=%d pN=%d backsN=%d backsPrev=%d backsNext=%d verdict=%s",
+                        pages, p1, b1, p2, p3, p4, b4, pn, bn, bp, bnext, pass and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "cover_trim_unit" then
+            -- 0.6.280：封面缓存按最久未用回收，压到上限以内；受保护的指纹不删。
+            UIManager:scheduleIn(5, function()
+                local dir = "/tmp/xread_cover_trim_probe"
+                os.execute("rm -rf " .. dir)
+                require("util").makePath(dir)
+                local png = string.char(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+                local function exists(name)
+                    local f = io.open(dir .. "/" .. name, "rb")
+                    if f then f:close() return true end
+                    return false
+                end
+                local function write(name, kb, mtime)
+                    local f = io.open(dir .. "/" .. name, "wb")
+                    if not f then return false end
+                    f:write(png)
+                    f:write(string.rep("0", kb * 1024))
+                    f:close()
+                    if mtime then os.execute(string.format("touch -d @%d %s/%s", mtime, dir, name)) end
+                    return true
+                end
+                -- 4 张各 1MB（上限 2.5MB，最老的 aaaa 受保护）
+                -- 期望：删 bbbb、cccc，留下受保护的 aaaa 和最新的 dddd
+                write("aaaaaaa1-1.png", 1024, 1000)
+                write("bbbbbbb2-2.png", 1024, 2000)
+                write("ccccccc3-3.png", 1024, 3000)
+                write("ddddddd4-4.png", 1024, 4000)
+                local ok, CoverCache = pcall(require, "xread.cover_cache")
+                if not ok then
+                    mark("flow=cover_trim_unit done verdict=FAIL reason=no_cover_cache")
+                    return
+                end
+                local cc = CoverCache:new(dir, "", nil)
+                local before = cc:stats()
+                local rm, freed = cc:trim(2.5, "aaaaaaa1-")
+                local after = cc:stats()
+                local kept_protected = exists("aaaaaaa1-1.png")
+                local kept_newest = exists("ddddddd4-4.png")
+                local gone_mid = (not exists("bbbbbbb2-2.png")) and (not exists("ccccccc3-3.png"))
+                local pass = (before.files == 4) and (rm == 2) and (after.files == 2)
+                    and kept_protected and kept_newest and gone_mid
+                mark(string.format(
+                    "flow=cover_trim_unit done files=%d->%d rm=%d freed=%d protect=%s newest=%s mid_gone=%s verdict=%s",
+                    before.files, after.files, rm, freed, tostring(kept_protected),
+                    tostring(kept_newest), tostring(gone_mid), pass and "PASS" or "FAIL"))
+                os.execute("rm -rf " .. dir)
+            end)
+        elseif flow == "recent_pick_unit" then
+            -- 0.6.278：最近阅读的唯一选取规则（时间优先 -> 章节号 -> last_url 覆盖 -> only_started 过滤）
+            UIManager:scheduleIn(5, function()
+                local ok, MetaCache = pcall(require, "xread.meta_cache")
+                if not ok then
+                    mark("flow=recent_pick_unit done verdict=FAIL reason=no_meta_cache")
+                    return
+                end
+                local mc = MetaCache:new("/tmp/xread_recent_pick_probe")
+                local books = {
+                    { bookUrl = "u://a", durChapterIndex = 500, durChapterTime = 100 },
+                    { bookUrl = "u://b", durChapterIndex = 3,   durChapterTime = 900 },
+                    { bookUrl = "u://c", durChapterIndex = 40,  durChapterTime = 900 },
+                    { bookUrl = "u://d", durChapterIndex = 0,   durChapterTime = 0 },
+                }
+                local by_time = mc:pickRecent(books, nil)
+                local tie_ok = (by_time == books[3])
+                local last_ok = (mc:pickRecent(books, "u://a") == books[1])
+                local started_ok = (mc:pickRecent(books, nil, { only_started = true }) == books[3])
+                local empty_ok = (mc:pickRecent({}, nil) == nil)
+                local alone_ok = false
+                local only_started = mc:pickRecent({ books[4] }, nil, { only_started = true })
+                alone_ok = (only_started == nil)
+                local pass = tie_ok and last_ok and started_ok and empty_ok and alone_ok
+                mark(string.format(
+                    "flow=recent_pick_unit done time=%s tie=%s last=%s started=%s empty=%s unstarted=%s verdict=%s",
+                    tostring(by_time and by_time.bookUrl), tostring(tie_ok), tostring(last_ok),
+                    tostring(started_ok), tostring(empty_ok), tostring(alone_ok),
+                    pass and "PASS" or "FAIL"))
+            end)
+        elseif flow == "module_identity_unit" then
+            -- 0.6.277：斜杠写法会另开一份模块体（package.loaded 两条键），模块级 local 状态裂成两份。
+            -- 判据：启动链走完后，package.loaded 里不许出现任何 "/" 形态的内部模块键；
+            -- 点号写法必须命中同一张表（timer 的任务表在模块级 local，裂开就没有跨模块去重）。
+            UIManager:scheduleIn(5, function()
+                local bad = {}
+                for k in pairs(package.loaded) do
+                    if type(k) == "string" and k:find("/", 1, true)
+                        and (k:sub(1, 5) == "xread" or k:sub(1, 6) == "xread.") then
+                        bad[#bad + 1] = k
+                    end
+                end
+                local TimerA = require("xread.core.timer")
+                local TimerB = package.loaded["xread/core/timer"]
+                local same = (
+                    TimerA ~= nil and TimerB == nil
+                    and TimerA == require("xread.core.timer")
+                )
+                local kit = require("xread.miui.ui_kit")
+                local metric_clamp = require("xread.ui.metrics").clamp
+                local clamp_ok = (kit.clamp == nil) and type(metric_clamp) == "function"
+                    and metric_clamp(5, 0, 3) == 3
+                local pass = (#bad == 0) and same and clamp_ok
+                mark(string.format(
+                    "flow=module_identity_unit done slash_keys=%d same=%s kit_clamp=%s verdict=%s",
+                    #bad, tostring(same), tostring(clamp_ok), pass and "PASS" or "FAIL"))
+                if #bad > 0 then
+                    mark("module_identity_unit leaked_keys=" .. table.concat(bad, ","))
+                end
+            end)
+        elseif flow == "home_night_switch_unit" then
+            -- 0.6.275（#3）：首页切昼夜不能闪「阅读X 正在恢复书架…」骨架页。
+            -- 旧实现先 close 首页 + 置 nil 再 showHome，因为已无首页实例而掉进首次进入的骨架分支。
+            -- 对照组：按旧写法必须能重现骨架（证明判据有效）；实际组：新写法一次都不许出现。
+            UIManager:scheduleIn(6, function()
+                local inst = self
+                if not inst then
+                    mark("flow=home_night_switch_unit done verdict=FAIL reason=no_plugin")
+                    return
+                end
+                inst._home_skip_skeleton = true
+                local ok0, e0 = pcall(function() inst:showHome(1) end)
+                inst._home_skip_skeleton = nil
+                mark("home_night_baseline ok=" .. tostring(ok0) .. " err=" .. tostring(e0))
+                UIManager:scheduleIn(2, function()
+                    local Skeleton = require("xread.miui.skeleton")
+                    local shown = 0
+                    local orig = Skeleton.show
+                    Skeleton.show = function(...)
+                        shown = shown + 1
+                        return orig(...)
+                    end
+                    -- 对照（旧路径）：先关首页再 showHome
+                    local v0 = inst._home_view
+                    if v0 then pcall(function() UIManager:close(v0) end) end
+                    inst._home_view = nil
+                    local ok_old = pcall(function() inst:showHome(1) end)
+                    local old_shown = shown
+                    UIManager:scheduleIn(2, function()
+                        -- 实际（新路径）：不关首页，带 skip 标志直接重建
+                        shown = 0
+                        inst._home_skip_skeleton = true
+                        local ok_new = pcall(function() inst:showHome(1) end)
+                        inst._home_skip_skeleton = nil
+                        local new_shown = shown
+                        Skeleton.show = orig
+                        local view = inst._home_view
+                        local alive = (view ~= nil) and (not view._miu_closed)
+                        local pass = ok0 and ok_old and ok_new
+                            and old_shown > 0 and new_shown == 0 and alive == true
+                        mark(string.format("flow=home_night_switch_unit done skeleton_old=%d skeleton_new=%d alive=%s ok=%s/%s/%s verdict=%s",
+                            old_shown, new_shown, tostring(alive),
+                            tostring(ok0), tostring(ok_old), tostring(ok_new),
+                            pass and "PASS" or "FAIL"))
+                    end)
+                end)
+            end)
+        elseif flow == "shelf_cover_page_unit" then
+            -- 0.6.274（#1）：书架每页 16 张（4 行 × 4 列），外面算「本页哪几本、封面多大」
+            -- 必须用同一套几何。旧代码拿 rows=3 的旧书架布局（每页 12 本）切页，
+            -- 每页最后一行 4 本永远不进封面队列 —— 用户看到的就是「最后一行封面反复加载 /
+            -- 回首页再回来又变占位」。
+            UIManager:scheduleIn(5, function()
+                local books = {}
+                for i = 1, 54 do
+                    books[i] = { bookUrl = "page://" .. tostring(i), title = "分页 " .. tostring(i), author = "作者", progress = 0 }
+                end
+                local ok, view = pcall(function()
+                    return MiuiShelf.show{
+                        books = books, title = _("分页测试"), page = 1,
+                        on_back = function(v) pcall(function() Repaint.close(v) end) end,
+                    }
+                end)
+                if not ok or not view then
+                    mark("flow=shelf_cover_page_unit done verdict=FAIL reason=no_view")
+                    return
+                end
+                local Layout = require("xread.ui.layout")
+                local L = Layout.miui_shelf(#books)
+                local perpage = tonumber(view.perpage) or 0
+                local pages = tonumber(view.pages) or 0
+                local want_pages = math.max(1, math.ceil(#books / (perpage > 0 and perpage or 1)))
+                local cards = view._cards and #view._cards or 0
+                local last_index = math.min(#books, perpage)
+                local ok1, r1 = pcall(function() return view:updateItem(1, books[1]) end)
+                local ok2, r2 = pcall(function() return view:updateItem(last_index, books[last_index]) end)
+                local upd_first = ok1 and r1 == true
+                local upd_last = ok2 and r2 == true
+                -- 不在本页的第 perpage+1 本：必须拒绝（否则会把别的页的卡片换进本页）
+                local upd_off = nil
+                pcall(function() upd_off = view:updateItem(perpage + 1, books[perpage + 1]) end)
+                local pass = (perpage > 0 and L.page_size == perpage and pages == want_pages
+                    and cards == last_index and upd_first and upd_last and upd_off == false)
+                mark(string.format("flow=shelf_cover_page_unit done perpage=%d layout=%d pages=%d want=%d cards=%d last=%d upd=%s off=%s verdict=%s",
+                    perpage, L.page_size, pages, want_pages, cards, last_index,
+                    tostring(upd_first and upd_last), tostring(upd_off), pass and "PASS" or "FAIL"))
+            end)
+        elseif flow == "catalog_row_dirty_unit" then
+            -- 0.6.274（#2）：目录行三态局部刷新的脏区必须正好盖住变化的那一行。
+            -- 旧实现按 (行高 + gap) 递推 y，行号越大偏得越多（第 8 行已经偏 7*gap≈35px），
+            -- 重画时只刷到半行，旧底色留在屏幕上 —— 用户看到的「灰块残缺 / 只剩一条灰带」。
+            UIManager:scheduleIn(3, function()
+                local CatalogView = require("xread.catalog_view")
+                local Repaint = require("xread.miui.repaint")
+                local chs = {}
+                for i = 1, 12 do
+                    chs[i] = { title = "第" .. i .. "章 脏区测试", url = "u" .. i }
+                end
+                local state = {}
+                local ok_build, v = pcall(function()
+                    return CatalogView:new{
+                        book = { name = "脏区书", author = "作者" },
+                        chapters = chs, dur_index = 12, page = 1, order = "asc", back_label = "返回",
+                        cache_fn = function(i) return state[i] end,
+                        on_select = function() end, on_back = function() end,
+                        on_order_toggle = function() end, on_page_changed = function() end,
+                    }
+                end)
+                if not ok_build or not v then
+                    mark("flow=catalog_row_dirty_unit done verdict=FAIL reason=no_view")
+                    return
+                end
+                local cap_m, cap_r
+                local orig = Repaint.setDirty
+                Repaint.setDirty = function(target, mode, region)
+                    if type(mode) == "function" then
+                        local m, r = mode()
+                        cap_m, cap_r = m, r
+                    end
+                    return orig(target, mode, region)
+                end
+                state[8] = "cached"
+                local ok_ref, refreshed = pcall(function() return v:_refreshCacheRows() end)
+                Repaint.setDirty = orig
+                local L = v._layout or {}
+                local want_y = (v._list_top_y or 0) + 7 * (L.row_h or 0) - (L.gap or 0)
+                local want_h = (L.row_h or 0) + 2 * (L.gap or 0)
+                local got_y = cap_r and cap_r.y or -1
+                local got_h = cap_r and cap_r.h or -1
+                local got_w = cap_r and cap_r.w or -1
+                local pass = ok_ref and refreshed == true and cap_r ~= nil
+                    and got_y == want_y and got_h == want_h and got_w == (L.right_w or -2)
+                mark(string.format("flow=catalog_row_dirty_unit done y=%d want_y=%d h=%d want_h=%d w=%d right_w=%d verdict=%s",
+                    got_y, want_y, got_h, want_h, got_w, L.right_w or -2, pass and "PASS" or "FAIL"))
+            end)
+        elseif flow == "shelf_remove_keep_page" then
+            -- 0.6.215 回归：在书架第 2 页删除书籍后，重建必须还停在第 2 页。
+            -- 旧实现 miui 内部翻了页，但插件 _shelf_page 从没同步；
+            -- _refreshShelvesAfterRemove 拿它重建时永远是进入书架时的第 1 页。
+            UIManager:scheduleIn(5, function()
+                local books = {}
+                for i = 1, 30 do
+                    books[i] = {
+                        bookUrl = "page://" .. tostring(i),
+                        title = "删书分页测试 " .. tostring(i),
+                        author = "作者",
+                    }
+                end
+                self._shelf_books = books
+                pcall(function() self:showMiuiShelfGrid(books, 1, {}) end)
+                UIManager:scheduleIn(2, function()
+                    local view = self._shelf_view
+                    if not view then
+                        mark("flow=shelf_remove_keep_page done verdict=FAIL reason=no_view")
+                        return
+                    end
+                    pcall(function() view:_change_page(1) end)
+                    local retained = tonumber(self._shelf_page) or 0
+                    -- 第 2 页第一本是 page://13；删掉它后，第 2 页应从 page://14 开始。
+                    local victim = books[13]
+                    local remaining = {}
+                    for i = 1, #books do
+                        if i ~= 13 then remaining[#remaining + 1] = books[i] end
+                    end
+                    local captured_page = nil
+                    local orig_show = self.showBookshelf
+                    self.showBookshelf = function(_, page)
+                        captured_page = tonumber(page) or 0
+                    end
+                    pcall(function() self:_refreshShelvesAfterRemove(victim, remaining) end)
+                    self.showBookshelf = orig_show
+                    local expected_page = 2
+                    local page_ok = retained == expected_page
+                        and captured_page == expected_page
+                    mark(string.format(
+                        "flow=shelf_remove_keep_page done view_page=%s retained=%s rebuild=%s expected=%s verdict=%s",
+                        tostring(view.page), tostring(retained), tostring(captured_page),
+                        tostring(expected_page), page_ok and "PASS" or "FAIL"))
+                    pcall(function() Repaint.close(view) end)
+                end)
+            end)
+        elseif flow == "memory_info" then
+            -- 内存档位与缓存策略快照（供 XREAD_MEM_TIER=low 的低内存路径验收）
+            UIManager:scheduleIn(3, function()
+                local Memory = require("xread.miui.memory")
+                Memory.reset()
+                mark("flow=memory_info " .. Memory.describe())
+            end)
+        elseif flow == "context_ui_unit" then
+            -- 0.6.198（A2）：会话上下文写入/清空的语义单测（25_context_ui_unit）。
+            -- 关键不变量：clear_ui 传错对象必须不能清掉当前登记的 ui
+            -- （FileManager 实例晚一步的 cleanup 正是这么误清 ReaderUI 的）。
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local Context = require("xread.context")
+                    local saved_ui = SHARED.ui
+                    local A = { document = { file = "/tmp/xr_unit_a.html" } }
+                    local B = { document = { file = "/tmp/xr_unit_b.html" } }
+                    Context.set_ui(A, "unit_a")
+                    local reg = (Context.ui() == A)
+                    local wrong = Context.clear_ui(B)   -- 传错 → false 且不清
+                    local keep = (Context.ui() == A)
+                    local right = Context.clear_ui(A)   -- 传对 → true 且清
+                    local cleared = (Context.ui() == nil)
+                    -- reader() 绝不能把「没有 document 或不在窗口栈」的实例当成可复用阅读器
+                    local reader_ok = (Context.reader() ~= A) and (Context.reader() ~= B)
+                    Context.set_ui(saved_ui, "restore")
+                    local ok = reg and (wrong == false) and keep and (right == true)
+                        and cleared and reader_ok
+                    mark(string.format(
+                        "context_ui_unit reg=%s wrong=%s keep=%s right=%s cleared=%s reader_ok=%s verdict=%s",
+                        tostring(reg), tostring(wrong), tostring(keep), tostring(right),
+                        tostring(cleared), tostring(reader_ok), ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "mem_guard_unit" then
+            -- 0.6.198：内存水位线的触发与不触发两条路径（26_mem_guard_unit）。
+            -- 先停 GC 造一批不受引用的垃圾，堆必然高过临时阈值；
+            -- memGuard 里那次 collect 之后必须明显回落，且 acted=true。
+            -- 再传一个极高阈值，必须原样返回、不动作。
+            UIManager:scheduleIn(3, function()
+                local fields = { acted_low = "?", quiet_high = "?", drop_mb = "0", verdict = "FAIL" }
+                pcall(function()
+                    collectgarbage("collect")
+                    local mb0 = collectgarbage("count") / 1024
+                    local mb1, mb2, acted_low, quiet_high
+                    collectgarbage("stop")
+                    local inner_ok = pcall(function()
+                        -- 每个字符串都必须唯一：LuaJIT 会把内容相同的字符串驻留成同一个对象，
+                        -- 40 次 string.rep("x", 1MB) 其实只占 1MB，测不出回收。
+                        for _i = 1, 40 do
+                            local _s = string.rep("x", 1024 * 1024 - 12) .. tostring(_i)
+                        end
+                        mb1 = collectgarbage("count") / 1024
+                        local _, acted = self:memGuard("unit_low", 1, 2)
+                        acted_low = acted == true
+                        mb2 = collectgarbage("count") / 1024
+                        local _, acted_h = self:memGuard("unit_high", 100000, 100001)
+                        quiet_high = acted_h == false     -- 高阈值必须一点活都不干
+                    end)
+                    collectgarbage("restart")
+                    local drop = (mb1 or 0) - (mb2 or 0)
+                    local ok = inner_ok and acted_low and quiet_high
+                        and drop >= 10 and (mb2 or 999) < (mb1 or 0)
+                    fields = {
+                        acted_low = tostring(acted_low),
+                        quiet_high = tostring(quiet_high),
+                        drop_mb = string.format("%.0f", drop),
+                        verdict = ok and "PASS" or "FAIL",
+                        heap0 = string.format("%.0f", mb0 or 0),
+                        heap1 = string.format("%.0f", mb1 or 0),
+                        heap2 = string.format("%.0f", mb2 or 0),
+                    }
+                end)
+                mark(string.format("mem_guard_unit acted_low=%s quiet_high=%s drop_mb=%s heap=%s->%s->%s verdict=%s",
+                    fields.acted_low, fields.quiet_high, fields.drop_mb,
+                    fields.heap0 or "?", fields.heap1 or "?", fields.heap2 or "?", fields.verdict))
+            end)
+        elseif flow == "trace_unit" then
+            -- 0.6.197/0.6.198：日志 schema 与 trace_id（27_trace_schema）。
+            -- 不读文件、直接验 _traceLine 的产出：四个节点的 trace= / op= / book= / chap= 必须齐全，
+            -- 同一本书同一章内四个 op 必须共用同一个 trace id，且 id 随 traceStart 递增。
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local saved = {
+                        trace = SHARED.open_trace, t0 = SHARED.open_trace_t0,
+                        book = SHARED.open_trace_book, chap = SHARED.open_trace_chap,
+                        seq = SHARED.trace_seq,
+                    }
+                    local id1 = self:traceStart({ name = "unit_book" }, 7, "unit")
+                    local l1 = self:_traceLine("open.request", "reason=unit")
+                    local l2 = self:_traceLine("open.written", "cost_ms=12")
+                    local l3 = self:_traceLine("open.show", "path=switch reuse=true cost_ms=3")
+                    local l4 = self:_traceLine("sync.submit", "zero=0 via=open")
+                    local same = true
+                    for _i, l in ipairs({ l1, l2, l3, l4 }) do
+                        if not l:find("trace=" .. tostring(id1), 1, true) then same = false end
+                    end
+                    local schema = (l1:find("op=open.request", 1, true) ~= nil)
+                        and (l2:find("op=open.written", 1, true) ~= nil)
+                        and (l3:find("op=open.show", 1, true) ~= nil)
+                        and (l4:find("op=sync.submit", 1, true) ~= nil)
+                        and (l1:find("book=unit_book", 1, true) ~= nil)
+                        and (l1:find("chap=7", 1, true) ~= nil)
+                    local cost = l2:find("cost_ms=12", 1, true) ~= nil
+                        and l3:find("cost_ms=3", 1, true) ~= nil
+                    local id2 = self:traceStart({ name = "unit_book" }, 8, "unit2")
+                    local bumped = (id2 ~= id1)
+                    SHARED.open_trace, SHARED.open_trace_t0 = saved.trace, saved.t0
+                    SHARED.open_trace_book, SHARED.open_trace_chap = saved.book, saved.chap
+                    SHARED.trace_seq = saved.seq
+                    local ok = same and schema and cost and bumped
+                    mark(string.format(
+                        "trace_unit id1=%s id2=%s same=%s schema=%s cost=%s bumped=%s verdict=%s",
+                        tostring(id1), tostring(id2), tostring(same), tostring(schema),
+                        tostring(cost), tostring(bumped), ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "updater_guard_unit" then
+            -- 0.6.198：升级器的版本裁决与装包防线（29_updater_guard）。
+            -- 全部在 /tmp 沙箱里跑（XREAD_UPDATER_ROOT），绝不动真插件目录。
+            -- 包由用例脚本用 python3 现场造：旧版本包 / 包名与包内版本不符 / 含 .. 穿越条目。
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local Updater = require("xread.updater")
+                    local lfs = require("libs/libkoreader-lfs")
+                    local root = os.getenv("XREAD_UPDATER_ROOT") or "/tmp/xr_updater_root/"
+                    local up = Updater:new{ plugin_root = root }
+                    local v1 = Updater.versionNewer("0.6.199", "0.6.198")
+                    local v2 = Updater.versionNewer("0.6.198", "0.6.199")
+                    local v3 = Updater.versionNewer("0.6.10", "0.6.9")
+                    local old_zip = os.getenv("XREAD_UPDATER_OLD")
+                    local good_zip = os.getenv("XREAD_UPDATER_GOOD")
+                    local trav_zip = os.getenv("XREAD_UPDATER_TRAV")
+                    local ok_old, err_old = pcall(function()
+                        return up:installArchive(old_zip, "0.0.2")
+                    end)
+                    local old_rej = (ok_old == false)
+                        and tostring(err_old):find("不高于本地", 1, true) ~= nil
+                    local ok_name, err_name = pcall(function()
+                        return up:installArchive(good_zip, "0.6.100")
+                    end)
+                    local name_rej = (ok_name == false)
+                        and tostring(err_name):find("不符", 1, true) ~= nil
+                    local ok_trav = pcall(function()
+                        return up:installArchive(trav_zip, "0.6.199")
+                    end)
+                    local escaped = lfs.attributes("/tmp/xr_updater_evil.lua", "mode") ~= nil
+                    local ok = v1 and (not v2) and v3 and old_rej and name_rej
+                        and ok_trav and (not escaped)
+                    mark(string.format(
+                        "updater_guard_unit newer1=%s newer2=%s newer3=%s old_rej=%s name_rej=%s trav_ok=%s escaped=%s verdict=%s",
+                        tostring(v1), tostring(v2), tostring(v3), tostring(old_rej),
+                        tostring(name_rej), tostring(ok_trav), tostring(escaped),
+                        ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "channel_unit" then
+            -- 0.6.207：stable / beta 双通道裁决（40_channel_unit）
+            local Err = require("xread.err")
+            UIManager:scheduleIn(3, function()
+                Err.safe("misc", "test.channel", nil, function()
+                    local Updater = require("xread.updater")
+                    local stable_ch = Updater.channelOf("0.6.207")
+                    local beta_ch = Updater.channelOf("0.6.207-beta1")
+                    local st_rej = not Updater.channelAllows("stable", "0.6.207-beta1")
+                    local st_ok = Updater.channelAllows("stable", "0.6.207")
+                    local be_ok = Updater.channelAllows("beta", "0.6.207-beta1")
+                    local be_stable_ok = Updater.channelAllows("beta", "0.6.207")
+                    -- 同版本 beta 优先：beta 通道下 0.6.208-beta 可覆盖 0.6.208
+                    local same_beta = Updater.isBetaUpgrade("0.6.208-beta1", "0.6.208")
+                    local beta_up = Updater.isUpgrade("beta", "0.6.208-beta1", "0.6.208")
+                    local stable_no = not Updater.isUpgrade("stable", "0.6.208-beta1", "0.6.208")
+                    -- beta 通道同版本挑包优先 beta
+                    local upb = Updater:new{ channel = "beta" }
+                    local pick = upb:pickLatest{
+                        { version = "0.6.208", name = "stable.zip", lastModified = 9 },
+                        { version = "0.6.208-beta1", name = "beta.zip", lastModified = 1 },
+                    }
+                    -- 正式版启动清理 beta 遗留目录
+                    local root = "/tmp/xr_beta_clean/"
+                    os.execute("rm -rf " .. root)
+                    os.execute("mkdir -p " .. root .. "xread.koplugin_v0.6.208-beta1_20261205-1600")
+                    os.execute("mkdir -p " .. root .. "beta")
+                    local f = io.open(root .. "stable-note.txt", "w")
+                    if f then f:write("x"); f:close() end
+                    local removed = Updater:new{ plugin_root = root }:cleanBetaLeftovers()
+                    local beta_gone = not lfs.attributes(root .. "beta", "mode")
+                        and not lfs.attributes(root .. "xread.koplugin_v0.6.208-beta1_20261205-1600", "mode")
+                    local stable_kept = lfs.attributes(root .. "stable-note.txt", "mode") ~= nil
+                    -- defaultChannel 要能改变 new{} 的默认
+                    Updater.defaultChannel = "beta"
+                    local up = Updater:new{}
+                    local ch = up.channel
+                    Updater.defaultChannel = "stable"
+                    local ok = stable_ch == "stable" and beta_ch == "beta"
+                        and st_rej and st_ok and be_ok and be_stable_ok and ch == "beta"
+                        and same_beta and beta_up and stable_no
+                        and pick and pick.version == "0.6.208-beta1"
+                        and removed == 2 and beta_gone and stable_kept
+                    mark(string.format(
+                        "channel_unit stable=%s beta=%s st_rej=%s st_ok=%s be_ok=%s be_stable=%s same_beta=%s beta_up=%s stable_no=%s pick=%s removed=%s beta_gone=%s stable_kept=%s default=%s verdict=%s",
+                        tostring(stable_ch), tostring(beta_ch), tostring(st_rej),
+                        tostring(st_ok), tostring(be_ok), tostring(be_stable_ok),
+                        tostring(same_beta), tostring(beta_up), tostring(stable_no),
+                        tostring(pick and pick.version), tostring(removed),
+                        tostring(beta_gone), tostring(stable_kept),
+                        tostring(ch), ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "comic_layout_unit" then
+            -- 0.6.198：漫画包的「页码 ↔ 第几话」映射（30_comic_open）。
+            -- 用用例脚本现场造的 6 页 CBZ（第1话3页 / 第2话2页 / 第3话1页），
+            -- 不依赖后端的漫画书源（妖神记 的目录接口目前返回空，live 路径不可用）。
+            UIManager:scheduleIn(3, function()
+                pcall(function()
+                    local CL = require("xread.comic_layout")
+                    local path = os.getenv("XREAD_COMIC_CBZ") or "/tmp/xr_comic_unit.cbz"
+                    local layout = CL.build(path)
+                    local n = layout and #layout or 0
+                    local c1 = layout and layout[1]
+                    local c2 = layout and layout[2]
+                    local c3 = layout and layout[3]
+                    local shape = (n == 3) and c1 and c2 and c3
+                        and (c1.chapter == 1) and (c1.pages == 3)
+                        and (c1.start_page == 1) and (c1.end_page == 3)
+                        and (c2.chapter == 2) and (c2.pages == 2) and (c2.start_page == 4)
+                        and (c3.chapter == 3) and (c3.pages == 1) and (c3.start_page == 6)
+                    local a4 = CL.at(layout, 4)
+                    local a6 = CL.at(layout, 6)
+                    local atok = a4 and (a4.chapter == 2) and (a4.in_page == 1) and (a4.in_pages == 2)
+                        and a6 and (a6.chapter == 3) and (a6.in_page == 1) and (a6.in_pages == 1)
+                    local s2, e2 = CL.rangeOf(layout, 2)
+                    local range_ok = (s2 == 4) and (e2 == 5)
+                    local r1, r2 = CL.chapterRange(layout)
+                    local crange_ok = (r1 == 1) and (r2 == 3)
+                    local desc = CL.describe(layout)
+                    local desc_ok = (desc == "1(3p),2(2p),3(1p)")
+                    local ok = shape and atok and range_ok and crange_ok and desc_ok
+                    mark(string.format(
+                        "comic_layout_unit n=%s ch1=%s/%s ch2=%s/%s at4=%s/%s at6=%s/%s range=%s-%s desc=%s verdict=%s",
+                        tostring(n), tostring(c1 and c1.chapter), tostring(c1 and c1.pages),
+                        tostring(c2 and c2.chapter), tostring(c2 and c2.pages),
+                        tostring(a4 and a4.chapter), tostring(a4 and a4.in_page),
+                        tostring(a6 and a6.chapter), tostring(a6 and a6.in_page),
+                        tostring(s2), tostring(e2), tostring(desc),
+                        ok and "PASS" or "FAIL"))
+                end)
+            end)
+        elseif flow == "design_tokens_unit" then
+            -- 0.6.200：设计 token / 断点 / 交互态 / 空态 / 图标两档（31_design_tokens）。
+            UIManager:scheduleIn(3, function()
+                local function on_err(err)
+                    mark("design_tokens_unit error=" .. tostring(err)
+                        .. " | " .. tostring(debug.traceback("", 2)):gsub("\n", " "))
+                    return err
+                end
+                xpcall(function()
+                    local Tokens = require("xread.miui.tokens")
+                    local States = require("xread.miui.states")
+                    local Empty = require("xread.miui.empty_state")
+                    local Icons = require("xread.miui.icon_registry")
+
+                    local f_ok = Tokens.font.caption < Tokens.font.label
+                        and Tokens.font.label < Tokens.font.body
+                        and Tokens.font.body < Tokens.font.subtitle
+                        and Tokens.font.subtitle < Tokens.font.title
+                        and Tokens.font.title < Tokens.font.hero
+                    local s_ok = Tokens.space.xs < Tokens.space.sm and Tokens.space.sm < Tokens.space.md
+                        and Tokens.space.md < Tokens.space.lg and Tokens.space.lg < Tokens.space.xl
+                    local r_ok = Tokens.radius.chip < Tokens.radius.sm and Tokens.radius.sm < Tokens.radius.md
+                        and Tokens.radius.md < Tokens.radius.lg and Tokens.radius.lg < Tokens.radius.xl
+                    local m_ok = Tokens.motion.instant < Tokens.motion.fast
+                        and Tokens.motion.fast < Tokens.motion.base
+                        and Tokens.motion.base < Tokens.motion.slow
+
+                    local n_name, n_bp = Tokens.breakpoint(600, 800)
+                    local w_name, w_bp = Tokens.breakpoint(1072, 1448)
+                    local bp_ok = (n_name == "narrow") and (n_bp.cols == 3)
+                        and (w_name == "wide") and (w_bp.cols == 4)
+                    -- 当前屏幕上实际拿到的列数必须与断点一致
+                    local real = Tokens.grid()
+                    local grid_ok = (real.cols == 4) and (real.name == "wide")
+
+                    local function lum(hex)
+                        local r = math.floor(hex / 0x10000) % 0x100
+                        local g = math.floor(hex / 0x100) % 0x100
+                        local b = hex % 0x100
+                        return (r * 299 + g * 587 + b * 114) / 1000
+                    end
+                    local eink = Tokens.palette("eink")
+                    local contrast_ok = math.abs(lum(eink.text) - lum(eink.bg)) >= 200
+                        and (eink.line == eink.text)
+                        and (Tokens.palette("dark").text ~= Tokens.palette("light").text)
+
+                    local pressed = States.style("primary", "pressed")
+                    local normal = States.style("primary", "normal")
+                    local disabled = States.style("secondary", "disabled")
+                    local selected = States.style("row", "selected")
+                    local states_ok = (pressed.state == "pressed") and (normal.state == "normal")
+                        and (disabled.dim == true) and (disabled.interactive == false)
+                        and (selected.state == "selected")
+                        and (States.spinner(0) ~= States.spinner(3))
+                        and (States.row_state({ selected = true, pressed = true }) == "selected")
+                        and (States.row_state({ disabled = true, selected = true }) == "disabled")
+
+                    local shelf_spec = Empty.spec("shelf")
+                    local search_spec = Empty.spec("search")
+                    local empty_ok = (shelf_spec.title ~= search_spec.title)
+                        and (shelf_spec.icon == "library") and (search_spec.icon == "search")
+                        and (shelf_spec.hint ~= "")
+
+                    local sel_fg = Icons.state_fg("selected", "eink")
+                    local icon_ok = (Icons.SIZES.sm == 24) and (Icons.SIZES.md == 32)
+                        and (Icons.snap(20) == 24) and (Icons.snap(30) == 32)
+                        and (sel_fg and true or false)
+
+                    local ok = f_ok and s_ok and r_ok and m_ok and bp_ok and grid_ok
+                        and contrast_ok and states_ok and empty_ok and icon_ok
+                    mark(string.format(
+                        "design_tokens_unit fonts=%s space=%s radius=%s motion=%s bp=%s grid=%s contrast=%s states=%s empty=%s icons=%s verdict=%s",
+                        tostring(f_ok), tostring(s_ok), tostring(r_ok), tostring(m_ok),
+                        tostring(bp_ok), tostring(grid_ok), tostring(contrast_ok),
+                        tostring(states_ok), tostring(empty_ok), tostring(icon_ok),
+                        ok and "PASS" or "FAIL"))
+                end, on_err)
+            end)
+        elseif flow == "empty_state_search" then
+            -- 0.6.201：搜索空态页 + 按钮三态（33_empty_state）。
+            UIManager:scheduleIn(4, function()
+                local function on_err(err)
+                    mark("empty_state error=" .. tostring(err))
+                    return err
+                end
+                xpcall(function()
+                    local Empty = require("xread.miui.empty_state")
+                    local Prims = require("xread.miui.ui_primitives")
+                    local disabled = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), nil, {})
+                    local normal = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), function() end, {})
+                    local loading = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), function() end, { state = "loading" })
+                    local ok_btn = disabled.state == "disabled" and normal.state == "normal"
+                        and loading.state == "loading"
+                    local dialog
+                    dialog = Empty.dialog("search", {
+                        title = _("没有找到「测试关键词」"),
+                        hint = _("换个关键词，或检查书源是否可用"),
+                        on_close = function() UIManager:close(dialog) end,
+                    })
+                    UIManager:show(dialog)
+                    local bs = dialog.body:getSize()
+                    mark(string.format("empty_state kind=search buttons=%s body=%dx%d n=%d",
+                        tostring(ok_btn), tostring(bs.w), tostring(bs.h), #dialog.body))
+                    UIManager:scheduleIn(7, function()
+                        pcall(function() UIManager:close(dialog) end)
+                    end)
+                end, on_err)
+            end)
+        elseif flow == "search_panel" then
+            -- 搜索加书入口：只验 UI（输入框 + 取消/搜索按钮），不发请求。
+            UIManager:scheduleIn(5, function()
+                local ok = pcall(function() self:searchAndAddBook() end)
+                mark("flow=search_panel done ok=" .. tostring(ok))
+                -- 留足时间让测试先截图再关闭（之前 3s 关掉，截图只剩首页）
+                UIManager:scheduleIn(14, function()
+                    local top = UIManager:getTopmostVisibleWidget()
+                    mark("flow=search_panel top=" .. tostring(top and (top.name or top.id or "widget") or "nil")
+                        .. " shown=" .. tostring(top ~= nil))
+                    pcall(function() if top then UIManager:close(top) end end)
+                end)
+            end)
+        elseif flow == "test_conn" then
+            -- 验收：首页顶部「已断开」时点「测试连接」，成功后顶部应立即变「已连接」，
+            -- 而不是等下一轮 60s 心跳或手动刷新（见 testConnection 成功分支的 header 回写）。
+            UIManager:scheduleIn(5, function()
+                self._health_ok = false
+                pcall(function()
+                    if self._home_view then self._home_view:updateHeader{ sync_text = _("已断开") } end
+                end)
+                mark("flow=test_conn disconnected")
+                UIManager:scheduleIn(2, function()
+                    self:testConnection()
+                    UIManager:scheduleIn(6, function()
+                        mark("flow=test_conn health_ok=" .. tostring(self._health_ok))
+                        mark("flow=test_conn done")
+                    end)
+                end)
+            end)
+        elseif flow == "menu_watch_unit" then
+            -- 0.6.191 验收：从「更多」路径打开 KOReader 菜单后，菜单关闭要补一次整屏 full。
+            -- 这里不点屏幕，用 openReaderMenuFromHome() 开菜单，4s 后调菜单自己的
+            -- onCloseFileManagerMenu() 关闭，断言随后出现 menu_close_repaint 标记。
+            UIManager:scheduleIn(6, function()
+                self:openReaderMenuFromHome()
+                mark("flow=menu_watch_unit opened")
+                UIManager:scheduleIn(4, function()
+                    local ui = (SHARED.fm and SHARED.fm.ui) or self.ui
+                    local menu = ui and ui.menu
+                    local ok = pcall(function() menu:onCloseFileManagerMenu() end)
+                    mark("flow=menu_watch_unit closed=" .. tostring(ok))
+                end)
+            end)
+        elseif flow == "home_sync" then
+            -- 验收（v0.6.72）：首页「同步」跑完必须有可见结果。
+            -- 旧实现成功时只写日志，用户点了屏幕毫无变化 = 「按钮没作用」。
+            -- no_push=true：走完「探活 → 登录 → 拉远端 → 逐本比较」全链路，
+            -- 但不写服务器进度（自动用例不能改用户真实数据）。
+            UIManager:scheduleIn(4, function()
+                self:syncProgressFromHome({ no_push = true })
+                -- 同步在协程里跑网络，给足时间再打完成标记
+                UIManager:scheduleIn(14, function()
+                    mark("flow=home_sync done")
+                end)
+                if os.getenv("XREAD_SHOT") == "1" then
+                    local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_sync.png"
+                    for _i, delay in ipairs({ 5, 7, 9 }) do
+                        UIManager:scheduleIn(delay, function()
+                            local f = base:gsub("%.png$", "")
+                                .. "_" .. tostring(delay) .. ".png"
+                            require("device").screen.bb:writePNG(f)
+                            mark("sync_shot=" .. f)
+                        end)
+                    end
+                end
+            end)
+        elseif flow == "more_double" then
+            -- 回归：卡顿（事件排队）时「更多」面板可能被连开两次，两层完全重叠，
+            -- 点哪一行都只是关掉上面那层、露出下面一模一样的一层 —— 用户看到的就是
+            -- 「点系统管理完全没反应」。同一 tick 里连调两次，断言第二次走了复用。
+            UIManager:scheduleIn(4, function()
+                self:showMorePanel()
+                self:showMorePanel()
+                mark("flow=more_double done")
+            end)
+        elseif flow == "account_panel" then
+            -- 0.6.230：账号表单改成共享 FormPanel 骨架后，必须真的建出 3 行字段。
+            UIManager:scheduleIn(6, function()
+                self:showAccountManage()
+                UIManager:scheduleIn(2, function()
+                    local d = self._form_panel_dialog
+                    mark("account_panel dialog=" .. tostring(d ~= nil)
+                        .. " rows=" .. tostring(d and d.field_count or -1)
+                        .. " title=" .. tostring(d and d.panel_title or "?"))
+                    mark("flow=account_panel done")
+                end)
+            end)
+        elseif flow == "server_panel" then
+            -- 0.6.230：地址管理面板（字段行 + 分段按钮 + 列表）同样走共享骨架。
+            UIManager:scheduleIn(6, function()
+                self:showServerManage()
+                UIManager:scheduleIn(2, function()
+                    local d = self._form_panel_dialog
+                    mark("server_panel dialog=" .. tostring(d ~= nil)
+                        .. " rows=" .. tostring(d and d.field_count or -1))
+                    mark("flow=server_panel done")
+                end)
+            end)
+        elseif flow == "test_manage_panel" then
+            -- 0.6.226 验收：只打开测试管理面板，不自动关闭，供用例截图量底部留白。
+            UIManager:scheduleIn(6, function()
+                self:showTestManage()
+                mark("flow=test_manage_panel done")
+            end)
+        elseif flow == "update_tap" then
+            -- 回归（v0.6.44）：首页「更新」走网络守卫，但**不该**再弹「正在连接…」
+            -- 过程卡（用户要求这个过程提示只在「测试连接」里出现）。
+            -- 用例断言：出现 refresh_tap（按钮真的被按下）+ update_tap done，
+            -- 且全程没有 connecting_toast。
+            UIManager:scheduleIn(4, function()
+                local actions = self:buildHomeActions()
+                local cb = actions and actions[1] and actions[1].callback
+                if not cb then
+                    mark("flow=update_tap no_action")
+                    return
+                end
+                mark("flow=update_tap invoked")
+                pcall(cb)
+                UIManager:scheduleIn(8, function()
+                    mark("flow=update_tap done")
+                end)
+            end)
+        elseif flow == "remove_refresh" then
+            -- 回归（v0.6.44）：删除书籍后首页/书架必须立刻少一本。
+            -- 旧实现只更新了 shelf.json，屏幕上的图层还是旧的，用户看到「删了书还在」。
+            -- 这里把后端删除/书架读接口换成内存桩（不动真实书架），
+            -- 只验证「删完之后本地缓存 + 界面」这条链路。
+            UIManager:scheduleIn(3, function()
+                local shelf = self._shelf_books or {}
+                local victim = shelf[1]
+                if not victim then
+                    mark("flow=remove_refresh no_books")
+                    return
+                end
+                local orig_shelf = self.client.getBookshelf
+                -- 注意：桩**必须一直留着到会话结束**。_doRemoveBook 走 Trapper 协程，
+                -- 可能几秒后才真正执行 deleteBook；中途还原就等于对真实书架执行删除
+                -- （2026-11-28 踩过：把用户的「姻缘宝典」真删了）。
+                self.client.deleteBook = function() return true end
+                self.client.getBookshelf = function()
+                    local out = {}
+                    for _i, b in ipairs(shelf) do
+                        if tostring(b.bookUrl or "") ~= tostring(victim.bookUrl or "") then
+                            out[#out + 1] = b
+                        end
+                    end
+                    return out
+                end
+                mark("flow=remove_refresh invoked name=" .. tostring(victim.name)
+                    .. " total=" .. tostring(#shelf))
+                self:_doRemoveBook(victim)
+                UIManager:scheduleIn(6, function()
+                    -- 只还原本地书架缓存（数据层面），网络桩保持到进程退出，
+                    -- 防止协程晚到一步又把真书删掉。
+                    pcall(function() self.meta_cache:putShelf(shelf) end)
+                    mark("flow=remove_refresh done stash=" .. tostring(orig_shelf ~= nil))
+                end)
+            end)
+        elseif flow == "updater_ensure_dir" then
+            -- 回归（v0.6.32）：更新器建目录必须同时支持相对/绝对路径。
+            -- 旧实现按绝对路径处理，plugin_root 是相对路径时会去 mkdir "/plugins/..."，
+            -- 父目录不存在 → 建目录失败，表现就是「新增子目录里的文件全部『无法写入』」。
+            UIManager:scheduleIn(2, function()
+                local Updater = require("xread.updater")
+                local lfs = require("libs/libkoreader-lfs")
+                local function check(tag, path)
+                    local ok = false
+                    if Updater.ensureDirForTest then ok = Updater.ensureDirForTest(path) end
+                    Autotest.logf("ensure_dir %s ok=%s mode=%s path=%s",
+                        tag, tostring(ok), tostring(lfs.attributes(path, "mode")), path)
+                end
+                check("relative", "xread_reltest/a/b")
+                check("absolute", "/tmp/xread_abstest/a/b")
+                mark("flow=updater_ensure_dir done")
+            end)
+        elseif flow == "hero_title" then
+            -- 回归（v0.6.34）：英雄卡书名要让开右上角刷新图标（整体下移一行），
+            -- 并且能用满 text_w —— 原来书名宽度被图标扣掉，8 字书名会折成
+            -- 「三国之蜀汉我做」+「主」，第二行只剩一个字。
+            UIManager:scheduleIn(6, function()
+                local hero = self._hero_ref
+                if not hero then
+                    mark("flow=hero_title no_hero")
+                    return
+                end
+                hero.title = "三国之蜀汉我做主"
+                local ok = pcall(function() MiuiHome.update_hero(hero) end)
+                mark("flow=hero_title done ok=" .. tostring(ok)
+                    .. " len=" .. tostring(#hero.title))
+            end)
+        elseif flow == "local_shelf" then
+            -- 回归（v0.6.37）：本地书架入口 + 复用「我的书架」的封面。
+            -- 造一本和书架第一本**同名**的假 EPUB（故意不带 .cover.png），
+            -- 打开本地书架时应显示同一张封面，而不是灰底占位块。
+            UIManager:scheduleIn(4, function()
+                local BookExport = require("xread.book_export")
+                local books = self.meta_cache:getShelf() or {}
+                -- 优先挑一本已经有缓存封面的：别的用例可能移除/重排过书架，
+                -- 写死 books[1] 会挑到占位封面的书，让本用例假失败。
+                local first
+                for _, b in ipairs(books) do
+                    local p
+                    if self.cover_cache then
+                        pcall(function() p = self.cover_cache:anyPathFor(b) end)
+                    end
+                    if p then first = b break end
+                end
+                first = first or books[1]
+                if not first then
+                    mark("flow=local_shelf no_shelf")
+                    return
+                end
+                local dir = BookExport:exportDir()
+                pcall(function() require("util").makePath(dir) end)
+                local stem = BookExport:baseName(first)
+                local path = dir .. "/" .. stem .. ".epub"
+                local f = io.open(path, "wb")
+                if f then f:write("dummy epub for local shelf test\n") f:close() end
+                local shelf_book = self:localShelfBook(stem)
+                local cover = false
+                if shelf_book and self.cover_cache then
+                    local ok_c, p = pcall(function() return self.cover_cache:anyPathFor(shelf_book) end)
+                    cover = (ok_c and p) and true or false
+                end
+                self:showLocalBooks()
+                local view_books = self._local_view and self._local_view.opts
+                    and self._local_view.opts.books or {}
+                local shown_cover = (view_books[1] and view_books[1].cover_path) and true or false
+                mark("flow=local_shelf done stem=" .. tostring(stem)
+                    .. " cache=" .. tostring(cover) .. " shown=" .. tostring(shown_cover))
+            end)
+        elseif flow == "local_open" then
+            -- 回归（v0.6.41）：点本地书架里的书，不能在 reader 打开前露出首页。
+            -- 直接触发 on_select 回调，避免依赖点击坐标/假 EPUB 能否被 KOReader 打开。
+            UIManager:scheduleIn(4, function()
+                local BookExport = require("xread.book_export")
+                local books = self.meta_cache:getShelf() or {}
+                local first = books[1]
+                if not first then mark("flow=local_open no_shelf") return end
+                local dir = BookExport:exportDir()
+                pcall(function() require("util").makePath(dir) end)
+                local path = dir .. "/" .. BookExport:baseName(first) .. ".epub"
+                local f = io.open(path, "wb")
+                if f then f:write("dummy epub for local open test\n") f:close() end
+                self:showLocalBooks()
+                local opts = self._local_view and self._local_view.opts
+                if not opts or not opts.on_select then
+                    mark("flow=local_open no_view")
+                    return
+                end
+                opts.on_select({ _xread_local = path })
+                mark("flow=local_open invoked")
+            end)
+        elseif flow == "notice_demo" then
+            -- 回归（v0.6.33）：结果类提示不再自动消失。
+            -- 用例流程：等 notice_shown → 静置 12s（断言没有同 id 的 notice_closed）
+            -- → 按 box_geom 点「知道了」→ 断言同一 id 的 notice_closed 出现。
+            UIManager:scheduleIn(6, function()
+                -- 首页可能先弹了「后端连不上」的 sticky 卡，会挡住这条提示，先清场
+                pcall(function() require("xread.message_box").close() end)
+                self:showInfo(_("提示框回归：这条提示不会自动消失，请点「知道了」关闭。"))
+                mark("flow=notice_demo shown")
+            end)
+        elseif flow == "modal_darken_unit" then
+            -- 0.6.203 回归：模态浮层的半透明遮罩必须「重画即幂等」。
+            -- 用户现象（截图 1）：测试管理里连点「测试」，背景一层层压黑。
+            -- 量法：取弹窗左上方纯遮罩区（60,70)-(300,190) 的平均字节亮度，
+            --       每点一次量一次 —— 遮罩叠遮罩时亮度会一路掉，幂等时应基本不动。
+            UIManager:scheduleIn(4, function()
+                self:showTestManage()
+                local function backdropLum()
+                    local ok, res = pcall(function()
+                        local Screen = require("device").screen
+                        local bb = Screen.bb
+                        local w = tonumber(bb.w)
+                        local stride = tonumber(bb.stride)
+                        if not (w and stride and bb.data) then return -1 end
+                        local ffi = require("ffi")
+                        local p = ffi.cast("const uint8_t*", bb.data)
+                        local bpp_i = math.floor(stride / w)
+                        if bpp_i < 1 then bpp_i = 1 end
+                        local sum, n = 0, 0
+                        local x2 = math.min(300, w - 1)
+                        for y = 70, 190, 2 do
+                            local row = y * stride
+                            local x = 60
+                            while x <= x2 do
+                                sum = sum + p[row + x * bpp_i]
+                                n = n + 1
+                                x = x + 2
+                            end
+                        end
+                        if n == 0 then return -1 end
+                        return sum / n
+                    end)
+                    if not ok or not res then return -1 end
+                    return res
+                end
+                UIManager:scheduleIn(2, function()
+                    mark(string.format("darken step=0 lum=%.2f", backdropLum()))
+                    for i = 1, 5 do
+                        UIManager:scheduleIn(2 + i * 1.6, function()
+                            local ui = self._test_manage_ui
+                            if ui and ui.run_test then pcall(ui.run_test) end
+                        end)
+                        UIManager:scheduleIn(2 + i * 1.6 + 1.0, function()
+                            mark(string.format("darken step=%d lum=%.2f", i, backdropLum()))
+                            if i == 5 then
+                                mark("flow=modal_darken_unit done")
+                                UIManager:quit()
+                            end
+                        end)
+                    end
+                end)
+            end)
+        elseif flow == "cache_usage_unit" then
+            -- 0.6.203 回归：缓存管理「清除」后，实际占用那两行数字必须就地刷新。
+            -- 做法：先往章节缓存目录塞一个 2MB 假文件（让占用非零），开面板记下数字，
+            --       调清除，再比对「屏上数字」与「重新扫盘算出来的数字」。
+            UIManager:scheduleIn(6, function()
+                pcall(function()
+                    local root = self.chapter_cache and self.chapter_cache.root
+                    if root then
+                        -- stats 只统计 root/<书>/ 下的文件：假缓存必须落到「一本书」的目录里
+                        local dir = root .. "/xread_autotest_book"
+                        require("util").makePath(dir)
+                        local fh = io.open(dir .. "/0001.txt", "w")
+                        if fh then
+                            local chunk = string.rep("A", 4096)
+                            for _ = 1, 512 do fh:write(chunk) end
+                            fh:close()
+                        end
+                    end
+                end)
+                self:showCacheManage()
+                UIManager:scheduleIn(1.5, function()
+                    local ui = self._cache_ui
+                    if not ui then
+                        mark("cache_usage N UI")
+                        UIManager:quit()
+                        return
+                    end
+                    local total0 = ui.usage_total()
+                    local detail0 = ui.usage_detail()
+                    mark(string.format("cache_usage before total=[%s] detail=[%s]",
+                        tostring(total0), tostring(detail0)))
+                    local freed = 0
+                    -- 按用户真实路径：点「清除」按钮（回调里 refreshUsage + toast）
+                    pcall(function() ui.press_clear_chapter() end)
+                    UIManager:scheduleIn(1.2, function()
+                        local d_total = ui.usage_total()
+                        local d_detail = ui.usage_detail()
+                        local n_total, n_detail = ui.usage_now()
+                        local fresh = (d_total == n_total) and (d_detail == n_detail)
+                        local moved = (d_total ~= total0) or (d_detail ~= detail0)
+                        mark(string.format(
+                            "cache_usage after total=[%s] fresh=[%s] moved=%s verdict=%s",
+                            tostring(d_total), tostring(n_total), tostring(moved),
+                            fresh and "PASS" or "FAIL"))
+                        mark(string.format("cache_usage after_detail=[%s] fresh_detail=[%s]",
+                            tostring(d_detail), tostring(n_detail)))
+                        mark(string.format("cache_usage freed=%d", tonumber(freed) or -1))
+                        mark("flow=cache_usage_unit done")
+                        -- keep the refreshed panel on screen for the screenshot
+                        UIManager:scheduleIn(5, function() UIManager:quit() end)
+                    end)
+                end)
+            end)
+        elseif flow == "diag_export" then
+            -- 验收：一键诊断包（0.6.205 日志-4）
+            UIManager:scheduleIn(4, function()
+                self:showTestManage()
+                UIManager:scheduleIn(1.5, function()
+                    local ui = self._test_manage_ui
+                    if not ui or not ui.export_diag then
+                        mark("diag_export N UI")
+                        mark("flow=diag_export done")
+                        UIManager:quit()
+                        return
+                    end
+                    ui.export_diag()
+                    local lfs = require("libs/libkoreader-lfs")
+                    local dir = require("datastorage"):getDataDir()
+                    local newest, newest_t = "NONE", -1
+                    for name in lfs.dir(dir) do
+                        if name:match("^xread%-diag%-.+%.zip$") then
+                            local p = dir .. "/" .. name
+                            local t = lfs.attributes(p, "modification") or 0
+                            if t > newest_t then newest, newest_t = p, t end
+                        end
+                    end
+                    mark("diag_export path=" .. tostring(newest)
+                        .. " size=" .. tostring(newest ~= "NONE" and lfs.attributes(newest, "size") or 0))
+                    mark("flow=diag_export done")
+                    UIManager:quit()
+                end)
+            end)
+        elseif flow == "font_default_unit" then
+            -- 验收：全新安装没有 font_size 设置时，正文字号默认必须是 18。
+            UIManager:scheduleIn(3, function()
+                local FF = require("xread.feature_font")
+                local fake = {}
+                function fake:getSetting(_key, default) return default end
+                function fake:saveSetting() end
+                function fake:dlog() end
+                FF.setup({ XRead = fake })   -- 0.6.242 起装配动词统一为 setup
+                local ok, v = true, fake:fontSizePref()
+                mark("font_default ok=" .. tostring(ok)
+                    .. " value=" .. tostring(v))
+                mark("flow=font_default_unit done")
+            end)
+        elseif flow == "local_delete_confirm" then
+            -- 0.6.229 回归：本地书架长按删除框必须 sticky，长按抬手产生的 tap
+            -- 不能把框点没了；按钮顺序为「忽略在左、移除在右」；关掉后能立刻重开。
+            UIManager:scheduleIn(4, function()
+                local path = os.tmpname() .. ".epub"
+                local box = self:confirmDeleteLocalBook(path)
+                mark("local_delete_show=" .. tostring(UIManager:isWidgetShown(box)))
+                local btns = box and box._btn_widgets
+                mark("local_delete_order="
+                    .. tostring(btns and btns[1] and btns[1].text or "")
+                    .. "|" .. tostring(btns and btns[2] and btns[2].text or ""))
+                UIManager:scheduleIn(1, function()
+                    if box then box:_tapAt({ pos = { x = 0, y = 0 } }) end
+                    UIManager:scheduleIn(1, function()
+                        mark("local_delete_stays="
+                            .. tostring(UIManager:isWidgetShown(box)))
+                        if btns and btns[1] then pcall(function() btns[1]:onTap() end) end
+                        UIManager:scheduleIn(1, function()
+                            mark("local_delete_ignore_closed="
+                                .. tostring(not UIManager:isWidgetShown(box)))
+                            local again = self:confirmDeleteLocalBook(path)
+                            mark("local_delete_reopen="
+                                .. tostring(UIManager:isWidgetShown(again)))
+                            if again then pcall(function() again:close() end) end
+                            mark("flow=local_delete_confirm done")
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "cache_confirm_close" then
+            -- 回归：缓存按钮确认框（MessageBox.confirm）点「忽略」/「缓存」都必须下屏。
+            -- 0.6.210 旧包因 Overlay 把新卡自己 close 掉，出现 _closed=true 仍在屏，
+            -- 两个按钮和 ✕ 全部失效。
+            UIManager:scheduleIn(4, function()
+                local MB = require("xread.message_box")
+                local clicked = nil
+                local first = MB.confirm{
+                    title = _("缓存书籍"),
+                    msg = _("让服务器缓存「测试书」的 50 章？"),
+                    note = _("缓存后阅读秒开，失败会提示。"),
+                    ok_text = _("缓存"), cancel_text = _("忽略"),
+                    callback = function(ok) clicked = ok end,
+                }
+                mark("cache_confirm_show=" .. tostring(UIManager:isWidgetShown(first)))
+                local btns = first and first._btn_widgets
+                mark("cache_confirm_order="
+                    .. tostring(btns and btns[1] and btns[1].text or "")
+                    .. "|" .. tostring(btns and btns[2] and btns[2].text or ""))
+                UIManager:scheduleIn(2, function()
+                    if btns and btns[1] then btns[1]:onTap() end
+                    UIManager:scheduleIn(1, function()
+                        mark("cache_confirm_cancel_closed="
+                            .. tostring(not UIManager:isWidgetShown(first)))
+                        mark("cache_confirm_cancel_cb=" .. tostring(clicked))
+                        local second = MB.confirm{
+                            title = _("缓存书籍"), msg = _("第二张确认框"),
+                            ok_text = _("缓存"), cancel_text = _("忽略"),
+                         }
+                        UIManager:scheduleIn(2, function()
+                            local btns2 = second and second._btn_widgets
+                            if btns2 and btns2[2] then btns2[2]:onTap() end
+                            UIManager:scheduleIn(1, function()
+                                mark("cache_confirm_ok_closed="
+                                    .. tostring(not UIManager:isWidgetShown(second)))
+                                mark("flow=cache_confirm_close done")
+                            end)
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "diag_upload_409_unit" then
+            -- 回归：后端没有 diag/ 目录时 WebDAV PUT 返回 409。
+            -- 上传必须先 MKCOL 建目录再重试 PUT，不能把 409 直接抛给用户。
+            UIManager:scheduleIn(3, function()
+                local path = os.tmpname()
+                local f = io.open(path, "wb")
+                if f then f:write("diag-unit") f:close() end
+                local old_http = package.loaded["xread.http_client"]
+                local old_err = package.loaded["xread.err"]
+                local calls, put_n = {}, 0
+                package.loaded["xread.http_client"] = {
+                    request = function(req)
+                        calls[#calls + 1] = tostring(req.method) .. " " .. tostring(req.url)
+                        if req.method == "PUT" then
+                            put_n = put_n + 1
+                            if put_n == 1 then return true, 409 end
+                            return true, 201
+                        elseif req.method == "MKCOL" then
+                            return true, 201
+                        end
+                        return true, 200
+                    end,
+                }
+                local function stub_safe(fn)
+                    local ok, r = pcall(fn)
+                    if ok then return true, r end
+                    return false, nil
+                end
+                package.loaded["xread.err"] = {
+                    safe = function(_, _, _, fn) return stub_safe(fn) end,
+                    probe = function(_, _, fn) return pcall(fn) end,
+                    -- 0.6.259：diag 起用 Err.scope("diag") 绑前缀，桩件必须给 scope
+                    scope = function()
+                        return { safe = stub_safe, probe = function(fn) return pcall(fn) end }
+                    end,
+                }
+                local plugin = {
+                    getSetting = function(_, key, default)
+                        if key == "address" then return "http://127.0.0.1:7777" end
+                        if key == "username" then return "u" end
+                        if key == "password" then return "p" end
+                        if key == "diag_upload_url" then
+                            return "http://127.0.0.1:7777/reader3/webdav/diag/"
+                        end
+                        return default
+                    end,
+                }
+                local ok_run, ok_up, msg = pcall(function()
+                    local D = require("xread.diag")
+                    return D.upload(path, plugin)
+                end)
+                package.loaded["xread.http_client"] = old_http
+                package.loaded["xread.err"] = old_err
+                pcall(function() os.remove(path) end)
+                mark("diag409_run=" .. tostring(ok_run)
+                    .. " ok=" .. tostring(ok_up) .. " msg=" .. tostring(msg))
+                mark("diag409_calls=" .. tostring(#calls) .. " " .. table.concat(calls, " | "))
+                local pass = (ok_run == true and ok_up == true and #calls == 3
+                    and calls[1]:find("PUT", 1, true) ~= nil
+                    and calls[2]:find("MKCOL", 1, true) ~= nil
+                    and calls[3]:find("PUT", 1, true) ~= nil)
+                mark("diag409_verdict=" .. tostring(pass))
+                mark("flow=diag_upload_409_unit done")
+            end)
+        elseif flow == "msgbox_close" then
+            -- 回归（0.6.210）：Overlay.show 的 dismissAll 曾在新卡 init 已入册后执行，
+            -- 把新卡自己也 close 掉；随后 UIManager 仍 show 这张 _closed 卡，
+            -- 按钮/✕ 再 close 会被 _closed 直接 return —— 检查更新弹窗永久卡在屏上。
+            -- 断言：第一张点「知道了」后真正下屏；第二张 timeout 后也下屏。
+            UIManager:scheduleIn(4, function()
+                local MB = require("xread.message_box")
+                local first = MB.show{
+                    title = _("检查更新"),
+                    msg = _("当前 0.6.210 已是最新版本"),
+                    buttons = { { text = _("知道了"), bold = true } },
+                }
+                mark("msgbox_first_show=" .. tostring(UIManager:isWidgetShown(first)))
+                UIManager:scheduleIn(2, function()
+                    local btns = first and first._btn_widgets
+                    if btns and btns[1] then pcall(function() btns[1]:onTap() end) end
+                    UIManager:scheduleIn(1, function()
+                        mark("msgbox_first_closed=" .. tostring(not UIManager:isWidgetShown(first)))
+                        local second = MB.show{
+                            title = _("检查更新"), msg = _("第二张测试卡"),
+                            timeout = 1,
+                        }
+                        mark("msgbox_second_show=" .. tostring(UIManager:isWidgetShown(second)))
+                        UIManager:scheduleIn(3, function()
+                            mark("msgbox_second_timeout="
+                                .. tostring(not UIManager:isWidgetShown(second)))
+                            mark("flow=msgbox_close done")
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "modal_close_unit" then
+            -- TC-68：所有模态面板必须能通过点空白/返回键下屏。
+            -- 即使调用方没传 on_close（历史/新面板漏写），工厂也要兜底摘栈。
+            UIManager:scheduleIn(3, function()
+                local FrameContainer = require("ui/widget/container/framecontainer")
+                local TextWidget = require("ui/widget/textwidget")
+                local Font = require("ui/font")
+                local Modal = require("xread.miui.modal")
+                local face = Font:getFace("cfont", 16)
+                local function make_frame(text)
+                    return FrameContainer:new{
+                        bordersize = 1, padding = 8,
+                        TextWidget:new{ text = text, face = face },
+                    }
+                end
+                local first = Modal.show{ frame = make_frame("modal-no-close") }
+                mark("modal_no_close_show=" .. tostring(UIManager:isWidgetShown(first)))
+                UIManager:scheduleIn(1, function()
+                    first:onTap()
+                    UIManager:scheduleIn(1, function()
+                        mark("modal_no_close_tap_closed="
+                            .. tostring(not UIManager:isWidgetShown(first)))
+                        local second = Modal.show{
+                            frame = make_frame("modal-empty-close"),
+                            on_close = function() end,
+                        }
+                        mark("modal_empty_close_show="
+                            .. tostring(UIManager:isWidgetShown(second)))
+                        UIManager:scheduleIn(1, function()
+                            second:onClose()
+                            UIManager:scheduleIn(1, function()
+                                mark("modal_empty_close_back_closed="
+                                    .. tostring(not UIManager:isWidgetShown(second)))
+                                mark("flow=modal_close_unit done")
+                            end)
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "progress_first_paint_unit" then
+            -- TC-69：进度卡第一次 setText 必须强制上屏，不能停在 show 时的 0。
+            UIManager:scheduleIn(3, function()
+                local PT = require("xread.progress_toast")
+                local toast = PT.show(_("正在缓存到服务器：已处理 0 章"))
+                mark("progress_first_show=" .. tostring(UIManager:isWidgetShown(toast and toast.card)))
+                UIManager:scheduleIn(1, function()
+                    PT.update(_("正在缓存到服务器：已处理 1 章"))  -- 不传 force，靠首帧自动刷
+                    UIManager:scheduleIn(1, function()
+                        mark("progress_first_text="
+                            .. tostring(toast and toast.card and toast.card.msg))
+                        PT.close()
+                        UIManager:scheduleIn(1, function()
+                            mark("progress_first_closed="
+                                .. tostring(not UIManager:isWidgetShown(toast and toast.card)))
+                            mark("flow=progress_first_paint_unit done")
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "overlay_reuse_unit" then
+            -- TC-70：同一个 Card 被 close 后复用重开，_closed 必须复位，
+            -- 否则按钮/✕ 再 close 会被 _closed 直接 return，弹窗永久留在屏上。
+            UIManager:scheduleIn(3, function()
+                local Card = require("xread.dialog_card").Card
+                local Overlay = require("xread.ui.overlay")
+                local card = Card:new{ title = _("复用测试"), msg = _("第一帧") }
+                Overlay.show(card, { channel = "reuse", dismiss_cards = true })
+                mark("overlay_reuse_show=" .. tostring(UIManager:isWidgetShown(card)))
+                UIManager:scheduleIn(1, function()
+                    Overlay.close(card, { channel = "reuse" })
+                    mark("overlay_reuse_closed=" .. tostring(not UIManager:isWidgetShown(card)))
+                    Overlay.show(card, { channel = "reuse", dismiss_cards = true })
+                    mark("overlay_reuse_reopen=" .. tostring(UIManager:isWidgetShown(card))
+                        .. " closed_flag=" .. tostring(card._closed))
+                    UIManager:scheduleIn(1, function()
+                        card:close()
+                        UIManager:scheduleIn(1, function()
+                            mark("overlay_reuse_reclose="
+                                .. tostring(not UIManager:isWidgetShown(card)))
+                            mark("flow=overlay_reuse_unit done")
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "dialog_matrix_unit" then
+            -- TC-73：确认框关闭矩阵。
+            -- 普通确认框：点弹窗外 = 取消并下屏；
+            -- sticky 确认框（删除书籍/连不上服务器）：点外不能消失，必须点按钮。
+            UIManager:scheduleIn(3, function()
+                local MB = require("xread.message_box")
+                local got1
+                local first = MB.confirm{
+                    title = _("缓存书籍"), msg = _("普通确认框"),
+                    ok_text = _("缓存"), cancel_text = _("忽略"),
+                    callback = function(ok) got1 = ok end,
+                }
+                mark("dialog_matrix_normal_show=" .. tostring(UIManager:isWidgetShown(first)))
+                UIManager:scheduleIn(1, function()
+                    first:_tapAt({ pos = { x = 0, y = 0 } })
+                    UIManager:scheduleIn(1, function()
+                        mark("dialog_matrix_normal_outside_closed="
+                            .. tostring(not UIManager:isWidgetShown(first)))
+                        mark("dialog_matrix_normal_cb=" .. tostring(got1))
+                        local got2
+                        local second = MB.confirm{
+                            title = _("删除书籍"), msg = _("sticky 确认框"),
+                            ok_text = _("移除"), sticky = true,
+                            callback = function(ok) got2 = ok end,
+                        }
+                        mark("dialog_matrix_sticky_show="
+                            .. tostring(UIManager:isWidgetShown(second)))
+                        local btns = second and second._btn_widgets
+                        mark("dialog_matrix_sticky_order="
+                            .. tostring(btns and btns[1] and btns[1].text or "")
+                            .. "|" .. tostring(btns and btns[2] and btns[2].text or ""))
+                        UIManager:scheduleIn(1, function()
+                            second:_tapAt({ pos = { x = 0, y = 0 } })
+                            UIManager:scheduleIn(1, function()
+                                mark("dialog_matrix_sticky_stays="
+                                    .. tostring(UIManager:isWidgetShown(second)))
+                                if btns and btns[2] then pcall(function() btns[2]:onTap() end) end
+                                UIManager:scheduleIn(1, function()
+                                    mark("dialog_matrix_sticky_btn_closed="
+                                        .. tostring(not UIManager:isWidgetShown(second)))
+                                    mark("dialog_matrix_sticky_cb=" .. tostring(got2))
+                                    mark("flow=dialog_matrix_unit done")
+                                end)
+                            end)
+                        end)
+                    end)
+                end)
+            end)
+        elseif flow == "clear_log" then
+            -- 验收：清除诊断日志（0.6.205）
+            UIManager:scheduleIn(4, function()
+                self:showTestManage()
+                UIManager:scheduleIn(1.5, function()
+                    local ui = self._test_manage_ui
+                    if not ui or not ui.clear_log then
+                        mark("clear_log N UI")
+                        mark("flow=clear_log done")
+                        UIManager:quit()
+                        return
+                    end
+                    local path = require("xread.core.paths").debugLogPath()
+                    local lfs = require("libs/libkoreader-lfs")
+                    local before = lfs.attributes(path, "size") or 0
+                    local freed = self:clearDebugLog() or 0
+                    local after = lfs.attributes(path, "mode") ~= nil
+                    mark(string.format("clear_log before=%d freed=%d still_exists=%s verdict=%s",
+                        before, freed, tostring(after), (not after and freed >= 0) and "PASS" or "FAIL"))
+                    mark("flow=clear_log done")
+                    UIManager:quit()
+                end)
+            end)
+        elseif flow == "comic_open_slow_home" then
+            -- 0.6.272（#2）：从首页冷开慢速漫画。加载牌盖屏期间，首页心跳如果正好
+            -- 到点（整分钟/探活结果），会把头部和时钟重画到白牌上 —— 真机看到的
+            -- 「首页最上面一行残留」就是这个。flow 在牌上屏后主动模拟一次心跳，
+            -- 让用例能用像素判定「牌上不许出现首页文字」。
+            local src = os.getenv("XREAD_COMIC_SRC") or "http://127.0.0.1:7791"
+            UIManager:scheduleIn(3, function()
+                self.client.address = src
+                self.client.accessToken = nil
+                self:saveSetting("comic_open_budget", "60")
+                self:saveSetting("comic_pages_limit", "0")
+                local book = {
+                    name = "慢速漫画夹具", author = "fixture",
+                    bookUrl = "fixture://comic-home-" .. tostring(os.time()),
+                    origin = src, durChapterIndex = 0,
+                }
+                local chapters = { { title = "第1话 慢速夹具", url = "fixture://ch-1" } }
+                Autotest.log("comic_home_slow start")
+                self:downloadComicAndOpen(book, chapters, 1)
+                -- 牌已经上屏后再模拟心跳：这正是真机上「残留一小会」的时刻
+                UIManager:scheduleIn(4, function()
+                    local v = self._home_view
+                    if v and not v._miu_closed then
+                        v:updateHeader{ time_text = "08:08" }
+                        v:updateDashboard{ clock_text = "08:08" }
+                        -- 探针：真机上「残留」是整块首页被重建时漏出来的，这里复现最坏路径
+                        if os.getenv("XREAD_T139_REBUILD") == "1" then
+                            v:update(v.opts, "page")
+                        end
+                        Autotest.log("comic_home_slow tick injected")
+                    else
+                        Autotest.log("comic_home_slow no_home_view")
+                    end
+                end)
+            end)
+        elseif flow == "offline_buttons" then
+            -- 0.6.290 可靠性：无网 / 弱网下把按钮逐个点一遍，量「按下到处理返回」的耗时。
+            -- 后端被指到不可达端口（dead）或只接连接不回包的吊死端口（slow），
+            -- 判据：每个动作都不抛错、单次同步耗时 < 400ms、全程无 ERR。
+            local mode = os.getenv("XREAD_OFFLINE_MODE") or "dead"
+            local port = tonumber(os.getenv("XREAD_OFFLINE_PORT") or "1") or 1
+            local results, max_ms, fails = {}, 0, 0
+            local function now_ms() return os.clock() * 1000 end
+            local function rec(name, ms, ok, err)
+                results[#results + 1] = { name = name, ms = ms, ok = ok }
+                if ms > max_ms then max_ms = ms end
+                if not ok then fails = fails + 1 end
+                Autotest.log(string.format("offline_btn mode=%s name=%s ms=%d ok=%s%s",
+                    mode, name, math.floor(ms + 0.5), tostring(ok),
+                    ok and "" or (" err=" .. tostring(err))))
+            end
+            local function home_widget()
+                local v = self._home_view
+                if not v then return nil end
+                return v.live_widget or v
+            end
+            local function close_overlays()
+                local hw = home_widget()
+                for _ = 1, 8 do
+                    local st = UIManager._window_stack or {}
+                    local top = st[#st] and st[#st].widget
+                    if not top or top == hw then break end
+                    local okc = pcall(function() UIManager:close(top) end)
+                    if not okc then break end
+                end
+            end
+            local function run_action(name, fn)
+                close_overlays()
+                local t0 = now_ms()
+                local ok, err = pcall(fn)
+                rec(name, now_ms() - t0, ok, err)
+            end
+            local function finish()
+                close_overlays()
+                Autotest.log(string.format("offline_buttons mode=%s port=%d n=%d max_ms=%d fails=%d",
+                    mode, port, #results, math.floor(max_ms + 0.5), fails))
+                mark(string.format("flow=offline_buttons mode=%s n=%d max_ms=%d fails=%d",
+                    mode, #results, math.floor(max_ms + 0.5), fails))
+            end
+
+            local function actions()
+                local list = {
+                    { "refresh", function()
+                        local acts = self:buildHomeActions()
+                        if acts and acts[1] and acts[1].callback then acts[1].callback() end
+                    end },
+                    { "search", function() self:searchAndAddBook() end },
+                    { "sync", function() self:syncProgressFromHome() end },
+                    { "night_on", function() Night.toggleNightMode(self) end },
+                    { "night_off", function() Night.toggleNightMode(self) end },
+                    { "settings", function() self:showSettings() end },
+                    { "local_stats", function() self:showLocalBooks() end },
+                    { "weread_stats", function() self:showReadingStats() end },
+                    { "shelf_title", function() self:showBookshelf(1, self._shelf_books) end },
+                    { "quick_panel", function() self:openShelf() end },
+                    { "more_panel", function() self:showMorePanel() end },
+                    { "reader_menu", function() self:openReaderMenuFromHome() end },
+                    { "account", function() self:showAccountManage() end },
+                    { "server_manage", function() self:showServerManage() end },
+                }
+                return list
+            end
+
+            UIManager:scheduleIn(10, function()
+                self.backendAddress = function() return "http://127.0.0.1:" .. tostring(port) end
+                self._backend_down = nil
+                self._health_ok = nil
+                Autotest.log(string.format("offline_btn mode=%s backend=http://127.0.0.1:%d", mode, port))
+                local list = actions()
+                local step_index = 0
+                local function step()
+                    step_index = step_index + 1
+                    local item = list[step_index]
+                    if not item then
+                        finish()
+                        return
+                    end
+                    run_action(item[1], item[2])
+                    UIManager:scheduleIn(1.2, step)
+                end
+                UIManager:scheduleIn(0.5, step)
+            end)
+        else
+            mark("flow=unknown name=" .. flow)
+        end
+    end
+
+    -- 首页整页重建的最小间隔。
+    -- 保存设置/切账号/同步进度这几条路径都会调 _refreshHomeIfOpen，用户很快
+    -- 连做两步时（改地址→保存，再改昵称→保存）原来会连续重建两次整页：
+    -- 每次都要关掉旧首页、重新 prepareCovers、重新排整棵树，PW3 上肉眼可见地
+    -- 顿一下并黑闪。间隔内的请求合并成一次延迟重建，用户看到的是「保存后一次刷新」。
+    local HOME_REBUILD_MIN_INTERVAL = 0.6
+
+
+end
+
+return M
