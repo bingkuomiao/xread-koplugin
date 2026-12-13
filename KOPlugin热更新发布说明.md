@@ -1,6 +1,10 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-11-25
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-13
+>
+> **当前线上版本 v0.6.291**：`xread.koplugin_v0.6.291_20261213-1511.tar.gz`（579337 B，md5 `da6c04defdac569d43157156a869b129`）
+> 配套 `zip`（696576 B，md5 `cc3fa98ca9758b5823646aeb9de210cd`）与 `filelist.json` 已同步到 NAS `plugin/` 目录。
+> 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `tools/build_release.py` 为准。
 > 目标：**把规范命名的 zip 包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `publish_update.py` 发布完全兼容。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
 
 ---

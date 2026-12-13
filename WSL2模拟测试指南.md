@@ -1,6 +1,7 @@
 # xread.koplugin 进度同步机制 与 WSL2 模拟测试指南
 
-> 更新：2026-11-25 · 配套版本 **v0.6.1**（110 文件，规范包 `xread.koplugin_v0.6.1_<时间>.zip`）
+> 更新：2026-12-13 · 配套版本 **v0.6.291**（225 文件 / 141 Lua，规范包 `xread.koplugin_v0.6.291_<时间>.tar.gz`）
+> 当前工程位置：`/root/work/rev2/tests`（用例）与 `/root/work/xread204r2/xread.koplugin`（源码）
 > 用途：① 说明正文阅读中进度同步的实现方案；② 在另一台有 WSL2 的机器上从零搭起模拟测试环境；③ 规范 zip 热更新流程。
 > 一键脚本见 `wsl-setup/quickstart.sh` 与 `koplugin一键测试.bat`（放资料库 koplugin 文件夹的测试包内）。
 
@@ -81,13 +82,13 @@ ls /opt/koreader   # 应看到 bin/ lib/ share/
 
 ```
 koplugin-test-kit.zip
-├── xread.koplugin/                          # 最新源码 v0.6.1（110 文件）
+├── xread.koplugin/                          # 最新源码 v0.6.291（225 文件）
 ├── xread.koplugin.zip                       # 可直接装真机的插件包
-├── publish/xread.koplugin_v0.6.1_*.zip      # 规范命名热更新包
+├── publish/xread.koplugin_v0.6.291_*.tar.gz # 规范命名热更新包（tar.gz 发布版 / zip 测试版）
 ├── publish_update.py                        # 一键发布脚本（生成清单+打包+上传+校验+清理旧包）
 ├── KOPlugin热更新发布说明.md                # 热更新发布流程（含设备端包留档规则）
-├── release.sh                               # 发布出包 + 17 项自动测试
-├── tests/                                   # 自动测试用例（TC-01~17）
+├── tools/build_release.py                   # 可复现出包（同 stamp 多次构建 md5 一致）
+├── tests/                                   # 自动测试用例 152 例（run_all.sh --resume 可续跑）
 └── wsl-setup/                               # quickstart.sh / webdav_e2e.sh（真实 NAS 端到端）
 ```
 

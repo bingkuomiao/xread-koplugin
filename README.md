@@ -1,32 +1,41 @@
 # xread.koplugin
 
-KOReader 阅读插件：把本地 xread/reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接入 KOReader，并移植了 miuread 的 MIUI 风格书架/首页/阅读工具栏视觉层。
+KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层移植自 miuread（MIUI 风格书架 / 首页 / 阅读工具栏）。
 
-当前版本：**v0.6.13**（112 文件）。热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名语义版本挑最新规范包（zip/tar.gz/tgz 均可）安装，放包即发布，无需 manifest 清单；也支持把规范命名的更新包放到**插件目录内**，经「关于本机 → 检查更新」安装（检查顺序：先远端，远端不可用或无新版再装本地包，无需联网）。原生菜单「工具 → 阅读X」入口已恢复（排序在微信读书之后）。
+当前版本：**v0.6.291**，225 个文件（其中 Lua 141 个）。
+
+热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
 ## 目录结构
 
 ```
-xread.koplugin/       插件本体（直接复制到 KOReader 的 plugins/ 目录即可安装）
-  main.lua            入口：菜单、书架、首页、阅读器集成、后台缓存
-  _meta.lua           版本号唯一来源
-  xread/              数据层 + 视觉层（client / cache / catalog / miui/ 等）
-  resources/          图标资源
-publish_update.py     生成规范 zip + md5 sidecar + filelist.json 并发布到 NAS（tar over ssh）
-release.sh            重打包 + 全套模拟器回归 + 生成发布目录
-make_test_kit.py      打包分发用测试包
-tests/                12 项回归用例（书架/开书/工具栏/目录/首页/记录/更新/包留存/语法/一致性）
-wsl-setup/            WSL 模拟器环境脚本与 NAS 端到端验证
-KOPlugin热更新发布说明.md
-WSL2模拟测试指南.md
-HANDOFF.md            项目交接与实现细节
-反馈清单-v0.5.9.md    第 13 批用户反馈的修复记录
+xread.koplugin/
+  main.lua             入口装配（463 行）：只挂菜单、生命周期与转发
+  _meta.lua            版本号唯一来源
+  xread/
+    core/              零件层：plugin_host（装配面）、poll、timer、plog、paths、json
+    net/               api.lua（reader3 请求封装）
+    data/              json_cache.lua（缓存基类）
+    host/              shelf_ui.lua / catalog.lua（书架与目录宿主）
+    home/              首页：layout / cards / 视图
+    session/           开书链路：open_book / open_chapter / prefetch / bg_cache
+    quick/             阅读期快捷操作：翻页、页脚、漫画、本地书、阅读记录入口
+    menus/             菜单与面板装配：more / account / server / settings / cache / update
+    ui/                面板基础件：layout、info_panel、form_panel、menu_builder、overlay
+    miui/              miuread 视觉层：tokens、图标、组件、书架/首页/工具栏视图
+    err.lua            safe/guard：可回查错误号的调用包装
+  （client / chapter_cache / comic_cache / reading_stats / 书架与目录视图等主体模块在 xread/ 根）
+  dev/                 autotest 注入（boot / flows / home_flow），生产零副作用
+  resources/           图标资源（80 个文件）
+  tools/               build_release.py、lint.sh（lint_xread.py + 基线）
 ```
+
+分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
 
 ## 安装
 
 1. 把 `xread.koplugin/` 整个目录复制到 KOReader 的 `plugins/` 下。
-2. 重启 KOReader，首次配置：从 KOReader 文件管理器打开 `xread_books/` 下的任意一本书，轻点屏幕中间呼出快捷面板 →「更多」→「账号管理 / 地址管理」填写后端地址、账号、密码。
+2. 重启 KOReader，首次配置：从 KOReader 文件管理器打开 `xread_books/` 下任意一本书，轻点屏幕中间呼出快捷面板 →「更多」→「账号管理 / 地址管理」填后端地址、账号、密码。
 3. 之后从「我的书架」选书阅读即可。
 
 ## 本地开发 / 回归测试
@@ -34,27 +43,38 @@ HANDOFF.md            项目交接与实现细节
 环境：WSL Ubuntu + KOReader 模拟器（详见 `WSL2模拟测试指南.md`）。
 
 ```bash
-# 全量：重打包 zip → 部署 → 跑全部用例 → 生成发布目录
-bash release.sh
+# 全量回归：152 例；逐用例把结果落盘，重跑自动跳过已 PASS
+bash tests/run_all.sh --resume
 
-# 只验证不重打包
-bash tests/run_all.sh
-bash tests/run_all.sh --quick
-bash tests/run_all.sh --only 03_toolbar
+# 指定用例（用 tests/cases/ 下的文件名，不带 .sh）
+bash tests/run_all.sh --only 07_stats 114_ui_229_contracts
+
+# 性能用例（82 / 85，默认不混进全量）
+bash tests/run_all.sh --perf
+
+# 静态检查（额度基线在 tools/lint_baseline.json，只允许不高于基线）
+bash tools/lint.sh
 ```
 
-回归报告（含日志和截图）输出到 `tests/reports/<时间戳>/`。
+可续跑机制：状态写在 `tests/.resume/full.tsv`（`--only` 子集按脚本集合哈希另存）。被中断（例如切换执行环境带走 WSL 进程）后直接再启动一次即可接着跑，不会从头重来。
 
-## 发布热更新
+## 发布
 
 ```bash
-cp .publish_env.example .publish_env   # 填入真实 NAS 凭据（已在 .gitignore 中，不会提交）
-python3 publish_update.py --notes "本次更新说明" --ssh <用户>@<NAS地址> --ssh-port <端口>
-python3 publish_update.py --check      # 校验线上清单与 zip 包
+# 1) 升版本：改 xread.koplugin/_meta.lua 的 version
+# 2) 可复现构建：同一 --stamp 多次构建 md5 一致
+python3 tools/build_release.py --out release/<ver>/v1 --stamp 20261213-1511
+python3 tools/build_release.py --out release/<ver>/v1 --stamp 20261213-1511 --verify
+# 3) 上传 tar.gz / zip / md5 到 NAS plugin 目录，并覆盖 filelist.json
 ```
 
-凭据也可以直接用环境变量 `XREAD_NAS_HOST` / `XREAD_NAS_USER` / `XREAD_NAS_PASS` / `XREAD_NAS_REMOTE_DIR` 提供；环境变量优先于 `.publish_env`。
+发布约定：`tar.gz` 为发布版、`zip` 为测试版；包内版本与文件名版本必须一致（用例 `10_package_consistency` 会校验）。
 
-发布产物：`xread.koplugin_v<版本>_<时间戳>.tar.gz`（默认格式，`--format zip/tgz` 可选）、同名 `.md5` sidecar、`filelist.json`（raw/静态托管索引）。上传时清理旧散文件与过期规范包，服务端保留最近 3 个包供插件挑最新。无 manifest 清单。
+## 文档索引
 
-> 注意：每次发布必须先在 `xread.koplugin/_meta.lua` 升版本号，否则插件判定 `newer=false` 不提示更新。
+| 文档 | 内容 |
+| --- | --- |
+| `KOPlugin热更新发布说明.md` | 热更新机制、包格式、历史发布记录 |
+| `WSL2模拟测试指南.md` | 模拟器环境、用例组织与常用命令 |
+| `HANDOFF.md` | 2026-11-21 的项目交接快照（v0.5.0 时代，仅作历史参考） |
+| `交接说明-0.6.142.md` 等带版本号文档 | 各批次整改与测试规范的当时记录 |
