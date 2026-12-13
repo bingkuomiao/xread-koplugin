@@ -17,3 +17,6 @@ tests/reports/
 wsl-setup/probe*/
 wsl-setup/*.log
 tmp/
+
+# 出包产物
+release/

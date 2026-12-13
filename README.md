@@ -25,9 +25,9 @@ xread.koplugin/
     miui/              miuread 视觉层：tokens、图标、组件、书架/首页/工具栏视图
     err.lua            safe/guard：可回查错误号的调用包装
   （client / chapter_cache / comic_cache / reading_stats / 书架与目录视图等主体模块在 xread/ 根）
-  dev/                 autotest 注入（boot / flows / home_flow），生产零副作用
+  dev/                 autotest 注入（boot / flows / home_flow）；只留在仓库，不进发布包
   resources/           图标资源（80 个文件）
-  tools/               build_release.py、lint.sh（lint_xread.py + 基线）
+  tools/               release.sh（一次出两包）、build_release.py、lint.sh
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
@@ -42,7 +42,7 @@ xread.koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器（详见 `WSL2模拟测试指南.md`）。
 
-> 仓库里的 `tests/` 是 2026-11 的早期快照（48 例、无续跑）。当前完整回归工程是 **152 例 + 可续跑**，位于开发机的 `/root/work/rev2/tests`；下面的 `TESTS` 指该目录（在该目录内可直接写 `bash run_all.sh ...`）。
+> 仓库不再跟踪 `tests/`（早期 48 例快照已删除）。完整回归是 **152 例 + 可续跑**，工程在开发机 `/root/work/rev2/tests`；下面的 `TESTS` 就指该目录（在该目录内可直接写 `bash run_all.sh ...`）。
 
 ```bash
 # 全量回归：152 例；逐用例把结果落盘，重跑自动跳过已 PASS
@@ -60,17 +60,31 @@ bash tools/lint.sh
 
 可续跑机制：状态写在 `$TESTS/.resume/full.tsv`（`--only` 子集按脚本集合哈希另存）。被中断（例如切换执行环境带走 WSL 进程）后直接再启动一次即可接着跑，不会从头重来。
 
-## 发布
+## 发布（一次出发布版 + 测试版）
 
 ```bash
 # 1) 升版本：改 xread.koplugin/_meta.lua 的 version
-# 2) 可复现构建：同一 --stamp 多次构建 md5 一致
-python3 tools/build_release.py --out release/<ver>/v1 --stamp 20261213-1511
-python3 tools/build_release.py --out release/<ver>/v1 --stamp 20261213-1511 --verify
-# 3) 上传 tar.gz / zip / md5 到 NAS plugin 目录，并覆盖 filelist.json
+# 2) 一次出两个包（内部连打两次比对 md5，输出 REPRODUCIBLE 才继续）
+cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
+#    产物：release/<版本>/v1/
+#      xread.koplugin_v<版本>_<stamp>.tar.gz   + .tar.gz.md5   ← 发布版
+#      xread.koplugin_v<版本>_<stamp>.zip      + .zip.md5      ← 测试版
+#      filelist.json                                          ← 只登记 tar.gz
+# 3) 上传：tar.gz/.md5 + filelist.json 覆盖到 NAS plugin/；zip/.md5 同目录放包但不改 filelist
 ```
 
-发布约定：`tar.gz` 为发布版、`zip` 为测试版；包内版本与文件名版本必须一致（用例 `10_package_consistency` 会校验）。
+两版定义与差别：
+
+| | 发布版 | 测试版 |
+| --- | --- | --- |
+| 格式 | `.tar.gz` | `.zip` |
+| 是否进 `filelist.json` | 是 | 否 |
+| 获取方式 | 插件「检查更新」自动拉到 | 手动下载放插件目录，走「检查更新」装本地包 |
+| 用途 | 全部设备升级 | 单机验证、回滚、灰度 |
+
+两个包同一份源码、同一个 `--stamp` 构建，md5 可复现；`dev/` 目录（autotest 注入）被排除在包外，不进任何发布物。包内版本与文件名版本必须一致（用例 `10_package_consistency` 校验）。
+
+代码只有 `main` 一条线：测试版与发布版同源码，差别只在封装格式和是否进 `filelist.json`，因此不需要单独的 test 分支；要给某台设备验灰度，发 zip 让它本地安装即可，验证完想回退就发上一版 zip。
 
 ## 文档索引
 

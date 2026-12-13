@@ -88,7 +88,8 @@ koplugin-test-kit.zip
 ├── publish_update.py                        # 一键发布脚本（生成清单+打包+上传+校验+清理旧包）
 ├── KOPlugin热更新发布说明.md                # 热更新发布流程（含设备端包留档规则）
 ├── tools/build_release.py                   # 可复现出包（同 stamp 多次构建 md5 一致）
-├── tests/                                   # 自动测试用例 152 例（run_all.sh --resume 可续跑）
+└── tools/release.sh                         # 一次出发布版(tar.gz) + 测试版(zip)
+# 回归工程不随仓库分发：在开发机 /root/work/rev2/tests（152 例，run_all.sh --resume 可续跑）
 └── wsl-setup/                               # quickstart.sh / webdav_e2e.sh（真实 NAS 端到端）
 ```
 
@@ -143,17 +144,17 @@ wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/<解压目录>/wsl-setup/manu
 wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/wsl-setup/quickstart.sh'
 
 # 发布出包 + 全套 17 项自动测试（大改动后必跑，全 PASS 才交付）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/release.sh'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/xread.koplugin/tools/release.sh'
 
 # 只验证不重新打包 / 指定用例
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/tests/run_all.sh'
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention 17_cover_api'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention 17_cover_api'
 
 # 真实 NAS 端到端热更新（先上传到服务端；参数=把本地降级到的版本）
 wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/wsl-setup/webdav_e2e.sh 0.5.9'
 ```
 
-报告（含截图）在 `tests/reports/<时间戳>/SUMMARY.md`；改代码后重跑启动命令即自动同步源码。
+报告（含截图）在 `/root/work/rev2/tests/reports/<时间戳>/SUMMARY.md`；改代码后重跑启动命令即自动同步源码。
 - TC-12 = 列目录模式 zip 热更新全流程（filelist.json + zip + md5 sidecar，含同名解压目录校验）；
 - TC-16 = 列目录挑最新（filelist.json 放两个包：高版本 / 时间戳更新的低版本，验证按语义版本挑中高版本、不误装旧包、包内版本裁决）；
 - TC-13 = 包留存策略（设备端只保留最近 3 次）；
@@ -164,17 +165,17 @@ wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/wsl-setup/webdav_e2e
 
 ### 第 7 步：真机触摸全流程 / 全按钮遍历（TC-14~15）
 
-这几个用例**不靠 autotest 钩子直达**，而是从文件管理器用真实触摸一步步走，截图覆盖每个弹窗/新页面。都已在 `tests/cases/` 中，可单独重跑：
+这几个用例**不靠 autotest 钩子直达**，而是从文件管理器用真实触摸一步步走，截图覆盖每个弹窗/新页面。都已在 `/root/work/rev2/tests/cases/` 中，可单独重跑：
 
 ```powershell
 # 全流程：阅读X → 书架 → 开小说 → 正文 → 目录 → 跳章 → 正文阅读 → 返回书架 → 返回首页（13 步截图）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/tests/run_all.sh --only 14_full_flow_touch'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh --only 14_full_flow_touch'
 # 首页所有可点击按钮（每个按钮独立会话，互不干扰）
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/tests/run_all.sh --only 15a_home_buttons'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh --only 15a_home_buttons'
 # 阅读工具栏所有按钮
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/tests/run_all.sh --only 15b_toolbar_buttons'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh --only 15b_toolbar_buttons'
 # 首页「更多」页所有菜单项
-wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/tests/run_all.sh --only 15c_more_menu'
+wsl.exe -d Ubuntu -u root -e bash -lc 'bash /root/work/rev2/tests/run_all.sh --only 15c_more_menu'
 ```
 
 **真机触摸关键坐标**（Xvfb 屏幕 1072×1448，与截图一致）：
@@ -195,7 +196,7 @@ wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/tests/run_all.sh --o
 1. 弹窗关闭用 `xdotool key Escape`（搜索框等输入类弹窗 Escape 可能无效，需点「取消」）。批量点击同一界面时，若弹窗未关干净会导致后续点击全落空——**TC-15a~15c 采用「每个按钮独立 emu_start」规避**，慢但可靠。
 2. 开书后正文中央点击呼出工具栏；**跳章（switchDocument）会重建触摸分区并清空 `SHARED.txt_path`，导致跳章后点中央没反应**。已在 `onReaderReady()` 中补 `setupCenterTap()` 并在文档就绪时恢复 `SHARED.txt_path = doc.file` 修复（TC-14 第 11 步已覆盖该回归）。
 3. 漫画书（`.cbz`，如「灵世英雄」）目录/跳章行为与小说不同；全流程用小说「三国之宅行天下」跑，保证目录→跳章→正文链路可测。
-4. 截图命名：`step_`=全流程、`btn_`=首页按钮、`toolbtn_`=工具栏按钮、`menu_`=更多页菜单；归档到 `tests/reports/ui_test_screenshots/` 并上传到资料库 `test` 文件夹（文件名前缀 `test_`）。
+4. 截图命名：`step_`=全流程、`btn_`=首页按钮、`toolbtn_`=工具栏按钮、`menu_`=更多页菜单；归档到 `/root/work/rev2/tests/reports/ui_test_screenshots/` 并上传到资料库 `test` 文件夹（文件名前缀 `test_`）。
 
 ---
 
@@ -219,8 +220,8 @@ cd /opt/koreader && ./lib/koreader/luajit -e "local f,e=loadfile('lib/koreader/p
 # 手动截图（Xvfb 会话内）
 DISPLAY=:99 import -window root /mnt/d/<路径>/manual_shot.png
 
-# 指定用例（用 tests/cases/ 下的文件名，不要带 .sh）
-bash tests/run_all.sh --only 02_reading_open 12_update_zip
+# 指定用例（用 cases/ 下的文件名，不要带 .sh）
+bash /root/work/rev2/tests/run_all.sh --only 02_reading_open 12_update_zip
 
 # 校验服务端热更新包
 python3 publish_update.py --check

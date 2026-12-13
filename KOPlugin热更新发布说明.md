@@ -4,7 +4,8 @@
 >
 > **当前线上版本 v0.6.291**：`xread.koplugin_v0.6.291_20261213-1511.tar.gz`（579337 B，md5 `da6c04defdac569d43157156a869b129`）
 > 配套 `zip`（696576 B，md5 `cc3fa98ca9758b5823646aeb9de210cd`）与 `filelist.json` 已同步到 NAS `plugin/` 目录。
-> 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `tools/build_release.py` 为准。
+> 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
+> 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的 zip 包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `publish_update.py` 发布完全兼容。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
 
 ---
@@ -58,7 +59,9 @@ xread.koplugin_v<版本号>_<YYYYMMDD-HHMMSS>.tar.gz
 
 > 只要文件名里的版本号最高，哪怕它的 `lastModified` 不是最新，也会被挑中；反之若一个包时间戳最新但版本更低，不会被误装。
 
-### 方式 B：publish_update.py 一键发布
+### 方式 B：publish_update.py 一键发布（旧流程，仍可用）
+
+> 新流程用 `xread.koplugin/tools/release.sh`（一次出 tar.gz + zip + 双 md5 + filelist.json）。`publish_update.py` 保留作兼容：它自己会重新打包，只产单个 tar.gz，不产测试版 zip。
 
 1. 改代码后升版本号：编辑 `xread.koplugin/_meta.lua` 的 `version = "0.6.1",`（必须比线上大）。
 2. 在有 Python3 + ssh 的电脑上（项目根目录）执行：
@@ -237,13 +240,14 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 | 文件 | 作用 |
 |---|---|
 | `xread.koplugin/xread/updater.lua` | 插件端：列目录挑最新、zip 下载/校验/解压/文件级 md5 增量替换、包内版本裁决（无 manifest） |
-| `publish_update.py` | 发布端：规范命名、生成 filelist.json/.md5、打包、上传、线上列目录校验 |
+| `xread.koplugin/tools/release.sh` | **当前发布入口**：一次出发布版 tar.gz + 测试版 zip，各自 md5，只登记 tar.gz 进 filelist.json，内置可复现校验 |
+| `xread.koplugin/tools/build_release.py` | 底层可复现构建（同 stamp 多次 md5 一致），被 release.sh 调用 |
+| `publish_update.py` | 旧发布流程：规范命名、打包、上传、线上列目录校验（只产 tar.gz，与 release.sh 功能重叠） |
 | `_meta.lua` | 版本号唯一事实来源 |
-| `tests/cases/12_update_zip.sh` | 列目录模式 zip 更新全流程（本地 http.server，不依赖 NAS） |
-| `tests/cases/16_filelist_latest.sh` | 列目录挑最高语义版本（时间戳更新的低版本不误装）、包内版本裁决 |
-| `tests/cases/13_package_retention.sh` | 设备端包留存策略：预置 4 个历史包，验证只保留最近 3 次 |
+| `cases/12_update_zip.sh`（回归工程，不入库） | 列目录模式 zip 更新全流程（本地 http.server，不依赖 NAS） |
+| `cases/16_filelist_latest.sh`（回归工程，不入库） | 列目录挑最高语义版本（时间戳更新的低版本不误装）、包内版本裁决 |
+| `cases/13_package_retention.sh`（回归工程，不入库） | 设备端包留存策略：预置 4 个历史包，验证只保留最近 3 次 |
 | `wsl-setup/webdav_e2e.sh` | 真实 NAS 端到端：本地降级 → 走 webdav 列目录更新 → 校验版本/文件/落盘结构 |
-| `release.sh` | 重打包 + 全套回归 + 生成发布目录 |
 
 ## 八、验证命令
 
@@ -252,7 +256,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 python3 publish_update.py --check
 
 # 本地模拟更新全流程（WSL Ubuntu）：列目录更新 + 挑最新 + 包留存
-bash tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention
+bash /root/work/rev2/tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention
 
 # 真实 NAS 端到端（需先 python3 publish_update.py --ssh ... 上传）
 bash wsl-setup/webdav_e2e.sh 0.5.7     # 参数=把本地降级到的版本
