@@ -625,10 +625,15 @@ function CatalogView:init()
 
     local dur = tonumber(self.dur_index) or 0
 
+    -- 0.6.292：dur 是后端 0-based 下标（第 1 章 = 0），直接显示会整体少一章——
+    -- 真机读到第 43 话，左栏写「已读 42/795」。展示统一 +1，与首页
+    -- 「已读 · 第 N 章」的 dur + 1 口径一致；下面的在读高亮仍用 0-based 的 dur。
+    local dur_read = dur + 1
+
     -- 紧凑格式「已读 126/803」：KPW3 左栏很窄，带空格和「章」的三位数版本 （已读 126 / 803 章）会被截成「已读 126 / 8…」。去空格/去「章」并降一号字。
     local progress_widget = TextWidget:new{
 
-        text = T(_("已读 %1/%2"), tostring(dur), tostring(total)),
+        text = T(_("已读 %1/%2"), tostring(dur_read), tostring(total)),
 
         face = Font:getFace("cfont", scaled(12)),
 

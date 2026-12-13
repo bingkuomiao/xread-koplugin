@@ -75,7 +75,13 @@ EXTRACT=$(ls -1dt "$PKG_ROOT_DIR"/*/ 2>/dev/null | head -1 | sed 's:/$::')
 if [ -n "$EXTRACT" ]; then
     log "  解压目录: $EXTRACT"
     [ -f "$EXTRACT/_meta.lua" ] && log "  解压目录含 _meta.lua OK" || fail "解压目录缺少 _meta.lua"
-    [ -f "$EXTRACT.zip" ] && log "  同名压缩包同级留存 OK" || fail "缺少同名压缩包: $EXTRACT.zip"
+    # 0.6.292：发布版是 tar.gz、测试版是 zip，两种都要认，否则每次发 tar.gz 都假失败
+    pkg_same=""
+    for ext in zip tar.gz tgz; do
+        if [ -f "$EXTRACT.$ext" ]; then pkg_same="$EXTRACT.$ext"; break; fi
+    done
+    [ -n "$pkg_same" ] && log "  同名压缩包同级留存 OK: $(basename "$pkg_same")" \
+        || fail "缺少同名压缩包: $EXTRACT.zip / $EXTRACT.tar.gz"
     ev=$(grep -oP '(?<=version = ")[^"]+' "$EXTRACT/_meta.lua" 2>/dev/null | head -1)
     [ "$ev" = "$REMOTE_VER" ] && log "  解压目录版本 $ev OK" || fail "解压目录版本异常: $ev"
     cnt=$(find "$EXTRACT" -type f | wc -l)
