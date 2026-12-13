@@ -42,21 +42,23 @@ xread.koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器（详见 `WSL2模拟测试指南.md`）。
 
+> 仓库里的 `tests/` 是 2026-11 的早期快照（48 例、无续跑）。当前完整回归工程是 **152 例 + 可续跑**，位于开发机的 `/root/work/rev2/tests`；下面的 `TESTS` 指该目录（在该目录内可直接写 `bash run_all.sh ...`）。
+
 ```bash
 # 全量回归：152 例；逐用例把结果落盘，重跑自动跳过已 PASS
-bash tests/run_all.sh --resume
+bash "$TESTS/run_all.sh" --resume
 
 # 指定用例（用 tests/cases/ 下的文件名，不带 .sh）
-bash tests/run_all.sh --only 07_stats 114_ui_229_contracts
+bash "$TESTS/run_all.sh" --only 07_stats 114_ui_229_contracts
 
 # 性能用例（82 / 85，默认不混进全量）
-bash tests/run_all.sh --perf
+bash "$TESTS/run_all.sh" --perf
 
 # 静态检查（额度基线在 tools/lint_baseline.json，只允许不高于基线）
 bash tools/lint.sh
 ```
 
-可续跑机制：状态写在 `tests/.resume/full.tsv`（`--only` 子集按脚本集合哈希另存）。被中断（例如切换执行环境带走 WSL 进程）后直接再启动一次即可接着跑，不会从头重来。
+可续跑机制：状态写在 `$TESTS/.resume/full.tsv`（`--only` 子集按脚本集合哈希另存）。被中断（例如切换执行环境带走 WSL 进程）后直接再启动一次即可接着跑，不会从头重来。
 
 ## 发布
 
