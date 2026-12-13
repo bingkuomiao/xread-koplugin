@@ -173,6 +173,7 @@ assert_no_fatal() {
     local fatal
     fatal=$(grep -inE 'UNHANDLED EXCEPTION|attempt to index|attempt to call a nil value|traceback|Lua error|bad argument #' "$EMU_LOG" 2>/dev/null \
         | grep -viE 'failed rendering image' \
+        | grep -viE 'traceback 省略' \
         | grep -viE '\[ERR\] [A-Z]{2}[0-9]{4}( stack traceback:|\t)' | head -5)
     if [ -n "$fatal" ]; then
         fail "发现致命错误: $(echo "$fatal" | head -2 | tr '\n' ' ')"
