@@ -1,0 +1,45 @@
+#!/bin/bash
+# TC-88 相邻章预取契约（0.6.215 rev2）
+# 验收：预取由阅读进度触发，不再有 2s/6s 定时器；
+#      向下翻到当前章 1/2 预取下一章，向上翻到 1/2 预取上一章；
+#      每章每方向只触发一次；开书/换章/文档切换/已缓存时跳过。
+CASE_ID="88_adjacent_prefetch_contract"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-88 相邻章预取契约"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+# 0.6.287：相邻章预取族已搬进 xread/session/prefetch.lua
+main = (root / "xread" / "session" / "prefetch.lua").read_text(encoding="utf-8")
+quick = ((root / "xread" / "feature_quick_actions.lua").read_text(encoding="utf-8")
+         + "\n" + "\n".join(p.read_text(encoding="utf-8")
+                            for p in sorted((root / "xread" / "quick").glob("*.lua"))))
+
+assert "function XRead:_prefetchAdjacentChapter(book, chapters, index, target, reason)" in main, "缺少相邻章预取入口"
+assert "function XRead:_maybePrefetchAdjacentByPage(ui, pageno, index)" in main, "缺少按页进度触发入口"
+assert "self:_maybePrefetchAdjacentByPage(ui, docp, idxp)" in quick, "翻页监听未接入进度触发"
+assert "scheduleIn(2.0" not in main and "scheduleIn(6.0" not in main, "旧的 2s/6s 预取定时器仍在"
+assert "local mid = math.floor((start_page + end_page) / 2)" in main, "未按章节页范围计算 1/2 中点"
+assert "dir > 0 and pageno >= mid" in main, "向下翻页未在过半时预取下一章"
+assert "dir < 0 and pageno <= mid" in main, "向上翻页未在半程内预取上一章"
+assert "self._page_prefetch_next = true" in main and "self._page_prefetch_prev = true" in main, "每章每方向未去重"
+for guard in ("self._chapter_switch_token", "self._opening_book", "SHARED.doc_switching"):
+    assert guard in main, f"预取缺少互斥校验: {guard}"
+assert "self.chapter_cache:has(book, target, ch.url or ch.chapterUrl)" in main, "已缓存章节未跳过"
+assert "self:_prefetchCurrentContent(book, chapters, target, true)" in main, "相邻章未复用正文预取链路"
+# 0.6.217：开章 2.5s 的上一章预热不再独立 fork，而是并入相邻预取队列。
+seg = main[main.find("function XRead:_precachePrevChapter"):]
+seg = seg[:seg.find("function XRead:_prefetchAdjacentChapter")]
+assert "_scheduleNetJob(2.5" in seg, "上一章预热触发点被误删"
+assert 'self:_prefetchAdjacentChapter(book, chapters, index, prev, "open_prev")' in seg, "上一章预热未复用相邻预取入口"
+assert "runInSubProcess" not in seg, "上一章预热仍在独立 fork"
+assert "tonumber(SHARED.index) ~= tonumber(index)" in seg, "预热延迟任务缺少当前章校验"
+assert "SHARED.doc_switching" in seg, "预热延迟任务缺少换文档校验"
+print("adjacent_prefetch_page_based=1 prev_precache_merged=1")
+PY
+[ "$?" -eq 0 ] || fail "相邻章预取契约未通过"
+
+case_finish

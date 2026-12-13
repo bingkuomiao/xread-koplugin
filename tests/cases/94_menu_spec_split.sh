@@ -1,0 +1,81 @@
+#!/bin/bash
+# TC-94 菜单规格拆分（0.6.218 批次2）
+# 背景：feature_menus.lua 2,649 行，菜单/升级/地址/账号/缓存/设置全堆在一个 install 里。
+# 验收：按规格组拆到 xread/menus/*，单文件 ≤800；feature_menus 只保留安装入口；
+#       31 个 XRead 方法一个不少、不重复；所有模块可 loadfile。
+CASE_ID="94_menu_spec_split"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-94 菜单规格拆分"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+feature = root / "xread" / "feature_menus.lua"
+lines = feature.read_text(encoding="utf-8").splitlines()
+assert len(lines) <= 80, f"feature_menus 仍有 {len(lines)} 行，未收敛为安装入口"
+assert "function XRead:" not in "\n".join(lines), "feature_menus 仍直接挂 XRead 方法"
+
+modules = ["more", "update", "test", "server", "account", "cache", "settings"]
+joined = "\n".join(lines)
+assert 'require("xread.menus").setup(env)' in joined, "feature_menus 未委托 menus 合装层"
+for name in modules:
+    assert ('require("xread.menus.%s")' % name) not in joined, f"feature_menus 仍直装子组 {name}"
+init_text = (root / "xread" / "menus.lua").read_text(encoding="utf-8")
+for name in modules:
+    assert ('"xread.menus.%s"' % name) in init_text, f"menus 未覆盖 {name}"
+
+expected = {
+    "showMorePanel",
+    "bootTarget", "showBootManage", "applyBootTarget",
+    "_notifyUpdateWhenHomeReady", "notifyUpdateAvailable", "quietUpdateCheck",
+    "_updateResultPath", "_handleUpdateResult", "_childUpdateCheck",
+    "_runUpdateCheckSyncLegacy", "_runUpdateCheck",
+    "showAboutPanel", "_fetchAboutServerVersion", "_showAboutPanel",
+    "checkForUpdateInteractive", "confirmUpdate", "applyUpdateFlow",
+    "showTestManage",
+    "showPageManage", "showServerManage", "showShelfManage", "_showShelfManageDialog",
+    "serverAddressParts", "applyServerAddress",
+    "showAccountManage",
+    "cacheDepthCount", "cacheDepthLimit", "showCacheManage",
+    "showSettings",
+}
+
+found = []
+for name in modules:
+    path = root / "xread" / "menus" / (name + ".lua")
+    assert path.exists(), f"缺少模块 {path}"
+    text = path.read_text(encoding="utf-8")
+    n = len(text.splitlines())
+    # 0.6.227 更新检查（_runUpdateCheck 511 行）并入后 update.lua 到 824 行，
+    # 上限随之上调到 880；再涨就该拆 update_check 了
+    assert n <= 880, f"{path.name} 仍有 {n} 行，超过 880"
+    assert "function M.setup(env)" in text, f"{path.name} 缺少 setup(env)"
+    if name == "test":
+        assert "local LOG_LEVEL_OPTIONS = {" in text, "test 模块缺少共享日志级别常量"
+    if name == "update":
+        assert "local BOOT_TARGETS = {" in text, "update 模块缺少开机目标常量"
+        assert "local _update_check_seq = 0" in text, "update 模块缺少更新序号状态"
+    for line in text.splitlines():
+        if line.startswith("    function XRead:"):
+            found.append(line[len("    function XRead:"):].split("(")[0])
+
+assert len(found) == len(set(found)), "菜单方法重复挂载: " + str([x for x in found if found.count(x) > 1])
+missing = expected - set(found)
+extra = set(found) - expected
+assert not missing, f"菜单方法丢失: {sorted(missing)}"
+assert not extra, f"出现计划外菜单方法: {sorted(extra)}"
+assert len(found) == 30, f"菜单方法数量应为 30（0.6.250 checkUpdateBest 已下沉），实际 {len(found)}"
+
+print("menu_spec_split=1 methods=30 modules=%d" % len(modules))
+PY
+[ "$?" -eq 0 ] || fail "菜单规格拆分契约未通过"
+
+for f in "$PLUGIN_SRC"/xread/feature_menus.lua "$PLUGIN_SRC"/xread/menus/*.lua; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$f]]); print(fn and 'OK' or e)" 2>&1)
+    [ "$out" = "OK" ] || fail "$f: $out"
+done
+
+case_finish

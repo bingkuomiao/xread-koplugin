@@ -1,0 +1,84 @@
+#!/bin/bash
+# TC-93 0.6.244-245 轮询骨架收口（静态）
+# 0.6.244：五个现场接入 xread/core/poll.lua 的 Poll.every；0.6.245：feature_book_cache 余 3 处、
+#          main 余 3 处一并收口。至此全仓不再有「自己 schedule 自己」的 poll 闭包。
+# 验收：
+#   1) xread/core/poll.lua 为叶子（只 require ui/uimanager），提供 M.every(interval, step, first)；
+#   2) 11 个现场全部走 Poll.every；首跳 != 后续间隔的两处必须保留 first 参数；
+#   3) 全仓不得再有 `local function poll` 或 `UIManager:scheduleIn(<数字>, poll)`；
+#   4) Poll.every 使用点 == 11（棘轮，新增轮询必须复用骨架）。
+CASE_ID="93_poll_skeleton_guard"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-93 轮询骨架收口"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import re, sys, glob, os
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+def check(cond, msg):
+    if not cond:
+        print('FAIL: ' + msg)
+        sys.exit(1)
+
+def read(rel):
+    return (root / rel).read_text(encoding='utf-8')
+
+poll = read('xread/core/poll.lua')
+check('function M.every(interval, step, first)' in poll, 'poll.lua 未提供 M.every(interval, step, first)')
+check('require("ui/uimanager")' in poll, 'poll.lua 未接 ui/uimanager')
+# 0.6.259：poll.lua 允许且只允许 require xread.err —— step 抛错时「记一次 + 停止轮询」，
+# 不然异常会从定时器回调冒到 UIManager（弹框 + 拆阅读器）。err 本身只依赖 logger，不引入环。
+poll_deps = sorted(set(re.findall(r'require\("(xread[^"]*)"\)', poll)))
+check(poll_deps == ['xread.err'], f'poll.lua 只允许依赖 xread.err，实际 {poll_deps}')
+
+# (文件, 期望的 Poll.every 头部, 该文件出现次数, 是否必须有 first 参数)
+sites = [
+    ('xread/async_http.lua', 'Poll.every(0.15, function()', 1, True),
+    ('xread/backend_probe.lua', 'Poll.every(0.12, function()', 1, True),
+    ('xread/cover_pipeline.lua', 'Poll.every(0.1, function()', 1, False),
+    ('xread/menus/update.lua', 'Poll.every(0.3, function()', 1, False),
+    ('xread/feature_book_cache.lua', 'Poll.every(0.5, function()', 1, False),
+    ('xread/feature_book_cache.lua', 'Poll.every(0.4, function()', 3, False),
+    # 0.6.287：这两处原本在 main.lua，已随后台缓存/预取搬进 session/
+    ('xread/session/bg_cache.lua', 'Poll.every(0.3, function()', 1, False),
+    ('xread/session/prefetch.lua', 'Poll.every(0.2, function()', 2, False),
+]
+total = 0
+for rel, head, times, needs_first in sites:
+    t = read(rel)
+    # 0.6.288：session/ 下的模块从 session.deps 取 Poll（D.Poll），不再各自 require
+    has_poll = ('require("xread.core.poll")' in t) or (
+        'D.Poll' in t and 'xread.session.deps' in t)
+    check(has_poll, f'{rel} 未拿到 xread.core.poll（既没 require 也没走 session.deps）')
+    n = t.count(head)
+    check(n == times, f'{rel} 的 {head} 出现 {n} 次（应 {times}）')
+    total += n
+    if needs_first:
+        # 该现场的首跳延迟必须作为第三参保留：..., end, 0.1)
+        check('end, 0.1)' in t, f'{rel} 丢失首跳延迟 end, 0.1)')
+
+check(total == 11, f'Poll.every 接入点 {total} 个（棘轮 11）')
+
+bad = []
+for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(root / 'main.lua')]:
+    rel = os.path.relpath(f, str(root)).replace(os.sep, '/')
+    if rel == 'xread/core/poll.lua':
+        continue
+    t = (root / rel).read_text(encoding='utf-8')
+    if re.search(r'local function poll\w*\(', t) or re.search(r'UIManager:scheduleIn\([0-9.]+, poll', t):
+        bad.append(rel)
+check(not bad, '仍有自递归 poll 闭包: ' + ','.join(bad))
+
+print(f'PASS: poll_leaf=1 sites={total} self_recursive=0')
+PY
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    fail "轮询骨架断言失败（rc=$rc）"
+else
+    log "  轮询骨架收口断言通过"
+fi
+
+case_finish

@@ -1,0 +1,316 @@
+# xread.koplugin 测试用例归档
+
+> 目的：每次大改动后跑同一套用例，结果可比对、截图可回溯。
+> 所有脚本在 **WSL Ubuntu** 内运行，路径以本目录（仓库 `tests/`）为基准。
+
+## 目录结构
+
+```
+tests/
+├── CASE_INDEX.md          本文件：用例索引 + 判定规则 + 坐标基准
+├── lib/                   公共库与夹具生成器：模拟器启停、标记等待、断言、截图
+├── cases/*.sh             154 个用例（152 个进全量，82/85 为性能用例）
+├── perf/                  性能子集
+├── reports/<时间戳>/      每次运行归档：SUMMARY.md + 逐用例日志 + 截图（不入库）
+├── webdav_e2e.sh          真实 NAS 端到端（手工用例）
+└── run_all.sh             统一入口（--resume / --only / --perf / --quick）
+```
+
+## 用例清单
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 01_shelf_smoke | 书架加载 + 封面防御 | `XREAD_AUTOTEST=shelf` | `mode=shelf` 标记、截图>20KB、0 图片格式错误、无致命异常 | ~90s |
+| 02_reading_open | 开书进正文 | `XREAD_AUTOTEST=open` | `mode=open` 标记、`opening file` 日志、正文截图 | ~90s |
+| 03_toolbar | 阅读工具栏 | `open` + `FLOW=panel` | `flow=panel` 标记、`ReaderToolbar build` 日志 | ~90s |
+| 04_catalog | 章节目录 | `open` + `FLOW=catalog` | `flow=catalog` 标记、目录截图（章节列表/当前章高亮人工复核） | ~90s |
+| 05_back_to_shelf | 正文返回书架 | `open` + `FLOW=panel` + 点(918,313) | `tapped 书架`、`close_book_to_shelf done`、点击前后截图（后台缓存停止日志仅条件出现，不作失败条件） | ~100s |
+| 06_home | miuread 首页 | `XREAD_AUTOTEST=home` | `mode=home` 标记、hero 卡/网格截图 | ~90s |
+| 07_stats | 阅读记录 | `open` + `FLOW=stats` | `flow=stats` 标记、无 `reading stats failed` | ~90s |
+| 08_toolbar_catalog_tap | 工具栏点目录 | `open` + `FLOW=panel` + 点击 | `tapped 目录` 日志、点击前后两张截图 | ~100s |
+| 09_syntax | 全量 Lua 语法 | LuaJIT `loadfile` | 部署目录所有 `.lua` 可解析 | <5s |
+| 10_package_consistency | 交付包一致性 | md5 | zip / 源码 / WSL 部署三方逐文件匹配 | <5s |
+| 11_paging_footer | 连续翻页页脚一致性 | `open` + `XREAD_AUTOTEST_JUMP` + N 次点击 | `footer_title` 条数 ≥ N/2、全部 `v=ok`、无 `footer_mismatch` | ~120s |
+| 12_catalog_jump_footer | 目录跳章页脚一致性 | `open` + `FLOW=catalog_jump` + `XREAD_JUMP_TO` | 跳章后有 `footer_title`、全部 `v=ok`、无 `footer_mismatch` | ~90s |
+| 13_title_consistency | 四处标题一致性 | `open` + `XREAD_AUTOTEST_JUMP` + `FLOW=title_probe` | `data / toolbar / footer / catalog` 四项归一后逐字相等（NBSP、双向控制符、页脚页码先剥离） | ~130s |
+| 14_release_state | 阅读状态释放语义（O4） | `home` + `FLOW=release_state_unit` | `noforce=false`（换章窗口不许清）、`force=true`、`cleared=true`、`books_keep=true`、`verdict=PASS` | ~30s |
+| 15_end_tail | 末章追加三级决策（R6/O8） | `home` + `FLOW=end_tail_unit` | `inc=incremental`、`reload=reload`、`skip=skip`、nil 输入安全、`verdict=PASS` | ~30s |
+| 16_catalog_3000 | 3000 章目录构建成本（R3/O6）+ 内存基线（O3） | `home` + `FLOW=catalog_3000_unit` | 分页算对（pages=ceil(3000/12)=250）、建第 200 页不比第 1 页慢一个量级（`build200 <= 3*build1+30ms`）、记录章节表内存 | ~30s |
+| 17_shelf_merge | 书架刷新「合并不覆盖」（Q3）：本地顺序优先、新书追加、进度取较新 | `home` + `FLOW=shelf_merge_unit` | `order=A书,B书,C书`、`a_idx=300`、`verdict=PASS` | ~30s |
+| 18_more_panel | 「更多」上半屏面板（0.6.224） | `home` + `FLOW=more_double` | 卡片贴顶（top ≤6% 屏高）、高度 45%–68%、左右居中边距差 ≤40px | ~40s |
+| 19_about_font | 「关于本机」三行版本与「检查更新」同字号 | `home` + `FLOW=about` | 4 行都画出、行高一致（101） | ~40s |
+| 20_swipe_single | 边缘横滑「划一次即执行」 | `open` + `FLOW=swipe_unit` | `ret=true`、`confirm=nil`、无 `swipe_confirm ok=0` | ~70s |
+| 21_menu_close_repaint | KOReader 菜单关闭后补整屏 full | `home` + `FLOW=menu_watch_unit` | 出现 `menu_close_repaint` 且菜单正常关闭 | ~40s |
+
+### 为什么补 17/18（0.6.190）
+
+- **17**：用户点「刷新」后书架顺序被打回后端顺序、本地刚读到的进度被旧值覆盖 —— 根因是 `putShelf` 整体覆盖。改成 `mergeShelf` 后，这条规则必须能被单测钉住：本地顺序优先、后端新增追加、进度按 `durChapterTime` 取较新。用例直接构造「本地 A(300) + B」对「后端 B(3) + C + A(5)」，断言 `A书,B书,C书` 且 A 仍是 300。
+- **18**：0.6.190 曾把「更多」贴右上角，0.6.191 回退居中；0.6.224 按用户要求改成顶部对齐、约占 56% 屏高的上半屏面板，用例同步改为断言贴顶、高度与左右居中。顺带记录一个坑：Xvfb 无窗口管理器时 KOReader 窗口可能被摆到 +264+29，1072 宽的窗口右侧会被 root 裁掉，截图看起来像「面板被裁」——用例截图前先 `xdotool windowmove 0 0`。
+
+### 为什么补 19/20/21（0.6.191）
+
+- **19**：用户要求「插件版本 / 后端版本 / 固件版本」标签与「检查更新」同字号（含冒号）。三行原来标了 `small=true`（14 号），现在统一 18 号；用例断言 4 行都画出、行高一致，并留截图肉眼核对。
+- **20**：连划确认被用户判为「弹窗打断动作」，改为边缘一次即执行。用例绕过手意识别直接调 `onReaderSwipe`，断言 `ret=true` 且 `_swipe_confirm` 为空 —— 空就代表没进「再划一次」分支。
+- **21**：KOReader 菜单关闭走 `UIManager:close(menu_container)`（不带 refreshtype），兜底是 partial；若菜单下面曾是本插件的半透明遮罩，收起时会留残影。插件在菜单关闭后补一次整屏 full，用例断言该补刷确实发生。
+
+### 为什么补 16（0.6.189）
+
+R3/O6 的疑虑是「目录没虚拟化，3000 章会一次建 3000 行」。目录本身是分页的（每屏 12 行），但这条结论此前只有代码推断、没有实测。16 直接造 3000 章的 Lua 表，量「建第 1 页 / 第 200 页」耗时与内存：实测 `page_size=12 pages=250 build1_ms=11.9 build200_ms=4.0 table_kb=536`，说明构建成本与总章数无关，内存就是章节表本身（3000 章 ≈ 0.5MB）。
+
+
+### 为什么补 14/15（0.6.188）
+
+- **14**：`releaseReadingState(reason, force)` 是「回首页/关书释放 3000 章目录」的唯一出口，`force` 分支此前零覆盖，改错就是「换章途中目录被清空」或「退出后目录常驻」两种相反故障。
+- **15**：R6/O8 的决策从 `onEndOfBook` 里抽成纯函数 `endOfBookTailPlan(doc_end, file_end, total, chapters)` 后，可以直接单测三档（可寻址→增量 38ms 级 / 目录不够→整份重载 762ms / 账本已对齐→跳过），不用造「末章被后台追加」的真机现场。
+
+
+### 为什么补 13（0.6.185）
+
+用户口径：**当前章节标题 = 菜单栏标题 = 页尾页码标题 = 目录页当前行标题，四处必须一致**。R4（页脚繁简/章号与工具栏不同源）就是这类问题，11/12 只校验页脚与 TOC，不覆盖「目录当前行」与「菜单栏」。
+
+13 的实现要点（踩过的坑都写进代码注释了）：
+
+1. 跳章会重建 ReaderUI，flow 闭包里的 `self` 可能是**旧插件实例**（`self.ui == nil`）。必须用 `SHARED.plugin` 取当前在屏的那个实例，否则 `showReaderCatalog()` 静默早退、目录永远 `n=0`。
+2. 页脚不要反调 `textGeneratorMap.book_chapter()`（同一进程内可能拿到占位「正文」）。取**已经画在屏上的** `footer.footer_text.text`，即用户所见。
+3. 页脚那串带填充空白与 `1 / 5` 页码，比较前先剥页码、再去 NBSP(U+00A0)/全角空格/双向控制符(U+2068/2069)，否则「看起来一样」却判不等。
+4. 目录与菜单栏都是整屏 Modal：先开目录→读当前行→关掉，最后才开菜单栏，否则互相盖住。
+
+### 为什么补 11 / 12（0.6.184）
+
+0.6.168~0.6.180 的「页尾巴码/跳章错章」连续在回归里漏检，原因不是跑得少，而是用例断言结构有洞：
+
+1. **没有一条用例会翻页**。01~08 全部停在「打开/界面存在」，`04_catalog` 只把目录打开截个图，`08` 只点一下目录图标，跳章之后从不校验页脚。
+2. **断言是「有标记 + 截图够大 + 无崩溃」**。这类缺陷不抛 Lua 错误、界面照常渲染，只是页脚文字错，三条断言全都能过。
+3. **测试书的结构与出问题的真机书不同**。模拟器里的书多是一章一文件或大分片，而真机出问题的是「一份 HTML 拼了 2 章 + 原生 TOC 只解析出 1 条」；旧用例永远走不到那个分支。
+4. **判定本身会假阴性**：`footer_title` 的 `v=ok` 只在「正文标题章号」和「TOC 章号」都非空时才比对，TOC 缺章名时直接判 ok。TC-11 现在把 `ttoc` 为空的条数单独记出来，避免继续把「没比过」当成「比过且一致」。
+
+两条新用例分别覆盖「短距离连翻（章末相邻章）」与「目录远跳」，都要求日志级证据，而不是看图。
+
+## 运行方式
+
+从 Windows 调用（推荐）：
+
+```bash
+# 大改动后发布：先重打包 zip，再跑全套，全 PASS 才交付
+wsl.exe -d Ubuntu -u root -e bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/release.sh
+
+# 只验证不改包
+wsl.exe -d Ubuntu -u root -e bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
+
+# 快速自检（改了 Lua 但不想跑模拟器）
+wsl.exe -d Ubuntu -u root -e bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh --quick
+
+# 独立性能批（82 首页构建 + 85 书架构建；先等 load≤1.0 且无残留 luajit，再预热采样）
+wsl.exe -d Ubuntu -u root -e bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh --perf
+
+# 只跑某几个用例
+wsl.exe -d Ubuntu -u root -e bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh --only 03_toolbar 04_catalog
+```
+
+在 WSL 内直接跑：
+
+```bash
+bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
+```
+
+## 判定规则
+
+- **失败自动重试一次**：后端偶发挂起/环境抖动（如 KOReader 卡在加载被 240s 超时杀掉、截图 343B）会导致单次失败，`run_all.sh` 自动重跑该用例一次再判定；首次失败日志保留为 `<id>.attempt1.log`，SUMMARY 中标注"已重试2次"。
+
+## autotest 环境变量
+
+- `XREAD_AUTOTEST` = `shelf|open|home`：启动模式
+- `XREAD_AUTOTEST_FLOW` = `panel|catalog|stats|shelf|home|cache|panel_stats`：进书后自动动作
+- `XREAD_AUTOTEST_ONCE=1`：一次性触发（防重入）
+- `XREAD_AUTOTEST_BOOK=<书名子串>`：open 模式优先打开指定书（书架顺序随机，避免撞上坏书/漫画）
+- `XREAD_AUTOTEST_BOOK_IDX=<序号>`：open 模式指定打开第几本
+- `XREAD_NO_TOC_SCAN=1`：关闭 footer 章节名 TOC 扫描
+- 回退开关：`XREAD_SHELF_LEGACY=1`（旧书架）/ `XREAD_PANEL_LEGACY=1`（旧快捷面板）/ `XREAD_SHELF_CACHE=0` / `XREAD_COVER_ASYNC=0` / `XREAD_NO_PREFETCH=1`
+- 每个用例 PASS 需同时满足：
+
+1. 插件输出 `[XREAD_AUTOTEST] <tag> done` 验收标记（证明动作真执行了，不是靠截图体积猜）；
+2. 截图文件 > 20KB（18KB 左右是 KOReader 卡在启动的失败态）；
+3. 日志无 `UNHANDLED EXCEPTION` / `attempt to index nil` / `traceback` 等致命错误；
+4. 用例专属断言（如 `tapped 目录`、`closed book cached to chapter`）。
+
+**不算失败的环境噪音**：后端偶发 `bg cache chapter failed: 500`、源站损坏封面导致的 `failed rendering image (MuPDF)`（已有占位图 + 封面魔数校验兜底，TC-01 单独检查格式错误计数）。
+
+## 坐标基准（1072×1448 原图，左上角 0,0）
+
+| 元素 | 坐标 | 备注 |
+|---|---|---|
+| 工具栏「目录」图标 | (118, 313) | 功能区第 1 格 |
+| 工具栏「书架」图标 | (918, 313) | 功能区第 4 格 |
+| 书架第 1 本书封面中心 | (146, 345) | 4×3 网格第 1 格 |
+| 书架翻页箭头 | (979, 1401) | 底栏右侧 |
+| KOReader 顶端菜单 | (536, 60) | 工具标签约 (340, 50)，阅读X约 (133, 133) |
+
+> 截图查看软件常缩放到 808 宽，图上坐标 ×1.327 才是原图坐标。
+
+### 为什么补 35/36/37（0.6.203）
+
+- **35 模态遮罩幂等**：模态浮层的遮罩走 `UICommon.dimBackdrop`，是在**当前缓冲**上原地压暗（`darkenRect`），
+  不是覆盖一层新像素；而 `UIManager:setDirty(dialog, "ui")` 默认只把浮层自身标脏，下面一层不重画 ——
+  同一片像素被第 2、3、N 次压暗，就成了「连点测试，背景越来越黑」。用例 `modal_darken_unit` 连点 5 次、
+  每次量遮罩区 (60,70)-(300,190) 的平均亮度：修复前 177.91 → 108.19 → 65.36 → 39.45 → 24.19 → 14.35
+  （一次点击会 paint 两次，所以每点掉约 39%）；修法给 `Overlay` / `QuickPanel` 声明 `self.alpha = 0.5`，
+  让 KOReader 走「半透明顶层」分支把下层一并标脏，底色先按原样重画再叠一次遮罩；修复后 6 个采样点全 177.91（极差 0）。
+- **36 缓存清除后刷新**：`showCacheManage` 的「实际总占用」原来是一次性 IIFE，外面不留引用；两个「清除」
+  按钮只弹 toast 不刷新 → 清了缓存数字还是老的（共 46.0 MB 一动不动）。用例先往章节缓存塞 2MB 假文件、
+  开面板、**点真按钮**、再比对「屏上数字」与「重新扫盘的数字」：去掉 `refreshUsage()` 的对照版是
+  `total=51.9 / fresh=49.9 / verdict=FAIL`，修复后 `49.9 / 49.9 / PASS`。清除入口顺手提成
+  `clearChapterCache/clearComicCache`，验收钩子 `self._cache_ui` 只在 autotest 下建。
+- **37 占位页双标题**：正文取不到时，占位正文把章节标题又写进 body（`cached_first = "　　" .. 标题`），
+  而 `chapterBlock` 已经用 `<h2>` 画了标题 → 屏上两行「第 313 章 …」。用例同时查源码写法与
+  「`<h2>标题</h2>` + 占位正文」拼出来的标题出现次数：旧写法 2 次 → FAIL，修复后 1 次 → PASS。
+  顺带撤掉 `hint .. first_text`：原来提示会写两遍。
+
+### 0.6.216 批次 1（P0 组合根 + main 瘦身）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 86_catalog_jump_debounce | 目录点章合帧 | 静态 | 120ms 合帧、只记录最后一章、目录关闭时不执行 | <5s |
+| 87_chapter_switch_progress | 切章等待反馈 | 静态 | 150ms 延迟出卡、独立 `chapter_switch` key、after_open 按 key 收卡 | <5s |
+| 88_adjacent_prefetch_contract | 相邻章预取契约 | 静态 | 当前章 1/2 双向触发、无 2s/6s 定时器、每向去重、已缓存跳过 | <5s |
+| 89_shelf_remove_keep_page | 删除后保留书架页码 | `home` + `FLOW=shelf_remove_keep_page` | `view_page=2`、`retained=2`、`rebuild=2` | ~90s |
+| 90_home_return_no_native_shelf | 返回首页不闪原生书架 | `open` + `FLOW=home_btn` | 有插件全屏层、`close=onClose`、`fm_top=false`、有 `HomePaint` | ~120s |
+| 91_plugin_host_composition | 组合根与 main 拆分护栏 | 静态 | `main.lua ≤3200`、核心 5 模块只走 `mount_core`、抽出的 9 类函数已迁出 | <5s |
+| 92_comic_open_stale_guard | 漫画首开旧书防护 | 静态 | 打开上下文令牌、所有异步回调先校验、离开阅读器即失效、文案为「漫画加载失败」 | <5s |
+| 93_toolbar_home_direct | 工具栏首页直返 | `open` + `FLOW=home_btn_toolbar` | `direct=true`、`ready=true`、`skeleton=false`、`close=onClose`、`top_home=true`、`fm_top=false` | ~120s |
+
+- **为什么补 93**：0.6.217 修「正文工具栏首页先收面板露出正文再回首页」。93 真实呼出工具栏并调用首页按钮，覆盖 `Toolbar:_activate(direct=true)` 的冻结上屏、跳过 DialogTransition、建首页后一次提交，避免只测 `closeBookToHome()` 而漏掉按钮入口。
+- **为什么补 92**：0.6.217 修复漫画首开 90s 轮询在用户已打开下一本书后仍弹「漫画下载失败」并可能把旧书切回来的现场。92 用静态断言钉住 `open_ctx` 令牌、`still_current()` 校验位置、旧文案清除和 `releaseReadingState` 失效，避免以后新增轮询分支又绕开保护。
+- **为什么补 91**：0.6.216 把 `main.lua` 的私有工具、提示门面、书架入口拆到 `xread/core/local_util.lua`、`xread/ui/feedback.lua`、`xread/bookshelf_view.lua`，并把 5 个核心基础设施模块收进 `xread/core/plugin_host.lua`。这类拆分最容易出现的回归不是业务逻辑，而是“main 仍偷偷 install”“抽出的函数反向依赖 main 私有 local”“版本读取路径随文件移动失效”。91 用静态断言把这三类钉住，并强制 `main.lua ≤3200`，避免后续批次把行数再涨回去。
+
+### 0.6.218 批次 2（feature_menus 规格拆分）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 94_menu_spec_split | 菜单规格拆分 | 静态 | `feature_menus` 只留 install、7 个模块单文件 ≤800、31 个方法不丢不重、全部可 loadfile | <5s |
+| 95_home_menu_and_boot_target | 首页系统菜单与启动页 | 静态 | FileManager 候选、残留 `menu_container` 清理、`applyBootTarget` 最多 5 次重试、书架目标先关首页 | <5s |
+
+- **为什么补 94**：0.6.218 把 `feature_menus.lua` 的 2,649 行按「更多 / 升级 / 测试 / 服务与书架 / 账号 / 缓存 / 设置」拆到 `xread/menus/*`。拆文件最怕“少 install 一组、函数名重复覆盖、某个模块又涨回 800 行以上”，94 用方法全集和模块体积两条硬断言钉住。
+- **为什么补 95**：0.6.218 同时修两个现场问题——退出书籍后「阅读X / 插件管理」打不开、重启后没进「加载管理」设置的页面。95 钉住三个关键点：菜单候选必须包含 `FileManager.instance/ui`；残留 `menu_container` 必须先用 `Context.in_stack` 判断再清理；`applyBootTarget` 必须重试 5 次，且目标为书架时先关首页再 `openShelf()`。
+
+### 0.6.220（阅读X 按钮真实路径）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 96_home_header_menu_button | 阅读X按钮菜单 | `open` + flow `home_btn_toolbar_menu` | 工具栏首页直返 → 调 `openReaderMenuFromHome()`；菜单 container 出现且在窗口栈、`header_title menu_ok`、无兜底 toast、无 fatal | ~30s |
+
+- **为什么补 96**：95 只做静态契约，挡不住“候选数组第一个 nil 截断”和“已关闭 ReaderUI 仍挂着 readermenu”这两个运行时问题。96 真实走「正文 → 工具栏首页直返 → 点阅读X」，并断言候选阶段已跳过 `doc=false` 且不在栈上的 readermenu，避免 `page_overlap.lua` 索引 nil ui 后崩溃。
+
+### 0.6.260（首页分段计时与收缩 + 夹具脱网 + 长数组）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 82_home_build_perf | 首页构建性能（改） | `XREAD_PERF=1` + `home` | 预热 1 次后 5 次 `home_build` 中位 ≤267ms、单次 ≤500ms；分段口径见 `home_build. n=…` 一行 | ~130s |
+| 132_soak_paging | 长稳翻页（改脱网） | 本地小说夹具 `127.0.0.1:7791` + `flow=soak` | GC 后堆增量 <256KB、RSS 增量 <8MB；不再依赖 NAS | ~150s |
+| 133_cold_open_book | 冷启动开书耗时 | `opentime` + `XREAD_AUTOTEST_ENTRY=home` | `reader_shown - t0` 中位 ≤3500ms、单次 ≤6000ms；必须有 `chapters_ready`/`html_written` | ~150s |
+| 134_xchapter_first_screen | 跨话首屏耗时 | `open` + `flow=catalog_jump` | `reader_open note=switch` 中位 ≤1500ms、单次 ≤3000ms | ~150s |
+| 135_open_cycle_soak | 开书往返循环内存 | `open` + `flow=open_cycle`（首页垫底→再开书） | 每轮采堆/RSS，GC 后堆增量 <256KB、RSS <8MB | ~200s |
+| 136_xchapter_cycle_soak | 跨话循环内存 | `open` + `flow=xchapter_cycle` | 同 135 口径，跑 16 次跨章 | ~220s |
+
+- 夹具：`lib/novel_fixture_src.py`（40 章、`fixture://novel-1`），配套 `common.sh` 的 `novel_src_start` / `seed_address` / `settings_restore`，用例结束必须还原 `settings/xread.lua`。
+- 长数组只做趋势判定（不要求零增长），KPW3 真机水位需在设备上跑同一 flow 后回填。
+
+### 独立性能批（82 / 85）
+
+性能用例不再依赖整轮顺序。`--perf` 只跑 82/85，启动前等待 `/proc/loadavg` ≤1.0 且无残留 `luajit`，最多等 300s；82 与 85 都先跑一次不计入中位的预热，再开始采样。
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 82_home_build_perf | 首页构建性能 | `XREAD_PERF=1` + `home` | 预热后 3 次 `home_build` 中位 ≤267ms，单次 ≤500ms | ~80s |
+| 85_shelf_build_perf | 书架构建性能 | `XREAD_PERF=1` + `shelf` | 预热后 5 次 `shelf_build` 中位 ≤235ms，单次 ≤500ms | ~150s |
+
+- **为什么拆**：82/85 放在 84 条整轮尾部时，会受前面几十次模拟器启停、封面解码与宿主负载累积影响。0.6.218 整轮曾出现 82 中位 357.8ms、85 中位 344.0ms / 单次 1356.8ms；同一源码单独跑 82 可到 226–242ms。拆成独立批后，结果能区分“代码回归”和“机器/顺序噪声”。
+
+### 0.6.222（首页菜单宿主 + 测试管理入口）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 97_home_menu_fast_tap | 快速点阅读X | `open` + flow `home_btn_toolbar_menu_fast` | 工具栏首页直返后 1s 内点阅读X；菜单容器出现、在窗口栈、无兜底 toast | ~30s |
+| 98_home_menu_without_fm | 无 FM 实例点阅读X | `open` + flow `home_btn_toolbar_menu_nofm` | 清空 `FileManager.instance`/`SHARED.fm`/`SHARED.ui` 后点阅读X；必须现场补建 FM 并打开菜单，无 fatal | ~30s |
+| 99_test_manage_in_more | 测试管理入口位置 | 静态 | 「更多」中 缓存管理 < 测试管理 < 关于本机；`main.lua` 不再重复 `showTestManage()` | <5s |
+| 100_home_more_plugin | 首页更多→插件管理 | `open` + flow `home_more_plugin` | 退出书籍回首页 → 打开更多面板 → 插件管理；菜单 container 出现且在栈、无兜底 toast | ~35s |
+| 101_cover_pipeline_globals | 封面管线全局依赖 | 静态 | `cover_pipeline.lua` 必须 require `GridShelf` 与 `BookFilter`，可 loadfile | <5s |
+
+- **为什么补 97/98**：现场退回首页后点「阅读X」仍弹「系统菜单暂时打不开」，日志候选只剩 `SHARED.fm`/旧 ReaderUI，没有 FileManagerMenu。97 钉住 1s 内快速点击；98 直接清空全部菜单宿主，复现兜底弹窗后再验证补建 FM。
+- **为什么补 100/101**：100 覆盖用户实际路径「首页 → 更多 → 插件管理」；101 钉住 0.6.221 现场 `cover_pipeline.lua:219 attempt to index global 'GridShelf'` 的直接根因（拆模块时漏了 require）。
+
+### 0.6.223（诊断包完整性 + 漫画跳章/页脚）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 102_diag_completeness | 诊断包字段完整 | `home` + flow `diag_export` | 真实导出 zip：version/fullname/model/koreader/screen/pluginRoot 均有效；meta 非空；log.1 无轮转时必须写占位而非 0 字节 | ~25s |
+| 103_comic_prefetch_cut | 预取等待契约 | 静态 + luajit | 等待上限 8s；到点 `prefetch_cut` → `_cancelComicPrefetch("open_priority")` → `startAsyncPack(quickPackOpts(), true)`；无旧 90s `prefetch_timeout` | <5s |
+| 104_comic_footer_paint | 漫画页脚补画契约 | 静态 + luajit | `_forceComicFooterPaint` 走 `updateFooterText(true)` + footer dirty；`_scheduleComicFooterPaint` 有代次保护；`openIt` 必经点触发 | <5s |
+| 105_comic_prefetch_runtime | 预取切断运行时 | `open` + flow `comic_prefetch_cut`，2s/张慢图源 | 目标话无包且后台正在整话预取时：8s 切断、取消 worker、quick=true 重下 3 页并 `async done`；全程无 90s 干等 | ~55s |
+
+- **为什么补 102**：用户上传的 `xread-diag-20261207-144558.zip` 结构可解包、settings 完整，但 info 全 `?`、screen `0x0`、meta/log.1 0 字节。根因是 `diag.lua` 用 `SHARED.plugin.path` 和全局 `Screen`；102 直接跑真实导出，防“只修了文案没修字段”。
+- **为什么补 103/105**：现场日志 `wait_prefetch pid=1935` 后 9s 仍无包，旧逻辑最多干等 90s。103 钉住源码契约；105 用慢图源复现同一路径，并证明取消 worker 后 quick 包能落盘打开。
+- **为什么补 104**：CBZ 开书常落在本话最后一页，不触发 PageUpdate；现场日志有 `footer_page 12/12` 却没有 `footer_paint`。104 钉住补画契约，42 在真实冷开里断言两拍 `comic_open@1.3/2.6` 都执行。
+
+### 0.6.224（界面与交互整改）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 18_more_panel | 更多上半屏 | `home` + flow `more_double` | 顶部对齐、高度 45%–68%、左右居中 | ~40s |
+| 106_ui_224_contracts | 0.6.224 界面契约 | 静态 + luajit | 更多半屏/移除两个书架入口/主菜单新增本地书架；日志改后端路径 + 前端日志文案；切章/切源/更新 ack；首页手势全区 + 分页后进书架；标题行间距；页脚紧凑与诊断日志 | <5s |
+
+- **为什么补 106**：本轮改动跨 10 个模块，且既有 18 的“居中”口径已被用户明确推翻。106 用静态契约一次性钉住入口迁移、日志路径语义、三段式 ack 和首页翻页边界，避免以后只改文案或只改一处入口导致回归。
+- **18 口径变更**：0.6.191 的居中验收作废；0.6.224 起按顶部上半屏截图几何验收，仍保留 Xvfb 窗口归位。
+
+
+### 0.6.225（更多面板贴边 / 子页统一半屏 / 首页第一下进书架）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 18_more_panel | 更多面板贴边半屏 | `home` + flow `more_double` | 顶部 ≤6% 屏高、高度 45%–68%、左右边距 ≤3px（无标题） | ~40s |
+| 107_ui_225_contracts | 0.6.225 界面契约 | 静态 | 首页第一下滑 `to_shelf direct`；更多 `hide_title` + 贴边；加载/缓存/测试三页 `align="top"`、`margin=0`；关于本机仍居中；插件管理仍走原系统菜单 | <5s |
+
+- **18 口径变更**：0.6.225 起不再要求“左右居中”，改为贴住左右边；截图仍先 `xdotool windowmove 0 0`。
+- **107 说明**：本轮改的是用户可见布局与入口，静态契约一次钉住，防止后续又把外边距/标题加回来。用户明确「插件管理保持现状」，因此该页继续走 KOReader 原生菜单，不纳入半屏改造。
+
+### 0.6.226（更多图标列表 / 测试管理高度收紧）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 18_more_panel | 更多面板图标列表 | `home` + flow `more_double` | 顶部 ≤6% 屏高、高度 45%–68%、左右边距 ≤3px；截图可见每行左侧图标 + 右侧箭头 | ~40s |
+| 109_ui_226_contracts | 0.6.226 界面契约 | 静态 + luajit | 更多五项均有左侧图标（puzzle/download/cache/diagnostics/info）且 `chevron=true`；面板接入 IconRegistry 与 `chevron-right`；测试管理按内容高度收紧 | <5s |
+| 110_test_manage_height | 测试管理底部留白 | `home` + flow `test_manage_panel` | 截屏量「最后一行内容」到面板底边 ≤70px；旧 56% 固定高度会失败 | ~50s |
+
+- **109 说明**：用户要求「更多」类似系统设置页的「左图标 + 右箭头」，且明确「测试管理下面留白太多」。109 同时钉住这两点，避免后续改回纯文字列表或恢复 56% 最小高度。
+- **110 说明**：新增 `test_manage_panel` 验收 flow，只打开面板不自动关闭，供截图量底部几何；旧版面板底部留白约 200px，新版收紧到 padding+边框范围。
+
+### 0.6.227（书架首屏去重 / 分段计时 / 性能门禁）
+
+| ID | 名称 | 触发方式 | 核心断言 | 耗时 |
+|---|---|---|---|---|
+| 85_shelf_build_perf | 书架构建性能 | `shelf` × 5 | 首屏 `on_page_changed` 页码未变不得再 `updateItems`；`shelf_build` 中位 ≤235ms、单次 ≤500ms | ~110s |
+| 82_home_build_perf | 首页构建性能 | `home` × 5 | 5 样本取中位 ≤267ms、单次 ≤500ms | ~110s |
+| 111_ui_227_contracts | 0.6.227 书架计时契约 | 静态 + luajit | header/cards/footer 三段计时、`shelf_card_image` 聚合、首屏页码守卫、冷启动 `boot_net` 标记、版本 ≥0.6.227 | <5s |
+| 115_ui_229_dialog_order | 0.6.229 确认框按钮顺序契约 | 静态 | `MessageBox.confirm` 忽略在左、功能按钮在右；本地删除 sticky 且按钮为「移除」；升级提醒「稍后在左、更新在右」 | <5s |
+| 116_local_delete_confirm | 0.6.229 本地书架删除确认框 | `home` + `FLOW=local_delete_confirm` | 弹窗外点不消失、按钮「忽略\|移除」、点忽略后能立即重开 | ~20s |
+| 115_shelf_swipe_back | 0.6.229 首页/书架环形翻页运行态 | `home` + `FLOW=shelf_swipe_back_unit` | 第 1 页右滑回首页；非首屏右滑先翻上一页；末页继续后滑回首页；左右箭头同样环回 | ~30s |
+| 116_comic_chapter_land | 0.6.229 漫画跨话落点运行态 | `open` + `FLOW=comic_chapter_land_unit` | 跳话落话首/话末、正反向跨话落点、换章残余翻页被吞、切章卡片同话只提示一次 | ~70s |
+| 117_novel_chapter_land | 0.6.229 小说跨章落点运行态 | `open` + `FLOW=novel_chapter_land_unit` | 跳章落章首/章末、章末后翻落下一章第一页、章首前翻落上一章末页、prev_bridge 落上一章末页 | ~60s |
+| 119_novel_paging_sweep | 0.6.229 小说分页全量 + 正文连续性 | `open` + `FLOW=novel_paging_sweep_unit` | 8 章×30 段夹具（max_chapters 压到 1 切成两个文档）：章内+跨章正向 12 页全扫、跨文档后翻落下一章第 1 段、文档内前后镜像、跨文档前翻落上一章末段、跳第 3 章落章首再前后翻；每页正文抽「第N章第M段」记号，页序 +1、段落号单调且相邻页仅允许跨页断 1 段 | ~70s |
+| 120_comic_paging_sweep | 0.6.229 漫画分页全量 | `open` + `FLOW=comic_paging_sweep_unit` | 3 话×4 页 CBZ：第1话1→4 跨话 第2话1→4 跨话 第3话1→4 反向 4→1 跨话回第2话 4→1 跨话回第1话 4→1 跳第2话落第1页 +1 -1 -1 回第1话末页；每步校验话号/话内页码/页脚 n / 4 三者一致 | ~90s |
+
+- **85 修复说明**：0.6.226 书架中位 266.1ms，分段发现 `_build` 被执行两次。`on_page_changed` 在 `onShow` 时以相同页码触发，回调无条件 `updateItems()`，把 16 张卡重建设一遍。0.6.227 加页码变化守卫后，实测 178.8/312.9/283.0/160.3/179.6ms，中位 179.6ms。
+- **82 口径变更**：从 3 样本改为 5 样本取第 3 位，减少宿主负载造成的单点假失败；阈值仍为 267ms。
+- **111 说明**：同时钉住性能修复和计时接口，防止后续把首屏守卫删掉或退回每卡 `print/flush` 的高开销测量方式。
+
+## 已知坑（写测试脚本前必读）
+
+1. **Trapper Paused 框**：后台任务（书架加载/开书抓章节）未结束时点击，会弹 `Paused / Continue / Abort`，后续点击全被吃掉。对策：用 `emu_wait_mark` 等插件标记 + `emu_settle` 等画面稳定，别用固定 `sleep` 后盲点。
+2. **左上角 (60,50) 是 KOReader 主页图标**，不是空白区，点它会退回文件管理器。
+3. **WSL 后台进程不跨 `wsl.exe` 调用存活**：所有点击与截图必须在同一个 `run_all.sh` 进程内完成。
+4. **每轮启动前清状态**：`rm -f /tmp/xread_autotest_once /root/.config/koreader/history.lua`，否则会打开上次 quickstart 或不再触发 autotest。
+5. **启动入口**必须是 `./lib/koreader/koreader.sh /root`，不是 `./bin/koreader`。
+
+## 归档说明
+
+- 每次 `run_all.sh` 生成 `reports/<时间戳>/`，内含 `SUMMARY.md`（PASS/FAIL 表）、`*.emu.log`（KOReader 原始日志）、`*.case.log`（用例判定日志）、`*.png`（截图）。
+- 历史调试脚本保留在 `wsl-setup/`（22 个），**不再维护**；新增/修改用例一律改 `tests/cases/`。

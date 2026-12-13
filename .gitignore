@@ -12,8 +12,10 @@ dist/
 *.zip
 *.xup_tmp
 
-# 测试报告与临时文件
+# 测试报告、续跑状态与临时日志
 tests/reports/
+tests/.resume/
+tests/*.log
 wsl-setup/probe*/
 wsl-setup/*.log
 tmp/

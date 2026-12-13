@@ -1,0 +1,205 @@
+#!/bin/bash
+# TC-92 0.6.243 依赖环与纯数值叶子（静态）
+# 背景：全仓唯一一对双向依赖是 miui/ui_kit ↔ ui/layout ——
+#      ui_kit.clamp 要 layout 的实现，layout.scaled 要 ui_kit 的实现，两边靠惰性 require 硬撑。
+# 验收：
+#   1) 新增 xread/ui/metrics.lua 为纯数值叶子（不 require 任何 xread 模块），clamp 唯一实现在此；
+#   2) ui_kit 不再引用 xread.ui.layout（只委托 metrics）；
+#   3) ui_scale / util 的 clamp 也指向叶子，不再绕 layout；
+#   4) 静态 require 图的双向依赖对数 == 0；
+#   5) 依赖边数不超过 590（棘轮，0.6.287 实测 581）；
+#   6) XRead: 方法数不超过 229（棘轮，0.6.237 实测值，只许降不许涨）。
+CASE_ID="92_dependency_cycle_guard"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-92 依赖环与纯数值叶子"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import re, sys, glob, os
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+def check(cond, msg):
+    if not cond:
+        print('FAIL: ' + msg)
+        sys.exit(1)
+
+def read(rel):
+    return (root / rel).read_text(encoding='utf-8')
+
+metrics = read('xread/ui/metrics.lua')
+check('function M.clamp(v, a, b)' in metrics, 'metrics 未定义 clamp')
+check('require("xread' not in metrics, 'metrics 不是叶子：仍 require xread 模块')
+check('require("device' not in metrics and 'require("ui/' not in metrics,
+      'metrics 不是纯函数层：引用了 device/ui')
+
+layout = read('xread/ui/layout.lua')
+check('require("xread.ui.metrics")' in layout, 'layout 未接 metrics')
+check('M.clamp = Metrics.clamp' in layout, 'layout.clamp 未委托 metrics')
+check('function M.clamp(v, a, b)' not in layout, 'layout 仍自己实现 clamp（应只委托）')
+
+ukit = read('xread/miui/ui_kit.lua')
+check('"xread.ui.layout"' not in ukit, 'ui_kit 仍引用 layout（双向依赖未解）')
+check('M.clamp' not in ukit, 'ui_kit 又出现 clamp 入口（0.6.277 已删，唯一实现留在 metrics）')
+
+for rel, pat in (('xread/miui/ui_scale.lua', 'require("xread.ui.metrics").clamp'),
+                 ('xread/miui/util.lua', 'require("xread.ui.metrics").clamp')):
+    t = read(rel)
+    check(pat in t, f'{rel} 的 clamp 未指向 metrics')
+    check('require("xread.ui.layout").clamp' not in t, f'{rel} 仍绕 layout 取 clamp')
+
+# 静态 require 图
+mods = {}
+for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(root / 'main.lua')]:
+    rel = os.path.relpath(f, str(root)).replace(os.sep, '/')
+    if rel == 'main.lua':
+        mods[rel] = 'main'
+    elif rel.endswith('.lua'):
+        mods[rel] = rel[:-4].replace('/', '.')
+files = {v: k for k, v in mods.items()}
+edges = set()
+for rel, mod in mods.items():
+    t = (root / rel).read_text(encoding='utf-8')
+    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', t):
+        if dep != mod:
+            edges.add((mod, dep))
+missing = sorted({d for _, d in edges if d not in files})
+check(not missing, '存在解析不到的 xread 依赖: ' + ','.join(missing))
+pairs = sorted({tuple(sorted((a, b))) for a, b in edges if (b, a) in edges})
+check(not pairs, '仍有双向依赖: ' + ','.join('%s<->%s' % p for p in pairs))
+check(len(edges) <= 590, f'内部依赖边 {len(edges)} 超过棘轮 590（0.6.287 实测 581：0.6.286 为 552；287-E 把 main 剩下的 1600 行开书链路 / 预取族 / 后台缓存搬进 xread/session/ 的 4 个模块，原本 main 一次性 require 的叶子模块改由 4 个新文件经 session/deps 收口各自取一份，同层边 +29；cycles 仍为 0，未新增跨层依赖。历史：0.6.284 为 532、0.6.283 为 556、0.6.282 为 495、0.6.281 为 466。后续只许降不许涨')
+
+methods = 0
+for rel in mods:
+    t = (root / rel).read_text(encoding='utf-8')
+    methods += len(re.findall(r'function XRead:[A-Za-z_]', t))
+check(methods <= 201, f'XRead: 方法数 {methods} 超过棘轮 201（0.6.281 实测：0.6.257 的 199 → 201，增量含 0.6.276 的 _commitReadProgress；本用例自 0.6.259 全量后首跑，属期间累积）')
+# 0.6.246：不依赖 self 的 6 个方法已下沉，不得再以 XRead: 方法形式出现
+demoted = ('listExportedBooks', '_beginChapterTurn', '_endChapterTurn', '_toMiuiBooks',
+           'endOfBookTailPlan', 'checkUpdateBest', 'debugLogPath', 'clearComicCache',
+           '_globalNightOn', '_currentChapterPageRange', '_bgDirPrefetchCount',
+           'dlog', 'dlogw', 'dlogd', 'tlog', 'tlogd',
+           '_bookNightOn', '_bookNightSourceDark', '_bookNightCss',
+           '_applyReaderChromeNight', '_applyBookNightCss',
+           'toggleNightMode', 'toggleBookNightMode',
+           '_footerUpdate', '_refreshFooterChapterNow', '_refreshFooterChapterSoon',
+           '_forceComicFooterPaint', '_scheduleComicFooterPaint')
+for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
+    _t = _p.read_text(encoding='utf-8')
+    for _n in demoted:
+        check(('function XRead:%s(' % _n) not in _t, f'{_n} 仍是 XRead 方法（应已下沉为模块函数）')
+        # 任意接收者的方法式调用都要消失（不只 self:，曾有 owner:_beginChapterTurn 这种写法）
+        _bad = re.findall(r'[A-Za-z_][A-Za-z0-9_]*:' + re.escape(_n) + r'\s*\(', _t)
+        if _bad:
+            check(False, _n + ' 仍被以方法式调用: ' + ','.join(sorted(set(_bad))))
+
+# 0.6.247：把「任意接收者」断言自动化，不再靠人工登记名单。
+# 凡是「以普通函数形式定义（含 local function N / 前置声明后的 function N）、全仓却没有任何
+# function X:N( 方法定义」的名字，
+# 若还被写成 recv:N( 就说明它已下沉但调用点没改（或新引入了同类 bug）。
+# 少量标准库方法名（write/read/close 等）不算，避免把 f:write( 误判。
+_lib_methods = {'write', 'read', 'close', 'seek', 'flush', 'lines', 'info', 'warn', 'error',
+                'debug', 'trace', 'format', 'sub', 'gsub', 'find', 'match', 'rep', 'len',
+                'keys', 'open', 'exists', 'stat', 'remove', 'rename', 'mkdir', 'touch'}
+_local_defs, _method_defs = set(), set()
+_all = {}
+for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
+    _t = _p.read_text(encoding='utf-8')
+    _all[str(_p)] = _t
+    # 含「前置声明 + function name(」这种下沉写法，不只看 local function
+    _local_defs |= set(re.findall(r'(?m)^\s*(?:local\s+)?function\s+([A-Za-z0-9_]+)\s*\(', _t))
+    _method_defs |= set(re.findall(r'function\s+[A-Za-z0-9_.]+[.:]([A-Za-z0-9_]+)\s*\(', _t))
+    for _a, _b in re.findall(r'(?m)^\s*([A-Za-z0-9_.]+)\.([A-Za-z0-9_]+)\s*=\s*function', _t):
+        _method_defs.add(_b)
+_suspects = _local_defs - _method_defs - _lib_methods
+_dangling = []
+for _path, _t in _all.items():
+    for _m in re.finditer(r'\b([A-Za-z_][A-Za-z0-9_]*):([A-Za-z0-9_]+)\s*\(', _t):
+        if _m.group(2) in _suspects:
+            _dangling.append('%s:%d %s' % (os.path.basename(_path), _t[: _m.start()].count(chr(10)) + 1, _m.group(0)))
+check(not _dangling, '存在「已下沉为普通函数、却被方法式调用」的悬空调用: ' + '; '.join(_dangling[:6]))
+
+# 0.6.248：下沉必须落在「明确的模块导出点」上，避免再出现「删了方法其实只是包了个空壳代理」。
+# 登记表：被下沉的名字 -> 承接它的模块（该模块必须真的导出这个符号）
+_exports = [('xread.core.local_util', 'reapSubProcessAsync'),
+            ('xread.miui.book_map', 'toShelfBooks'),
+            ('xread.core.paths', 'debugLogPath'),
+            ('xread.core.plog', 'dlog'),
+            ('xread.core.plog', 'tlogd'),
+            ('xread.reader_night', 'bookNightOn'),
+            ('xread.reader_night', 'toggleNightMode'),
+            ('xread.reader_footer', 'footerUpdate'),
+            ('xread.reader_footer', 'refreshChapterNow')]
+for _mod, _sym in _exports:
+    _rel = _mod.replace('.', '/') + '.lua'
+    _t = (root / _rel).read_text(encoding='utf-8')
+    _exported = (('M.%s =' % _sym) in _t) or (('function M.%s(' % _sym) in _t)
+    check(_exported, f'{_mod} 未导出 {_sym}（下沉必须落到真实导出点）')
+    if _mod == 'xread.core.paths':
+        check('require("xread' not in _t, 'core/paths 必须是纯叶子（不得 require 项目内部模块）')
+        check('function M.debugLogPath()' in _t, 'paths 必须提供 debugLogPath()')
+        # 0.6.253：paths 是兜底路径，不得再往里塞裸 pcall（lint 静态计票，棘轮只剩个位数余量时
+        # 兜底代码最容易挤掉正常异常处理的空间）
+        check('pcall(' not in _t, 'core/paths 不得使用裸 pcall（请用 require 直取或 Err.safe）')
+    if _mod == 'xread.miui.book_map':
+        check('require("xread' not in _t, 'book_map 必须是纯叶子（不得 require 项目内部模块）')
+        check('function M.toShelfBooks(books, cover_paths)' in _t, 'book_map 必须保持原签名 toShelfBooks(books, cover_paths)')
+    check(('function XRead:%s(' % _sym) not in _t, f'{_sym} 不应再是 XRead 方法')
+
+# 本地化下沉（只在本文件内用，不导出）：这些名字不得跨文件被引用
+# 0.6.283：listExportedBooks / _beginChapterTurn / _endChapterTurn 已升级为模块导出
+# （xread/quick/local_index.lua、xread/quick/turn.lua），调用方一律显式 require，
+# 不再属于「只在本文件内用」的私有符号，故从本清单移除。
+_local_only = {'_globalNightOn': 'xread/feature_quick_actions.lua',
+               # 0.6.287：这两个私有壳函数随开书链路/后台缓存搬进 session 模块
+               '_currentChapterPageRange': 'xread/session/prefetch.lua',
+               '_bgDirPrefetchCount': 'xread/session/bg_cache.lua'}
+for _name, _home in _local_only.items():
+    for _rel, _t in _all.items():
+        _r = os.path.relpath(_rel, str(root)).replace(os.sep, '/')
+        if _r == _home:
+            continue
+        if re.search(r'\b' + re.escape(_name) + r'\b', _t):
+            check(False, f'{_name} 只在本文件用，却出现在 {_r}（应改为模块导出 + 显式 require）')
+
+# 0.6.248：toast 不得再以 XRead 方法/self 形式出现，跨文件调用统一走 MessageBox.toast
+for _rel, _t in _all.items():
+    check('function XRead:toast(' not in _t, f'{os.path.basename(_rel)} 仍在定义 XRead:toast')
+    check('self:toast(' not in _t, f'{os.path.basename(_rel)} 仍在使用 self:toast(')
+_toast_calls = sum(_t.count('MessageBox.toast(') for _t in _all.values())
+check(_toast_calls >= 8, f'MessageBox.toast 调用点只有 {_toast_calls} 处（应为 12 处）')
+check('Paths.set(BOOK_DIR)' in (root / 'main.lua').read_text(encoding='utf-8'), 'main 未把 BOOK_DIR 登记到 core/paths')
+# 0.6.253：路径只允许走 core/paths 单例，不得再通过装配 env 透传 BOOK_DIR
+_env_bookdir = []
+for _p in root.rglob('*.lua'):
+    _rel = _p.relative_to(root).as_posix()
+    if _rel.startswith('dev/'):
+        continue
+    if 'env.BOOK_DIR' in _p.read_text(encoding='utf-8', errors='ignore'):
+        _env_bookdir.append(_rel)
+check(not _env_bookdir, '仍在使用 env.BOOK_DIR 透传: ' + ','.join(sorted(_env_bookdir)))
+
+# 0.6.254：ctx 通道是最后一条 BOOK_DIR 旁路，一并收掉。
+# 口径只查「从外部接收」，模块内部把 Paths.bookDir() 存进局部 BOOK_DIR 变量是允许的。
+_ctx_bookdir = []
+for _p in root.rglob('*.lua'):
+    _rel = _p.relative_to(root).as_posix()
+    if _rel.startswith('dev/'):
+        continue
+    if 'ctx.BOOK_DIR' in _p.read_text(encoding='utf-8', errors='ignore'):
+        _ctx_bookdir.append(_rel)
+check(not _ctx_bookdir, '仍在从 ctx 取 BOOK_DIR: ' + ','.join(sorted(_ctx_bookdir)))
+_ctx_block = (root / 'main.lua').read_text(encoding='utf-8').split('Mod232.ctx = {', 1)[1].split('\n}', 1)[0]
+check('BOOK_DIR' not in _ctx_block, 'main 的 Mod232.ctx 仍暴露 BOOK_DIR')
+
+print(f'PASS: edges={len(edges)} cycles=0 clamp_leaf=1 xread_methods={methods} dangling=0 export_pts={len(_exports)} toast_calls={_toast_calls}')
+PY
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    fail "依赖环/叶子断言失败（rc=$rc）"
+else
+    log "  依赖环与纯数值叶子断言通过"
+fi
+
+case_finish

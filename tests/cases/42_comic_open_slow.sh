@@ -1,0 +1,62 @@
+#!/bin/bash
+# TC-42 漫画冷开：耗时可解释、只起一个 fork（0.6.204 补）
+# 背景：漫画一话 12 张图约 12~22s 物理下限，但过去实测能到 45~82s。三个放大器之一
+#   是「开书守卫固定 8s 复位」——下载窗口 15~36s 时守卫早已放开，用户看不到反馈再点
+#   一次就会起第二个 fork 写同一个 .part。这一例先把「正常冷开」钉住：只一个 fork、
+#   只下一遍图、时长落在物理区间内。TC-39 再测「下载中又点一次」。
+# 步骤：起慢图源（12 张 × 1.0s）→ mode=open 进阅读器 → flow=comic_slow_unit(mode=open)
+# 断言：verdict=PASS、wait ≤ 30s、`async fork` 恰好 1 条、layout 已建、夹具只收到 12 张图
+CASE_ID="42_comic_open_slow"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-42 漫画冷开耗时与单 fork"
+
+PORT=7790
+export XREAD_COMIC_PORT=$PORT XREAD_COMIC_PAGES=12 XREAD_SLOW_MS=1000
+comic_src_start $PORT || { case_finish; exit 1; }
+
+export XREAD_COMIC_SRC="http://127.0.0.1:$PORT"
+export XREAD_COMIC_MODE=open
+emu_start "open" "comic_slow_unit"
+emu_wait_mark "mode=open done" 180
+emu_wait_mark "comic_slow_unit opened wait=" 150
+emu_settle 4
+emu_shot
+assert_no_fatal
+
+line=$(grep -m1 'comic_slow_unit opened ' "$EMU_LOG" 2>/dev/null)
+if [ -z "$line" ]; then
+    fail "没有 comic_slow_unit opened 标记（flow 未执行或漫画没打开）"
+else
+    log "  $line"
+    echo "$line" | grep -q 'verdict=PASS' || fail "漫画没有打开成功（verdict != PASS）"
+    wait_s=$(echo "$line" | sed -n 's/.*wait=\([0-9]*\)s.*/\1/p')
+    if [ -n "$wait_s" ]; then
+        awk -v w="$wait_s" 'BEGIN{ if (w+0 > 30) exit 1 }' \
+            || fail "冷开 ${wait_s}s > 30s（12 张 × 1s 的物理区间约 12~15s，多出来的时间说明在重试/重下）"
+    else
+        fail "标记里取不到 wait= 秒数"
+    fi
+fi
+
+forks=$(grep -c 'comic_open.*async fork' "$EMU_LOG" 2>/dev/null || echo 0)
+[ "$forks" -eq 1 ] || fail "冷开起了 ${forks} 个下载 fork（应恰好 1 个；>1 就是守卫提前放开后重复 fork）"
+
+grep -q '\[comic_open\] layout=' "$EMU_LOG" || fail "没有 layout 日志（包没建起来或打开失败）"
+grep -q 'comic_open.*fail index=' "$EMU_LOG" && fail "出现 comic_open fail（下载/写包失败）"
+grep -q '无法写入漫画文件' "$EMU_LOG" && fail "出现「无法写入漫画文件」（两个 fork 抢同一个 .part 的典型症状）"
+
+# 0.6.223：漫画开书后页脚必须真的补画一次（CBZ 不触发 PageUpdate）。
+grep -q '\[footer_paint\] schedule reason=comic_open' "$EMU_LOG" || fail "漫画开书后没有页脚补画调度"
+grep -q '\[footer_paint\] force reason=comic_open@1.3' "$EMU_LOG" || fail "第一拍页脚补画没有执行"
+grep -q '\[footer_paint\] force reason=comic_open@2.6' "$EMU_LOG" || fail "settle 拍页脚补画没有执行"
+
+# 夹具侧独立证据：下过几张图。12 张说明只下了一遍；24 张就是下了两遍。
+imgs=$(comic_src_field img)
+[ -n "$imgs" ] || imgs=0
+[ "$imgs" -eq 12 ] || fail "夹具收到 ${imgs} 次图片请求（应 12 次 = 一话只下一遍）"
+log "  夹具 stats: $(comic_src_stat)"
+
+comic_src_stop
+case_finish
+emu_stop
