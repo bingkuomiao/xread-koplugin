@@ -1,6 +1,6 @@
 # WSL1 模拟测试指南（无 VT-x 机器）
 
-> 配套版本 **v0.6.294** · 更新 2026-12-13
+> 配套版本 **v0.6.296** · 更新 2026-12-13
 > 适用：本机就是 WSL1（`wsl -l -v` 显示 VERSION=1），或机器无 VT-x / 虚拟化被占用，装不了 WSL2。
 > 用例在仓库 `tests/`（154 个 case），源码在仓库 `xread.koplugin/`；WSL2 的搭法见 `WSL2模拟测试指南.md`，本文只讲 WSL1 的差异与实测可用路径。
 
@@ -18,7 +18,7 @@
 | 内存 | 与 Windows 共享（实测 `free -h` 显示 9.8 Gi，随主机变化） |
 | 已装依赖 | `Xvfb`、`xdotool`、`convert`/`import`（imagemagick）、`python3`、`curl` |
 | KOReader | `/opt/koreader`（模拟器整包解压） |
-| 插件部署 | `/opt/koreader/lib/koreader/plugins/xread.koplugin`，`_meta.lua` = 0.6.294 |
+| 插件部署 | `/opt/koreader/lib/koreader/plugins/xread.koplugin`，`_meta.lua` = 0.6.296 |
 | 后端 | `http://192.168.31.51:7777`，WSL 内 `curl` 返回 **200** |
 | 实测结论 | Xvfb `:99` 正常出图（1072×1448）；`09_syntax` PASS（141 个 lua，bad=0） |
 
@@ -178,7 +178,7 @@ DISPLAY=:99 import -window root /tmp/probe.png 2>/dev/null \
 cd "$(dirname "$0")/tests" && bash cases/09_syntax.sh | tail -2
 ```
 
-期望输出：五项依赖都有路径、KOReader `ok`、插件版本 `0.6.294`、NAS `200`、Xvfb `1072x1448`、`09_syntax` PASS。
+期望输出：五项依赖都有路径、KOReader `ok`、插件版本 `0.6.296`、NAS `200`、Xvfb `1072x1448`、`09_syntax` PASS。
 
 ---
 

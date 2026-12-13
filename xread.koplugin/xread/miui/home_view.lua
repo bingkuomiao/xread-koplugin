@@ -298,7 +298,7 @@ function HomeWidget:updateDashboard(fields)
         local slot=slots[slot_key]
         if slot and slot.parent and slot.index and slot.w and slot.h then
             local card=Layout.dashboard_stats_card(slot.title,fields.local_stats,slot.w,slot.h,slot.callback,
-                slot.expanded==true,self.opts.on_local_stats)
+                slot.expanded==true,self.opts.on_stats_page)
             local old=slot.parent[slot.index]
             slot.parent[slot.index]=Cards.OffsetContainer:new{x_off=slot.x,y_off=slot.y,card}
             if old and old~=slot.parent[slot.index] and old.free then Cards.guard(old.free,old) end

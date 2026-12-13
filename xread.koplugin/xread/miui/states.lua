@@ -42,7 +42,9 @@ function M.style(kind, state, mode)
             bg_role, fg_role = "accent", "on_accent"
         end
     elseif state == "disabled" then
-        bg_role = bg_role or "surface_alt"
+        -- ghost 是「无底色」按钮（分页条 ‹ › 等）：禁用时只淡化前景，
+        -- 不能补 surface_alt 底色，否则首页/书架左下角会多出一块浅灰方块。
+        if kind ~= "ghost" then bg_role = bg_role or "surface_alt" end
         fg_role = "disabled"
         line_role = "disabled"
     elseif state == "loading" then

@@ -397,15 +397,23 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
     if type(body_callback) == "function" and type(callback) == "function" then
         -- 卡片分两个热区：标题「本地阅读 ›」仍进本地书架；
         -- 下面的时长/今日/打卡等数据区进阅读记录，不再整卡都跳本地书架。
-        local root = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
-        root[1] = card
-        root[2] = Cards.tappable(width, math.max(1, pad + title_h),
-            Widget:new{dimen = Geom:new{w = width, h = 1}}, callback)
-        local body_y = pad + title_h
-        root[3] = Cards.OffsetContainer:new{x_off = 0, y_off = body_y,
-            Cards.tappable(width, math.max(1, height - body_y),
-                Widget:new{dimen = Geom:new{w = width, h = 1}}, body_callback)}
-        return root
+        -- 0.6.296：改用「单一输入宿主 + 按 y 坐标分流」，不再叠两个 TapBox
+        -- （OverlapGroup 里叠放的可点区域在旧 Kindle/模拟器上只有最后一块能收到
+        --  tap，标题区实际点不动）。与 hero_card_classic 的 on_card_tap 同一口径。
+        local title_band = math.max(1, pad + title_h)
+        local function on_card_tap(anchor, ges)
+            local pos = ges and ges.pos
+            if pos and anchor and tonumber(anchor.y) and tonumber(pos.y) then
+                if (pos.y - anchor.y) < title_band then
+                    callback()
+                else
+                    body_callback()
+                end
+                return
+            end
+            callback()
+        end
+        return Cards.tappable(width, height, card, on_card_tap)
     end
     return Cards.tappable(width, height, card, callback)
 end
@@ -466,7 +474,7 @@ if build_static then
         local stats_y=dashboard_y+(show_clock and clock_h+dash_gap or 0)
         local stats_total_h=math.max(1,dashboard_h-(show_clock and clock_h+dash_gap or 0))
         local card=dashboard_stats_card("本地阅读",self.opts.local_stats,dashboard_w,stats_total_h,
-            self.opts.on_local_stats,true,self.opts.on_local_stats)
+            self.opts.on_local_stats,true,self.opts.on_stats_page)
         self:_add(children,dashboard_x,stats_y,card)
         self._dashboard_card_slots.local_stats={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h,title="本地阅读",callback=self.opts.on_local_stats,expanded=true}
         self._dashboard_field_dimens.local_stats=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h}
@@ -585,7 +593,7 @@ if y + hero_h < bottom then
             local stats_y=dashboard_y+(show_clock and clock_h+dash_gap or 0)
             local stats_h=math.max(1,dashboard_h-(show_clock and clock_h+dash_gap or 0))
             local card=dashboard_stats_card("本地阅读",self.opts.local_stats,dashboard_w,stats_h,
-                self.opts.on_local_stats,true,self.opts.on_local_stats)
+                self.opts.on_local_stats,true,self.opts.on_stats_page)
             self:_add(children,dashboard_x,stats_y,card)
             self._dashboard_card_slots.local_stats={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h,title="本地阅读",callback=self.opts.on_local_stats,expanded=true}
             self._dashboard_field_dimens.local_stats=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h}

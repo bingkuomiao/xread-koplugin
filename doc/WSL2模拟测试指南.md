@@ -1,6 +1,6 @@
 # xread.koplugin 进度同步机制 与 WSL2 模拟测试指南
 
-> 更新：2026-12-13 · 配套版本 **v0.6.294**（225 文件 / 141 Lua，规范包 `xread.koplugin_v0.6.294_<时间>.tar.gz`）
+> 更新：2026-12-13 · 配套版本 **v0.6.296**（225 文件 / 141 Lua，规范包 `xread.koplugin_v0.6.296_<时间>.tar.gz`）
 > 用例在仓库 `tests/`（154 个 case），源码在仓库 `xread.koplugin/`；本文与其他文档都在 `doc/`
 > 用途：① 说明正文阅读中进度同步的实现方案；② 在另一台有 WSL2 的机器上从零搭起模拟测试环境；③ 规范 zip 热更新流程。
 > 早期测试包（koplugin-test-kit / wsl-setup 脚本）已废弃，回归统一跑仓库 `tests/`。

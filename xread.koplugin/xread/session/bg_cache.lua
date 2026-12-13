@@ -175,7 +175,11 @@ local function spawnWorker(job)
             local ch = job.chapters[i]
             local okc, content = Safe.safe(job.client.getBookContent, job.client, ch, job.book)
             if okc and type(content) == "string" and content ~= "" then
-                Safe.safe(job.cache.put, job.cache, job.book, i, content)
+                -- 0.6.295（#2）：必须带 ch.url 写分片。原来只传 4 个参数，分片首行没有
+                -- 「--xread:ch=<url hash>」身份头；chapter_cache:has 对无头分片按「未知身份
+                -- 放行」，目录重排/换源后同序号的旧分片仍被判「已缓存」，灰底虚报且散落在
+                -- 任意位置（用户看到的灰块不连续）。与主进程路径、open_chapter 保持同一口径。
+                Safe.safe(job.cache.put, job.cache, job.book, i, content, ch and ch.url)
                 local f = io.open(job.path, "a")
                 if f then
                     f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))

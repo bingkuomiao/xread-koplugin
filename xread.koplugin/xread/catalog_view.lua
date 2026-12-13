@@ -252,20 +252,29 @@ local ChapterRow = InputContainer:extend{
     is_current = false, is_selected = false, cache_state = nil, callback = nil,
 }
 
--- 目录三态（0.6.273 #3 用户口径，白天）：
+-- 目录四态（0.6.295 把 active 从 cached 里拆出来，白天）：
 --   · current / selected（在读）：中灰底(0x66) + 反白字加粗 + 指示条 +「在读」
---   · cached / active（已缓存 / 正在下）：浅灰底(0xBB) + 黑字，无指示条无标签
+--   · active（正在下）：深灰底(0x99) + 黑字，无指示条无标签
+--   · cached（已缓存）：浅灰底(0xBB) + 黑字，无指示条无标签
 --   · 普通：白底黑字
--- 夜间不另设调色板：KOReader 的夜间模式是对整帧做反色，白天这三档反色后分别是
--- 0x99 底黑字 / 0x44 底白字 / 黑底白字，层次仍然拉开（在读最亮、缓存次之、
--- 普通最暗），所以只要把白天三档定准，夜晚自动对应，不会出现两档糊在一起。
+-- 0.6.295（#1）：active 原来和 cached 同为 0xBB，后台每缓存完一章，目录里只是
+-- 「同一块浅灰往下挪一格」，用户看不到「这一章正在下」，观感就是灰块乱跳、样式不连贯。
+-- 拆成 0x99 后：正在下比已缓存深一档，灰块推进时能看出「深灰→浅灰」的落定过程。
+-- 三档间距均为 0x33（0x66 / 0x99 / 0xBB），等距排列。
+-- 夜间不另设调色板：KOReader 的夜间模式是对整帧做反色，白天这四档反色后分别是
+-- 0x99 底黑字 / 0x66 底白字 / 0x44 底白字 / 黑底白字，层次仍然拉开（在读最亮、
+-- 正在下次之、缓存再次、普通最暗），所以只要把白天四档定准，夜晚自动对应。
 function ChapterRow:colors()
     if self.is_current or self.is_selected then
         -- 在读：中灰底反白（原来纯黑底，整块太重），细边框勾轮廓
         return Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_4
     end
-    if self.cache_state == "cached" or self.cache_state == "active" then
-        -- 已缓存 / 正在下载：浅灰底黑字（原来与在读同为 0x66 中灰，两档分不开）
+    if self.cache_state == "active" then
+        -- 正在下：深灰底黑字，比已缓存深一档，边界与底色同色保持圆角干净
+        return Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9
+    end
+    if self.cache_state == "cached" then
+        -- 已缓存：浅灰底黑字
         return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B
     end
     -- 普通：白底黑字
@@ -288,7 +297,7 @@ function ChapterRow:rebuild()
     -- 章节号：当前章放大；三态都用各自前景色（黑底反白 / 灰底深字）；普通浅灰。
     local no_face = Font:getFace("tfont", scaled(is_cur and 17 or 14))
     local title_face = Font:getFace("cfont", scaled(15))
-    -- 章节号字色：三态用状态前景色（active/cached 已统一中灰底+深字），普通浅灰。
+    -- 章节号字色：四态用状态前景色（active 深灰底 / cached 浅灰底，均为黑字），普通浅灰。
     local no_fg = (is_cur or is_active or is_cached) and fg or Blitbuffer.COLOR_GRAY_6
     -- 三态一律粗字（active/cached/current），普通章常规字重。
     local no_bold = is_cur or is_active or is_cached
@@ -1112,6 +1121,14 @@ function CatalogView:_scheduleCacheTick()
                 local cb = self.on_cache_changed
                 if cb then Safe.safe(cb, self.page) end
             end
+
+            -- 0.6.295（#3）：原来这里直接 return，轮询「一次变化即永久停摆」，
+            -- 之后全靠 ChapterCache.setOnPut → _notifyCatalogCache 兜底。一旦状态变化
+            -- 不走 put（外部清缓存 / 分片身份校验翻转 / 切书重进），目录灰底就停在上一拍。
+            -- 回退分支里的 on_cache_changed 会整页重建并关掉本视图，此时必须停。
+            if self._closed then return end
+
+            self:_scheduleCacheTick()
 
             return
 
