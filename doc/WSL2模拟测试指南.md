@@ -1,7 +1,7 @@
 # xread.koplugin 进度同步机制 与 WSL2 模拟测试指南
 
-> 更新：2026-12-13 · 配套版本 **v0.6.296**（225 文件 / 141 Lua，规范包 `xread.koplugin_v0.6.296_<时间>.tar.gz`）
-> 用例在仓库 `tests/`（154 个 case），源码在仓库 `xread.koplugin/`；本文与其他文档都在 `doc/`
+> 更新：2026-12-13 · 配套版本 **v0.6.297**（226 文件 / 142 Lua，规范包 `xread.koplugin_v0.6.297_<时间>.tar.gz`）
+> 用例在仓库 `tests/`（160 个 case），源码在仓库 `xread.koplugin/`；本文与其他文档都在 `doc/`
 > 用途：① 说明正文阅读中进度同步的实现方案；② 在另一台有 WSL2 的机器上从零搭起模拟测试环境；③ 规范 zip 热更新流程。
 > 早期测试包（koplugin-test-kit / wsl-setup 脚本）已废弃，回归统一跑仓库 `tests/`。
 
@@ -87,7 +87,7 @@ xread-koplugin/
 │   ├── README.md                 # 安装、回归、出包
 │   ├── KOPlugin热更新发布说明.md # 热更新机制与发布记录
 │   └── WSL2模拟测试指南.md       # 本文
-├── tests/                        # 全量回归 154 个 case
+├── tests/                        # 全量回归 160 个 case
 └── xread.koplugin/
     ├── main.lua / _meta.lua
     ├── xread/                    # 业务分层（core / net / data / host / home / session / quick / menus / ui / miui）
@@ -95,7 +95,7 @@ xread-koplugin/
     └── tools/                    # release.sh / build_release.py / lint.sh
 ```
 
-回归在仓库 `tests/`：154 个 case，152 个进全量（82 / 85 为性能用例）。
+回归在仓库 `tests/`：160 个 case，152 个进全量（82 / 85 为性能用例）。
 
 ```bash
 # 部署插件到模拟器（在仓库根目录执行）

@@ -100,13 +100,18 @@ function M.build(self, hero_book, cover_paths)
     -- 「最新 · 最新章节名」：后端书架接口直接带 latestChapterTitle（如「第453话」），
     -- 不需要为首页再拉一次目录。个别老后端没有这个字段时退回目录缓存的最后一章。
     local latest_title = tostring(hero_book.latestChapterTitle or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    -- 0.6.297：章号口径与目录/页尾统一（标题编号优先、取不到回退下标）。只取内存快照，
+    -- 不触发读盘（0.6.289 已把「为补一行去解整份目录 JSON」这条路堵掉）。快照还没到就
+    -- 先用下标，首页下次重建自然换成编号。
+    local hero_chapters = nil
+    guard(function()
+        local cs = self.meta_cache and self.meta_cache.peekChapters
+            and self.meta_cache:peekChapters(hero_book) or nil
+        if type(cs) == "table" then hero_chapters = cs end
+    end)
     if latest_title == "" then
         guard(function()
-            -- 0.6.289：这里原来走 getChapters，缓存未命中就要读盘 + 解整份目录 JSON
-            -- （首页实测 80ms），只为了补一行「最新 · 第 N 章」。改成只取内存快照：
-            -- 目录预取在首帧之后跑，下一次重建自然就有；没有就先不显示这行。
-            local chapters = self.meta_cache and self.meta_cache.peekChapters
-                and self.meta_cache:peekChapters(hero_book) or nil
+            local chapters = hero_chapters
             if type(chapters) ~= "table" then return end
             for i = #chapters, 1, -1 do
                 local c = chapters[i]
@@ -133,7 +138,10 @@ function M.build(self, hero_book, cover_paths)
             and _("今天 ") .. hour or os.date("%m月%d日 ", read_time) .. hour
         local bits = { _("已读") }
         if dur > 0 then
-            bits[#bits + 1] = T(hero_comic and _("第 %1 话") or _("第 %1 章"), tostring(dur + 1))
+            -- 0.6.297：原来写 dur + 1（列表下标）。目录里夹着无编号条目时会偏大，
+            -- 《姻缘宝典》读到第194话却写成第196话。改走统一章号。
+            local chap_no = CatalogView.chapterPos(hero_chapters, dur + 1, total)
+            bits[#bits + 1] = T(hero_comic and _("第 %1 话") or _("第 %1 章"), tostring(chap_no))
         end
         bits[#bits + 1] = hero.when_text
         hero.progress_line = table.concat(bits, " · ")
@@ -141,7 +149,10 @@ function M.build(self, hero_book, cover_paths)
         hero.progress_line = _("阅读至 ") .. tostring(hero.progress or 0) .. "%"
     end
     -- 末行只保留「共 N 章」：章节号已经并到上一行，再写「上次读到第 X 章」就重复了。
-    hero.last_chap_line = total > 0 and CatalogView.countLabel(total, hero_comic) or ""
+    -- 0.6.297：总数与目录页头/左栏同口径（无编号条目不计入），否则卡片写「共 458 话」、
+    -- 目录页头也写「共 458 话」，而菜单栏位置格却是「第 194 / 453 话」，三处对不上。
+    local chap_total = CatalogView.totalNo(hero_chapters, total)
+    hero.last_chap_line = chap_total > 0 and CatalogView.countLabel(chap_total, hero_comic) or ""
     sp("chap")
     -- 经典（无仪表盘）布局仍按原来的字段读，保持向后兼容
     hero.source_line = hero.last_chap_line

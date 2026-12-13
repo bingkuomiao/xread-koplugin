@@ -122,105 +122,20 @@ end
 
 local wrapTitle = UiKit.wrap_title
 
--- 中文数字 → 阿拉伯数字（章节号用）。后端常返回「第一百二十一章」这种中文数字， 它比「第121章」宽一倍，会把标题和右侧「在读」挤出屏幕。逐字符按位/单位累加。
-local CN_DIGITS = {
-    ["零"]=0, ["〇"]=0, ["一"]=1, ["二"]=2, ["两"]=2, ["三"]=3, ["四"]=4,
-    ["五"]=5, ["六"]=6, ["七"]=7, ["八"]=8, ["九"]=9,
-}
-local CN_UNITS = { ["十"]=10, ["百"]=100, ["千"]=1000 }
-local function cnToNumber(s)
-    local total, section, digit = 0, 0, 0
-    local i = 1
-    while i <= #s do
-        -- 按 UTF-8 首字节判断字符长度（中文数字都是 3 字节）
-        local b = s:byte(i)
-        local len = (b < 0x80) and 1 or ((b < 0xE0) and 2 or ((b < 0xF0) and 3 or 4))
-        local ch = s:sub(i, i + len - 1)
-        i = i + len
-        local d = CN_DIGITS[ch]
-        if d then
-            digit = d
-        else
-            local u = CN_UNITS[ch]
-            if u then
-                section = section + (digit == 0 and 1 or digit) * u
-                digit = 0
-            elseif ch == "万" then
-                total = total + (section + digit) * 10000
-                section, digit = 0, 0
-            end
-        end
-    end
-    return total + section + digit
-end
+local ChapterNo = require("xread.core.chapter_no")
 
--- 判断一节纯数字串是否已是阿拉伯数字（半角/全角）。 不能用 [0-9０-９] 字节字符类：Lua 按字节匹配，中文「四」(E5 9B 9B)、
--- 「五」(E4 BA 94)、「九」(E4 B9 9D) 的首字节落在全角数字 [０-９] 的字节范围内， 会被误判为数字而放行——这正是「第四/五/九章」没转、其它中文章却转了的原因。
--- 改用逐 UTF-8 字符的数值区间比较（字符串比较按字节序，同长度中文不会误入）。
-local function isArabicDigits(s)
-    if s == "" then return false end
-    local i = 1
-    while i <= #s do
-        local b = s:byte(i)
-        local len = (b < 0x80) and 1 or ((b < 0xE0) and 2 or ((b < 0xF0) and 3 or 4))
-        local ch = s:sub(i, i + len - 1)
-        i = i + len
-        if not ((ch >= "0" and ch <= "9") or (ch >= "０" and ch <= "９")) then
-            return false
-        end
-    end
-    return true
-end
+-- 0.6.297：章号解析下沉到 xread/core/chapter_no.lua（纯函数、可单测），
+-- 目录左栏 / 页头 / 目录行 / 首页 hero / 页尾 / 菜单栏全部走同一份口径。
+-- 这里的函数名保持不变，其它模块仍在 require 本文件调用。
 
--- 把「第NN章」里的中文数字规范成阿拉伯数字，减轻宽度压力。 「第一百二十一章」→「第121章」；已是阿拉伯数字的原样保留。
-local function normalizeChapterNo(no)
-    -- 先按「第 … 章」取中间串，绕开字节字符类对多字节汉字的边界误判。
-    local inner = no:match("^第%s*(.-)%s*章$")
-    if not inner or inner == "" then return no end
-    local bare = inner:gsub("%s", "")
-    if isArabicDigits(bare) then return no end  -- 已是阿拉伯数字（半角/全角）
-    local n = cnToNumber(bare)
-    if n > 0 then return "第" .. tostring(n) .. "章" end
-    return no
-end
-
--- 把章节标题拆成「章节号 + 正文标题」两列（对应 toc-kit 的 .chapter__no / .chapter__title）。
--- 后端标题形如「第108章 赫赫威名的锦帆贼」「第113章：油盐不进」「第 5 章.xxx」； 拆不出来就整段当标题、章节号留空，避免误伤没有编号的卷名/番外。
-local function splitChapterNo(text)
-    local s = tostring(text or "")
-    -- 第一步：只取「第NN章」前缀。中文/阿拉伯数字均可，允许「第 108 章」中的空格。
-    local no, rest = s:match("^(第%s*[0-9０-９一二三四五六七八九十百千零〇两万]+%s*章)(.-)$")
-    if not no then return "", s end
-    no = normalizeChapterNo(no)
-    -- 第二步：剥掉标题开头的一个分隔符 + 空白。多字节标点（：·）必须作为整体 用 gsub 按字符串替换，不能放进 Lua 字符类（按字节匹配会切碎 UTF-8 留下乱码）。
-    local seps = { "：", ":", ".", "·", "-", "—", " " }
-    for _, sep in ipairs(seps) do
-        if rest:sub(1, #sep) == sep then rest = rest:sub(#sep + 1); break end
-    end
-    rest = rest:match("^%s*(.-)$") or rest
-    if rest == "" then return no, "" end
-    return no, rest
-end
-
--- - 0.6.147：从章节标题里取「章号」（阿拉伯数字，中文数字已归一化）。取不到返回 nil。 - 工具栏的「第 N / M 章」和目录行上的「第 N 章」必须同源：章节表第一条是「序章」时，
--- - 列表位置 421 对应的标题写的是「第四百二十章」，两处各显示一套编号就会被当成错章。
+--- 取标题里的章号（阿拉伯数字，中文数字已归一化）。取不到返回 nil。漫画的「话」同样算章号。
 function CatalogView.chapterNo(text)
-    local no = splitChapterNo(text)
-    -- 0.6.235：漫画标题是「第334话2 交流会」，旧解析只认「章」，取不到就退回列表下标 （菜单栏写成第559/982章，和左边的第334话对不上）。话号同样算章号。
-    if no == "" then return tonumber(tostring(text or ""):match("第%s*([0-9]+)%s*话")) end
-    local n = tonumber(no:match("第%s*(%d+)%s*章"))
-    return n
+    return ChapterNo.number(text)
 end
 
--- - 0.6.153：工具栏用的「章号 + 标题」文本，章号与目录行同源（阿拉伯数字）。 - 「第四百二十章 建安五年，多事之秋」→「第420章 建安五年，多事之秋」； -
--- 无编号条目（序章/番外）没有「第N章」前缀，原样返回，不硬塞编号。 - 0.6.235：位置格的「第 N / M」：N 取标题编号（漫画取话号），M 取最后一话的编号； -
--- 两处都取不到才退回列表下标 / 条目总数，绝不把下标和话号混着显示。
+--- 当前章号 + 总章数：标题编号优先，取不到才回退列表下标 / 后端 total。
 function CatalogView.chapterPos(chapters, index, total)
-    local ch = chapters and chapters[index]
-    local n = ch and CatalogView.chapterNo(ch.title or ch.name)
-    local last = chapters and chapters[tonumber(total) or #chapters]
-    local m = last and CatalogView.chapterNo(last.title or last.name)
-    return tonumber(n) or index, tonumber(m) or total
+    return ChapterNo.pos(chapters, index, total)
 end
 
 --- 目录页头「共 N 话 / 共 N 章」：漫画用「话」，小说用「章」。
@@ -229,17 +144,18 @@ function CatalogView.countLabel(total, is_comic)
 end
 
 function CatalogView.posLabel(chapters, index, total, is_comic)
-    local no, tot = CatalogView.chapterPos(chapters, index, total)
+    local no, tot = ChapterNo.pos(chapters, index, total)
     return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))
 end
 
+--- 目录行「第N章 标题」：编号归一化，无编号条目（序章/番外/停更通知）原样返回。
 function CatalogView.chapterLabel(text)
-    local s = tostring(text or "")
-    if s == "" then return s end
-    local no, rest = splitChapterNo(s)
-    if no == "" then return s end
-    if rest == "" then return no end
-    return no .. " " .. rest
+    return ChapterNo.label(text)
+end
+
+--- 总章数口径：最后一条可解析的编号（无编号条目不计入），解析不到才用后端 total。
+function CatalogView.totalNo(chapters, total)
+    return ChapterNo.total(chapters, total)
 end
 
 -- 目录章节行：Kindle E-Ink 灰度递进三态（参考 toc-kit/styles/components.css）。 只写白天源色；夜间由系统整屏反色，正好得到设计稿的「反色」效果。
@@ -260,7 +176,9 @@ local ChapterRow = InputContainer:extend{
 -- 0.6.295（#1）：active 原来和 cached 同为 0xBB，后台每缓存完一章，目录里只是
 -- 「同一块浅灰往下挪一格」，用户看不到「这一章正在下」，观感就是灰块乱跳、样式不连贯。
 -- 拆成 0x99 后：正在下比已缓存深一档，灰块推进时能看出「深灰→浅灰」的落定过程。
--- 三档间距均为 0x33（0x66 / 0x99 / 0xBB），等距排列。
+-- 实际色阶：0x66 → 0x99 差 0x33，0x99 → 0xBB 只差 0x22，0xBB → 白差 0x44——
+-- 不是等距，正在下与已缓存的区分度靠的是「反色时的对比」而不是等距排列。
+-- （0.6.297 只更正注释，不动配色：换 0x88 才真正等距，但会改观感，等用户定。）
 -- 夜间不另设调色板：KOReader 的夜间模式是对整帧做反色，白天这四档反色后分别是
 -- 0x99 底黑字 / 0x66 底白字 / 0x44 底白字 / 黑底白字，层次仍然拉开（在读最亮、
 -- 正在下次之、缓存再次、普通最暗），所以只要把白天四档定准，夜晚自动对应。
@@ -291,7 +209,7 @@ function ChapterRow:rebuild()
     local box_w = math.max(scaled(20), self.width)
     local box_h = math.max(scaled(20), self.height - self.gap)
 
-    local no_text, title_text = splitChapterNo(self.text)
+    local no_text, title_text = ChapterNo.split(self.text)
     if title_text == "" then title_text = no_text end
 
     -- 章节号：当前章放大；三态都用各自前景色（黑底反白 / 灰底深字）；普通浅灰。
@@ -634,15 +552,17 @@ function CatalogView:init()
 
     local dur = tonumber(self.dur_index) or 0
 
-    -- 0.6.292：dur 是后端 0-based 下标（第 1 章 = 0），直接显示会整体少一章——
-    -- 真机读到第 43 话，左栏写「已读 42/795」。展示统一 +1，与首页
-    -- 「已读 · 第 N 章」的 dur + 1 口径一致；下面的在读高亮仍用 0-based 的 dur。
-    local dur_read = dur + 1
+    -- 0.6.292：dur 是后端 0-based 下标（第 1 章 = 0），直接显示会整体少一章。
+    -- 0.6.297：再把「下标」改成「章号」——目录里夹着「停更通知/小剧场/请假条」这类
+    -- 无编号条目时，下标会比标题编号大（《姻缘宝典》读到第194话，下标已到 196，
+    -- 左栏就写成了「已读 196/458」）。分母同口径改成最后一条的编号（453），
+    -- 与页尾/菜单栏的「第 194 / 453 话」完全一致。在读高亮仍用 0-based 的 dur（行位置）。
+    local dur_read, dur_total = CatalogView.chapterPos(chapters, dur + 1, total)
 
     -- 紧凑格式「已读 126/803」：KPW3 左栏很窄，带空格和「章」的三位数版本 （已读 126 / 803 章）会被截成「已读 126 / 8…」。去空格/去「章」并降一号字。
     local progress_widget = TextWidget:new{
 
-        text = T(_("已读 %1/%2"), tostring(dur_read), tostring(total)),
+        text = T(_("已读 %1/%2"), tostring(dur_read), tostring(dur_total)),
 
         face = Font:getFace("cfont", scaled(12)),
 
@@ -799,7 +719,9 @@ function CatalogView:init()
     }
 
     -- 右上「共 N 章」计数（toc-kit 的 .toc__count），弱化灰色。
-    local total_chapters = tonumber(self.book.totalChapterNum) or #chapters
+    -- 0.6.297：页头总数与左栏/页尾同口径——最后一条的编号（无编号条目不计），
+    -- 解析不到才回退后端 totalChapterNum。
+    local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
     local is_comic = LocalUtil.isComicBook(self.book) and true or false
     local count_widget = TextWidget:new{
         text = CatalogView.countLabel(total_chapters, is_comic),
@@ -849,7 +771,10 @@ function CatalogView:init()
         local bi = bookIndex(pos)
         local ch = chapters[bi] or {}
         -- 标题不再追加「· 预加载中」：三态靠底色 + 字重区分 （下载中=中灰粗字 / 已缓存=深灰粗字反白 / 当前章=黑底+指示条+「在读」）。
-        local label = ch.title or (_("第") .. bi .. _("章"))
+        -- 0.6.297：目录行也走统一章号（「第四百二十章」→「第420章」），
+        -- 和菜单栏中格/页尾的「第 420 / …」不会各显示一套编号。
+        local label = CatalogView.chapterLabel(ch.title)
+        if label == "" then label = T(_("第 %1 章"), tostring(bi)) end
         local cache_state = self.cache_fn and self.cache_fn(bi) or nil
         local row = ChapterRow:new{
             text = label,
@@ -1046,9 +971,18 @@ function CatalogView:_cacheSignature()
 
     local sig = {}
 
+    local count = #chapters
+
+    local desc = self.order == "desc"
+
     for i = first, last do
 
-        sig[#sig + 1] = tostring(self.cache_fn and self.cache_fn(i) or "")
+        -- 0.6.297：屏幕上第 i 格对应 bookIndex(i)。原来直接把 i 当章号喂给 cache_fn，
+        -- 倒序时签名盯的是开头几章、屏幕显示的是末尾几章——该刷新时不刷新，不该刷新时
+        -- 反而每次都变（多算一遍）。与 _refreshCacheRows 的 bi 口径对齐。
+        local bi = desc and (count - i + 1) or i
+
+        sig[#sig + 1] = tostring(self.cache_fn and self.cache_fn(bi) or "")
 
     end
 

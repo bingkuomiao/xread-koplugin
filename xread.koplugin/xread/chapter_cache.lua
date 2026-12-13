@@ -93,15 +93,20 @@ function ChapterCache:has(book, index, url)
     if attr.mode ~= "file" then return false end
     if (tonumber(attr.size) or 0) < MIN_BYTES then return false end
     if url and tostring(url) ~= "" then
-        -- 只读首行比对身份；没有首行的老分片按「未知身份」放行。 这条只在「带 url 的调用方」走（开书/预取），目录页不传 url。
+        -- 0.6.297：带 url = 调用方要「这一章」的确切内容，此时无头分片不能再当有效缓存。
+        -- 老版本后台预取 worker 漏传 url，写出的分片没有身份头；以前对无头分片「未知身份
+        -- 放行」，于是目录重排/换源后同序号的旧片仍判「已缓存」——灰底虚报，而且
+        -- countCachedAhead 也走这里，旧的还挡住新的（自己永远不被重写覆盖）。
+        -- 现在：无头 → 未命中，交给调用方重新抓一次并覆盖成带头分片；一次升级一次性收敛。
         local f = io.open(path, "r")
         if f then
             local first = f:read("*l")
             f:close()
-            if type(first) == "string" and first:sub(1, #HEAD) == HEAD then
-                if first:sub(#HEAD + 1) ~= tostring(hash(tostring(url))) then
-                    return false
-                end
+            if type(first) ~= "string" or first:sub(1, #HEAD) ~= HEAD then
+                return false
+            end
+            if first:sub(#HEAD + 1) ~= tostring(hash(tostring(url))) then
+                return false
             end
         end
     end
