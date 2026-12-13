@@ -1,9 +1,10 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-13
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-14
 >
-> **当前线上版本 v0.6.294**：`xread.koplugin_v0.6.294_20261213-2048.tar.gz`（566030 B，md5 `a6520e7a10e2aa5e5a178631c422f2ee`）
-> 配套 `zip`（682242 B，md5 `f50f8edb2eb657450213cbd4933fd59b`）与 `filelist.json` 已同步到 NAS `plugin/` 目录（远端保留 294/292/291 三个规范包）。
+> **当前线上版本 v0.6.297**：`xread.koplugin_v0.6.297_20261214-0107.tar.gz`（568871 B，md5 `21f06803ee621a57e3b9247cba568eda`）
+> 配套 `zip`（685292 B，md5 `d60ef15ee94ca7b2316bff639c916206`）与 `filelist.json` 已同步到 NAS `plugin/` 目录，远端 md5/sidecar/索引三方一致，`getWebdavFileList` 已能列出该包（远端现存 297/294/292/291 四个版本，291 为无 sidecar 的老包，待清理）。
+> **回退到 v0.6.294**：`xread.koplugin_v0.6.294_20261213-2048.tar.gz`（566030 B，md5 `a6520e7a10e2aa5e5a178631c422f2ee`）仍在目录里，删掉 297 的四个文件即回落 294。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -219,6 +220,35 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 正文工具栏新增「下载」按钮（目录 / 缓存 / 下载 / 删除 / 书架）：把整本书导出为 EPUB 到 KOReader/Kindle 本地文档目录（Kindle 上是 `/mnt/us/documents`，其它平台用 `Device.home_dir`/`getDefaultDir`，兜底数据目录）。后端无整本下载接口，按目录逐章 `getBookContent`，优先命中本地章节缓存；带进度提示，完成后回报路径/章数/大小；
 - 新增 `xread/book_export.lua`（EPUB 打包：mimetype/container.xml/content.opf/toc.ncx/content.html），发布包 112 文件。
 - 实测：首页截图确认分行排版与刷新图标；点击刷新后首页正常无报错；正文工具栏「下载」确认框文案正确；导出单测生成 1922 字节 EPUB，zip 结构完整（mimetype/opf/ncx 齐全）。
+
+**v0.6.295 发布（2026-12-13）**
+- 基线：远端 0.6.294（品牌清理：`miuread` 图标/文案全部改回 `xread`，去微信读书痕迹）。
+- 目录灰底修复三处（对应「章节缓存样式连续翻页不连贯」）：
+  - `xread/session/bg_cache.lua`：后台预取 worker 的 `put` 补 `ch.url`，分片首行带上 `--xread:ch=<hash>` 身份头。原来无头分片被 `chapter_cache:has()` 按「未知身份」放行，目录重排/换源后同序号旧片仍判「已缓存」，灰块散落；
+  - `xread/catalog_view.lua`：缓存轮询一次签名变化后继续自调度（原来直接停摆），外部清缓存 / 身份翻转 / 切书重进后灰底能自动回落；
+  - `xread/catalog_view.lua`：`ChapterRow:colors()` 拆四态——在读 `0x66`（反白）/ 正在下 `0x99` / 已缓存 `0xBB` / 普通白。
+- 出包：`xread.koplugin_v0.6.295_*` tar.gz 566758 B / zip 682922 B（222 文件，REPRODUCIBLE，无 `dev/`）。**未上传 NAS**，构建树后来重建，包已不保留。
+
+**v0.6.296 发布（2026-12-13）**
+- 首页/满屏书架左下角 ‹ › 分页箭头下的浅灰方块：`xread/miui/states.lua` 的 `disabled` 分支原来无条件 `bg_role = bg_role or "surface_alt"`，ghost 按钮（`Prims.button(kind="ghost")`，本来就无底色）禁用时被硬塞一块灰底。改为 `if kind ~= "ghost" then ... end`，一处修改同时作用于首页与满屏书架。
+- 首页「本地阅读」卡点击去向：整卡原来都跳本地书架，且两层 `TapBox` 叠放只有最后一层收 tap。改成单一输入宿主、按 y 分流——卡头标题带（`pad + title_h`）进本地书架，数据区进阅读记录（`on_stats_page`）；`xread/home/layout.lua` 两处 + `xread/miui/home_view.lua` 局部刷新路径同口径，`xread/home_screen.lua` 新增 `on_stats_page = showReadingStats`。
+- 实测：首页灰块消失（同位置像素 244 → 255）；点 y=300 进本地书架、点 y=400 进阅读记录。
+- 出包：tar.gz 567175 B（md5 `71c38c51…`）/ zip 683355 B（md5 `19bf6228…`），222 文件。**未上传 NAS**。
+
+**v0.6.297 发布（2026-12-14）**
+- **章号口径统一**（真机《姻缘宝典》读到第 194 话，目录左栏写「已读 196/458」）：
+  - 新增 `xread/core/chapter_no.lua`：标题里的「第N话/第N章」优先、中文数字归一化，取不到才回退列表下标；总数取最后一条的编号；
+  - 目录左栏「已读 N/M」→ `chapterPos`（N=标题编号，M=453 而不是含 5 条通知的 458）；目录页头「共 N 话」→ `totalNo`；目录行标题显式归一化（「第四百二十章」→「第420章」）；
+  - 首页 hero「已读 · 第 N 话」「共 N 话」同口径（只读 `meta_cache` 内存快照，不触发读盘）；
+  - 五处显示面（hero 卡 / 页尾页码 / 菜单栏中格 / 目录左栏 / 目录行在建）现在是同一个数。
+  - 真机数据实测：`pos196 → 194`、`pos458 → 453`；模拟器打开目录截图与菜单栏「第 196 / 453 话」一致。
+- 缓存三个尾巴：
+  - `chapter_cache:has`：带 url 调用时**无头分片一律判未命中**（原来「未知身份放行」，还连带 `countCachedAhead` 把旧片算作已缓存，自己挡住自己的覆盖路径）；
+  - `catalog_view:_cacheSignature`：循环改用 `bookIndex(i)`，倒序目录时签名不再盯开头几章、屏幕显示末尾几章；
+  - 灰度注释改成真实差值（0x66→0x99 差 0x33、0x99→0xBB 差 0x22、0xBB→白差 0x44），**配色未动**（换 0x88 才真正等距，待定）。
+- 用例：新增 `162_catalog_cache_identity`、`163_catalog_desc_signature`、`164_pager_ghost_paper`、`165_chapter_number`；`161_catalog_read_count` 从断言 `dur+1` 改成断言 `chapterPos`。回归 09/04/06/07/05/03/02/08/10/144/159/161/162/163/164/165 全 PASS。
+- 出包：`xread.koplugin_v0.6.297_20261214-0107.tar.gz` 568871 B（md5 `21f06803ee621a57e3b9247cba568eda`）/ `.zip` 685292 B（md5 `d60ef15ee94ca7b2316bff639c916206`），223 文件，两次构建 md5 一致，无 `dev/`。
+- **已上传 NAS `plugin/`**：两个包 + 两个 `.md5` + `filelist.json`；远端 `md5sum` 与本地一致，`getWebdavFileList` 可列出，插件「检查更新」会挑中 297。
 
 ## 六、常见问题
 
