@@ -1,22 +1,12 @@
--- xread/backend_probe.lua
--- 后端可达性快速探测（非阻塞）。
---
--- 为什么需要它：
---   菜单/首页里的网络入口（我的首页、我的书架、测试连接、更新、进书……）
---   都是在 UI 线程上同步发 HTTP 的。地址填错或后端没起时，luasocket 会一直
---   卡到超时（12s×N 次重试），整机 UI 冻结、点击无响应，而且**没有任何提示**，
---   用户只能以为「插件坏了」。
---
--- 做法：fork 子进程做一次 TCP connect（超时 2.5s），结果写到临时文件，
---   主线程每 120ms 轮询文件。探测期间 UI 完全可交互，失败立刻能提示原因。
---   探测只用于「快速失败」：探测通过后业务流程照旧在主线程跑（此时后端已确认
---   可达，通常几百毫秒内返回）。
---
--- 兼容：ffi/util 不可用（极老的裁剪版）时退化为 2s 的同步探测，
---   仍然比原来的 12s×N 短，且一定有结论返回。
+-- xread/backend_probe.lua 后端可达性快速探测（非阻塞）。  为什么需要它： 菜单/首页里的网络入口（我的首页、我的书架、测试连接、更新、进书……）
+-- 都是在 UI 线程上同步发 HTTP 的。地址填错或后端没起时，luasocket 会一直 卡到超时（12s×N 次重试），整机 UI 冻结、点击无响应，而且**没有任何提示**， 用户只能以为「插件坏了」。
+-- 做法：fork 子进程做一次 TCP connect（超时 2.5s），结果写到临时文件， 主线程每 120ms 轮询文件。探测期间 UI 完全可交互，失败立刻能提示原因。
+-- 探测只用于「快速失败」：探测通过后业务流程照旧在主线程跑（此时后端已确认 可达，通常几百毫秒内返回）。  兼容：ffi/util 不可用（极老的裁剪版）时退化为 2s 的同步探测， 仍然比原来的 12s×N 短，且一定有结论返回。
 
+local Safe = require("xread.err").scope("backendprobe")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
+local Poll = require("xread.core.poll")
 
 local Probe = {}
 
@@ -53,24 +43,11 @@ end
 -- 子进程里执行：只碰 socket / 文件，绝不碰 UI。
 local function childProbe(path, host, port, timeout)
     local result = "OK"
-    local ok, err = pcall(function()
-        local socket = require("socket")
-        local tcp = socket.tcp()
-        if not tcp then error("无法创建 socket", 0) end
-        tcp:settimeout(timeout)
-        local okc, cerr = tcp:connect(host, port)
-        pcall(function() tcp:close() end)
-        if not okc then
-            -- 把 luasocket 的英文错误映射成用户看得懂的话；
-            -- error(..., 0) 不带「文件:行号」前缀，提示更干净
-            local msg = tostring(cerr or "connect failed")
-            if msg:find("timeout", 1, true) then msg = "连接超时"
-            elseif msg:find("refused", 1, true) then msg = "连接被拒绝"
-            elseif msg:find("unreachable", 1, true) then msg = "主机不可达"
-            elseif msg:find("name or service", 1, true) or msg:find("host not found", 1, true) then msg = "无法解析主机名"
-            end
-            error(msg, 0)
-        end
+    -- 0.6.212：TCP 探活也收口到 net/api，错误文案映射只有一份。
+    local ok, err = Safe.safe(function()
+        local Net = require("xread.net.api")
+        local okc, cerr = Net.tcp_probe(host, port, timeout)
+        if not okc then error(tostring(cerr or "connect failed"), 0) end
     end)
     if not ok then
         result = "ERR " .. tostring(err):gsub("[\r\n]+", " ")
@@ -80,8 +57,7 @@ local function childProbe(path, host, port, timeout)
 end
 
 --- 非阻塞探测
--- @param address string 后端地址（http://host:port）
--- @param timeout number 探测超时秒数（默认 2.5）
+-- @param address string 后端地址（http://host:port） @param timeout number 探测超时秒数（默认 2.5）
 -- @param callback function(ok:boolean, reason:string) 结果回调（一定在主线程）
 function Probe.check(address, timeout, callback)
     timeout = tonumber(timeout) or Probe.DEFAULT_TIMEOUT
@@ -92,7 +68,7 @@ function Probe.check(address, timeout, callback)
         if done then return end
         done = true
         if callback then
-            local ok_cb, err = pcall(callback, ok, tostring(reason or ""))
+            local ok_cb, err = Safe.safe(callback, ok, tostring(reason or ""))
             if not ok_cb then logger.warn("xread probe callback error:", tostring(err)) end
         end
     end
@@ -102,23 +78,23 @@ function Probe.check(address, timeout, callback)
         return
     end
 
-    local ok_ffi, ffiutil = pcall(require, "ffi/util")
+    local ok_ffi, ffiutil = Safe.probe(require, "ffi/util")
     if not ok_ffi or type(ffiutil) ~= "table" or type(ffiutil.runInSubProcess) ~= "function" then
         -- 退化路径：同步探测（2s 上限），保证有结论
-        local ok, err = pcall(function()
+        local ok, err, err_text = Safe.safe(function()
             local socket = require("socket")
             local tcp = socket.tcp()
             tcp:settimeout(math.min(timeout, 2))
             local okc, cerr = tcp:connect(host, port)
-            pcall(function() tcp:close() end)
+            Safe.safe(function() tcp:close() end)
             if not okc then error(tostring(cerr or "connect failed")) end
         end)
-        finish(ok, ok and "" or tostring(err))
+        finish(ok, ok and "" or tostring(err_text or err))
         return
     end
 
     local path = tmpPath()
-    local ok_run, pid = pcall(ffiutil.runInSubProcess, function()
+    local ok_run, pid = Safe.safe(ffiutil.runInSubProcess, function()
         childProbe(path, host, port, timeout)
     end)
     if not ok_run or type(pid) ~= "number" then
@@ -128,7 +104,7 @@ function Probe.check(address, timeout, callback)
         return
     end
 
-    local ok_socket, socket = pcall(require, "socket")
+    local ok_socket, socket = Safe.probe(require, "socket")
     local function nowSec()
         if ok_socket and socket and socket.gettime then return socket.gettime() end
         return os.time()
@@ -136,42 +112,40 @@ function Probe.check(address, timeout, callback)
     local t0 = nowSec()
     local deadline = timeout + 1.2
 
-    local function poll()
-        if done then return end
+    Poll.every(0.12, function()
+        if done then return false end
         local f = io.open(path, "r")
         if f then
             local text = f:read("*a") or ""
             f:close()
-            pcall(os.remove, path)
+            Safe.probe(os.remove, path)
             -- 结果已拿到，阻塞回收子进程（此刻它已写完文件、即将退出，
             -- waitpid 阻塞时间近乎为 0，避免留下僵尸进程）
-            pcall(function() ffiutil.isSubProcessDone(pid, true) end)
+            Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
             if text:sub(1, 2) == "OK" then
                 finish(true, "")
             else
                 finish(false, (text:gsub("^ERR%s*", "")))
             end
-            return
+            return false
         end
         -- 子进程已退出但没写结果（崩溃/被杀）：不必等满超时
         local alive = true
-        pcall(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+        Safe.safe(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
         if not alive then
-            pcall(os.remove, path)
+            Safe.probe(os.remove, path)
             finish(false, "探测进程无响应")
-            return
+            return false
         end
         if nowSec() - t0 > deadline then
-            pcall(function() ffiutil.terminateSubProcess(pid) end)
-            pcall(function() ffiutil.isSubProcessDone(pid, false) end)
-            pcall(os.remove, path)
+            Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
+            Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
+            Safe.probe(os.remove, path)
             finish(false, "连接超时")
-            return
+            return false
         end
-        UIManager:scheduleIn(0.12, poll)
-    end
-
-    UIManager:scheduleIn(0.1, poll)
+        return true
+    end, 0.1)
 end
 
 return Probe

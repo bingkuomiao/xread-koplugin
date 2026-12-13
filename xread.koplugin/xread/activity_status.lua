@@ -1,15 +1,10 @@
--- 操作状态通道：把「更新中 / 同步中 / 缓存中 / 下载中 …」显示在两处顶部状态栏的
--- 同步图标文字上（首页 header 的 sync_text、正文快捷面板的 sync_label），
--- 让后台过程无需再弹微提示卡也能被看见。
---
--- 设计要点：
---   · 进程内单例：书架实例与阅读器实例共享同一份状态（和 shared.lua 同理）。
+-- 操作状态通道：把「更新中 / 同步中 / 缓存中 / 下载中 …」显示在两处顶部状态栏的 同步图标文字上（首页 header 的 sync_text、正文快捷面板的 sync_label），
+-- 让后台过程无需再弹微提示卡也能被看见。  设计要点： · 进程内单例：书架实例与阅读器实例共享同一份状态（和 shared.lua 同理）。
 --   · 只改文字、不重建控件：首页走 HomeView.update_header（原地 setText），
 --     正文只改 header.sync_label 并在面板展开时 updateFromOptions，收起时不复活面板。
---   · 空闲时回落到 base（已连接 / 已断开），由外部心跳维护 base。
---   · 纯显示通道，失败/结果类提示仍走 showInfo，不在本模块处理。
---   · 「最短展示时长」：状态即使很快结束也至少亮 MIN_HOLD 秒，避免一闪而过
---     看不到（同步/后台缓存可能几百毫秒就跑完）。
+--   · 空闲时回落到 base（已连接 / 已断开），由外部心跳维护 base。 · 纯显示通道，失败/结果类提示仍走 showInfo，不在本模块处理。
+--   · 「最短展示时长」：状态即使很快结束也至少亮 MIN_HOLD 秒，避免一闪而过 看不到（同步/后台缓存可能几百毫秒就跑完）。
+local Safe = require("xread.err").scope("activitystatus")
 local _ = require("gettext")
 local UIManager = require("ui/uimanager")
 
@@ -25,26 +20,26 @@ local set_time       -- 最近一次「从空闲进入操作态」的墙钟时�
 local clear_timer    -- 待执行的延迟清除（最短时长未到时排队）
 
 local function now()
-    local ok, socket = pcall(require, "socket")
+    local ok, socket = Safe.probe(require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
     return os.time()
 end
 
 local function cancel_clear_timer()
     if clear_timer then
-        pcall(function() UIManager:unschedule(clear_timer) end)
+        Safe.safe(function() UIManager:unschedule(clear_timer) end)
         clear_timer = nil
     end
 end
 
 local function home_update(text)
-    local ok, HomeView = pcall(require, "xread.miui.home_view")
+    local ok, HomeView = Safe.probe(require, "xread.miui.home_view")
     if not ok or not HomeView then return end
-    pcall(HomeView.update_header, { sync_text = text })
+    Safe.safe(HomeView.update_header, { sync_text = text })
 end
 
 local function reader_update(text)
-    local ok, SHARED = pcall(require, "xread.shared")
+    local ok, SHARED = Safe.probe(require, "xread.shared")
     if not ok or not SHARED then return end
     local panel = SHARED.panel
     if not panel or not panel.opts then return end
@@ -55,7 +50,7 @@ local function reader_update(text)
     -- 面板收起时绝不 updateFromOptions：它会把 closed 置回 false、把面板“复活”，
     -- 导致后台任务期间工具栏反复拦截点击（点了没反应）。收起时只更新文本即可。
     if changed and not panel.closed and type(panel.updateFromOptions) == "function" then
-        pcall(panel.updateFromOptions, panel, panel.opts)
+        Safe.safe(panel.updateFromOptions, panel, panel.opts)
     end
 end
 
@@ -110,7 +105,7 @@ function M.clear()
                     reader_update(value)
                 end
             end
-            pcall(function() UIManager:scheduleIn(remain, clear_timer) end)
+            Safe.safe(function() UIManager:scheduleIn(remain, clear_timer) end)
         end
         -- 保持 current 与显示，直到到点回落（最短展示时长）。
         return
@@ -125,16 +120,29 @@ function M.clear()
     end
 end
 
+--- 连接状态的唯一文案出口（0.6.278）：文案与联通标志必须成对产生。
+--- 各处自己拼 _("已连接") / _("已断开")，文案一改（加后缀、加耗时）就和布尔脱钩。
+function M.statusText(ready)
+    if ready == false then return _("已断开") end
+    return _("已连接")
+end
+
+--- 从未探测过时的占位文案（首页 header 用）。
+function M.statusPending()
+    return _("连接中")
+end
+
 --- 更新连接状态（已连接 / 已断开 / 连接中）。
---- ready：网络是否联通（true=已连接，false=已断开/连接中）。缺省时按文字推断：
----   「已连接」→ 联通，「已断开/连接中」→ 未联通。
+--- ready：网络是否联通（true=已连接，false=已断开/连接中），**必填**。
+--- 0.6.278 起不再按显示文案反推联通性：原来拿「已连接」这四个字去反推布尔，
+--- 只要文案多一个字，网络门控就静默失效（断网时仍显示「下载中」）。
+--- 漏传时保留原标志不动，只留一条诊断日志。
 --- 联通性变化必须立即推送：断网要立刻盖过正在显示的「下载中/同步中」，
 --- 复网也要立刻让被压住的操作状态重新显示。否则会停在过期状态。
 function M.setBase(text, ready)
     text = text and tostring(text) or nil
-    if ready == nil and text then
-        if text == _("已连接") then ready = true
-        elseif text == _("已断开") or text == _("连接中") then ready = false end
+    if ready == nil and text ~= nil then
+        Safe.safe(function() require("xread.core.plog").dlog("activity_setbase", "missing_ready") end)
     end
     local connectivity_changed = (ready ~= nil and ready ~= network_ready)
     local text_changed = (base ~= text)

@@ -6,12 +6,14 @@
 --   · 本地 EPUB 内嵌封面：/reader3/localEpubAsset?bookUrl=<编码>&path=<编码>（需有效 token）
 -- 缓存 key 带尺寸，界面改版后不会误用旧的小图。
 
-local HttpClient = require("xread/http_client")
+local Safe = require("xread.err").scope("covercache")
+local Net = require("xread.net.api")
 local ltn12 = require("ltn12")
 
 local md5 = require("ffi/sha2").md5
 local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
+local JC = require("xread.data.json_cache")
 
 local CoverCache = {}
 CoverCache.__index = CoverCache
@@ -22,7 +24,7 @@ function CoverCache:new(cache_dir, base_url, client_getter)
     local o = setmetatable({
         dir = cache_dir, base_url = base_url, client_getter = client_getter,
     }, self)
-    pcall(o.migrateLegacy, o)     -- 清掉旧命名（纯 md5）的孤儿封面，只做一次
+    Safe.safe(o.migrateLegacy, o)     -- 清掉旧命名（纯 md5）的孤儿封面，只做一次
     return o
 end
 
@@ -81,7 +83,7 @@ end
 function CoverCache:anyPathFor(book)
     if not book or not book.bookUrl then return nil end
     local prefix = bookFingerprint(book) .. "-"
-    local ok, iter, obj = pcall(lfs.dir, self.dir)
+    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
     if not ok then return nil end
     local best
     for name in iter, obj do
@@ -93,13 +95,85 @@ function CoverCache:anyPathFor(book)
     return best
 end
 
+--- 取这本书能用的封面路径：先精确尺寸，再退回任意尺寸。
+-- 0.6.274：书架页/首页/后台重试各用各的尺寸算键，任何一处尺寸变化都会让
+-- pathFor 落空 → 明明本地有图却显示占位、下次又重下一遍（用户看到的
+-- 「封面反复加载」）。尺寸不匹配时拿旧尺寸的图拉伸显示，也比重下便宜得多。
+function CoverCache:bestPathFor(book, max_w, max_h)
+    local path = self:pathFor(book, max_w, max_h)
+    if path then return path end
+    return self:anyPathFor(book)
+end
+
+--- 封面缓存占用：{ bytes =, files = }（0.6.280）
+-- 以前封面缓存没有任何上限：删书会清，但「下载过又没删」的书会一直留着，
+-- 每本书每个尺寸一张 PNG，翻几轮改版就悄悄占满几百 MB，而容量面板上只显示
+-- 章节分片和漫画包两项，用户看不出磁盘去哪了。
+function CoverCache:stats()
+    local bytes, files = 0, 0
+    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
+    if not ok then return { bytes = 0, files = 0 } end
+    for name in iter, obj do
+        if type(name) == "string" and name:match("%.png$") then
+            local path = self.dir .. "/" .. name
+            local ok_a, size = Safe.probe(lfs.attributes, path, "size")
+            if ok_a and tonumber(size) then
+                bytes = bytes + tonumber(size)
+                files = files + 1
+            end
+        end
+    end
+    return { bytes = bytes, files = files }
+end
+
+--- 按最久未用回收封面缓存，压到 max_mb 以内（0.6.280）。
+-- 可以随便删：pathFor 每次都会校验 PNG 头，删掉的封面下次用到时自动重下，
+-- 最坏情况是首页多一次下载，不会出现「索引说有、读出来是坏图」。
+-- @param max_mb 上限（MB）
+-- @param protect_prefix 文件名前缀，命中的不删（当前打开那本书的指纹）
+-- @return 删除文件数, 释放字节数
+function CoverCache:trim(max_mb, protect_prefix)
+    max_mb = tonumber(max_mb) or 0
+    if max_mb <= 0 then return 0, 0 end
+    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
+    if not ok then return 0, 0 end
+    local limit = max_mb * 1024 * 1024
+    local total, entries = 0, {}
+    for name in iter, obj do
+        if type(name) == "string" and name:match("%.png$") then
+            local path = self.dir .. "/" .. name
+            local ok_a, size = Safe.probe(lfs.attributes, path, "size")
+            local ok_m, mtime = Safe.probe(lfs.attributes, path, "modification")
+            size = (ok_a and tonumber(size)) or 0
+            mtime = (ok_m and tonumber(mtime)) or 0
+            total = total + size
+            local protected = protect_prefix and name:sub(1, #protect_prefix) == protect_prefix
+            if not protected then
+                entries[#entries + 1] = { path = path, size = size, mtime = mtime }
+            end
+        end
+    end
+    if total <= limit then return 0, 0 end
+    table.sort(entries, function(a, b) return a.mtime < b.mtime end)
+    local removed, freed = 0, 0
+    for _i, e in ipairs(entries) do
+        if total - freed <= limit then break end
+        local ok_rm = Safe.probe(os.remove, e.path)
+        if ok_rm then
+            removed = removed + 1
+            freed = freed + e.size
+        end
+    end
+    return removed, freed
+end
+
 --- 删除某本书的全部封面缓存（所有尺寸变体）
 -- 新文件名为 <指纹>-<md5>.png，按前缀扫一遍即可；
 -- 老版本的纯 md5 文件名无法归属到具体书，在 migrateLegacy() 里一次性清掉。
 function CoverCache:removeBook(book)
     if not book or not book.bookUrl then return 0 end
     local prefix = bookFingerprint(book) .. "-"
-    local ok, iter, obj = pcall(lfs.dir, self.dir)
+    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
     if not ok then return 0 end
     local targets = {}
     for name in iter, obj do
@@ -107,7 +181,7 @@ function CoverCache:removeBook(book)
             targets[#targets + 1] = self.dir .. "/" .. name
         end
     end
-    for _, p in ipairs(targets) do pcall(os.remove, p) end
+    for _, p in ipairs(targets) do Safe.probe(os.remove, p) end
     return #targets
 end
 
@@ -119,7 +193,7 @@ end
 function CoverCache:migrateLegacy()
     local marker = self.dir .. "/.schema3"
     if lfs.attributes(marker, "mode") then return end
-    local ok, iter, obj = pcall(lfs.dir, self.dir)
+    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
     if ok then
         local targets = {}
         for name in iter, obj do
@@ -127,13 +201,9 @@ function CoverCache:migrateLegacy()
                 targets[#targets + 1] = self.dir .. "/" .. name
             end
         end
-        for _, p in ipairs(targets) do pcall(os.remove, p) end
+        for _, p in ipairs(targets) do Safe.probe(os.remove, p) end
     end
-    local f = io.open(marker, "w")
-    if f then
-        f:write("3\n")
-        f:close()
-    end
+    JC.atomic_write(marker, "3\n")
 end
 
 local function fetch(url)
@@ -143,7 +213,7 @@ local function fetch(url)
     -- saved/restore，一旦 http.request 抛错就永久把全局 TIMEOUT 改成 8）。
     -- 带 Referer 绕过部分站点的防盗链
     local referer = url:match("^(%w+://[^/]+)")
-    local ok, code = HttpClient.request({
+    local ok, code = Net.request({
         url = url,
         sink = ltn12.sink.table(chunks),
         headers = {
@@ -185,7 +255,7 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
     local f = io.open(tmp, "wb")
     if not f then return nil, "cannot write temp" end
     f:write(data); f:close()
-    local ok, result = pcall(function()
+    local ok, result = Safe.safe(function()
         local source = RenderImage:renderImageFile(tmp, false)
         assert(source, "decode failed")
         local sw, sh = source:getWidth(), source:getHeight()
@@ -255,7 +325,7 @@ function CoverCache:fetchViaProxy(url, _retried)
     if not data and needs_login and not _retried then
         local client = self.client_getter and self.client_getter()
         if client and client.username and client.password then
-            local ok = pcall(function() client:login(client.username, client.password) end)
+            local ok = Safe.safe(function() client:login(client.username, client.password) end)
             if ok then return self:fetchViaProxy(url, true) end
         end
     end
@@ -331,7 +401,7 @@ function CoverCache:readRawError(book, max_w, max_h)
     if not f then return nil end
     local s = f:read("*a")
     f:close()
-    pcall(os.remove, p)
+    Safe.probe(os.remove, p)
     return s
 end
 
@@ -344,7 +414,7 @@ function CoverCache:storeFromRawFile(book, max_w, max_h)
     end
     local data = f:read("*a")
     f:close()
-    pcall(os.remove, path)
+    Safe.probe(os.remove, path)
     if not data or #data < 100 then return nil, "raw too small" end
     return self:storeFromData(book, data, max_w, max_h)
 end
@@ -395,7 +465,7 @@ function CoverCache:fetchAndStore(book, url, max_w, max_h)
     if inflight[key] then return nil, "inflight" end
     inflight[key] = true
 
-    local ok, path, err = pcall(function()
+    local ok, path, err = Safe.safe(function()
         local data, ferr = self:fetchRaw(book, url)
         if not data then return nil, ferr end
         return self:storeFromData(book, data, max_w, max_h)

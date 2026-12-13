@@ -1,19 +1,11 @@
--- xread.koplugin/xread/comic_layout.lua
--- 漫画（CBZ）包内的「第几页 ↔ 第几话」映射。
---
--- 为什么需要它：小说正文是拼出来的 HTML，crengine 会按 <h2> 生成原生 TOC，
--- 于是「当前页 → 第几章」可以靠 TOC 二分。CBZ 走 mupdf（每张图一页），
--- 完全没有 TOC —— 于是：
---   · 工具栏/底栏的章节名永远停在打开那一刻；
---   · pageChapterIndex 返回 nil，SHARED.index 不再更新，目录页的「在读」
---     高亮和页尾章节名全错；
---   · onEndOfBook 里 tonumber(doc_last) or 0 变成 0，续章把用户送回第 1 话
---     （真机反馈的「跳章异常：实际跳到第 1 话 / 第 8 话」）。
---
--- 打包时图片按 `%04d_%04d.jpg`（全书章号_话内页号）命名，所以只要扫一遍
--- 条目名就能还原「每话多少页、起始页是第几页」，无需额外索引文件，
--- 对历史遗留的「5 话一包」cbz 同样成立。
+-- xread.koplugin/xread/comic_layout.lua 漫画（CBZ）包内的「第几页 ↔ 第几话」映射。 
+-- 为什么需要它：小说正文是拼出来的 HTML，crengine 会按 <h2> 生成原生 TOC， 于是「当前页 → 第几章」可以靠 TOC 二分。CBZ 走 mupdf（每张图一页），
+-- 完全没有 TOC —— 于是： · 工具栏/底栏的章节名永远停在打开那一刻； · pageChapterIndex 返回 nil，SHARED.index 不再更新，目录页的「在读」
+--     高亮和页尾章节名全错； · onEndOfBook 里 tonumber(doc_last) or 0 变成 0，续章把用户送回第 1 话
+--     （真机反馈的「跳章异常：实际跳到第 1 话 / 第 8 话」）。  打包时图片按 `%04d_%04d.jpg`（全书章号_话内页号）命名，所以只要扫一遍
+-- 条目名就能还原「每话多少页、起始页是第几页」，无需额外索引文件， 对历史遗留的「5 话一包」cbz 同样成立。
 
+local Safe = require("xread.err").scope("comiclayout")
 local M = {}
 
 --- 从条目名里取全书章号：`0012_0003.jpg` → 12（兼容带目录前缀的包）
@@ -28,13 +20,13 @@ end
 --- @return table|nil 不是漫画包 / 打不开 / 没有可识别条目时返回 nil
 function M.build(path)
     if type(path) ~= "string" or path == "" then return nil end
-    local ok_a, Archiver = pcall(require, "ffi/archiver")
+    local ok_a, Archiver = Safe.probe(require, "ffi/archiver")
     if not ok_a or not Archiver then return nil end
     local arc = Archiver.Reader:new()
-    local ok_open, opened = pcall(function() return arc:open(path) end)
+    local ok_open, opened = Safe.safe(function() return arc:open(path) end)
     if not ok_open or not opened then return nil end
     local layout, by_ch = {}, {}
-    local ok_iter = pcall(function()
+    local ok_iter = Safe.safe(function()
         for e in arc:iterate() do
             if e.mode == "file" then
                 local ch = chapterOf(e.path)
@@ -50,7 +42,7 @@ function M.build(path)
             end
         end
     end)
-    pcall(function() arc:close(true) end)
+    Safe.safe(function() arc:close(true) end)
     if not ok_iter or #layout == 0 then return nil end
     local page = 1
     for _i, rec in ipairs(layout) do

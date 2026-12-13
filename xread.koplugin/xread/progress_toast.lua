@@ -17,8 +17,10 @@
 --   go_on = ProgressToast.update("正在下载 38%（8/21）", 0.08)  -- false=已取消
 --   ProgressToast.aborted() / confirmed() / close()
 
+local Safe = require("xread.err").scope("progresstoast")
 local Autotest = require("xread.autotest")
 local DialogCard = require("xread.dialog_card")
+local Overlay = require("xread.ui.overlay")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local _ = require("gettext")
@@ -101,19 +103,22 @@ function M.show(text, opts)
         return live
     end
     M.close()
-    -- 全局单实例：进度卡入栈前关掉其它仍显示的卡（保留 sticky 卡），
-    -- 避免与连接中卡/提示卡上下叠着。
-    DialogCard.dismissAll(nil, true)
+    -- 单实例/卡片互斥/同帧清底由 Overlay 统一处理（保留 sticky 卡）。
     local with_buttons = opts.buttons == true
+    local ack_only = opts.ack == true and not with_buttons
     local wait_button = opts.wait_button == true
     local only_cancel = opts.only_cancel == true
 
     last_aborted, last_confirmed = false, false
     local toast = { aborted = false, confirmed = false, waiting = false,
-        has_buttons = with_buttons }
-    local card_ok, card = pcall(function()
+        has_buttons = with_buttons, first_text = true, key = opts.key }
+    local card_ok, card = Safe.safe(function()
         local buttons
-        if with_buttons then
+        if ack_only then
+            -- 同步这类无法取消的后台任务：底部只留「知道了」，
+            -- 外观与操作提示卡一致；点击只收起进度卡，任务继续跑完。
+            buttons = { { text = _("知道了"), bold = true } }
+        elseif with_buttons then
             buttons = {
                 {
                     text = "取消",
@@ -164,7 +169,7 @@ function M.show(text, opts)
                 if toast.activity then ActivityStatus.clear() end
                 -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上（局部 ui 会留残影）。
                 -- 走 after()：若关闭后紧接着 show 新界面（commit），这次会被撤销。
-                pcall(function() Repaint.after() end)
+                Safe.safe(function() Repaint.after() end)
             end,
         }
     end)
@@ -185,18 +190,17 @@ function M.show(text, opts)
         -- 主循环让状态栏先画出来；主线程/测试直调时它会自动跳过。
         yield_slice(0.01)
     end
-    UIManager:show(card)
     -- 与提示卡同理：进度卡叠在正文上时 show 后先整屏清底，否则正文透字
-    -- （截图确认框透字，进度卡是同一底座，同样会中招）。
-    Repaint.commit()
+    -- （截图确认框透字，进度卡是同一底座，同样会中招）。Overlay 负责这一步。
+    Overlay.show(card, { channel = "progress", replace = true, dismiss_cards = true })
 
     if Autotest.enabled() then
-        Autotest.logf("progress_card buttons=%s only_cancel=%s wait_button=%s",
-            tostring(with_buttons), tostring(only_cancel), tostring(wait_button))
+        Autotest.logf("progress_card buttons=%s ack=%s only_cancel=%s wait_button=%s",
+            tostring(with_buttons), tostring(ack_only), tostring(only_cancel), tostring(wait_button))
         -- 卡片自身按 box_geom 输出按钮坐标；这里补进度卡专用的「等待」命中点。
         -- 必须等首帧画完再报：按钮 widget 的 dimen 那时才是屏幕绝对坐标
         -- （画之前只有手算值，进度卡内容行数和提示卡不同，会偏一整行）。
-        if with_buttons and not only_cancel then
+        if (with_buttons or ack_only) and (not only_cancel or ack_only) then
             UIManager:scheduleIn(0.35, function()
                 if card then card:reportGeometry("progress") end
             end)
@@ -207,10 +211,24 @@ function M.show(text, opts)
 end
 
 --- 更新文字并让出一次时间片；返回 false 表示用户点了「取消」。
-function M.update(text, delay)
+--- force_paint=true：setText 后立即上屏，再进入可能阻塞的网络请求。
+--- 同步每本书的 saveBookProgress 是 UI 线程阻塞调用；如果只标脏不强制刷，
+--- 第一本请求可能一直占着主循环，屏幕会停在 show 时的「0/54」。
+function M.update(text, delay, force_paint)
     local toast = live
     if toast and toast.card and text ~= nil then
-        pcall(function() toast.card:setText(tostring(text), nil) end)
+        Safe.safe(function() toast.card:setText(tostring(text), nil) end)
+        -- 0.6.210：第一帧文字必须强制上屏。调用方常在 update 后马上进入
+        -- UI 线程阻塞的 saveBookProgress / 子进程收尾；只标脏会让屏幕停在
+        -- show 时的「0/…」，看起来数字一直不动。后续帧由调用方按需传 force。
+        if force_paint or toast.first_text then
+            toast.first_text = false
+            UIManager:forceRePaint()
+            if Autotest.enabled() then Autotest.log("progress_force=1") end
+        end
+    end
+    if Autotest.enabled() and text ~= nil then
+        Autotest.logf("progress_update text=%s live=%s", tostring(text), tostring(toast ~= nil))
     end
     local aborted = toast ~= nil and toast.aborted == true
     -- 即使 live=nil（用户点了「等待」收起卡片），也要让出时间片。
@@ -220,6 +238,13 @@ end
 
 function M.aborted()
     return last_aborted or (live ~= nil and live.aborted == true)
+end
+
+--- 外部取消入口：用于非按钮场景（菜单关闭、切书、页面退出）请求中止。
+--- 只置状态，不直接 close；调用方的 update() 会在下一轮返回 false 并走 finally。
+function M.abort()
+    last_aborted = true
+    if live then live.aborted = true end
 end
 
 function M.confirmed()
@@ -233,10 +258,18 @@ function M.close()
     -- 仅当关闭的是设置过状态的那张卡时，才把同步图标恢复为连接状态。
     if toast.activity then ActivityStatus.clear() end
     local card = toast.card
-    if card then pcall(function() card:close() end) end
+    if card then Safe.safe(function() card:close() end) end
     -- Card:close 的 on_close 已触发整屏刷新；这里再兜一次（同 key debounce 覆盖，
     -- 不会多刷），确保卡片已被关掉时残影也能清除。
-    pcall(function() Repaint.after() end)
+    Safe.safe(function() Repaint.after() end)
+end
+
+--- 只关闭指定 key 的进度卡。用于短任务（切章）的收尾，避免新开的
+--- 下载/缓存进度卡被上一个切章定时器误关。
+function M.close_if(key)
+    if key and live and live.key == key then
+        M.close()
+    end
 end
 
 return M

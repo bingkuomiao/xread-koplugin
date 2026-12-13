@@ -1,5 +1,6 @@
 -- 弹出页通用控件：统一关闭按钮样式与位置。
 -- 所有自建对话框的右上角 ✕ 都从这里取，避免各页各写一套导致大小/位置不一致。
+local Safe = require("xread.err").scope("uicommon")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local RightContainer = require("ui/widget/container/rightcontainer")
@@ -86,7 +87,7 @@ function M.dimBackdrop(bb, x, y, w, h, amount)
     local by = tonumber(amount) or .22
     if by <= 0 then return end
     if type(bb.darkenRect) == "function" then
-        local ok = pcall(bb.darkenRect, bb, x, y, w, h, by)
+        local ok = Safe.safe(bb.darkenRect, bb, x, y, w, h, by)
         if ok then return end
     end
     -- 极老的 BlitBuffer 没有 darkenRect：宁可不画遮罩，也不要盖掉背景内容

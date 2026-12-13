@@ -1,11 +1,7 @@
--- 卡片 autotest 几何适配层：从 dialog_card.lua 拆出的测试专用逻辑。
---
--- 自动演验收靠 stdout 里的锚点来点击卡片按钮，本模块负责：
+-- 卡片 autotest 几何适配层：从 dialog_card.lua 拆出的测试专用逻辑。  自动演验收靠 stdout 里的锚点来点击卡片按钮，本模块负责：
 --   · buttonCenter(card, i) —— 第 i 个按钮中心的绝对坐标；
---   · reportGeometry(card, prefix) —— 打印 box_geom / progress_card_wait_hit 锚点。
---
--- 之所以和布局核心分开：这些是「测试观测口」，用与布局一致的手算公式而不依赖
--- widget.dimen（布局前是相对值），逻辑独立、只在 XREAD_AUTOTEST 下生效，
+--   · reportGeometry(card, prefix) —— 打印 box_geom / progress_card_wait_hit 锚点。 
+-- 之所以和布局核心分开：这些是「测试观测口」，用与布局一致的手算公式而不依赖 widget.dimen（布局前是相对值），逻辑独立、只在 XREAD_AUTOTEST 下生效，
 -- 不宜混进只管渲染的 Card。Card 上保留同名薄封装，外部调用方式完全不变。
 
 local Autotest = require("xread.autotest")
@@ -20,10 +16,8 @@ function M.buttonCenter(card, i)
     local m = card._m
     local n = card._n_btn or 0
     if not card._btn_widgets or i < 1 or i > n then return nil end
-    -- 首帧画完之后按钮 widget 的 dimen 就是屏幕绝对坐标，直接用它。
-    -- 手算公式假设「卡片垂直居中 + top_ratio 偏移」，但 Card 的 CenterContainer
-    -- 只贡献高度、x/y 会被 Widget:paintTo 重写成 (0,0)，偏移实际不生效；
-    -- 内容行数不同的卡片（进度卡）因此偏了 169px，点击全落空。
+    -- 首帧画完之后按钮 widget 的 dimen 就是屏幕绝对坐标，直接用它。 手算公式假设「卡片垂直居中 + top_ratio 偏移」，但 Card 的 CenterContainer
+    -- 只贡献高度、x/y 会被 Widget:paintTo 重写成 (0,0)，偏移实际不生效； 内容行数不同的卡片（进度卡）因此偏了 169px，点击全落空。
     local wd = card._btn_widgets[i] and card._btn_widgets[i].dimen
     if wd and wd.x and wd.y and wd.w and wd.h and wd.w > 0 and wd.y > 0 then
         return math.floor(wd.x + wd.w / 2), math.floor(wd.y + wd.h / 2)

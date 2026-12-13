@@ -1,27 +1,26 @@
--- xread.koplugin/xread/client.lua
--- 网络层：封装 xread-fpk /reader3/* 的接口
--- 逻辑来自已实测通过的 test_network.lua，只依赖 KOReader 自带模块
---   (socket.http / ltn12 / dkjson)，无需额外安装
---
+-- xread.koplugin/xread/client.lua 网络层：封装 xread-fpk /reader3/* 的接口
+-- 逻辑来自已实测通过的 test_network.lua，只依赖 KOReader 自带模块 (socket.http / ltn12 / dkjson)，无需额外安装 
 -- 超时：所有请求都走 xread/http_client，单请求可指定超时且结束后必定恢复全局值。
 -- 绝不再写 `http.TIMEOUT = 12`（会把 KOReader 自己的 OPDS/同步/词典一并改掉）。
 
+local Safe = require("xread.err").scope("client")
 local ltn12 = require("ltn12")
-local HttpClient = require("xread/http_client")
+local logger = require("logger")
+local Net = require("xread.net.api")
 local XUtil = require("xread.util")
 local Perf = require("xread.perf")
 
-local json
-local ok_json = pcall(function() json = require("json") end)   -- KOReader 内置 json
-if not ok_json then json = require("dkjson") end               -- 桌面/测试环境回退
+-- 0.6.259：JSON 统一走 xread/core/json.lua（内置 json 缺 decode 时自动回退 dkjson）。
+local json = require("xread.core.json")
+if json.reason ~= "builtin" then
+    logger.warn("xread [diag] json 实现=" .. tostring(json.reason))
+end
 
 local Client = {}
 Client.__index = Client
 
--- 全部请求的默认超时（秒）。
--- 之前不传 timeout 的请求会沿用 KOReader 全局 TIMEOUT（常见 12~60s），
--- 地址填错时整机 UI 会被同步 socket 冻住几十秒，且用户看不到任何反馈。
--- 这里统一收紧到 8s，配合 main.lua 的后端快速探测（2.5s）使用。
+-- 全部请求的默认超时（秒）。 之前不传 timeout 的请求会沿用 KOReader 全局 TIMEOUT（常见 12~60s），
+-- 地址填错时整机 UI 会被同步 socket 冻住几十秒，且用户看不到任何反馈。 这里统一收紧到 8s，配合 main.lua 的后端快速探测（2.5s）使用。
 Client.DEFAULT_TIMEOUT = 8
 
 --- URL 编码（query/表单参数用）
@@ -36,8 +35,7 @@ end
 --- 安全地把码点转成 UTF-8 字符
 -- 关键：**不能**用 utf8.char。utf8 是 Lua 5.3+ 的标准库，KOReader 跑在 LuaJIT
 -- （Lua 5.1 语义）上根本没有这个全局表，调用会抛 "attempt to index global 'utf8'"
--- 并连带整章正文失败。这里用纯字节运算自己编码，5.1 / LuaJIT / 5.4 全通用。
--- 非法码点（代理区、超出 Unicode 上限、负数）直接丢弃，宁缺不乱码。
+-- 并连带整章正文失败。这里用纯字节运算自己编码，5.1 / LuaJIT / 5.4 全通用。 非法码点（代理区、超出 Unicode 上限、负数）直接丢弃，宁缺不乱码。
 -- @return string UTF-8 字节串（非法时返回 ""）
 local function codePointToChar(cp)
     cp = tonumber(cp)
@@ -72,8 +70,7 @@ local function htmlToText(s)
     if type(s) ~= "string" then return tostring(s or "") end
     local text = s
 
-    -- ① 先整块剔掉 script/style 的内容。
-    -- 只靠后面对 "<[^>]+>" 去标签是不够的：标签内的 CSS/JS 文本会原样留在正文里，
+    -- ① 先整块剔掉 script/style 的内容。 只靠后面对 "<[^>]+>" 去标签是不够的：标签内的 CSS/JS 文本会原样留在正文里，
     -- 表现为章节开头突然出现一段 ".con{...}" 或 "var a=..."。
     text = text:gsub("<%s*script[^>]*>.-<%s*/%s*script%s*>", "")
     text = text:gsub("<%s*style[^>]*>.-<%s*/%s*style%s*>", "")
@@ -135,13 +132,12 @@ function Client:new(address)
 end
 
 --- 检查后端连通性
--- 新后端把 health 放在根路径 /health；旧后端在 /reader3/health。
--- 先试根路径，失败再回退到 /reader3/health，二者都兼容。
+-- 新后端把 health 放在根路径 /health；旧后端在 /reader3/health。 先试根路径，失败再回退到 /reader3/health，二者都兼容。
 -- 超时给短（2.5s）：这条路径是「测试连接」和自检用的，用户等不起。
 function Client:health(opts)
     opts = opts or {}
     local t = tonumber(opts.timeout) or 2.5
-    local ok_res, res = pcall(function()
+    local ok_res, res = Safe.safe(function()
         return self:httpGet(self.address .. "/health", { timeout = t })
     end)
     if ok_res and type(res) == "table" and res.isSuccess ~= nil then
@@ -151,12 +147,11 @@ function Client:health(opts)
 end
 
 --- 鉴权参数落盘回调（0.6.106 token 持久化）
--- client 本身不持有 settings（它是纯网络层，autotest 里也会独立 new 一个），
--- 所以由 main.lua 把「写回设置」的函数注入进来；没注入时是空操作，
+-- client 本身不持有 settings（它是纯网络层，autotest 里也会独立 new 一个）， 所以由 main.lua 把「写回设置」的函数注入进来；没注入时是空操作，
 -- 这样独立 new 的 client（如自动更新验收）不会污染真实设置文件。
 function Client:_persistAuth()
     if type(self.auth_sink) == "function" then
-        pcall(self.auth_sink, self)
+        Safe.safe(self.auth_sink, self)
     end
 end
 
@@ -169,8 +164,7 @@ function Client:login(username, password)
     }, { timeout = 8 })
     Perf.finish("net_login")
     assert(res.isSuccess, "登录失败: " .. tostring(res.errorMsg))
-    -- 0.6.139：有的后端在「密码错误」时也返回 isSuccess=true，只是 data 里不带
-    -- accessToken。以前这种响应会被当成登录成功，于是改错密码后毫无提示
+    -- 0.6.139：有的后端在「密码错误」时也返回 isSuccess=true，只是 data 里不带 accessToken。以前这种响应会被当成登录成功，于是改错密码后毫无提示
     -- （真机反馈「改错密码没有提示，改错账号反而有」）。没有令牌一律按失败处理。
     local token = res.data and res.data.accessToken
     assert(type(token) == "string" and token ~= "",
@@ -234,8 +228,7 @@ local function isAuthFailure(code, data)
     if code == 401 or code == 403 then return true end
     local msg = type(data) == "table" and tostring(data.errorMsg or "") or ""
     local lower = msg:lower()
-    -- 0.6.106：实测部分后端在 token 失效时返回的是 HTTP 400 + NEED_LOGIN，
-    -- 而不是 401。原来的判定只认 401/403 和 200+关键词，认不出这个组合，
+    -- 0.6.106：实测部分后端在 token 失效时返回的是 HTTP 400 + NEED_LOGIN， 而不是 401。原来的判定只认 401/403 和 200+关键词，认不出这个组合，
     -- 导致自愈不触发、整个会话所有接口都失败（书架空/目录空）。
     if code == 400 and (msg:find("NEED_LOGIN", 1, true)
             or lower:find("need_login", 1, true)
@@ -255,16 +248,22 @@ end
 --- 底层 GET：返回 ok, code, data(已清洗), raw_body
 function Client:_rawGet(url, timeout)
     local chunks = {}
-    local ok, code, _, err = HttpClient.request({
+    local ok, code, _, err = Net.request({
         url = url, sink = ltn12.sink.table(chunks),
         headers = self:_authHeaders(),
     }, timeout)
     local body = table.concat(chunks)
     if not ok then return false, nil, nil, (err and tostring(err) or body) end
-    local data
+    local data, dec_err
     if body and body ~= "" then
-        local ok_json_decode, decoded = pcall(json.decode, body)
-        if ok_json_decode then data = sanitizeJson(decoded) end
+        local ok_json_decode, decoded = Safe.probe(json.decode, body)
+        if ok_json_decode then data = sanitizeJson(decoded) else dec_err = tostring(decoded) end
+    end
+    -- 200 但正文不是 JSON：多半是网关/代理插了一页 HTML，或后端空响应。
+    -- 这里留一条可回查的现场，否则上层只会看到「JSON 解析失败」不知缘由。
+    if data == nil and tonumber(code) == 200 then
+        logger.warn(string.format("xread [diag] 200 非 JSON 正文 len=%d head=%s dec_err=%s",
+            #body, tostring(body):sub(1, 60):gsub("[\r\n]", " "), tostring(dec_err)))
     end
     return true, code, data, body
 end
@@ -273,7 +272,7 @@ end
 function Client:_rawPost(url, obj, timeout)
     local payload = json.encode(obj)
     local chunks = {}
-    local ok, code, _, err = HttpClient.request({
+    local ok, code, _, err = Net.request({
         url = url, method = "POST",
         source = ltn12.source.string(payload),
         headers = self:_authHeaders({
@@ -286,7 +285,7 @@ function Client:_rawPost(url, obj, timeout)
     if not ok then return false, nil, nil, (err and tostring(err) or body) end
     local data
     if body and body ~= "" then
-        local ok_json_decode, decoded = pcall(json.decode, body)
+        local ok_json_decode, decoded = Safe.probe(json.decode, body)
         if ok_json_decode then data = sanitizeJson(decoded) end
     end
     return true, code, data, body
@@ -299,7 +298,7 @@ function Client:_reauthorize()
     if self._reauthorizing then return false end
     if self.username == nil or self.password == nil then return false end
     self._reauthorizing = true
-    local ok = pcall(function()
+    local ok = Safe.safe(function()
         local res = self:httpPost(self.address .. "/reader3/login", {
             isLogin = true, username = self.username, password = self.password, code = "",
         }, { _no_auth_retry = true, timeout = 8 })
@@ -340,17 +339,18 @@ end
 -- @param opts 可选 { timeout=秒 }
 function Client:httpGet(url, opts)
     local ok, code, data, raw = self:_request("GET", url, nil, opts)
+    -- 报错只带路径不带 query：token 挂在 query 上，不能进日志/弹窗
+    local path = tostring(url):match("^[^?]*" ) or tostring(url)
     if not ok then
-        error("HTTP GET 失败: 网络错误 " .. tostring(raw), 0)
+        error("HTTP GET 失败: 网络错误 " .. tostring(raw) .. " @" .. path, 0)
     end
-    assert(tonumber(code) == 200, "HTTP GET 失败: " .. tostring(code))
-    assert(data, "JSON 解析失败")
+    assert(tonumber(code) == 200, "HTTP GET 失败: " .. tostring(code) .. " @" .. path)
+    assert(data, "JSON 解析失败 @" .. path)
     return data
 end
 
 --- POST 请求(JSON body) -> table
--- 非 200 时尽量解析后端 errorMsg，给出简洁错误（不回显 URL/token）
--- @param opts 可选 { timeout=秒, retry=boolean }
+-- 非 200 时尽量解析后端 errorMsg，给出简洁错误（不回显 URL/token） @param opts 可选 { timeout=秒, retry=boolean }
 --   retry=true 只用于**幂等**接口（读目录/读正文/搜索）。saveBook / deleteBook /
 --   saveBookProgress 这类写操作绝不能重试，否则服务器会执行两次。
 function Client:httpPost(url, obj, opts)
@@ -358,7 +358,10 @@ function Client:httpPost(url, obj, opts)
     opts = opts or {}
     local ok, code, data, raw = self:_request("POST", url, obj, opts)
     if not ok then
-        error("网络错误：" .. tostring(raw or data), 0)
+        -- 0.6.265（#11）：raw 为空原来打出「网络错误：nil」，补路径与占位说明。
+        local ppath = tostring(url):match("^[^?]*") or tostring(url)
+        error("网络错误：" .. tostring(raw or data or "无返回（超时或连接被拒）")
+            .. " @" .. ppath, 0)
     end
     code = tonumber(code)
     if code ~= 200 then
@@ -380,10 +383,8 @@ function Client:httpPost(url, obj, opts)
 end
 
 --- 获取书架
--- 接口文档 1.0.48.205+ 把这个接口定成「唯一、干净、无副作用」的书架读接口：
--- 入参为空、返回顺序即书架物理顺序（新书在前），展示字段由后端统一清洗。
--- 因此不再带 refresh 参数（新后端会忽略；老后端也只会多扫一次书源，纯浪费）。
--- 旧调用点里的 getBookshelf(true) 保留形参，只是不再影响请求。
+-- 接口文档 1.0.48.205+ 把这个接口定成「唯一、干净、无副作用」的书架读接口： 入参为空、返回顺序即书架物理顺序（新书在前），展示字段由后端统一清洗。
+-- 因此不再带 refresh 参数（新后端会忽略；老后端也只会多扫一次书源，纯浪费）。 旧调用点里的 getBookshelf(true) 保留形参，只是不再影响请求。
 function Client:getBookshelf(_refresh, opts)
     opts = opts or {}
     Perf.begin("net_bookshelf")
@@ -394,13 +395,25 @@ function Client:getBookshelf(_refresh, opts)
     return res.data or {}
 end
 
+--- 取书源详情（getBookInfo）。只用来补简介：书架里 intro 为空的书（有的书源
+--- 抓取时没写简介），详情接口有时能给出；仍为空就交给 book_intro 走章节兜底。
+--- 幂等读接口，允许 5xx 重试一次。
+function Client:getBookInfo(book, opts)
+    opts = opts or {}
+    if type(book) ~= "table" then return nil end
+    local res = self:httpGet(self:apiUrl("getBookInfo", {
+        url = book.bookUrl,
+        bookSourceUrl = book.origin,
+    }), { timeout = tonumber(opts.timeout) or 12, retry = true })
+    local data = type(res) == "table" and (res.data or res) or nil
+    if type(data) ~= "table" then return nil end
+    return data
+end
+
 --- 获取某本书的目录（幂等读接口，允许 5xx 重试一次）
--- @param opts 可选 { refresh=1|0, timeout=秒 }
---   refresh=0 吃后端已有缓存（点书秒开用这个，实测漫画源 0.2~1.2s）；
---   refresh=1 让后端重新从书源抓目录（**很慢**：实测漫画 21s+），
---             只在后台子进程里做，绝不能在点书/开首页这种交互路径上阻塞。
--- v0.6.44 起默认改成 0：接口文档 v216 起后端自己缓存目录，
--- 原来默认 1 等于每次点书都强制重抓一遍，漫画 21s 直接撞上 8s 超时，
+-- @param opts 可选 { refresh=1|0, timeout=秒 } refresh=0 吃后端已有缓存（点书秒开用这个，实测漫画源 0.2~1.2s）；
+--   refresh=1 让后端重新从书源抓目录（**很慢**：实测漫画 21s+）， 只在后台子进程里做，绝不能在点书/开首页这种交互路径上阻塞。
+-- v0.6.44 起默认改成 0：接口文档 v216 起后端自己缓存目录， 原来默认 1 等于每次点书都强制重抓一遍，漫画 21s 直接撞上 8s 超时，
 -- 用户看到的就是「打开漫画 / 点更新 → 失败：连接超时」。
 function Client:getChapterList(book, opts)
     opts = opts or {}
@@ -409,28 +422,33 @@ function Client:getChapterList(book, opts)
     local timeout = tonumber(opts.timeout) or (refresh == 1 and 30 or 12)
     local params = { refresh = refresh, url = book.bookUrl }
     -- 文档给的是 GET（实测 0.2s，比 POST 快 5 倍）；旧后端只认 POST 时回退一次。
-    local ok_res, res = pcall(function()
+    local ok_res, res, res_text = Safe.safe(function()
         return self:httpGet(self:apiUrl("getChapterList", params), { timeout = timeout })
     end)
     if not ok_res then
-        ok_res, res = pcall(function()
+        ok_res, res, res_text = Safe.safe(function()
             return self:httpPost(self:apiUrl("getChapterList"), {
                 refresh = refresh, url = book.bookUrl,
             }, { retry = true, timeout = timeout })
         end)
     end
     if not ok_res then
-        error("获取《" .. tostring(book.name or "?") .. "》目录失败：" .. tostring(res), 0)
+        -- 0.6.259：原样带出失败原因（timeout / NEED_LOGIN / 连接被重置），
+        -- 不能是 E 号——用户和日志都要能看出到底哪一步没通。
+        error("获取《" .. tostring(book.name or "?") .. "》目录失败："
+            .. tostring(res_text or res), 0)
     end
     assert(res.isSuccess, "获取目录失败: " .. tostring(res.errorMsg))
     return res.data or {}
 end
 
 --- 获取某一章正文（HTML -> 纯文本）
--- v0.6.44：按接口文档 v214 传 bookUrl —— 服务端正文缓存 key = md5(book_url)，
--- 不传就只能靠「按章节反查书架」猜，反查不到时缓存一律不命中，
+-- v0.6.44：按接口文档 v214 传 bookUrl —— 服务端正文缓存 key = md5(book_url)， 不传就只能靠「按章节反查书架」猜，反查不到时缓存一律不命中，
 -- 每次开书都要后端重新联网抓，慢到超时（漫画尤其明显）。
 function Client:getBookContent(chapter, book)
+    -- 0.6.260：目录还没就绪 / 索引越界时调用方会传 nil，原来直接 chapter.url 崩成
+    -- EM0001 弹窗（11/12/13 三条用例都是这个）。这里当「取不到」返回 nil，由调用方走兜底。
+    if type(chapter) ~= "table" then return nil end
     Perf.begin("net_content")
     local res = self:httpPost(self:apiUrl("getBookContent"), {
         chapterUrl = chapter.url or chapter.chapterUrl,
@@ -444,13 +462,16 @@ function Client:getBookContent(chapter, book)
 end
 
 --- 获取某一章的原始 HTML（漫画需提取图片 URL）
-function Client:getBookContentRaw(chapter, book)
+-- opts.retry / opts.timeout 可覆盖：开章同步兜底用「不重试 + 10s」，避免最坏 30s 卡 UI
+function Client:getBookContentRaw(chapter, book, opts)
+    if type(chapter) ~= "table" then return nil end
+    opts = opts or {}
     local res = self:httpPost(self:apiUrl("getBookContent"), {
         chapterUrl = chapter.url or chapter.chapterUrl,
         bookUrl = book and book.bookUrl or nil,
         bookSourceUrl = book and book.origin or nil,
         refresh = 0,
-    }, { retry = true, timeout = 15 })
+    }, { retry = opts.retry ~= false, timeout = tonumber(opts.timeout) or 15 })
     assert(res.isSuccess, "获取正文失败: " .. tostring(res.errorMsg))
     return res.data or ""
 end
@@ -522,23 +543,39 @@ function Client:saveBookProgress(book, index)
     return res
 end
 
---- 获取后端版本（getVersionUpdate 的 currentVersion；失败返回 nil，不影响调用方）
+--- 获取后端版本（getVersionUpdate 的 currentVersion；失败返回 nil + 原因，不影响调用方）
+-- 0.6.179：原来 2.5s 超时 + 只认 res.data.currentVersion，真机「关于本机」经常直接显示
+-- 「后端版本：未知」且没有任何原因：本地 LAN 后端忙一秒、或者换了后端字段名，都算失败。
+-- 现在：①超时放到 4s；②兼容 data.version / 顶层 currentVersion；③接口失败再退一步读
+-- /health 里的版本字段（很多后端 health 会带 version）；④把最后一次失败原因返回给界面。
 function Client:getServerVersion()
-    local ok, res = pcall(function()
-        return self:httpGet(self:apiUrl("getVersionUpdate"), { timeout = 2.5 })
+    local last_err
+    local ok, res = Safe.safe(function()
+        return self:httpGet(self:apiUrl("getVersionUpdate"), { timeout = 4 })
     end)
-    if ok and res.isSuccess and type(res.data) == "table" then
-        local v = res.data.currentVersion
-        if v and v ~= "" then return tostring(v) end
+    if ok and type(res) == "table" then
+        local d = res.data
+        local v = (type(d) == "table" and (d.currentVersion or d.version))
+            or res.currentVersion or res.version
+        if v and tostring(v) ~= "" then return tostring(v) end
+        last_err = tostring(res.errorMsg or "接口未返回版本号")
+    else
+        last_err = tostring(res)
     end
-    return nil
+    -- 兜底：/health 一般不需要 token，能拿到说明「连得上但版本接口没给」
+    local ok_h, hres = Safe.safe(function() return self:health({ timeout = 3 }) end)
+    if ok_h and type(hres) == "table" then
+        local d = hres.data
+        local v = (type(d) == "table" and (d.version or d.currentVersion or d.serverVersion))
+            or hres.version
+        if v and tostring(v) ~= "" then return tostring(v) end
+    end
+    return nil, last_err
 end
 
 --- 带缓存信息的书架（接口文档 3.2）
--- ⚠️ 契约变更：1.0.48.205 起**无入参**，返回整个书架数组，每本书多一个
--- cachedChapterCount 字段（服务端已缓存章节数）；旧版本传 url 只返回单本。
--- 另外它会在后台触发目录预取（延迟 15s、限流 8 本），比 getBookshelf 重，
--- 所以只有真的要显示「服务器已缓存 N 章」时才调它。
+-- ⚠️ 契约变更：1.0.48.205 起**无入参**，返回整个书架数组，每本书多一个 cachedChapterCount 字段（服务端已缓存章节数）；旧版本传 url 只返回单本。
+-- 另外它会在后台触发目录预取（延迟 15s、限流 8 本），比 getBookshelf 重， 所以只有真的要显示「服务器已缓存 N 章」时才调它。
 -- @return Book[]（每项带 cachedChapterCount）
 function Client:getShelfBookWithCacheInfo(opts)
     opts = opts or {}
@@ -577,7 +614,7 @@ end
 --- 在指定书源搜索书籍（失败/无结果返回空表，不抛错，便于轮询换源）
 -- @param timeout 可选，单次搜索超时秒数（多源轮询时给短超时）
 function Client:searchBook(key, sourceUrl, timeout)
-    local ok_res, res = pcall(function()
+    local ok_res, res = Safe.safe(function()
         return self:httpPost(self:apiUrl("searchBook"), {
             key = key,
             bookSourceUrl = sourceUrl,
@@ -588,14 +625,11 @@ function Client:searchBook(key, sourceUrl, timeout)
 end
 
 --- 保存书籍到服务器书架（换源后更新 bookUrl/origin；搜书加入书架）
--- 契约变更（1.0.48.205+）：新书由后端插到书架**最前面**（insert(0)），已存在的书
--- 更新时保持原位；展示字段由后端清洗。所以本地缓存不能再假设「新书在末尾」，
--- 保存后要拉一次 getBookshelf 重排（调用方已经这么做）。
--- @return 保存后的 Book（失败返回 false）
+-- 契约变更（1.0.48.205+）：新书由后端插到书架**最前面**（insert(0)），已存在的书 更新时保持原位；展示字段由后端清洗。所以本地缓存不能再假设「新书在末尾」，
+-- 保存后要拉一次 getBookshelf 重排（调用方已经这么做）。 @return 保存后的 Book（失败返回 false）
 function Client:saveBook(book)
     -- wordCount 在后端是 **string**：传数字会 422
-    -- （Failed to deserialize ... wordCount: invalid type: integer, expected a string），
-    -- 表现就是「换源/加入书架」静默失败。
+    -- （Failed to deserialize ... wordCount: invalid type: integer, expected a string）， 表现就是「换源/加入书架」静默失败。
     local wc = book.wordCount
     if wc == nil then wc = "" else wc = tostring(wc) end
     local res = self:httpPost(self:apiUrl("saveBook"), {
@@ -615,9 +649,12 @@ function Client:saveBook(book)
 end
 
 --- 从书架移除书籍（reader3 deleteBook；cleanupCache=true 同时清服务器缓存）
+-- 0.6.186（O1）：后端要求 bookSourceUrl 才能定位书源，只发 bookUrl 时返回
+-- 400「bookSource or bookSourceUrl required」，删除直接失败。saveBook / getBookContent 两处一直是带 origin 的，这里补齐同一口径。
 function Client:deleteBook(book)
     local res = self:httpPost(self:apiUrl("deleteBook"), {
         bookUrl = tostring(book.bookUrl or ""),
+        bookSourceUrl = tostring(book.origin or ""),
         cleanupCache = "true",
     }, { timeout = 10 })
     return res.isSuccess == true
@@ -635,8 +672,7 @@ end
 local MAX_IMAGE_BYTES = 12 * 1024 * 1024
 
 --- 下载图片到内存（返回 string 或 nil, err）
--- 用自定义 sink 做两件事：限制累计大小、超限立刻中断传输。
--- @param timeout 单张超时秒数（默认 12；漫画 CDN 正常 0.15s 一张，
+-- 用自定义 sink 做两件事：限制累计大小、超限立刻中断传输。 @param timeout 单张超时秒数（默认 12；漫画 CDN 正常 0.15s 一张，
 --   20s 的旧值只会让一张卡住的图把整页拖死）
 function Client:downloadImage(url, max_bytes, referer, timeout)
     -- 协议相对 URL（//oss.mkzcdn.com/xxx.jpg）在 socket.http 里没有 scheme 会失败
@@ -659,7 +695,7 @@ function Client:downloadImage(url, max_bytes, referer, timeout)
     if not ref and type(url) == "string" then
         ref = url:match("^(https?://[^/]+)")
     end
-    local ok, code = HttpClient.request({
+    local ok, code = Net.request({
         url = url,
         sink = sink,
         headers = {
@@ -715,7 +751,7 @@ function Client:cacheBookSSE(book, opts, on_progress)
     end
     -- 长连接：默认不设总超时（timeout=nil 表示沿用当前全局值），
     -- 由调用方的子进程/可取消进度控制生命周期。
-    local ok, code = HttpClient.request({
+    local ok, code = Net.request({
         url = url, method = "GET",
         sink = chunk_sink,
         headers = { ["Accept"] = "text/event-stream", ["Connection"] = "keep-alive" },
@@ -744,7 +780,7 @@ function Client:_parseSSEChunk(event, on_progress)
         end
     end
     if data_line then
-        local ok, info = pcall(json.decode, data_line)
+        local ok, info = Safe.probe(json.decode, data_line)
         if ok and type(info) == "table" then
             -- 后端在 data 里自带 isEnd 时以它为准，event 名只作为补充信号
             info.isEnd = info.isEnd == true or is_end

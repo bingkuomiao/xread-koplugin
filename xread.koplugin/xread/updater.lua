@@ -18,15 +18,57 @@
 -- 强校验：<包名>.md5 sidecar（发布脚本自动生成，可选）。
 
 local ltn12 = require("ltn12")
-local HttpClient = require("xread/http_client")
-local json = require("json")          -- KOReader 内置 LuaJSON（null 会解码成 function 哨兵）
+local Net = require("xread.net.api")
+local json = require("xread.core.json")   -- 0.6.259：统一出口（内置 json 缺 decode 时回退 dkjson）
 local md5lib = require("ffi/MD5")     -- md5.sumFile(filename) -> hex string
 local lfs = require("libs/libkoreader-lfs")
 local XUtil = require("xread.util")
 local logger = require("logger")
 local DataStorage = require("datastorage")
+local Err = require("xread.err")
+local function guard(fn, ...) return Err.safe("updater", "updater.guard", nil, fn, ...) end
+-- 装包/换包失败要原样回显原因（「不高于本地」「与包内版本不符」），
+-- 而 Err.safe 的返回值已被 E 号取代，所以这两处单独取原文；错误号照样进日志。
+local function guardText(fn, ...) return Err.safe_text("updater", "updater.guard", nil, fn, ...) end
+local function probe(fn, ...) return Err.probe("updater", "updater.probe", fn, ...) end
 
 local Updater = {}
+
+-- 0.6.207：双通道。stable 只装无后缀版本；beta 允许 -beta/-rc/-alpha/-test/-dev。
+-- 由插件初始化时从设置同步（见 XRead:init），避免每个 new{} 调用点都要传。
+Updater.defaultChannel = "stable"
+
+--- 版本号属于哪个通道
+function Updater.channelOf(v)
+    local s = tostring(v or ""):lower()
+    if s:match("%-%s*beta") or s:match("%-%s*alpha") or s:match("%-%s*rc")
+            or s:match("%-%s*test") or s:match("%-%s*dev") then
+        return "beta"
+    end
+    return "stable"
+end
+
+--- 当前通道是否接受该版本（beta 通道也接受 stable 正式版）
+function Updater.channelAllows(channel, v)
+    if tostring(channel or "stable") == "beta" then return true end
+    return Updater.channelOf(v) == "stable"
+end
+
+--- 同版本 beta 包：base 版本相同，本地是正式版、远端是 beta
+function Updater.isBetaUpgrade(remote, local_v)
+    local a = tostring(remote or ""):match("^(%d+%.%d+%.%d+)")
+    local b = tostring(local_v or ""):match("^(%d+%.%d+%.%d+)")
+    return a ~= nil and a == b
+        and Updater.channelOf(remote) == "beta"
+        and Updater.channelOf(local_v) == "stable"
+end
+
+--- 某通道下 remote 是否算「可升级」（beta 通道允许同版本 beta 覆盖正式版）
+function Updater.isUpgrade(channel, remote, local_v)
+    if Updater.versionNewer(remote, local_v) then return true end
+    return tostring(channel or "stable") == "beta"
+        and Updater.isBetaUpgrade(remote, local_v)
+end
 
 -- 递归清洗 LuaJSON 的 function 哨兵（与 client.lua sanitizeJson 一致）
 local sanitizeJson = XUtil.sanitizeJson
@@ -48,8 +90,11 @@ end
 
 --- "0.5.0" -> {0,5,0}
 local function versionParts(v)
+    -- 只取三段主版本；-beta1 的后缀数字不算进版本大小，
+    -- 同版本 beta 相对正式版的优先级由 isBetaUpgrade 单独裁决。
+    local base = tostring(v or ""):match("%d+%.%d+%.%d+") or tostring(v or "")
     local parts = {}
-    for num in tostring(v or ""):gmatch("%d+") do
+    for num in base:gmatch("%d+") do
         parts[#parts + 1] = tonumber(num) or 0
     end
     return parts
@@ -90,6 +135,7 @@ function Updater:new(opts)
     o.plugin_root = opts.plugin_root or Updater.getPluginRoot()
     o.client = opts.client                -- xread/client.lua 实例（取 address）
     o.url_root = opts.url_root            -- raw 模式更新根目录（带尾斜杠）
+    o.channel = opts.channel or Updater.defaultChannel or "stable"
     setmetatable(o, { __index = Updater })
     return o
 end
@@ -100,7 +146,7 @@ end
 --- 所以早期版本「列目录 10s / 下载 30s」实际都是全局值。
 local function httpGetRaw(url, timeout)
     local chunks = {}
-    local ok, code = HttpClient.request({
+    local ok, code = Net.request({
         url = url,
         sink = ltn12.sink.table(chunks),
     }, timeout or 30)
@@ -154,7 +200,7 @@ function Updater:httpFetchVia(builder, timeout)
     local body, err = httpGetRaw(builder(), timeout)
     if not body and (err == "HTTP 401" or err == "HTTP 403") and self.client
             and self.client.username then
-        local ok = pcall(function()
+        local ok = guard(function()
             self.client:login(self.client.username, self.client.password)
         end)
         if ok then
@@ -195,7 +241,7 @@ function Updater:fetchFileList()
         return self:fetchListUrl(os.time())
     end, 6)
     if not body then return nil, err end
-    local ok, decoded = pcall(json.decode, body)
+    local ok, decoded = guard(json.decode, body)
     if not ok or type(decoded) ~= "table" then return nil, "目录清单格式无效" end
     sanitizeJson(decoded)
     local arr = decoded
@@ -212,7 +258,7 @@ function Updater:fetchFileList()
             if type(name) == "string" and archiveExt(name) then
                 local version = parseVersionFromName(name)
                 -- 没有语义版本的包不参与挑选（无法判断新旧）
-                if version then
+                if version and Updater.channelAllows(self.channel, version) then
                     out[#out + 1] = {
                         name = name,
                         path = e.path or ("/plugin/" .. name),
@@ -239,7 +285,15 @@ function Updater:pickLatest(candidates)
             if Updater.versionNewer(c.version, best.version) then
                 take = true
             elseif not Updater.versionNewer(best.version, c.version) then
-                take = (c.lastModified or 0) > (best.lastModified or 0)
+                -- 同版本：beta 通道优先取 beta 包（正式版仍可回退）
+                if self.channel == "beta"
+                        and Updater.channelOf(c.version) == "beta"
+                        and Updater.channelOf(best.version) == "stable"
+                        and Updater.isBetaUpgrade(c.version, best.version) then
+                    take = true
+                else
+                    take = (c.lastModified or 0) > (best.lastModified or 0)
+                end
             end
         elseif c.version and not best.version then
             take = true
@@ -281,14 +335,14 @@ local function ensureDir(path)
     if not path or path == "" then return true end
     if lfs.attributes(path, "mode") == "directory" then return true end
     local util = require("util")
-    local ok = pcall(util.makePath, path)
+    local ok = guard(util.makePath, path)
     if ok and lfs.attributes(path, "mode") == "directory" then return true end
     -- 兜底：util.makePath 在极老固件上签名不同，退回手工逐级创建（相对/绝对都支持）
     local sep = path:sub(1, 1) == "/" and "/" or ""
     local cur = sep
     for seg in path:gmatch("[^/\\]+") do
         cur = (cur == "" or cur == "/") and (cur .. seg) or (cur .. "/" .. seg)
-        if not lfs.attributes(cur, "mode") then pcall(lfs.mkdir, cur) end
+        if not lfs.attributes(cur, "mode") then probe(lfs.mkdir, cur) end
     end
     return lfs.attributes(path, "mode") == "directory"
 end
@@ -300,7 +354,7 @@ Updater.ensureDirForTest = ensureDir
 --- 本地文件 md5（不存在返回 nil）
 local function localMd5(path)
     if not lfs.attributes(path, "mode") then return nil end
-    local ok, sum = pcall(md5lib.sumFile, path)
+    local ok, sum = probe(md5lib.sumFile, path)
     if ok then return sum end
     return nil
 end
@@ -332,13 +386,43 @@ local function removeTree(path)
     local mode = lfs.attributes(path, "mode")
     if not mode then return end
     if mode == "directory" then
-        local ok, util = pcall(require, "ffi/util")
+        local ok, util = probe(require, "ffi/util")
         if ok and util and util.purgeDir then
-            pcall(util.purgeDir, path)
+            probe(util.purgeDir, path)
             return
         end
     end
-    pcall(os.remove, path)
+    probe(os.remove, path)
+end
+
+--- 稳定版启动时清掉 beta 遗留：解压目录 / 旧包 / beta 专属目录
+--- （beta 包装完会留同名解压目录；回正式版后这些都不再需要）
+function Updater:cleanBetaLeftovers(plugin_root)
+    local root = plugin_root or self.plugin_root or Updater.getPluginRoot()
+    if not root then return 0 end
+    root = root:gsub("/+$", "")
+    local removed = 0
+    local ok, iter, obj = Err.safe("misc", "cleanup.beta.list", { root = root }, lfs.dir, root)
+    if not ok then return 0 end
+    for name in iter, obj do
+        if name ~= "." and name ~= ".." then
+            local lower = name:lower()
+            local hit = lower:find("beta", 1, true) or lower:find("alpha", 1, true)
+                or lower:match("%-rc%d") or lower:find("%-test", 1, true)
+                or lower:find("%-dev", 1, true)
+            if hit then
+                local mode = lfs.attributes(root .. "/" .. name, "mode")
+                if mode == "directory" or mode == "file" then
+                    removeTree(root .. "/" .. name)
+                    removed = removed + 1
+                end
+            end
+        end
+    end
+    if removed > 0 then
+        logger.info("xread beta leftovers cleaned:", removed)
+    end
+    return removed
 end
 
 --- 记录本次已安装的包，并清理超出保留数量的旧包（压缩包 + 同名解压目录）
@@ -359,7 +443,7 @@ local function noteAppliedPackage(root, base, keep)
         removeTree(root .. "/" .. names[i] .. ".bak")   -- 安装失败回滚副本
         -- 清理历史压缩包时三种扩展名都试一遍（zip/tar.gz/tgz 混用也能清干净）
         for _, e in ipairs({ ".zip", ".tar.gz", ".tgz" }) do
-            pcall(os.remove, root .. "/" .. names[i] .. e)
+            probe(os.remove, root .. "/" .. names[i] .. e)
         end
     end
     local kept = {}
@@ -446,13 +530,13 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
     local arc                     -- 提到 pcall 外，保证任何分支都能 close
     local applied = {}            -- { { target=, bak=路径|"absent" }, ... } 按替换顺序
 
-    local okall, changed, skipped = pcall(function()
+    local okall, changed, skipped = guardText(function()
         -- 解压目标：与压缩包同名同级的目录；先清空，避免上次残留混进来
         removeTree(extract_dir)
         ensureDir(extract_dir)
         removeTree(backup_dir)
         ensureDir(backup_dir)
-        local okreq, Archiver = pcall(require, "ffi/archiver")
+        local okreq, Archiver = probe(require, "ffi/archiver")
         if not okreq then error("当前固件不支持压缩包解压：" .. tostring(Archiver), 0) end
         arc = Archiver.Reader:new()
         if not arc:open(archive_path) then error("无法打开更新包", 0) end
@@ -481,7 +565,7 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
 
         local changed_n, skipped_n, failed = 0, 0, nil
         for i, e in ipairs(entries) do
-            if on_progress then pcall(on_progress, i, #entries, e.rel, 0) end
+            if on_progress then probe(on_progress, i, #entries, e.rel, 0) end
             local content = arc:extractToMemory(e.key)
             if not content then
                 failed = failed or {}
@@ -491,7 +575,7 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
                     local pv = parseVersionFromFile(content)
                     if not pv then error("更新包缺少版本号", 0) end
                     -- 包内版本为唯一事实来源：绝不装旧包/同版本包
-                    if local_version and not Updater.versionNewer(pv, local_version) then
+                    if local_version and not Updater.isUpgrade(self.channel, pv, local_version) then
                         error("包内版本 " .. tostring(pv)
                             .. " 不高于本地 " .. tostring(local_version) .. "，跳过", 0)
                     end
@@ -532,7 +616,7 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
                         os.remove(tmp)
                         failed = failed or {}
                         failed[#failed + 1] = e.rel .. "（写入不完整，可能是磁盘已满）"
-                    elseif e.rel:match("%.lua$") and not pcall(loadfile, tmp) then
+                    elseif e.rel:match("%.lua$") and not probe(loadfile, tmp) then
                         -- 覆盖前先做语法校验：包里的 .lua 半截/编码损坏时，
                         -- 直接替换上去会让插件下次启动就崩，而更新入口就在插件内部，
                         -- 用户再也没有办法从界面修好它。
@@ -573,7 +657,7 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
 
     -- 无论成败都要关句柄：原来循环里 error() 会直接跳出，arc:close() 被跳过，
     -- libarchive 句柄泄漏，反复检查更新后固件句柄耗尽。
-    if arc then pcall(arc.close, arc) end
+    if arc then probe(arc.close, arc) end
 
     if not okall then
         -- 回滚已替换的文件（逆序），清掉半成品解压目录；压缩包保留便于排查
@@ -586,7 +670,7 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
                 if copyFile(rec.bak, rb) then atomicReplace(rb, rec.target) end
             end
         end
-        pcall(removeTree, extract_dir)
+        probe(removeTree, extract_dir)
         removeTree(backup_dir)
         error(changed, 0)
     end
@@ -617,7 +701,7 @@ function Updater:applyPackage(manifest, on_progress)
     -- 后端列目录不返回 md5：尝试同名 .md5 sidecar（发布端自动生成）
     local want_md5 = manifest.package_md5
     if not want_md5 then
-        local ok_side, side = pcall(function()
+        local ok_side, side = guard(function()
             local b = self:httpFetch(zip_name .. ".md5")
             return type(b) == "string" and b:match("^%s*(%x+)%s*$") or nil
         end)
@@ -633,7 +717,7 @@ function Updater:applyPackage(manifest, on_progress)
         error("写入更新包失败（可能磁盘已满）：" .. archive_path, 0)
     end
 
-    local okall, changed, skipped = pcall(function()
+    local okall, changed, skipped = guardText(function()
         if manifest.package_size and #body ~= tonumber(manifest.package_size) then
             error("更新包大小不符", 0)
         end
@@ -650,14 +734,14 @@ end
 function Updater:findLocalPackages()
     local dir = (self.plugin_root or Updater.getPluginRoot()):gsub("/+$", "") .. "/"
     local out = {}
-    local ok, iter, obj = pcall(lfs.dir, dir)
+    local ok, iter, obj = probe(lfs.dir, dir)
     if ok then
         for name in iter, obj do
             local ext = archiveExt(name)
             local path = dir .. name
             if ext and lfs.attributes(path, "mode") == "file" then
                 local version = parseVersionFromName(name)
-                if version then
+                if version and Updater.channelAllows(self.channel, version) then
                     out[#out + 1] = {
                         name = name,
                         path = path,
@@ -677,7 +761,7 @@ end
 function Updater:checkLocal()
     local local_version = self:getLocalVersion()
     local best = self:pickLatest(self:findLocalPackages())
-    if not best or not Updater.versionNewer(best.version, local_version) then
+    if not best or not Updater.isUpgrade(self.channel, best.version, local_version) then
         return nil
     end
     return {
@@ -748,10 +832,10 @@ function Updater:check()
     end
     local best = self:pickLatest(candidates)
     if not best then
-        error("更新目录中没有可识别的规范更新包（zip/tar.gz/tgz）", 0)
+        error("本地和远端均没有检查可用的最新版本", 0)
     end
     local manifest = packageInfoFromCandidate(best)
-    local newer = Updater.versionNewer(best.version, local_version)
+    local newer = Updater.isUpgrade(self.channel, best.version, local_version)
     return manifest, {
         newer = newer,
         local_version = local_version,

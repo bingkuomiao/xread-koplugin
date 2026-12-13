@@ -10,6 +10,25 @@ local M = {}
 
 --- DJB2 字符串散列，返回 8 位小写十六进制。
 --- 用于缓存键 / 文件名指纹；同名不同 URL 的书互不干扰。
+--- 0.6.265（问题归档 #4）：体积按量级换算成可读单位。
+--- 规则：< 1K 显示 B；< 1M 显示 K；< 1G 显示 M；再大显示 G。保留 1 位小数，
+--- 但整数结果不带 ".0"（146 KB / 1.2 MB / 3.4 GB）。
+function M.humanSize(bytes)
+    local n = tonumber(bytes)
+    if not n or n < 0 then return "0 B" end
+    local function fmt(v, unit)
+        local rounded = math.floor(v * 10 + 0.5) / 10
+        if rounded == math.floor(rounded) then
+            return string.format("%d %s", math.floor(rounded), unit)
+        end
+        return string.format("%.1f %s", rounded, unit)
+    end
+    if n < 1024 then return string.format("%d B", math.floor(n)) end
+    if n < 1024 * 1024 then return fmt(n / 1024, "KB") end
+    if n < 1024 * 1024 * 1024 then return fmt(n / (1024 * 1024), "MB") end
+    return fmt(n / (1024 * 1024 * 1024), "GB")
+end
+
 function M.hash(s)
     local h = 5381
     s = tostring(s or "")
@@ -93,6 +112,10 @@ function M.isVolumeNode(c)
     local has_url = (type(c.url) == "string" and c.url ~= "")
         or (type(c.chapterUrl) == "string" and c.chapterUrl ~= "")
     if has_url then return false end
+    -- 0.6.260：既没有 url、又连标题都没有的节点，不管后端给没给卷标记都不可读。
+    -- 实测目录里夹着这种空节点（第 477 项就是），跳过去只能永远停在占位正文，
+    -- 页脚显示「正文」、翻页被当成书尾吞掉。
+    if tostring(c.title or c.name or ""):gsub("%s", "") == "" then return true end
     if c.isVolume == true or c.is_directory == true or c.isDirectory == true then
         return true
     end

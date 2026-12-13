@@ -18,6 +18,7 @@
 --   Perf.mark("catalog_shown")  -- 只打当前时刻 + 内存 + 累计刷新次数
 -- 输出前缀固定 [XREAD_PERF]，不会干扰 [XREAD_AUTOTEST] 的断言。
 
+local Safe = require("xread.err").scope("perf")
 local M = {}
 
 local function enabled()
@@ -25,23 +26,23 @@ local function enabled()
 end
 
 local function now()
-    local ok, socket = pcall(require, "socket")
+    local ok, socket = Safe.probe(require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
     return os.clock()
 end
 
 local function emit(fmt, ...)
-    local ok, line = pcall(string.format, fmt, ...)
+    local ok, line = Safe.safe(string.format, fmt, ...)
     if not ok then return end
     print("[XREAD_PERF] " .. line)
-    pcall(function() io.stdout:flush() end)
+    Safe.safe(function() io.stdout:flush() end)
 end
 
 -- ---------- setDirty 计数（e-ink 物理刷新成本） ----------
 M.paint = { ui = 0, full = 0, partial = 0, flush = 0 }
 
 local function installPaintCounter()
-    local ok, UIManager = pcall(require, "ui/uimanager")
+    local ok, UIManager = Safe.probe(require, "ui/uimanager")
     if not ok or not UIManager or UIManager._xread_perf_patched then return end
     UIManager._xread_perf_patched = true
     local orig = UIManager.setDirty
@@ -108,7 +109,82 @@ function M.mark(name, note)
         collectgarbage("count"), paint_suffix(), note and tostring(note) or "")
 end
 
--- ---------- 主线程卡顿看门狗 ----------
+-- ---------- 轻量聚合（高频点用，避免每张卡都 print/flush） ----------
+local sums = {}
+
+--- 当前毫秒；未开启性能采样时返回 0，调用方可直接做差。
+function M.now_ms()
+    if not enabled() then return 0 end
+    return now() * 1000
+end
+
+--- 累加一次采样，不立即输出。key 由 flush 统一打印。
+function M.add(key, ms, note)
+    if not enabled() then return end
+    local s = sums[key]
+    if not s then
+        s = { n = 0, total = 0, last = nil }
+        sums[key] = s
+    end
+    ms = tonumber(ms) or 0
+    s.n = s.n + 1
+    s.total = s.total + ms
+    s.last = note or s.last
+end
+
+--- seg(key)：同一轮构建内的分段取点器。
+--- 每次调用只累加「距上一次取点」的毫秒数，不 print、不 flush；
+--- 一轮结束用 flush(key) 打一行。原来的做法是每段一次 Perf.mark（print + flush），
+--- 十几段就把 I/O 时间算进了被测量的构建耗时里，既是噪声也是真实开销。
+--- @return function(name, note) 取点闭包；未开启性能采样时是空函数
+function M.seg(key)
+    if not enabled() then return function() end end
+    local k = tostring(key)
+    local last = now()
+    return function(name, note)
+        local t = now()
+        M.add(k .. "." .. tostring(name), (t - last) * 1000, note)
+        last = t
+    end
+end
+
+--- 输出聚合并清空；用于 build 一轮结束后的单行汇总。
+function M.flush(key, note)
+    if not enabled() then return end
+    local s = sums[key]
+    if not s then return end
+    sums[key] = nil
+    local avg = s.n > 0 and (s.total / s.n) or 0
+    emit("%s n=%d ms=%.1f avg=%.1f mem_kb=%.0f %s %s", tostring(key), s.n,
+        s.total, avg, collectgarbage("count"), paint_suffix(),
+        note and tostring(note) or (s.last and tostring(s.last) or ""))
+end
+
+-- ---------- flush_parts(prefix, note)：把同一前缀下的分段累加合成一行，按耗时降序。
+--- 用于「一轮构建由十几段组成」的场景：只打一行，既能看总账也能一眼看到大头。
+function M.flush_parts(prefix, note)
+    if not enabled() then return end
+    local p = tostring(prefix)
+    local parts, total = {}, 0
+    for k, s in pairs(sums) do
+        if k:sub(1, #p) == p then
+            parts[#parts + 1] = { name = k:sub(#p + 1), ms = s.total }
+            total = total + s.total
+            sums[k] = nil
+        end
+    end
+    if #parts == 0 then return end
+    table.sort(parts, function(a, b) return a.ms > b.ms end)
+    local out = {}
+    for _, it in ipairs(parts) do
+        out[#out + 1] = string.format("%s=%.1f", it.name, it.ms)
+    end
+    emit("%s n=%d sum=%.1f mem_kb=%.0f %s %s", p, #parts, total,
+        collectgarbage("count"), paint_suffix(), table.concat(out, " "))
+    if note then emit("%s note=%s", p, tostring(note)) end
+end
+
+--- 主线程卡顿看门狗 ----------
 -- 每 100ms 排一次 tick，记录两次 tick 的实际间隔；>300ms 说明主线程被同步
 -- 网络/大文件解码/大循环占住了（e-ink 上就是「点了没反应」的那几秒）。
 -- Trapper 协程里的 socket.http 不会让出，所以这类阻塞能被直接抓出来。
@@ -116,7 +192,7 @@ local _watching = false
 
 function M.watchdog(threshold_ms)
     if not enabled() or _watching then return end
-    local ok_ui, UIManager = pcall(require, "ui/uimanager")
+    local ok_ui, UIManager = Safe.probe(require, "ui/uimanager")
     if not ok_ui or not UIManager then return end
     _watching = true
     local limit = tonumber(threshold_ms) or 300
@@ -124,14 +200,40 @@ function M.watchdog(threshold_ms)
     -- KOReader 启动画面 + FileManager 首帧这段时间事件循环根本没转，
     -- 首个 tick 会把「开机耗时」当成一次卡顿误报（实测误报 2.5~5s）。
     local last = nil
+    -- 0.6.195：区分「真卡顿」和「空转窗口」。
+    -- 自动翻页/滚动用例在两次操作之间会主动等 1–3s，Xvfb 下外部抓屏也会让 SDL 停一下；
+    -- 这类空档里插件既没有在跑的采样段（M.current == "-"），也没有任何 setDirty 计数变化。
+    -- 之前一律记成 stall，性能报告就把这些空窗算成「主线程被占住」。现在只有
+    -- 空档期间确有活干（有采样段在跑，或期间发生过重绘）才记 stall，其余记 idle_gap。
+    local snap = nil
+    local function snap_now()
+        local p = M.paint or {}
+        return { p.ui or 0, p.full or 0, p.partial or 0, p.flush or 0 }
+    end
     local function tick()
         local t = now()
         local gap = last and (t - last) * 1000 or 0
         last = t
         if gap >= limit then
-            emit("stall ms=%.0f mem_kb=%.0f %s phase=%s", gap, collectgarbage("count"),
-                paint_suffix(), tostring(M.current))
+            local cur = snap_now()
+            local busy = (M.current ~= "-")
+            if snap then
+                for i = 1, #cur do
+                    if cur[i] ~= snap[i] then
+                        busy = true
+                        break
+                    end
+                end
+            end
+            if busy then
+                emit("stall ms=%.0f mem_kb=%.0f %s phase=%s", gap, collectgarbage("count"),
+                    paint_suffix(), tostring(M.current))
+            else
+                emit("idle_gap ms=%.0f mem_kb=%.0f %s phase=-", gap, collectgarbage("count"),
+                    paint_suffix())
+            end
         end
+        snap = snap_now()
         UIManager:scheduleIn(0.1, tick)
     end
     UIManager:scheduleIn(0.1, tick)

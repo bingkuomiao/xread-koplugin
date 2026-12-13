@@ -15,6 +15,7 @@
 --
 -- ✅ Lua 5.1 通用（只用 pcall / 模块表字段）。
 
+local Safe = require("xread.err").scope("httpclient")
 local http = require("socket.http")
 
 local HttpClient = {}
@@ -40,12 +41,12 @@ function HttpClient.request(req, timeout)
     local ok, r1, r2, r3
     if not t or t <= 0 then
         -- 不改超时：仍用 pcall 统一返回值
-        ok, r1, r2, r3 = pcall(http.request, req)
+        ok, r1, r2, r3 = Safe.safe(http.request, req)
     else
         if depth == 0 then saved_timeout = http.TIMEOUT end
         depth = depth + 1
         http.TIMEOUT = t
-        ok, r1, r2, r3 = pcall(http.request, req)
+        ok, r1, r2, r3 = Safe.safe(http.request, req)
         depth = depth - 1
         if depth == 0 then
             http.TIMEOUT = saved_timeout

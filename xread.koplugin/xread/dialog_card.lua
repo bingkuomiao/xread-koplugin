@@ -1,31 +1,15 @@
--- 统一卡片底座（Dialog Kit 三槽位）——全插件所有「卡」共用的唯一渲染核心。
---
--- 目的：提示/确认框（MessageBox）与进度卡（ProgressToast）都基于同一个 Card，
--- 视觉只有这一套：白底、2px 细线黑边、圆角；head（标题 + 右上细线 ✕）/
--- body（msg 主信息浓墨加粗 + note 说明弱化）/ actions（顶部横线 + 按钮等分
--- + 双按钮中间竖线，主按钮加粗、次按钮常规，触摸目标 ≥44px）。夜间交给系统
--- 整屏反色（黑底白字），与其它面板一致。
---
--- 为什么卡片本体走容器（FrameContainer + TextWidget）而不是自绘 bb:paintRect：
---   自绘背景在真机上出现过「框是白的、正文是黑的」半反色；容器路径与其它面板一致。
---   只有 1~2px 分隔线用 paintRect 画黑（与 2px 边框同路径，夜里自动变白）。
---
--- Card 是一个「可原地更新」的 widget：setText() 只改正文并局部重绘，不重建整张卡，
--- 所以进度卡每 150ms 刷一次数字也不会闪；按钮热区由 CardButton 自带（不靠坐标猜测）。
---
--- 用法：
---   local card = Card:new{
---       title = "失败", msg = "连接超时", note = "（服务器无响应）",
---       buttons = { { text="知道了", bold=true, callback=fn } },
---       show_close = true,          -- 进度卡传 false（过程态，无 ✕）
---       dismissable = true,         -- 点卡片外是否关闭
---       on_close = fn, on_tap = fn,
---   }
---   UIManager:show(card)
---   card:setText("正在下载 42%", nil)   -- 原地更新正文
---   card:close()
---   card:buttonCenter(i) -> x, y        -- autotest 用：第 i 个按钮中心绝对坐标
+-- 统一卡片底座（Dialog Kit 三槽位）——全插件所有「卡」共用的唯一渲染核心。  目的：提示/确认框（MessageBox）与进度卡（ProgressToast）都基于同一个 Card，
+-- 视觉只有这一套：白底、2px 细线黑边、圆角；head（标题 + 右上细线 ✕）/ body（msg 主信息浓墨加粗 + note 说明弱化）/ actions（顶部横线 + 按钮等分
+-- + 双按钮中间竖线，主按钮加粗、次按钮常规，触摸目标 ≥44px）。夜间交给系统 整屏反色（黑底白字），与其它面板一致。 
+-- 为什么卡片本体走容器（FrameContainer + TextWidget）而不是自绘 bb:paintRect： 自绘背景在真机上出现过「框是白的、正文是黑的」半反色；容器路径与其它面板一致。
+-- 只有 1~2px 分隔线用 paintRect 画黑（与 2px 边框同路径，夜里自动变白）。  Card 是一个「可原地更新」的 widget：setText() 只改正文并局部重绘，不重建整张卡，
+-- 所以进度卡每 150ms 刷一次数字也不会闪；按钮热区由 CardButton 自带（不靠坐标猜测）。  用法： local card = Card:new{
+-- title = "失败", msg = "连接超时", note = "（服务器无响应）", buttons = { { text="知道了", bold=true, callback=fn } },
+-- show_close = true,          -- 进度卡传 false（过程态，无 ✕） dismissable = true,         -- 点卡片外是否关闭
+-- on_close = fn, on_tap = fn, } UIManager:show(card) card:setText("正在下载 42%", nil)   -- 原地更新正文 card:close()
+-- card:buttonCenter(i) -> x, y        -- autotest 用：第 i 个按钮中心绝对坐标
 
+local Safe = require("xread.err").scope("dialogcard")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
@@ -46,9 +30,9 @@ local Widget = require("ui/widget/widget")
 -- 0.6.99：边框弧度/颜色与 KOReader 原生弹窗（搜索框 InputDialog）对齐——
 -- 直接用 Size.radius.window / Size.border.window，原生框就是这两个值。
 -- 测试环境可能没有 ui/size，pcall 回退保证单测可跑。
-local ok_size, Size = pcall(require, "ui/size")
+local ok_size, Size = Safe.probe(require, "ui/size")
 if not ok_size or type(Size) ~= "table" then Size = nil end
-local UICommon = require("xread/ui_common")
+local UICommon = require("xread.ui_common")
 -- 纯工具层：折行（card_text）与 autotest 几何观测（card_autotest）已从布局核心拆出。
 local CardText = require("xread.card_text")
 local CardAutotest = require("xread.card_autotest")
@@ -85,7 +69,7 @@ function M.dismissAll(keep, keep_sticky)
         end
     end
     for _, card in ipairs(victim) do
-        pcall(function() card:close() end)
+        Safe.safe(function() card:close() end)
     end
     return #victim
 end
@@ -99,7 +83,6 @@ local BTN_H = 44              -- 触摸目标 ≥44px（Dialog Kit 约束）
 local CARD_RATIO = 0.72
 local CARD_MAX = 560
 local GAP_TOP = 0.04
-local CARD_RADIUS = 12
 local DIVIDER_H = 2
 local FACE_TITLE = 19
 local FACE_MSG = 19
@@ -158,7 +141,7 @@ function CardButton:init()
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
 end
 function CardButton:onTap()
-    if self.callback then pcall(self.callback) end
+    if self.callback then Safe.safe(self.callback) end
     return true
 end
 
@@ -334,7 +317,7 @@ function Card:_build()
                 height = self.btn_h,
                 bold = btn.bold == true or n_btn == 1,
                 callback = function()
-                    if btn.callback then pcall(btn.callback) end
+                    if btn.callback then Safe.safe(btn.callback) end
                     -- 「确定」这类按钮的业务回调可能只收起按钮行（hideButtons）让任务继续，
                     -- 此时不能无条件关掉整张卡。默认仍关闭；需要保留卡片的按钮显式传
                     -- close_on_tap=false（见 progress_toast 的「确定」）。
@@ -481,11 +464,19 @@ function Card:onClose()
     return true
 end
 function Card:close()
-    if self._closed then return end
+    if self._closed then
+        -- 兜底：旧版 Overlay 曾把新卡在 show 前误关（_closed=true 却仍在屏），
+        -- 此时按钮/✕ 再走这里会被直接 return，弹窗永远关不掉。只要它确实还在
+        -- UIManager 栈里，就强制摘一次；不影响正常已关闭卡（栈里已不存在）。
+        if UIManager:isWidgetShown(self) then
+            UIManager:close(self, Repaint.full_mode())
+        end
+        return
+    end
     self._closed = true
     M.untrack(self)
-    if self.on_close then pcall(self.on_close) end
-    pcall(function() Repaint.close(self) end)   -- 0.6.132：close 自带整屏 full
+    if self.on_close then Safe.safe(self.on_close) end
+    Safe.safe(function() Repaint.close(self) end)   -- 0.6.132：close 自带整屏 full
 end
 
 M.Card = Card

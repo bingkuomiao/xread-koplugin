@@ -1,11 +1,8 @@
--- 卡片文字工具：UTF-8 逐字拆分、像素测宽、按宽度贪心折行。
---
--- 从 dialog_card.lua 拆出的纯工具层，不依赖 Card 状态，也不画任何 widget，
--- 只回答「一段文字在给定字体/最大宽度下要折成哪几行」。布局核心在
--- dialog_card.lua:Card:_build() 里调用 wrapText 生成 TextWidget 行。
---
+-- 卡片文字工具：UTF-8 逐字拆分、像素测宽、按宽度贪心折行。  从 dialog_card.lua 拆出的纯工具层，不依赖 Card 状态，也不画任何 widget，
+-- 只回答「一段文字在给定字体/最大宽度下要折成哪几行」。布局核心在 dialog_card.lua:Card:_build() 里调用 wrapText 生成 TextWidget 行。 
 -- 提示文案都很短，这里的按字符贪心折行足够，没必要引入复杂排版引擎。
 
+local Safe = require("xread.err").scope("cardtext")
 local TextWidget = require("ui/widget/textwidget")
 
 local M = {}
@@ -28,7 +25,7 @@ end
 
 --- 用 TextWidget 实测文本像素宽；失败时退回按字节数粗估（不会因测量异常而不折行）。
 function M.measure(text, face, bold)
-    local ok, w = pcall(function()
+    local ok, w = Safe.safe(function()
         return TextWidget:new{ text = text, face = face, bold = bold }:getSize().w
     end)
     return ok and tonumber(w) or (tonumber(#text) or 0) * 10

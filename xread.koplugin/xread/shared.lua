@@ -1,49 +1,75 @@
--- xread.koplugin/xread/shared.lua
--- 跨实例共享的运行时状态（唯一一份）。
---
--- 为什么必须是模块级单例：书架在 FileManager 里、阅读器里是另一个插件实例，
--- 后台缓存和「当前正在读哪本书」两个实例必须看得见同一份数据，否则
--- 回到书架时旧实例会拿着过期的 txt_path 继续往后追章节。
---
--- 约定：这里只放「进程内一次性状态」，不放配置。所有持久化偏好都走
--- SETTINGS_FILE（xread.lua），别把两套东西混在一起。
-return {
-    client = nil,       -- 复用同一个 Client，登录 token 不用重复拿
-    ui = nil,           -- 当前 ReaderUI
-    fm = nil,           -- FileManager 里的插件实例（返回书架时用）
-    panel = nil,        -- 屏幕中间呼出的快捷面板
-    more_panel = nil,   -- 「更多」全屏面板（FM 与 ReaderUI 两个实例共享，防叠两层）
-    open_path = nil,    -- 当前真正在阅读器里打开的 TXT 路径（nil = 已退出书籍）
-    txt_path = nil,     -- 本次会话写的 TXT
-    txt_size = nil,     -- 打开/上次热加载时的文件大小，用于判断磁盘上有没有新章节
-    book = nil,
-    chapters = nil,
-    index = nil,
-    -- 当前 TXT 实际拼进去的章节范围（index .. index+max_chapters-1）；
-    -- TOC 只覆盖这一段，翻页换算全书章节号时需要它。
-    doc_first = nil,
-    doc_last = nil,
-    -- 0.6.138：漫画（CBZ）包内的「第几页 ↔ 第几话」布局，
-    -- 由 xread/comic_layout.lua 扫描包内图片名得到。CBZ 没有 TOC，
-    -- 没有这份布局就完全算不出当前在读第几话。
-    comic_layout = nil,
-    -- 当前打开的是否为漫画包（翻页/续章/落点走漫画分支）
-    is_comic = nil,
-    cover_paths = nil,  -- 书架这一页已缓存的封面，目录页复用
+-- xread.koplugin/xread/shared.lua — 跨实例共享的运行时状态（唯一一份）。
+-- FileManager 与 ReaderUI 是两个插件实例，必须看见同一份「当前在读哪本书」。
+-- 0.6.266：本表即状态契约，登记全部字段（含 nil 占位）；未登记的 SHARED.xxx
+-- 读写由 lint R8 直接拦下。新增状态先在此登记并写明归属（会话/UI/诊断）。
+-- 只放进程内一次性状态，不放配置（配置走 SETTINGS_FILE / xread.lua）。
+local M = {
+    -- 实例与 UI
+    client = nil, ui = nil, fm = nil, plugin = nil, settings = nil,
+    panel = nil, more_panel = nil, home_view = nil, shelf_view = nil,
+    catalog_cache_notify = nil, cover_paths = nil,
+    -- 当前书籍 / 正文（会话级，退出书籍时清）
+    book = nil, books = nil, chapters = nil, index = nil,
+    open_path = nil, txt_path = nil, txt_size = nil, doc_path = nil,
+    doc_first = nil, doc_last = nil, file_last = nil,
+    is_comic = nil, comic_layout = nil, comic_visual = nil, cache_visual = nil,
+    zh_mode = "none", read_start = nil, source_cursor = nil,
+    local_reading = nil, reloading = nil, doc_switching = nil,
+    -- 页脚 / 分页门控
+    footer_gate = nil, footer_gate_gen = nil, _footer_painted_text = nil,
+    _toc_page_snap = nil, _diag_page_key = nil, _diag_title_key = nil,
+    -- 换章 / 漫画落点
+    _chapter_turning = nil, _chapter_turning_gen = nil,
+    _chapter_turn_reason = nil, _chapter_switch_seen = nil,
+    _end_turn_path = nil, _end_turn_target = nil, _end_turn_at = nil,
+    _comic_land_gen = nil, _comic_land_lock = nil, _comic_open_fork = nil,
+    _comic_job = nil, _prefetch_tasks = nil, _next_batch_prefetch_key = nil,
+    _chrome_file = nil, _chrome_idx = nil, _ph_skip_net = nil,
+    _panel_just_opened = nil, _quick_panel_guard = nil,
+    -- 后台任务 / 目录扫描 / 诊断
+    _bg_dir_pids = nil, _bg_dir_fail = nil,
+    open_trace = nil, open_trace_book = nil, open_trace_chap = nil,
+    open_trace_t0 = nil, trace_seq = nil, _autotest_jump_done = nil,
     prev_end_action = nil,
-    -- 正文简繁转换模式（none / s 转简体 / t 转繁体）。
-    -- 原来是 main.lua 的模块级 local，拆模块后 zhText 与正文设置分处两个文件，
-    -- 放在共享状态里两边才看得到同一个值。
-    zh_mode = "none",
-    -- 0.6.116：缓存写入后通知目录页刷新灰底的回调（由 XRead init 注册，
-    -- 供 local 函数 bgStep / 上一章预缓存 poll 在子进程写盘后调用）。
-    catalog_cache_notify = nil,
-    -- 0.6.116：switchDocument 换章/换文档期间为 true，用于区分「跳章关旧文档」与「真正退出书籍」，
-    -- 避免退出清缓存时误把跳章当作退出而清掉刚缓存的章节。
-    doc_switching = nil,
-    -- 0.6.128：已移除 0.6.124 引入的页尾文字门控（_footer_pending / _footer_pending_gen）。
-    -- 门控试图用「掐空生成器 + 延迟解锁」控制页码与正文的先后，但无论解锁提前还是
-    -- 延后，真机上始终有「页码先于正文」或「正文先出、页码后出」的时序错位。
-    -- 现回归 KOReader 原生页尾绘制：页码由 ReaderFooter 自己随翻页/渲染刷新，
-    -- 不再人为延迟或门控。
+    -- 退出清理入口（方法，见文件末尾 clear_session 定义；占位登记供 R8 校验）
+    clear_session = nil,
 }
+
+-- 0.6.267：退出书籍时的会话清理收口到一处。
+-- 原来 onCloseDocument / closeBookToHome / closeBookToShelf 各自清一遍，
+-- 漏字段就会把上一本的 index / comic_layout 带进下一本（漫画页表算章节号、
+-- 目录灰底残留都是这么来的）。这里按「会话级」字段统一清，UI 级字段不动：
+-- client / ui / fm / plugin / settings / home_view / shelf_view / panel 等
+-- 属于实例与窗口，由各自的创建/关闭路径管理。
+local SESSION_FIELDS = {
+    -- 0.6.268：books 是书架的列表数据（跨会话），不是阅读会话状态，
+    -- 放进来一次 clear_session 就把书架清空（TC-14 books_keep=false）。
+    "book", "chapters", "index",
+    "open_path", "txt_path", "txt_size", "doc_path",
+    "doc_first", "doc_last", "file_last",
+    "is_comic", "comic_layout", "comic_visual", "cache_visual",
+    "read_start", "source_cursor", "local_reading", "reloading", "doc_switching",
+    "footer_gate", "footer_gate_gen", "_footer_painted_text",
+    "_toc_page_snap", "_diag_page_key", "_diag_title_key",
+    "_chapter_turning", "_chapter_turning_gen", "_chapter_turn_reason",
+    "_chapter_switch_seen", "_end_turn_path", "_end_turn_target", "_end_turn_at",
+    "_comic_land_gen", "_comic_land_lock", "_comic_open_fork",
+    "_comic_job", "_prefetch_tasks", "_next_batch_prefetch_key",
+    "_chrome_file", "_chrome_idx", "_ph_skip_net",
+    "_panel_just_opened", "_quick_panel_guard",
+    "open_trace", "open_trace_book", "open_trace_chap", "open_trace_t0",
+    "trace_seq", "_autotest_jump_done",
+}
+
+--- 清掉「当前会话」的全部状态；reason 只用于日志对账。
+--- @param reason string|nil
+function M.clear_session(reason)
+    for _i, key in ipairs(SESSION_FIELDS) do
+        M[key] = nil
+    end
+    if reason ~= nil and _G.logger then
+        _G.logger.dbg("xread session cleared:", tostring(reason))
+    end
+end
+
+return M

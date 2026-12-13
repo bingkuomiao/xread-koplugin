@@ -1,3 +1,5 @@
+local Safe = require("xread.err").scope("quickpanel")
+local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/quick_panel.lua
 
 -- 轻点屏幕中间呼出的浮动面板（样式参考微信读书 iOS 面板）：
@@ -6,6 +8,7 @@
 
 local UICommon        = require("xread.ui_common")
 local Repaint         = require("xread.miui.repaint")
+local Overlay         = require("xread.ui.overlay")
 
 local Prims           = require("xread.miui.ui_primitives")
 
@@ -15,7 +18,6 @@ local Geom            = require("ui/geometry")
 
 local Font            = require("ui/font")
 
-local Screen          = require("device").screen
 
 local Device          = require("device")
 
@@ -56,7 +58,7 @@ local QuickPanel = InputContainer:extend{
 
     cache_hint = "",
 
-    font_size = 22,
+    font_size = 18,
 
     on_catalog = nil,
 
@@ -92,7 +94,7 @@ local scaled = UiKit.scaled
 local fillRound = UiKit.fill_round
 
 
-local clamp = UiKit.clamp
+local clamp = require("xread.ui.metrics").clamp
 
 -- ---------- 可点击的小图标 / 文字 ----------
 
@@ -239,7 +241,7 @@ function GridCell:init()
 
     if self.icon then
 
-        local ok, w = pcall(function()
+        local ok, w = Safe.safe(function()
 
             return IconWidget:new{ icon = self.icon, width = icon_size, height = icon_size, alpha = true }
 
@@ -314,403 +316,202 @@ end
 -- ---------- 面板布局 ----------
 
 function QuickPanel.computeLayout()
-
-    local sw, sh = Screen:getWidth(), Screen:getHeight()
-
-    local card_w = math.min(sw - 2 * scaled(18), math.floor(sw * 0.88))
-
-    local pad = scaled(20)
-
-    local inner_w = card_w - 2 * pad - 2
-
-    local top_pad = scaled(16)
-
-    local header_h = scaled(34)
-
-    local slider_h = scaled(46)
-
-    local cell_h = scaled(92)
-
-    local gaps = scaled(14) + scaled(10) + scaled(18) + 2 * scaled(4) + scaled(14)
-
-    local card_h = top_pad + header_h + 2 * slider_h + 3 * cell_h + gaps + 2
-
-    local left = math.floor((sw - card_w) / 2)
-
-    -- 稍微偏下，跟参考图的浮动卡片位置接近
-
-    local top = math.floor((sh - card_h) * 0.56)
-
-    return {
-
-        screen_w = sw, screen_h = sh,
-
-        card_w = card_w, card_h = card_h,
-
-        pad = pad, inner_w = inner_w,
-
-        top_pad = top_pad, header_h = header_h, slider_h = slider_h,
-
-        cell_w = math.floor(inner_w / 4), cell_h = cell_h,
-
-        left = left, top = top,
-
-    }
-
+    -- 0.6.232：实现在 xread/ui/layout.lua（Layout.quick），这里只保留入口。
+    return Layout.quick()
 end
+local function buildQuickHeader(panel, L, cur, total)
+    local title = TextWidget:new{
+        text = (panel.book and panel.book.name) or _("阅读X"),
+        face = Font:getFace("tfont", scaled(16)),
+        fgcolor = Blitbuffer.COLOR_BLACK,
+        max_width = math.floor(L.inner_w * 0.60),
+    }
+    local counter = TextWidget:new{
+        text = T(_("%1 / %2"), tostring(cur), tostring(total)),
+        face = Font:getFace("cfont", scaled(12)),
+        fgcolor = Blitbuffer.COLOR_GRAY_6,
+    }
+    local close_w = UICommon.closeButtonSize()
+    local close_mark = UICommon.closeButtonAtEdge(function() panel:close() end, L.pad)
+    return HorizontalGroup:new{
+        title,
+        HorizontalSpan:new{ width = math.max(scaled(6),
+            L.inner_w - close_w - scaled(10) - title:getSize().w - counter:getSize().w) },
+        counter,
+        HorizontalSpan:new{ width = scaled(10) },
+        close_mark,
+    }
+end
+
+local function buildChapterRow(panel, L, cur, total)
+    local chapter_ratio = total > 0 and clamp(cur / total, 0, 1) or 0
+    local icon_w = scaled(30)
+    local side_gap = scaled(12)
+    local track_w = L.inner_w - 2 * icon_w - 2 * side_gap
+    local chapter_track = SliderTrack:new{
+        width = track_w, height = L.slider_h, ratio = chapter_ratio,
+        on_seek = function(ratio)
+            if panel.on_seek_chapter then panel.on_seek_chapter(ratio) end
+        end,
+    }
+    panel.chapter_track = chapter_track
+    return HorizontalGroup:new{
+        align = "center",
+        iconBox("chevron.first", scaled(20), icon_w, L.slider_h,
+            function() if panel.on_prev_chapter then panel.on_prev_chapter() end end),
+        HorizontalSpan:new{ width = side_gap },
+        chapter_track,
+        HorizontalSpan:new{ width = side_gap },
+        iconBox("chevron.last", scaled(20), icon_w, L.slider_h,
+            function() if panel.on_next_chapter then panel.on_next_chapter() end end),
+    }
+end
+
+local function buildFontRow(panel, L)
+    local FONT_MIN, FONT_MAX = 12, 48
+    local font_ratio = clamp((panel.font_size - FONT_MIN) / (FONT_MAX - FONT_MIN), 0, 1)
+    local icon_w = scaled(30)
+    local side_gap = scaled(12)
+    local track_w = L.inner_w - 2 * icon_w - 2 * side_gap
+    local a_badge = FrameContainer:new{
+        bordersize = 1, radius = scaled(17),
+        color = Blitbuffer.COLOR_GRAY_6,
+        background = Blitbuffer.COLOR_WHITE,
+        padding = 0, margin = 0,
+        width = scaled(34), height = scaled(34),
+        CenterContainer:new{
+            dimen = Geom:new{ w = scaled(34), h = scaled(34) },
+            TextWidget:new{
+                text = "A", face = Font:getFace("cfont", scaled(15)),
+                fgcolor = Blitbuffer.COLOR_BLACK,
+            },
+        },
+    }
+    local font_track = SliderTrack:new{
+        width = track_w - scaled(10), height = L.slider_h, ratio = font_ratio, dark = true,
+        on_seek = function(ratio)
+            local size = math.floor(FONT_MIN + ratio * (FONT_MAX - FONT_MIN) + 0.5)
+            panel:applyFontDelta(size - panel.font_size)
+        end,
+    }
+    panel.font_track = font_track
+    panel.FONT_MIN, panel.FONT_MAX = FONT_MIN, FONT_MAX
+    return HorizontalGroup:new{
+        align = "center",
+        a_badge,
+        HorizontalSpan:new{ width = scaled(6) },
+        textBox("−", scaled(20), Blitbuffer.COLOR_GRAY_6, scaled(22), L.slider_h,
+            function() panel:applyFontDelta(-2) end),
+        HorizontalSpan:new{ width = scaled(10) },
+        font_track,
+        textBox("+", scaled(20), Blitbuffer.COLOR_GRAY_6, scaled(22), L.slider_h,
+            function() panel:applyFontDelta(2) end),
+    }
+end
+
+local function buildActionGrid(panel, L)
+    local function cell(icon, label, cb, hint)
+        return GridCell:new{
+            icon = icon, label = label, hint = hint or "",
+            width = L.cell_w, height = L.cell_h, callback = cb,
+        }
+    end
+    local cache_cell
+    cache_cell = cell("move.down", _("缓存"), function()
+        if panel.on_cache then panel.on_cache() end
+    end, panel.cache_hint or "")
+    panel.cache_cell = cache_cell
+    local function closeThen(cb)
+        return function()
+            panel:close()
+            if cb then cb() end
+        end
+    end
+    return {
+        HorizontalGroup:new{
+            cell("book.opened", _("目录"), closeThen(panel.on_catalog)),
+            cache_cell,
+            cell("info", _("阅读记录"), closeThen(panel.on_stats)),
+            cell("appbar.contrast", _("夜晚"), function()
+                if panel.on_night then panel.on_night() end
+            end),
+        },
+        HorizontalGroup:new{
+            cell("chevron.left", _("上一章"), function()
+                if panel.on_prev_chapter then panel.on_prev_chapter() end
+            end),
+            cell("chevron.right", _("下一章"), function()
+                if panel.on_next_chapter then panel.on_next_chapter() end
+            end),
+            cell("cre.render.reload", _("刷新"), closeThen(panel.on_reload)),
+            cell("wifi", _("同步进度"), function()
+                if panel.on_sync then panel.on_sync() end
+            end),
+        },
+        HorizontalGroup:new{
+            cell("appbar.settings", _("设置"), closeThen(panel.on_settings)),
+            cell("home", _("书架"), closeThen(panel.on_shelf)),
+            cell("appbar.textsize", _("缩小"), function() panel:applyFontDelta(-2) end),
+            cell("plus", _("放大"), function() panel:applyFontDelta(2) end),
+        },
+    }
+end
+
 function QuickPanel:init()
-
     local L = QuickPanel.computeLayout()
-
     self.layout = L
-
     self.dimen = Geom:new{ x = 0, y = 0, w = L.screen_w, h = L.screen_h }
-
+    -- 与 modal 同类：声明半透明，避免反复 setDirty("ui") 把背景遮罩越压越黑。
+    self.alpha = 0.5
     if Device:hasKeys() then
-
         self.key_events.Close = { { Device.input.group.Back } }
-
     end
 
     local chapters = self.chapters or {}
-
     local total = #chapters
-
     local cur = math.max(1, math.min(self.index or 1, math.max(1, total)))
-
-    self.font_size = self.font_size or 22
-
-    -- 顶部信息条：书名 + N/M + ✕
-
-    local title = TextWidget:new{
-
-        text = (self.book and self.book.name) or _("阅读X"),
-
-        face = Font:getFace("tfont", scaled(16)),
-
-        fgcolor = Blitbuffer.COLOR_BLACK,
-
-        max_width = math.floor(L.inner_w * 0.60),
-
-    }
-
-    local counter = TextWidget:new{
-
-        text = T(_("%1 / %2"), tostring(cur), tostring(total)),
-
-        face = Font:getFace("cfont", scaled(12)),
-
-        fgcolor = Blitbuffer.COLOR_GRAY_6,
-
-    }
-
-    -- 关闭按钮与其它弹出页统一：纯黑 ✕、贴到卡片边框内侧
-    local close_w = UICommon.closeButtonSize()
-
-    local close_mark = UICommon.closeButtonAtEdge(
-
-        function() self:close() end, L.pad)
-
-    local header = HorizontalGroup:new{
-
-        title,
-
-        HorizontalSpan:new{ width = math.max(scaled(6),
-
-            L.inner_w - close_w - scaled(10) - title:getSize().w - counter:getSize().w) },
-
-        counter,
-
-        HorizontalSpan:new{ width = scaled(10) },
-
-        close_mark,
-
-    }
-
-    -- 第一条滑块：章节进度
-
-    local chapter_ratio = total > 0 and clamp(cur / total, 0, 1) or 0
-
-    local icon_w = scaled(30)
-
-    local side_gap = scaled(12)
-
-    local track_w = L.inner_w - 2 * icon_w - 2 * side_gap
-
-    local chapter_track = SliderTrack:new{
-
-        width = track_w, height = L.slider_h, ratio = chapter_ratio,
-
-        on_seek = function(ratio)
-
-            if self.on_seek_chapter then self.on_seek_chapter(ratio) end
-
-        end,
-
-    }
-
-    self.chapter_track = chapter_track
-
-    local row_chapter = HorizontalGroup:new{
-
-        align = "center",
-
-        iconBox("chevron.first", scaled(20), icon_w, L.slider_h,
-
-            function() if self.on_prev_chapter then self.on_prev_chapter() end end),
-
-        HorizontalSpan:new{ width = side_gap },
-
-        chapter_track,
-
-        HorizontalSpan:new{ width = side_gap },
-
-        iconBox("chevron.last", scaled(20), icon_w, L.slider_h,
-
-            function() if self.on_next_chapter then self.on_next_chapter() end end),
-
-    }
-
-    -- 第二条滑块：字号（深色轨道）
-
-    local FONT_MIN, FONT_MAX = 12, 48
-
-    local font_ratio = clamp((self.font_size - FONT_MIN) / (FONT_MAX - FONT_MIN), 0, 1)
-
-    local a_badge = FrameContainer:new{
-
-        bordersize = 1, radius = scaled(17),
-
-        color = Blitbuffer.COLOR_GRAY_6,
-
-        background = Blitbuffer.COLOR_WHITE,
-
-        padding = 0, margin = 0,
-
-        width = scaled(34), height = scaled(34),
-
-        CenterContainer:new{
-
-            dimen = Geom:new{ w = scaled(34), h = scaled(34) },
-
-            TextWidget:new{
-
-                text = "A", face = Font:getFace("cfont", scaled(15)),
-
-                fgcolor = Blitbuffer.COLOR_BLACK,
-
-            },
-
-        },
-
-    }
-
-    local font_track = SliderTrack:new{
-
-        width = track_w - scaled(10), height = L.slider_h, ratio = font_ratio, dark = true,
-
-        on_seek = function(ratio)
-
-            local size = math.floor(FONT_MIN + ratio * (FONT_MAX - FONT_MIN) + 0.5)
-
-            self:applyFontDelta(size - self.font_size)
-
-        end,
-
-    }
-
-    self.font_track = font_track
-
-    self.FONT_MIN, self.FONT_MAX = FONT_MIN, FONT_MAX
-
-    local row_font = HorizontalGroup:new{
-
-        align = "center",
-
-        a_badge,
-
-        HorizontalSpan:new{ width = scaled(6) },
-
-        textBox("−", scaled(20), Blitbuffer.COLOR_GRAY_6, scaled(22), L.slider_h,
-
-            function() self:applyFontDelta(-2) end),
-
-        HorizontalSpan:new{ width = scaled(10) },
-
-        font_track,
-
-        textBox("+", scaled(20), Blitbuffer.COLOR_GRAY_6, scaled(22), L.slider_h,
-
-            function() self:applyFontDelta(2) end),
-
-    }
-
-    -- 3×4 图标网格
-
-    local function cell(icon, label, cb, hint)
-
-        return GridCell:new{
-
-            icon = icon, label = label, hint = hint or "",
-
-            width = L.cell_w, height = L.cell_h, callback = cb,
-
-        }
-
-    end
-
-    local cache_cell
-
-    cache_cell = cell("move.down", _("缓存"), function()
-
-        if self.on_cache then self.on_cache() end
-
-    end, self.cache_hint or "")
-
-    self.cache_cell = cache_cell
-
-    local function closeThen(cb)
-
-        return function()
-
-            self:close()
-
-            if cb then cb() end
-
-        end
-
-    end
-
-    local grid_rows = {
-
-        HorizontalGroup:new{
-
-            cell("book.opened", _("目录"), closeThen(self.on_catalog)),
-
-            cache_cell,
-
-            cell("info", _("阅读记录"), closeThen(self.on_stats)),
-
-            cell("appbar.contrast", _("夜晚"), function()
-
-                if self.on_night then self.on_night() end
-
-            end),
-
-        },
-
-        HorizontalGroup:new{
-
-            cell("chevron.left", _("上一章"), function()
-
-                if self.on_prev_chapter then self.on_prev_chapter() end
-
-            end),
-
-            cell("chevron.right", _("下一章"), function()
-
-                if self.on_next_chapter then self.on_next_chapter() end
-
-            end),
-
-            cell("cre.render.reload", _("刷新"), closeThen(self.on_reload)),
-
-            cell("wifi", _("同步进度"), function()
-
-                if self.on_sync then self.on_sync() end
-
-            end),
-
-        },
-
-        HorizontalGroup:new{
-
-            cell("appbar.settings", _("设置"), closeThen(self.on_settings)),
-
-            cell("home", _("书架"), closeThen(self.on_shelf)),
-
-            cell("appbar.textsize", _("缩小"), function() self:applyFontDelta(-2) end),
-
-            cell("plus", _("放大"), function() self:applyFontDelta(2) end),
-
-        },
-
-    }
+    self.font_size = self.font_size or 18
+
+    local header = buildQuickHeader(self, L, cur, total)
+    local row_chapter = buildChapterRow(self, L, cur, total)
+    local row_font = buildFontRow(self, L)
+    local grid_rows = buildActionGrid(self, L)
 
     local content = VerticalGroup:new{
-
         align = "left",
-
         header,
-
         VerticalSpan:new{ width = scaled(14) },
-
         row_chapter,
-
         VerticalSpan:new{ width = scaled(10) },
-
         row_font,
-
         VerticalSpan:new{ width = scaled(18) },
-
         grid_rows[1],
-
         VerticalSpan:new{ width = scaled(4) },
-
         grid_rows[2],
-
         VerticalSpan:new{ width = scaled(4) },
-
         grid_rows[3],
-
     }
-
     local card = FrameContainer:new{
-
         bordersize = 1,
-
         radius = scaled(18),
-
         color = Blitbuffer.COLOR_GRAY_D,
-
         background = Blitbuffer.COLOR_WHITE,
-
         padding = 0, margin = 0,
-
         width = L.card_w, height = L.card_h,
-
         VerticalGroup:new{
-
             align = "left",
-
             VerticalSpan:new{ width = L.top_pad },
-
             HorizontalGroup:new{
-
                 HorizontalSpan:new{ width = L.pad },
-
                 content,
-
             },
-
             VerticalSpan:new{ width = scaled(14) },
-
         },
-
     }
-
     self._card = card
-
-    -- 只保留一个子 widget 用于事件传播；绘制由 paintTo 自己完成
-
-    -- （WidgetContainer:paintTo 只画 self[1]，但 propagateEvent 会遍历全部子项）
-
     self[1] = card
-
     self._L = L
-
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
-
 end
 
 -- ---------- 面板行为（重建补回：这批方法在迁移拼接时丢失） ----------
@@ -756,7 +557,8 @@ function QuickPanel:close()
 
     local cb = self.on_close
 
-    Repaint.close(self)   -- 0.6.132：close 自带整屏 full
+    -- 0.6.212：快捷面板也走 Overlay 的统一关闭/真实栈兜底，不再各自 Repaint.close。
+    Overlay.close(self, { channel = "quick_panel" })
 
     if cb then cb() end
 

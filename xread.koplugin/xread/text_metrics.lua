@@ -4,6 +4,7 @@
 -- getTextWidth；而 shelf_grid / catalog_view 的 wrapTitle 需要在不创建控件
 -- 的前提下反复测量候选串宽度。这里在缺失时补一个静态方法，
 -- 签名与调用方保持一致：TextWidget.getTextWidth(text, face, bold, kerning)
+local Safe = require("xread.err").scope("textmetrics")
 local TextWidget = require("ui/widget/textwidget")
 local RenderText = require("ui/rendertext")
 local Screen     = require("device").screen
@@ -12,7 +13,7 @@ if not TextWidget.getTextWidth then
     function TextWidget.getTextWidth(text, face, bold, kerning)
         if text == nil then return 0 end
         local use_kerning = kerning ~= nil and kerning ~= false and kerning ~= 0
-        local ok, size = pcall(function()
+        local ok, size = Safe.safe(function()
             return RenderText:sizeUtf8Text(0, Screen:getWidth(), face, tostring(text),
                 use_kerning, bold and true or false)
         end)

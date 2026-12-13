@@ -1,0 +1,173 @@
+-- xread/reader_footer.lua — 0.6.257：页脚刷新成组下沉
+--
+-- 原为 feature_quick_actions 里的 5 个 XRead 方法。它们只依赖 Context / SHARED /
+-- UIManager / Plog 与自身设置，不需要持有整个 XRead，故按「模块函数 + self」下沉。
+-- 语义完全保留：footerUpdate 仍是换文档窗口内的唯一出口，force 在 footer_gate
+-- 期间一律降级为 false；两拍刷新、漫画补画的代次守卫都不变。
+local Context = require("xread.context")
+local SHARED = require("xread.shared")
+local UIManager = require("ui/uimanager")
+local Repaint = require("xread.miui.repaint")
+local Plog = require("xread.core.plog")
+local Err = require("xread.err")
+
+local M = {}
+
+local function guard(fn, ...) return Err.safe("ui", "footer.guard", nil, fn, ...) end
+
+-- 0.6.129：页尾刷新的统一出口。
+--
+-- 背景（「页尾页码先于正文出现」的机制）：
+--   KOReader 的 footer:updateFooterText(true) 在 force_repaint 分支里做的是
+--     UIManager:widgetRepaint(self.view.footer, 0, 0)
+--     UIManager:setDirty(nil, "ui", self.footer_content.dimen)   -- 只含页尾区域
+--   即「单独重绘页尾 + 立即局部刷」。正文的像素则由 ReaderView 的整屏刷新产生，
+--   两者是两条独立的刷新链，没有共同事务边界。
+--   换章走 switchDocument，新文档在 ReaderUI:init 阶段就已经把 footer.pageno /
+--   pages 更新成新值（ReaderReady → ReaderFooter:onReaderReady / onPageUpdate），
+--   而正文要等 UIManager:show 之后的整屏帧 + settle 补刷才落地。
+--   此时任何一次 force 刷都会把「新页码」单独画到屏上，正文区域因未被刷新
+--   仍保留上一章的像素 —— 表现就是「页码先出现、正文还是上一章」。
+--
+-- 因此所有页尾刷新都走这里：
+--   · 换文档窗口内（SHARED.footer_gate）一律降级为 false：只更新文本与布局，
+--     不单独刷；文本由随后的整屏刷（settle 0.35s / 1.1s）带出来。
+--   · 非换文档窗口按调用方要求 force，行为与 0.6.128 一致。
+-- 返回值：本次是否真的执行了「强制重绘页尾」。
+function M.footerUpdate(self, force)
+    local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
+    if not footer or not footer.updateFooterText then return false end
+    if force and SHARED.footer_gate then force = false end
+    local ok = guard(function() footer:updateFooterText(force) end)
+    return ok and force and true or false
+end
+
+-- 0.6.171：跳章/续章后页脚章节名仍是上一章，翻一页才恢复。
+-- 根因：换文档落点后 footer.pageno 与新 TOC 不是同一帧就绪，
+-- 落点又常常还是第 1 页（和旧文档页码相同）→ 原生 onPageUpdate 不触发，
+-- 页脚文本没有重算，就保留了旧文档那一章的标题。
+-- 这里在落点后强制重算一次文本（必要时再补一次），不依赖翻页事件。
+function M.refreshChapterNow(self, idx)
+    -- 换章时触发方常常是「旧插件实例」（Context.current(self) 还指向已拆掉的 ReaderUI），
+    -- 那样拿到的 footer 是死的、重算等于没做（真机：新章正文已出、页尾还是上一章，
+    -- 翻一页才恢复）。优先用 SHARED.ui，只有它才跟着新文档走。
+    local ui = Context.current(self)
+    if not (ui and ui.document and SHARED.txt_path == ui.document.file) then
+        ui = SHARED.ui
+    end
+    local doc = ui and ui.document
+    if not (doc and doc.file and SHARED.txt_path == doc.file) then return end
+    local footer = ui.view and ui.view.footer
+    if not (footer and footer.updateFooterText) then return end
+    -- 换文档后 footer.pages 可能还停在旧文档/重排瞬间的值（真机：跳章后页脚
+    -- 显示「1 / 2」而不是「1 / 30」），这里按新文档的真实页数纠正一次。
+    guard(function()
+        local pc = tonumber(doc.getPageCount and doc:getPageCount())
+        if pc and pc > 0 and footer.pages ~= pc then
+            footer.pages = pc
+            if footer.progress_bar then footer.progress_bar.last = pc end
+        end
+    end)
+    -- 0.6.178 清理：删掉 0.6.171/172 的「落点钉章」（_footer_idx_hold / _landing_file）。
+    -- 那套补丁是给「页脚拿不到正确页码→章节」打的止血针：同一文件同一页 2s 内
+    -- 强制把页脚锁在跳章目标。0.6.176 起页脚已经按「屏上文档的 TOC」算章节、
+    -- 页码以 doc:getCurrentPage() 为准，钉章只会掩盖真实错误（用户实测：
+    -- 正文 488、页尾 486 被锁死不动，正是这层保护在生效）。这里彻底移除。
+    guard(function() footer:updateFooterText(true) end)
+    guard(function() Repaint.setDirty(footer, "ui") end)
+    -- 0.6.176：落点重算也落一条（调试级别），和 footer_title/footer_page 串起来看，
+    -- 能分清「落点那几拍重算没跑」还是「跑了但算错」。
+    guard(function()
+        local dname = doc and doc.file and doc.file:match("[^/\\]+$") or "-"
+        Plog.dlogd("footer_refresh", "pageno=%s idx=%s land=%s pages=%s first=%s last=%s doc=%s gate=%s",
+            tostring(footer.pageno), tostring(SHARED.index), tostring(idx), tostring(footer.pages),
+            tostring(SHARED.doc_first), tostring(SHARED.doc_last), dname,
+            tostring(SHARED.footer_gate and 1 or 0))
+    end)
+    if os.getenv("XREAD_DIAG") == "1" then
+        guard(function()
+            local t = ""
+            guard(function() t = footer:genFooterText() or "" end)
+            local pcd = 0
+            guard(function() pcd = doc:getPageCount() end)
+            print(string.format("[XREAD_DIAG] footer_refresh pageno=%s idx=%s pages=%s docpages=%s first=%s last=%s text=%s",
+                tostring(footer.pageno), tostring(SHARED.index), tostring(footer.pages),
+                tostring(pcd), tostring(SHARED.doc_first), tostring(SHARED.doc_last), tostring(t)))
+        end)
+    end
+end
+
+function M.refreshChapterSoon(self, index)
+    -- 0.6.178 清理：0.6.173 的「0 / 0.35 / 1.1 / 2.2 四拍」收敛成两拍。
+    -- 多拍是为了等 TOC 稳定，但也在反复重写页脚、制造刷新抖动；
+    -- 页脚章节名已由「屏上文档 TOC」直接算出，落点第 1 页有 doc_first 兜底，
+    -- 章内总页数在 TOC 建好后由下一次翻页/1.2s 补拍自然收敛，两拍足够。
+    guard(function() M.refreshChapterNow(self, index) end)
+    UIManager:scheduleIn(1.2, function()
+        guard(function() M.refreshChapterNow(self, index) end)
+    end)
+end
+
+-- 0.6.223：漫画开书后的页脚补画。
+-- CBZ 是图片文档，开书落点常常就是「本话最后一页」（pageno=pages），不会触发
+-- PageUpdate/PosUpdate；原生页脚又因为换文档门控只更新文本不单独重绘。
+-- 真机日志能对上：footer_page 已经生成 "12 / 12"，但整段没有 footer_paint。
+-- 这里在门控解除后显式强制画一次，只在漫画文档生效，不改变小说路径。
+function M.forceComicFooterPaint(self, reason)
+    if self:getSetting("reader_footer", "1") == "0" then
+        Plog.dlogd("footer_paint", "skip reason=%s why=reader_footer_off", tostring(reason))
+        return false
+    end
+    local ui = Context.current(self)
+    if not (ui and ui.document and SHARED.txt_path == ui.document.file) then
+        ui = SHARED.ui
+    end
+    local doc = ui and ui.document
+    if not (doc and doc.file and SHARED.txt_path == doc.file) then
+        Plog.dlogd("footer_paint", "skip reason=%s why=doc_mismatch txt=%s doc=%s",
+            tostring(reason), tostring(SHARED.txt_path), tostring(doc and doc.file))
+        return false
+    end
+    -- 以屏上文档扩展名为准：switchDocument 期间 SHARED.is_comic 可能被
+    -- 下一轮 openBook 提前清掉，但 .cbz 文档仍是漫画。
+    if not (tostring(doc.file):match("%.cbz$") or SHARED.is_comic) then
+        Plog.dlogd("footer_paint", "skip reason=%s why=not_comic", tostring(reason))
+        return false
+    end
+    local footer = ui.view and ui.view.footer
+    if not (footer and footer.updateFooterText) then
+        Plog.dlogd("footer_paint", "skip reason=%s why=no_footer", tostring(reason))
+        return false
+    end
+    guard(function()
+        local pageno = doc.getCurrentPage and doc:getCurrentPage()
+        if pageno and footer.pageno ~= pageno then footer.pageno = pageno end
+    end)
+    guard(function() footer:updateFooterText(true) end)
+    -- updateFooterText(true) 内部会 widgetRepaint + setDirty；再补一次 footer 区域，
+    -- 防止 footer_content.dimen 尚未建立时那一帧被 UIManager 丢掉。
+    guard(function() Repaint.setDirty(footer, "ui") end)
+    Plog.dlog("footer_paint", "force reason=%s pageno=%s pages=%s doc=%s",
+        tostring(reason), tostring(footer.pageno), tostring(footer.pages),
+        tostring(doc.file and doc.file:match("[^/\\]+$") or "-"))
+    return true
+end
+
+--- 漫画打开后按「门控解除 + 首帧 settle」补画两次页脚。
+--- 由 openIt 直接调用：onReaderReady 在 switchDocument 复用旧实例时不一定触发，
+--- 但 openIt 一定是每次漫画打开的必经点。
+function M.scheduleComicFooterPaint(self, reason)
+    local gen = (self._comic_footer_paint_gen or 0) + 1
+    self._comic_footer_paint_gen = gen
+    Plog.dlogw("footer_paint", "schedule reason=%s gen=%d", tostring(reason), gen)
+    for _, delay in ipairs({ 1.3, 2.6 }) do
+        UIManager:scheduleIn(delay, function()
+            if self._comic_footer_paint_gen ~= gen then return end
+            guard(function()
+                M.forceComicFooterPaint(self, reason .. "@" .. tostring(delay))
+            end)
+        end)
+    end
+end
+
+return M

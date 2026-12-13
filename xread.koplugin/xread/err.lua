@@ -1,0 +1,177 @@
+-- xread/err.lua — 统一异常包装与可回查错误号（0.6.205 / A3）
+--
+-- 目标：每一次“吞掉”的异常都留一个 E<模块><序号>，日志里能 grep 到，
+-- 用户报障时报这个号就能定位到具体一行 + traceback，而不是只有一个“操作失败”。
+--
+-- 用法：
+--   local Err = require("xread.err")
+--   local ok, v = Err.safe("net", "shelf.fetch", { url = url }, function() ... end)
+--   local fn = Err.wrap("ui", "panel.build", nil, function(a, b) ... end)
+--
+-- 约束：
+--   * 不改业务返回值语义：成功时原样透传所有返回值；失败时返回 nil, err_id。
+--   * 只在日志里加一行 [ERR]（warn 级），不弹窗、不改变控制流。
+--   * err_id 只在进程内自增，重启从 1 开始；跨会话靠 trace_id + 时间戳关联。
+
+local logger = require("logger")
+
+local Err = {}
+
+-- 模块前缀：E<字母><4 位序号>，一眼看出是哪个域
+local PREFIX = {
+    main = "M", net = "N", cache = "C", ui = "U",
+    comic = "K", data = "D", sync = "S", misc = "X",
+}
+
+local seq = 0
+
+--- 0.6.259：诊断日志的落盘出口，由 settings_log 的 log_tap 安装。
+--- [ERR] 是排查第一现场，不能因为「日志级别＝关闭」就从可导出日志里消失——
+--- 用户点「导出」拿到的包里连一条错误都没有，等于没法报障。
+Err.file_sink = nil
+
+--- 同一处错误反复失败（预取/轮询）时只打一次 traceback，其余折叠成计数，
+--- 否则 20~30 行 traceback 每轮刷一遍，控制台和日志文件都被淹没。
+local last_sig, last_at, dup_count = nil, 0, 0
+
+function Err.newId(mod)
+    seq = seq + 1
+    local p = PREFIX[tostring(mod or "misc")] or "X"
+    return string.format("E%s%04d", p, seq % 10000)
+end
+
+local function ctxText(ctx)
+    if type(ctx) ~= "table" then return tostring(ctx or "") end
+    local parts = {}
+    for k, v in pairs(ctx) do
+        local ok, s = pcall(tostring, v)
+        parts[#parts + 1] = tostring(k) .. "=" .. (ok and s or "?")
+    end
+    table.sort(parts)
+    return table.concat(parts, " ")
+end
+
+local function traceId()
+    local ok, s = pcall(function()
+        return tostring(SHARED and SHARED.open_trace or "-")
+    end)
+    return ok and s or "-"
+end
+
+--- 失败出口：写一行结构化错误日志。
+function Err.report(mod, op, id, ctx, err)
+    local tb = debug and debug.traceback and debug.traceback(tostring(err), 2) or tostring(err)
+    local line = string.format("[ERR] id=%s mod=%s op=%s trace=%s %s err=%s",
+        id, tostring(mod), tostring(op), traceId(), ctxText(ctx), tostring(err))
+    pcall(function() logger.warn("xread " .. line) end)
+    if type(Err.file_sink) == "function" then
+        pcall(Err.file_sink, line)
+    end
+    -- 同一 mod+op+错误文本 20s 内重复：只记一行折叠提示，不再打 traceback。
+    -- 折叠提示用 [ERRDUP] 而非 [ERR]：它不是新错误，不能让致命错误检测/日志统计把它算成一条新的 E 号。
+    local sig = tostring(mod) .. "|" .. tostring(op) .. "|" .. tostring(err):sub(1, 80)
+    local now = os.time()
+    local repeat_hit = (sig == last_sig) and (now - last_at) <= 20
+    last_sig, last_at = sig, now
+    if repeat_hit then
+        dup_count = dup_count + 1
+        local note = string.format("%s 同一错误重复（累计 %d 次），traceback 省略", id, dup_count + 1)
+        pcall(function() logger.warn("xread [ERRDUP] " .. note) end)
+        if type(Err.file_sink) == "function" then pcall(Err.file_sink, "[ERRDUP] " .. note) end
+        return id
+    end
+    dup_count = 0
+    -- traceback 单独一行，避免把首行撑爆（真机日志窗口很窄）
+    pcall(function()
+        -- 0.6.265（#11）：栈只留前 10 行 + 省略提示，避免一条错误刷 18 行。
+        local tb10 = tostring(tb):match("^[^\n]*(\n[^\n]*){0,9}") or tostring(tb)
+        for l in (tb10 .. "\n…（栈后段省略）"):gmatch("[^\n]+") do
+            logger.warn("xread [ERR] " .. id .. " " .. l)
+            if type(Err.file_sink) == "function" then
+                pcall(Err.file_sink, "[ERR] " .. id .. " " .. l)
+            end
+        end
+    end)
+    return id
+end
+
+--- safe(mod, op, ctx, fn, ...)：pcall 的可回查版本。
+--- @return true, ...（成功） | false, err_id, 原始文本（失败）
+--- 注意：第三个返回值是给人看的原文。要把失败原因弹给用户时用它，
+--- 不要拿 err_id 当消息——0.6.259 就因此让装包被拒、任务失败只剩一个 E 号。
+function Err.safe(mod, op, ctx, fn, ...)
+    if type(fn) ~= "function" then
+        local id = Err.newId(mod)
+        Err.report(mod, op, id, ctx, "not a function")
+        return false, id, "not a function"
+    end
+    local n = select("#", ...)
+    local args = { ... }
+    local res = { pcall(fn, unpack(args, 1, n)) }
+    if res[1] then
+        return true, unpack(res, 2, #res)
+    end
+    -- 0.6.259：内层已经记过 [ERR] 时，外层只把同一个 id 传回去，
+    -- 不再补一条 traceback——否则一次故障在真机日志里会出现两遍、三遍。
+    local text = tostring(res[2])
+    if type(res[2]) == "string" and res[2]:match("^E[A-Z]%d%d%d%d$") then
+        return false, res[2], text
+    end
+    local id = Err.newId(mod)
+    Err.report(mod, op, id, ctx, res[2])
+    return false, id, text
+end
+
+--- safe_text(mod, op, ctx, fn, ...)：同 Err.safe，但失败时把「原始错误文本」一并交回。
+--- 业务层要把失败原因原样回显给用户时用它（例如「包内版本 0.6.199 不高于本地 0.6.259，跳过」）：
+--- err_id 只用于日志和用户报障，绝不能当消息抛到界面上。
+--- @return true, ...（成功） | false, 原始文本, err_id（失败）
+function Err.safe_text(mod, op, ctx, fn, ...)
+    if type(fn) ~= "function" then
+        local id = Err.newId(mod)
+        Err.report(mod, op, id, ctx, "not a function")
+        return false, "not a function", id
+    end
+    local n = select("#", ...)
+    local args = { ... }
+    local res = { pcall(fn, unpack(args, 1, n)) }
+    if res[1] then return true, unpack(res, 2, #res) end
+    local text = tostring(res[2])
+    -- 内层已是 E 号（原文已在那一层进过日志）：只能把号当文本，避免再刷一遍
+    if text:match("^E[A-Z]%d%d%d%d$") then return false, text, text end
+    local id = Err.newId(mod)
+    Err.report(mod, op, id, ctx, res[2])
+    return false, text, id
+end
+
+--- probe(mod, op, fn, ...)：静默 pcall。
+--- 只给“预期可能失败且失败属正常”的探测调用用：可选 require（socket/archiver）、
+--- loadfile 语法探测、rmdir 回退、unschedule 未排队的定时器。这些不是错误，
+--- 走 Err.safe 会把 [ERR]+traceback 刷满日志，所以单独留一个不写日志的出口。
+function Err.probe(mod, op, fn, ...)
+    if type(fn) ~= "function" then return false, "not a function" end
+    return pcall(fn, ...)
+end
+
+--- scope(tag)：把模块前缀绑死，返回 { safe = ..., probe = ... }。
+--- 0.6.258：全仓收口后有几十个文件要各写一对 guard/probe 闭包，
+--- 统一用 scope 绑定，每个文件只多一行：
+---   local Safe = require("xread.err").scope("cache")
+---   Safe.safe(fn, ...)   -- 记 [ERR]
+---   Safe.probe(fn, ...)  -- 静默（预期可能失败）
+function Err.scope(tag)
+    local m = tostring(tag or "misc")
+    local S = {}
+    function S.safe(fn, ...) return Err.safe(m, m .. ".guard", nil, fn, ...) end
+    function S.probe(fn, ...) return Err.probe(m, m .. ".probe", fn, ...) end
+    return S
+end
+
+--- wrap(mod, op, ctx, fn)：返回一个同签名函数，异常不再向上抛。
+function Err.wrap(mod, op, ctx, fn)
+    return function(...)
+        return Err.safe(mod, op, ctx, fn, ...)
+    end
+end
+
+return Err

@@ -16,9 +16,11 @@
 -- 只在 direct-paint 阶段生效：加载完成（percent == nil）后不补刷，
 -- 与核心一致，交给随后阅读器的整屏刷新覆盖，避免额外闪一次。
 --
--- 说明：这里仍然沿用核心的「2s 首次延迟 + 500ms 节流」，不改变出现时机，
--- 只改变落点与观感。XREAD_OPEN_PROGRESS_INITIAL / _UPDATE 仅自动验收使用。
+-- 说明：沿用核心的「首次延迟 + 500ms 节流」。0.6.196 起首次延迟按屏幕分档：
+-- 非 e-ink 0.3s（点了就有反馈，快开不会闪），e-ink 仍 2s（避免整屏刷新闪动）。
+-- 只改变出现时机与落点，不改核心的绘制逻辑。XREAD_OPEN_PROGRESS_INITIAL / _UPDATE 仅自动验收使用。
 
+local Safe = require("xread.err").scope("engineprogress")
 local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen
 local Size = require("ui/size")
@@ -44,7 +46,7 @@ local geom               -- 当前绘制几何 {x, y, w, h, label_h, gap, pad}
 local not_before         -- 节流时间点
 
 local function now()
-    local ok, socket = pcall(require, "socket")
+    local ok, socket = Safe.probe(require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
     return os.time()
 end
@@ -92,7 +94,7 @@ local function build(g)
         bold = true,
         fgcolor = Blitbuffer.COLOR_BLACK,
     }
-    local ok_size, size = pcall(function() return label:getSize() end)
+    local ok_size, size = Safe.safe(function() return label:getSize() end)
     g.label_w = (ok_size and size and tonumber(size.w)) or 0
     g.label_h = (ok_size and size and tonumber(size.h)) or 0
     -- 整块（文字 + 间距 + 条）水平居中、垂直居中
@@ -121,11 +123,11 @@ local function paint(percent)
     local box_h = math.min(Screen:getHeight() - box_y, block_h + geom.pad * 2)
     -- 先铺一块白底：进度条自带白底，但这块白底同时保证「正在打开…」在任何
     -- 底层内容（首页卡片、封面）上都清晰。
-    pcall(function() Screen.bb:paintRect(box_x, box_y, box_w, box_h, Blitbuffer.COLOR_WHITE) end)
+    Safe.safe(function() Screen.bb:paintRect(box_x, box_y, box_w, box_h, Blitbuffer.COLOR_WHITE) end)
     if label and geom.label_h > 0 then
         local lx = left + math.floor((geom.w - geom.label_w) / 2)
         if lx < 0 then lx = 0 end
-        pcall(function() label:paintTo(Screen.bb, lx, top) end)
+        Safe.safe(function() label:paintTo(Screen.bb, lx, top) end)
     end
     local bar_y = top + geom.label_h + (geom.label_h > 0 and geom.gap or 0)
     widget:paintTo(Screen.bb, left, bar_y)
@@ -133,7 +135,7 @@ local function paint(percent)
     -- 优先 fast（纯黑白、开销最小，与核心一致）；老版本没有该接口时逐级退化。
     local refresh = Screen.refreshFast or Screen.refreshPartial or Screen.refreshFull
     if refresh then
-        pcall(refresh, Screen, box_x, box_y, box_w, box_h)
+        Safe.safe(refresh, Screen, box_x, box_y, box_w, box_h)
     end
 end
 
@@ -163,7 +165,7 @@ local function patched(self, percent)
         not_before = t + M.initial_delay
         return
     end
-    local ok, err = pcall(paint, percent)
+    local ok, err = Safe.safe(paint, percent)
     if not ok then
         logger.warn("[MiuRead][EngineProgress] paint failed", tostring(err))
         reset()
@@ -172,13 +174,21 @@ local function patched(self, percent)
     not_before = t + M.update_delay
 end
 
---- 安装（幂等）。mode：center（默认）/ hide / native
-function M.install(next_mode)
-    if next_mode then mode = next_mode end
+--- 装补丁（幂等）。真正的「替换 ReaderRolling.showEngineProgress」只在这里做一次。
+local function ensure_installed()
+    -- 0.6.196：出现阈值按屏幕分档。e-ink 上整屏刷新本身要几百毫秒，
+    -- 300ms 就弹进度条会「闪一下」，维持核心的 2s；LCD/桌面下 300ms 已经能感觉到等待，
+    -- 提前到 0.3s 更符合「点了就有反馈」，也不会因为快开（<300ms）而闪。
+    if not INSTALLED and M.initial_delay == 2 then
+        local ok_dev, Device = Safe.probe(require, "device")
+        if ok_dev and Device and Device.hasEinkScreen and not Device:hasEinkScreen() then
+            M.initial_delay = 0.3
+        end
+    end
     M.initial_delay = env_number("XREAD_OPEN_PROGRESS_INITIAL") or M.initial_delay
     M.update_delay = env_number("XREAD_OPEN_PROGRESS_UPDATE") or M.update_delay
     if INSTALLED then return true end
-    local ok, ReaderRolling = pcall(require, "apps/reader/modules/readerrolling")
+    local ok, ReaderRolling = Safe.probe(require, "apps/reader/modules/readerrolling")
     if not ok or type(ReaderRolling) ~= "table"
         or type(ReaderRolling.showEngineProgress) ~= "function" then
         logger.warn("[MiuRead][EngineProgress] showEngineProgress not found, skip")
@@ -187,10 +197,15 @@ function M.install(next_mode)
     ORIGINAL = ReaderRolling.showEngineProgress
     ReaderRolling.showEngineProgress = patched
     INSTALLED = true
+    logger.info("[MiuRead][EngineProgress] installed, mode=" .. tostring(mode))
     return true
 end
 
---- 设置显示方式（设置面板切换时调用，立即生效）
+--- 设置显示方式并确保补丁已装（设置面板切换 / 插件启动都走这里）
+-- 0.6.273（#1）：这里以前有两份同名 M.set_mode —— 0.6.139 把「居中/隐藏」两态
+-- 改成一个「隐藏」开关时重写了一遍，却忘了删上面那份带 install 的实现。Lua 后者
+-- 覆盖前者，于是「替换核心 showEngineProgress」这段代码从未执行过：不管选「隐藏」
+-- 还是默认居中，核心原生的左上角进度条都照旧画出来，开关等于摆设。
 function M.set_mode(next_mode)
     local v = tostring(next_mode or "")
     if v ~= "center" and v ~= "hide" and v ~= "native" then v = "center" end
@@ -198,6 +213,7 @@ function M.set_mode(next_mode)
         mode = v
         reset()
     end
+    return ensure_installed()
 end
 
 function M.get_mode()

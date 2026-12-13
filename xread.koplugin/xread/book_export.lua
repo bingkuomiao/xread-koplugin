@@ -1,18 +1,11 @@
--- xread.koplugin/xread/book_export.lua
--- 把后端书籍导出为 EPUB，写入 KOReader/Kindle 本地文档目录，供原生书架阅读。
---
+-- xread.koplugin/xread/book_export.lua 把后端书籍导出为 EPUB，写入 KOReader/Kindle 本地文档目录，供原生书架阅读。 
 -- Kindle 上 KOReader 与原生系统共用 /mnt/us/documents；其它平台用 KOReader
--- 的 home_dir（filemanagerutil.getDefaultDir）兜底到数据目录。后端没有整本下载
--- 接口，只有逐章 getBookContent，因此这里按目录逐章拉取后打包。
---
--- 两个关键设计（v0.6.14 起）：
---   1) **每章一个 XHTML**，而不是把几千章拼成一个 content.html。
---      单文件几 MB 时 crengine 打开极慢，Kindle 原生阅读器甚至会拒绝。
---   2) **失败章节统计**：超出阈值直接中止并报错，绝不把「（本章获取失败）」
---      写进书里再告诉用户"下载完成"——那样用户得到的是一本残书。
---
--- ✅ Lua 5.1 通用。
+-- 的 home_dir（filemanagerutil.getDefaultDir）兜底到数据目录。后端没有整本下载 接口，只有逐章 getBookContent，因此这里按目录逐章拉取后打包。 
+-- 两个关键设计（v0.6.14 起）： 1) **每章一个 XHTML**，而不是把几千章拼成一个 content.html。
+--      单文件几 MB 时 crengine 打开极慢，Kindle 原生阅读器甚至会拒绝。 2) **失败章节统计**：超出阈值直接中止并报错，绝不把「（本章获取失败）」
+--      写进书里再告诉用户"下载完成"——那样用户得到的是一本残书。  ✅ Lua 5.1 通用。
 
+local Safe = require("xread.err").scope("bookexport")
 local DataStorage = require("datastorage")
 local util        = require("util")
 local XUtil = require("xread.util")
@@ -42,14 +35,14 @@ end
 
 -- 文档目录：Kindle 原生可读 /mnt/us/documents；其余用 KOReader home_dir
 function BookExport:docDir()
-    local ok_fm, fm = pcall(function() return require("apps/filemanager/filemanagerutil") end)
+    local ok_fm, fm = Safe.safe(function() return require("apps/filemanager/filemanagerutil") end)
     local dir
     if ok_fm and fm and fm.getDefaultDir then
-        local ok, d = pcall(fm.getDefaultDir)
+        local ok, d = Safe.safe(fm.getDefaultDir)
         if ok and d and d ~= "" then dir = d end
     end
     if not dir or dir == "." then
-        local ok_dev, Device = pcall(function() return require("device") end)
+        local ok_dev, Device = Safe.safe(function() return require("device") end)
         if ok_dev and Device and Device.home_dir and Device.home_dir ~= "" then
             dir = Device.home_dir
         end
@@ -60,8 +53,7 @@ function BookExport:docDir()
     return dir
 end
 
--- 导出目录：文档目录下的 xread 专属子文件夹。
--- 不把 EPUB 直接撒进文档根目录，避免和用户其它本地书混在一起；
+-- 导出目录：文档目录下的 xread 专属子文件夹。 不把 EPUB 直接撒进文档根目录，避免和用户其它本地书混在一起；
 -- 打开 KOReader 文件管理器 -> xread 文件夹，只看到自己下载的书。
 function BookExport:exportDir()
     return self:docDir() .. "/xread"
@@ -112,8 +104,7 @@ end
 -- @param chapters  table 目录数组，每项含 url/chapterUrl/title
 -- @param getContent function(index, chapter) -> 正文字符串；返回 nil/"" 视为该章失败
 -- @param onProgress function(done, total) 可选进度回调
--- @param opts      table 可选 { max_fail_count=3, max_fail_ratio=0.05 }
--- @return path | nil, err, stats
+-- @param opts      table 可选 { max_fail_count=3, max_fail_ratio=0.05 } @return path | nil, err, stats
 --         stats = { total=, written=, failed= }
 function BookExport:createEpub(book, chapters, getContent, onProgress, opts)
     opts = opts or {}
@@ -121,11 +112,11 @@ function BookExport:createEpub(book, chapters, getContent, onProgress, opts)
         return nil, _("目录为空，无法导出")
     end
 
-    local ok_arch, Archiver = pcall(function() return require("ffi/archiver") end)
+    local ok_arch, Archiver = Safe.safe(function() return require("ffi/archiver") end)
     if not ok_arch then return nil, _("当前固件不支持 EPUB 打包") end
 
     local dir = self:exportDir()
-    local ok_mk = pcall(util.makePath, dir)
+    local ok_mk = Safe.probe(util.makePath, dir)
     if not ok_mk then return nil, _("文档目录不可写：") .. tostring(dir) end
 
     local path = self:exportPath(book)
@@ -144,7 +135,7 @@ function BookExport:createEpub(book, chapters, getContent, onProgress, opts)
     local manifest, spine, ncx_points = {}, {}, {}
     local fail_err
 
-    local ok, err = pcall(function()
+    local ok, err, err_text = Safe.safe(function()
         epub:setZipCompression("store")
         epub:addFileFromMemory("mimetype", "application/epub+zip", mtime)
         epub:setZipCompression("deflate")
@@ -176,7 +167,7 @@ function BookExport:createEpub(book, chapters, getContent, onProgress, opts)
                 failed = failed + 1
                 fail_err = fail_err or tostring(content)
             end
-            if onProgress then pcall(onProgress, i, total) end
+            if onProgress then Safe.safe(onProgress, i, total) end
 
             -- 边打边判：失败比例已经超标就没必要再耗下去
             if failed > max_fail_count and failed / i > max_fail_ratio then
@@ -222,16 +213,16 @@ function BookExport:createEpub(book, chapters, getContent, onProgress, opts)
     end)
 
     -- 无论成败都要关句柄（原来只在成功路径 close，异常时句柄泄漏 + 留下 .tmp）
-    local ok_close = pcall(function() epub:close() end)
+    local ok_close = Safe.safe(function() epub:close() end)
     if not ok or not ok_close then
-        pcall(os.remove, tmp)
-        return nil, _("EPUB 打包失败：") .. tostring(err or ""),
+        Safe.probe(os.remove, tmp)
+        return nil, _("EPUB 打包失败：") .. tostring(err_text or err or ""),
             { total = total, written = written, failed = failed }
     end
 
     -- 原子落盘：rename 失败必须回报失败，不能假装成功返回一个不存在的路径
     if not os.rename(tmp, path) then
-        pcall(os.remove, tmp)
+        Safe.probe(os.remove, tmp)
         return nil, _("无法写入目标文件：") .. tostring(path),
             { total = total, written = written, failed = failed }
     end
