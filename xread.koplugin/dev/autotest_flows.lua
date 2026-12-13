@@ -224,6 +224,43 @@ function M.run(ctx)
                 if SHARED.panel then self:startCacheMore(10) end
                 autotest_mark("flow=cache done")
             end)
+        elseif flow == "actions_probe" then
+            -- 0.6.291：首页按钮排原来的灰带是「没有自己的底」透出页面底色造成的。
+            -- 这里把按钮排单独画到灰底离屏图，读几个点位确认底色已盖成纸白。
+            UIManager:scheduleIn(3, function()
+                local ok, res = pcall(function()
+                    local Blitbuffer = require("ffi/blitbuffer")
+                    local Cards = require("xread.home.cards")
+                    local w, h = 900, 120
+                    local bb = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8)
+                    bb:fill(Blitbuffer.COLOR_GRAY_D)
+                    local bar = Cards.action_bar({
+                        { label = "更新", icon_key = "refresh" },
+                        { label = "搜索", icon_key = "search" },
+                        { label = "同步", icon_key = "sync" },
+                        { label = "夜晚", icon_key = "night" },
+                        { label = "设置", icon_key = "settings" },
+                    }, w, h)
+                    bar:paintTo(bb, 0, 0)
+                    local function px(x, y)
+                        -- 注意：Color8 重载了 __eq，任何 c == nil 都会走 __eq(nil) 崩掉，
+                        -- 这里只用 pcall + type 判定，不做相等比较。
+                        local ok2, c = pcall(function() return bb:getPixel(x, y) end)
+                        if not ok2 then return -1 end
+                        if type(c) == "number" then return c end
+                        local ok3, a = pcall(function() return c.a end)
+                        if ok3 and type(a) == "number" then return a end
+                        return -1
+                    end
+                    local out = string.format("bg=%d,%d,%d,%d mid=%d",
+                        px(3, 3), px(math.floor(w / 2), 3), px(w - 4, 3), px(3, h - 6),
+                        px(math.floor(w / 4), math.floor(h / 2)))
+                    bb:free()
+                    return out
+                end)
+                Autotest.log("actions_probe " .. (ok and tostring(res) or ("ERR " .. tostring(res))))
+                autotest_mark("flow=actions_probe done")
+            end)
         elseif flow == "stats" then
             UIManager:scheduleIn(4, function()
                 self:showReadingStats()

@@ -85,8 +85,11 @@ function M.stats(top_count)
     local header_h = scaled(56)
     local tabs_h = scaled(48)
     -- 0.6.229：排行榜由 3 本扩到 4 本；保留原来的区域高度与行距，不靠压缩间距硬塞。
-    local overview_h = scaled(200)
-    local trend_h = scaled(210)
+    -- 0.6.291：整屏下排名区还剩大量留白，行距放宽 14dp，并把上限提到 5 本；
+    -- 条目高度 item_h 同步按「文字+进度条+行距」实测口径算，空间不够时自动少放。
+    -- 0.6.291：总览卡/趋势卡原先各留了约一半空白，收窄后把高度让给排行榜
+    local overview_h = scaled(150)
+    local trend_h = scaled(160)
     -- 整屏撑满：内容区 = 屏幕高度 - 标题 - 页签。排名区按「条目真实高度」算，
     -- 剩下多少就留多少白（不再把行距强行拉大，实测拉大后内容会溢出卡片底部、
     -- 第 4 名被裁掉）。卡片本身盖满整屏，所以底部留白是整页底色，不是弹窗缝隙。
@@ -94,12 +97,11 @@ function M.stats(top_count)
     local max_content_h = card_h - header_h - tabs_h - 2 * scaled(8) - scaled(8)
     local max_list_h = max_content_h - overview_h - trend_h - 2 * scaled(10)
     if max_list_h < scaled(120) then max_list_h = scaled(120) end
-    -- 条目高度包含文字 + 进度条 + 行距；4 行完整落在卡内。
-    local item_h = scaled(55)
-    top_count = math.min(top_count or 0, 4,
-        math.max(1, math.floor((max_list_h - scaled(20) - scaled(12)) / item_h)))
+    -- 0.6.291：上限固定 5 本，具体放几本由渲染侧按实测行高决定（max_list_h 回传）
+    top_count = math.min(top_count or 0, 5)
     -- 排名卡只占内容实际需要的高度，避免把条目挤出可视区
-    local list_h = scaled(20) + top_count * item_h + scaled(12)
+    -- 名义条目高度：只在渲染侧拿不到 max_list_h 时兜底，不参与本数计算
+    local list_h = scaled(20) + top_count * scaled(55) + scaled(12)
     local content_h = max_list_h + overview_h + trend_h + 2 * scaled(10)
     if content_h > max_content_h then content_h = max_content_h end
     return {
@@ -109,7 +111,9 @@ function M.stats(top_count)
         header_h = header_h, tabs_h = tabs_h, content_h = content_h,
         overview_h = overview_h, trend_h = trend_h, list_h = list_h,
         top_count = top_count,
-        row_gap = 0,
+        -- 行距上限（渲染侧按剩余高度取 0~14dp 之间的值）
+        row_gap = scaled(14),
+        max_list_h = max_list_h,
         left = 0,
         top = 0,
     }

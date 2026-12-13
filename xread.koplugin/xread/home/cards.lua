@@ -1090,6 +1090,11 @@ local function action_bar(actions, width, height)
         if index < #actions then row[#row + 1] = HorizontalSpan:new{width = gap} end
     end
     local layered = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
+    -- 0.6.291：按钮排原来没有自己的底，透出整页浅灰，五个按钮连成一条灰带。
+    -- 补一层纸白底，只有图标/文字按启用状态取色（不启用时为灰）。
+    layered[#layered + 1] = fixed_frame(width, height, {
+        bordersize = 0, background = Blitbuffer.COLOR_WHITE,
+    })
     layered[#layered + 1] = row
     layered[#layered + 1] = OffsetContainer:new{
         x_off = 0, y_off = math.max(0, height - UiScale.line("thin")),

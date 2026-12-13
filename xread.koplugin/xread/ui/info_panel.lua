@@ -51,7 +51,9 @@ local function panel_width(spec)
     if spec.width then return spec.width end
     local sw = Screen:getWidth()
     if spec.edge == true then return sw end
-    return math.min(sw - Screen:scaleBySize(80), 700)
+    -- 0.6.291：原来限宽 700，在 1072 屏上只占 65%，标签与右侧取值被拉得很开。
+    -- 放到 860（约 80% 屏宽），左右各留 60 的呼吸位。
+    return math.min(sw - Screen:scaleBySize(60), 860)
 end
 
 --- 建面板并显示，返回 dialog（同时挂在 self.dialog 上）。

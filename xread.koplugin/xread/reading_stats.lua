@@ -579,26 +579,37 @@ function ReadingStats:buildContent()
     local top = {}
     for i = 1, math.min(self.L.top_count or 0, #ranked) do top[i] = ranked[i] end
     local top_max = (top[1] and top[1].sec > 0) and top[1].sec or 1
+    local list_title = TextWidget:new{
+        text = _("读得最多的书 · 累计"),
+        face = Font:getFace("tfont", scaled(14)),
+        fgcolor = Blitbuffer.COLOR_BLACK,
+    }
     local list_inner = VerticalGroup:new{
         align = "left",
-        TextWidget:new{
-            text = _("读得最多的书 · 累计"),
-            face = Font:getFace("tfont", scaled(14)),
-            fgcolor = Blitbuffer.COLOR_BLACK,
-        },
+        list_title,
         VerticalSpan:new{ width = scaled(6) },
     }
     local row_w = card_inner_w
+    -- smallCard 的 padding + 边框；预算用「排名区可用高度」，不再按条目常量硬算
+    local pad_px = scaled(8) + 1
+    local budget = (L.max_list_h or L.list_h or 0) - 2 * pad_px
+    local head_h = list_title:getSize().h + scaled(6)
     if #top == 0 then
-        list_inner[#list_inner + 1] = TextWidget:new{
+        local empty = TextWidget:new{
             text = _("暂无阅读记录，读一会儿书再来看看吧"),
             face = Font:getFace("cfont", scaled(12)),
             fgcolor = Blitbuffer.COLOR_GRAY_6,
         }
+        list_inner[#list_inner + 1] = empty
+        head_h = head_h + empty:getSize().h
     end
-    for i, item in ipairs(top) do
+    -- 0.6.291：行高随字号/设备变化，写死条目高度会把末名挤出卡片。
+    -- 先按实测行高决定放几本，再把剩余高度均分给行距（上限 L.row_gap）。
+    local avail = math.max(0, budget - head_h)
+    local rows, used = {}, 0
+    for _i, item in ipairs(top) do
         local name = TextWidget:new{
-            text = tostring(i) .. ". " .. item.name,
+            text = tostring(_i) .. ". " .. item.name,
             face = Font:getFace("cfont", scaled(12)),
             fgcolor = Blitbuffer.COLOR_BLACK,
             max_width = math.floor(row_w * 0.68),
@@ -608,23 +619,41 @@ function ReadingStats:buildContent()
             face = Font:getFace("cfont", scaled(11)),
             fgcolor = Blitbuffer.COLOR_GRAY_6,
         }
+        local row_h = name:getSize().h + scaled(3) + scaled(6) + scaled(6)
+        if used + row_h > avail then break end
+        used = used + row_h
+        rows[#rows + 1] = { name = name, dur = dur, ratio = item.sec / top_max }
+    end
+    local row_gap = 0
+    if #rows > 0 then
+        row_gap = math.min(L.row_gap or 0,
+            math.max(0, math.floor((avail - used) / #rows)))
+    end
+    for _i, r in ipairs(rows) do
         list_inner[#list_inner + 1] = VerticalGroup:new{
             align = "left",
             HorizontalGroup:new{
                 align = "bottom",
-                name,
+                r.name,
                 HorizontalSpan:new{ width = math.max(scaled(6),
-                    row_w - name:getSize().w - dur:getSize().w) },
-                dur,
+                    row_w - r.name:getSize().w - r.dur:getSize().w) },
+                r.dur,
             },
             VerticalSpan:new{ width = scaled(3) },
             BarLine:new{ width = row_w - scaled(7), height = scaled(6),
-                         ratio = item.sec / top_max },
-            -- 整屏页：行间留白按可用高度均分（L.row_gap），把排名区撑满
-            VerticalSpan:new{ width = scaled(6) + (L.row_gap or 0) },
+                         ratio = r.ratio },
+            -- 行间留白：基础 6 + 自适应出来的 row_gap（0~14dp）
+            VerticalSpan:new{ width = scaled(6) + row_gap },
         }
     end
-    local list = smallCard(L.inner_w, L.list_h, list_inner)
+    do
+        local AT = package.loaded["xread.autotest"]
+        if AT and AT.enabled and AT.enabled() then
+            AT.log(string.format("stats_fit max_list=%d budget=%d head=%d avail=%d used=%d gap=%d rows=%d title_h=%d",
+                L.max_list_h or -1, budget, head_h, avail, used, row_gap, #rows, list_title:getSize().h))
+        end
+    end
+    local list = smallCard(L.inner_w, head_h + used + row_gap * #rows + 2 * pad_px, list_inner)
     return VerticalGroup:new{
         align = "left",
         overview,
