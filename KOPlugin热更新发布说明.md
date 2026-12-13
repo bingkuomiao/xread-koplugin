@@ -6,7 +6,7 @@
 > 配套 `zip`（696576 B，md5 `cc3fa98ca9758b5823646aeb9de210cd`）与 `filelist.json` 已同步到 NAS `plugin/` 目录。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
-> 目标：**把规范命名的 zip 包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `publish_update.py` 发布完全兼容。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
+> 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
 
 ---
 
@@ -23,7 +23,7 @@ NAS（飞牛应用）上的 WebDAV 用户目录（真实路径由 `XREAD_NAS_REM
 └── ...
 ```
 
-> **服务端保留最近 3 个规范包**（`REMOTE_KEEP_PACKAGES=3`）：插件列目录后按包名语义版本挑最新，历史包留着不影响判断，还便于人工回退。更早的包由 `publish_update.py` 自动清理。设备端历次包单独留档，见第四节。
+> **服务端保留最近 3 个规范包**（`REMOTE_KEEP_PACKAGES=3`）：插件列目录后按包名语义版本挑最新，历史包留着不影响判断，还便于人工回退。出包脚本不管远端，更早的包上传后手动删除。设备端历次包单独留档，见第四节。
 > **没有 `manifest2.json`**——包名里的版本 + 包内 `_meta.lua` 就是全部依据，不需要任何清单文件。
 
 两种取包方式（都带鉴权，token 失效 401/403 自动重登一次，不依赖后端版本）：
@@ -59,22 +59,19 @@ xread.koplugin_v<版本号>_<YYYYMMDD-HHMMSS>.tar.gz
 
 > 只要文件名里的版本号最高，哪怕它的 `lastModified` 不是最新，也会被挑中；反之若一个包时间戳最新但版本更低，不会被误装。
 
-### 方式 B：publish_update.py 一键发布（旧流程，仍可用）
+### 方式 B：tools/release.sh 一次出两包（当前标准流程）
 
-> 新流程用 `xread.koplugin/tools/release.sh`（一次出 tar.gz + zip + 双 md5 + filelist.json）。`publish_update.py` 保留作兼容：它自己会重新打包，只产单个 tar.gz，不产测试版 zip。
-
-1. 改代码后升版本号：编辑 `xread.koplugin/_meta.lua` 的 `version = "0.6.1",`（必须比线上大）。
-2. 在有 Python3 + ssh 的电脑上（项目根目录）执行：
+1. 改代码后升版本号：编辑 `xread.koplugin/_meta.lua` 的 `version`（必须比线上大）。
+2. 在开发机执行：
 
 ```bash
-# 源码打包（默认 tar.gz；--format zip / tgz 可选）+ md5 sidecar + 目录索引 + 上传 NAS + 线上校验
-python3 publish_update.py --notes "本次更新说明" --ssh root@192.168.31.51 --ssh-port 2233
-# 已有规范包时直接发布：
-python3 publish_update.py --zip xread.koplugin_v0.6.7_20261125-214505.tar.gz \
-    --ssh root@192.168.31.51 --ssh-port 2233
+cd xread.koplugin
+bash tools/release.sh --stamp 20261213-1511     # 产物在 ../release/<版本>/v1/
 ```
 
-脚本自动：识别包内版本 → 规范命名 → 生成 `<包名>.md5`（强校验）与 `filelist.json`（raw/静态托管索引）→ tar.gz 字节流经 ssh 上传（fnOS 禁用 scp；**不用 shell 管道**，避免 Windows 下二进制流传输出问题）→ 保留最近 3 个包、清理更旧的 → 设置属主 `docker-xread` → 线上校验（列目录挑中包 + size/md5 + 包内版本一致性）。**不生成 manifest2.json。**
+脚本自动：连打两次比对 md5（不一致立即中止）→ 产出 `tar.gz`（发布版）、`zip`（测试版）、两份 `.md5`、`filelist.json`（只登记 tar.gz）→ 打印上传清单与测试版手动安装说明。它**不负责上传、也不清理远端旧包**。
+
+上传时：`tar.gz` + `.tar.gz.md5` + `filelist.json` 覆盖到 NAS `plugin/`；`zip` + `.zip.md5` 同目录放包但不改 filelist。上传后手动删掉第 4 个及更早的包（服务端只留 3 个）。
 
 ### 3. 真机点击更新
 
@@ -130,14 +127,14 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 更新入口只有服务端 `plugin/` 目录里的规范包：`xread.koplugin_v<版本>_<时间戳>.tar.gz`（`.zip`/`.tgz` 同样识别），放包即发布；
 - 插件列目录（webdav `getWebdavFileList` / raw `filelist.json`）按包名语义版本挑最新（支持 `-test` 等后缀），不按上传时间；
 - 下载后校验 size + 同名 `.md5` sidecar，以包内 `_meta.lua` 版本做最终裁决（须高于本地且与文件名一致），文件级 md5 增量替换；
-- 发布端 `publish_update.py` 只产规范包（**v0.6.7 起默认 tar.gz**，`--format zip/tgz` 可选）+ `.md5` sidecar + `filelist.json`，服务端保留最近 3 个包；无 manifest 清单、无回退、无旧散文件升级路径。
+- 发布端 `tools/release.sh` 一次产 `tar.gz`（发布版，进 filelist）+ `zip`（测试版，不进 filelist）+ 各自 `.md5` + `filelist.json`，同 stamp 两次构建 md5 一致；服务端保留最近 3 个包由人工维护；无 manifest 清单、无回退、无旧散文件升级路径。
 
 **包格式与本地更新（v0.6.2 / v0.6.4 起）**
 - 包格式：`zip` / `tar.gz` / `tgz` 三种均可（KOReader ffi/archiver 基于 libarchive，自动识别）；
 - 本地更新（不联网）：把规范命名的更新包（`xread.koplugin_v<版本>_<时间>.zip|.tar.gz|.tgz`）放到**插件目录内**（v0.6.4 起不再扫描同级目录），再点「更多 → 关于本机 → 检查更新」：**先从服务端列目录检查，服务端不可用或无更高版本时才安装本地包**；安装后源包挪入 `xread_update/` 留存。
 
 **真机端到端验证（2026-11-25，真实 NAS）**
-- 上传单个规范包并清理旧包后，`python3 publish_update.py --check` 列目录挑中该包、size/md5/包内版本一致；
+- 上传单个规范包并清理旧包后，WebDAV 列目录能挑中该包、size/md5/包内版本一致；
 - 模拟器本地降级到 v0.5.9 → 走 `getWebdavFileList` 列目录 → 识别远端 v0.6.0 → 下载 110 文件 → 增量应用（changed=1、skipped=109）→ 本地升到 v0.6.0；
 - main.lua / updater.lua 等文件 md5 与源码一致，同名 zip 与解压目录落盘、110 文件、包索引齐全；`webdav_e2e.sh` 结果 **PASS**。
 
@@ -180,7 +177,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 手动「检查更新」有回执：已是最新版本会明确提示；服务端与本地都没有包时提示「检查更新失败 + 原因」，不再静默无反应。
 - 错误文案统一洗白：去掉 `client.lua:141:` 这类源码位置和整条 URL，常见网络错误映射成中文（无法连接服务器／连接超时／地址无法解析／网络不可达）。
 - 更新请求加超时：列目录 10s、下载 30s，后端不可达时不会把首页同步拖死。
-- **发布包格式改为 tar.gz**：`publish_update.py` 默认 `--format targz`（`zip`/`tgz` 可选），产物 `xread.koplugin_v<版本>_<时间戳>.tar.gz` + `.md5` sidecar；插件端 0.6.2 起即支持该格式（libarchive 统一解包）。
+- **发布包格式改为 tar.gz**：`publish_update.py`（0.6.291 后已删除，改由 `tools/release.sh` 出包）默认 `--format targz`（`zip`/`tgz` 可选），产物 `xread.koplugin_v<版本>_<时间戳>.tar.gz` + `.md5` sidecar；插件端 0.6.2 起即支持该格式（libarchive 统一解包）。
 - 发布上传改为 **Python 打包 + 写 ssh stdin**（不再用 `tar | ssh` shell 管道）：Windows 下经 cmd.exe 转交二进制流曾出现「远端目录空、退出码仍 0」，改为字节流直传并对返回做 `UPLOAD_OK` 断言。
 - `--check` 线上列目录修正为 **GET** `getWebdavFileList`（POST 会 405，旧逻辑会误落到 filelist.json）。
 - 实测（2026-11-25，真实 NAS + 模拟器）：
@@ -242,7 +239,6 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 | `xread.koplugin/xread/updater.lua` | 插件端：列目录挑最新、zip 下载/校验/解压/文件级 md5 增量替换、包内版本裁决（无 manifest） |
 | `xread.koplugin/tools/release.sh` | **当前发布入口**：一次出发布版 tar.gz + 测试版 zip，各自 md5，只登记 tar.gz 进 filelist.json，内置可复现校验 |
 | `xread.koplugin/tools/build_release.py` | 底层可复现构建（同 stamp 多次 md5 一致），被 release.sh 调用 |
-| `publish_update.py` | 旧发布流程：规范命名、打包、上传、线上列目录校验（只产 tar.gz，与 release.sh 功能重叠） |
 | `_meta.lua` | 版本号唯一事实来源 |
 | `cases/12_update_zip.sh`（回归工程，不入库） | 列目录模式 zip 更新全流程（本地 http.server，不依赖 NAS） |
 | `cases/16_filelist_latest.sh`（回归工程，不入库） | 列目录挑最高语义版本（时间戳更新的低版本不误装）、包内版本裁决 |
@@ -253,12 +249,13 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 
 ```bash
 # 校验线上目录挑中的最新包（size/md5/包内版本，不下载源码）
-python3 publish_update.py --check
+curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'
+# 与本地 release/<版本>/v1/ 下的 .md5 sidecar 逐行比对
 
 # 本地模拟更新全流程（WSL Ubuntu）：列目录更新 + 挑最新 + 包留存
 bash /root/work/rev2/tests/run_all.sh --only 12_update_zip 16_filelist_latest 13_package_retention
 
-# 真实 NAS 端到端（需先 python3 publish_update.py --ssh ... 上传）
+# 真实 NAS 端到端（需先把 release/<版本>/v1 的 tar.gz + .md5 + filelist.json 上传到 plugin/）
 bash wsl-setup/webdav_e2e.sh 0.5.7     # 参数=把本地降级到的版本
 
 # 查看线上目录清单（浏览器或登录 token 后接口）

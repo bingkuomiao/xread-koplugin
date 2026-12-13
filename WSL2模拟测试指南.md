@@ -85,9 +85,9 @@ koplugin-test-kit.zip
 ├── xread.koplugin/                          # 最新源码 v0.6.291（225 文件）
 ├── xread.koplugin.zip                       # 可直接装真机的插件包
 ├── publish/xread.koplugin_v0.6.291_*.tar.gz # 规范命名热更新包（tar.gz 发布版 / zip 测试版）
-├── publish_update.py                        # 一键发布脚本（生成清单+打包+上传+校验+清理旧包）
 ├── KOPlugin热更新发布说明.md                # 热更新发布流程（含设备端包留档规则）
 ├── tools/build_release.py                   # 可复现出包（同 stamp 多次构建 md5 一致）
+├── tools/release.sh                         # 一次出发布版 tar.gz + 测试版 zip
 └── tools/release.sh                         # 一次出发布版(tar.gz) + 测试版(zip)
 # 回归工程不随仓库分发：在开发机 /root/work/rev2/tests（152 例，run_all.sh --resume 可续跑）
 └── wsl-setup/                               # quickstart.sh / webdav_e2e.sh（真实 NAS 端到端）
@@ -161,7 +161,7 @@ wsl.exe -d Ubuntu -u root -e bash -lc 'bash /mnt/d/koplugin/wsl-setup/webdav_e2e
 - TC-17 = 统一封面接口纯 Lua 单测（LuaJIT + mock socket.http，不依赖模拟器/NAS）：验证 `path=<customCoverUrl||coverUrl 原值>`、统一带 accessToken/secureKey/userNS、未登录网络书 URL 正确、Referer 为合法 header、本地书 401 重登重试。
 前三者用本地 http.server 模拟，只有 `webdav_e2e.sh` 需连真实 NAS。旧散文件更新用例（原 TC-11）已随老版本兼容代码一并移除。
 
-> 热更新现为纯列目录模式：列 `/plugin` 目录（webdav `getWebdavFileList` / raw `filelist.json`）按包名语义版本挑最新 zip，无 manifest 清单、无回退。发布端 `publish_update.py` 生成 filelist.json + 同名 `.md5` sidecar，服务端保留最近 3 个包。详见 `KOPlugin热更新发布说明.md`。
+> 热更新现为纯列目录模式：列 `/plugin` 目录（webdav `getWebdavFileList` / raw `filelist.json`）按包名语义版本挑最新包，无 manifest 清单、无回退。发布端 `tools/release.sh` 一次出 tar.gz（发布版，进 filelist）+ zip（测试版，不进 filelist），各带同名 `.md5` sidecar；服务端保留最近 3 个包。详见 `KOPlugin热更新发布说明.md`。
 
 ### 第 7 步：真机触摸全流程 / 全按钮遍历（TC-14~15）
 
@@ -223,8 +223,8 @@ DISPLAY=:99 import -window root /mnt/d/<路径>/manual_shot.png
 # 指定用例（用 cases/ 下的文件名，不要带 .sh）
 bash /root/work/rev2/tests/run_all.sh --only 02_reading_open 12_update_zip
 
-# 校验服务端热更新包
-python3 publish_update.py --check
+# 校验服务端热更新包（列目录 + md5 对拍）
+curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'
 
 # 页面截图 14 张（flow=more 等子页）上传资料库用
 bash wsl-setup/capture_pages.sh
