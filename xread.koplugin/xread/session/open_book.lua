@@ -33,7 +33,17 @@ function XRead:_cancelOpenBook()
     end
 end
 
-function XRead:openBook(book)
+--- 开书。
+--- @param book 书架记录（带 durChapterIndex 等）
+--- @param opts 可选：opts.index = 明确要开的 1 基章节号（调用方已定章节时传）
+function XRead:openBook(book, opts)
+    -- 0.7.13：开书目标章优先级 = 调用方显式指定 > 云端更靠后 > 本地进度。
+    -- 真机缺陷（12-14 22:45）：点封面打开《妖神记》，加载牌写着「第354话1」（内部 592），
+    -- 打开后却是「第32话 蝴蝶」——云端书架进度还停在旧设备留下的 32，而这里只要
+    -- cloud ~= start 就无条件覆盖。「进入拉取进度」的语义是「跟上其它设备读到的最新章」，
+    -- 不是「云端说什么就是什么」：云端只在比本地更靠后时接管，回退重读一律以本机为准。
+    local explicit = tonumber(opts and opts.index)
+    if explicit and explicit < 1 then explicit = nil end
     -- 0.6.170：点书重入保护。首页/书架封面连续点两下时，第二下会再走一遍
     -- 探活、云同步和开章预取，和第一下抢同一路网络，真机表现为「点书后更久没反应」。
     -- 8s 兜底复位已按代次隔离，这里只丢弃同一次开书窗口内的重复点击。
@@ -85,7 +95,7 @@ function XRead:openBook(book)
         chapters = self.meta_cache:getChapters(book, nil)
         using_stale = chapters ~= nil
     end
-    local start = (tonumber(book.durChapterIndex) or 0) + 1
+    local start = explicit or ((tonumber(book.durChapterIndex) or 0) + 1)
     if start < 1 then start = 1 end
     if chapters and start > #chapters then start = #chapters end
     -- 这一章正文是否已在本地：决定「点了就能开」还是「必须联网取」
@@ -120,7 +130,8 @@ function XRead:openBook(book)
     -- 0.6.116 开书加速：无本地缓存时，fork 子进程并行抓当前章正文（与探活同跑），
     -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
     if not cached_first and chapters and not isComic(book) then
-        self:_prefetchCurrentContent(book, chapters, start)
+        -- 0.7.13：显式目标章不存在「云同步会改写 start」的问题，照 force 语义预取
+        self:_prefetchCurrentContent(book, chapters, start, explicit ~= nil)
     end
 
     local function proceed()
@@ -131,12 +142,16 @@ function XRead:openBook(book)
             end
             -- 进入同步：开书前主动拉一次云端进度，跟随其它设备读到的最新章。
             -- 失败/未开启时保持本地缓存位置，不影响开书。
-            if self:syncOnOpenEnabled() then
+            -- 0.7.13：显式指定了章节就不拉——那是用户刚点的目录/封面，不能被云端顶掉。
+            if self:syncOnOpenEnabled() and not explicit then
                 local cloud = self:fetchCloudChapterIndex(book)
                 -- 0.6.138 全流程日志：开书云同步（读到哪一章以云端为准与否）
-                Plog.dlog("sync_open", "cloud=%s local=%d use=%s",
-                    tostring(cloud), start, tostring(cloud ~= nil and cloud ~= start))
-                if cloud and cloud ~= start then
+                -- use=true 只表示「云端更靠后、要接管」，不再用 cloud ~= start 判断
+                local newer = cloud ~= nil and cloud > start
+                Plog.dlog("sync_open", "cloud=%s local=%d use=%s why=%s",
+                    tostring(cloud), start, tostring(newer),
+                    newer and "cloud_newer" or (cloud and "local_not_older" or "no_cloud"))
+                if newer then
                     start = cloud
                     book.durChapterIndex = cloud - 1
                     if chapters and start > #chapters then start = #chapters end
@@ -148,6 +163,8 @@ function XRead:openBook(book)
                         Autotest.log("sync_open chapter=" .. tostring(cloud))
                     end
                 end
+            elseif explicit then
+                Plog.dlog("sync_open", "skip reason=explicit index=%d", explicit)
             end
             local chs = chapters
             if not chs or #chs == 0 then

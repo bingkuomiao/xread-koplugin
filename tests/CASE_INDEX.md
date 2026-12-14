@@ -47,6 +47,7 @@ tests/
 | 170_comic_cache_window | 漫画缓存窗口 / LRU / 容量真文件系统单测 | 静态契约 + luajit | `trimBook` 窗口内全保、散落包按 mtime LRU 淘汰、回收后真实总量 ≤ `comic_cache_mb`、散落不足时边界不越界；`trimGlobal` 多路径 protect；`comic_open` 窗口/重排/裁剪/全局保护源码契约 | <5s |
 | 171_comic_multi_book_protect | 多书全局窗口保护（0.7.10 方案 B） | 静态契约 + luajit | `recentIndexByStem` 从磁盘包名反推话号兜底；A 书窗口不被 B 书开书时的全局回收删掉 | <5s |
 | 172_comic_read_index | 本地漫画话号文件读写与兜底 | 静态契约 + luajit | `xread_comic_read.json` 的 set/get/indices、非法输入不写入、坏文件按缺失退化 | <5s |
+| 173_open_sync_addr_tap | 开书进度优先级 / 地址归一化 / 穿透护栏 / 日志去重（0.7.13） | 静态契约 + luajit | 云端只在比本地更靠后时接管（`cloud > start`）、显式 `opts.index` 不拉云端；`clean_url` 折 `#/` 且保留 query；`split_address` 拆整条链接、拦 `127.0.0.0`、保留 https；`TapBox` 跨控件 0.15s 去重早于 debounce；`[ERR]` 单写、网络失败不打栈、A/B/A 交替折叠 | <5s |
 
 ### 为什么补 17/18（0.6.190）
 

@@ -314,11 +314,31 @@ function Client:_reauthorize()
     return ok
 end
 
+--- 0.7.13：请求地址收口。
+--- 地址栏允许直接粘贴 Web UI 链接（http://host:7777/#/），而 "#/" 是前端路由。
+--- 调用方拼成 http://host:7777/#/ + /reader3/getChapterList 后，HTTP 里 # 之后整段
+--- 都是 fragment 不发给服务端 → 服务端只收到 /，所有接口一律失败（真机表现为
+--- 「换了新地址还是全部接口网络错误」）。这里在唯一漏斗上修：
+---   1) "#/" 直接折成 "/"（不是把 # 之后整段丢掉——正文路由就挂在它后面）
+---   2) 去掉残余 "#"（fragment 本来就不会发给服务端）
+---   3) scheme 之后的重复斜杠压成一个（address 尾部带 / 时会拼出 //reader3/）
+--- 注意 query 必须保留：?v= 与 accessToken= 都在 query 上。
+local function clean_url(url)
+    local u = tostring(url or "")
+    if u == "" then return u end
+    u = u:gsub("#/+", "/"):gsub("#", "")
+    u = u:gsub("^(%a[%w+.-]*://)/+", "%1")
+    u = u:gsub("([^:])//+", "%1/")
+    return u
+end
+Client.clean_url = clean_url
+
 --- 发起请求并在鉴权失败时自愈重试一次
 -- @param opts { timeout=number, _no_auth_retry=boolean, _retried=boolean }
 -- @return ok, code, data, raw
 function Client:_request(method, url, obj, opts)
     opts = opts or {}
+    url = clean_url(url)
     local timeout = tonumber(opts.timeout) or Client.DEFAULT_TIMEOUT
     local function once(t)
         if method == "GET" then

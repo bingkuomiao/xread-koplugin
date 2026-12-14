@@ -12,6 +12,7 @@
 -- 注意 reader_skin.lua 的 fixed_frame 没有并进来：那版把 background 默认成
 -- 白色，而首页/书架这两版默认不填背景（让底层可见），合并会改变像素。
 local Safe = require("xread.core.err").scope("uiprimitives")
+local logger = require("logger")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local FrameContainer = require("ui/widget/container/framecontainer")
@@ -52,10 +53,26 @@ end
 --   enabled      false 时吞掉点击不触发（原来只有工具栏那版支持）
 --   hold_callback 有值才注册长按/长按释放，避免无长按的卡片抢事件
 --   debounce     秒；>0 时该容器在窗口期内只认第一次 tap（首页防连点开书）
+-- 0.7.13：跨控件「同一帧两下」去重（点击穿透）。
+-- 真机现象（12-14 22:51:41，日志同一秒出现 more_row 与 open_book）：设备卡顿时点击会排队，
+-- 恢复后积压的几下在几毫秒内一起派发——点「更多」打开面板的那一下，同时命中了面板下面的
+-- 书架卡片，于是「点菜单却进了书」。这里做最小护栏：0.15s 内第二个**位置不同**的 TapBox
+-- 不再触发。同控件的双击仍由各自的 debounce 管；正常连点两本不同的书也远超这个窗口。
+local LAST_TAP = { at = 0, x = -1, y = -1 }
+local CROSS_TAP_WINDOW = 0.15
+
+--- 吞掉这一下并留痕（只记日志，不弹窗）：便于下一次真机日志直接确认是不是穿透。
+local function cross_tap_blocked(gx, gy, now)
+    if (now - (LAST_TAP.at or 0)) > CROSS_TAP_WINDOW then return false end
+    if math.abs(gx - (LAST_TAP.x or 0)) <= 1 and math.abs(gy - (LAST_TAP.y or 0)) <= 1 then
+        return false       -- 同一坐标：交给控件自己的 debounce
+    end
+    return true
+end
+
 local TapBox = InputContainer:extend{
     dimen = nil,
-    width = nil,
-    height = nil,
+    width = nil,    height = nil,
     widget = nil,
     callback = nil,
     hold_callback = nil,
@@ -96,9 +113,19 @@ function TapBox:onTapSelect(_, ges)
     if self.enabled == false then return true end
     -- 用墙上时钟做双击防抖（os.clock 是 CPU 时间，UI 卡住时几乎不走，
     -- 会把之后几十秒的点击全部误判成「防抖期」吞掉）
+    local now = U.now()
+    local gx = tonumber(ges and ges.pos and ges.pos.x) or tonumber(self.dimen.x) or 0
+    local gy = tonumber(ges and ges.pos and ges.pos.y) or tonumber(self.dimen.y) or 0
+    -- 0.7.13：卡顿后积压的点击会被成串派发，一次手势可能打中两个控件。
+    -- 第二个（位置不同、且在 0.15s 内）直接吞掉，避免「点菜单却进了书」。
+    if cross_tap_blocked(gx, gy, now) then
+        -- 只走 debug 级流水：这是在吞用户输入，排查时要能一眼看到（grep tap_cross）
+        logger.dbg("xread tap_cross blocked", tostring(gx) .. "," .. tostring(gy))
+        return true
+    end
+    LAST_TAP.at, LAST_TAP.x, LAST_TAP.y = now, gx, gy
     local window = tonumber(self.debounce) or 0
     if window > 0 then
-        local now = U.now()
         if now < (tonumber(self._tap_block_until) or 0) then return true end
         self._tap_block_until = now + window
     end

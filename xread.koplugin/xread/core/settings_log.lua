@@ -151,7 +151,7 @@ end
 
 -- 追加一行到诊断日志。逐行 open/close（不常驻句柄）：用户 rm 掉文件后能立刻重建，
 -- 也不会因为句柄指向已删除的 inode 而「写了看不见」。
-local function log_append(text)
+local function log_append(text, body)
     local path = log_tap.path
     if not path or log_tap.mute then return end
     local f = io.open(path, "a")
@@ -160,6 +160,8 @@ local function log_append(text)
         f:write(text, "\n")
     end)
     f:close()
+    -- 0.7.13：记住刚写进去的正文（不带时间戳/级别前缀），给 [ERR] sink 去重用
+    log_tap.last_write = { body = tostring(body or text), at = os.time() }
 end
 
 -- 把 logger.info("xread ...", a, b) 拼成一行（logger 自己也是空格拼接）
@@ -189,7 +191,7 @@ local function log_tap_make(kind, rank, orig)
                         if not cur then return end
                         if (LOG_LEVEL_RANK[cur] or 0) < rank then return end
                         log_append(string.format("%s [%s] %s",
-                            os.date("[%m-%d %H:%M:%S]"), kind, body))
+                            os.date("[%m-%d %H:%M:%S]"), kind, body), body)
                     end)
                     break
                 end
@@ -247,7 +249,16 @@ function XRead:initLogTap()
     -- 错误是故障现场，导出包里必须能看到。
     Err.file_sink = function(line)
         if log_tap.mute or not log_tap.path then return end
-        log_append(string.format("%s %s", os.date("[%m-%d %H:%M:%S]"), tostring(line)))
+        local body = tostring(line)
+        -- 0.7.13：去重。logger.warn("xread " .. body) 这一路和本 sink 写的是**同一个文件**，
+        -- 所以每条 [ERR] 都被完整写两遍（[warn] xread [ERR] … + [ERR] …），
+        -- 栈的每一行也一样。刚由 logger 落盘过的同一段正文不再重复写。
+        local last = log_tap.last_write
+        if last and (os.time() - (last.at or 0)) <= 2
+            and tostring(last.body or ""):find(body, 1, true) then
+            return
+        end
+        log_append(string.format("%s %s", os.date("[%m-%d %H:%M:%S]"), body), body)
     end
     -- 0.6.138：把验收锚点接进诊断日志。119 处 Autotest.log/logf 覆盖了
     -- 开书、目录、正文抓取、后台补章、跳章、跨章、缓存、书架刷新这些流程，

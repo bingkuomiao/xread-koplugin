@@ -16,6 +16,31 @@ local Repaint = require("xread.xreadui.repaint")
 
 local M = {}
 
+-- 0.7.13：把用户可能整条粘贴的地址拆成 host / port / path 三段。
+-- 地址栏以前只按 "ip:port" 解析：粘贴 http://192.168.31.65:7777/#/ 会拼成
+-- http://http://192.168.31.65:7777/#/:7777，保存后所有接口都失败；回显也还原不回去。
+-- 归一化规则：#/ 是前端路由不是接口根，去掉；scheme 由调用方单独取；
+-- 空端口返回 ""（不猜 80/443，避免把 http 的 80 写成 :443）。
+local function split_address(addr)
+    local s = tostring(addr or ""):gsub("%s", ""):gsub("：", ":"):gsub("／", "/")
+    s = s:gsub("^%a[%w+.-]*://", "")
+    s = s:gsub("#.*$", "")
+    local hostport, rest = s:match("^([^/]*)(/.*)$")
+    local path = ""
+    if hostport then
+        path = tostring(rest or ""):gsub("^/+", ""):gsub("/+$", "")
+    else
+        hostport = s
+    end
+    local host, port = tostring(hostport or ""):match("^([^:]+):(%d+)$")
+    if not host then
+        host = tostring(hostport or ""):match("^([^:]+)$") or ""
+        port = ""
+    end
+    return host, tostring(port or ""), path
+end
+M.split_address = split_address
+
 function M.setup(env)
     local XRead = env.XRead
     local readable_error = env.readable_error
@@ -397,26 +422,63 @@ function M.setup(env)
     end
 
     function XRead:serverAddressParts()
-        local addr = tostring(self:getSetting("address", "") or "")
-        local host = addr:gsub("^%w+://", "")
-        local ip, port = host:match("^([^:/]+):(%d+)$")
-        if not ip then
-            ip, port = host:match("^([^:/]+)$")
-            if not ip then
-                ip, port = host, ""
-            end
-        end
-        return tostring(ip or ""), tostring(port or "")
+        local host, port, path = split_address(self:getSetting("address", ""))
+        -- 只有带路径时才把 path 拼回 ip 框，避免常见形态显示成 "192.168.31.65/…"
+        if path ~= "" then host = host .. "/" .. path end
+        return host, port
     end
 
     function XRead:applyServerAddress(ip, port)
-        ip = tostring(ip or ""):gsub("%s", "")
-        port = tostring(port or ""):gsub("%s", "")
-        if ip == "" then return false end
-        local addr = "http://" .. ip
-        if port ~= "" then addr = addr .. ":" .. port end
+        -- 0.7.13：ip 入参可能是「192.168.31.65」，也可能是整条链接
+        -- （http://192.168.31.65:7777/#/）。统一拆开再校验，绝不直接拼字符串。
+        local raw = tostring(ip or "")
+        local scheme = raw:match("^(%a[%w+.-]*)://")
+        -- 只改端口时 raw 里没有 scheme：沿用当前设置，别把 https 降级成 http
+        if not scheme then
+            scheme = tostring(self:getSetting("address", "") or ""):match("^(%a[%w+.-]*)://")
+        end
+        scheme = (scheme and scheme:lower() == "https") and "https" or "http"
+        local host, own_port, path = split_address(raw)
+        local p = tostring(port or ""):gsub("%s", "")
+        if own_port ~= "" then p = own_port end        -- 链接自带端口优先于端口框
+        if host == "" then
+            self:showInfo{
+                msg = _("后端地址是空的"),
+                note = _("填后端所在机器的 IP 或域名，例如 192.168.31.65"),
+            }
+            return false
+        end
+        -- 真机事故：地址被填成 127.0.0.0（本机地址应为 127.0.0.1）。它不是可连接的主机，
+        -- 探活永远失败，后台每次预取都刷一遍错误栈——这里直接拦下并说清正确写法。
+        if host == "127.0.0.0" then
+            self:showInfo{
+                msg = _("127.0.0.0 不是可连接的主机"),
+                note = _("连本机请填 127.0.0.1；连局域网服务器请填它的实际 IP，例如 192.168.31.65"),
+            }
+            return false
+        end
+        if not tostring(host):match("^[%w%.%-%_%[%]:]+$") then
+            self:showInfo{
+                msg = T(_("主机名「%1」不像 IP 或域名"), tostring(host)),
+                note = _("只填 IP 或域名，不要带 http://、端口和路径（端口有单独一格）"),
+            }
+            return false
+        end
+        local pnum = tonumber(p)
+        if p ~= "" and (not pnum or pnum < 1 or pnum > 65535) then
+            self:showInfo{
+                msg = T(_("端口「%1」不合法"), tostring(p)),
+                note = _("端口需要是 1-65535 之间的数字"),
+            }
+            return false
+        end
+        local addr = scheme .. "://" .. host
+        if p ~= "" then addr = addr .. ":" .. p end
+        if path ~= "" then addr = addr .. "/" .. path end
         self:saveSetting("address", addr)
-        local changed = addr ~= self.client.address
+        -- 比较前把旧值也归一化（尾斜杠/# 残留不算「改过」，免得白白清一次登录态）
+        local cur = tostring(self.client.address or ""):gsub("#.*$", ""):gsub("/+$", "")
+        local changed = addr ~= cur
         if changed then
             self.client.address = addr
             self.client.accessToken = nil   -- 换地址后需重登

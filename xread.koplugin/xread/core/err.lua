@@ -33,7 +33,35 @@ Err.file_sink = nil
 
 --- 同一处错误反复失败（预取/轮询）时只打一次 traceback，其余折叠成计数，
 --- 否则 20~30 行 traceback 每轮刷一遍，控制台和日志文件都被淹没。
-local last_sig, last_at, dup_count = nil, 0, 0
+--- 0.7.13：改用 sig→记录 的小表。原来只有一个槽（last_sig），
+--- 「网络错误 nil」与「网络错误 timeout」交替出现时会互相顶掉，两边都不折叠 ——
+--- 真机一份日志里同一轮失败刷了 6 条 [ERR] + 60 行栈。
+local dup_seen = {}
+local DUP_MAX = 32          -- 表上限：异常种类再多也不会无限涨
+local DUP_WINDOW = 20       -- 同一条错误 20s 内只打一次完整现场
+
+local function dup_count_of(sig, now)
+    local rec = dup_seen[sig]
+    if rec and (now - rec.at) <= DUP_WINDOW then
+        rec.n = rec.n + 1
+        return rec.n
+    end
+    local n = 0
+    for _ in pairs(dup_seen) do n = n + 1 end
+    if n >= DUP_MAX then dup_seen = {} end
+    dup_seen[sig] = { at = now, n = 0 }
+    return nil
+end
+
+--- 网络类失败（连不上/超时/被拒）的栈每次都一样，没有任何信息量：
+--- 只留一行现场，别让 20 行 traceback 把日志冲掉（真机 12k 行里几百行是这个）。
+local function is_net_failure(text)
+    local s = tostring(text or "")
+    return s:find("网络错误", 1, true) ~= nil
+        or s:match("HTTP %u+ 失败") ~= nil
+        or s:find("超时", 1, true) ~= nil
+        or s:find("连接被拒", 1, true) ~= nil
+end
 
 function Err.newId(mod)
     seq = seq + 1
@@ -72,16 +100,15 @@ function Err.report(mod, op, id, ctx, err)
     -- 折叠提示用 [ERRDUP] 而非 [ERR]：它不是新错误，不能让致命错误检测/日志统计把它算成一条新的 E 号。
     local sig = tostring(mod) .. "|" .. tostring(op) .. "|" .. tostring(err):sub(1, 80)
     local now = os.time()
-    local repeat_hit = (sig == last_sig) and (now - last_at) <= 20
-    last_sig, last_at = sig, now
-    if repeat_hit then
-        dup_count = dup_count + 1
-        local note = string.format("%s 同一错误重复（累计 %d 次），traceback 省略", id, dup_count + 1)
+    local hits = dup_count_of(sig, now)
+    if hits then
+        local note = string.format("%s 同一错误重复（累计 %d 次），traceback 省略", id, hits + 1)
         pcall(function() logger.warn("xread [ERRDUP] " .. note) end)
         if type(Err.file_sink) == "function" then pcall(Err.file_sink, "[ERRDUP] " .. note) end
         return id
     end
-    dup_count = 0
+    -- 网络类失败不打栈（0.7.13）：只有一行现场，排查靠地址/端口与请求路径，不靠调用栈
+    if is_net_failure(err) then return id end
     -- traceback 单独一行，避免把首行撑爆（真机日志窗口很窄）
     pcall(function()
         -- 0.6.265（#11）：栈只留前 10 行 + 省略提示，避免一条错误刷 18 行。

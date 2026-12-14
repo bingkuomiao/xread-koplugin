@@ -27,12 +27,18 @@ local Timer = require("xread.core.timer")
 -- 后端不可达后的冷却窗口（秒）
 local BACKEND_DOWN_COOLDOWN = 25
 --- 当前配置的后端地址（空串表示还没填）
+--- 0.7.13：顺手做一次最小归一化——去空白、去 #/ 前端路由、去尾部斜杠。
+--- 设置里可能残留 http://host:7777/#/ 这种 Web UI 链接（用户直接粘贴的），
+--- 拼 "/reader3/..." 之前不清理，# 之后整段都会被 HTTP 当成 fragment 丢掉。
 function XRead:backendAddress()
-    return tostring(self:getSetting("address", "") or "")
+    local s = tostring(self:getSetting("address", "") or ""):gsub("%s", "")
+    s = s:gsub("#.*$", ""):gsub("/+$", "")
+    return s
 end
 --- 把 http://1.2.3.4:7777/ 缩成 1.2.3.4:7777，提示里更短更好认
 local function display_address(addr)
     local s = tostring(addr or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    s = s:gsub("#.*$", "")                    -- 0.7.13：#/ 是前端路由，别拿来当地址显示
     s = s:gsub("^%a[%w+.-]*://", ""):gsub("/+$", "")
     return s ~= "" and s or _("未设置")
 end
