@@ -39,8 +39,8 @@ if lines > CEILING:
     print(f"FAIL: 生产 Lua 行数 {lines} 超棘轮上限 {CEILING}"
           f"（0.6.226 基线 {BASE_226}，已增 {lines - BASE_226:+d}）")
     sys.exit(1)
-for must in ("xread.koplugin/main.lua", "xread.koplugin/xread/feature_home.lua",
-             "xread.koplugin/xread/err.lua"):
+for must in ("xread.koplugin/main.lua", "xread.koplugin/xread/feature/feature_home.lua",
+             "xread.koplugin/xread/core/err.lua"):
     if must not in names:
         print("FAIL: 生产包缺 " + must)
         sys.exit(1)

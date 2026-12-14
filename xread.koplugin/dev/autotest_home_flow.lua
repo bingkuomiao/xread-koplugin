@@ -1,8 +1,8 @@
 -- xread.koplugin/xread/autotest_home_flow.lua
 -- 首页自动验收 flow（0.6.209 从 feature_home.lua 拆出）。
 -- 仅由 XREAD_AUTOTEST=home / XREAD_AUTOTEST_FLOW 使用；方法仍挂在 XRead 上。
-local Night = require("xread.reader_night")
-local Autotest = require("xread.autotest")
+local Night = require("xread.reader.reader_night")
+local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
 local InputDialog = require("ui/widget/inputdialog")
 local Trapper = require("ui/trapper")
@@ -11,18 +11,19 @@ local Screen = require("device").screen
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local BookFilter = require("xread.book_filter")
+local BookFilter = require("xread.book.book_filter")
 local Layout = require("xread.ui.layout")
-local MiuiShelf = require("xread.miui.full_shelf_view")
-local MiuiHome = require("xread.miui.home_view")
-local Repaint = require("xread.miui.repaint")
-local UiScale = require("xread.miui.ui_scale")
-local ReadingStats = require("xread.reading_stats")
-local ProgressToast = require("xread.progress_toast")
-local Perf = require("xread.perf")
-local ActivityStatus = require("xread.activity_status")
-local WallClock = require("xread.wall_clock")
+local MiuiShelf = require("xread.xreadui.full_shelf_view")
+local MiuiHome = require("xread.xreadui.home_view")
+local Repaint = require("xread.xreadui.repaint")
+local UiScale = require("xread.xreadui.ui_scale")
+local ReadingStats = require("xread.book.reading_stats")
+local ProgressToast = require("xread.ui.progress_toast")
+local Perf = require("xread.core.perf")
+local ActivityStatus = require("xread.core.activity_status")
+local WallClock = require("xread.core.wall_clock")
 
+local Trace = require("xread.core.trace")
 local M = {}
 
 function M.install(env)
@@ -37,7 +38,7 @@ function M.install(env)
             -- 三档界面字号依次重建首页：验证 compact/standard/large 都不溢出、不崩。
             -- 这是 UiScale 唯一会改变全局几何的开关，改动布局常量时必须跑一遍。
             UIManager:scheduleIn(4, function()
-                local UiScale = require("xread.miui.ui_scale")
+                local UiScale = require("xread.xreadui.ui_scale")
                 local modes = { "standard", "compact", "large" }
                 local i = 0
                 local step
@@ -101,7 +102,7 @@ function M.install(env)
                 self:removeBookFlow(book)
                 local box1 = self._remove_confirm_box
                 UIManager:scheduleIn(3, function()
-                    local box = require("xread.message_box")
+                    local box = require("xread.ui.message_box")
                     box.close()   -- 与点「忽略」走同一条关闭路径
                     mark("flow=remove_twice closed1 showing="
                         .. tostring(UIManager:isWidgetShown(box1)))
@@ -160,7 +161,7 @@ function M.install(env)
             -- 正在读的那本（keep_dir）即使过期也留着。
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local CC = require("xread.chapter_cache")
+                    local CC = require("xread.cache.chapter_cache")
                     local lfs = require("libs/libkoreader-lfs")
                     local util = require("util")
                     local root = "/tmp/xr_cc_ttl"
@@ -269,7 +270,7 @@ function M.install(env)
             UIManager:scheduleIn(3, function()
                 pcall(function()
                     -- 0.6.250：XRead:endOfBookTailPlan 委托已删除，改调模块导出的纯函数
-                    local TailPlan = require("xread.feature_quick_actions").endOfBookTailPlan
+                    local TailPlan = require("xread.feature.feature_quick_actions").endOfBookTailPlan
                     local chapters = {}
                     for i = 1, 10 do chapters[i] = { title = "第" .. i .. "章" } end
                     local inc = TailPlan(5, 8, 10, chapters)   -- 目录可寻址 → 增量
@@ -289,7 +290,7 @@ function M.install(env)
             -- 的耗时应当同量级；如果谁退回成「先把 3000 行都建出来」，这里会立刻暴露。
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local CatalogView = require("xread.catalog_view")
+                    local CatalogView = require("xread.book.catalog_view")
                     local L = CatalogView.computeLayout()
                     local page_size = L and L.page_size or 0
                     local collect = collectgarbage
@@ -348,8 +349,8 @@ function M.install(env)
             -- 输出：[XREAD_AUTOTEST] bench <name> n=.. ms_avg=.. ms_total=.. mem_kb=..
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local MetaCache = require("xread.meta_cache")
-                    local CatalogView = require("xread.catalog_view")
+                    local MetaCache = require("xread.cache.meta_cache")
+                    local CatalogView = require("xread.book.catalog_view")
                     local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
                     local ok_json, json = pcall(require, "json")
                     local mc = MetaCache:new()
@@ -431,7 +432,7 @@ function M.install(env)
             --       A 的进度仍是 300（本地较新，不被后端旧值覆盖）。
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local MetaCache = require("xread.meta_cache")
+                    local MetaCache = require("xread.cache.meta_cache")
                     local root = "/tmp/xr_shelf_merge"
                     pcall(os.execute, "rm -rf " .. root)
                     local mc = MetaCache:new(root)
@@ -664,7 +665,7 @@ function M.install(env)
                 write("bbbbbbb2-2.png", 1024, 2000)
                 write("ccccccc3-3.png", 1024, 3000)
                 write("ddddddd4-4.png", 1024, 4000)
-                local ok, CoverCache = pcall(require, "xread.cover_cache")
+                local ok, CoverCache = pcall(require, "xread.cache.cover_cache")
                 if not ok then
                     mark("flow=cover_trim_unit done verdict=FAIL reason=no_cover_cache")
                     return
@@ -687,7 +688,7 @@ function M.install(env)
         elseif flow == "recent_pick_unit" then
             -- 0.6.278：最近阅读的唯一选取规则（时间优先 -> 章节号 -> last_url 覆盖 -> only_started 过滤）
             UIManager:scheduleIn(5, function()
-                local ok, MetaCache = pcall(require, "xread.meta_cache")
+                local ok, MetaCache = pcall(require, "xread.cache.meta_cache")
                 if not ok then
                     mark("flow=recent_pick_unit done verdict=FAIL reason=no_meta_cache")
                     return
@@ -732,7 +733,7 @@ function M.install(env)
                     TimerA ~= nil and TimerB == nil
                     and TimerA == require("xread.core.timer")
                 )
-                local kit = require("xread.miui.ui_kit")
+                local kit = require("xread.xreadui.ui_kit")
                 local metric_clamp = require("xread.ui.metrics").clamp
                 local clamp_ok = (kit.clamp == nil) and type(metric_clamp) == "function"
                     and metric_clamp(5, 0, 3) == 3
@@ -759,7 +760,7 @@ function M.install(env)
                 inst._home_skip_skeleton = nil
                 mark("home_night_baseline ok=" .. tostring(ok0) .. " err=" .. tostring(e0))
                 UIManager:scheduleIn(2, function()
-                    local Skeleton = require("xread.miui.skeleton")
+                    local Skeleton = require("xread.xreadui.skeleton")
                     local shown = 0
                     local orig = Skeleton.show
                     Skeleton.show = function(...)
@@ -836,8 +837,8 @@ function M.install(env)
             -- 旧实现按 (行高 + gap) 递推 y，行号越大偏得越多（第 8 行已经偏 7*gap≈35px），
             -- 重画时只刷到半行，旧底色留在屏幕上 —— 用户看到的「灰块残缺 / 只剩一条灰带」。
             UIManager:scheduleIn(3, function()
-                local CatalogView = require("xread.catalog_view")
-                local Repaint = require("xread.miui.repaint")
+                local CatalogView = require("xread.book.catalog_view")
+                local Repaint = require("xread.xreadui.repaint")
                 local chs = {}
                 for i = 1, 12 do
                     chs[i] = { title = "第" .. i .. "章 脏区测试", url = "u" .. i }
@@ -928,7 +929,7 @@ function M.install(env)
         elseif flow == "memory_info" then
             -- 内存档位与缓存策略快照（供 XREAD_MEM_TIER=low 的低内存路径验收）
             UIManager:scheduleIn(3, function()
-                local Memory = require("xread.miui.memory")
+                local Memory = require("xread.xreadui.memory")
                 Memory.reset()
                 mark("flow=memory_info " .. Memory.describe())
             end)
@@ -938,7 +939,7 @@ function M.install(env)
             -- （FileManager 实例晚一步的 cleanup 正是这么误清 ReaderUI 的）。
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local Context = require("xread.context")
+                    local Context = require("xread.core.context")
                     local saved_ui = SHARED.ui
                     local A = { document = { file = "/tmp/xr_unit_a.html" } }
                     local B = { document = { file = "/tmp/xr_unit_b.html" } }
@@ -1009,9 +1010,9 @@ function M.install(env)
             UIManager:scheduleIn(3, function()
                 pcall(function()
                     local saved = {
-                        trace = SHARED.open_trace, t0 = SHARED.open_trace_t0,
-                        book = SHARED.open_trace_book, chap = SHARED.open_trace_chap,
-                        seq = SHARED.trace_seq,
+                        trace = Trace.open_trace, t0 = Trace.open_trace_t0,
+                        book = Trace.open_trace_book, chap = Trace.open_trace_chap,
+                        seq = Trace.trace_seq,
                     }
                     local id1 = self:traceStart({ name = "unit_book" }, 7, "unit")
                     local l1 = self:_traceLine("open.request", "reason=unit")
@@ -1032,9 +1033,9 @@ function M.install(env)
                         and l3:find("cost_ms=3", 1, true) ~= nil
                     local id2 = self:traceStart({ name = "unit_book" }, 8, "unit2")
                     local bumped = (id2 ~= id1)
-                    SHARED.open_trace, SHARED.open_trace_t0 = saved.trace, saved.t0
-                    SHARED.open_trace_book, SHARED.open_trace_chap = saved.book, saved.chap
-                    SHARED.trace_seq = saved.seq
+                    Trace.open_trace, Trace.open_trace_t0 = saved.trace, saved.t0
+                    Trace.open_trace_book, Trace.open_trace_chap = saved.book, saved.chap
+                    Trace.trace_seq = saved.seq
                     local ok = same and schema and cost and bumped
                     mark(string.format(
                         "trace_unit id1=%s id2=%s same=%s schema=%s cost=%s bumped=%s verdict=%s",
@@ -1048,7 +1049,7 @@ function M.install(env)
             -- 包由用例脚本用 python3 现场造：旧版本包 / 包名与包内版本不符 / 含 .. 穿越条目。
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local Updater = require("xread.updater")
+                    local Updater = require("xread.core.updater")
                     local lfs = require("libs/libkoreader-lfs")
                     local root = os.getenv("XREAD_UPDATER_ROOT") or "/tmp/xr_updater_root/"
                     local up = Updater:new{ plugin_root = root }
@@ -1083,10 +1084,10 @@ function M.install(env)
             end)
         elseif flow == "channel_unit" then
             -- 0.6.207：stable / beta 双通道裁决（40_channel_unit）
-            local Err = require("xread.err")
+            local Err = require("xread.core.err")
             UIManager:scheduleIn(3, function()
                 Err.safe("misc", "test.channel", nil, function()
-                    local Updater = require("xread.updater")
+                    local Updater = require("xread.core.updater")
                     local stable_ch = Updater.channelOf("0.6.207")
                     local beta_ch = Updater.channelOf("0.6.207-beta1")
                     local st_rej = not Updater.channelAllows("stable", "0.6.207-beta1")
@@ -1140,7 +1141,7 @@ function M.install(env)
             -- 不依赖后端的漫画书源（妖神记 的目录接口目前返回空，live 路径不可用）。
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local CL = require("xread.comic_layout")
+                    local CL = require("xread.reader.comic_layout")
                     local path = os.getenv("XREAD_COMIC_CBZ") or "/tmp/xr_comic_unit.cbz"
                     local layout = CL.build(path)
                     local n = layout and #layout or 0
@@ -1182,10 +1183,10 @@ function M.install(env)
                     return err
                 end
                 xpcall(function()
-                    local Tokens = require("xread.miui.tokens")
-                    local States = require("xread.miui.states")
-                    local Empty = require("xread.miui.empty_state")
-                    local Icons = require("xread.miui.icon_registry")
+                    local Tokens = require("xread.xreadui.tokens")
+                    local States = require("xread.xreadui.states")
+                    local Empty = require("xread.xreadui.empty_state")
+                    local Icons = require("xread.xreadui.icon_registry")
 
                     local f_ok = Tokens.font.caption < Tokens.font.label
                         and Tokens.font.label < Tokens.font.body
@@ -1259,8 +1260,8 @@ function M.install(env)
                     return err
                 end
                 xpcall(function()
-                    local Empty = require("xread.miui.empty_state")
-                    local Prims = require("xread.miui.ui_primitives")
+                    local Empty = require("xread.xreadui.empty_state")
+                    local Prims = require("xread.xreadui.ui_primitives")
                     local disabled = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), nil, {})
                     local normal = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), function() end, {})
                     local loading = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), function() end, { state = "loading" })
@@ -1445,7 +1446,7 @@ function M.install(env)
             -- 旧实现按绝对路径处理，plugin_root 是相对路径时会去 mkdir "/plugins/..."，
             -- 父目录不存在 → 建目录失败，表现就是「新增子目录里的文件全部『无法写入』」。
             UIManager:scheduleIn(2, function()
-                local Updater = require("xread.updater")
+                local Updater = require("xread.core.updater")
                 local lfs = require("libs/libkoreader-lfs")
                 local function check(tag, path)
                     local ok = false
@@ -1477,7 +1478,7 @@ function M.install(env)
             -- 造一本和书架第一本**同名**的假 EPUB（故意不带 .cover.png），
             -- 打开本地书架时应显示同一张封面，而不是灰底占位块。
             UIManager:scheduleIn(4, function()
-                local BookExport = require("xread.book_export")
+                local BookExport = require("xread.book.book_export")
                 local books = self.meta_cache:getShelf() or {}
                 -- 优先挑一本已经有缓存封面的：别的用例可能移除/重排过书架，
                 -- 写死 books[1] 会挑到占位封面的书，让本用例假失败。
@@ -1517,7 +1518,7 @@ function M.install(env)
             -- 回归（v0.6.41）：点本地书架里的书，不能在 reader 打开前露出首页。
             -- 直接触发 on_select 回调，避免依赖点击坐标/假 EPUB 能否被 KOReader 打开。
             UIManager:scheduleIn(4, function()
-                local BookExport = require("xread.book_export")
+                local BookExport = require("xread.book.book_export")
                 local books = self.meta_cache:getShelf() or {}
                 local first = books[1]
                 if not first then mark("flow=local_open no_shelf") return end
@@ -1541,7 +1542,7 @@ function M.install(env)
             -- → 按 box_geom 点「知道了」→ 断言同一 id 的 notice_closed 出现。
             UIManager:scheduleIn(6, function()
                 -- 首页可能先弹了「后端连不上」的 sticky 卡，会挡住这条提示，先清场
-                pcall(function() require("xread.message_box").close() end)
+                pcall(function() require("xread.ui.message_box").close() end)
                 self:showInfo(_("提示框回归：这条提示不会自动消失，请点「知道了」关闭。"))
                 mark("flow=notice_demo shown")
             end)
@@ -1682,7 +1683,7 @@ function M.install(env)
         elseif flow == "font_default_unit" then
             -- 验收：全新安装没有 font_size 设置时，正文字号默认必须是 18。
             UIManager:scheduleIn(3, function()
-                local FF = require("xread.feature_font")
+                local FF = require("xread.feature.feature_font")
                 local fake = {}
                 function fake:getSetting(_key, default) return default end
                 function fake:saveSetting() end
@@ -1727,7 +1728,7 @@ function M.install(env)
             -- 0.6.210 旧包因 Overlay 把新卡自己 close 掉，出现 _closed=true 仍在屏，
             -- 两个按钮和 ✕ 全部失效。
             UIManager:scheduleIn(4, function()
-                local MB = require("xread.message_box")
+                local MB = require("xread.ui.message_box")
                 local clicked = nil
                 local first = MB.confirm{
                     title = _("缓存书籍"),
@@ -1770,10 +1771,10 @@ function M.install(env)
                 local path = os.tmpname()
                 local f = io.open(path, "wb")
                 if f then f:write("diag-unit") f:close() end
-                local old_http = package.loaded["xread.http_client"]
-                local old_err = package.loaded["xread.err"]
+                local old_http = package.loaded["xread.net.http_client"]
+                local old_err = package.loaded["xread.core.err"]
                 local calls, put_n = {}, 0
-                package.loaded["xread.http_client"] = {
+                package.loaded["xread.net.http_client"] = {
                     request = function(req)
                         calls[#calls + 1] = tostring(req.method) .. " " .. tostring(req.url)
                         if req.method == "PUT" then
@@ -1791,7 +1792,7 @@ function M.install(env)
                     if ok then return true, r end
                     return false, nil
                 end
-                package.loaded["xread.err"] = {
+                package.loaded["xread.core.err"] = {
                     safe = function(_, _, _, fn) return stub_safe(fn) end,
                     probe = function(_, _, fn) return pcall(fn) end,
                     -- 0.6.259：diag 起用 Err.scope("diag") 绑前缀，桩件必须给 scope
@@ -1811,11 +1812,11 @@ function M.install(env)
                     end,
                 }
                 local ok_run, ok_up, msg = pcall(function()
-                    local D = require("xread.diag")
+                    local D = require("xread.core.diag")
                     return D.upload(path, plugin)
                 end)
-                package.loaded["xread.http_client"] = old_http
-                package.loaded["xread.err"] = old_err
+                package.loaded["xread.net.http_client"] = old_http
+                package.loaded["xread.core.err"] = old_err
                 pcall(function() os.remove(path) end)
                 mark("diag409_run=" .. tostring(ok_run)
                     .. " ok=" .. tostring(ok_up) .. " msg=" .. tostring(msg))
@@ -1833,7 +1834,7 @@ function M.install(env)
             -- 按钮/✕ 再 close 会被 _closed 直接 return —— 检查更新弹窗永久卡在屏上。
             -- 断言：第一张点「知道了」后真正下屏；第二张 timeout 后也下屏。
             UIManager:scheduleIn(4, function()
-                local MB = require("xread.message_box")
+                local MB = require("xread.ui.message_box")
                 local first = MB.show{
                     title = _("检查更新"),
                     msg = _("当前 0.6.210 已是最新版本"),
@@ -1865,7 +1866,7 @@ function M.install(env)
                 local FrameContainer = require("ui/widget/container/framecontainer")
                 local TextWidget = require("ui/widget/textwidget")
                 local Font = require("ui/font")
-                local Modal = require("xread.miui.modal")
+                local Modal = require("xread.xreadui.modal")
                 local face = Font:getFace("cfont", 16)
                 local function make_frame(text)
                     return FrameContainer:new{
@@ -1900,7 +1901,7 @@ function M.install(env)
         elseif flow == "progress_first_paint_unit" then
             -- TC-69：进度卡第一次 setText 必须强制上屏，不能停在 show 时的 0。
             UIManager:scheduleIn(3, function()
-                local PT = require("xread.progress_toast")
+                local PT = require("xread.ui.progress_toast")
                 local toast = PT.show(_("正在缓存到服务器：已处理 0 章"))
                 mark("progress_first_show=" .. tostring(UIManager:isWidgetShown(toast and toast.card)))
                 UIManager:scheduleIn(1, function()
@@ -1921,7 +1922,7 @@ function M.install(env)
             -- TC-70：同一个 Card 被 close 后复用重开，_closed 必须复位，
             -- 否则按钮/✕ 再 close 会被 _closed 直接 return，弹窗永久留在屏上。
             UIManager:scheduleIn(3, function()
-                local Card = require("xread.dialog_card").Card
+                local Card = require("xread.ui.dialog_card").Card
                 local Overlay = require("xread.ui.overlay")
                 local card = Card:new{ title = _("复用测试"), msg = _("第一帧") }
                 Overlay.show(card, { channel = "reuse", dismiss_cards = true })
@@ -1947,7 +1948,7 @@ function M.install(env)
             -- 普通确认框：点弹窗外 = 取消并下屏；
             -- sticky 确认框（删除书籍/连不上服务器）：点外不能消失，必须点按钮。
             UIManager:scheduleIn(3, function()
-                local MB = require("xread.message_box")
+                local MB = require("xread.ui.message_box")
                 local got1
                 local first = MB.confirm{
                     title = _("缓存书籍"), msg = _("普通确认框"),

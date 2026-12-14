@@ -1,6 +1,6 @@
 -- xread.koplugin/xread/menus/test.lua
 
-local Safe = require("xread.err").scope("test")
+local Safe = require("xread.core.err").scope("test")
 local M, P = {}, require("xread.menus.prelude")
 local Paths = require("xread.core.paths")
 local Autotest, UIManager, Screen = P.Autotest, P.UIManager, P.Screen
@@ -193,7 +193,7 @@ function M.setup(env)
             if from_click and key == open_current then return end
             open_current = key
             self:saveSetting("open_progress", key)
-            Safe.safe(function() require("xread.engine_progress").set_mode(key) end)
+            Safe.safe(function() require("xread.reader.engine_progress").set_mode(key) end)
             if open_btn then open_btn:setActive(key == "hide") end
             paint()
         end
@@ -216,7 +216,7 @@ function M.setup(env)
             diag_btn:setText(_("打包中…"))
             setStatus(_("正在打包诊断信息…"))
             paint()
-            local ok_d, D = Safe.probe(require, "xread.diag")
+            local ok_d, D = Safe.probe(require, "xread.core.diag")
             if not ok_d or not D then
                 diag_btn._busy = false
                 diag_btn:setActive(false)

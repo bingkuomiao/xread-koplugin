@@ -11,7 +11,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-f = root / "xread/feature_home.lua"
+f = root / "xread/feature/feature_home.lua"
 lines = f.read_text().splitlines()
 deep = sum(1 for l in lines if l.strip() and not l.lstrip().startswith("--")
            and len(l) - len(l.lstrip(" ")) >= 16)
@@ -19,15 +19,16 @@ ratio = deep / max(1, len(lines)) * 100
 print(f"feature_home lines={len(lines)} deep={deep} ratio={ratio:.1f}%")
 assert len(lines) <= 1800, "feature_home >1800"
 assert ratio <= 50, "feature_home 深嵌套 >50%"
+# 0.7.0：home_screen / home_ticker 进了 xread/home/，autotest 仍在 dev/
 for m in ("autotest_home_flow", "home_screen", "home_ticker"):
-    p = root / f"xread/{m}.lua"
-    if not p.is_file():
-        p = root / f"dev/{m}.lua"
-    assert p.is_file(), f"missing xread/{m}.lua or dev/{m}.lua"
+    cands = [root / f"xread/{m}.lua", root / f"xread/home/{m}.lua",
+             root / f"dev/{m}.lua"]
+    p = next((c for c in cands if c.is_file()), None)
+    assert p, f"missing {' / '.join(str(c) for c in cands)}"
 PY
 [ $? -eq 0 ] || fail "feature_home 行数/嵌套/拆分模块不达标"
 
-for f in xread/feature_home.lua dev/autotest_home_flow.lua xread/home_screen.lua xread/home_ticker.lua; do
+for f in xread/feature/feature_home.lua dev/autotest_home_flow.lua xread/home/home_screen.lua xread/home/home_ticker.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

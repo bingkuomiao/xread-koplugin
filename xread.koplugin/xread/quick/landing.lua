@@ -2,14 +2,14 @@
 -- 0.6.283：原嵌在 onReaderReady 内部定义，现独立成模块；reader_page 在原来那段位置
 -- 调一次 install(env)，定义时机与旧版完全一致。
 
-local Autotest = require("xread.autotest")
-local ComicLayout = require("xread.comic_layout")
-local Context = require("xread.context")
+local Autotest = require("xread.core.autotest")
+local ComicLayout = require("xread.reader.comic_layout")
+local Context = require("xread.core.context")
 local Event = require("ui/event")
-local Footer = require("xread.reader_footer")
+local Footer = require("xread.reader.reader_footer")
 local Plog = require("xread.core.plog")
 local UIManager = require("ui/uimanager")
-local XUtil = require("xread.util")
+local XUtil = require("xread.core.util")
 local _ = require("gettext")
 local Common = require("xread.quick.common")
 local guard = Common.guard

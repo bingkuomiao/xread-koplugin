@@ -8,13 +8,16 @@
 #   2) 书架九宫格 / 书架目录 / 阅读器目录 共 391 行搬进 xread/host/，若有人搬回 main，
 #      main 又会涨回 2500 行，且新文件的定时器/重绘护栏（R5/R1）会被绕过。
 set -u
-ROOT="${XREAD_SRC:-/root/work/xread204r2/xread.koplugin}"
+# 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
+# 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
+ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - <<"PY"
+python3 - "$ROOT" <<"PY"
 import os, re
 
-root = "/root/work/xread204r2/xread.koplugin"
+import sys
+root = sys.argv[1]
 
 def read(rel):
     return open(os.path.join(root, rel), encoding="utf-8").read()
@@ -26,7 +29,7 @@ main  = read("main.lua")
 host  = read("xread/core/plugin_host.lua")
 close = read("xread/quick/close.lua")
 rpage = read("xread/quick/reader_page.lua")
-bg    = read("xread/bg_state.lua")
+bg    = read("xread/core/bg_state.lua")
 sh    = read("xread/host/shelf_ui.lua")
 cat   = read("xread/host/catalog.lua")
 
@@ -39,13 +42,13 @@ assert "local fn = M.stop_impl" in bg, "bg_state.stop 没有走 stop_impl 注册
 assert bg.rstrip().endswith("return M"), "bg_state 不是模块"
 
 # main 侧：0.6.288 起 main 连别名都不留（后台缓存段 287 已整段搬走，main 没有 BG.job 读者）
-assert 'require("xread.bg_state")' not in main, "main 又 require 了 bg_state（句柄应只在 bg_cache / quick 层持有）"
+assert 'require("xread.core.bg_state")' not in main, "main 又 require 了 bg_state（句柄应只在 bg_cache / quick 层持有）"
 assert "local BG = {" not in main, "main 又自己造了 BG 表（应归 bg_state）"
 assert "local BG = BgState" not in main, "main 又把 BG 别名加回来了"
 # 0.6.287：后台缓存整段已搬进 xread/session/bg_cache.lua，注册动作跟着走
 bgc = read("xread/session/bg_cache.lua")
 # 0.6.287：bg_cache 走 session/deps 收口，BG 从 D.BG 取；两条路径都算合规
-assert ('local BG = require("xread.bg_state")' in bgc) or ('require("xread.session.deps")' in bgc and "D.BG" in bgc), \
+assert ('local BG = require("xread.core.bg_state")' in bgc) or ('require("xread.session.deps")' in bgc and "D.BG" in bgc), \
     "bg_cache 没拿到 bg_state 句柄（既不直接 require，也不走 deps）"
 assert "BG.stop_impl = stopBg" in bgc, "bg_cache 没有把停止实现注册进 bg_state"
 assert "BG.start_impl = startBg" in bgc, "bg_cache 没有把启动实现注册进 bg_state"
@@ -53,7 +56,7 @@ assert "BgState.stop_impl = stopBg" not in main, "main 又抢着注册 stop_impl
 assert "BG.stop_impl" not in main and "BG.start_impl" not in main, "main 又抢着注册 start/stop 实现（应归 bg_cache）"
 
 # ---------- 2) quick 层直接找 bg_state，不再吃 env 注入 ----------
-assert 'local BG = require("xread.bg_state")' in close, "quick/close 没有直接 require bg_state"
+assert 'local BG = require("xread.core.bg_state")' in close, "quick/close 没有直接 require bg_state"
 assert "local stopBg = BG.stop" in close, "quick/close 没有把 BG.stop 当 stopBg 用"
 for bad in ("env.BG", "env.stopBg"):
     assert bad not in close, f"quick/close 又回去读 {bad}"
@@ -111,9 +114,9 @@ for key in ("catalog.jump_debounce", "catalog.switch_fallback"):
 
 # ---------- 5) 搬走后 main 的死 require 已清 ----------
 for line in ('local Layout = require("xread.ui.layout")',
-             'local MiuiShelf = require("xread.miui.full_shelf_view")',
-             'local BookMap = require("xread.miui.book_map")',
-             'local CatalogView = require("xread.catalog_view")'):
+             'local MiuiShelf = require("xread.xreadui.full_shelf_view")',
+             'local BookMap = require("xread.xreadui.book_map")',
+             'local CatalogView = require("xread.book.catalog_view")'):
     assert line not in main, f"main 还留着死 require：{line}"
 
 # ---------- 6) main 行数棘轮 ----------

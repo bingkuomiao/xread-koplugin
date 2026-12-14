@@ -26,8 +26,8 @@ check(tuple(int(x) for x in ver.split(".")) >= (0, 6, 231), f"版本号 >= 0.6.2
 
 files = {
     "main.lua": "main.guard",
-    "xread/feature_book_cache.lua": "cache.guard",
-    "xread/feature_quick_actions.lua": "quick.guard",
+    "xread/feature/feature_book_cache.lua": "cache.guard",
+    "xread/feature/feature_quick_actions.lua": "quick.guard",
 }
 # 0.6.283：guard 与 87 处调用已随快捷面板拆进 xread/quick/*，断言改为合并读取
 quick_agg = "\n" + "\n".join(
@@ -35,20 +35,20 @@ quick_agg = "\n" + "\n".join(
     for f in sorted(os.listdir(os.path.join(root, "xread/quick"))))
 for rel, op in files.items():
     src = io.open(os.path.join(root, rel), encoding="utf-8").read()
-    if rel == "xread/feature_quick_actions.lua":
+    if rel == "xread/feature/feature_quick_actions.lua":
         src = src + quick_agg
     check("local function guard(" in src, f"{rel} 有 guard 定义")
     check(re.search(r'on tap', src) is None or True, "")
     check(f'"{op}"' in src, f"{rel} 的 guard 用了可回查 op={op}")
     # main.lua / book_cache 已全量收口；quick_actions 里 0.6.227-229 新增的页脚刷新
     # 仍是裸 pcall，留给 232 继续收（lint 全局棘轮 pcall<=628 兜住总量）
-    if rel != "xread/feature_quick_actions.lua":
+    if rel != "xread/feature/feature_quick_actions.lua":
         check("pcall(function(" not in src, f"{rel} 无裸 pcall(function()")
 
 # memGuard 清 KOReader Cache 时必须逐层判空：Cache.cache 只在打开过文档后才有值，
 # 直接 Cache:clear() 会索引 nil（历史缺陷，0.6.231 被 pcall 收口照出来）
-# 0.6.232：memGuard 已拆到 xread/feature_mem_guard.lua，判空断言跟着迁移。
-mg_rel = "xread/feature_mem_guard.lua" if os.path.exists(os.path.join(root, "xread/feature_mem_guard.lua")) else "main.lua"
+# 0.6.232：memGuard 已拆到 xread/feature/feature_mem_guard.lua，判空断言跟着迁移。
+mg_rel = "xread/feature/feature_mem_guard.lua" if os.path.exists(os.path.join(root, "xread/feature/feature_mem_guard.lua")) else "main.lua"
 mg_src = io.open(os.path.join(root, mg_rel), encoding="utf-8").read()
 check('package.loaded["cache"]' in mg_src or "Cache.cache and Cache.clear" in mg_src,
       f"memGuard（{mg_rel}）清 Cache 前判了 Cache.cache")
@@ -56,7 +56,7 @@ check(not re.search(r'local cache = require\("cache"\)', mg_src),
       "memGuard 不再直接 require 后硬调 clear")
 
 # guard 必须真的被用到（防「定义留着、调用没改」）
-qa = (io.open(os.path.join(root, "xread/feature_quick_actions.lua"), encoding="utf-8").read()
+qa = (io.open(os.path.join(root, "xread/feature/feature_quick_actions.lua"), encoding="utf-8").read()
       + "\n" + "\n".join(io.open(os.path.join(root, "xread/quick", f), encoding="utf-8").read()
                             for f in sorted(os.listdir(os.path.join(root, "xread/quick")))))
 check(qa.count("guard(function(") >= 40, f"quick_actions 守卫调用数 {qa.count('guard(function(')}（应 >= 40）")

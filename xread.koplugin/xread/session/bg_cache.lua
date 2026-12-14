@@ -12,7 +12,7 @@ end
 local Autotest, Plog, Perf, Poll, UIManager, logger = D.Autotest, D.Plog, D.Perf, D.Poll, D.UIManager, D.logger
 local _, T, ffiutil, lfs, LocalUtil, Paths = D._, D.T, D.ffiutil, D.lfs, D.LocalUtil, D.Paths
 local ComicLayout, ActivityStatus, SHARED, BG, pageChapterIndex, chapterTitleAgrees = D.ComicLayout, D.ActivityStatus, D.SHARED, D.BG, D.pageChapterIndex, D.chapterTitleAgrees
-local chapterBlock, bookCacheStem, comicMarkPath, isComicBook, fileSize, hotReload = D.chapterBlock, D.bookCacheStem, D.comicMarkPath, D.isComicBook, D.fileSize, D.hotReload
+local chapterBlock, bookCacheStem, comicMarkPath, isComic, fileSize, hotReload = D.chapterBlock, D.bookCacheStem, D.comicMarkPath, D.isComic, D.fileSize, D.hotReload
 local disableEndPopup, reapSubProcess, reapSubProcessAsync = D.disableEndPopup, D.reapSubProcess, D.reapSubProcessAsync
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
@@ -367,7 +367,7 @@ end
 function startBg(job)
     -- 0.6.152（D21）：最后一道闸。调用方漏判漫画时，绝不能把章节 HTML 追加进 .cbz：
     -- worker 是 `io.open(job.path, "a")` 写的，写坏的是整个漫画包（zip 结构废掉）。
-    local okcc, ComicCache = Safe.probe(require, "xread.comic_cache")
+    local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
     if okcc and ComicCache and ComicCache.pathIsComicPack(job and job.path) then
         logger.warn("xread bg cache refused: comic pack path", tostring(job and job.path))
         return false
@@ -401,7 +401,7 @@ function XRead:startCacheMore(count)
     end
     -- 0.6.152（D21）：漫画是「一话一包」的 .cbz，后台补章会往 path 追加章节 HTML，
     -- 漫画这里 path 就是包本身，追进去等于毁包。漫画有自己的预取队列，直接拒绝。
-    if isComicBook(book) then
+    if isComic(book) then
         Plog.dlog("cache_more", "skip reason=comic book=%s", tostring(book.name))
         return false, _("漫画不支持按章缓存，请使用漫画预取")
     end
@@ -459,8 +459,7 @@ function XRead:cacheHintText(book, chapters, index)
     --   ① 本地已预取到设备的章节数（countCachedAhead，只 stat）
     --   ② 点这个按钮做的是「把整本缓存到服务器」（cacheBookSSE）
     -- 0.6.150（D13）：漫画的单位是「话」，小说是「章」，别再混用。
-    local comic = false
-    guard(function() comic = isComicBook(book) and true or false end)
+    local comic = isComic(book)
     local unit = comic and _("话") or _("章")
     local text
     if cached >= remain then
@@ -490,7 +489,7 @@ function XRead:_primeComicSidecar(path, index, land)
     end
     if not page or page < 1 then
         -- 兜底：布局没建好时按包内清单取页数（一话一包时 pages 就是本话总页数）
-        local okcc, ComicCache = Safe.probe(require, "xread.comic_cache")
+        local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
         local okm, man = false, nil
         if okcc and ComicCache then
             okm, man = guard(function() return ComicCache.readMan(path) end)
@@ -519,10 +518,9 @@ function XRead:countCachedAhead(book, chapters, index)
     -- 0.6.150（D13）：漫画缓存是「一话一包」的 .cbz，不是章节 .txt 分片。
     -- 旧实现只查 chapter_cache:has（文本分片），漫画因此永远显示 0/N，
     -- 即使后台已经预取好几话，用户也会以为预取没生效、反复点「缓存」。
-    local comic = false
-    guard(function() comic = isComicBook(book) and true or false end)
+    local comic = isComic(book)
     if comic then
-        local okcc, ComicCache = Safe.probe(require, "xread.comic_cache")
+        local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
         for i = index, last do
             local p = comicPackPath(book, i)
             local good
@@ -550,7 +548,7 @@ function XRead:countCachedAhead(book, chapters, index)
 end
 -- ---------- 设置界面 ----------
 
--- ---------- 书内设置 / 排版 / 同步 → xread/feature_book_settings.lua ----------
+-- ---------- 书内设置 / 排版 / 同步 → xread/feature/feature_book_settings.lua ----------
 -- ---------- 0.6.239（P0）：装配统一入口 ----------
 -- 0.6.285（285-B）：feature 的依赖同样只注入真 token（见 plugin_host FEATURE_SPECS）。
 -- 由 LocalUtil 派生的 18 个键在 host 侧统一展开，装配面从 25 键收到 8 键。

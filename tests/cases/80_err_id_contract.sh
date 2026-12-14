@@ -10,7 +10,7 @@ case_begin "TC-80 Err.safe err_id 契约"
 local root = arg[1]
 package.path = root .. "/?.lua;" .. package.path
 package.loaded["logger"] = { warn = function() end }
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 local ok, id = Err.safe("misc", "unit.fail", nil, function() error("boom") end)
 assert(ok == false, "异常必须返回 false")
 assert(type(id) == "string", "异常必须返回 err_id")

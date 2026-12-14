@@ -7,10 +7,10 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-72 异步书架操作 nil 后端守卫"
 
-HOME_SRC="$PLUGIN_SRC/xread/feature_home.lua"
+HOME_SRC="$PLUGIN_SRC/xread/feature/feature_home.lua"
 QUICK_SRC=$(mktemp)
-cat "$PLUGIN_SRC/xread/feature_quick_actions.lua" "$PLUGIN_SRC"/xread/quick/*.lua > "$QUICK_SRC"
-BACK_SRC="$PLUGIN_SRC/xread/backend.lua"
+cat "$PLUGIN_SRC/xread/feature/feature_quick_actions.lua" "$PLUGIN_SRC"/xread/quick/*.lua > "$QUICK_SRC"
+BACK_SRC="$PLUGIN_SRC/xread/net/backend.lua"
 for f in "$HOME_SRC" "$QUICK_SRC" "$BACK_SRC"; do
     [ -f "$f" ] || fail "缺少源码: $f"
 done

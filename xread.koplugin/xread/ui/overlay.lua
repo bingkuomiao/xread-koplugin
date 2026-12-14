@@ -12,10 +12,10 @@
 --
 -- channel 之间相互独立：提示卡与进度卡不能互相顶掉，模态面板也不该被轻提示关掉。
 -- 跨类型互斥（弹层出现前收掉在屏卡片）由 dismiss_cards 显式声明。
-local Safe = require("xread.err").scope("overlay")
+local Safe = require("xread.core.err").scope("overlay")
 local UIManager = require("ui/uimanager")
-local Repaint = require("xread.miui.repaint")
-local Err = require("xread.err")
+local Repaint = require("xread.xreadui.repaint")
+local Err = require("xread.core.err")
 
 local M = {}
 
@@ -47,7 +47,7 @@ function M.close(widget, opts)
         live_by_channel[channel] = nil
     end
     if opts.untrack ~= false then
-        Safe.safe(function() require("xread.dialog_card").untrack(widget) end)
+        Safe.safe(function() require("xread.ui.dialog_card").untrack(widget) end)
     end
     widget._closed = true
     if opts.repaint == false then
@@ -103,7 +103,7 @@ function M.show(widget, opts)
         -- dismissAll 会立刻把它自己 close 掉（_closed=true）。随后仍然 show，
         -- 得到一张「已关闭」的卡：按钮/✕ 再调 close() 会被 _closed 直接 return，
         -- 于是弹窗永久留在屏上。这个问题在 0.6.210 的检查更新弹窗上必现。
-        Safe.safe(function() require("xread.dialog_card").dismissAll(widget, true) end)
+        Safe.safe(function() require("xread.ui.dialog_card").dismissAll(widget, true) end)
     end
     if opts.baseline then Repaint.commit() end
     live_by_channel[channel] = widget
@@ -113,7 +113,7 @@ function M.show(widget, opts)
     if widget._closed then
         widget._closed = false
         Err.safe("ui", "overlay.retrack", nil,
-            function() require("xread.dialog_card").track(widget) end)
+            function() require("xread.ui.dialog_card").track(widget) end)
     end
     UIManager:show(widget, opts.show_mode, opts.show_dimen)
     if opts.commit ~= false then Repaint.commit() end

@@ -29,19 +29,19 @@ def read(rel):
 poll = read('xread/core/poll.lua')
 check('function M.every(interval, step, first)' in poll, 'poll.lua 未提供 M.every(interval, step, first)')
 check('require("ui/uimanager")' in poll, 'poll.lua 未接 ui/uimanager')
-# 0.6.259：poll.lua 允许且只允许 require xread.err —— step 抛错时「记一次 + 停止轮询」，
+# 0.6.259：poll.lua 允许且只允许 require xread.core.err —— step 抛错时「记一次 + 停止轮询」，
 # 不然异常会从定时器回调冒到 UIManager（弹框 + 拆阅读器）。err 本身只依赖 logger，不引入环。
 poll_deps = sorted(set(re.findall(r'require\("(xread[^"]*)"\)', poll)))
-check(poll_deps == ['xread.err'], f'poll.lua 只允许依赖 xread.err，实际 {poll_deps}')
+check(poll_deps == ['xread.core.err'], f'poll.lua 只允许依赖 xread.core.err，实际 {poll_deps}')
 
 # (文件, 期望的 Poll.every 头部, 该文件出现次数, 是否必须有 first 参数)
 sites = [
-    ('xread/async_http.lua', 'Poll.every(0.15, function()', 1, True),
-    ('xread/backend_probe.lua', 'Poll.every(0.12, function()', 1, True),
-    ('xread/cover_pipeline.lua', 'Poll.every(0.1, function()', 1, False),
+    ('xread/net/async_http.lua', 'Poll.every(0.15, function()', 1, True),
+    ('xread/net/backend_probe.lua', 'Poll.every(0.12, function()', 1, True),
+    ('xread/cache/cover_pipeline.lua', 'Poll.every(0.1, function()', 1, False),
     ('xread/menus/update.lua', 'Poll.every(0.3, function()', 1, False),
-    ('xread/feature_book_cache.lua', 'Poll.every(0.5, function()', 1, False),
-    ('xread/feature_book_cache.lua', 'Poll.every(0.4, function()', 3, False),
+    ('xread/feature/feature_book_cache.lua', 'Poll.every(0.5, function()', 1, False),
+    ('xread/feature/feature_book_cache.lua', 'Poll.every(0.4, function()', 3, False),
     # 0.6.287：这两处原本在 main.lua，已随后台缓存/预取搬进 session/
     ('xread/session/bg_cache.lua', 'Poll.every(0.3, function()', 1, False),
     ('xread/session/prefetch.lua', 'Poll.every(0.2, function()', 2, False),

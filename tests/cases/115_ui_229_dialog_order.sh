@@ -19,13 +19,13 @@ def read(rel):
                               for f in sorted(os.listdir(qdir))))
     return open(os.path.join(plugin, rel), encoding="utf-8").read()
 
-mb = read("xread/message_box.lua")
+mb = read("xread/ui/message_box.lua")
 i_cancel = mb.index('text = opts.cancel_text or _("忽略")')
 i_ok = mb.index('text = opts.ok_text or "确定"')
 assert i_cancel < i_ok, "MessageBox.confirm 按钮顺序不是「忽略在左、功能按钮在右」"
 assert "主操作（确定/删除/修改）在右" in mb, "确认框顺序注释未更新"
 
-quick = read("xread/feature_quick_actions.lua")
+quick = read("xread/feature/feature_quick_actions.lua")
 start = quick.index("function XRead:confirmDeleteLocalBook")
 end = quick.index("function XRead:showReadingStats")
 seg = quick[start:end]

@@ -22,7 +22,7 @@ ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 280), f"版本号低于 0.6.280：{ver}"
 
 # ---------- ① 封面缓存有上限，且按最久未用回收 ----------
-cc = read("xread/cover_cache.lua")
+cc = read("xread/cache/cover_cache.lua")
 assert "function CoverCache:stats(" in cc, "封面缓存没有统计入口"
 assert "function CoverCache:trim(max_mb, protect_prefix)" in cc, "封面缓存没有回收入口"
 assert "table.sort(entries, function(a, b) return a.mtime < b.mtime end)" in cc, \
@@ -32,10 +32,10 @@ assert "pathFor" in cc and 'head:sub(1, 4) == "\\137PNG"' in cc, \
     "删封面后缺少「坏图/缺图自动重下」的校验前提"
 
 # ---------- ② 两个回收时机都带上了封面 ----------
-mg = read("xread/feature_mem_guard.lua")
+mg = read("xread/feature/feature_mem_guard.lua")
 assert "cov:trim(32)" in mg, "内存守卫没有回收封面缓存"
 assert 'Plog.dlog("cover_trim"' in mg, "封面回收没有留日志"
-qa = read("xread/feature_quick_actions.lua")
+qa = read("xread/feature/feature_quick_actions.lua")
 assert "cov:trim(32)" in qa, "关书/手动清理路径没有回收封面缓存"
 
 # ---------- ③ 面板度量只有一份 ----------

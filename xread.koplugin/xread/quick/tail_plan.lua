@@ -1,7 +1,7 @@
 -- xread/quick/tail_plan.lua —— 章末「续章」三级决策纯函数（incremental / reload / skip）。
 -- 0.6.283：原散在 feature_quick_actions 中部，单独成模块，feature_quick_actions 继续对外转发。
 
-local XUtil = require("xread.util")
+local XUtil = require("xread.core.util")
 
 local M = {}
 

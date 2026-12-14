@@ -25,13 +25,13 @@ ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 273), f"版本号低于 0.6.273：{ver}"
 
 # ---- #1 进度条开关：只能有一份 set_mode，且真的装补丁 ----
-ep = read("xread/engine_progress.lua")
+ep = read("xread/reader/engine_progress.lua")
 assert ep.count("function M.set_mode(") == 1, "engine_progress 里 set_mode 仍有重复定义"
 assert "ReaderRolling.showEngineProgress = patched" in ep, "补丁赋值丢失"
 assert "return ensure_installed()" in ep, "set_mode 没有调用 install"
 
 # ---- #2 白牌点中间 = 菜单 ----
-tb = read("xread/reader_toolbar_ui.lua")
+tb = read("xread/reader/reader_toolbar_ui.lua")
 assert "function XRead:_plateTapOpenMenu()" in tb, "缺少 _plateTapOpenMenu"
 assert "self._plate_tap_pending = true" in tb, "没有记「待弹」标记"
 assert "function XRead:_flushPlateTapPending()" in tb, "缺少 _flushPlateTapPending"
@@ -46,18 +46,18 @@ body = ob_src[ob:nxt if nxt > 0 else len(ob_src)]
 assert "on_tap = function() self:_plateTapOpenMenu() end" in body, \
     "openBook 的加载牌没有走统一入口"
 
-cache = read("xread/feature_book_cache.lua")
+cache = read("xread/feature/feature_book_cache.lua")
 assert "on_tap = function() self:_plateTapOpenMenu() end" in cache, \
     "缓存分支的加载牌没有走统一入口"
 
-quick = read("xread/feature_quick_actions.lua")
+quick = read("xread/feature/feature_quick_actions.lua")
 assert "self:_flushPlateTapPending()" in quick, "onReaderReady 没有补弹工具栏"
 
-plate = read("xread/comic_plate.lua")
+plate = read("xread/reader/comic_plate.lua")
 assert "function M.set_hint(text)" in plate, "加载牌没有 set_hint"
 
 # ---- #3 目录三态 ----
-cat = read("xread/catalog_view.lua")
+cat = read("xread/book/catalog_view.lua")
 row = cat[cat.index("function ChapterRow:colors()"):]
 row = row[:1400]
 assert "return Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_4" in row, \

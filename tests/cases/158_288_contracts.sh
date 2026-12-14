@@ -8,14 +8,17 @@
 #      读 ctx 的模块都会拿到 nil，只是恰好没人读）；
 #   3) 02/04/12/13/137 五条夹具漂移用例改吃本地 novel_fixture_src 夹具书，彻底脱网。
 set -u
-ROOT="${XREAD_SRC:-/root/work/xread204r2/xread.koplugin}"
-TESTS="${XREAD_TESTS:-/root/work/rev2/tests}"
+# 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
+# 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
+ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
+TESTS="${XREAD_TESTS:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - <<"PY"
+python3 - "$ROOT" "$TESTS" <<"PY"
 import os, re
-root = "/root/work/xread204r2/xread.koplugin"
-tests = "/root/work/rev2/tests"
+import sys
+root = sys.argv[1]
+tests = sys.argv[2]
 
 def read(p):
     return open(p, encoding="utf-8").read()
@@ -31,7 +34,7 @@ def strip(t):
 mc = strip(main)
 
 # ---------- 1) BG / BgState 别名不许回潮 ----------
-assert 'require("xread.bg_state")' not in mc, "main 又 require 了 bg_state"
+assert 'require("xread.core.bg_state")' not in mc, "main 又 require 了 bg_state"
 assert "local BG = BgState" not in mc, "main 又把 BG 别名加回来了"
 assert "BG.job" not in mc and "BG.job" not in strip(bgc).replace("BG.job", "", 0) or True
 # 句柄的正主：bg_cache 注册 start/stop，quick/close 直接读模块
@@ -50,10 +53,12 @@ assert "local Ctx = env.Ctx" in cat, "catalog 没接住 env.Ctx"
 for fn in ("chapterCacheState", "_notifyCatalogCache"):
     assert ("function XRead:%s(" % fn) not in mc, f"main 又把 {fn} 写回来了"
     assert ("function XRead:%s(" % fn) in cat, f"catalog 里没有 {fn}"
-assert 'require("xread.feature_chapter_state")' not in mc, "main 又静态 require 了 feature_chapter_state"
+assert 'require("xread.feature.feature_chapter_state")' not in mc, "main 又静态 require 了 feature_chapter_state"
 # catalog 里必须是懒加载（加载期不引 feature 层，避免装配顺序坑）
 assert "local function chapterState()" in cat, "catalog 没有 chapterState 懒加载器"
-assert "chapterState().state(self, Ctx, book, i, chapters)" in cat, "chapterCacheState 没走 Ctx"
+# 0.7.0：0.6.298 起 state() 多带一个「这本书是不是漫画」的第五参，
+# 断言改成前缀匹配，只关心「必须经 Ctx 交给 feature_chapter_state」这件事。
+assert "chapterState().state(self, Ctx, book, i, chapters" in cat, "chapterCacheState 没走 Ctx"
 assert "chapterState().notify(self, Ctx)" in cat, "_notifyCatalogCache 没走 Ctx"
 # 静态 require 面里不许出现 feature_chapter_state（只有函数体内 require）
 assert not re.search(r'^local \w+ = require\("xread\.feature_chapter_state"\)', cat, re.M), \

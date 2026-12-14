@@ -8,26 +8,26 @@
 -- 依赖全部在本文件 require；只有宿主类 XRead 经 env 传入。
 -- 两处延时任务改用 core/timer（带 key），不再裸 scheduleIn。
 local M = {}
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 local _ = require("gettext")
 local UIManager = require("ui/uimanager")
 local Event = require("ui/event")
-local SHARED = require("xread.shared")
-local Perf = require("xread.perf")
-local Autotest = require("xread.autotest")
+local SHARED = require("xread.core.shared")
+local Perf = require("xread.core.perf")
+local Autotest = require("xread.core.autotest")
 local Plog = require("xread.core.plog")
 local Layout = require("xread.ui.layout")
 local Overlay = require("xread.ui.overlay")
-local Repaint = require("xread.miui.repaint")
-local CatalogView = require("xread.catalog_view")
-local ComicLayout = require("xread.comic_layout")
-local WallClock = require("xread.wall_clock")
+local Repaint = require("xread.xreadui.repaint")
+local CatalogView = require("xread.book.catalog_view")
+local ComicLayout = require("xread.reader.comic_layout")
+local WallClock = require("xread.core.wall_clock")
 local LocalUtil = require("xread.core.local_util")
 local Timer = require("xread.core.timer")
 
 local wallClock = WallClock.now
 local xreadTocEntries = LocalUtil.xreadTocEntries
-local isComicBook = LocalUtil.isComicBook
+local isComic = LocalUtil.isComic
 
 local function guard(fn, ...)
     return Err.safe("xread.host.catalog", "host.catalog.guard", nil, fn, ...)
@@ -224,7 +224,7 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
 -- 0.6.117：目录点未缓存章节也走子进程预取 + 非阻塞等待，浮层盖着底衬，正文就绪后 openAtChapter 切换，失败由浮层兜底计时器收掉。
 -- 0.6.229（缺陷）：此处原来不带 land。漫画一话一包，换包后 doc sidecar 记着上次页码，「目录点第 8 话」落到 3/17（日志实测无 comic_land arm）。
 -- 跳章语义就是「从头看这一话」，漫画必须显式章首；小说按章拼 HTML、首帧即章首，不加 land 以免多余 GotoPage。
-    local _land = isComicBook(book) and "start" or nil
+    local _land = isComic(book) and "start" or nil
     self:_openChapterPrefetched(book, chapters, i, nil, _land)
 end
 
@@ -273,11 +273,11 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)
 end
 
 -- ---------- 章节缓存状态 / 目录灰底（0.6.288 从 main 下沉） ----------
--- 判定与刷新逻辑在 xread/feature_chapter_state.lua（0.6.232 拆的）。这里只留委托，
+-- 判定与刷新逻辑在 xread/feature/feature_chapter_state.lua（0.6.232 拆的）。这里只留委托，
 -- 与原来 main 里那两段逐字等价；区别是 ctx 由 env.Ctx 传入而不是读 main 的局部表。
 -- 懒加载：本文件加载期不 require feature 层，避免装配顺序与环形依赖。
 local function chapterState()
-    return require("xread.feature_chapter_state")
+    return require("xread.feature.feature_chapter_state")
 end
 
 -- 目录页预加载高亮：第 i 章正在后台缓存时返回 "active"

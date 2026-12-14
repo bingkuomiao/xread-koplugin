@@ -9,7 +9,7 @@ local Screen = require("device").screen
 local Metrics = require("xread.ui.metrics")
 local M = { name = "layout" }
 local function uk()
-    return require("xread.miui.ui_kit")
+    return require("xread.xreadui.ui_kit")
 end
 --- 数值夹取：0.6.243 起唯一实现在 xread/ui/metrics.lua（纯函数叶子，无依赖）。
 M.clamp = Metrics.clamp
@@ -121,7 +121,7 @@ end
 --- shelf(num_books)（原 GridShelf.computeLayout）
 function M.shelf(num_books)
     local scaled = uk().scaled
-    local Tokens = require("xread.miui.tokens")
+    local Tokens = require("xread.xreadui.tokens")
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local header_h = scaled(36)
     local pagebar_h = scaled(46)
@@ -164,8 +164,8 @@ end
 -- 封面缓存键（尺寸）也和视图不符，退首页再回来就整行掉回占位块。
 -- 现在这里与 miui/full_shelf_view 的 _build 共用同一份算法（那边也改调本函数）。
 function M.miui_shelf(num_books)
-    local UiScale = require("xread.miui.ui_scale")
-    local Tokens = require("xread.miui.tokens")
+    local UiScale = require("xread.xreadui.ui_scale")
+    local Tokens = require("xread.xreadui.tokens")
     local m = UiScale.metrics()
     local sw, sh = m.sw, m.sh
     local margin = math.max(UiScale.dp(9, 8, 17), math.floor(math.min(sw, sh) * .012))

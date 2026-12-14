@@ -14,7 +14,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 # 0.6.287：按页预取族已从 main.lua 搬进 xread/session/prefetch.lua
 main = (root / "xread" / "session" / "prefetch.lua").read_text(encoding="utf-8")
-cache = (root / "xread" / "feature_book_cache.lua").read_text(encoding="utf-8")
+cache = (root / "xread" / "feature" / "feature_book_cache.lua").read_text(encoding="utf-8")
 
 seg = main[main.find("function XRead:_maybePrefetchAdjacentByPage"):]
 seg = seg[:seg.find("function XRead:_prefetchCurrentContent")]

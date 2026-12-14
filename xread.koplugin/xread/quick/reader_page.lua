@@ -1,16 +1,16 @@
 -- xread/quick/reader_page.lua —— 页事件监听、chrome 刷新、相邻章预取与 onReaderReady。
 -- 0.6.283：自 feature_quick_actions 搬迁，onReaderReady 保持原语句顺序。
 
-local Autotest = require("xread.autotest")
-local CatalogView = require("xread.catalog_view")
-local ComicLayout = require("xread.comic_layout")
-local Context = require("xread.context")
-local Footer = require("xread.reader_footer")
-local Night = require("xread.reader_night")
-local Perf = require("xread.perf")
+local Autotest = require("xread.core.autotest")
+local CatalogView = require("xread.book.catalog_view")
+local ComicLayout = require("xread.reader.comic_layout")
+local Context = require("xread.core.context")
+local Footer = require("xread.reader.reader_footer")
+local Night = require("xread.reader.reader_night")
+local Perf = require("xread.core.perf")
 local Plog = require("xread.core.plog")
-local ReaderToolbar = require("xread.miui.reader_toolbar")
-local Repaint = require("xread.miui.repaint")
+local ReaderToolbar = require("xread.xreadui.reader_toolbar")
+local Repaint = require("xread.xreadui.repaint")
 local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
@@ -301,7 +301,7 @@ function M.setup(env)
         guard(function()
             local f = doc and doc.file
             if f and f:lower():sub(-4) == ".cbz" and f:find("/xread_books/", 1, true) then
-                local CL = require("xread.comic_layout")
+                local CL = require("xread.reader.comic_layout")
                 SHARED.is_comic = true
                 local layout = CL.build(f)
                 if layout then

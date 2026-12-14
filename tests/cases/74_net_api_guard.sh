@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 bad = []
 for p in root.rglob("*.lua"):
     rel = p.relative_to(root).as_posix()
-    if rel in ("xread/http_client.lua", "xread/net/api.lua"):
+    if rel in ("xread/net/http_client.lua", "xread/net/api.lua"):
         continue
     text = p.read_text(encoding="utf-8")
     if re.search(r'require\(["\']xread[/.]http_client["\']\)', text):
@@ -26,7 +26,7 @@ for p in root.rglob("*.lua"):
 # socket.http 只允许在 http_client 里出现（net/api 通过它转发）
 for p in root.rglob("*.lua"):
     rel = p.relative_to(root).as_posix()
-    if rel == "xread/http_client.lua":
+    if rel == "xread/net/http_client.lua":
         continue
     for line in p.read_text(encoding="utf-8").splitlines():
         s = line.strip()
@@ -46,7 +46,7 @@ cd "$KOREADER_DIR/lib/koreader" || fail "无法进入 KOReader 目录"
 local root = arg[1]
 package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. "/opt/koreader/lib/koreader/common/?.lua;" .. package.path
 local calls = {}
-package.loaded["xread.http_client"] = {
+package.loaded["xread.net.http_client"] = {
     request = function(req, timeout)
         calls[#calls + 1] = { method = req.method or "GET", url = req.url, timeout = timeout }
         if req.sink then req.sink("BODY") end
@@ -62,7 +62,7 @@ local ok2, code2, body2 = Net.post("http://example.test/b", "{}", { timeout = 5 
 assert(ok2 == true and code2 == 200 and body2 == "BODY", "Net.post 契约失败")
 assert(calls[2].method == "POST" and calls[2].timeout == 5, "Net.post 方法/超时未透传")
 
-package.loaded["xread.http_client"] = {
+package.loaded["xread.net.http_client"] = {
     request = function() return false, nil, nil, "socket timeout" end,
 }
 local ok3, _, _, err = Net.get("http://example.test/c")

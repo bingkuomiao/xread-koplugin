@@ -18,7 +18,7 @@ local Font = require("ui/font")
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
 local Button = require("ui/widget/button")
-local Autotest = require("xread.autotest")
+local Autotest = require("xread.core.autotest")
 
 local M = {}
 

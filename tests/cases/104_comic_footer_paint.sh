@@ -2,7 +2,7 @@
 # TC-104 漫画开书后页脚补画（0.6.223 引入，0.6.259 改到新模块）
 # 现场日志：漫画 19 话打开 footer_page 已生成 "12 / 12"，但整段没有 footer_paint；
 #          CBZ 图片文档开书落在最后一页，不触发 PageUpdate，页脚像素没落地。
-# 0.6.257 起页脚五方法下沉到 xread/reader_footer.lua，本用例随之改到新落点。
+# 0.6.257 起页脚五方法下沉到 xread/reader/reader_footer.lua，本用例随之改到新落点。
 # 验收：openIt 调度补画；补画走 updateFooterText(true) + footer 区域 dirty；尊重页尾开关。
 CASE_ID="104_comic_footer_paint"
 source "$(dirname "$0")/../lib/common.sh"
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-footer = (root / "xread" / "reader_footer.lua").read_text(encoding="utf-8")
+footer = (root / "xread" / "reader" / "reader_footer.lua").read_text(encoding="utf-8")
 assert "function M.forceComicFooterPaint(self, reason)" in footer, "缺少漫画页脚补画方法"
 force = footer[footer.find("function M.forceComicFooterPaint"):]
 force = force[:force.find("function M.scheduleComicFooterPaint")]
@@ -27,13 +27,13 @@ sched = footer[footer.find("function M.scheduleComicFooterPaint"):]
 assert "self._comic_footer_paint_gen" in sched, "补画调度没有代次保护"
 assert "{ 1.3, 2.6 }" in sched, "补画两拍时点不对"
 
-cache = (root / "xread" / "feature_book_cache.lua").read_text(encoding="utf-8")
+cache = (root / "xread" / "feature" / "feature_book_cache.lua").read_text(encoding="utf-8")
 assert 'Footer.scheduleComicFooterPaint(self, "comic_open")' in cache, "openIt 没有触发漫画页脚补画"
 print("comic_footer_paint=1")
 PY
 [ "$?" -eq 0 ] || fail "漫画页脚补画契约未通过"
 
-out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/xread/reader_footer.lua]]); print(fn and 'OK' or e)" 2>&1)
+out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/xread/reader/reader_footer.lua]]); print(fn and 'OK' or e)" 2>&1)
 [ "$out" = "OK" ] || fail "reader_footer.lua: $out"
 
 case_finish

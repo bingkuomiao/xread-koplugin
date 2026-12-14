@@ -12,12 +12,13 @@ end
 local Autotest, Plog, Perf, UIManager, _, T = D.Autotest, D.Plog, D.Perf, D.UIManager, D._, D.T
 local ffiutil, lfs, XUtil, Paths, ComicPlate, MiuiUtil = D.ffiutil, D.lfs, D.XUtil, D.Paths, D.ComicPlate, D.MiuiUtil
 local ProgressToast, SHARED, BG, pageChapterIndex, looksLikeComic, chapterHtmlHead = D.ProgressToast, D.SHARED, D.BG, D.pageChapterIndex, D.looksLikeComic, D.chapterHtmlHead
-local chapterBlock, bookCacheStem, cleanupOldBatches, migrateLegacyBookFiles, writeComicMark, isComicBook = D.chapterBlock, D.bookCacheStem, D.cleanupOldBatches, D.migrateLegacyBookFiles, D.writeComicMark, D.isComicBook
+local chapterBlock, bookCacheStem, cleanupOldBatches, migrateLegacyBookFiles, writeComicMark, isComic = D.chapterBlock, D.bookCacheStem, D.cleanupOldBatches, D.migrateLegacyBookFiles, D.writeComicMark, D.isComic
 local fileSize, hotReload, autotest_now = D.fileSize, D.hotReload, D.autotest_now
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
 
 
+local Trace = require("xread.core.trace")
 local M = { start = nil }
 
 function M.setup(env)
@@ -36,7 +37,7 @@ function XRead:_beginChapterSwitch(book, chapters, index)
     local key = "chapter_switch"
     local title = type(chapters) == "table" and chapters[index] and chapters[index].title or nil
     local title_text = title and tostring(title) or ""
-    local is_comic = isComicBook and isComicBook(book) or false
+    local is_comic = isComic(book)
     -- 0.6.267（问题归档 #3）：漫画开书/换话一律只留整屏加载牌（白屏「正在加载 第N话」），
     -- 不再弹「切换章节 / 知道了」进度卡——那张卡要手动点掉，直接打断阅读。
     -- 加载牌在 downloadComicAndOpen 里按「需要下载」时挂出，收牌在 after_open（新文档已画好）。
@@ -152,7 +153,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         local _base_after = after_open
         after_open = function()
             if _base_after then Safe.safe(_base_after) end
-            if isComicBook(book) then
+            if isComic(book) then
                 -- 漫画换章后连续点击/滑动还有残余翻页事件，单靠一次 GotoPage 会被推走。
                 self:_armComicLanding(index, land)
             end
@@ -246,7 +247,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     do
         local cbz_local = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
         local has_cbz = lfs.attributes(cbz_local, "mode") == "file"
-        if has_cbz or isComicBook(book) then
+        if has_cbz or isComic(book) then
             Plog.dlog("comic_open", "fast_path index=%d reason=%s bytes=%d", index,
                 has_cbz and "local_cbz" or "known_comic", fileSize(cbz_local))
             -- 0.6.229（体验）：先把落点页写进侧车（docsettings.last_page），
@@ -462,7 +463,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     Plog.tlog("open.written", "path=%s src=%s chapters=%d..%d bytes=%d first_len=%d cost_ms=%d",
         tostring(path), tostring(content_src or "?"), index, math.max(index, contig_end),
         tonumber(SHARED.txt_size) or 0, #tostring(cached_first or ""),
-        math.floor(((SHARED.open_trace_t0 and (wallClock() - SHARED.open_trace_t0)) or 0) * 1000))
+        math.floor(((Trace.open_trace_t0 and (wallClock() - Trace.open_trace_t0)) or 0) * 1000))
     Perf.mark("at_written")
     Perf.finish("open_at_chapter")
     if os.getenv("XREAD_AUTOTEST") == "opentime" then

@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = (root / "xread/catalog_view.lua").read_text(encoding="utf-8")
+cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
 
 start = cv.index("function CatalogView:_cacheSignature()")
 body = cv[start:cv.index("-- 预加载高亮的轮询", start)]

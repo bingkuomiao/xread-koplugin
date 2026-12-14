@@ -5,7 +5,7 @@
 --   step 返回 truthy → 继续按 interval 排下一次；返回假 → 停止。
 -- 首跳延迟可与后续间隔不同（有的现场第一次探得更早），故留 first 参数。
 local UIManager = require("ui/uimanager")
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 
 local M = {}
 

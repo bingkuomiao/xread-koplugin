@@ -1,18 +1,18 @@
 -- xread/quick/close.lua —— 关书、读到章末、进度提交与回书架/回首页。
 
-local Autotest = require("xread.autotest")
-local ComicPlate = require("xread.comic_plate")
-local Context = require("xread.context")
+local Autotest = require("xread.core.autotest")
+local ComicPlate = require("xread.reader.comic_plate")
+local Context = require("xread.core.context")
 local Device = require("device")
-local Err = require("xread.err")
-local MessageBox = require("xread.message_box")
-local MiuiHome = require("xread.miui.home_view")
+local Err = require("xread.core.err")
+local MessageBox = require("xread.ui.message_box")
+local MiuiHome = require("xread.xreadui.home_view")
 local Plog = require("xread.core.plog")
-local ReadingStats = require("xread.reading_stats")
-local Repaint = require("xread.miui.repaint")
+local ReadingStats = require("xread.book.reading_stats")
+local Repaint = require("xread.xreadui.repaint")
 local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
-local XUtil = require("xread.util")
+local XUtil = require("xread.core.util")
 local _ = require("gettext")
 local logger = require("logger")
 local Common = require("xread.quick.common")
@@ -27,7 +27,7 @@ function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     -- 0.6.286（286-C）：句柄与停止入口都归 xread/bg_state，不再经 env 注入。
-    local BG = require("xread.bg_state")
+    local BG = require("xread.core.bg_state")
     local stopBg = BG.stop
     local pageChapterIndex = env.pageChapterIndex
     local fileSize = env.fileSize

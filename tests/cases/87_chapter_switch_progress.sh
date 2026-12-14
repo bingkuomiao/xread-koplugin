@@ -14,7 +14,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 # 0.6.287：切章链路已搬进 xread/session/open_chapter.lua
 main = (root / "xread" / "session" / "open_chapter.lua").read_text(encoding="utf-8")
-toast = (root / "xread/progress_toast.lua").read_text(encoding="utf-8")
+toast = (root / "xread/ui/progress_toast.lua").read_text(encoding="utf-8")
 
 assert "function XRead:_beginChapterSwitch(book, chapters, index)" in main, "缺少切章进度入口"
 assert "local toast_delay = is_comic and 1.2 or 0.15" in main, "漫画/小说延迟分支缺失（漫画 1.2s 才提示，小说 0.15s）"
@@ -24,7 +24,7 @@ assert 'Timer.after(Timer.key_for(self, "open_chapter.switch_toast"), toast_dela
 assert '"chapter_switch"' in main, "切章进度卡缺少独立 key"
 assert 'ProgressToast.close_if(key)' in main, "after_open 未按 key 收卡"
 assert "function switch_message()" in main, "缺少切章文案分支"
-assert "local is_comic = isComicBook and isComicBook(book) or false" in main, "漫画判定未按当前书"
+assert "local is_comic = isComic(book)" in main, "漫画判定未按当前书"
 assert 'T(_("正在加载 %1"), title_text)' in main, "漫画/带编号标题未走只显示标题分支"
 assert 'T(_("正在加载第 %1 章"), tostring(index))' in main, "小说章节兜底文案缺失"
 assert 'title_text:match("^第[0-9一二三四五六七八九十百千万零〇两]+[话章节回卷]")' in main, "未识别标题自带第N话"

@@ -1,4 +1,4 @@
-local Autotest = require("xread.autotest")
+local Autotest = require("xread.core.autotest")
 local Blitbuffer = require("ffi/blitbuffer")
 local _ = require("gettext")
 local T = require("ffi/util").template
@@ -15,14 +15,14 @@ local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
-local U = require("xread.miui.util")
-local ShelfProgress = require("xread.miui.shelf_progress")
-local UiScale = require("xread.miui.ui_scale")
-local Tokens = require("xread.miui.tokens")
-local Ui = require("xread.miui.ui_components")
-local Prims = require("xread.miui.ui_primitives")
-local Perf = require("xread.perf")
-local Err = require("xread.err")
+local U = require("xread.xreadui.util")
+local ShelfProgress = require("xread.xreadui.shelf_progress")
+local UiScale = require("xread.xreadui.ui_scale")
+local Tokens = require("xread.xreadui.tokens")
+local Ui = require("xread.xreadui.ui_components")
+local Prims = require("xread.xreadui.ui_primitives")
+local Perf = require("xread.core.perf")
+local Err = require("xread.core.err")
 
 -- 0.6.282：首页卡片构建器（从 miui/home_view.lua 原样搬出，行为不变）。
 -- 只做「给定数据 + 尺寸 -> widget」，不碰 HomeWidget 的实例状态。
@@ -1142,7 +1142,7 @@ end
 
 local function empty_section(width, height, text, callback)
     -- 0.6.200：书架为空时给一个带图标/标题/下一步的空态；空间不够则退回单行文案。
-    local ok_empty, Empty = guard(require, "xread.miui.empty_state")
+    local ok_empty, Empty = guard(require, "xread.xreadui.empty_state")
     if ok_empty and Empty and height and height >= UiScale.dp(180, 160, 240) then
         local widget = Empty.build("shelf", { width = width, height = height })
         return tappable(width, height, widget, callback)

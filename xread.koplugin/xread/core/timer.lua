@@ -4,7 +4,7 @@
 -- 活到触发为止。0.6.260 的封面补救循环就是这类问题，每回一次首页漏 150–260KB。
 -- 约定：同一个 key 再排会先撤旧的一拍；页面关闭按 key 前缀批量撤。
 local UIManager = require("ui/uimanager")
-local Safe = require("xread.err").scope("timer")
+local Safe = require("xread.core.err").scope("timer")
 
 local M = {}
 local tasks = {}

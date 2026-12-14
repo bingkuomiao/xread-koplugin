@@ -22,13 +22,14 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local LeftContainer = require("ui/widget/container/leftcontainer")
+local MessageBox = require("xread.ui.message_box")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local TextWidget = require("ui/widget/textwidget")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local LineWidget = require("ui/widget/linewidget")
 local GestureRange = require("ui/gesturerange")
-local UICommon = require("xread.ui_common")
-local Repaint = require("xread.miui.repaint")
+local UICommon = require("xread.ui.ui_common")
+local Repaint = require("xread.xreadui.repaint")
 
 local M = {}
 
@@ -95,6 +96,7 @@ local function makeFieldRow(face_row)
 end
 
 --- 单字段编辑弹窗：确定后写回 draft 并重开面板（避免整屏黑闪）。
+-- opts.validate(v) 返回 false 时不关闭弹窗，只弹提示，让用户继续改。
 function M.editField(opts)
     local d
     d = InputDialog:new{
@@ -108,6 +110,13 @@ function M.editField(opts)
                 text = _("确定"), is_enter_default = true,
                 callback = function()
                     local v = d:getInputValue()
+                    if opts.validate and not opts.validate(v) then
+                        -- 0.6.301：超限时不关窗，只弹提示，用户可继续改短再确定。
+                        if MessageBox and MessageBox.toast then
+                            MessageBox.toast(opts.invalid_text or _("输入不合法"))
+                        end
+                        return
+                    end
                     Repaint.close(d)
                     if opts.on_ok then opts.on_ok(v) end
                 end,
@@ -146,6 +155,8 @@ function M.show(opts)
             title = field.label,
             value = draft[field.key],
             password = field.password,
+            validate = field.validate,
+            invalid_text = field.invalid_text,
             on_ok = function(v)
                 draft[field.key] = v
                 refreshDialog()
@@ -206,7 +217,7 @@ function M.show(opts)
     card[#card + 1] = HorizontalSpan:new{ width = m.section_gap }
     card[#card + 1] = rows
 
-    local Modal = require("xread.miui.modal")
+    local Modal = require("xread.xreadui.modal")
     dialog = Modal.show{
         frame = FrameContainer:new{
             bordersize = 2, color = Blitbuffer.COLOR_BLACK,

@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-28 低内存档位（补上被 memory.lua 注释引用、却一直不存在的 28_memory_low）
-# 背景：xread/miui/memory.lua 里写着「兼容 28_memory_low 的 cover_cache=false 断言」，
+# 背景：xread/xreadui/memory.lua 里写着「兼容 28_memory_low 的 cover_cache=false 断言」，
 #       但 tests/cases 里没有这个用例。低内存路径（分段缓存 1 层、关闭封面缓存）
 #       因此从来没有被自动验收过。
 # 步骤：XREAD_MEM_TIER=low + 首页 mode=home + flow=memory_info

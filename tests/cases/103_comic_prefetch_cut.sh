@@ -12,7 +12,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-cache = (root / "xread" / "feature_book_cache.lua").read_text(encoding="utf-8")
+cache = (root / "xread" / "feature" / "feature_book_cache.lua").read_text(encoding="utf-8")
 seg = cache[cache.find("function XRead:downloadComicAndOpen"):]
 assert "local wait_cap = math.min(8, math.max(4" in seg, "缺少 8s 预取等待上限"
 assert "prefetch_cut index=" in seg, "超时没有可诊断的 prefetch_cut 日志"
@@ -26,7 +26,7 @@ print("comic_prefetch_cut=1")
 PY
 [ "$?" -eq 0 ] || fail "漫画预取等待契约未通过"
 
-for f in xread/feature_book_cache.lua; do
+for f in xread/feature/feature_book_cache.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

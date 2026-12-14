@@ -1,0 +1,681 @@
+-- xread/reader/reader_toolbar_ui.lua — 阅读工具栏 / 快捷面板 / 点击分区（0.6.206 从 main.lua 首批拆出）
+local Context = require("xread.core.context")
+local Plog = require("xread.core.plog")
+local ReaderToolbar = require("xread.xreadui.reader_toolbar")
+local CatalogView = require("xread.book.catalog_view")
+local QuickPanel = require("xread.quick.quick_panel")
+local MessageBox = require("xread.ui.message_box")
+local Device = require("device")
+local Screen = require("device").screen
+local UIManager = require("ui/uimanager")
+local Autotest = require("xread.core.autotest")
+local _ = require("gettext")
+local T = require("ffi/util").template
+local Perf = require("xread.core.perf")
+local SwipeGate = require("xread.core.swipe_gate")
+local WallClock = require("xread.core.wall_clock")
+local Paths = require("xread.core.paths")
+local Repaint = require("xread.xreadui.repaint")
+local ActivityStatus = require("xread.core.activity_status")
+local Overlay = require("xread.ui.overlay")
+local Night = require("xread.reader.reader_night")
+-- 0.6.270（诊断包 EX0017/EX0019）：下面 guard 里的 pageChapterIndex 在本文件里
+-- 从未定义，guard(nil, ...) 每次都抛 "not a function"，工具栏拿不到当前话。
+local LocalUtil = require("xread.core.local_util")
+local Err = require("xread.core.err")
+local function guard(fn, ...) return Err.safe("toolbar", "toolbar.guard", nil, fn, ...) end
+local wallClock = WallClock.now
+
+local M = {}
+
+function M.setup(env)
+    local XRead = env.XRead
+    local SHARED = env.SHARED
+    local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
+    local fileSize = env.fileSize
+
+-- ---------- 第三步：自绘阅读工具栏（视觉层，数据仍走 xread） ----------
+-- 用 xread 自有状态构造阅读工具栏的 opts；读什么/跳到哪全部走 xread。
+
+function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
+    local total = #chapters
+    local percent = total > 0 and math.floor(index / total * 100 + 0.5) or 0
+    local name = book.name or _("未知书籍")
+
+    local function chapterLabel()
+        -- 工具栏左下格显示「当前章节名」（单行截断），章号由中间位置格承担；
+        -- 书名改到第二行标题位显示
+        local ch = chapters[index]
+        local t = ch and (ch.title or ch.name)
+        if t and tostring(t) ~= "" then
+            -- 0.6.153：章号用目录同款阿拉伯数字（第四百二十章 → 第420章）
+            local ok, label = guard(function() return CatalogView.chapterLabel(t) end)
+            if ok and label and label ~= "" then return tostring(label) end
+            return tostring(t)
+        end
+        return T(_("第 %1 章"), tostring(index))
+    end
+
+    local function fontLabel()
+        local f = Context.current(self) and Context.current(self).font
+        local v = f and f.configurable and tonumber(f.configurable.font_size)
+        return tostring(v or font_size)
+    end
+    -- 行距：crengine 的 setInterlineSpacePercent，100% 就是原生行距。
+    -- 原来这里的 ± 没有回调，只有文字「原生」两个字，点了没有任何反应。
+    local function currentLineSpacing()
+        local v
+        guard(function()
+            local f = Context.current(self) and Context.current(self).font
+            v = f and f.configurable and tonumber(f.configurable.line_spacing)
+        end)
+        return v or 100
+    end
+
+    local function spacingLabel()
+        local v = currentLineSpacing()
+        -- 100% 就是原生行距，但统一显示成百分比，避免出现「原生」这种
+        -- 和其它档位不同类的文案（用户反馈菜单里应显示为 100%）。
+        return tostring(v) .. "%"
+    end
+    local battery_label = ""
+    guard(function()
+        if Device:hasBattery() then
+            local powerd = Device:getPowerDevice()
+            local level = powerd and powerd:getCapacity()
+            if level then battery_label = tostring(math.max(0, math.min(100, math.floor(level + 0.5)))) .. "%" end
+        end
+    end)
+    -- 昵称跟在「首页」按钮后单独占一格：拼进 home_label 时昵称一长就折行，
+    -- 看着像「首页」和昵称挤在一起。第二行标题位显示书名，左下格显示当前章节名。
+    local nickname = tostring(self:getSetting("nickname", "") or "")
+    if nickname == "" then nickname = tostring(self:getSetting("username", "") or "") end
+    if nickname == "" then nickname = _("书友") end
+    -- 0.6.278：文案走统一出口；未知（未探测）时沿用「已连接」的历史显示，不改观感。
+    local health_text = ActivityStatus.statusText(self._health_ok ~= false)
+    -- 0.6.185：把「菜单栏实际会显示的章节名」落到日志里，供 TC-13 四项标题一致性用例比对。
+    if Autotest.enabled() then
+        Autotest.logf("title_probe toolbar=%s", tostring(chapterLabel()))
+    end
+    local function go_home()
+        -- 0.6.217：工具栏「首页」直返。Toolbar 对首页按钮传入 direct=true，
+        -- 跳过 DialogTransition 的两拍延迟：不先收面板露出正文，再回首页。
+        self:closeBookToHome(true)
+    end
+    local opts = {
+        header = {
+            home_label = _("首页"),
+            nickname_label = nickname,
+            title = name,
+            time_label = os.date("%H:%M"),
+            battery_label = battery_label,
+            chapter_label = chapterLabel(),
+            location_label = CatalogView.posLabel(chapters, index, total, SHARED.is_comic),
+            progress_label = tostring(percent) .. "%",
+            wifi_callback = nil,
+            sync_label = health_text,
+            sync_callback = function() self:syncProgress() end,
+            home_callback = go_home,
+            more_callback = function() self:showMorePanel() end,
+            -- 0.6.153：点书名、点章节名不再弹窗（用户要求），目录统一从下方「目录」按钮进
+            book_callback = nil,
+            chapter_callback = nil,
+            progress_callback = nil,
+        },
+        actions = {
+            { icon = "toc", label = _("目录"), callback = function() self:showReaderCatalog() end },
+            -- 「缓存」= 让后端把整本书缓存到服务器（cacheBookSSE, count=0）；
+            -- 长按才换书。本地后续章节的预取仍由开书后的后台任务负责。
+            { icon = "cache", label = _("缓存"), value = self:cacheHintText(book, chapters, index),
+                callback = function()
+                    -- 缓存多少章由「设置 → 缓存管理 → 服务器缓存预加载章节数」决定；
+                    -- 用户把 50/100/全部 全部取消（不缓存）时，这里先引导去首页设置。
+                    local count = self:cacheDepthCount()
+                    if count == nil then
+                        MessageBox.show{
+                            msg = _("请设置服务器预缓存章节数"),
+                            note = _("到首页「设置」里选择缓存深度后再试。"),
+                            sticky = true,
+                            dismissable = false,
+                            buttons = { { text = _("知道了") } },
+                        }
+                        return
+                    end
+                    local msg, note
+                    if count == 0 then
+                        msg = T(_("让服务器缓存「%1」的全部章节？"), book.name or "")
+                    else
+                        msg = T(_("让服务器缓存「%1」的 %2 章？"),
+                            book.name or "", tostring(count))
+                    end
+                    note = _("缓存后阅读秒开，失败会提示。")
+                    if Autotest.enabled() then
+                        Autotest.log("cache_confirm ok=缓存")
+                    end
+                    MessageBox.confirm{
+                        title = _("缓存书籍"),
+                        msg = msg,
+                        note = note,
+                        ok_text = _("缓存"),
+                        callback = function(ok)
+                            if ok then self:doCacheBook(book, count) end
+                        end,
+                    }
+                end,
+                hold_callback = function() self:chooseBookToCache() end },
+            -- 「下载」= 把整本书导出 EPUB 到 Kindle/KOReader 本地文档目录
+            { icon = "download", label = _("下载"), callback = function() self:downloadBookToDevice(book) end },
+            -- 正文里的「删除」= 删除当前这本书（后端书架 + 本地缓存）
+            { icon = "trash", label = _("删除"), callback = function() self:removeBookFlow(book) end },
+            { icon = "library", label = _("书架"), callback = function() self:closeBookToShelf() end },
+        },
+        typeset = {
+            font = {
+                label = _("字号"), value = fontLabel(),
+                callback = function() self:showBookSettingsPanel() end,
+                on_decrease = function() self:changeFontSize(-1); return fontLabel() end,
+                on_increase = function() self:changeFontSize(1); return fontLabel() end,
+            },
+            spacing = {
+                label = _("行距"), value = spacingLabel(),
+                callback = function() self:showBookSettingsPanel() end,
+                on_decrease = function() self:changeLineSpacing(-10); return spacingLabel() end,
+                on_increase = function() self:changeLineSpacing(10); return spacingLabel() end,
+            },
+        },
+        device_actions = {
+            -- 正文夜晚只管当前这本书：月亮=这本书日间，太阳=这本书夜晚。
+            -- 它不切换 Screen 的整屏反色，所以菜单和弹出页保持原样。
+            { icon = Night.bookNightOn(self) and "sun" or "night",
+              label = _("夜晚"), callback = function() Night.toggleBookNightMode(self) end },
+            -- 「刷新」= 重载当前章节 + 全屏重绘。原来只 setDirty("all","full")，
+            -- 没有任何数据动作，用户点了看不出区别（只当残影清除用）。
+            -- 现在会热重载当前章文件：后台追加的新章节、被换源替换过的正文
+            -- 都能立刻看到；漫画/EPUB 这类整本打包的格式不重载（重新解析
+            -- 整本要好几秒），只做全屏重绘。实现见 refreshCurrentChapter。
+            { icon = "refresh", label = _("刷新"),
+              callback = function() self:refreshCurrentChapter() end },
+            { icon = "sync", label = _("切换"), callback = function() self:switchBookSource() end },
+            { icon = "settings", label = _("设置"), callback = function() self:showBookSettingsPanel() end },
+        },
+    }
+    return opts
+end
+
+--- 0.6.273（#2）：漫画加载牌上点中间 = 用户要菜单。
+-- 冷开漫画时牌比阅读器先上屏，那几秒 ReaderUI 还没建好，工具栏（挂在 ReaderUI 上）
+-- 根本无处可弹；旧写法还要求 SHARED.book + 非空目录，那会儿两者都还没有，
+-- 于是点了完全没反应。现在分两段：就绪了就立刻弹；没就绪先记下来，
+-- 把牌上提示行改成「菜单会在打开后自动显示」，onReaderReady 到位后补弹一次。
+function XRead:_plateTapOpenMenu()
+    local ui = Context.current(self)
+    if ui and ui.document and SHARED.book then
+        self._plate_tap_pending = nil
+        guard(function() self:showMiuiToolbar() end)
+        return true
+    end
+    self._plate_tap_pending = true
+    guard(function()
+        require("xread.reader.comic_plate").set_hint(_("菜单会在打开后自动显示"))
+    end)
+    if Autotest.enabled() then Autotest.log("plate_tap pending_menu=1") end
+    return false
+end
+
+--- 0.6.273（#2）：onReaderReady 里调用 —— 用户在加载牌上点过中间，补弹工具栏。
+function XRead:_flushPlateTapPending()
+    if not self._plate_tap_pending then return end
+    self._plate_tap_pending = nil
+    if Autotest.enabled() then Autotest.log("plate_tap pending_menu=flush") end
+    UIManager:nextTick(function()
+        guard(function() self:showMiuiToolbar() end)
+    end)
+end
+
+function XRead:showMiuiToolbar()
+    local book, chapters = SHARED.book, SHARED.chapters
+    if not book or not chapters or #chapters == 0 then
+        self:showInfo(_("这本书不是从阅读X打开的"))
+        return
+    end
+    -- 面板已关闭（点了按钮/点外部收起）时清掉残留引用，否则会一直挡住重新呼出
+    if SHARED.panel then
+        if SHARED.panel.closed then SHARED.panel = nil else return end
+    end
+    -- 0.6.171：呼出面板只需要「当前页属于哪一章」，不必重排整块阅读器 chrome。
+    -- 原调用 _refreshReaderChromeFromPage 会重建 header，还可能触发下一批预取（fork），
+    -- 真机表现为点中部后要等一会儿才弹面板。这里只同步重算 index。
+    guard(function()
+        local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
+        local p = tonumber(footer and footer.pageno)
+        if not p or not SHARED.chapters then return end
+        local ok_idx, idx = guard(LocalUtil.pageChapterIndex, Context.current(self), p, SHARED.chapters,
+            SHARED.doc_first, SHARED.doc_last)
+        if ok_idx and idx and idx >= 1 then SHARED.index = idx end
+    end)
+    local index = math.max(1, math.min(SHARED.index or 1, #chapters))
+    local font_size = 18
+    guard(function()
+        local f = Context.current(self) and Context.current(self).font
+        if f and f.configurable and f.configurable.font_size then
+            font_size = tonumber(f.configurable.font_size) or font_size
+        end
+    end)
+    local opts = self:buildMiuiToolbarOptions(book, chapters, index, font_size)
+    local panel, err = ReaderToolbar.show(opts, "xread-" .. tostring(SHARED.open_path or "reader"))
+    Perf.finish("quick_panel", "ok=" .. tostring(panel ~= nil))
+    if not panel then
+        logger.warn("xread miui toolbar failed:", tostring(err))
+        self:showInfo(_("工具栏打开失败，已改用旧面板"))
+        return self:_showLegacyQuickPanel()
+    end
+    -- 打开后只回显已知连接状态，不在 UI 线程重新探测。
+    -- 原来这里每呼出一次工具栏就同步打 2 个请求（各 3s 超时，最坏阻塞 6s），
+    -- 表现就是「点正文中央，工具栏好几秒才响应」。状态由首页心跳维护（60s 一次），
+    -- 只有从未探测过（nil）时才在后台补一次。
+    UIManager:scheduleIn(0.5, function()
+        if not panel or panel.closed then return end
+        local healthy = self._health_ok
+        if healthy == nil then
+            local ok_h, res = guard(function() return self.client:health() end)
+            healthy = ok_h and res and res.isSuccess ~= false
+            self._health_ok = healthy
+        end
+        -- 走统一状态通道：若此刻有后台操作，同步图标优先显示「×中」，
+        -- 否则回落到已连接/已断开。避免固定回写覆盖掉操作状态。
+        guard(function() ActivityStatus.setBase(ActivityStatus.statusText(healthy), healthy) end)
+        guard(function() ActivityStatus.refresh() end)
+    end)
+    -- 兼容旧缓存回显机制：toolbar 把提示写到“位置”一栏
+    panel.setCacheHint = function(_, text)
+        local header = panel.opts and panel.opts.header
+        if header then
+            header.location_label = tostring(text or "")
+            -- 关键：面板收起时只更新文本，绝不能调 updateFromOptions——
+            -- 它内部会把 self.closed 置回 false，把已收起的工具栏“复活”，
+            -- 结果是后台缓存期间面板反复拦截点击（表现为点了没反应）。
+            if panel.closed then return end
+            -- 节流：缓存进度每完成一章就回调一次，逐章都整块重排 + 区域重绘
+            -- 会让工具栏在后台缓存期间反复闪。1s 内只刷一次足够。
+            local now = os.time()
+            if panel._hint_last_t == now then return end
+            panel._hint_last_t = now
+            guard(function()
+                if panel.updateFromOptions then panel:updateFromOptions(panel.opts) end
+            end)
+        end
+    end
+    SHARED.panel = panel
+    -- 0.6.179：用「本帧刚打开」代替 os.clock() 时间窗。os.clock 是 CPU 时间，
+    -- 空闲时几乎不走，0.6s 会变成几十秒：面板开着时点中部长期收不起来。
+    SHARED._panel_just_opened = true
+    UIManager:nextTick(function() SHARED._panel_just_opened = nil end)
+    -- 首帧用 fast（A2）抢时间，0.45s 后再用 ui 局部刷新把文字精修一遍
+    UIManager:scheduleIn(0.45, function()
+        if not (panel and panel.panel_dimen) or panel.closed then return end
+        guard(function()
+            UIManager:setDirty(panel, function() return "ui", panel.panel_dimen end)
+        end)
+    end)
+end
+
+-- 0.6.267：quick panel 缺装配只告警一次，避免每次点中部都刷一条
+local _qp_missing_warned = false
+function XRead:showQuickPanel()
+    -- 0.6.179：同一次抬手会在同一帧里补发一个 tap；只在这一帧内挡重复，
+    -- 下一 tick 就解除。原来用 os.clock() 量 0.12s/0.6s——那是 CPU 时间，
+    -- 界面空闲时窗口被拉长到几十秒，用户连点「中部」呼不出面板、面板也收不起。
+    if SHARED._quick_panel_guard then return end
+    SHARED._quick_panel_guard = true
+    UIManager:nextTick(function() SHARED._quick_panel_guard = nil end)
+    Perf.begin("quick_panel")
+    local book, chapters = SHARED.book, SHARED.chapters
+    if not book or not chapters or #chapters == 0 then
+        self:showInfo(_("这本书不是从阅读X打开的"))
+        return
+    end
+    -- 0.6.169：中部连点呼出时，SHARED.panel 可能指向一个已关但没走完
+    -- onCloseWidget 的旧面板（closed=false），旧逻辑会一直 return，表现为
+    -- 「点中部没反应/卡住」。这里以 ReaderToolbar 的真实存活状态为准清理。
+    if SHARED.panel then
+        local live = ReaderToolbar.isOpen and ReaderToolbar.isOpen()
+        if SHARED.panel.closed or not live then
+            SHARED.panel = nil
+        else
+            -- 0.6.171：面板开着时再点中部就收起。
+            -- 0.6.179：只在「本帧刚打开」时忽略，避免第一下弹出、同一帧第二下又收起；
+            -- 不再用 os.clock 的 0.6s 窗口（空闲时等价于永久忽略）。
+            if SHARED._panel_just_opened then return end
+            guard(function()
+                if ReaderToolbar.close then ReaderToolbar.close() end
+            end)
+            SHARED.panel = nil
+            return
+        end
+    end
+    if os.getenv("XREAD_PANEL_LEGACY") ~= "1" then
+        return self:showMiuiToolbar()
+    end
+    return self:_showLegacyQuickPanel()
+end
+
+function XRead:_showLegacyQuickPanel()
+    local index = math.max(1, math.min(SHARED.index or 1, #chapters))
+    local font_size = 18
+    guard(function()
+        local f = Context.current(self) and Context.current(self).font
+        if f and f.configurable and f.configurable.font_size then
+            font_size = tonumber(f.configurable.font_size) or font_size
+        end
+    end)
+    local panel
+    panel = QuickPanel:new{
+        book = book,
+        chapters = chapters,
+        index = index,
+        font_size = font_size,
+        cache_hint = self:cacheHintText(book, chapters, index),
+        on_catalog = function() self:showReaderCatalog() end,
+        on_cache = function()
+            local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
+            if max_chapters < 1 then max_chapters = 1 end
+            if max_chapters > 200 then max_chapters = 200 end
+            local ok, msg = self:startCacheMore(max_chapters)
+            if not ok then panel:setCacheHint(msg) end
+        end,
+        on_stats = function() self:showReadingStats() end,
+        -- 正文菜单里的夜晚按钮只作用于当前书籍，不影响菜单/弹出页
+        on_night = function() Night.toggleBookNightMode(self) end,
+        on_prev_chapter = function() self:jumpChapter(-1) end,
+        on_next_chapter = function() self:jumpChapter(1) end,
+        on_seek_chapter = function(ratio)
+            local target = math.max(1, math.min(#chapters,
+                math.floor(ratio * #chapters + 0.5)))
+            if target ~= index then self:jumpToChapter(target) end
+        end,
+        on_reload = function() self:reloadCurrent() end,
+        on_sync = function() self:syncProgress() end,
+        on_settings = function() self:showSettings() end,
+        on_shelf = function() self:closeBookToShelf() end,
+        on_font = function(delta) self:changeFontSize(delta) end,
+        on_close = function()
+            if SHARED.panel == panel then SHARED.panel = nil end
+        end,
+    }
+    SHARED.panel = panel
+    -- 0.6.212：快捷面板迁 Overlay。baseline 整屏清底保证浮层下不残留正文；
+    -- commit=false 后自己按原来的整屏 full 落地，刷新策略不变。
+    Overlay.show(panel, {
+        channel = "quick_panel",
+        baseline = true,
+        commit = false,
+    })
+    Repaint.setDirty(panel, "full")
+end
+
+-- ---------- 阅读点击分区：上 1/3 上一页、下 1/3 下一页、中间 1/3 调出配置菜单 ----------
+-- 翻页分区方案：act -1=上一页 0=呼出工具栏 1=下一页
+-- mode key 存设置 page_mode，翻页管理页展示同款描述
+-- 四种方案都固定拆成 4 个分区、铺满整屏、id 不变（切方案只是重新注册覆盖旧矩形）
+local PAGE_MODES = {
+    default = { label = _("上下分区 · 点中间呼出工具栏"),
+        desc = _("上点上一页 · 下点下一页"),
+        zones = {
+            { x = 0, y = 0, w = 1/2, h = 1/3, act = -1 },
+            { x = 1/2, y = 0, w = 1/2, h = 1/3, act = -1 },
+            { x = 0, y = 1/3, w = 1, h = 1/3, act = 0 },
+            { x = 0, y = 2/3, w = 1, h = 1/3, act = 1 },
+        } },
+    left_right = { label = _("左右分区 · 点中间呼出工具栏"),
+        desc = _("左点上一页 · 右点下一页"),
+        zones = {
+            { x = 0, y = 0, w = 1/3, h = 1, act = -1 },
+            { x = 1/3, y = 0, w = 1/3, h = 1, act = 0 },
+            { x = 2/3, y = 0, w = 1/6, h = 1, act = 1 },
+            { x = 5/6, y = 0, w = 1/6, h = 1, act = 1 },
+        } },
+    -- 0.6.157：在上下分区基础上把「上分区」再切左右，只留一角回上一页
+    top_left = { label = _("左上分区 · 点中间呼出工具栏"),
+        desc = _("左上点上一页 · 其余点下一页"),
+        zones = {
+            { x = 0, y = 0, w = 1/2, h = 1/3, act = -1 },
+            { x = 1/2, y = 0, w = 1/2, h = 1/3, act = 1 },
+            { x = 0, y = 1/3, w = 1, h = 1/3, act = 0 },
+            { x = 0, y = 2/3, w = 1, h = 1/3, act = 1 },
+        } },
+    top_right = { label = _("右上分区 · 点中间呼出工具栏"),
+        desc = _("右上点上一页 · 其余点下一页"),
+        zones = {
+            { x = 0, y = 0, w = 1/2, h = 1/3, act = 1 },
+            { x = 1/2, y = 0, w = 1/2, h = 1/3, act = -1 },
+            { x = 0, y = 1/3, w = 1, h = 1/3, act = 0 },
+            { x = 0, y = 2/3, w = 1, h = 1/3, act = 1 },
+        } },
+}
+-- 设置页的翻页管理也要读这张表；0.6.206 拆出本模块后 main 仍按旧名字取，
+-- 实际拿到 nil，点首页设置直接 pairs(nil) 崩溃。导出唯一表，禁止再复制。
+M.PAGE_MODES = PAGE_MODES
+
+function XRead:currentPageMode()
+    local mode = tostring(self:getSetting("page_mode", "default") or "default")
+    return PAGE_MODES[mode] and mode or "default"
+end
+
+function XRead:setupCenterTap()
+    if not Device:isTouchDevice() then return end
+    local ui = Context.current(self)
+    if not ui or not ui.document or not ui.registerTouchZones then return end
+    -- 接管这些默认分区：翻页、顶部菜单、底部配置菜单、状态栏点击（防止切走 footer 模式）
+    local overrides = {}
+    for _i, id in ipairs({
+        "tap_forward", "tap_backward",
+        "readermenu_tap", "readermenu_ext_tap",
+        "readerconfigmenu_tap", "readerconfigmenu_ext_tap",
+        "readerfooter_tap", "xread_center_tap",
+    }) do
+        if ui:checkRegisterTouchZone(id) then overrides[#overrides + 1] = id end
+    end
+    -- 按翻页管理选中的方案注册分区（id 不变，重新注册即覆盖旧方案）
+    -- 0.6.157：四种方案统一拆 4 块，所以 id 固定 4 个，切方案不会残留旧分区
+    local mode = PAGE_MODES[self:currentPageMode()] or PAGE_MODES.default
+    local zone_ids = { "xread_tap_top_left", "xread_tap_top_right",
+        "xread_tap_middle", "xread_tap_bottom" }
+    for i, z in ipairs(mode.zones) do
+        local act = z.act
+        ui:registerTouchZones({
+            {
+                id = zone_ids[i],
+                ges = "tap",
+                screen_zone = { ratio_x = z.x, ratio_y = z.y, ratio_w = z.w, ratio_h = z.h },
+                overrides = overrides,
+                handler = function(ges) return self:onReaderTapZone(ges, act) end,
+            },
+        })
+    end
+    -- 0.6.155：页尾条单独兜一层。
+    -- 现象：本地书里在屏幕上多点几下，页尾页码会消失（正常翻页不会）。
+    -- 成因是 KOReader 自带的「点页尾切换底栏模式」分区 readerfooter_tap：
+    -- 点几次就切到 off 模式（view.footer_visible=false），插件定制的
+    -- 「章节名 + 页码」也就跟着没了。这里盖住最底部 7% 的窄条，吞掉这类点击，
+    -- 并顺手把底栏按设置纠正回来。
+    ui:registerTouchZones({
+        {
+            id = "xread_footer_guard",
+            ges = "tap",
+            screen_zone = { ratio_x = 0, ratio_y = 0.93, ratio_w = 1, ratio_h = 0.07 },
+            overrides = overrides,
+            handler = function(ges) return self:onReaderFooterGuard(ges) end,
+        },
+    })
+    -- 0.6.156 / 0.6.157：左右滑动分工（只对本地书架 / 我的书架打开的书生效）
+    --   · 右滑（east）= 打开目录弹出页
+    --   · 左滑（west）= 关闭当前这本书
+    -- 压在原生翻页滑动分区 paging_swipe 之上；不是这两类书返回 false，
+    -- 照旧交给原生滑动翻页，不影响从文件管理器直接打开的普通书。
+    -- 0.6.162（D34）：左右滑动降误触。三种模式（设置 → 翻页管理 → 滑动操作）：
+    --   edge   —— 默认。只认「从屏幕左/右边缘起手」的横滑，屏幕中间恢复原生翻页滑动；
+    --             左边缘右滑 = 目录，右边缘左滑 = 关书。
+    --   double —— 同样只认边缘，且必须 1.5s 内同向连划两次才执行（第一次只提示）。
+    --   off    —— 不接管横滑，全部交回原生。
+    -- 以前是全屏单次即可触发：正常翻页时手滑一下就可能关书/弹目录，误触风险高。
+    -- 0.6.191（用户要求）：固定为 edge —— 边缘起手、**划一次即执行**，
+    -- 不再要求「同向 1.5s 内连划两次」。连划确认会让每次滑动先弹一句
+    -- 「再划一次以确认」，用户反馈这会打断动作。
+    local swipe_mode = "edge"
+    self._swipe_mode = swipe_mode
+    -- 三种模式用的 zone id 不同，registerTouchZones 只按「同 id」覆盖，
+    -- 不清掉旧的会两套同时生效（edge→double 后边缘条还在，double→edge 后全屏仍在）。
+    -- 所以每次重装先摘掉三套可能的残留（不存在的 id 自动跳过）。
+    if ui.unRegisterTouchZones then
+        ui:unRegisterTouchZones({
+            { id = "xread_swipe_left_edge" },
+            { id = "xread_swipe_right_edge" },
+            { id = "xread_reader_swipe" },
+        })
+    end
+    -- edge 和 double 都只认左右边缘两条竖条（double 只是多一道连划确认），
+    -- off 则完全不注册，横滑全部交回原生翻页。
+    if swipe_mode ~= "off" then
+        ui:registerTouchZones({
+            {
+                id = "xread_swipe_left_edge",
+                ges = "swipe",
+                screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 0.14, ratio_h = 1 },
+                overrides = { "paging_swipe" },
+                handler = function(ges) return self:onReaderSwipe(ges, "left") end,
+            },
+            {
+                id = "xread_swipe_right_edge",
+                ges = "swipe",
+                screen_zone = { ratio_x = 0.86, ratio_y = 0, ratio_w = 0.14, ratio_h = 1 },
+                overrides = { "paging_swipe" },
+                handler = function(ges) return self:onReaderSwipe(ges, "right") end,
+            },
+        })
+    end
+    Plog.dlog("swipe_init", "mode=%s", swipe_mode)
+end
+-- 只有“从阅读X打开的书”才接管点击分区，普通 TXT/EPUB 不受影响
+-- act: -1 上一页 / 0 呼出工具栏 / 1 下一页
+function XRead:onReaderTapZone(ges, act)
+    local doc = Context.current(self) and Context.current(self).document
+    if not doc or not doc.file then return false end
+    -- 只认领阅读X打开的书（正文文件都在 BOOK_DIR 下）；非 xread 书不拦截
+    if not SHARED.book or not doc.file:find(BOOK_DIR, 1, true) then return false end
+    -- 自愈：跳章/重开等瞬间 txt_path 可能短暂错位，直接认领并修复，
+    -- 绝不把点击泄漏给 KOReader 原生菜单/设置面板（表现为正文里弹出双栏/屏幕方向设置）
+    if SHARED.txt_path ~= doc.file then
+        SHARED.txt_path, SHARED.txt_size = doc.file, fileSize(doc.file)
+    end
+    if act == 0 then
+        -- 0.6.267（问题归档 #12）：诊断包里 toolbar.guard 连续 74 次
+        -- 「showQuickPanel not a function」（EX0003→EX0054 同一根因）。中部点按
+        -- 落在只装配了一半的实例上（热重载/关书途中的残留手势）时会反复抛错。
+        -- 这里先验方法存在，缺失只提示一次并放行，不再每次点按生成一个 E 号。
+        if type(self.showQuickPanel) ~= "function" then
+            if not _qp_missing_warned then
+                _qp_missing_warned = true
+                Err.safe("ui", "toolbar.quick_panel_missing", { once = true }, function()
+                    error("showQuickPanel 未装配（已抑制后续重复）")
+                end)
+            end
+            return true
+        end
+        self:showQuickPanel()
+        return true
+    end
+    local pager = Context.current(self).paging or Context.current(self).rolling
+    if pager and pager.onGotoViewRel then
+        pager:onGotoViewRel(act)
+    end
+    -- 无论翻页是否成功都吞掉事件，防止落回原生 readerconfigmenu/readermenu 分区
+    return true
+end
+-- 页尾条点击：吞掉原生「切底栏模式」的点击，再把底栏按设置纠正回来。
+-- 底栏在「正文设置 → 页面管理 → 页尾页码」里被关掉时不动它，尊重用户设置。
+function XRead:onReaderFooterGuard(ges)
+    if not (Context.current(self) and Context.current(self).document) then return false end
+    if self:getSetting("reader_footer", "1") == "0" then return false end
+    guard(function() self:ensureReaderFooterVisible() end)
+    return true
+end
+-- 打开阅读器内的目录弹窗（右滑触发）。
+-- 阅读X 的书有自己的一套目录页（能显示缓存状态、在读高亮），优先用它；
+-- 本地书架导入的 epub 没有 SHARED.book/chapters，退回 KOReader 原生目录弹窗。
+function XRead:openReaderToc()
+    local doc = Context.current(self) and Context.current(self).document
+    local book, chapters = SHARED.book, SHARED.chapters
+    if book and chapters and doc and doc.file == SHARED.txt_path then
+        self:showReaderCatalog()
+        return true
+    end
+    local toc = Context.current(self) and Context.current(self).toc
+    if toc and toc.onShowToc then
+        local ok = guard(function() toc:onShowToc() end)
+        return ok
+    end
+    return false
+end
+-- 0.6.162：连划确认窗口必须用「墙钟」。os.clock() 返回进程 CPU 时间，
+-- 阅读器大部分时间在等待/绘制，CPU 时间几乎不走，用过它会让 1.5s 窗口变成几十秒。
+-- 0.6.184：函数体搬到 xread/core/wall_clock.lua，main 顶部 `local wallClock = WallClock.now`
+-- 统一引用，避免各模块各写一份、也避免「定义在使用点之后」的可见性问题。
+-- 左右滑动（0.6.156 / 0.6.157 引入，0.6.162 改成边缘/连划两次三档）。只认「本地书架 / 我的书架」打开的书：
+--   · 右滑 → 目录弹窗
+--   · 左滑 → 关书：本地书回「我的首页」（同 0.6.155 的退出路径），我的书架的书回「我的书架」
+-- 其它书（从文件管理器直接打开的）返回 false，交给原生滑动翻页，不影响普通阅读。
+function XRead:onReaderSwipe(ges, edge)
+    local dir = ges and ges.direction
+    guard(function() Plog.dlog("swipe_enter", "dir=%s edge=%s", tostring(dir), tostring(edge)) end)
+    if dir ~= "east" and dir ~= "west" then return false end
+    local doc = Context.current(self) and Context.current(self).document
+    if not doc or not doc.file then return false end
+    local file = doc.file
+    local is_local = (SHARED.local_reading == file)
+    local is_shelf = (SHARED.txt_path == file) or (SHARED.book ~= nil and file:find(BOOK_DIR, 1, true) ~= nil)
+    if not (is_local or is_shelf) then return false end
+    local from = is_local and "local" or "shelf"
+    -- 0.6.191（用户要求）：去掉连划确认，改为**划一次就执行**。
+    -- 原来 mode="double"：第一次划动只弹「再划一次以确认」并把动作吞掉，
+    -- 用户觉得这是「弹窗打断动作」。现在直接用 edge 语义（只认左右边缘竖条，
+    -- 一次即执行）；连划确认的 toast 分支保留但不会走到（mode 不再是 double），
+    -- 便于将来需要时切回。
+    local mode = "edge"
+    if mode == "off" then return false end
+    -- 旧确认只对同一本书有效：换书/重开后不能沿用（否则新书第一划就直接执行）
+    local last = self._swipe_confirm
+    if last and last.file ~= file then last = nil end
+    local verdict = SwipeGate.gate(mode, dir, last, wallClock())
+    if verdict == "ignore" then return false end
+    if verdict == "confirm" then
+        self._swipe_confirm = { dir = dir, at = wallClock(), file = file }
+        Plog.dlog("swipe_confirm", "dir=%s edge=%s ok=0", dir, tostring(edge))
+        guard(function() MessageBox.toast(_("再划一次以确认"), 1.5) end)
+        return true
+    end
+    if mode == "double" then
+        self._swipe_confirm = nil
+        Plog.dlog("swipe_confirm", "dir=%s edge=%s ok=1", dir, tostring(edge))
+    end
+    if dir == "east" then
+        guard(function()
+            Plog.dlog("swipe_toc", "dir=east from=%s edge=%s file=%s",
+                from, tostring(edge), file:match("[^/\\]+$") or file)
+        end)
+        return self:openReaderToc()
+    end
+    guard(function()
+        Plog.dlog("swipe_close", "dir=west from=%s edge=%s file=%s",
+            from, tostring(edge), file:match("[^/\\]+$") or file)
+    end)
+    if is_local then
+        SHARED.local_reading = nil
+        self:closeBookToHome()
+    else
+        self:closeBookToShelf()
+    end
+    return true
+end
+end
+
+return M

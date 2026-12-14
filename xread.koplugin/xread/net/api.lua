@@ -18,8 +18,8 @@ local Api = {}
 Api.DEFAULT_TIMEOUT = 12
 
 local function http_client()
-    -- 动态取，保证测试替换 package.loaded["xread.http_client"] 后立即生效。
-    return require("xread.http_client")
+    -- 动态取，保证测试替换 package.loaded["xread.net.http_client"] 后立即生效。
+    return require("xread.net.http_client")
 end
 
 --- 发起任意 socket.http 请求。

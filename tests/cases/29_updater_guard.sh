@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-29 升级器版本裁决与装包防线（0.6.198）
-# 背景：xread/updater.lua（765 行）是唯一会替换用户已装插件的模块，回归长期空白。
+# 背景：xread/core/updater.lua（765 行）是唯一会替换用户已装插件的模块，回归长期空白。
 #       用例在 /tmp 沙箱里造三种包，绝不动真实插件目录：
 #         旧包（0.0.1）                  → 必须拒绝（「不高于本地」）
 #         包名 0.6.100 / 包内 0.6.199    → 必须拒绝（「不符」，防放错包）
@@ -33,7 +33,7 @@ def mk(path, ver, extra=()):
 
 mk("/tmp/xr_updater_pkgs/old.zip", "0.0.1")
 mk("/tmp/xr_updater_pkgs/good.zip", "0.6.199",
-   [("xread.koplugin/xread/context.lua", "return {}\n")])
+   [("xread.koplugin/xread/core/context.lua", "return {}\n")])
 mk("/tmp/xr_updater_pkgs/trav.zip", "0.6.199",
    [("xread.koplugin/../../xr_updater_evil.lua", "pwn\n")])
 print("pkgs ready")
@@ -72,11 +72,11 @@ fi
 # 0.6.259 静态：装包被拒的原因必须是原文（「不高于本地」「与包内版本不符」）。
 # pcall 收口成 guard 后，guard 的第二个返回值变成 E 号；若再 error(那个值)，
 # 用户装错包时只会看到 "ED0007"，看不出为什么被拒。这两处必须走 guardText。
-UPD="$PLUGIN_SRC/xread/updater.lua"
+UPD="$PLUGIN_SRC/xread/core/updater.lua"
 grep -q 'okall, changed, skipped = guard(function()' "$UPD" \
     && fail "装包失败原因又退回 E 号（应走 guardText 取原文）"
 grep -q 'guardText(function()' "$UPD" || fail "updater 缺少 guardText 原文出口"
-grep -q 'function Err.safe_text' "$PLUGIN_SRC/xread/err.lua" || fail "err.lua 缺少 safe_text"
+grep -q 'function Err.safe_text' "$PLUGIN_SRC/xread/core/err.lua" || fail "err.lua 缺少 safe_text"
 
 case_finish
 emu_stop

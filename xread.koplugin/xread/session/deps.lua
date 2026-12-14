@@ -6,10 +6,10 @@
 local LocalUtil = require("xread.core.local_util")
 
 local D = { LocalUtil = LocalUtil }
-D.Err = require("xread.err")
-D.Autotest = require("xread.autotest")
+D.Err = require("xread.core.err")
+D.Autotest = require("xread.core.autotest")
 D.Plog = require("xread.core.plog")
-D.Perf = require("xread.perf")
+D.Perf = require("xread.core.perf")
 D.Poll = require("xread.core.poll")
 D.UIManager = require("ui/uimanager")
 D.Trapper = require("ui/trapper")
@@ -18,19 +18,19 @@ D._ = require("gettext")
 D.T = require("ffi/util").template
 D.ffiutil = require("ffi/util")
 D.lfs = require("libs/libkoreader-lfs")
-D.XUtil = require("xread.util")
+D.XUtil = require("xread.core.util")
 D.Paths = require("xread.core.paths")
-D.MetaCache = require("xread.meta_cache")
-D.ComicLayout = require("xread.comic_layout")
-D.ComicPlate = require("xread.comic_plate")
-D.MiuiUtil = require("xread.miui.util")
-D.Repaint = require("xread.miui.repaint")
-D.ProgressToast = require("xread.progress_toast")
-D.ActivityStatus = require("xread.activity_status")
-D.BackendProbe = require("xread.backend_probe")
-D.Context = require("xread.context")
-D.SHARED = require("xread.shared")
-D.BG = require("xread.bg_state")
+D.MetaCache = require("xread.cache.meta_cache")
+D.ComicLayout = require("xread.reader.comic_layout")
+D.ComicPlate = require("xread.reader.comic_plate")
+D.MiuiUtil = require("xread.xreadui.util")
+D.Repaint = require("xread.xreadui.repaint")
+D.ProgressToast = require("xread.ui.progress_toast")
+D.ActivityStatus = require("xread.core.activity_status")
+D.BackendProbe = require("xread.net.backend_probe")
+D.Context = require("xread.core.context")
+D.SHARED = require("xread.core.shared")
+D.BG = require("xread.core.bg_state")
 
 D.pageChapterIndex = LocalUtil.pageChapterIndex
 D.chapterTitleAgrees = LocalUtil.chapterTitleAgrees
@@ -44,6 +44,7 @@ D.migrateLegacyBookFiles = LocalUtil.migrateLegacyBookFiles
 D.comicMarkPath = LocalUtil.comicMarkPath
 D.writeComicMark = LocalUtil.writeComicMark
 D.isComicBook = LocalUtil.isComicBook
+D.isComic = LocalUtil.isComic
 D.fileSize = LocalUtil.fileSize
 D.hotReload = LocalUtil.hotReload
 D.disableEndPopup = LocalUtil.disableEndPopup
@@ -54,6 +55,6 @@ D.readable_error = LocalUtil.readable_error
 D.readable_error_parts = LocalUtil.readable_error_parts
 D.reapSubProcess = LocalUtil.reapSubProcess
 D.reapSubProcessAsync = LocalUtil.reapSubProcessAsync
-D.wallClock = require("xread.wall_clock").now
+D.wallClock = require("xread.core.wall_clock").now
 
 return D

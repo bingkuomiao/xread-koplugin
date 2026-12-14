@@ -11,7 +11,7 @@ local function guard(fn, ...)
 end
 local Autotest, Plog, Poll, Trapper, logger, _ = D.Autotest, D.Plog, D.Poll, D.Trapper, D.logger, D._
 local ffiutil, XUtil, Paths, MetaCache, ComicLayout, ProgressToast = D.ffiutil, D.XUtil, D.Paths, D.MetaCache, D.ComicLayout, D.ProgressToast
-local SHARED, xreadTocEntries, looksLikeComic, writeComicMark, isComicBook, readable_error_parts = D.SHARED, D.xreadTocEntries, D.looksLikeComic, D.writeComicMark, D.isComicBook, D.readable_error_parts
+local SHARED, xreadTocEntries, looksLikeComic, writeComicMark, isComic, readable_error_parts = D.SHARED, D.xreadTocEntries, D.looksLikeComic, D.writeComicMark, D.isComic, D.readable_error_parts
 local reapSubProcessAsync = D.reapSubProcessAsync
 local wallClock = D.wallClock
 
@@ -285,7 +285,7 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
         -- 子进程写盘后主动刷新目录页灰底（若正好开着）
         if SHARED.catalog_cache_notify then Safe.safe(SHARED.catalog_cache_notify) end
         Plog.dlogd("prefetch_cur", "done index=%d hit=%s comic=%s", index,
-            tostring(cache:has(book, index)), tostring(isComicBook(book)))
+            tostring(cache:has(book, index)), tostring(isComic(book)))
         if Autotest.enabled() then
             Autotest.log("prefetch current content done index=" .. tostring(index))
         end
@@ -328,8 +328,8 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
     -- 0.6.138：漫画的「正文」不是文本，章节缓存里永远不会有它。
     -- 继续走「子进程预取文本 + 轮询等缓存」只会白下一次 HTML 并多等几百毫秒，
     -- 直接进 openAtChapter 的漫画快速通道（本地有包就秒开，没有就只下这一话）。
-    -- 0.6.139：判定改用 isComicBook（运行期标记 + 落盘标记），重启后同样有效。
-    if isComicBook(book) then
+    -- 0.6.139：判定改用 isComic（运行期标记 + 落盘标记），重启后同样有效。
+    if isComic(book) then
         Plog.dlogd("open_chapter", "index=%d hit=comic", index)
         doOpen()
         return
@@ -366,7 +366,7 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
         end
         -- 0.6.139：子进程发现这是漫画只会写标记、不会写正文缓存 —— 干等 18s 毫无意义，
         -- 一看到标记就改走漫画通道（下载本话图片并打开 cbz）。
-        if isComicBook(book) then
+        if isComic(book) then
             clearTask()
             Plog.dlog("comic_open", "prefetch_mark index=%d wait=%.1fs", index, tries * 0.2)
             doOpen()

@@ -20,11 +20,11 @@ meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 225), f"版本号低于 0.6.225：{ver}"
 
-home = read("xread/home_screen.lua")
+home = read("xread/home/home_screen.lua")
 assert ('to_shelf first' in home or 'to_shelf direct' in home), "首页第一下滑未改为直进完整书架"
 assert "to_home page=" not in home, "首页仍在先翻自己的分页"
 
-panel = read("xread/more_panel.lua")
+panel = read("xread/ui/more_panel.lua")
 assert "hide_title" in panel, "更多面板未支持标题开关"
 assert "local edge_margin = flush and 0" in panel, "贴边面板仍有外边距"
 assert "local W = flush and sw" in panel, "贴边面板未贴左右边"

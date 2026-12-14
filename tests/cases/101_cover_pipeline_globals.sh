@@ -9,15 +9,15 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-p = root / "xread" / "cover_pipeline.lua"
+p = root / "xread" / "cache" / "cover_pipeline.lua"
 s = p.read_text(encoding="utf-8")
 assert "xread.shelf_grid" not in s, "封面管线仍引用已删除的 shelf_grid"
-assert 'local BookFilter = require("xread.book_filter")' in s, "封面管线缺 BookFilter require"
+assert 'local BookFilter = require("xread.book.book_filter")' in s, "封面管线缺 BookFilter require"
 print("cover_pipeline_requires=1")
 PY
 [ "$?" -eq 0 ] || fail "封面管线 require 不完整"
 
-out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/xread/cover_pipeline.lua]]); print(fn and 'OK' or e)" 2>&1)
+out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/xread/cache/cover_pipeline.lua]]); print(fn and 'OK' or e)" 2>&1)
 [ "$out" = "OK" ] || fail "cover_pipeline.lua: $out"
 
 case_finish

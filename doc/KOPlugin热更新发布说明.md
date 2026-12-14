@@ -257,6 +257,16 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 产物：298 tar.gz 570626 B md5 `2475edd8…` / zip 686405 B `2b4a4d86…`（223 文件）；299 571541 B `b371d92b…` / 687834 B `1fda3063…`（224 文件）；300 572503 B `5054cab4…` / 688987 B `3895027f…`（225 文件，源码 228 文件 / 144 Lua）。均 REPRODUCIBLE。
 - 新增用例 `166_catalog_state_probe`、`167_cache_states_snapshot`、`168_cache_tick_backoff`；按用户要求本轮不做全量回归，仅跑 09/04/06/159/161/162/163/164/166/167/168/10 全部 PASS。
 
+**v0.7.0 结构改造（2026-12-14，不排功能，只还技术债）**
+- **59 模块归位**：`xread/` 根下原来散着 59 个 `.lua`，现在按层进目录，根下只剩 `menus.lua`（菜单层合装入口）。新增层：`net/`（client / api / backend / backend_probe / async_http / http_client）、`cache/`（chapter_cache / comic_cache / cover_cache / cover_pipeline / meta_cache）、`book/`（书架、目录、书详情、导出、统计）、`reader/`（页脚、夜间、工具栏、漫画排版/加载牌、引擎进度）、`feature/`（9 个 `feature_*`）。`58` 个模块迁进层目录（根下只剩 `menus.lua`），新增 `cache/` `book/` `reader/` `feature/` 四个层；`require`、测试里的硬编码路径（181 处）、`tools/lint_xread.py` 的规则路径一并改写；跨层依赖环仍为 **0**，依赖边 586 → 594（+8 全部来自下面的 `trace` 拆分与 `isComic` 注入，棘轮在用例 92 里同步登记）。
+- **miui → xreadui**：视觉层目录改名（`require("xread.miui.xxx")` → `require("xread.xreadui.xxx")`，149 处引用），名字回到插件自己的命名域，不再和手机 ROM 撞名。
+- **SHARED 66 → 59**：把 7 个纯诊断字段（`open_trace*` / `trace_seq` / `_diag_page_key` / `_diag_title_key`）搬进新模块 `xread/core/trace.lua`。它们不参与任何阅读判定，却一直占着状态契约（R8 登记表），谁也不敢删；换书时由 `clear_session` 一并 `trace.reset()`，行为和原来一致。`shared.lua` 现在只登记「决定阅读行为」的 59 个会话/UI 状态。
+- **漫画判定三处收敛**：原来四种写法并存——`isComicBook(book) and true or false`（出错就抛）、`guard(function() ... end)`（吞错不留痕）、`isComicBook and isComicBook(book) or false`（依赖没注入就静默 false）。现在统一走 `LocalUtil.isComic(book)`：只回 `true/false`，异常按「不是漫画」处理但留 E 号可回查。顺带修掉一个真 bug——`book_settings_panel` 里的 `isComicBook` 是个**未定义的全局**（生产环境恒为 nil），所以「按小说打开（清除漫画标记）」这一行对真漫画书从来没出现过。
+- 出包：`xread.koplugin_v0.7.0_<stamp>.tar.gz` / `.zip`，226 文件（`dev/` 不进包），REPRODUCIBLE。
+- **全量回归：161 例全 PASS，0 FAIL**（2026-12-14 09:30 起干净跑一遍，45 分钟，报告 `tests/reports/20261214-093033/`）。含新增/改写的 45/48/49/91/93/166/167/168 与内存水位线 26。
+- 回归期间揪出并修掉两个改名副作用（都是真 bug，不是用例问题）：① `icon_registry` 算图标根还在剥 `xread/miui/`，改名后图标读不到 → 字形回退 `face=nil` → `TextWidget:paintTo` 崩，首页整屏白；② `updater` 推插件根只剥一层 `xread/`，模块搬进 `xread/core/` 后读不到 `_meta.lua`，本地版本恒 nil，「检查更新」永远说已是最新。
+- 另有 14 处用例断言在 0.7.0 下过时（写死 `isComicBook`、`xread/<模块>.lua` 旧路径、`0.6.2[345]x` 版本正则、cache_fn 调用点数），已一并改为按层定位 / 数值比较，不改产品代码。
+
 ## 六、常见问题
 
 | 现象 | 原因 / 处理 |

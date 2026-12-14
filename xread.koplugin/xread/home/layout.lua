@@ -1,4 +1,4 @@
-local Autotest = require("xread.autotest")
+local Autotest = require("xread.core.autotest")
 local Blitbuffer = require("ffi/blitbuffer")
 local _ = require("gettext")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -11,16 +11,17 @@ local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local Widget = require("ui/widget/widget")
-local U = require("xread.miui.util")
-local Config = require("xread.miui.config")
-local UiScale = require("xread.miui.ui_scale")
-local Tokens = require("xread.miui.tokens")
-local Ui = require("xread.miui.ui_components")
-local HeaderLayout = require("xread.miui.home_header_layout")
-local Memory = require("xread.miui.memory")
-local Pager = require("xread.miui.pager")
-local Perf = require("xread.perf")
-local Prims = require("xread.miui.ui_primitives")
+local U = require("xread.xreadui.util")
+local Config = require("xread.xreadui.config")
+local UiScale = require("xread.xreadui.ui_scale")
+local Tokens = require("xread.xreadui.tokens")
+local Ui = require("xread.xreadui.ui_components")
+local HeaderLayout = require("xread.xreadui.home_header_layout")
+local IconRegistry = require("xread.xreadui.icon_registry")
+local Memory = require("xread.xreadui.memory")
+local Pager = require("xread.xreadui.pager")
+local Perf = require("xread.core.perf")
+local Prims = require("xread.xreadui.ui_primitives")
 local fixed_frame = Prims.frame
 local Cards = require("xread.home.cards")
 
@@ -102,15 +103,50 @@ function M._build_header(self, children, m)
     if account=="" then account="未登录" end
     local battery=tostring(self.opts.battery_text or "--%")
     local sync=tostring(self.opts.sync_text or "已连接")
-    local account_width=math.min(math.floor(header_w*.22),measured(account,label_face,true)+inside*2)
+    -- 0.6.301：昵称最多 20 个单位（10 个汉字）。短昵称仍按 22% 收窄，保持原布局；
+    -- 超长时上限放到 32%，让 10 个汉字尽量单行显示，窄屏再由 TextBoxWidget 折成两行。
+    local account_natural=measured(account,label_face,true)+inside*2
+    local account_ratio=account_natural>math.floor(header_w*.22) and .32 or .22
+    local account_width=math.min(math.floor(header_w*account_ratio),account_natural)
     local battery_width=math.max(min_hit,icon_size+UiScale.dp(3,2,5)+measured("100%",label_face,true)+inside*2)
     local sync_width=math.min(math.floor(header_w*.19),icon_size+UiScale.dp(3,2,5)+measured(sync,label_face,true)+inside*2)
     local time_string=tostring(self.opts.time_text or "--:--")
     local time_cell
     -- 0.6.293：兜底标题与插件名对齐（原先沿用外部视觉层的品牌名，一旦 opts 丢字段
     -- 就会在用户面前露出另一套品牌，见 home_view:update 的浅合并修复）。
-    add("title",measured(self.opts.title or "阅读X",title_face,true)+inside*2,function(w)
-        return Ui.text(self.opts.title or "阅读X",w,m.header_h,title_face,{bold=true})
+    -- 0.6.302：品牌标记的尾部 X 换成后端 bingkuomiao/xread 的官方 X 字形
+    -- （resources/icons/xread/brand-x.png），「阅读」二字保持原标题字体。
+    -- 约定：标题仍以 "阅读X" 传入，只有「末尾是 X、前面还有字」时才替换，
+    -- 其他标题（如外部自定义名）原样走文字渲染，避免误伤。
+    local title_text=tostring(self.opts.title or "阅读X")
+    local title_prefix,title_suffix=title_text:match("^(.-)X(.*)$")
+    local title_logo_path=nil
+    if title_prefix and title_prefix~="" and title_suffix=="" then
+        title_logo_path=IconRegistry.asset("brand-x.png")
+    end
+    -- logo 资源已按字形裁紧（96×96 画布内字形占满高度 92/96），
+    -- 边长取「阅」字宽的 1.06（视觉与汉字同高；0.92 实测偏小），
+    -- 再用标题行高 0.95 封顶，防止矮 header 时撑破。
+    local title_gap=UiScale.dp(2,1,3)
+    local title_logo_size=0
+    if title_logo_path then
+        local glyph_w=measured("阅",title_face,true)
+        title_logo_size=math.max(UiScale.dp(12,12,16),math.floor(math.min(glyph_w*1.06,m.header_h*.95)))
+    end
+    local title_width=measured(title_text,title_face,true)
+    if title_logo_size>0 then
+        title_width=math.max(1,title_width-measured("X",title_face,true)+title_gap+title_logo_size)
+    end
+    add("title",title_width+inside*2,function(w)
+        if title_logo_size<=0 then
+            return Ui.text(title_text,w,m.header_h,title_face,{bold=true})
+        end
+        local label=TextWidget:new{text=title_prefix,face=title_face,bold=true}
+        local mark=Ui.icon("brand-x",title_logo_size,m.header_h,title_logo_size,{
+            icon_key="brand-x",icon_path=title_logo_path,fallback_text="X",
+        })
+        local group=HorizontalGroup:new{align="center",label,HorizontalSpan:new{width=title_gap},mark}
+        return Ui.align(group,w,m.header_h,"center","center")
     end,self.opts.on_header_title,0)
     local account_cell
     add("account",account_width,function(w)
@@ -237,7 +273,7 @@ function M._render_grid(self, children, m, x, y, width, height, books, on_open, 
     return rows * card_h + math.max(0, rows - 1) * row_gap
 end
 
--- 0.6.279：分页条实现收敛到 xread/miui/pager.lua（首页与书架共用一条）。
+-- 0.6.279：分页条实现收敛到 xread/xreadui/pager.lua（首页与书架共用一条）。
 -- 首页 = 书架第 0 页：页码恒为 1/1，左右可用性由调用点显式覆盖，且不显示页码。
 
 local function page_footer(width, height, page, pages, on_page, opts)

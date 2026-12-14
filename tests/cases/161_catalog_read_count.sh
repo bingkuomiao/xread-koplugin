@@ -16,7 +16,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-161 目录已读章号口径"
 
-out=$(python3 - "$PLUGIN_SRC/xread/catalog_view.lua" <<'PY'
+out=$(python3 - "$PLUGIN_SRC/xread/book/catalog_view.lua" <<'PY'
 import re, sys
 s = open(sys.argv[1], encoding="utf-8").read()
 

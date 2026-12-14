@@ -6,7 +6,7 @@
 -- 只看 require 是否抛错的调用方会拿到空壳：此后每次解码都静默失败，
 -- 表现为书架/目录/正文全空，或「检查更新」永远失败（[ERR] err=not a function）。
 -- 本模块把「有 decode 才算可用」这条判定收在一处，其余文件只认这个出口。
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 
 local M = {}
 

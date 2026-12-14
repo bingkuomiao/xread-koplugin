@@ -45,12 +45,12 @@ assert not bad, f"timer 仍有斜杠写法：{bad[:3]}"
 assert len({h[1] for h in timer_hits}) == 1, "timer 存在两种写法"
 
 # ---------- ③ ui_kit 不再包一层 clamp，实现在 metrics 叶子 ----------
-kit = read("xread/miui/ui_kit.lua")
+kit = read("xread/xreadui/ui_kit.lua")
 assert "M.clamp" not in kit, "ui_kit 仍在转发 clamp（两份入口）"
 assert "function M.scaled" in kit and "function M.fill_round" in kit, "ui_kit 其他原语被误删"
 metrics = read("xread/ui/metrics.lua")
 assert "function M.clamp(v, a, b)" in metrics, "metrics 里的 clamp 实现丢了"
-for rel in ("xread/quick_panel.lua", "xread/reading_stats.lua"):
+for rel in ("xread/quick/quick_panel.lua", "xread/book/reading_stats.lua"):
     t = read(rel)
     assert "UiKit.clamp" not in t, f"{rel} 仍在用 UiKit.clamp"
     assert 'require("xread.ui.metrics").clamp' in t, f"{rel} 没有直连 metrics.clamp"

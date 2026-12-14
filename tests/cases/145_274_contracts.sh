@@ -28,13 +28,13 @@ assert "cover_w = cover_w, cover_h = cover_h" in lay, "miui_shelf 没给封面�
 # 0.6.279：旧版书架入口已删，满屏书架几何只剩 Layout.miui_shelf 一条
 assert not (root / "xread/shelf_grid.lua").exists(), "旧版书架文件仍在包里"
 
-fsv = read("xread/miui/full_shelf_view.lua")
+fsv = read("xread/xreadui/full_shelf_view.lua")
 assert "local L = Layout.miui_shelf(#(self.opts.books or {}))" in fsv, \
     "书架视图没有用统一几何"
 assert "function GridShelfWidget:updateItem(index, book)" in fsv, "缺少单卡刷新 updateItem"
 assert "self._cards[slot + 1] = {" in fsv, "没有记录每格坐标，单卡刷新无法定位"
 
-bsv = read("xread/bookshelf_view.lua")
+bsv = read("xread/book/bookshelf_view.lua")
 assert "Layout.miui_shelf(#books)" in bsv, "书架页切页仍按旧布局算（rows=3）"
 
 # 0.6.286：书架九宫格与目录已搬进 xread/host/，页范围计算跟着走
@@ -44,18 +44,18 @@ assert hostui.count("Layout.miui_shelf(#books)") >= 2, "书架/目录的页范�
 assert "local perpage = tonumber(view.perpage) or layout.page_size" in hostui, \
     "首屏封面队列没有按视图实际 perpage 取范围"
 
-cc = read("xread/cover_cache.lua")
+cc = read("xread/cache/cover_cache.lua")
 assert "function CoverCache:bestPathFor(book, max_w, max_h)" in cc, "缺少 bestPathFor"
 assert "return self:anyPathFor(book)" in cc, "bestPathFor 没有退到任意尺寸缓存"
 
-cp = read("xread/cover_pipeline.lua")
+cp = read("xread/cache/cover_pipeline.lua")
 assert cp.count("bestPathFor(") >= 3, "封面链路还有地方只查精确尺寸"
 assert "view:updateItem(item.i, miui_books[item.i])" in cp, \
     "补到一张封面仍整页重建（就是「反复加载」的观感来源）"
 assert "Layout.miui_shelf(#books)" in cp, "后台封面重试循环仍按旧布局算尺寸"
 
 # ---- #2 目录脏区几何 ----
-cat = read("xread/catalog_view.lua")
+cat = read("xread/book/catalog_view.lua")
 refresh = cat[cat.index("function CatalogView:_refreshCacheRows()"):]
 refresh = refresh[:2600]
 assert "(idx - 1) * L.row_h" in refresh, "脏区 y 没有按真实行高递推"

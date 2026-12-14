@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cc = (root / "xread/chapter_cache.lua").read_text(encoding="utf-8")
+cc = (root / "xread/cache/chapter_cache.lua").read_text(encoding="utf-8")
 assert 'local HEAD = "--xread:ch="' in cc, "身份头常量丢失"
 
 start = cc.index("function ChapterCache:has(")

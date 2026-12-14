@@ -10,7 +10,7 @@ local function guard(fn, ...)
     return Err.safe("session.open_book", "session.open_book.guard", nil, fn, ...)
 end
 local Autotest, Plog, Perf, _, T, ffiutil = D.Autotest, D.Plog, D.Perf, D._, D.T, D.ffiutil
-local Paths, ComicPlate, Repaint, SHARED, isComicBook, autotest_now = D.Paths, D.ComicPlate, D.Repaint, D.SHARED, D.isComicBook, D.autotest_now
+local Paths, ComicPlate, Repaint, SHARED, isComic, autotest_now = D.Paths, D.ComicPlate, D.Repaint, D.SHARED, D.isComic, D.autotest_now
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
 
@@ -99,7 +99,7 @@ function XRead:openBook(book)
     -- 旧行为要等探活 + 目录 + 下载分支才换白屏，这几秒里首页还挂在屏上，首页心跳/
     -- 同步图标随手一刷，顶部就留下一条旧内容（真机看到「最上面一行残留」）。
     -- key 与 feature_book_cache 里的牌一致（bookUrl#起始话），后来的 show 直接复用。
-    if isComicBook(book) and not cached_first then
+    if isComic(book) and not cached_first then
         guard(function()
             ComicPlate.show{
                 key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(start),
@@ -121,7 +121,7 @@ function XRead:openBook(book)
         tostring(cached_first), tostring(using_stale))
     -- 0.6.116 开书加速：无本地缓存时，fork 子进程并行抓当前章正文（与探活同跑），
     -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
-    if not cached_first and chapters and not isComicBook(book) then
+    if not cached_first and chapters and not isComic(book) then
         self:_prefetchCurrentContent(book, chapters, start)
     end
 
@@ -198,9 +198,9 @@ function XRead:_closeSwitchOverlay()
     end
 end
 
--- ---------- 文档打开（无缝换章） → xread/feature_open_html.lua ----------
+-- ---------- 文档打开（无缝换章） → xread/feature/feature_open_html.lua ----------
 -- 0.6.232：225 行的换文档流程已拆出（见模块头部注释），这里只保留委托。
-local OpenHtml = require("xread.feature_open_html")
+local OpenHtml = require("xread.feature.feature_open_html")
 
 end
 

@@ -7,8 +7,8 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-75 启动骨架屏守卫"
 
-SKEL="$PLUGIN_SRC/xread/miui/skeleton.lua"
-HOME="$PLUGIN_SRC/xread/home_screen.lua"
+SKEL="$PLUGIN_SRC/xread/xreadui/skeleton.lua"
+HOME="$PLUGIN_SRC/xread/home/home_screen.lua"
 [ -f "$SKEL" ] || fail "缺少 skeleton.lua"
 
 python3 - "$SKEL" "$HOME" "$PLUGIN_SRC/_meta.lua" <<'PY'
@@ -21,10 +21,10 @@ h = home.read_text(encoding="utf-8")
 assert "function M.show" in s, "skeleton 缺少 M.show"
 assert "function Skeleton:close" in s, "skeleton 缺少 close"
 assert "paintRect" in s, "skeleton 没有绘制占位底"
-for banned in ("HttpClient", "xread.client", "socket.http", "getBookshelf"):
+for banned in ("HttpClient", "xread.net.client", "socket.http", "getBookshelf"):
     assert banned not in s, f"skeleton 不应依赖 {banned}"
 
-assert 'require("xread.miui.skeleton")' in h, "showHome 未接入 skeleton"
+assert 'require("xread.xreadui.skeleton")' in h, "showHome 未接入 skeleton"
 assert "self._home_skeleton_pending" in h, "缺少骨架防重入"
 assert "self._home_skip_skeleton" in h, "缺少骨架后跳过标记"
 assert ("UIManager:scheduleIn(0.15" in h) or ("Timer.after(Timer.key_for(self, \"skeleton\"), 0.15" in h), "骨架后没有让出一拍"
@@ -41,7 +41,7 @@ print("skeleton_guard=1")
 PY
 [ "$?" -eq 0 ] || fail "骨架屏接入不达标"
 
-for f in xread/miui/skeleton.lua xread/home_screen.lua; do
+for f in xread/xreadui/skeleton.lua xread/home/home_screen.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

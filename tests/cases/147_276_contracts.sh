@@ -23,13 +23,13 @@ assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 276), f"版本号低于 0
 
 # ---------- ① 首页 = 第 0 页：左灰右亮，左滑不做事，PgBack 不动作 ----------
 # 0.6.282：首页拆成 cards/layout/events 三层，页脚与手势分别落在 layout/events
-view = (read("xread/miui/home_view.lua") + read("xread/home/layout.lua")
+view = (read("xread/xreadui/home_view.lua") + read("xread/home/layout.lua")
         + read("xread/home/events.lua"))
 assert view.count("can_prev = false, can_next = true") == 2, \
     "首页两处页脚没有都按「第 0 页」配置（左灰右亮）"
 assert "wrap = true" not in view, "首页页脚仍在用环形全亮"
 # 0.6.279：显式覆盖逻辑已收口到 pager.lua（首页 page_footer 只是转发）
-pager = read("xread/miui/pager.lua")
+pager = read("xread/xreadui/pager.lua")
 assert "opts.can_prev ~= nil" in pager and "opts.can_next ~= nil" in pager, \
     "分页条不支持显式覆盖左右可用性"
 assert "Pager.footer(" in view, "首页 page_footer 没有走 pager.lua"
@@ -37,12 +37,12 @@ i = view.index('if ges.direction=="east" then return true end')
 assert 'self.opts.on_shelf_page(-1)' not in view[i - 200:i + 200], \
     "首页向左滑仍在跳书架末页"
 
-home = read("xread/home_screen.lua")
+home = read("xread/home/home_screen.lua")
 assert 'self:showBookshelf("last"' not in home, "首页左箭头仍在跳书架末页"
 assert '"no_prev_page"' in home, "首页没有上一页时未走静默分支"
 
 # ---------- ② 书架：末页右键不环回，只能左键退回第 0 页 ----------
-shelf = read("xread/miui/full_shelf_view.lua")
+shelf = read("xread/xreadui/full_shelf_view.lua")
 assert "已经是末页，右键/向左滑都没有下一页" in shelf, "末页右键仍会环回首页"
 seg = shelf.split("function GridShelfWidget:_next()")[1][:260]
 assert "_go_home()" not in seg, "_next 末页仍在调 _go_home"
@@ -52,25 +52,26 @@ assert "(self.page < self.pages or self.opts.on_swipe_back)" not in shelf, \
 assert "if self.page > 1 then return self:_change_page(-1) end" in shelf, \
     "书架上一页逻辑被改动"
 # 本地书架与我的书架同源，回调都必须回首页（第 0 页）
-qa = read("xread/feature_quick_actions.lua")
+qa = read("xread/feature/feature_quick_actions.lua")
 assert qa.count("on_swipe_back = function()") >= 1 and "self._local_back" in qa, \
     "本地书架退回首页回调丢失"
 # 0.6.279：旧版书架（shelf_grid.lua / showShelfGrid）已删除，只剩 miui 整页书架一条路
 assert not (root / "xread/shelf_grid.lua").exists(), "旧版书架文件仍在包里"
-cp = read("xread/cover_pipeline.lua")
+cp = read("xread/cache/cover_pipeline.lua")
 assert "function XRead:showShelfGrid" not in cp, "showShelfGrid 入口未删除"
-assert "XREAD_SHELF_LEGACY" not in read("xread/bookshelf_view.lua"), "旧版回退开关仍在"
+assert "XREAD_SHELF_LEGACY" not in read("xread/book/bookshelf_view.lua"), "旧版回退开关仍在"
 
 # ---------- ③ 漫画单位「话」----------
-cat = read("xread/catalog_view.lua")
+cat = read("xread/book/catalog_view.lua")
 assert "function CatalogView.countLabel(total, is_comic)" in cat, "缺少统一的章节计数文案"
 assert "共 %1 话" in cat and "共 %1 章" in cat, "计数文案没有话/章两套"
-assert "LocalUtil.isComicBook(self.book)" in cat, "目录页头未按漫画判定取单位"
+assert "LocalUtil.isComic(self.book)" in cat, "目录页头未按漫画判定取单位"
 # 0.6.281：hero 数据组装已从 main.lua 抽到 miui/hero_info.lua
-hero_info = read("xread/miui/hero_info.lua")
-assert "local hero_comic = LocalUtil.isComicBook(hero_book)" in hero_info, "首页卡片未判定漫画"
+hero_info = read("xread/xreadui/hero_info.lua")
+assert "local hero_comic = LocalUtil.isComic(hero_book)" in hero_info, "首页卡片未判定漫画"
 assert 'T(hero_comic and _("第 %1 话") or _("第 %1 章")' in hero_info, "首页卡片仍在写死「章」"
-assert "CatalogView.countLabel(total, hero_comic)" in hero_info, "首页卡片共 N 章未走统一文案"
+# 0.6.297 起总数走 CatalogView.totalNo 归一（排除无编号条目），再交给 countLabel
+assert "CatalogView.countLabel(chap_total, hero_comic)" in hero_info, "首页卡片共 N 章未走统一文案"
 
 # ---------- ④ 关书进度收口：写缓存必须早于重建首页/书架 ----------
 assert "function XRead:_commitReadProgress()" in qa, "缺少统一的进度落盘入口"

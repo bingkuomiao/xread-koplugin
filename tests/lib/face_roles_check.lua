@@ -26,7 +26,7 @@ end
 package.preload["ui/font"] = function()
     return { getFace = function(_, name, size) return { name = name, size = size } end }
 end
--- 0.6.259：ui_scale 起 require("xread.err")，而 err.lua 顶部 require("logger")。
+-- 0.6.259：ui_scale 起 require("xread.core.err")，而 err.lua 顶部 require("logger")。
 -- 桩件里没有 logger，整个检查在 require 阶段就崩（34_font_roles 假失败），补一个空实现。
 package.preload["logger"] = function()
     local L = {}
@@ -45,8 +45,8 @@ package.preload["ffi/blitbuffer"] = function()
     }
 end
 
-local UiScale = require("xread.miui.ui_scale")
-local Tokens = require("xread.miui.tokens")
+local UiScale = require("xread.xreadui.ui_scale")
+local Tokens = require("xread.xreadui.tokens")
 
 local fails, checks = 0, 0
 local function ok(cond, msg)
@@ -60,9 +60,9 @@ end
 -- ---------- 1. 视图层不得再有字面量 face(...) ----------
 -- 允许：tokens.lua（唯一来源）、ui_scale.lua（实现）、thought_face_factory.lua（字体工厂）
 local ALLOW = {
-    ["xread/miui/tokens.lua"] = true,
-    ["xread/miui/ui_scale.lua"] = true,
-    ["xread/miui/thought_face_factory.lua"] = true,
+    ["xread/xreadui/tokens.lua"] = true,
+    ["xread/xreadui/ui_scale.lua"] = true,
+    ["xread/xreadui/thought_face_factory.lua"] = true,
 }
 local literal_calls, scanned = 0, 0
 local p = io.popen('cd "' .. src_root .. '" && find . -name "*.lua" | sort')

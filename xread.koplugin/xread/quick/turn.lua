@@ -1,7 +1,7 @@
 -- xread/quick/turn.lua —— 换章闭环状态机（0.6.132 起收敛的唯一入口）。
 -- 0.6.283：从 install_reading_ops 抽出，供 reader_page / chapter_bridge / close 共用。
 
-local Autotest = require("xread.autotest")
+local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
 
 local M = {}

@@ -1,7 +1,7 @@
 -- xread.koplugin/xread/menus/update.lua
 
-local Context = require("xread.context")
-local Autotest = require("xread.autotest")
+local Context = require("xread.core.context")
+local Autotest = require("xread.core.autotest")
 local ffiutil = require("ffi/util")
 local json_update = require("xread.menus.json")
 local UIManager = require("ui/uimanager")
@@ -13,12 +13,12 @@ local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local MiuiHome = require("xread.miui.home_view")
-local MessageBox = require("xread.message_box")
-local Perf = require("xread.perf")
-local ProgressToast = require("xread.progress_toast")
-local Repaint = require("xread.miui.repaint")
-local Err = require("xread.err")
+local MiuiHome = require("xread.xreadui.home_view")
+local MessageBox = require("xread.ui.message_box")
+local Perf = require("xread.core.perf")
+local ProgressToast = require("xread.ui.progress_toast")
+local Repaint = require("xread.xreadui.repaint")
+local Err = require("xread.core.err")
 -- 0.6.256：本文件不再用裸 pcall，统一走 guard（Err.safe 的薄封装，语义与 pcall 一致：
 -- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
 local function guard(fn, ...)
@@ -275,7 +275,7 @@ install_update_check = function(XRead, env)
                     client:login(u, p)
                 end
             end
-            local updater = require("xread.updater"):new{ client = client }
+            local updater = require("xread.core.updater"):new{ client = client }
             local manifest, info = checkUpdateBest(updater)
             return { ok = true, manifest = manifest, info = info }
         end)
@@ -289,7 +289,7 @@ install_update_check = function(XRead, env)
     function XRead:_runUpdateCheckSyncLegacy()
         Trapper:wrap(function()
             local ok, updater = guard(function()
-                return require("xread.updater"):new{ client = self.client }
+                return require("xread.core.updater"):new{ client = self.client }
             end)
             if not ok then Trapper:clear() return end
             if not self.client.accessToken then
@@ -381,7 +381,7 @@ install_about = function(XRead, env)
         self._about_panel_edge = edge_panel == true
         -- 兜底：任务异常时也要把标记放回去，否则「关于本机」以后都点不开
         Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end)
-        local updater = require("xread.updater"):new{ client = self.client }
+        local updater = require("xread.core.updater"):new{ client = self.client }
         local plugin_v = updater:getLocalVersion() or _("未知")
         local fw = nil
         guard(function()
@@ -456,7 +456,7 @@ install_about = function(XRead, env)
         Timer.after("menu.update.about_slow_hint", 4, slow_hint)
 
         local json = require("xread.core.json")   -- 0.6.259：统一出口
-        local AsyncHttp = require("xread.async_http")
+        local AsyncHttp = require("xread.net.async_http")
         local url = self.client:apiUrl("getVersionUpdate")
         AsyncHttp.get(url, { timeout = 22 }, function(err, code, body)
             Timer.cancel("menu.update.about_slow_hint")
@@ -535,7 +535,7 @@ install_about = function(XRead, env)
         local plugin_v = tostring(info.plugin_v or "?")
         if plugin_v ~= "?" and not plugin_v:match("^v") then plugin_v = "v" .. plugin_v end
         if plugin_v ~= "?"
-                and require("xread.updater").channelOf(plugin_v) == "beta"
+                and require("xread.core.updater").channelOf(plugin_v) == "beta"
                 and not plugin_v:lower():find("beta", 1, true) then
             plugin_v = plugin_v .. " beta"
         end
@@ -657,7 +657,7 @@ install_apply = function(XRead, env)
             local ok_task, err_task = guard(function()
                 -- 列 webdav 目录要 token；没登录先登（未填账号会自己提示）
                 if not self:ensureLogin() then return end
-                local updater = require("xread.updater"):new{ client = self.client }
+                local updater = require("xread.core.updater"):new{ client = self.client }
                 -- 0.6.273（#4）：guard 失败时返回 (false, err_id, 错误原文)，成功时
                 -- 返回 (true, manifest, info)。旧写法直接把第二个返回值当原因，
                 -- 失败路径拿到的就是错误号 —— 真机弹窗只剩「原因：EX0002」，
@@ -769,7 +769,7 @@ install_apply = function(XRead, env)
 
     function XRead:applyUpdateFlow(manifest)
         self:runQuiet(function()
-            local updater = require("xread.updater"):new{ client = self.client }
+            local updater = require("xread.core.updater"):new{ client = self.client }
             -- 进度提示统一走整套居中卡片（ProgressToast：单实例、文字原地刷新、不闪），
             -- 与下载/缓存/同步进度卡观感一致；不再用系统 Trapper:info 小横幅。
             -- 按时间节流（150ms），边写盘边刷屏反而更慢。

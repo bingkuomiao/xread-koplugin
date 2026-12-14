@@ -13,17 +13,20 @@ cd "$PLUGIN_SRC" || { fail "无法进入 $PLUGIN_SRC"; case_finish; exit 0; }
 [ -f xread/data/json_cache.lua ] || fail "缺少 xread/data/json_cache.lua"
 
 for f in chapter_cache meta_cache comic_cache cover_cache; do
-    grep -q 'require("xread.data.json_cache")' "xread/$f.lua" \
+    # 0.7.0：四套缓存搬进 xread/cache/，路径跟着走
+    grep -q 'require("xread.data.json_cache")' "xread/cache/$f.lua" \
         || fail "$f.lua 未接入 json_cache 基类"
 done
 
-sum=$(wc -l xread/chapter_cache.lua xread/meta_cache.lua xread/comic_cache.lua xread/cover_cache.lua | awk '/total/{print $1}')
-log "  cache lines sum=$sum (baseline 1666, target <=1535)"
+sum=$(wc -l xread/cache/chapter_cache.lua xread/cache/meta_cache.lua xread/cache/comic_cache.lua xread/cache/cover_cache.lua | awk '/total/{print $1}')
+log "  cache lines sum=$sum (baseline 1666, target <=1550)"
 # 0.6.289：meta_cache 新增 peekChapters（内存目录快照）+ _memoChapters，
 # 首页「最新章节」不再为一行字读盘解 JSON；上限按 1520 -> 1535 微调。
-[ "$sum" -le 1535 ] || fail "四套缓存合计 $sum 行，超过放宽后的上限 1535（baseline 1666）"
+# 0.6.298/299：chapter_cache 加 detachNotify（子进程写片前摘 onPut）+ 无头分片不算命中，
+# 两段共 +6 行，上限放到 1550。仍是「不许回到 1666」。
+[ "$sum" -le 1550 ] || fail "四套缓存合计 $sum 行，超过放宽后的上限 1550（baseline 1666）"
 
-grep -q 'local function uniqSuffix' xread/meta_cache.lua && fail "meta_cache 仍保留本地 uniqSuffix"
-grep -q 'local function purgeDirDeep' xread/chapter_cache.lua && fail "chapter_cache 仍保留本地 purgeDirDeep"
+grep -q 'local function uniqSuffix' xread/cache/meta_cache.lua && fail "meta_cache 仍保留本地 uniqSuffix"
+grep -q 'local function purgeDirDeep' xread/cache/chapter_cache.lua && fail "chapter_cache 仍保留本地 purgeDirDeep"
 
 case_finish

@@ -7,20 +7,20 @@
 -- 依赖全部在本文件 require；只有宿主类 XRead 经 env 传入（方法仍挂在同一个类上）。
 -- 两处延时任务改用 core/timer（带 key，重复排会撤旧的一拍），不再裸 scheduleIn。
 local M = {}
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 local _ = require("gettext")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
-local SHARED = require("xread.shared")
-local Perf = require("xread.perf")
-local Autotest = require("xread.autotest")
+local SHARED = require("xread.core.shared")
+local Perf = require("xread.core.perf")
+local Autotest = require("xread.core.autotest")
 local Layout = require("xread.ui.layout")
-local BookMap = require("xread.miui.book_map")
-local MiuiShelf = require("xread.miui.full_shelf_view")
-local CatalogView = require("xread.catalog_view")
+local BookMap = require("xread.xreadui.book_map")
+local MiuiShelf = require("xread.xreadui.full_shelf_view")
+local CatalogView = require("xread.book.catalog_view")
 local LocalUtil = require("xread.core.local_util")
 -- 0.6.286：直呼 setDirty 在 main 里有额度，新文件没有 —— 走 Repaint 门面。
-local Repaint = require("xread.miui.repaint")
+local Repaint = require("xread.xreadui.repaint")
 local Timer = require("xread.core.timer")
 
 local readable_error_parts = LocalUtil.readable_error_parts

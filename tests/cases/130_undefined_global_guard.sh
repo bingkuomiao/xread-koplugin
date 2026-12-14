@@ -52,7 +52,7 @@ def collect_bindings(code):
 bad = []
 for path in sorted(glob.glob(BASE + "/xread/**/*.lua", recursive=True)) + [BASE + "/main.lua"]:
     rel = os.path.relpath(path, BASE).replace("\\", "/")
-    if rel == "xread/err.lua":
+    if rel == "xread/core/err.lua":
         continue
     raw = io.open(path, encoding="utf-8").read().splitlines()
     code = strip_strings("\n".join(l for l in raw if not l.lstrip().startswith("--")))

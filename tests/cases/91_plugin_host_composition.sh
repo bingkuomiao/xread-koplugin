@@ -16,7 +16,7 @@ main = (root / 'main.lua').read_text(encoding='utf-8')
 host = (root / 'xread/core/plugin_host.lua').read_text(encoding='utf-8')
 util = (root / 'xread/core/local_util.lua').read_text(encoding='utf-8')
 feedback = (root / 'xread/ui/feedback.lua').read_text(encoding='utf-8')
-shelf = (root / 'xread/bookshelf_view.lua').read_text(encoding='utf-8')
+shelf = (root / 'xread/book/bookshelf_view.lua').read_text(encoding='utf-8')
 meta = (root / '_meta.lua').read_text(encoding='utf-8')
 
 def check(cond, msg):
@@ -46,7 +46,8 @@ check('function M.feature_modules()' in host, 'plugin_host 缺少 feature_module
 check(re.search(r'mount\(FEATURE_SPECS, \w+\(?env\)?, "features", "setup"\)', host),
       'host 未以 setup 装配 feature')
 for _fn in ('home', 'font', 'quick_actions', 'menus', 'book_settings', 'book_cache'):
-    _mod = (root / f'xread/feature_{_fn}.lua').read_text(encoding='utf-8')
+    # 0.7.0：feature_* 进了 xread/feature/
+    _mod = (root / f'xread/feature/feature_{_fn}.lua').read_text(encoding='utf-8')
     check('function M.setup(env)' in _mod, f'feature_{_fn} 未改为 setup(env)')
     check('function M.install(' not in _mod, f'feature_{_fn} 仍定义 M.install')
 # 0.6.240：菜单层七个规格组合装进 xread/menus.lua，feature_menus 只做委托
@@ -54,7 +55,7 @@ menus_init = (root / 'xread/menus.lua').read_text(encoding='utf-8')
 check('function M.setup' in menus_init, 'menus.lua 缺少合装 setup')
 for _mn in ('more', 'update', 'test', 'server', 'account', 'cache', 'settings'):
     check(f'"xread.menus.{_mn}"' in menus_init, f'menus 未覆盖 {_mn}')
-feat_menus = (root / 'xread/feature_menus.lua').read_text(encoding='utf-8')
+feat_menus = (root / 'xread/feature/feature_menus.lua').read_text(encoding='utf-8')
 check('require("xread.menus").setup(env)' in feat_menus, 'feature_menus 未委托 menus 合装层')
 for _mn in ('more', 'update', 'test', 'server', 'account', 'cache', 'settings'):
     check(f'require("xread.menus.{_mn}")' not in feat_menus, f'feature_menus 仍直装子组 {_mn}')
@@ -100,7 +101,7 @@ check(vm and tuple(int(x) for x in vm.group(1).split('.')) >= (0, 6, 218), '版�
 # 0.6.242：装配动词全量收敛到 setup，install 只允许出现在非装配语义处（0 处）
 check(re.search(r'mount\(CORE_SPECS, \w+\(?env\)?, "core", "setup"\)', host),
       'host 未以 setup 装配 core')
-check('function M.set_mode(next_mode)' in (root / 'xread/engine_progress.lua').read_text(encoding='utf-8'),
+check('function M.set_mode(next_mode)' in (root / 'xread/reader/engine_progress.lua').read_text(encoding='utf-8'),
       'engine_progress 未把运行时模式设置器改名为 set_mode')
 prod_install = []
 for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
@@ -110,13 +111,16 @@ for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
     if re.search(r'function M\.install\(', _t):
         prod_install.append(str(_p.relative_to(root)))
 check(not prod_install, '仍有模块定义 M.install: ' + ','.join(prod_install))
-for _cm in ('settings_log', 'backend', 'more_panel', 'cover_pipeline', 'reader_toolbar_ui'):
-    _t = (root / f'xread/{_cm}.lua').read_text(encoding='utf-8')
+# 0.7.0：模块按层归位，这里用 (层, 模块名) 显式定位，不再拼 xread/{name}.lua
+for _layer, _cm in (('core', 'settings_log'), ('net', 'backend'), ('ui', 'more_panel'),
+                    ('cache', 'cover_pipeline'), ('reader', 'reader_toolbar_ui')):
+    _t = (root / f'xread/{_layer}/{_cm}.lua').read_text(encoding='utf-8')
     check('function M.setup(env)' in _t, f'{_cm} 未改为 setup(env)')
-for _sm in ('bookshelf_view', 'home_screen', 'home_ticker', 'book_settings_panel'):
-    _t = (root / f'xread/{_sm}.lua').read_text(encoding='utf-8')
+for _layer, _sm in (('book', 'bookshelf_view'), ('home', 'home_screen'),
+                    ('home', 'home_ticker'), ('book', 'book_settings_panel')):
+    _t = (root / f'xread/{_layer}/{_sm}.lua').read_text(encoding='utf-8')
     check('function M.setup(env)' in _t, f'{_sm} 未改为 setup(env)')
-_t = (root / 'xread/home_screen.lua').read_text(encoding='utf-8')
+_t = (root / 'xread/home/home_screen.lua').read_text(encoding='utf-8')
 check('function M.setup(' in _t, 'home_screen 缺 setup')
 print(f'PASS: main={lines} core_specs=5 feature_specs={len(feat_names)} deps_ok=1 moved=9')
 PY

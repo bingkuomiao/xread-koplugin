@@ -14,7 +14,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 # 0.6.287：相邻章预取族已搬进 xread/session/prefetch.lua
 main = (root / "xread" / "session" / "prefetch.lua").read_text(encoding="utf-8")
-quick = ((root / "xread" / "feature_quick_actions.lua").read_text(encoding="utf-8")
+quick = ((root / "xread" / "feature" / "feature_quick_actions.lua").read_text(encoding="utf-8")
          + "\n" + "\n".join(p.read_text(encoding="utf-8")
                             for p in sorted((root / "xread" / "quick").glob("*.lua"))))
 

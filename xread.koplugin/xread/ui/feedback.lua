@@ -2,9 +2,9 @@
 -- 0.6.216：从 main.lua 抽出的统一提示/后台网络调度门面。
 -- 只负责 UI 反馈与调度，不持有业务状态；依赖由 attach() 显式注入。
 local UIManager = require("ui/uimanager")
-local MessageBox = require("xread.message_box")
-local Autotest = require("xread.autotest")
-local Err = require("xread.err")
+local MessageBox = require("xread.ui.message_box")
+local Autotest = require("xread.core.autotest")
+local Err = require("xread.core.err")
 local Plog = require("xread.core.plog")
 local ffiutil = require("ffi/util")
 local _ = require("gettext")

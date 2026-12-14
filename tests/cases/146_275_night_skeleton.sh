@@ -17,7 +17,7 @@ meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 275), f"版本号低于 0.6.275：{ver}"
 
-feat = read("xread/feature_home.lua")
+feat = read("xread/feature/feature_home.lua")
 # 定位首页「夜晚」按钮回调
 i = feat.index('label = _("夜晚")')
 blk = feat[i:i + 1400]
@@ -27,7 +27,7 @@ assert "UIManager:close(self._home_view)" not in blk, \
     "切昼夜仍在先关首页（会掉进骨架分支，闪一页正在恢复书架）"
 assert "_home_view = nil" not in blk, "切昼夜仍在置空首页实例"
 
-home = read("xread/home_screen.lua")
+home = read("xread/home/home_screen.lua")
 assert "if not self._home_view and not self._home_skip_skeleton" in home, \
     "骨架分支的进入条件被改动"
 # showHome 自己要在建新首页前收掉旧首页（单实例：旧页留屏直到新页就绪）

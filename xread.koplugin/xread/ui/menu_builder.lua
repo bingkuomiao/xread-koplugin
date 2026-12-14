@@ -9,13 +9,13 @@
 --
 -- 只抽「纯版式」，不碰业务：点击回调、选中态、取值格式化仍由调用方决定。
 
-local Safe = require("xread.err").scope("menubuilder")
+local Safe = require("xread.core.err").scope("menubuilder")
 local Blitbuffer = require("ffi/blitbuffer")
 local Font = require("ui/font")
 local Geom = require("ui/geometry")
 local Screen = require("device").screen
-local Repaint = require("xread.miui.repaint")
-local UICommon = require("xread.ui_common")
+local Repaint = require("xread.xreadui.repaint")
+local UICommon = require("xread.ui.ui_common")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local FrameContainer = require("ui/widget/container/framecontainer")
@@ -164,7 +164,7 @@ function MenuBuilder.new(spec)
     function ParamRow:paintTo(bb, x, y)
         if not self._pos_logged then
             Safe.safe(function()
-                local ok, Autotest = Safe.probe(require, "xread.autotest")
+                local ok, Autotest = Safe.probe(require, "xread.core.autotest")
                 if ok and Autotest and Autotest.enabled() then
                     self._pos_logged = true
                     Autotest.logf("more_row text=%s x=%d y=%d w=%d h=%d",
@@ -335,7 +335,7 @@ function MenuBuilder.card_panel(opts)
         base_get_size(self)
         return Geom:new{ w = W, h = panel_h }
     end
-    local Modal = require("xread.miui.modal")
+    local Modal = require("xread.xreadui.modal")
     return Modal.show{
         frame = frame,
         align = edge and "top" or nil,
@@ -453,7 +453,7 @@ function MenuBuilder.show_panel(opts)
         background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK,
         body,
     }
-    local Modal = require("xread.miui.modal")
+    local Modal = require("xread.xreadui.modal")
     return Modal.show{ frame = frame, on_close = opts.on_close }
 end
 

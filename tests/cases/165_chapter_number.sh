@@ -82,20 +82,20 @@ import sys, re
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = (root / "xread/catalog_view.lua").read_text(encoding="utf-8")
+cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
 assert 'require("xread.core.chapter_no")' in cv, "catalog_view 没有接统一章号模块"
 assert "CatalogView.chapterPos(chapters, dur + 1, total)" in cv, "目录左栏「已读 N/M」没走 chapterPos"
 assert "CatalogView.totalNo(chapters" in cv, "目录页头总数没走 totalNo"
 assert "CatalogView.chapterLabel(ch.title)" in cv, "目录行标题没归一章号"
 
-hero = (root / "xread/miui/hero_info.lua").read_text(encoding="utf-8")
+hero = (root / "xread/xreadui/hero_info.lua").read_text(encoding="utf-8")
 assert "dur + 1)" in hero and "tostring(dur + 1)" not in hero, "hero 卡片仍在直出 dur + 1"
 assert "CatalogView.chapterPos(hero_chapters, dur + 1, total)" in hero, "hero 章号没走 chapterPos"
 assert "CatalogView.totalNo(hero_chapters, total)" in hero, "hero「共 N 话」没走 totalNo"
 
 # 页尾 / 菜单栏必须仍然走 posLabel（本次不许被改坏）
 for rel, needle in (("xread/quick/reader_page.lua", "CatalogView.posLabel("),
-                    ("xread/reader_toolbar_ui.lua", "CatalogView.posLabel(")):
+                    ("xread/reader/reader_toolbar_ui.lua", "CatalogView.posLabel(")):
     txt = (root / rel).read_text(encoding="utf-8")
     assert needle in txt, f"{rel} 丢了 posLabel 调用"
 PY

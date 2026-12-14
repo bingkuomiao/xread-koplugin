@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.6.300**，228 个文件（其中 Lua 144 个）。
+当前版本：**v0.7.0**，229 个文件（其中 Lua 145 个）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -17,18 +17,26 @@ xread-koplugin/
     main.lua             入口装配（463 行）：只挂菜单、生命周期与转发
     _meta.lua            版本号唯一来源
     xread/
-      core/              零件层：plugin_host（装配面）、poll、timer、plog、paths、json
-      net/               api.lua（reader3 请求封装）
+      core/              零件层：plugin_host（装配面）、poll / timer / plog / paths / json、
+                         err / util / zh_convert，以及 shared（状态契约）与 trace（诊断追踪）
+      net/               网络层：client（reader3 请求）、api、backend、backend_probe、async_http、http_client
+      cache/             缓存层：chapter_cache、comic_cache、cover_cache、cover_pipeline、meta_cache
       data/              json_cache.lua（缓存基类）
       host/              shelf_ui.lua / catalog.lua（书架与目录宿主）
-      home/              首页：layout / cards / 视图
+      book/              书与视图：bookshelf_view、catalog_view、book_export、book_filter、
+                         book_intro、book_settings_panel、reading_stats
+      home/              首页：layout / cards / home_screen / home_date / home_ticker
+      reader/            阅读器侧：reader_footer / reader_night / reader_toolbar_ui /
+                         comic_layout / comic_plate / engine_progress
       session/           开书链路：open_book / open_chapter / prefetch / bg_cache
+      feature/           功能适配层：feature_*（9 个，各自 expose setup）
       quick/             阅读期快捷操作：翻页、页脚、漫画、本地书、阅读记录入口
       menus/             菜单与面板装配：more / account / server / settings / cache / update
-      ui/                面板基础件：layout、info_panel、form_panel、menu_builder、overlay
-      miui/              xread 自绘视觉层：tokens、图标、组件、书架/首页/工具栏视图
-      err.lua            safe/guard：可回查错误号的调用包装
-    （client / chapter_cache / comic_cache / reading_stats / 书架与目录视图等主体模块在 xread/ 根）
+      ui/                面板基础件：layout、info_panel、form_panel、menu_builder、overlay、
+                         dialog_card、message_box、more_panel、progress_toast
+      xreadui/           xread 自绘视觉层（0.7.0 由 miui/ 改名）：tokens、图标、组件、
+                         书架/首页/工具栏视图
+      menus.lua          菜单层合装入口（xread/ 根下唯一的散文件）
     dev/                 autotest 注入（boot / flows / home_flow）；只留在仓库，不进发布包
     resources/           图标资源（80 个文件）
     tools/               release.sh（一次出两包）、build_release.py、lint.sh
@@ -46,7 +54,7 @@ xread-koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器。WSL1（无 VT-x）见 `doc/WSL1模拟测试指南.md`，WSL2 见 `doc/WSL2模拟测试指南.md`。
 
-仓库自带全量回归：`tests/` 下 **163 个 case**，其中 155 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
+仓库自带全量回归：`tests/` 下 **163 个 case**，其中 161 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
 
 ```bash
 cd tests

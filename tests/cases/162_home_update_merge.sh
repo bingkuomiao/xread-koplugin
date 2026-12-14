@@ -19,7 +19,7 @@ out=$(python3 - "$PLUGIN_SRC" <<'PY'
 import re, sys, io
 
 root = sys.argv[1]
-hv = io.open(root + "/xread/miui/home_view.lua", encoding="utf-8").read()
+hv = io.open(root + "/xread/xreadui/home_view.lua", encoding="utf-8").read()
 ly = io.open(root + "/xread/home/layout.lua", encoding="utf-8").read()
 
 # 历史品牌名用转义写，避免本用例自身把该字面量带回仓库

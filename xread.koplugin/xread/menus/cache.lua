@@ -1,12 +1,12 @@
 -- xread.koplugin/xread/menus/cache.lua
 
-local Safe = require("xread.err").scope("cache")
+local Safe = require("xread.core.err").scope("cache")
 local M, P = {}, require("xread.menus.prelude")
 -- 0.6.248：轻提示走 MessageBox.toast，不再绕 XRead:toast
-local MessageBox = require("xread.message_box")
-local ComicCache = require("xread.comic_cache")
+local MessageBox = require("xread.ui.message_box")
+local ComicCache = require("xread.cache.comic_cache")
 local Paths = require("xread.core.paths")
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 local Autotest, UIManager, Device, Screen = P.Autotest, P.UIManager, P.Device, P.Screen
 local _, T, Repaint, MenuBuilder = P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
@@ -143,7 +143,7 @@ function M.setup(env)
         -- 现在取值、格式化各自成函数、数字控件提到外层：清除后只 setText + 局部重画，
         -- 不整面板重建（重建要关掉再弹一次，面板本来就高，还会闪一下）。
         local usage_total_tw, usage_detail_tw
-        local XUtil = require("xread.util")
+        local XUtil = require("xread.core.util")
         local lfs = require("libs/libkoreader-lfs")
         local LocalUtil
         Safe.safe(function() LocalUtil = require("xread.core.local_util") end)
@@ -164,8 +164,8 @@ function M.setup(env)
             if kind:lower():find("comic", 1, true) then return true end
             local url = tostring(book.bookUrl or "")
             if url:match("%.cbz$") or url:match("%.cbr$") then return true end
-            if LocalUtil and LocalUtil.isComicBook then
-                local ok, comic = Safe.safe(LocalUtil.isComicBook, book)
+            if LocalUtil and LocalUtil.isComic then
+                local ok, comic = Safe.safe(LocalUtil.isComic, book)
                 if ok and comic then return true end
             end
             return false
@@ -227,7 +227,7 @@ function M.setup(env)
             Safe.safe(function()
                 local base = cacheBaseDir()
                 if not base then return end
-                local ComicCache = require("xread.comic_cache")
+                local ComicCache = require("xread.cache.comic_cache")
                 local st = ComicCache.stats(base)
                 comic_b = (st and tonumber(st.bytes)) or 0
                 local cover_map, meta_map = bookTypeMaps()

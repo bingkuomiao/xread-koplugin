@@ -8,7 +8,7 @@ source "$(dirname "$0")/../lib/common.sh"
 case_begin "TC-77 A3 pcall 棘轮与热点覆盖"
 
 LINT="$PLUGIN_SRC/tools/lint_xread.py"
-HOME_SRC="$PLUGIN_SRC/xread/feature_home.lua"
+HOME_SRC="$PLUGIN_SRC/xread/feature/feature_home.lua"
 MAIN_SRC="$PLUGIN_SRC/main.lua"
 [ -f "$LINT" ] || fail "找不到 lint 脚本: $LINT"
 [ -f "$HOME_SRC" ] || fail "找不到 feature_home.lua"
@@ -42,7 +42,7 @@ if data.get("pcall_count", 9999) > 700:
     print(f"FAIL: 基线 pcall_count={data.get('pcall_count')} > 700")
     sys.exit(1)
 
-home = (root / "xread" / "feature_home.lua").read_text(encoding="utf-8")
+home = (root / "xread" / "feature" / "feature_home.lua").read_text(encoding="utf-8")
 if home.count("Err.safe(") < 20:
     print("FAIL: feature_home Err.safe 覆盖不足")
     sys.exit(1)

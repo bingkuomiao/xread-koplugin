@@ -9,13 +9,16 @@
 #      若有人图省事又在 main 的 mount 调用里逐个写回来，装配面就会重新发散。
 set -u
 CASES_DIR="$(cd "$(dirname "$0")" && pwd)"
-ROOT="${XREAD_SRC:-/root/work/xread204r2/xread.koplugin}"
+# 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
+# 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
+ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - <<"PY"
+python3 - "$ROOT" <<"PY"
 import os, re
 
-root = "/root/work/xread204r2/xread.koplugin"
+import sys
+root = sys.argv[1]
 
 def read(rel):
     return open(os.path.join(root, rel), encoding="utf-8").read()
@@ -81,12 +84,12 @@ tokens = re.findall(r'"(\w+)"', sec)
 expect = {
     "reapSubProcess", "display_address", "pageChapterIndex", "chapterTitleAgrees",
     "chapterHtmlHead", "chapterBlock", "bookCacheStem", "removeBookCacheFiles",
-    "comicMarkPath", "writeComicMark", "isComicBook", "fileSize", "hotReload",
+    "comicMarkPath", "writeComicMark", "isComicBook", "isComic", "fileSize", "hotReload",
     "disableEndPopup", "restoreEndPopup", "now_ms", "readable_error",
     "readable_error_parts",
 }
 assert set(tokens) == expect, f"LOCAL_TOKENS 与约定不一致：多{sorted(set(tokens) - expect)} 少{sorted(expect - set(tokens))}"
-assert len(tokens) == 18, f"LOCAL_TOKENS 应为 18 项，实际 {len(tokens)}"
+assert len(tokens) == 19, f"LOCAL_TOKENS 应为 19 项（0.7.0 加了 isComic），实际 {len(tokens)}"
 assert "local function expand_local" in host, "plugin_host 没有 expand_local 展开器"
 assert 'mount(CORE_SPECS, expand_local(env)' in host, "mount_core 没有先展开契约"
 assert 'mount(FEATURE_SPECS, expand_local(env)' in host, "mount_features 没有先展开契约"

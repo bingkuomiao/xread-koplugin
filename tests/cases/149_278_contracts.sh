@@ -18,11 +18,11 @@ ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 278), f"版本号低于 0.6.278：{ver}"
 
 # ---------- ① 选书规则只有一份实现 ----------
-mc = read("xread/meta_cache.lua")
+mc = read("xread/cache/meta_cache.lua")
 assert "function MetaCache:pickRecent(books, last_url, opts)" in mc, "meta_cache 缺 pickRecent"
 assert "only_started" in mc, "pickRecent 不支持 only_started 过滤"
 # 0.6.287：_prefetchRecentChapters 随预取族搬进 xread/session/prefetch.lua
-for rel in ("xread/home_screen.lua", "xread/feature_home.lua", "xread/session/prefetch.lua"):
+for rel in ("xread/home/home_screen.lua", "xread/feature/feature_home.lua", "xread/session/prefetch.lua"):
     t = read(rel)
     assert "pickRecent" in t, f"{rel} 未改用 pickRecent"
     assert "local bt = tonumber(b.durChapterTime) or 0" not in t, f"{rel} 仍在自己比 durChapterTime"
@@ -30,12 +30,12 @@ for rel in ("xread/home_screen.lua", "xread/feature_home.lua", "xread/session/pr
 assert read("xread/session/prefetch.lua").count("{ only_started = true }") == 1, "预取目标没有按「有进度」过滤"
 
 # ---------- ② 连接状态：文案唯一出口，setBase 不再按文案反推 ----------
-st = read("xread/activity_status.lua")
+st = read("xread/core/activity_status.lua")
 assert "function M.statusText(ready)" in st, "缺 statusText"
 assert "function M.statusPending()" in st, "缺 statusPending"
 assert 'text == _("已连接")' not in st, "setBase 仍在用显示文案反推联通性"
 assert "missing_ready" in st, "漏传 ready 时没有诊断日志"
-for rel in ("main.lua", "xread/home_ticker.lua", "xread/reader_toolbar_ui.lua"):
+for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/reader/reader_toolbar_ui.lua"):
     t = read(rel)
     assert "ActivityStatus.statusText(" in t, f"{rel} 没有走 statusText"
     assert '_("已连接")' not in t and '_("已断开")' not in t, f"{rel} 仍在自拼连接状态文案"

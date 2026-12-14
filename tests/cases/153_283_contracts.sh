@@ -8,18 +8,20 @@
 #   4) 换章闭环状态机唯一入口在 quick/turn.lua（旧的开环写法不许回流）。
 set -u
 CASES_DIR="$(cd "$(dirname "$0")" && pwd)"
-ROOT="${XREAD_SRC:-/root/work/xread204r2/xread.koplugin}"
+# 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
+# 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
+ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - <<"PY"
+python3 - "$ROOT" <<"PY"
 import os, re, sys
 
-root = "/root/work/xread204r2/xread.koplugin"
+root = sys.argv[1]
 
 def read(rel):
     return open(os.path.join(root, rel), encoding="utf-8").read()
 
-agg = read("xread/feature_quick_actions.lua")
+agg = read("xread/feature/feature_quick_actions.lua")
 lines = agg.count("\n") + 1
 assert lines <= 60, f"装配层 {lines} 行，超过 60"
 assert "Chapter" not in agg

@@ -59,7 +59,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-cv = (root / "xread/catalog_view.lua").read_text(encoding="utf-8")
+cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
 assert 'require("xread.core.cache_tick")' in cv, "catalog_view 没接轮询策略模块"
 assert "CacheTick.interval(self._cache_idle or 0)" in cv, "排下一拍时没走 CacheTick.interval"
 assert "CacheTick.should_stop(self._cache_idle)" in cv, "自停判断没走 CacheTick.should_stop"

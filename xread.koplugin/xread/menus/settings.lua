@@ -1,14 +1,15 @@
 -- xread.koplugin/xread/menus/settings.lua
 
-local Safe = require("xread.err").scope("settings")
+local Safe = require("xread.core.err").scope("settings")
 local UIManager = require("ui/uimanager")
 local Screen = require("device").screen
 local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
-local UICommon = require("xread.ui_common")
-local Repaint = require("xread.miui.repaint")
+local UICommon = require("xread.ui.ui_common")
+local Repaint = require("xread.xreadui.repaint")
 local MenuBuilder = require("xread.ui.menu_builder")
+local MU = require("xread.xreadui.util")
 
 local M = {}
 
@@ -106,10 +107,13 @@ function M.setup(env)
 
         -- 0.6.230：输入弹窗收到 xread.ui.form_panel（与账号/地址卡同一份实现）
         local FormPanel = require("xread.ui.form_panel")
-        local function editText(title, initial, is_password, on_ok)
+        local function editText(title, initial, is_password, on_ok, extra)
+            extra = type(extra) == "table" and extra or {}
             FormPanel.editField{
                 title = title, value = initial,
                 password = is_password, on_ok = on_ok,
+                validate = extra.validate,
+                invalid_text = extra.invalid_text,
             }
         end
 
@@ -133,7 +137,7 @@ function M.setup(env)
             editText(_("昵称"), draft.nickname, false, function(value)
                 draft.nickname = tostring(value or "")
                 refreshDialog()
-            end)
+            end, { validate = MU.nickname_width_ok, invalid_text = MU.nickname_limit_text() })
         end, { arrow = true })
         local username_row = row(_("账号"), draft.username ~= "" and draft.username or _("(未设置)"), function()
             editText(_("账号"), draft.username, false, function(value)
@@ -236,7 +240,7 @@ function M.setup(env)
             body,
         }
         -- 全屏浮层：子控件未消费的点击 = 点空白 → 保存并关闭
-        local Modal = require("xread.miui.modal")
+        local Modal = require("xread.xreadui.modal")
         dialog = Modal.show{
             frame = frame,
             on_close = saveAndClose,

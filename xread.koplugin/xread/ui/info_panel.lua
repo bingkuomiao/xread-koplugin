@@ -22,7 +22,7 @@ local VerticalSpan = require("ui/widget/verticalspan")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local MenuBuilder = require("xread.ui.menu_builder")
 local PanelMetrics = require("xread.ui.panel_metrics")
-local Repaint = require("xread.miui.repaint")
+local Repaint = require("xread.xreadui.repaint")
 
 local M = {}
 local InfoPanel = {}

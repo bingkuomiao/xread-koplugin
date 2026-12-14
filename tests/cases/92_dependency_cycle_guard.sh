@@ -39,12 +39,12 @@ check('require("xread.ui.metrics")' in layout, 'layout 未接 metrics')
 check('M.clamp = Metrics.clamp' in layout, 'layout.clamp 未委托 metrics')
 check('function M.clamp(v, a, b)' not in layout, 'layout 仍自己实现 clamp（应只委托）')
 
-ukit = read('xread/miui/ui_kit.lua')
+ukit = read('xread/xreadui/ui_kit.lua')
 check('"xread.ui.layout"' not in ukit, 'ui_kit 仍引用 layout（双向依赖未解）')
 check('M.clamp' not in ukit, 'ui_kit 又出现 clamp 入口（0.6.277 已删，唯一实现留在 metrics）')
 
-for rel, pat in (('xread/miui/ui_scale.lua', 'require("xread.ui.metrics").clamp'),
-                 ('xread/miui/util.lua', 'require("xread.ui.metrics").clamp')):
+for rel, pat in (('xread/xreadui/ui_scale.lua', 'require("xread.ui.metrics").clamp'),
+                 ('xread/xreadui/util.lua', 'require("xread.ui.metrics").clamp')):
     t = read(rel)
     check(pat in t, f'{rel} 的 clamp 未指向 metrics')
     check('require("xread.ui.layout").clamp' not in t, f'{rel} 仍绕 layout 取 clamp')
@@ -68,7 +68,7 @@ missing = sorted({d for _, d in edges if d not in files})
 check(not missing, '存在解析不到的 xread 依赖: ' + ','.join(missing))
 pairs = sorted({tuple(sorted((a, b))) for a, b in edges if (b, a) in edges})
 check(not pairs, '仍有双向依赖: ' + ','.join('%s<->%s' % p for p in pairs))
-check(len(edges) <= 590, f'内部依赖边 {len(edges)} 超过棘轮 590（0.6.287 实测 581：0.6.286 为 552；287-E 把 main 剩下的 1600 行开书链路 / 预取族 / 后台缓存搬进 xread/session/ 的 4 个模块，原本 main 一次性 require 的叶子模块改由 4 个新文件经 session/deps 收口各自取一份，同层边 +29；cycles 仍为 0，未新增跨层依赖。历史：0.6.284 为 532、0.6.283 为 556、0.6.282 为 495、0.6.281 为 466。后续只许降不许涨')
+check(len(edges) <= 598, f'内部依赖边 {len(edges)} 超过棘轮 598（0.7.0 结构改造实测 594；并入 0.6.301/302 后 +4：home/layout→xreadui.icon_registry、ui/form_panel→ui.message_box、menus/account→xreadui.util、menus/settings→xreadui.util；双向依赖仍为 0，跨层方向不变。下一次改动必须 ≤598，只许降不许涨）')
 
 methods = 0
 for rel in mods:
@@ -123,14 +123,14 @@ check(not _dangling, '存在「已下沉为普通函数、却被方法式调用�
 # 0.6.248：下沉必须落在「明确的模块导出点」上，避免再出现「删了方法其实只是包了个空壳代理」。
 # 登记表：被下沉的名字 -> 承接它的模块（该模块必须真的导出这个符号）
 _exports = [('xread.core.local_util', 'reapSubProcessAsync'),
-            ('xread.miui.book_map', 'toShelfBooks'),
+            ('xread.xreadui.book_map', 'toShelfBooks'),
             ('xread.core.paths', 'debugLogPath'),
             ('xread.core.plog', 'dlog'),
             ('xread.core.plog', 'tlogd'),
-            ('xread.reader_night', 'bookNightOn'),
-            ('xread.reader_night', 'toggleNightMode'),
-            ('xread.reader_footer', 'footerUpdate'),
-            ('xread.reader_footer', 'refreshChapterNow')]
+            ('xread.reader.reader_night', 'bookNightOn'),
+            ('xread.reader.reader_night', 'toggleNightMode'),
+            ('xread.reader.reader_footer', 'footerUpdate'),
+            ('xread.reader.reader_footer', 'refreshChapterNow')]
 for _mod, _sym in _exports:
     _rel = _mod.replace('.', '/') + '.lua'
     _t = (root / _rel).read_text(encoding='utf-8')
@@ -142,7 +142,7 @@ for _mod, _sym in _exports:
         # 0.6.253：paths 是兜底路径，不得再往里塞裸 pcall（lint 静态计票，棘轮只剩个位数余量时
         # 兜底代码最容易挤掉正常异常处理的空间）
         check('pcall(' not in _t, 'core/paths 不得使用裸 pcall（请用 require 直取或 Err.safe）')
-    if _mod == 'xread.miui.book_map':
+    if _mod == 'xread.xreadui.book_map':
         check('require("xread' not in _t, 'book_map 必须是纯叶子（不得 require 项目内部模块）')
         check('function M.toShelfBooks(books, cover_paths)' in _t, 'book_map 必须保持原签名 toShelfBooks(books, cover_paths)')
     check(('function XRead:%s(' % _sym) not in _t, f'{_sym} 不应再是 XRead 方法')
@@ -151,7 +151,7 @@ for _mod, _sym in _exports:
 # 0.6.283：listExportedBooks / _beginChapterTurn / _endChapterTurn 已升级为模块导出
 # （xread/quick/local_index.lua、xread/quick/turn.lua），调用方一律显式 require，
 # 不再属于「只在本文件内用」的私有符号，故从本清单移除。
-_local_only = {'_globalNightOn': 'xread/feature_quick_actions.lua',
+_local_only = {'_globalNightOn': 'xread/feature/feature_quick_actions.lua',
                # 0.6.287：这两个私有壳函数随开书链路/后台缓存搬进 session 模块
                '_currentChapterPageRange': 'xread/session/prefetch.lua',
                '_bgDirPrefetchCount': 'xread/session/bg_cache.lua'}

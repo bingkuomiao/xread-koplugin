@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-feature = root / "xread" / "feature_menus.lua"
+feature = root / "xread" / "feature" / "feature_menus.lua"
 lines = feature.read_text(encoding="utf-8").splitlines()
 assert len(lines) <= 80, f"feature_menus 仍有 {len(lines)} 行，未收敛为安装入口"
 assert "function XRead:" not in "\n".join(lines), "feature_menus 仍直接挂 XRead 方法"
@@ -73,7 +73,7 @@ print("menu_spec_split=1 methods=30 modules=%d" % len(modules))
 PY
 [ "$?" -eq 0 ] || fail "菜单规格拆分契约未通过"
 
-for f in "$PLUGIN_SRC"/xread/feature_menus.lua "$PLUGIN_SRC"/xread/menus/*.lua; do
+for f in "$PLUGIN_SRC"/xread/feature/feature_menus.lua "$PLUGIN_SRC"/xread/menus/*.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

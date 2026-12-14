@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-129 0.6.256：夜间模式 7 方法下沉到 xread/reader_night.lua 后，阅读器内「正文夜晚 → 首页夜晚」连续切换仍可用
+# TC-129 0.6.256：夜间模式 7 方法下沉到 xread/reader/reader_night.lua 后，阅读器内「正文夜晚 → 首页夜晚」连续切换仍可用
 # 依赖 dev/autotest_flows.lua 的 night_seq 分支（只在阅读器通道分发，因此必须 emu_start "open"）
 # 备注：open 模式下 import 抓屏偶发 0B，本用例不依赖截图，只认标记与无致命错误。
 CASE_ID="129_night_toggle_behavior"

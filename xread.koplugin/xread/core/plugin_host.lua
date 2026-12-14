@@ -9,7 +9,7 @@
 -- 逐个 require + install。它不替换 224 个方法，也不改各模块内部实现；后续批次
 -- 再把 feature 模块迁进来，逐步把 install 数量压到 ≤10。
 local M = {}
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 
 -- 0.6.285（285-B）：依赖 token 契约。
 -- 原先 25 个依赖键全部由 main.lua 头部 `local x = LocalUtil.x` 的别名现拼，
@@ -21,7 +21,7 @@ local Err = require("xread.err")
 local LOCAL_TOKENS = {
     "reapSubProcess", "display_address", "pageChapterIndex", "chapterTitleAgrees",
     "chapterHtmlHead", "chapterBlock", "bookCacheStem", "removeBookCacheFiles",
-    "comicMarkPath", "writeComicMark", "isComicBook", "fileSize", "hotReload",
+    "comicMarkPath", "writeComicMark", "isComicBook", "isComic", "fileSize", "hotReload",
     "disableEndPopup", "restoreEndPopup", "now_ms", "readable_error",
     "readable_error_parts",
 }
@@ -58,27 +58,27 @@ end
 local CORE_SPECS = {
     {
         name = "settings_log",
-        module = "xread.settings_log",
+        module = "xread.core.settings_log",
         deps = { "XRead", "SHARED" },
     },
     {
         name = "backend",
-        module = "xread.backend",
+        module = "xread.net.backend",
         deps = { "XRead", "BackendProbe", "MessageBox", "readable_error", "readable_error_parts" },
     },
     {
         name = "more_panel",
-        module = "xread.more_panel",
+        module = "xread.ui.more_panel",
         deps = { "XRead", "SHARED" },
     },
     {
         name = "cover_pipeline",
-        module = "xread.cover_pipeline",
+        module = "xread.cache.cover_pipeline",
         deps = { "XRead", "SHARED" },
     },
     {
         name = "reader_toolbar_ui",
-        module = "xread.reader_toolbar_ui",
+        module = "xread.reader.reader_toolbar_ui",
         deps = { "XRead", "SHARED", "fileSize" },
     },
 }
@@ -132,19 +132,19 @@ end
 -- 每个 spec 的 deps 键必须与 main.lua 注入的字面键同名；缺键直接报错，
 -- 避免 feature 拿到 nil 之后在运行期才崩（少注入依赖是最隐蔽的装配事故）。
 local FEATURE_SPECS = {
-    { name = "feature_home", module = "xread.feature_home",
+    { name = "feature_home", module = "xread.feature.feature_home",
       deps = { "XRead", "SHARED", "BackendProbe" } },
-    { name = "feature_font", module = "xread.feature_font",
+    { name = "feature_font", module = "xread.feature.feature_font",
       deps = { "XRead" } },
-    { name = "feature_quick_actions", module = "xread.feature_quick_actions",
+    { name = "feature_quick_actions", module = "xread.feature.feature_quick_actions",
       -- 0.6.286（286-C）：BG / stopBg 已归 xread/bg_state，feature 自己 require。
       deps = { "XRead", "SHARED", "pageChapterIndex",
                "chapterTitleAgrees", "fileSize", "disableEndPopup", "restoreEndPopup",
                "hotReload" } },
-    { name = "feature_menus", module = "xread.feature_menus",
+    { name = "feature_menus", module = "xread.feature.feature_menus",
       deps = { "XRead", "SHARED", "PAGE_MODES", "now_ms", "readable_error",
                "display_address" } },
-    { name = "feature_book_settings", module = "xread.feature_book_settings",
+    { name = "feature_book_settings", module = "xread.feature.feature_book_settings",
       deps = { "XRead", "SHARED", "chapterHtmlHead", "chapterBlock", "fileSize",
                "hotReload", "isComicBook" } },
     -- 0.6.286（286-D）：书架/目录 UI 壳从 main 搬到 xread/host/，只依赖宿主类。
@@ -155,7 +155,7 @@ local FEATURE_SPECS = {
     { name = "prefetch", module = "xread.session.prefetch", deps = { "XRead" } },
     { name = "open_chapter", module = "xread.session.open_chapter", deps = { "XRead" } },
     { name = "open_book", module = "xread.session.open_book", deps = { "XRead" } },
-    { name = "feature_book_cache", module = "xread.feature_book_cache",
+    { name = "feature_book_cache", module = "xread.feature.feature_book_cache",
       deps = { "XRead", "SHARED", "bookCacheStem",
                "removeBookCacheFiles", "fileSize", "readable_error",
                "readable_error_parts", "reapSubProcess", "writeComicMark",

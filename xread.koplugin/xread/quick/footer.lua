@@ -1,12 +1,12 @@
 -- xread/quick/footer.lua —— 阅读器页脚恢复/应用/守护与目录注入。
 
-local Autotest = require("xread.autotest")
-local Context = require("xread.context")
-local Err = require("xread.err")
+local Autotest = require("xread.core.autotest")
+local Context = require("xread.core.context")
+local Err = require("xread.core.err")
 local Event = require("ui/event")
-local Footer = require("xread.reader_footer")
+local Footer = require("xread.reader.reader_footer")
 local LocalUtil = require("xread.core.local_util")
-local Night = require("xread.reader_night")
+local Night = require("xread.reader.reader_night")
 local Plog = require("xread.core.plog")
 local Screen = require("device").screen
 local Timer = require("xread.core.timer")

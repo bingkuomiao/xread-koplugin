@@ -8,13 +8,16 @@
 #   4) 非 dev 代码零 os.getenv（环境变量分支只允许留在 dev 验收流程里）。
 set -u
 CASES_DIR="$(cd "$(dirname "$0")" && pwd)"
-ROOT="${XREAD_SRC:-/root/work/xread204r2/xread.koplugin}"
+# 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
+# 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
+ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - <<"PY"
+python3 - "$ROOT" <<"PY"
 import os, re
 
-root = "/root/work/xread204r2/xread.koplugin"
+import sys
+root = sys.argv[1]
 
 def read(rel):
     return open(os.path.join(root, rel), encoding="utf-8").read()
@@ -51,10 +54,10 @@ for label in ("插件版本", "后端版本", "固件版本", "检查更新"):
 
 # 3) 死代码回流闸
 assert "strip_error_prefix" not in read("xread/core/local_util.lua"), "strip_error_prefix 死函数回流"
-assert "local function probe(" not in read("xread/reader_toolbar_ui.lua"), "toolbar.probe 死包装回流"
-hv = read("xread/miui/home_view.lua")
-for dead in ('require("xread.autotest")', 'require("xread.miui.gesture_bridge")',
-             'require("xread.miui.pager")', 'require("xread.miui.shelf_progress")',
+assert "local function probe(" not in read("xread/reader/reader_toolbar_ui.lua"), "toolbar.probe 死包装回流"
+hv = read("xread/xreadui/home_view.lua")
+for dead in ('require("xread.core.autotest")', 'require("xread.xreadui.gesture_bridge")',
+             'require("xread.xreadui.pager")', 'require("xread.xreadui.shelf_progress")',
              'local T = require("ffi/util").template'):
     assert dead not in hv, f"home_view 死 require 回流：{dead}"
 cards = read("xread/home/cards.lua")

@@ -9,7 +9,7 @@
 tests/
 ├── CASE_INDEX.md          本文件：用例索引 + 判定规则 + 坐标基准
 ├── lib/                   公共库与夹具生成器：模拟器启停、标记等待、断言、截图
-├── cases/*.sh             154 个用例（152 个进全量，82/85 为性能用例）
+├── cases/*.sh             165 个用例（163 个进全量，82/85 为性能用例）
 ├── perf/                  性能子集
 ├── reports/<时间戳>/      每次运行归档：SUMMARY.md + 逐用例日志 + 截图（不入库）
 ├── webdav_e2e.sh          真实 NAS 端到端（手工用例）
@@ -41,6 +41,8 @@ tests/
 | 19_about_font | 「关于本机」三行版本与「检查更新」同字号 | `home` + `FLOW=about` | 4 行都画出、行高一致（101） | ~40s |
 | 20_swipe_single | 边缘横滑「划一次即执行」 | `open` + `FLOW=swipe_unit` | `ret=true`、`confirm=nil`、无 `swipe_confirm ok=0` | ~70s |
 | 21_menu_close_repaint | KOReader 菜单关闭后补整屏 full | `home` + `FLOW=menu_watch_unit` | 出现 `menu_close_repaint` 且菜单正常关闭 | ~40s |
+| 159_301_nickname | 昵称长度上限与折行 | 静态 + luajit 单元 | `U.display_width` 10 汉字=20 单位、11 汉字拒；两处设置都传 `validate`；工具栏 `multiline` | ~20s |
+| 160_302_brand_logo | 首页品牌 logo | 静态 + PIL 资源体检 | `Registry.asset` 存在且校验文件、仅「末尾 X 且前面有字」替换、边长跟「阅」字宽 1.06、资源正方形带 alpha、`is_icon` 夜间链 | ~20s |
 
 ### 为什么补 17/18（0.6.190）
 
@@ -180,7 +182,7 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 
 - **为什么补 93**：0.6.217 修「正文工具栏首页先收面板露出正文再回首页」。93 真实呼出工具栏并调用首页按钮，覆盖 `Toolbar:_activate(direct=true)` 的冻结上屏、跳过 DialogTransition、建首页后一次提交，避免只测 `closeBookToHome()` 而漏掉按钮入口。
 - **为什么补 92**：0.6.217 修复漫画首开 90s 轮询在用户已打开下一本书后仍弹「漫画下载失败」并可能把旧书切回来的现场。92 用静态断言钉住 `open_ctx` 令牌、`still_current()` 校验位置、旧文案清除和 `releaseReadingState` 失效，避免以后新增轮询分支又绕开保护。
-- **为什么补 91**：0.6.216 把 `main.lua` 的私有工具、提示门面、书架入口拆到 `xread/core/local_util.lua`、`xread/ui/feedback.lua`、`xread/bookshelf_view.lua`，并把 5 个核心基础设施模块收进 `xread/core/plugin_host.lua`。这类拆分最容易出现的回归不是业务逻辑，而是“main 仍偷偷 install”“抽出的函数反向依赖 main 私有 local”“版本读取路径随文件移动失效”。91 用静态断言把这三类钉住，并强制 `main.lua ≤3200`，避免后续批次把行数再涨回去。
+- **为什么补 91**：0.6.216 把 `main.lua` 的私有工具、提示门面、书架入口拆到 `xread/core/local_util.lua`、`xread/ui/feedback.lua`、`xread/book/bookshelf_view.lua`，并把 5 个核心基础设施模块收进 `xread/core/plugin_host.lua`。这类拆分最容易出现的回归不是业务逻辑，而是“main 仍偷偷 install”“抽出的函数反向依赖 main 私有 local”“版本读取路径随文件移动失效”。91 用静态断言把这三类钉住，并强制 `main.lua ≤3200`，避免后续批次把行数再涨回去。
 
 ### 0.6.218 批次 2（feature_menus 规格拆分）
 

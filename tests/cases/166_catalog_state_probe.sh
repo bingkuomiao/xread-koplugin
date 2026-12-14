@@ -14,14 +14,14 @@ cat >"$TMPLUA" <<'LUA'
 package.path = os.getenv("XREAD_LUA_PATH") .. "/?.lua;" .. package.path
 -- 只测判定入口：把依赖换成最小桩，不加载 widget / 文件系统
 package.loaded["libs/libkoreader-lfs"] = {}
-package.loaded["xread.comic_cache"] = {
+package.loaded["xread.cache.comic_cache"] = {
     packOk = function() return true end,
     hasDone = function() return true end,
     readMan = function() return nil end,
 }
 package.loaded["xread.core.paths"] = { bookDir = function() return "/tmp/xread-probe" end }
 
-local Fs = require("xread.feature_chapter_state")
+local Fs = require("xread.feature.feature_chapter_state")
 
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 
@@ -30,7 +30,7 @@ local ctx = {
     guard = function(fn, ...) return fn(...) end,
     SHARED = {},
     bookCacheStem = function() return "book" end,
-    isComicBook = function() comic_calls = comic_calls + 1; return false end,
+    isComic = function() comic_calls = comic_calls + 1; return false end,
 }
 local has_calls = 0
 local self_ = { chapter_cache = { has = function() has_calls = has_calls + 1; return false end } }
@@ -40,7 +40,7 @@ local chapters = { { title = "第1章", url = "c1" } }
 -- ① 传入 is_comic=false：12 行一次都不许问 ctx
 for i = 1, 12 do Fs.state(self_, ctx, book, i, chapters, false) end
 if comic_calls ~= 0 then
-    fail("传了 is_comic 仍逐行调 isComicBook：" .. comic_calls .. " 次")
+    fail("传了 is_comic 仍逐行调 isComic：" .. comic_calls .. " 次")
 end
 
 -- ② 不传：必须回退到 ctx，12 行 12 次（证明这个参数是可选回退，不是把旧路径删掉）
@@ -65,7 +65,7 @@ rm -f "$TMPLUA"
 if [ "$rc" -ne 0 ] || [ "$out" != "OK" ]; then
     fail "state() 判定校验失败：$(echo "$out" | tail -3)"
 fi
-log "  传入 is_comic 后 12 行 0 次 isComicBook；不传仍回退 12 次 PASS"
+log "  传入 is_comic 后 12 行 0 次 isComic；不传仍回退 12 次 PASS"
 
 # ④ 调用链：三处 cache_fn 都要带第二参，子进程写分片前要摘 onPut
 python3 - "$PLUGIN_SRC" <<'PY'
@@ -73,11 +73,15 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = (root / "xread/catalog_view.lua").read_text(encoding="utf-8")
+cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
 assert "self._book_is_comic = is_comic" in cv, "视图没把漫画判定存下来"
-n = cv.count("self.cache_fn(bi, self._book_is_comic)")
-assert n == 3, f"cache_fn 带 is_comic 的调用点应为 3 处（建行/签名/局部刷新），实际 {n}"
-assert "self.cache_fn(bi) or" not in cv and 'self.cache_fn and self.cache_fn(bi) or ""' not in cv, \
+# 0.6.299 起一屏状态走 cache_states 快照：建行用局部 cache_fn(bi, book_is_comic)，
+# 局部刷新回退用 self.cache_fn(bi, self._book_is_comic)，所以带第二参的点从 3 降到 2。
+n_local = cv.count("function(bi) return cache_fn and cache_fn(bi, book_is_comic) or nil end")
+n_self = cv.count("self.cache_fn(bi, self._book_is_comic)")
+assert n_local == 1, f"建行闭包没带 is_comic（找到 {n_local} 处）"
+assert n_self == 1, f"局部刷新回退没带 is_comic（找到 {n_self} 处）"
+assert "cache_fn(bi) or" not in cv and 'cache_fn and cache_fn(bi) or ""' not in cv, \
     "仍有不带 is_comic 的 cache_fn 调用"
 
 host = (root / "xread/host/catalog.lua").read_text(encoding="utf-8")
@@ -86,10 +90,10 @@ assert host.count("function(i, is_comic) return self:chapterCacheState(book, i, 
 assert "function XRead:chapterCacheState(book, i, chapters, is_comic)" in host, \
     "chapterCacheState 没转发 is_comic"
 
-fs = (root / "xread/feature_chapter_state.lua").read_text(encoding="utf-8")
+fs = (root / "xread/feature/feature_chapter_state.lua").read_text(encoding="utf-8")
 assert "function M.state(self, ctx, book, i, chapters, is_comic)" in fs, "state 签名没加 is_comic"
 
-cc = (root / "xread/chapter_cache.lua").read_text(encoding="utf-8")
+cc = (root / "xread/cache/chapter_cache.lua").read_text(encoding="utf-8")
 assert "function ChapterCache.detachNotify() _onPut = nil end" in cc, "chapter_cache 没有 detachNotify"
 
 bg = (root / "xread/session/bg_cache.lua").read_text(encoding="utf-8")

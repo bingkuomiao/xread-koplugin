@@ -4,7 +4,7 @@
 -- 变量名不变，正文零改动。
 local M = {}
 
-M.Autotest    = require("xread.autotest")
+M.Autotest    = require("xread.core.autotest")
 M.UIManager   = require("ui/uimanager")
 M.Device      = require("device")
 M.Screen      = require("device").screen
@@ -12,8 +12,8 @@ M.util        = require("util")
 M.logger      = require("logger")
 M._           = require("gettext")
 M.T           = require("ffi/util").template
-M.UICommon    = require("xread.ui_common")
-M.Repaint     = require("xread.miui.repaint")
+M.UICommon    = require("xread.ui.ui_common")
+M.Repaint     = require("xread.xreadui.repaint")
 M.MenuBuilder = require("xread.ui.menu_builder")
 
 return M

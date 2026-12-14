@@ -3,7 +3,7 @@
 
 规则采用「基线棘轮」：存量违规记账，只禁止新增。
 
-R1  禁止在 xread/miui/repaint.lua 之外直接调用 UIManager:setDirty。
+R1  禁止在 xread/xreadui/repaint.lua 之外直接调用 UIManager:setDirty。
     R1a 硬规则：repaint.lua 之外出现 setDirty(..., "full") 一律失败（走 Repaint.setDirty）。
     R1b 硬规则：setDirty(..., Repaint.full_mode()) 也失败（0.6.209 补的盲区）。
 R2  禁止 feature 模块之间互相 require（feature/* 只能依赖 ui/data/infra）。
@@ -46,7 +46,7 @@ SCHEDULE_RE = re.compile(r'UIManager\s*:\s*scheduleIn\s*\(')
 # R6：顶层裸赋值
 GLOBAL_ASSIGN_RE = re.compile(r'^([A-Za-z_]\w*)\s*=(?!=)')
 LOCAL_DECL_RE = re.compile(r'\blocal[ \t]+(?:function[ \t]+)?([A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*)')
-# R8：SHARED 字段契约（0.6.266）。xread/shared.lua 的返回表是唯一登记处，
+# R8：SHARED 字段契约（0.6.266）。xread/core/shared.lua 的返回表是唯一登记处，
 # 任何未登记的 SHARED.xxx 读写都算隐式状态，直接失败。
 SHARED_FIELD_RE = re.compile(r"SHARED\.([A-Za-z_][A-Za-z0-9_]*)")
 SHARED_DECL_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:nil|\"none\")")
@@ -72,7 +72,7 @@ def slash_requires():
 
 
 def shared_declared():
-    text = (SRC / 'shared.lua').read_text(encoding='utf-8')
+    text = (SRC / 'core' / 'shared.lua').read_text(encoding='utf-8')
     return set(SHARED_DECL_RE.findall(text))
 
 
@@ -80,7 +80,7 @@ def shared_unknown():
     ok = shared_declared()
     bad = []
     for f in sorted(list(SRC.rglob('*.lua')) + [ROOT / 'main.lua']):
-        if f == SRC / 'shared.lua':
+        if f == SRC / 'core' / 'shared.lua':
             continue
         for i, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
             if line.lstrip().startswith('--'):
@@ -211,21 +211,21 @@ def scan():
                 if m:
                     key = rel + '|' + re.sub(r'\s+', '', m.group(1))
                     calls[key] = calls.get(key, 0) + 1
-                    if '"full"' in m.group(1) and rel != 'xread/miui/repaint.lua':
+                    if '"full"' in m.group(1) and rel != 'xread/xreadui/repaint.lua':
                         full_calls.append(f'{rel}:{i}: {line.strip()}')
-                    if 'Repaint.full_mode' in m.group(1) and rel != 'xread/miui/repaint.lua':
+                    if 'Repaint.full_mode' in m.group(1) and rel != 'xread/xreadui/repaint.lua':
                         full_mode_calls.append(f'{rel}:{i}: {line.strip()}')
             # 0.6.230：R3 只统计进包代码。dev/ 是测试夹具与验收 flow，
             # 打包时整目录排除，把它们的 pcall 计入棘轮会让「加测试」误判成「加崩溃兜底」。
-            if 'pcall(' in code and rel != 'xread/err.lua' and not rel.startswith('dev/'):
+            if 'pcall(' in code and rel != 'xread/core/err.lua' and not rel.startswith('dev/'):
                 pcall_count += 1
             # R4（0.6.260）：错误号不得当用户消息
-            if not rel.startswith('dev/') and rel != 'xread/err.lua':
+            if not rel.startswith('dev/') and rel != 'xread/core/err.lua':
                 if ERR_ID_LITERAL_RE.search(line):
                     err_literals.append(f'{rel}:{i}: {line.strip()}')
                 if ERR_ID_VAR_RE.search(line) and UI_TEXT_HINT_RE.search(line):
                     err_as_text.append(f'{rel}:{i}: {line.strip()}')
-            if rel.startswith('xread/feature_') and 'require' in code:
+            if rel.startswith('xread/feature/feature_') and 'require' in code:
                 for m in REQUIRE_RE.finditer(code):
                     key = rel + '|' + m.group(0)
                     cross_feature[key] = cross_feature.get(key, 0) + 1
@@ -302,7 +302,7 @@ def main():
         fails.extend('  - ' + x for x in slashes)
     unknown_shared = shared_unknown()
     if unknown_shared:
-        fails.append(f'R8 未登记的 SHARED 字段 {len(unknown_shared)} 处（先在 xread/shared.lua 登记）')
+        fails.append(f'R8 未登记的 SHARED 字段 {len(unknown_shared)} 处（先在 xread/core/shared.lua 登记）')
         fails.extend('  - ' + x for x in unknown_shared)
     for key, ln in funcs.items():
         limit = b_funcs.get(key)

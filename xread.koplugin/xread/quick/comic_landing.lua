@@ -1,8 +1,9 @@
 -- xread/quick/comic_landing.lua —— 章内页码生成器与漫画落点校准（原 install_comic_landing）。
 
-local ComicLayout = require("xread.comic_layout")
+local ComicLayout = require("xread.reader.comic_layout")
 local _ = require("gettext")
 local Common = require("xread.quick.common")
+local Trace = require("xread.core.trace")
 local guard = Common.guard
 
 local xlog = Common.xlog
@@ -44,8 +45,8 @@ function M.setup(env)
                         end)
                         -- 同一页可能连续生成 2~3 次，内容相同就只记一条，日志可读性优先
                         local key = tostring(pageno) .. "|" .. tostring(out) .. "|" .. tostring(src)
-                        if SHARED._diag_page_key ~= key then
-                            SHARED._diag_page_key = key
+                        if Trace._diag_page_key ~= key then
+                            Trace._diag_page_key = key
                             xlog("debug", "footer_page",
                                 "src=%s out=%s pageno=%s pages=%s toc=%s first=%s last=%s doc=%s dpath=%s",
                                 tostring(src), tostring(out), tostring(pageno), tostring(pages),
@@ -226,8 +227,8 @@ function M.setup(env)
                     local verdict = "ok"
                     if n_title and n_toc and n_title ~= n_toc then verdict = "chapter_mismatch" end
                     local key = tostring(footer.pageno) .. "|" .. tostring(idx) .. "|" .. tostring(idx_src)
-                    if SHARED._diag_title_key ~= key then
-                        SHARED._diag_title_key = key
+                    if Trace._diag_title_key ~= key then
+                        Trace._diag_title_key = key
                         xlog("debug", "footer_title",
                             "pageno=%s pages=%s toc=%s idx=%s src=%s title=%s ttoc=%s first=%s last=%s doc=%s dpath=%s v=%s",
                             tostring(footer.pageno), tostring(footer.pages), tostring(toc_n),

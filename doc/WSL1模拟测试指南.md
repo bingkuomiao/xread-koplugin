@@ -125,7 +125,7 @@ cd /root/xread-koplugin-src/tests
 
 bash run_all.sh --quick        # 先冒烟：09_syntax + 10_package_consistency
 bash cases/09_syntax.sh        # 单跑：WSL1 实测 141 lua / bad=0 / PASS
-bash run_all.sh --resume       # 全量 152 例，可续跑
+bash run_all.sh --resume       # 全量 161 例，可续跑
 ```
 
 全量注意：
@@ -185,5 +185,5 @@ cd "$(dirname "$0")/tests" && bash cases/09_syntax.sh | tail -2
 ## 六、与 WSL2 的分工
 
 - 本机（无 VT-x / 已装 WSL1）：日常开发、单用例调试、`--quick` 冒烟、小批量 `--only`。
-- 有 VT-x 的机器：全量 152 例、性能用例（82/85）、长稳与内存水位测试，WSL2 的 ext4 与独立内存更稳。
+- 有 VT-x 的机器：全量 161 例、性能用例（82/85）、长稳与内存水位测试，WSL2 的 ext4 与独立内存更稳。
 - 两边用的是同一份 `tests/` 与同一个 `run_all.sh`，用例编号、断言、报告格式完全一致，结果可以直接对比。

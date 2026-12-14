@@ -15,7 +15,7 @@ case_begin "TC-127 续章账本校正契约"
 
 SRC="$PLUGIN_SRC"
 QA_SRC=$(mktemp)
-cat "$SRC/xread/feature_quick_actions.lua" "$SRC"/xread/quick/*.lua > "$QA_SRC"
+cat "$SRC/xread/feature/feature_quick_actions.lua" "$SRC"/xread/quick/*.lua > "$QA_SRC"
 [ -d "$SRC" ] || fail "源码目录不存在: $SRC"
 
 [ "$(grep -c 'docSpanFromToc' "$SRC/xread/core/local_util.lua")" -ge 2 ] \

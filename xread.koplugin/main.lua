@@ -1,18 +1,18 @@
 -- xread.koplugin/main.lua
-local Safe = require("xread.err").scope("main")
+local Safe = require("xread.core.err").scope("main")
 local Mod232 = {}   -- 0.6.232：拆出模块的 ctx 载体（文件末尾统一赋值）
 -- 流程：书架点书 -> 只抓 1 章 -> 立刻打开阅读器 -> 后台静默缓存后续章节
 -- 退出书籍（CloseDocument）时自动中断后台缓存。
--- 数据源：xread-fpk /reader3/*（用 xread/client.lua 封装）
-local Autotest = require("xread.autotest")
+-- 数据源：xread-fpk /reader3/*（用 xread/net/client.lua 封装）
+local Autotest = require("xread.core.autotest")
 local Plog = require("xread.core.plog")
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 -- 0.6.231：裸 pcall 收成可回查错误号的守卫（立即执行，语义与 pcall 一致：
 -- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
 local function guard(fn, ...)
     return Err.safe("main", "main.guard", nil, fn, ...)
 end
-local Perf = require("xread.perf")
+local Perf = require("xread.core.perf")
 local DataStorage  = require("datastorage")
 local LuaSettings  = require("luasettings")
 local UIManager    = require("ui/uimanager")
@@ -24,7 +24,7 @@ local Trapper      = require("ui/trapper")
 local Event        = require("ui/event")
 local Screen       = require("device").screen
 local util         = require("util")
-local XUtil = require("xread.util")
+local XUtil = require("xread.core.util")
 local lfs          = require("libs/libkoreader-lfs")
 -- 不再直接 require("socket.http")：所有请求都经 xread/client 与 xread/http_client，
 -- 那里给每个请求单独设超时并保证恢复全局值，绝不在插件里改写 http.TIMEOUT。
@@ -34,33 +34,33 @@ local T            = require("ffi/util").template
 local ffiutil      = require("ffi/util")
 local LocalUtil    = require("xread.core.local_util")
 local Paths        = require("xread.core.paths")
-local Client = require("xread.client")
-local CoverCache = require("xread.cover_cache")
-local ChapterCache = require("xread.chapter_cache")
+local Client = require("xread.net.client")
+local CoverCache = require("xread.cache.cover_cache")
+local ChapterCache = require("xread.cache.chapter_cache")
 -- 0.6.184：统一墙钟。所有「N 秒内只做一次」的窗口都必须用它，不能用 os.clock()
-local WallClock = require("xread.wall_clock")
+local WallClock = require("xread.core.wall_clock")
 local wallClock = WallClock.now
-local MetaCache = require("xread.meta_cache")
--- 自绘视觉层（第一步：书架 / 第二步：首页 / 第三步：阅读工具栏）；数据层仍走 xread.client
-local Repaint = require("xread.miui.repaint")
-local ComicPlate = require("xread.comic_plate")
-local MiuiUtil = require("xread.miui.util")
+local MetaCache = require("xread.cache.meta_cache")
+-- 自绘视觉层（第一步：书架 / 第二步：首页 / 第三步：阅读工具栏）；数据层仍走 xread.net.client
+local Repaint = require("xread.xreadui.repaint")
+local ComicPlate = require("xread.reader.comic_plate")
+local MiuiUtil = require("xread.xreadui.util")
 -- 0.6.272（#3）：简介为空的书，从书源详情/「内容简介」章节后台补一段
-local HeroInfo = require("xread.miui.hero_info")
-local BookExport = require("xread.book_export")
--- 0.6.206：后端探活拆到 xread/backend.lua 后，main 里的首屏心跳 / feature_home 仍要用
-local BackendProbe = require("xread.backend_probe")
+local HeroInfo = require("xread.xreadui.hero_info")
+local BookExport = require("xread.book.book_export")
+-- 0.6.206：后端探活拆到 xread/net/backend.lua 后，main 里的首屏心跳 / feature_home 仍要用
+local BackendProbe = require("xread.net.backend_probe")
 -- 长任务进度框：单实例、文字原地刷新（替代 Trapper:info 的空框闪屏）
-local ProgressToast = require("xread.progress_toast")
+local ProgressToast = require("xread.ui.progress_toast")
 -- 开书/换章的引擎加载进度条：核心固定画在左上角，开书慢时会长时间挂在首页上。
--- 这里按设置改成屏幕中部（默认）或隐藏，见 xread/engine_progress.lua。
-local EngineProgress = require("xread.engine_progress")
+-- 这里按设置改成屏幕中部（默认）或隐藏，见 xread/reader/engine_progress.lua。
+local EngineProgress = require("xread.reader.engine_progress")
 -- 漫画包（CBZ）的「第几页 ↔ 第几话」映射：CBZ 没有 TOC，靠它才能显示/跳转正确的章
-local ComicLayout = require("xread.comic_layout")
+local ComicLayout = require("xread.reader.comic_layout")
 -- 操作状态通道：同步图标在后台任务期间显示「更新中/同步中/…」
-local ActivityStatus = require("xread.activity_status")
+local ActivityStatus = require("xread.core.activity_status")
 -- 统一提示框：白底 + 2px 黑边 + 居中文字，全部提示都走它
-local MessageBox = require("xread.message_box")
+local MessageBox = require("xread.ui.message_box")
 local XRead = WidgetContainer:extend{
     name = "xread",
     is_doc_only = false,
@@ -69,10 +69,10 @@ local XRead = WidgetContainer:extend{
 local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/xread.lua"
 local BOOK_DIR = DataStorage:getDataDir() .. "/xread_books"
 Paths.set(BOOK_DIR)
--- 跨实例运行时状态已提取到 xread/shared.lua（单例，两个实例共用同一份）
-local SHARED = require("xread.shared")
+-- 跨实例运行时状态已提取到 xread/core/shared.lua（单例，两个实例共用同一份）
+local SHARED = require("xread.core.shared")
 -- A2（0.6.198）：会话上下文唯一写入点，内部镜像到 SHARED.ui
-local Context = require("xread.context")
+local Context = require("xread.core.context")
 Context.setup(SHARED)
 
 LocalUtil.init{ SHARED = SHARED }
@@ -85,6 +85,7 @@ local bookCacheStem = LocalUtil.bookCacheStem
 local cleanupOldBatches, migrateLegacyBookFiles = LocalUtil.cleanupOldBatches, LocalUtil.migrateLegacyBookFiles
 local comicMarkPath = LocalUtil.comicMarkPath
 local writeComicMark, isComicBook = LocalUtil.writeComicMark, LocalUtil.isComicBook
+local isComic = LocalUtil.isComic
 local fileSize, hotReload = LocalUtil.fileSize, LocalUtil.hotReload
 local disableEndPopup, restoreEndPopup = LocalUtil.disableEndPopup, LocalUtil.restoreEndPopup
 local autotest_now, now_ms = LocalUtil.autotest_now, LocalUtil.now_ms
@@ -143,7 +144,7 @@ function XRead:init()
     Perf.mark("boot_settings")
     -- 0.6.208：通道由「已装版本」决定，不再要用户选。
     -- 装了 beta 就继续 beta（同版本 beta 优先）；装了正式版就只走 stable。
-    local U = require("xread.updater")
+    local U = require("xread.core.updater")
     local local_v = U:new{}:getLocalVersion()
     if local_v and U.channelOf(local_v) == "beta" then
         U.defaultChannel = "beta"
@@ -387,7 +388,7 @@ function XRead:warmup()
     end)
 end
 
--- ---------- 第一步：自绘书架视觉层（数据仍走 xread.client） ----------
+-- ---------- 第一步：自绘书架视觉层（数据仍走 xread.net.client） ----------
 -- 把「最近在读」的书组装成首页 hero 数据。
 -- 封面右侧信息分行：作者·来源 / 阅读进度·上次时间 / 分类·章数 / 简介
 -- 供 showHome 与「刷新最近阅读」局部刷新共用，避免两处格式漂移。
@@ -402,7 +403,7 @@ end
 -- 目录页预加载高亮：第 i 章正在后台缓存时返回 "active"
 
 -- ---------- 章节缓存状态 / 目录灰底 ----------
--- 0.6.232：判定与刷新逻辑拆到 xread/feature_chapter_state.lua，main 只留委托。
+-- 0.6.232：判定与刷新逻辑拆到 xread/feature/feature_chapter_state.lua，main 只留委托。
 -- 0.6.288：委托本身也下沉到 xread/host/catalog.lua（它是目录层唯一的调用方），
 -- 前提是 ctx 已在 mount 之前就绪——见本文件末尾 ctx 赋值的位置说明。
 -- 0.6.214（P0）：目录点章先做 120ms 合帧。连点不同章节时只保留最后一章，
@@ -416,20 +417,20 @@ end
 -- 开书没走成（未登录 / 目录为空）时的收尾：解除开书标记，
 -- 并把 openBook 开头为「让路」而停掉的首页定时任务放回去，
 -- 否则首页时钟与连接状态会一直停在点书那一刻，封面也不再重试。
--- 0.6.287：TC-130 修好后暴露的老洞——0.6.232 把流程拆到 xread/feature_open_html.lua
+-- 0.6.287：TC-130 修好后暴露的老洞——0.6.232 把流程拆到 xread/feature/feature_open_html.lua
 -- 时漏了这个 require，OpenHtml 一直是 nil（只有「换章不闪屏」那条路径会踩到）。
 -- 懒加载：本文件加载期不引入 feature 层，避免装配顺序依赖。
 local function openHtmlModule()
-    return require("xread.feature_open_html")
+    return require("xread.feature.feature_open_html")
 end
 
 function XRead:_openHtmlSeamless(path, after_open)
     return openHtmlModule().open(Mod232.ctx, self, path, after_open)
 end
 
--- ---------- 内存水位线 → xread/feature_mem_guard.lua ----------
+-- ---------- 内存水位线 → xread/feature/feature_mem_guard.lua ----------
 -- 0.6.232：阈值线与回收动作已拆到模块，调用点签名不变，这里只保留委托。
-local MemGuard = require("xread.feature_mem_guard")
+local MemGuard = require("xread.feature.feature_mem_guard")
 function XRead:memGuard(tag, soft_override, hard_override)
     return MemGuard.guard_now(self, Mod232.ctx, tag, soft_override, hard_override)
 end
@@ -452,13 +453,13 @@ Mod232.ctx = {
     Context = Context, Perf = Perf, Repaint = Repaint, SHARED = SHARED,
     UIManager = UIManager, Autotest = Autotest, autotest_now = autotest_now,
     wallClock = wallClock, guard = guard,
-    bookCacheStem = bookCacheStem, isComicBook = isComicBook,
+    bookCacheStem = bookCacheStem, isComicBook = isComicBook, isComic = isComic,
 }
 
 require("xread.core.plugin_host").mount_features{
     XRead = XRead, SHARED = SHARED, LocalUtil = LocalUtil,
     BackendProbe = BackendProbe, Ctx = Mod232.ctx,
-    PAGE_MODES = require("xread.reader_toolbar_ui").PAGE_MODES,
+    PAGE_MODES = require("xread.reader.reader_toolbar_ui").PAGE_MODES,
 }
 
 return XRead

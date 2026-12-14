@@ -10,13 +10,16 @@
 #   3) 搬移时把「模块级前向声明」和「local function 定义」写成两层同名 local，
 #      前向把定义遮成 nil —— 0.6.287 真踩过（bg_cache:93 compare nil）。
 set -u
-ROOT="${XREAD_SRC:-/root/work/xread204r2/xread.koplugin}"
+# 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
+# 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
+ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - <<"PY"
+python3 - "$ROOT" <<"PY"
 import os, re
 
-root = "/root/work/xread204r2/xread.koplugin"
+import sys
+root = sys.argv[1]
 
 def read(rel):
     return open(os.path.join(root, rel), encoding="utf-8").read()
@@ -104,7 +107,7 @@ for key in ("open_book.comic_guard", "open_chapter.switch_toast",
 # ---------- 7) 顺手修的两个存量 nil 崩溃不许回退 ----------
 assert "openHtmlModule().open(Mod232.ctx, self, path, after_open)" in main, \
     "OpenHtml 懒加载被改回裸调用（0.6.287 前的存量 nil 崩溃）"
-assert 'require("xread.miui.home_view").update_hero(hero2)' in read("xread/miui/hero_info.lua"), \
+assert 'require("xread.xreadui.home_view").update_hero(hero2)' in read("xread/xreadui/hero_info.lua"), \
     "hero_info 的 MiuiHome 懒加载被改回裸调用"
 
 print("session=%d deps=%d main=%d" % (len(mods), nlines(deps), n))

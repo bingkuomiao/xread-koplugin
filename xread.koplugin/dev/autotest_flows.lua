@@ -3,11 +3,12 @@
 -- 依赖通过 ctx 显式传入；返回 true 表示调用方应立即 return（与原块末尾 return 等价）。
 local M = {}
 local Plog = require("xread.core.plog")
-local Night = require("xread.reader_night")
+local Night = require("xread.reader.reader_night")
 
+local Trace = require("xread.core.trace")
 function M.run(ctx)
     local Autotest = ctx.Autotest
-    local Err = require("xread.err")
+    local Err = require("xread.core.err")
     local BookExport = ctx.BookExport
     local ConfirmBox = ctx.ConfirmBox
     local Event = ctx.Event
@@ -58,7 +59,7 @@ function M.run(ctx)
         elseif flow == "comic_plate_tap" then
             -- 0.6.271（#2）：漫画加载牌上点屏幕中间要能呼出工具栏
             UIManager:scheduleIn(4, function()
-                local CP = require("xread.comic_plate")
+                local CP = require("xread.reader.comic_plate")
                 CP.show{
                     key = "autotest_plate",
                     title = _("正在加载 第4话 神秘的黑玉4"),
@@ -73,7 +74,7 @@ function M.run(ctx)
         elseif flow == "shelf_footer_cycle" then
             -- 0.6.272（#1）：单页书架的底部 ‹ › 要能回「我的首页」（on_swipe_back 被打到两次）
             UIManager:scheduleIn(4, function()
-                local MiuiShelf = require("xread.miui.full_shelf_view")
+                local MiuiShelf = require("xread.xreadui.full_shelf_view")
                 local backs = 0
                 local v = MiuiShelf.show{
                     books = { { title = "自动测试书", author = "测试" } },
@@ -99,7 +100,7 @@ function M.run(ctx)
         elseif flow == "intro_clean_unit" then
             -- 0.6.272（#3）：简介清洗/章节挑选的单元验收
             UIManager:scheduleIn(4, function()
-                local BI = require("xread.book_intro")
+                local BI = require("xread.book.book_intro")
                 local a = BI.clean("<p>这是一段<br/>简介&nbsp;文本</p>")
                 local b = BI.clean("")
                 local chap = BI.pickChapter({
@@ -378,7 +379,7 @@ function M.run(ctx)
                         local ui = self._test_manage_ui
                         if ui and ui.set_open_progress then
                             ui.set_open_progress("hide", true)
-                            local EP = require("xread.engine_progress")
+                            local EP = require("xread.reader.engine_progress")
                             autotest_mark(string.format("tm_switch mode=%s saved=%s",
                                 tostring(EP.get_mode()),
                                 tostring(self:getSetting("open_progress", ""))))
@@ -1295,7 +1296,7 @@ function M.run(ctx)
                     local lay = SHARED.comic_layout
                     local hit
                     pcall(function()
-                        local CL = require("xread.comic_layout")
+                        local CL = require("xread.reader.comic_layout")
                         hit = CL.at(lay, footer and footer.pageno or 1)
                     end)
                     -- 页尾实际显示的页码文本（本话内第几页 / 本话共几页）
@@ -1310,7 +1311,7 @@ function M.run(ctx)
                         tostring(hit and hit.in_page), tostring(hit and hit.in_pages),
                         tostring(footer_pp),
                         mine,
-                        tostring(SHARED.comic_layout and require("xread.comic_layout").describe(SHARED.comic_layout) or "nil"),
+                        tostring(SHARED.comic_layout and require("xread.reader.comic_layout").describe(SHARED.comic_layout) or "nil"),
                         docfile:match("[^/\\]+$") or docfile)
                 end
                 local function turn(diff, n, done)
@@ -1582,7 +1583,7 @@ function M.run(ctx)
                 local ok, err = pcall(function()
                     local LocalUtil = require("xread.core.local_util")
                     local DataStorage = require("datastorage")
-                    local ComicCache = require("xread.comic_cache")
+                    local ComicCache = require("xread.cache.comic_cache")
                     local dir = DataStorage:getDataDir() .. "/xread_books"
                     pcall(function() require("ffi/util").makePath(dir) end)
                     local book = {
@@ -1616,7 +1617,7 @@ function M.run(ctx)
                     local use_foot_page = false
                     local function pageNo()
                         if use_foot_page then
-                            local key = SHARED._diag_page_key
+                            local key = Trace._diag_page_key
                             local n = type(key) == "string" and tonumber(key:match("^(%d+)"))
                             if n then return n end
                         end
@@ -1695,7 +1696,7 @@ function M.run(ctx)
                     -- 页脚读数：直接读插件刚生成的那条诊断键（pageno|out|src），
                     -- 比在 headless 里硬拉 ReaderFooter 更可靠（ui.footer 常常是 nil）。
                     local function footout()
-                        local key = SHARED._diag_page_key
+                        local key = Trace._diag_page_key
                         if type(key) ~= "string" then return "nil" end
                         return key:match("|([^|]+)|") or key
                     end
@@ -2397,7 +2398,7 @@ function M.run(ctx)
                 local ok, err = pcall(function()
                     local LocalUtil = require("xread.core.local_util")
                     local DataStorage = require("datastorage")
-                    local ComicCache = require("xread.comic_cache")
+                    local ComicCache = require("xread.cache.comic_cache")
                     local dir = DataStorage:getDataDir() .. "/xread_books"
                     pcall(function() require("ffi/util").makePath(dir) end)
                     local PER = 4
@@ -2453,7 +2454,7 @@ function M.run(ctx)
                         return 0
                     end
                     local function foot()
-                        local key = SHARED._diag_page_key
+                        local key = Trace._diag_page_key
                         if type(key) ~= "string" then return "-" end
                         return key:match("|([^|]+)|") or key
                     end
@@ -2607,7 +2608,7 @@ function M.run(ctx)
                 local ok, err = pcall(function()
                     local LocalUtil = require("xread.core.local_util")
                     local DataStorage = require("datastorage")
-                    local ComicCache = require("xread.comic_cache")
+                    local ComicCache = require("xread.cache.comic_cache")
                     local Screen = require("device").screen
                     local dir = DataStorage:getDataDir() .. "/xread_books"
                     pcall(function() require("ffi/util").makePath(dir) end)
@@ -2716,7 +2717,7 @@ function M.run(ctx)
             -- 夹具二：TOC 只覆盖 5..6，期望校正成 5..6（不贪多）
             UIManager:scheduleIn(4, function()
                 local ok, err = pcall(function()
-                    local Context = require("xread.context")
+                    local Context = require("xread.core.context")
                     local XUtil = require("xread.core.local_util")
                     local out = {}
                     local function addf(fmt, ...) out[#out + 1] = string.format(fmt, ...) end
@@ -2766,8 +2767,8 @@ function M.run(ctx)
                 local ok, err = pcall(function()
                     local LocalUtil = require("xread.core.local_util")
                     local DataStorage = require("datastorage")
-                    local ComicCache = require("xread.comic_cache")
-                    local ComicPlate = require("xread.comic_plate")
+                    local ComicCache = require("xread.cache.comic_cache")
+                    local ComicPlate = require("xread.reader.comic_plate")
                     local Screen = require("device").screen
                     local dir = DataStorage:getDataDir() .. "/xread_books"
                     pcall(function() require("ffi/util").makePath(dir) end)
@@ -2833,7 +2834,7 @@ function M.run(ctx)
 
                     phase_open = function()
                         -- 0.6.235：位置格取「标题里的编号」，漫画用话号，取不到才退回下标
-                        local CV = require("xread.catalog_view")
+                        local CV = require("xread.book.catalog_view")
                         addf("pos_comic=%s", CV.posLabel(chapters, 1, 3, true))
                         addf("pos_text=%s", CV.posLabel(
                             { { title = "第420章 归途" }, { title = "第421章 夜" } }, 2, 2, false))

@@ -5,17 +5,17 @@
 --   ctx.self          —— 当前 XRead 实例（要调 openHome/showBookshelf/openBook 等方法）
 --   ctx.SETTINGS_FILE —— 设置文件路径常量（main 里由 DataStorage 拼出）
 local M = {}
-local Autotest = require("xread.autotest")
-local Err = require("xread.err")
+local Autotest = require("xread.core.autotest")
+local Err = require("xread.core.err")
 local Safe = Err.scope("dev.autotest_boot")
 local UIManager = require("ui/uimanager")
 local Trapper = require("ui/trapper")
 local LuaSettings = require("luasettings")
-local Client = require("xread.client")
-local Repaint = require("xread.miui.repaint")
-local BookFilter = require("xread.book_filter")
-local SHARED = require("xread.shared")
-local EngineProgress = require("xread.engine_progress")
+local Client = require("xread.net.client")
+local Repaint = require("xread.xreadui.repaint")
+local BookFilter = require("xread.book.book_filter")
+local SHARED = require("xread.core.shared")
+local EngineProgress = require("xread.reader.engine_progress")
 local Screen = require("device").screen
 local lfs = require("libs/libkoreader-lfs")
 local LocalUtil = require("xread.core.local_util")
@@ -71,7 +71,7 @@ function M.run(ctx)
             -- Batch 4 诊断：合并器计数与内存档位直接进日志，自动用例和真机
             -- 都能据此确认「去抖/额度」是否真的生效（e-ink 耗时在 WSL 测不出）
             Autotest.log("perf " .. Repaint.stats_line())
-            Autotest.log("memory " .. require("xread.miui.memory").describe())
+            Autotest.log("memory " .. require("xread.xreadui.memory").describe())
             -- 首页上下文的验收 flow（书架/布局/旋转/搜索），不依赖已开书
             local home_flow = os.getenv("XREAD_AUTOTEST_FLOW")
             if home_flow and home_flow ~= "" then
@@ -92,7 +92,7 @@ function M.run(ctx)
                         c:login(tostring(st:readSetting("username") or ""),
                             tostring(st:readSetting("password") or ""))
                     end)
-                    return require("xread.updater"):new{ client = c }
+                    return require("xread.core.updater"):new{ client = c }
                 end)
                 if not ok then
                     Autotest.log("update init failed: " .. tostring(updater))
@@ -138,7 +138,7 @@ function M.run(ctx)
         -- checkLocal 自动发现并安装（不联网）
         autotest_go(function()
             self:runQuiet(function()
-                local updater = require("xread.updater"):new{ client = self.client }
+                local updater = require("xread.core.updater"):new{ client = self.client }
                 local manifest, info = updater:checkLocal()
                 if not manifest then
                     Autotest.log("localupdate: no newer local package")

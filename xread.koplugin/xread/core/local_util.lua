@@ -2,17 +2,17 @@
 -- 0.6.216：从 main.lua 抽出的无状态/低状态工具集（路径、正文拼装、TOC 定位、
 -- 漫画判定、热重载、错误文案与时间源）。这些函数原本是 main.lua 的文件内 local，
 -- 被 main 与多个 feature 共享；抽到独立模块后，main.lua 只保留组合与生命周期。
-local Err = require("xread.err")
+local Err = require("xread.core.err")
 local UIManager = require("ui/uimanager")
 local Device = require("device")
 local Event = require("ui/event")
-local Autotest = require("xread.autotest")
-local XUtil = require("xread.util")
+local Autotest = require("xread.core.autotest")
+local XUtil = require("xread.core.util")
 -- 0.6.266：core 层不再在加载期静态依赖 feature 层。ChapterCache / ComicLayout
 -- 都是「用到才需要」的叶子，改成调用点 require（首次 require 后由 package.loaded
 -- 兜住，热路径上只有一次表查找），core -> feature 的加载期边从此不存在。
-local function chapterCache() return require("xread.chapter_cache") end
-local function comicLayout() return require("xread.comic_layout") end
+local function chapterCache() return require("xread.cache.chapter_cache") end
+local function comicLayout() return require("xread.reader.comic_layout") end
 local logger = require("logger")
 local ffiutil = require("ffi/util")
 local util = require("util")
@@ -21,7 +21,7 @@ local _ = require("gettext")
 local Timer = require("xread.core.timer")
 -- 0.6.262：core 层不在加载期硬依赖 miui 层。Repaint 只在热重载收尾两处用到，
 -- 改成用到时再 require，core -> miui 的加载期依赖就断掉了（运行时才连）。
-local function repaint() return require("xread.miui.repaint") end
+local function repaint() return require("xread.xreadui.repaint") end
 
 local Paths = require("xread.core.paths")
 
@@ -55,7 +55,7 @@ local function reapSubProcessAsync(pid, tries)
     UIManager:scheduleIn(0.5, function() reapSubProcessAsync(pid, tries) end)
 end
 local function display_address(addr)
-    local f = require("xread.backend").display_address
+    local f = require("xread.net.backend").display_address
     if f then return f(addr) end
     return tostring(addr or "")
 end
@@ -545,6 +545,19 @@ local function isComicBook(book)
     return true
 end
 
+--- 漫画判定的唯一布尔出口（0.7.0）。
+-- 原来目录、开书、预取、首页 hero 四处各写一遍，三种写法：
+--   `isComicBook(book) and true or false`（直接调，出错就抛）
+--   `guard(function() comic = isComicBook(book) and true or false end)`（吞错但不留痕）
+--   `isComicBook and isComicBook(book) or false`（依赖没注入就静默 false）
+-- 同一本书在三条路径上偶尔给出不同结论（目录说小说、开书说漫画），排查很难。
+-- 收敛到这里：只回 true/false，异常按「不是漫画」处理，但会留一条 E 号可回查。
+local function isComic(book)
+    local ok, v = Err.safe("misc", "main.comic.detect", nil,
+        function() return isComicBook(book) end)
+    return (ok and v) and true or false
+end
+
 local function fileSize(path)
     if not path then return 0 end
     local ok, size = Err.safe("misc", "main.file.size", nil, function() return lfs.attributes(path, "size") end)
@@ -774,6 +787,7 @@ M.removeBookCacheFiles = removeBookCacheFiles
 M.comicMarkPath = comicMarkPath
 M.writeComicMark = writeComicMark
 M.isComicBook = isComicBook
+M.isComic = isComic
 M.fileSize = fileSize
 M.disableEndPopup = disableEndPopup
 M.restoreEndPopup = restoreEndPopup

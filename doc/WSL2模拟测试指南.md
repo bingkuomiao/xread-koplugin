@@ -1,6 +1,6 @@
 # xread.koplugin 进度同步机制 与 WSL2 模拟测试指南
 
-> 更新：2026-12-13 · 配套版本 **v0.6.300**（228 文件 / 144 Lua，规范包 `xread.koplugin_v0.6.300_<时间>.tar.gz`）
+> 更新：2026-12-13 · 配套版本 **v0.7.0**（229 文件 / 145 Lua，规范包 `xread.koplugin_v0.6.300_<时间>.tar.gz`）
 > 用例在仓库 `tests/`（163 个 case），源码在仓库 `xread.koplugin/`；本文与其他文档都在 `doc/`
 > 用途：① 说明正文阅读中进度同步的实现方案；② 在另一台有 WSL2 的机器上从零搭起模拟测试环境；③ 规范 zip 热更新流程。
 > 早期测试包（koplugin-test-kit / wsl-setup 脚本）已废弃，回归统一跑仓库 `tests/`。
@@ -90,12 +90,12 @@ xread-koplugin/
 ├── tests/                        # 全量回归 163 个 case
 └── xread.koplugin/
     ├── main.lua / _meta.lua
-    ├── xread/                    # 业务分层（core / net / data / host / home / session / quick / menus / ui / miui）
+    ├── xread/                    # 业务分层（core / net / cache / book / data / host / home / reader / session / feature / quick / menus / ui / xreadui）
     ├── dev/                      # autotest 注入，不进发布包
     └── tools/                    # release.sh / build_release.py / lint.sh
 ```
 
-回归在仓库 `tests/`：163 个 case，155 个进全量（82 / 85 为性能用例）。
+回归在仓库 `tests/`：163 个 case，161 个进全量（82 / 85 为性能用例）。
 
 ```bash
 # 部署插件到模拟器（在仓库根目录执行）
@@ -106,7 +106,7 @@ cp -r xread.koplugin /opt/koreader/lib/koreader/plugins/xread.koplugin
 
 ```bash
 cd tests
-bash run_all.sh --resume     # 全量 152 例；逐用例落盘，中断后重跑自动跳过已 PASS
+bash run_all.sh --resume     # 全量 161 例；逐用例落盘，中断后重跑自动跳过已 PASS
 ```
 
 人工看界面用 Xvfb 会话 + 截图（见文末「常用命令」）。

@@ -11,8 +11,8 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-toast = (root / "xread/progress_toast.lua").read_text(encoding="utf-8")
-cache = (root / "xread/feature_book_cache.lua").read_text(encoding="utf-8")
+toast = (root / "xread/ui/progress_toast.lua").read_text(encoding="utf-8")
+cache = (root / "xread/feature/feature_book_cache.lua").read_text(encoding="utf-8")
 
 assert "function M.abort()" in toast, "缺少外部取消入口 ProgressToast.abort"
 assert "toast.aborted = true" in toast, "取消按钮未置 aborted"

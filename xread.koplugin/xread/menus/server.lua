@@ -1,6 +1,6 @@
 -- xread.koplugin/xread/menus/server.lua
 
-local Safe = require("xread.err").scope("server")
+local Safe = require("xread.core.err").scope("server")
 local UIManager = require("ui/uimanager")
 local Menu = require("ui/widget/menu")
 local Trapper = require("ui/trapper")
@@ -10,9 +10,9 @@ local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local MessageBox = require("xread.message_box")
-local BackendProbe = require("xread.backend_probe")
-local Repaint = require("xread.miui.repaint")
+local MessageBox = require("xread.ui.message_box")
+local BackendProbe = require("xread.net.backend_probe")
+local Repaint = require("xread.xreadui.repaint")
 
 local M = {}
 

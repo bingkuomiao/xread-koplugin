@@ -26,7 +26,7 @@ assert "点击条目进入；点空白处返回。" not in more, "更多面板�
 assert "hide_title = true" not in more, "更多面板仍在隐藏标题"
 assert "showAboutPanel(true)" in more, "更多里的关于本机未要求贴边样式"
 
-panel = read("xread/more_panel.lua")
+panel = read("xread/ui/more_panel.lua")
 assert "local edge = opts and opts.edge_panel == true" in panel, "未接入 edge_panel"
 assert "local flush = half or edge" in panel, "贴边模式未合并"
 assert "bordersize = flush and 0 or 2" in panel, "贴边面板仍有外框"
@@ -72,7 +72,7 @@ print("ui_228_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.228 菜单契约未通过"
 
-for f in xread/menus/more.lua xread/menus/cache.lua xread/menus/test.lua xread/menus/update.lua xread/more_panel.lua main.lua; do
+for f in xread/menus/more.lua xread/menus/cache.lua xread/menus/test.lua xread/menus/update.lua xread/ui/more_panel.lua main.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

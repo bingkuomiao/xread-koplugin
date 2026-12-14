@@ -7,7 +7,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-71 下载/导出进度异常兜底"
 
-SRC="$PLUGIN_SRC/xread/feature_book_cache.lua"
+SRC="$PLUGIN_SRC/xread/feature/feature_book_cache.lua"
 [ -f "$SRC" ] || fail "找不到 feature_book_cache.lua: $SRC"
 
 /opt/koreader/lib/koreader/luajit -e "assert(loadfile('$SRC'))" || fail "feature_book_cache.lua 语法错误"

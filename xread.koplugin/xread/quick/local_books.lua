@@ -1,13 +1,13 @@
 -- xread/quick/local_books.lua —— 本地书架与本地书打开链路（自 feature_quick_actions 拆出）。
 
-local Autotest = require("xread.autotest")
-local BookExport = require("xread.book_export")
-local Context = require("xread.context")
-local Err = require("xread.err")
-local MessageBox = require("xread.message_box")
-local MiuiShelf = require("xread.miui.full_shelf_view")
+local Autotest = require("xread.core.autotest")
+local BookExport = require("xread.book.book_export")
+local Context = require("xread.core.context")
+local Err = require("xread.core.err")
+local MessageBox = require("xread.ui.message_box")
+local MiuiShelf = require("xread.xreadui.full_shelf_view")
 local Plog = require("xread.core.plog")
-local Repaint = require("xread.miui.repaint")
+local Repaint = require("xread.xreadui.repaint")
 local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")

@@ -28,7 +28,7 @@ function M.widgets()
         require("ui/font"),
         require("ffi/blitbuffer"),
         require("ui/geometry"),
-        require("xread.miui.modal")
+        require("xread.xreadui.modal")
 end
 
 --- 共通尺寸：整屏宽铺满 + 18/16 双层内边距 + 行高随屏高。

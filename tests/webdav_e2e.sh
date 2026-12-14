@@ -63,7 +63,7 @@ diff_meta=$(grep -oP '(?<=version = ")[^"]+' "$DEPLOY/_meta.lua" | head -1)
 [ "$diff_meta" = "$REMOTE_VER" ] && log "  部署 _meta 版本: $diff_meta OK" || fail "部署 _meta 版本异常: $diff_meta"
 
 BAD=0
-for f in main.lua xread/updater.lua xread/miui/reader_toolbar.lua resources/icons/xread/home.svg; do
+for f in main.lua xread/core/updater.lua xread/xreadui/reader_toolbar.lua resources/icons/xread/home.svg; do
     a=$(md5sum "$DEPLOY/$f" 2>/dev/null | cut -d' ' -f1)
     b=$(md5sum "$PLUGIN_SRC/$f" 2>/dev/null | cut -d' ' -f1)
     if [ "$a" = "$b" ]; then log "  md5 OK: $f"; else fail "md5 不一致: $f"; BAD=1; fi
