@@ -1,5 +1,10 @@
 -- xread.koplugin/xread/core/perf.lua
--- 性能采样口（只在 XREAD_PERF=1 时输出，其余时候零副作用）。
+-- 性能采样口。两层：
+--   · 详细采样（begin/finish/mark/seg/flush/watchdog）只在 XREAD_PERF=1 时输出，
+--     其余时候零副作用 —— 调性能时自己开环境变量看；
+--   · 常开卡顿看门狗（stall_watch，0.7.16）不看环境变量：它只回答「主线程有没有被
+--     同步占住 ≥200ms」，一行一条落进诊断日志。用户不会为了报障去开 XREAD_PERF，
+--     而「卡住了」这种反馈过去在诊断包里只剩几十秒空白（0.7.14 那次 78s 无日志）。
 --
 -- 为什么自己做而不是看 logger 时间戳：
 --   · 模拟器/真机 stdout 通过管道重定向时是块缓冲，墙钟时间戳会整段挤在一起，
@@ -19,6 +24,9 @@
 -- 输出前缀固定 [XREAD_PERF]，不会干扰 [XREAD_AUTOTEST] 的断言。
 
 local Safe = require("xread.core.err").scope("perf")
+-- 常开看门狗的自调度走 core/timer：裸 scheduleIn 不可撤、抛错会冒到
+-- UIManager:_checkTasks（那条路会弹错误框并拆掉阅读器），定时器在这里是硬规则。
+local Timer = require("xread.core.timer")
 local M = {}
 
 local function enabled()
@@ -242,10 +250,146 @@ function M.watchdog(threshold_ms)
     UIManager:scheduleIn(0.1, tick)
 end
 
---- 标记「当前所处阶段」（不配对、不计时），卡顿看门狗会把它一起打出来
+--- 标记「当前所处阶段」（不配对、不计时），卡顿看门狗会把它一起打出来。
+--- 0.7.16 起常开（不再看 XREAD_PERF）：常开看门狗落盘的 stall 行带 phase=，
+--- 用户日志里也能看出「卡在哪一步」，而不是只有一行毫秒数。
 function M.phase(name)
-    if not enabled() then return end
     M.current = tostring(name)
+end
+
+-- ---------- 常开卡顿看门狗（0.7.16） ----------
+-- 与上面的 watchdog() 分工：
+--   watchdog()    —— XREAD_PERF=1 才跑，100ms 采样，打 [XREAD_PERF] stall / idle_gap，
+--                    给「正在调性能」的人看，能分辨空转与真卡；
+--   stall_watch() —— 常开，1s 一拍，只写「主线程被同步占住」这一件事到 xread_debug.log。
+--
+-- 判定只看三个量（M.stall_rule 是纯函数，单测直接打表）：
+--   gap      —— 两拍实际间隔；标称 tick*1000，超出部分就是主线程被占住的时长；
+--   painted  —— 空档内是否发生过 setDirty：e-ink 一次 full 物理刷新本就 300~500ms，
+--               那是「该慢」不是卡顿，记下来只会把真正的问题淹掉；
+--   sleep    —— gap ≥ 10s 当待机/睡醒/外部抓屏（睡醒后第一拍必然是大 gap），丢掉。
+-- 剩下的 over ≥ 200ms 才落一行，最多一行/3s、整会话 500 行封顶；
+-- 每 60s 若有新增卡顿再补一行 stall_summary —— 即使明细被限流，导出包里也有总账。
+local STALL_SLEEP_MS, STALL_LIMIT_MS = 10000, 200
+local STALL_GAP_S, STALL_CAP, STALL_SUM_S = 3, 500, 60
+local STALL_KEY = "perf.stall"
+
+--- 卡顿判定（纯函数）
+--- @param gap_ms 两拍实际间隔（毫秒）
+--- @param over_ms gap − 标称间隔（负值按小于阈值处理）
+--- @param painted 空档内是否发生过重绘
+--- @param opts { sleep_ms = 10000, limit_ms = 200 }
+--- @return "stall" | "sleep" | "paint" | nil
+function M.stall_rule(gap_ms, over_ms, painted, opts)
+    opts = opts or {}
+    local sleep_ms = tonumber(opts.sleep_ms) or STALL_SLEEP_MS
+    local limit = tonumber(opts.limit_ms) or STALL_LIMIT_MS
+    gap_ms, over_ms = tonumber(gap_ms) or 0, tonumber(over_ms) or 0
+    if gap_ms >= sleep_ms then return "sleep" end
+    if over_ms < limit then return nil end
+    if painted then return "paint" end
+    return "stall"
+end
+
+--- 会话内卡顿累计（诊断用；stall_summary 就是把它念出来）
+M.stall = { n = 0, max_ms = 0, total_ms = 0 }
+
+local _stall_on = false
+
+--- 启动常开卡顿看门狗（幂等，重复调用保留第一份）
+--- @param opts { tick = 1, limit_ms = 200, sleep_ms = 10000, cap = 500 }
+--- @return boolean 本次是否新装
+function M.stall_watch(opts)
+    if _stall_on then return false end
+    if type(Timer.after) ~= "function" then return false end
+    local tick = tonumber(opts and opts.tick) or 1
+    -- 阈值可被 XREAD_STALL_MS 覆盖：验收时设 1 就能在快机器上确认「记录链路真的通」
+    -- （否则模拟器里很难凑出一次 ≥200ms 的真阻塞）。正常使用不设，走 200ms。
+    local limit = tonumber(opts and opts.limit_ms)
+        or tonumber(os.getenv("XREAD_STALL_MS")) or STALL_LIMIT_MS
+    local sleep_ms = tonumber(opts and opts.sleep_ms) or STALL_SLEEP_MS
+    local cap = tonumber(opts and opts.cap) or STALL_CAP
+    _stall_on = true
+    -- 重绘计数要装：它决定「这次大间隔算不算卡顿」。每 setDirty 只是 4 个整数自增。
+    installPaintCounter()
+
+    local function paint_total()
+        local p = M.paint
+        return (p.ui or 0) + (p.full or 0) + (p.partial or 0) + (p.flush or 0)
+    end
+
+    -- 落盘走 logger.warn + "xread " 前缀：settings_log 的分流器只接管这个前缀，
+    -- 而 warn 是 rank 1，「警告」档也写 —— 卡顿属降级事实，不该被日志级别过滤掉。
+    local function say(fmt, ...)
+        local ok_l, logger = Safe.probe(require, "logger")
+        if not ok_l or not logger or type(logger.warn) ~= "function" then return end
+        Safe.safe(logger.warn, "xread " .. string.format(fmt, ...))
+    end
+
+    -- 装上了就记一行：用户日志里能确认「这一版真有看门狗」，
+    -- 也顺手把本次阈值写死，避免以后看日志时猜参数。info 级（不是降级事实）。
+    local function note(fmt, ...)
+        local ok_l, logger = Safe.probe(require, "logger")
+        if not ok_l or not logger or type(logger.info) ~= "function" then return end
+        Safe.safe(logger.info, "xread " .. string.format(fmt, ...))
+    end
+    note("stall_watch on tick=%.1fs limit=%.0fms sleep=%.0fs",
+        tick, limit, sleep_ms / 1000)
+
+    local last, last_write, sum_at, sum_n = nil, 0, nil, 0
+    local seen = paint_total()
+
+    local function record(over, gap)
+        local s = M.stall
+        s.n = s.n + 1
+        s.total_ms = s.total_ms + over
+        if over > s.max_ms then s.max_ms = over end
+        local t = now()
+        -- 封顶与限流都不影响统计：s.n / max / total 照常累计，只是不再写明细行。
+        if s.n > cap or (t - last_write) < STALL_GAP_S then return end
+        last_write = t
+        local p = M.paint
+        say("stall over=%.0fms gap=%.0fms phase=%s ui=%d full=%d mem_kb=%.0f",
+            over, gap, tostring(M.current), p.ui or 0, p.full or 0,
+            collectgarbage("count"))
+    end
+
+    local function summary(t)
+        local s = M.stall
+        if not sum_at then
+            sum_at, sum_n = t, s.n
+            return
+        end
+        if (t - sum_at) < STALL_SUM_S or s.n <= sum_n then return end
+        sum_at, sum_n = t, s.n
+        say("stall_summary n=%d max=%.0fms total=%.0fms", s.n, s.max_ms, s.total_ms)
+    end
+
+    local function tick_fn()
+        -- 同一 key 自调度：Timer.after 会先撤上一拍，永远不会叠出两条链。
+        local t = now()
+        if not last then last = t end
+        local gap_ms = (t - last) * 1000
+        last = t
+        local seen_now = paint_total()
+        local painted = seen_now ~= seen
+        seen = seen_now
+        local over = gap_ms - tick * 1000
+        if M.stall_rule(gap_ms, over, painted,
+                { sleep_ms = sleep_ms, limit_ms = limit }) == "stall" then
+            record(over, gap_ms)
+        end
+        summary(t)
+        Timer.after(STALL_KEY, tick, tick_fn)
+    end
+    Timer.after(STALL_KEY, tick, tick_fn)
+    return true
+end
+
+--- 念一遍本次会话的卡顿总账（用户说「卡」时先看这一行）
+function M.stall_summary()
+    local s = M.stall
+    return s.n, s.max_ms, s.total_ms
 end
 
 --- 当前内存（KB，Lua 堆），诊断用

@@ -4,8 +4,8 @@
 #   1) 运行时包不含 dev/ 验收 flow；
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
-#      功能后按最新实测值重定上限并留约 76 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 37,690（0.7.14 实测 37,610）。
+#      功能后按最新实测值重定上限并留约 80 行余量，同时在常量处写明本次增量
+#      来源，绝不裸放宽阈值。当前上限 38,040（0.7.16 实测 37,986）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,7 +31,13 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 37900   # 0.7.15：缓存融合（json_cache 的 window/plan_evict/throttle 三个纯函数 +
+CEILING = 38040   # 0.7.16：常开卡顿看门狗，按 0.7.16 实测 37986 重定并留 54 行余量。
+                  # 增量：core/perf.lua +144（stall_rule/stall_watch/统计口、两层分工注释、
+                  # 自调度改走 core/timer）、main.lua +4（安装点与顺序说明）、
+                  # feature/cache/comic_open.lua +10（trim_opts 抽出后净增，同时把 M.setup
+                  # 从 700 行的 R7 线上拉回）。为了让「用户说卡了」在日志里留证据，这笔是
+                  # 必须付的：XREAD_PERF 的采样只在调性能时开，线上等于没有。
+                  # 0.7.15：缓存融合（json_cache 的 window/plan_evict/throttle 三个纯函数 +
                   # comic 回收节流/看门狗 + 小说 trimBook 改走共用计划）按 0.7.15 实测 37820
                   # 重定并留 80 行余量。净增 +154 逐项核对：json_cache +117（三个纯函数及其
                   # 口径注释，替代的是四处重复实现）、comic_open +51（节流状态机与 force 时机

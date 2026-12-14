@@ -186,6 +186,20 @@ local function compute_trim(P, C)
     return (d1 or 0) + (d2 or 0), (f1 or 0) + (f2 or 0)
 end
 
+--- 0.7.16：回收参数装配（每本书共用同一份配置）。
+-- 从 M.setup 里挪出来只有一个原因：M.setup 已在 R7 巨型函数线（700 行）上，
+-- 而这几个 getSetting 与 trimComicCache 的入参一一对应，独立成纯装配更好读。
+--- @return table C { spill_keep, quota_mb, ahead }
+local function trim_opts(self)
+    return {
+        spill_keep = tonumber(self:getSetting("comic_keep_issues", 3)) or 3,
+        -- 额度只有一个：comic_cache_mb。单书 trimBook 与跨书 trimGlobal 用同一个值，
+        -- 语义是「单书不得超过全局上限」，不是两个额度（见 doc 第十二节）。
+        quota_mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128,
+        ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2),
+    }
+end
+
 --- 0.7.15：trimComicCache 的节流/看门狗外壳（控制流全部由参数注入，守 R7 巨型函数线）。
 -- 顺序要点：话号先落盘（不能被节流吞掉）→ 过闸 → 真扫 → 记时刻/耗时。
 -- @param P { ComicCache, ReadIndex, stem_of, BOOK_DIR, SHARED, gate }
@@ -449,12 +463,8 @@ function M.setup(env)
         local P = { ComicCache = ComicCache, ReadIndex = ComicReadIndex,
             stem_of = bookCacheStem, path_of = comicPathOf, BOOK_DIR = BOOK_DIR,
             SHARED = SHARED, gate = trim_gate }
-        local C = { book = book, around = around, force = force,
-            spill_keep = tonumber(self:getSetting("comic_keep_issues", 3)) or 3,
-            -- 额度只有一个：comic_cache_mb。单书 trimBook 与跨书 trimGlobal 用同一个值，
-            -- 语义是「单书不得超过全局上限」，不是两个额度（见 doc 第十二节）。
-            quota_mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128,
-            ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2) }
+        local C = trim_opts(self)
+        C.book, C.around, C.force = book, around, force
         local del, freed = trim_comic_cache(P, C)
         if (del or 0) > 0 then
             Plog.dlog("comic_trim", "book=%s around=%s del=%d freed=%d",

@@ -50,6 +50,7 @@ tests/
 | 173_open_sync_addr_tap | 开书进度优先级 / 地址归一化 / 穿透护栏 / 日志去重（0.7.13） | 静态契约 + luajit | 云端只在比本地更靠后时接管（`cloud > start`）、显式 `opts.index` 不拉云端；`clean_url` 折 `#/` 且保留 query；`split_address` 拆整条链接、拦 `127.0.0.0`、保留 https；`TapBox` 跨控件 0.15s 去重早于 debounce；`[ERR]` 单写、网络失败不打栈、A/B/A 交替折叠 | <5s |
 | 174_conn_status_plate | 顶部连接状态及时更新 / 加载牌文案随云端接管（0.7.14） | luajit 单测 + 静态契约 | `setConnecting` 让联通标志回未知、不再压住操作态；`pushConnStatus` 唯一写入口（同步 `_health_ok`）；`refreshConnStatus` seq 丢弃过期结论、`flushConnStatus` 关页补推且未确认连通时真探；地址/账号/设置页关闭接线；登录成功写已连接、失败只探通断；`ActivityStatus` 注入 `mount_core`（否则装配失败）；`ComicPlate.set_title` 与云端接管后重命名 | <5s |
 | 175_cache_policy_unify | 小说/漫画缓存策略融合（0.7.15） | luajit 单测 + 静态契约 | `JC.window` 对称/不对称窗口与裁到 1；`JC.plan_evict` 的 `keep=0`（窗口外全删）、`keep=n`（散落只留 n）、额度刀、`over` 回报、受保护项超额度只报不删；`removePack` 连带清 `.done/.man`；`JC.throttle` 三态与 force 放行；两套缓存都必须走同一份计划（不许本地 LRU/本地窗口） | <5s |
+| 176_stall_watchdog | 常开卡顿看门狗（0.7.16） | luajit 单测 + 静态契约 | `Perf.stall_rule` 打表：200ms 阈值上下沿、重绘归 paint、10s 待机线、可配阈值、缺参不报错；静态：`stall_watch` 里不许有 `enabled()` 闸（常开）、先 `initLogTap` 再装、限流 3s/500 行/60s 汇总三个常量都实际生效、明细行走 `logger.warn` + `xread ` 前缀、`Perf.phase` 不再受 XREAD_PERF 限制 | <5s |
 
 ### 为什么补 17/18（0.6.190）
 

@@ -104,7 +104,9 @@ grep -q 'ComicReadIndex.set' xread/feature/cache/comic_open.lua \
 # 关书/预取落盘由 compute_trim 内聚写入（三处共用一个入口），不再在 close.lua 单写。
 # 0.7.15：话号写入从 compute_trim 上移到 trimComicCache 入口（节流会跳过 compute_trim，
 # 而话号是全局保护的前提，不能被节流吞掉）—— 断言改为「入口处必写」。
-grep -q 'ComicReadIndex.set(BOOK_DIR, stem, reading)' xread/feature/cache/comic_open.lua \
+# 0.7.16：节流外壳已下沉为模块级 trim_comic_cache(P, C)，话号写入随之改成
+# P.ReadIndex.set(P.BOOK_DIR, …) —— 位置换了，语义没变：入口处必写、且不能被节流吞掉。
+grep -q 'P.ReadIndex.set(P.BOOK_DIR, stem, reading)' xread/feature/cache/comic_open.lua \
     || fail "关书/回收时未内聚写入本地话号"
 
 # 0.7.12 方案 A：往前只预取 1 话，与保护窗口 reading-1 对齐。

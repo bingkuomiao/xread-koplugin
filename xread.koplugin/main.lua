@@ -142,6 +142,10 @@ function XRead:init()
     -- 诊断日志分流器（0.6.136）：把插件里所有 logger.* 也按级别写进
     -- xread_debug.log。放在最前面：后面 init 里的每条日志都能被抓到。
     guard(function() self:initLogTap() end)
+    -- 0.7.16：常开卡顿看门狗（不依赖 XREAD_PERF）。用户说「卡住了」时，诊断包里
+    -- 至少有一行 stall over=… phase=… 和一条 stall_summary，而不是几十秒空白。
+    -- 必须在 initLogTap 之后装：落盘走 logger.warn 的分流器，前缀/级别都归它管。
+    guard(function() Perf.stall_watch() end)
     Perf.mark("boot_settings")
     -- 0.6.208：通道由「已装版本」决定，不再要用户选。
     -- 装了 beta 就继续 beta（同版本 beta 优先）；装了正式版就只走 stable。
