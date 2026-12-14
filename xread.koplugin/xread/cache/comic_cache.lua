@@ -198,22 +198,30 @@ local function newerFirst(a, b)
     return (a.index or 0) > (b.index or 0)
 end
 
---- 本书额度回收：保留「当前话 + 最近 keep 话」，再把总量压到 mb 以下。
---- @param around 当前话号（可能为 nil，那就只按最近使用保留）
+--- 本书额度回收：保留「受保护话号 + 最近 keep 话」，再把总量压到 mb 以下。
+--- @param around 主保护话号（通常为预取落盘的那话；可能为 nil）
+--- @param extra_protect 额外绝不删的话号数组（0.7.7：正在阅读的话，来自 SHARED.index）
 -- @return deleted, freed_bytes
-function M.trimBook(dir, stem, around, keep, mb)
+function M.trimBook(dir, stem, around, keep, mb, extra_protect)
     keep = math.max(1, tonumber(keep) or 3)
     local limit = math.floor((tonumber(mb) or 64) * 1024 * 1024)
     local list = M.issueFiles(dir, stem)
     if #list == 0 then return 0, 0 end
     table.sort(list, newerFirst)
-    local protected = {}
-    -- keep 是「总共留几话」：当前话必定在内，其余按最近补足。
-    local kept = 0
-    if around then
-        protected[tonumber(around)] = true
-        kept = 1
+    local protected, pinned = {}, {}
+    if around ~= nil then pinned[tonumber(around)] = true end
+    for _i, idx in ipairs(extra_protect or {}) do
+        local n = tonumber(idx)
+        if n then pinned[n] = true end
     end
+    -- 0.7.7：pinned 里的话无论 keep/mb 怎么算都绝不删。0.7.5 实测：预取线程
+    -- 落到 i=6 就按 around=6 收一次，把正在 switch 打开的第 9 话包删掉
+    -- （freed 字节数与第 9 话完全一致），doc_mismatch→switch 假成功→
+    -- 6.5s 超时→退回 showReader 露出底衬文件管理器（用户报的「闪页面」）。
+    -- 同时目录缓存态随之乱跳（第 9 话由 cached 变回 nil），即「样式不连贯」。
+    for idx in pairs(pinned) do protected[idx] = true end
+    -- keep 是「总共留几话」：受保护话号必定在内，其余按最近补足。
+    local kept = 0
     for _i, it in ipairs(list) do
         if protected[it.index] then
             if kept == 0 then kept = 1 end
@@ -232,7 +240,7 @@ function M.trimBook(dir, stem, around, keep, mb)
             freed = freed + (it.size or 0)
         end
     end
-    -- 数量达标后仍可能超额度：从最旧的开始删，但绝不删当前话
+    -- 数量达标后仍可能超额度：从最旧的开始删，但绝不删受保护话（含正在阅读的话）
     table.sort(list, function(a, b) return (a.mtime or 0) < (b.mtime or 0) end)
     local total = 0
     for _i, it in ipairs(list) do
@@ -240,7 +248,7 @@ function M.trimBook(dir, stem, around, keep, mb)
     end
     for _i, it in ipairs(list) do
         if total <= limit then break end
-        if protected[it.index] and it.index ~= tonumber(around or -1) then
+        if protected[it.index] and not pinned[it.index] then
             Safe.probe(os.remove, it.path)
             M.clearDone(it.path)
             M.clearMan(it.path)

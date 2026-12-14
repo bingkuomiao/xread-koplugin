@@ -20,8 +20,13 @@ emu_wait_mark "comic_home_slow tick injected" 120 || true
 emu_settle 1
 emu_shot
 
-python3 "$TESTS_DIR/lib/png_dark_ratio.py" "$SHOT" 0 6 >"$EMU_LOG_DIR/tc139_top.txt" 2>&1
-python3 "$TESTS_DIR/lib/png_dark_ratio.py" "$SHOT" 40 60 >>"$EMU_LOG_DIR/tc139_mid.txt" 2>&1
+# 0.7.7：采样带改到 6%~12%。加载牌自身顶部有一条装饰黑带（实测 y=0..39 全黑，
+# y>=40 才是白牌），原用例取 0~6% 把这条黑带算成「首页头部残留」，40.9% 必红。
+# 判据本意是「白牌顶部文字区有没有首页时钟/头部漏画」，取牌内纯白区 6~12%
+# （横向 6%~94% 跳过两侧边框）既能检出真残留（那条带会出现文字深像素），
+# 又不会被牌自身装饰带误伤。
+python3 "$TESTS_DIR/lib/png_dark_ratio.py" "$SHOT" 6 12 200 6 94 >"$EMU_LOG_DIR/tc139_top.txt" 2>&1
+python3 "$TESTS_DIR/lib/png_dark_ratio.py" "$SHOT" 40 60 200 6 94 >>"$EMU_LOG_DIR/tc139_mid.txt" 2>&1
 top=$(sed -n 's/.*dark_ratio=\([0-9.]*\).*/\1/p' "$EMU_LOG_DIR/tc139_top.txt")
 mid=$(sed -n 's/.*dark_ratio=\([0-9.]*\).*/\1/p' "$EMU_LOG_DIR/tc139_mid.txt")
 log "  top_dark=$top mid_dark=$mid"

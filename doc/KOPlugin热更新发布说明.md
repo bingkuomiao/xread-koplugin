@@ -2,10 +2,10 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-14
 >
-> **当前线上版本 v0.7.6**：`xread.koplugin_v0.7.6_20261214-1512.tar.gz`（581420 B，md5 `51cd98eb79853fe34774645d4a49436c`）
-> 配套 `zip`（706884 B，md5 `532022864cb05c97ab1545be441ff894`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，`webdav_e2e.sh 0.5.6` 实测能从 0.5.6 升到 0.7.6（列目录挑中、234 文件、应用 changed=1/skipped=233、包内版本一致）。
-> 服务端现只留 3 个版本：**0.7.6 / 0.7.5 / 0.7.1**（0.7.0 及其 sidecar 已清理）。
-> **回退到 v0.7.5**：`xread.koplugin_v0.7.5_20261214-1446.tar.gz`（580058 B，md5 `08d8a55f9594811cf3a1f9bd4eb0fe89`）；再退一档用 `xread.koplugin_v0.7.1_20261214-1229.tar.gz`（575016 B，md5 `a0c23ae3ae2eb8c4d413da9a963cea99`）。
+> **当前线上版本 v0.7.7**：`xread.koplugin_v0.7.7_20261214-1608.tar.gz`（582401 B，md5 `1ab222f8a7fc07551f49b09172eaa00c`）
+> 配套 `zip`（707896 B，md5 `323d600e586bd5a881a1d711e8cc2b20`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，`webdav_e2e.sh 0.5.6` 实测能从 0.5.6 升到 0.7.7（列目录挑中、234 文件、应用 changed=1/skipped=233、包内版本一致）。
+> 服务端现只留 3 个版本：**0.7.7 / 0.7.6 / 0.7.5**（0.7.1 及其 sidecar 已清理）。
+> **回退到 v0.7.6**：`xread.koplugin_v0.7.6_20261214-1512.tar.gz`（581420 B，md5 `51cd98eb79853fe34774645d4a49436c`）；再退一档用 `xread.koplugin_v0.7.5_20261214-1446.tar.gz`（580058 B，md5 `08d8a55f9594811cf3a1f9bd4eb0fe89`）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -323,6 +323,14 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 依赖边棘轮 640→647（+7：`home/layout` 与 `reader_toolbar` 各多一条 `header_spec`、`reader_toolbar` 多一条 `home_header_layout`、`header_spec` 自身三条、`home_header_layout` 一条），无新环、双向依赖仍 0。
 - 验证：截图逐列量墨迹，两页昵称仍单行、`y[52,75]` 同列，位置与 0.7.4 一致；结构/UI 用例 `09`/`10`/`159`/`92`/`91`/`48` 全 PASS，运行时 `01`/`02`/`03`/`06`/`123`/`36` 全 PASS，lint 全 baseline。
 - 出包：`xread.koplugin_v0.7.6_20261214-1512.tar.gz` 581420 B（md5 `51cd98eb79853fe34774645d4a49436c`）/ `.zip` 706884 B（md5 `532022864cb05c97ab1545be441ff894`），234 文件（其中 Lua 149，新增 `header_spec.lua`），REPRODUCIBLE。**已上传 NAS**，`webdav_e2e.sh 0.5.6` PASS（234 文件、changed=1/skipped=233）。
+
+**v0.7.7 用户报的四个问题（2026-12-14，两份真机日志定位）**
+- ① 测试管理页点「测试」直接崩：`xread/menus/test.lua:136` 用了全局 `display_address`（nil），`feature_menus` 的依赖里明明注入了 `env.display_address`，test.lua 却漏取。改为从 env 取局部变量；52 用例补静态断言。
+- ② 书架有封面、目录页「无封面」（《晋时归》必现，部分书正常）：目录页 `host/catalog.lua` 只用精确尺寸 `pathFor` + 手扫 12 种 `Layout.shelf(n)`，书架/hero 用的尺寸不在其中就落空。`bestPathFor` 本就是为这场景设计的（精确尺寸落空 → `anyPathFor` 按指纹前缀找任意已缓存尺寸）。目录页改用 `bestPathFor`，删掉手扫 12 尺寸。
+- ③④ 漫画闪现文件管理器 + 目录缓存态灰白乱跳，是**同一个根因**：后台预取每落一话就 `trimComicCache(book, target)`，`around` 取的是「刚预取落盘的话」而非「正在阅读的话」。0.7.6 日志铁证：第 9 话 `fast_path bytes=5639591` 后紧接 `comic_trim around=6 freed=5639591`——**正在 switch 打开的第 9 话包被删**；于是 `doc_mismatch doc=nil` → switch 假成功 → 6.5s 超时 → 退回 `showReader` 露出底衬文件管理器（用户截图），目录里第 9 话缓存态也从 cached 掉回 nil（灰白不连贯）。修法：`ComicCache.trimBook` 增加 `extra_protect` 话号数组并全程 pin（数量回收 + 超额度回收两处都跳过），`trimComicCache` 把 `SHARED.index`（当前阅读话）传进去，`trimGlobal` 的 protect 也优先保当前阅读话。
+- 另修 139 用例过时判据：加载牌自身顶部 y=0..39 是装饰黑带，原用例取 0~6% 整行把黑带算成「首页残留」（top_dark=0.409 必红）。采样带改到牌内纯白区 6~12%（横向 6%~94% 跳过边框），`png_dark_ratio.py` 支持可选横向百分比参数。
+- 验证：09/10/48/52/101/162/167 + 30/42/103/120/126/139/06/03 全 PASS；lint 全 baseline（`bare_global=0`）；四套缓存合计 1528（用例 48 上限 1550）。
+- 出包：`xread.koplugin_v0.7.7_20261214-1608.tar.gz` 582401 B（md5 `1ab222f8a7fc07551f49b09172eaa00c`）/ `.zip` 707896 B（md5 `323d600e586bd5a881a1d711e8cc2b20`），234 文件（Lua 149），REPRODUCIBLE。**已上传 NAS**，`webdav_e2e.sh 0.5.6` PASS。
 
 ## 六、常见问题
 

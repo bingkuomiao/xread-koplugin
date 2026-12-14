@@ -73,17 +73,15 @@ function XRead:showReaderCatalog(page, order)
         page = math.max(1, math.ceil(idx / math.max(1, L.page_size)))
     end
     local layout = Layout.shelf(1)
-    -- 优先复用书架已经下好的封面（书架缓存按尺寸分 key，这里把可能的书架版式都试一遍）
+    -- 优先复用书架已经下好的封面。
+    -- 0.7.7：原实现只按目录版式的精确尺寸 pathFor，再手扫 12 种 Layout.shelf(n)
+    -- 尺寸。书架/hero 用的尺寸不在这 12 种里时就落空——书架有图、目录却显示
+    -- 「无封面」（用户实测《晋时归》必现，部分书因尺寸碰巧命中才正常）。
+    -- bestPathFor 就是为这个场景准备的：精确尺寸优先，落空退回 anyPathFor
+    -- 按指纹前缀找任意已缓存尺寸，拉伸显示也远比显示占位/重下便宜。
     local cover_path = SHARED.cover_paths and SHARED.cover_paths[book]
     if not cover_path then
-        cover_path = self.cover_cache:pathFor(book, layout.cover_w, layout.cover_h)
-    end
-    if not cover_path then
-        for n = 1, 12 do
-            local l = Layout.shelf(n)
-            local p = self.cover_cache:pathFor(book, l.cover_w, l.cover_h)
-            if p then cover_path = p; break end
-        end
+        cover_path = self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h)
     end
     local view
     view = CatalogView:new{

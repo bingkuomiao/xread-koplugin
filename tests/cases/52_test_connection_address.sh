@@ -6,6 +6,15 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-52 测试连接地址显示"
 
+# 0.7.7：测试管理页的「测试」按钮回调也用 display_address，此前它漏从 env 取，
+# 点一下就 attempt to call global 'display_address' (a nil value) 把插件崩掉。
+# 静态锁住：test.lua 必须从 env 取 display_address，且不再裸用全局。
+cd "$PLUGIN_SRC" || fail "无法进入 $PLUGIN_SRC"
+test_lua=xread/menus/test.lua
+grep -q 'env.display_address' "$test_lua" || fail "test.lua 未从 env 取 display_address（测试按钮会崩）"
+grep -q 'local XRead, now_ms, display_address' "$test_lua" || fail "test.lua 未把 display_address 收进局部变量"
+cd - >/dev/null || true
+
 emu_start "home" "test_conn"
 emu_wait_mark "flow=test_conn done" 180
 emu_settle 3

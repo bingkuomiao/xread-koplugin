@@ -6,8 +6,11 @@ local Paths = require("xread.core.paths")
 local Autotest, UIManager, Screen = P.Autotest, P.UIManager, P.Screen
 local logger, _, T, Repaint, MenuBuilder = P.logger, P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
-    local XRead, now_ms =
-        env.XRead, env.now_ms
+    -- 0.7.7：连通测试按钮要用 display_address 把后端地址显示成可读文本。
+    -- 该能力由 feature_menus 的依赖声明注入 env；此前漏取，点「测试」直接
+    -- attempt to call global 'display_address' (a nil value) 把插件崩掉。
+    local XRead, now_ms, display_address =
+        env.XRead, env.now_ms, env.display_address
 
     -- ---------- 测试管理：服务端连通性 + 前端日志级别 ----------
     -- 0.6.131：按用户要求改成「我的首页 → 设置 → 缓存管理」那套版式——

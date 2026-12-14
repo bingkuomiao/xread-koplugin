@@ -29,4 +29,20 @@ log "  cache lines sum=$sum (baseline 1666, target <=1550)"
 grep -q 'local function uniqSuffix' xread/cache/meta_cache.lua && fail "meta_cache 仍保留本地 uniqSuffix"
 grep -q 'local function purgeDirDeep' xread/cache/chapter_cache.lua && fail "chapter_cache 仍保留本地 purgeDirDeep"
 
+# 0.7.7：目录页封面必须能复用书架已下好的任意尺寸封面。0.7.5 实测《晋时归》
+# 书架有图、目录却「无封面」——catalog 只按精确尺寸 pathFor + 手扫 12 尺寸，
+# 没走 bestPathFor 的 anyPathFor 兜底。锁住目录页改用 bestPathFor。
+grep -q 'cover_cache:bestPathFor' xread/host/catalog.lua \
+    || fail "目录页未用 bestPathFor（书架有图目录却显示无封面）"
+
+# 0.7.7：漫画额度回收必须同时 pin「正在阅读的话」(SHARED.index)。0.7.5 实测
+# 预取落到 i=6 那次 trim 删掉正在 switch 打开的第 9 话包，导致闪文件管理器 +
+# 目录缓存态乱跳。锁住 trimBook 接受 extra_protect 且 trimGlobal 优先保护阅读话。
+grep -q 'extra_protect' xread/cache/comic_cache.lua \
+    || fail "comic_cache.trimBook 不支持额外保护话号（可能删掉正在读的话）"
+grep -q 'not pinned\[it.index\]' xread/cache/comic_cache.lua \
+    || fail "trimBook 超额度回收没有跳过 pinned 话（可能删掉正在读的话）"
+grep -q 'SHARED.index' xread/feature/cache/comic_open.lua \
+    || fail "trimComicCache 未把当前阅读话 SHARED.index 纳入保护"
+
 case_finish

@@ -228,12 +228,21 @@ function M.setup(env)
             ComicCache.cleanParts(BOOK_DIR, stem)
             local keep = tonumber(self:getSetting("comic_keep_issues", 3)) or 3
             local mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128
-            local d1, f1, o1 = ComicCache.trimBook(BOOK_DIR, stem, tonumber(around), keep, mb)
+            -- 0.7.7：调用方传的 around 是「刚预取落盘的话」，不是「正在阅读的话」。
+            -- 后台预取每落一话就收一次额度，若只保护 around，正在 switch 打开的话
+            -- 会被删（0.7.5 实测第 9 话被 i=6 那次 trim 删掉，引发闪页 + 目录缓存乱跳）。
+            -- 把 SHARED.index（当前阅读话）作为额外 pin 一并传下去，两处回收都不删它。
+            local reading = tonumber(SHARED.index)
+            local extra = reading and { reading } or nil
+            local d1, f1, o1 = ComicCache.trimBook(BOOK_DIR, stem,
+                tonumber(around), keep, mb, extra)
             if (o1 or 0) > 0 then
                 Plog.dlog("comic_trim", "over around=%s over=%d keep=%d mb=%d",
                     tostring(around), o1, keep, mb)
             end
-            local protect = around and comicPathOf(book, around) or nil
+            -- trimGlobal 只认一个 protect 路径：优先保当前阅读话，其次才保 around。
+            local protect = reading and comicPathOf(book, reading) or nil
+            if not protect and around then protect = comicPathOf(book, around) end
             local d2, f2 = ComicCache.trimGlobal(BOOK_DIR, mb, protect)
             return (d1 or 0) + (d2 or 0), (f1 or 0) + (f2 or 0)
         end)
