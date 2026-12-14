@@ -1,0 +1,232 @@
+-- xread.koplugin/xread/feature/cache/cache_ops.lua
+-- 缓存入口与操作：正文/书架的「删除」流程、选书预缓存、整本缓存（含人工中止）。
+-- 0.7.2：从 feature_book_cache.lua 的 install_cache 整块搬出，行为不变。
+local Autotest = require("xread.core.autotest")
+local Plog = require("xread.core.plog")
+local UIManager = require("ui/uimanager")
+local Menu = require("ui/widget/menu")
+local Trapper = require("ui/trapper")
+local Screen = require("device").screen
+local logger = require("logger")
+local _ = require("gettext")
+local T = require("ffi/util").template
+local ffiutil = require("ffi/util")
+local ProgressToast = require("xread.ui.progress_toast")
+local MessageBox = require("xread.ui.message_box")
+local Paths = require("xread.core.paths")
+local guard = require("xread.feature.cache.guard")
+
+local M = {}
+
+function M.setup(env)
+    local XRead = env.XRead
+    local BOOK_DIR = Paths.bookDir()
+    local bookCacheStem = env.bookCacheStem
+    local readable_error = env.readable_error
+    local reapSubProcess = env.reapSubProcess
+    function XRead:removeBookFlow(book)
+        -- 0.6.179：删掉 os.clock「2 秒去重」（CPU 时间口径让窗口长达数分钟，会吞掉用户长按）；
+        -- 防重入改看确认框是否开着（见 _confirmRemoveBook），框一关就恢复。
+        if book then
+            if Autotest.enabled() then
+                Autotest.logf("remove_flow_requested name=%s",
+                    tostring(book.name or ""))
+                Autotest.flush()
+            end
+            self:_confirmRemoveBook(book)
+            return
+        end
+        local ok, books = guard(function() return self.client:getBookshelf() end)
+        if not ok or type(books) ~= "table" or #books == 0 then
+            self:showInfo(_("书架为空或获取失败"))
+            return
+        end
+        local items = {}
+        for _i, b in ipairs(books) do
+            items[#items + 1] = {
+                text = (b.name or "?") .. "　" .. (b.author or ""),
+                callback = function() self:_confirmRemoveBook(b) end,
+            }
+        end
+        UIManager:show(Menu:new{
+            title = _("选择要移除的书"),
+            item_table = items,
+            width = Screen:getWidth(),
+            height = Screen:getHeight(),
+        })
+    end
+
+    -- ---------- 整本预缓存（后端） ----------
+
+    function XRead:chooseBookToCache()
+        local books = self.client:getBookshelf()
+        if #books == 0 then self:showInfo(_("书架为空")); return end
+        local items = {}
+        for _i, book in ipairs(books) do
+            items[#items + 1] = {
+                text = (book.name or "?") .. "　" .. (book.author or ""),
+                callback = function()
+                    if Autotest.enabled() then
+                        Autotest.log("cache_confirm ok=缓存")
+                    end
+                    MessageBox.confirm{
+                        title = _("缓存书籍"),
+                        msg = T(_("让服务器缓存「%1」？"), book.name or ""),
+                        note = _("缓存后阅读秒开，失败会提示。"),
+                        ok_text = _("缓存"),
+                        callback = function(ok)
+                            if ok then self:doCacheBook(book) end
+                        end,
+                    }
+                end,
+            }
+        end
+        UIManager:show(Menu:new{
+            title = _("选择要缓存的书"),
+            item_table = items,
+            width = Screen:getWidth(),
+            height = Screen:getHeight(),
+        })
+    end
+
+    function XRead:doCacheBook(book, count)
+        -- 未设置缓存章节数（50/100/全部 全取消）= 不缓存，先提示去首页设置
+        local wanted = tonumber(count)
+        if wanted == nil then wanted = self:cacheDepthCount() end
+        if wanted == nil then
+            MessageBox.show{
+                msg = _("请设置服务器预缓存章节数"),
+                note = _("到首页「设置」里选择缓存深度后再试。"),
+                sticky = true,
+                dismissable = false,
+                buttons = { { text = _("知道了") } },
+            }
+            return
+        end
+        -- 整本缓存是一条 SSE 长连接，几千章要跑几分钟。原来在 UI 线程同步跑，
+        -- 这段时间界面完全无响应、无进度、不可取消，用户只能强杀 KOReader。
+        -- 改成：子进程消费 SSE 并写进度文件，主进程轮询显示进度（网络不再占 UI 线程）。
+        -- 0.6.138 全流程日志：整本缓存到服务器（起点）
+        Plog.dlog("cache_book", "begin book=%s count=%d", tostring(book and book.name), wanted)
+        Trapper:wrap(function()
+            local opts = {
+                count = wanted,   -- 0 = 全部章节
+                concurrentCount = 8,
+                refresh = 0,
+            }
+            local stem = bookCacheStem(book)
+            local prog_file = BOOK_DIR .. "/" .. stem .. ".sseprog"
+            local err_file = prog_file .. ".err"
+            guard(os.remove, prog_file)
+            guard(os.remove, err_file)
+            local client = self.client
+
+            local function writeProg(info, done)
+                local f = io.open(prog_file .. ".tmp", "w")
+                if not f then return end
+                f:write(string.format("cached=%d ok=%d fail=%d state=%s",
+                    info.cachedCount or 0, info.successCount or 0, info.failedCount or 0,
+                    done and "end" or "run"))
+                f:close()
+                guard(os.rename, prog_file .. ".tmp", prog_file)
+            end
+            writeProg({}, false)
+            local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
+                local last = {}
+                local ok_req, req_err = guard(function()
+                    client:cacheBookSSE(book, opts, function(info)
+                        last = info
+                        if info.isEnd then
+                            logger.info("xread cache book done", tostring(info.cachedCount),
+                                tostring(info.successCount), tostring(info.failedCount))
+                        end
+                        writeProg(info, info.isEnd)
+                    end)
+                end)
+                if not ok_req then
+                    local f = io.open(err_file, "w")
+                    if f then
+                        f:write(tostring(req_err))
+                        f:close()
+                    end
+                end
+                writeProg(last, true)
+            end, false)
+            if not (ok_fork and pid) then
+                Trapper:clear()
+                guard(os.remove, prog_file)
+                self:showInfo{ title = _("缓存失败"), msg = _("当前环境不支持后台任务") }
+                return
+            end
+            -- 主进程只轮询进度，不持有任何网络连接
+            local deadline = os.time() + 3 * 3600
+            -- 清掉「正在连接…」一类的残留提示，再显示进度框
+            Trapper:clear()
+            -- 进度框：只建一次，文字原地刷新（避免每轮新建空 InfoMessage 导致闪屏）
+            ProgressToast.show(ProgressToast.hint(T(_("正在缓存到服务器：已处理 %1 章"), "0")),
+                { buttons = true })
+            local last_cached, last_t = -1, 0
+            local user_aborted = false
+            while os.time() < deadline do
+                local text = ""
+                local pf = io.open(prog_file, "r")
+                if pf then
+                    text = pf:read("*a") or ""
+                    pf:close()
+                end
+                local state = text:match("state=(%w+)")
+                local cached = tonumber(text:match("cached=(%d+)")) or 0
+                if state == "end" then break end
+                local now = os.time()
+                local go_on
+                if cached ~= last_cached and now - last_t >= 1 then
+                    last_cached, last_t = cached, now
+                    go_on = ProgressToast.update(ProgressToast.hint(T(_("正在缓存到服务器：已处理 %1 章"), tostring(cached))))
+                else
+                    go_on = ProgressToast.update(nil)
+                end
+                -- 用户点了进度框：不再等（子进程自己会结束，不阻塞界面）
+                if go_on == false then
+                    user_aborted = true
+                    break
+                end
+            end
+            ProgressToast.close()
+            Trapper:clear()
+            -- 轮询已结束：回收子进程。中止或超时时先杀掉，否则它还会在后台
+            -- 按 SSE 继续把整本缓存完（可达数小时），用户却以为已经取消了。
+            reapSubProcess(pid, user_aborted or os.time() >= deadline)
+            if user_aborted then
+                guard(os.remove, prog_file)
+                guard(os.remove, err_file)
+                MessageBox.toast(_("已取消缓存"), 2)
+                return
+            end
+            local err_text
+            local ef = io.open(err_file, "r")
+            if ef then
+                err_text = ef:read("*a")
+                ef:close()
+            end
+            guard(os.remove, prog_file)
+            guard(os.remove, err_file)
+            if err_text and err_text ~= "" then
+                -- 失败原因必须让用户看清楚：原来 showInfo 几秒就自动消失，
+                -- 常常还没读完就没了，只能反复重试。改成置顶卡片，手动关闭。
+                MessageBox.show{
+                    msg = _("缓存失败"),
+                    note = readable_error(err_text),
+                    sticky = true,
+                    dismissable = false,
+                    buttons = { { text = _("知道了") } },
+                }
+            end
+        end)
+    end
+    -- ---------- 漫画：下载图片 -> 打包 CBZ -> 打开 ----------
+
+    --- 某一话的本地包路径。一话一包：打开只需等当前这一话，
+    --- 后续话由后台各自成包（跨话时直接切文件，不必重建当前包）。
+end
+
+return M

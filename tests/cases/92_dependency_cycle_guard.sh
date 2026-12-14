@@ -68,7 +68,7 @@ missing = sorted({d for _, d in edges if d not in files})
 check(not missing, '存在解析不到的 xread 依赖: ' + ','.join(missing))
 pairs = sorted({tuple(sorted((a, b))) for a, b in edges if (b, a) in edges})
 check(not pairs, '仍有双向依赖: ' + ','.join('%s<->%s' % p for p in pairs))
-check(len(edges) <= 598, f'内部依赖边 {len(edges)} 超过棘轮 598（0.7.0 结构改造实测 594；并入 0.6.301/302 后 +4：home/layout→xreadui.icon_registry、ui/form_panel→ui.message_box、menus/account→xreadui.util、menus/settings→xreadui.util；双向依赖仍为 0，跨层方向不变。下一次改动必须 ≤598，只许降不许涨）')
+check(len(edges) <= 623, f'内部依赖边 {len(edges)} 超过棘轮 623（0.7.0 结构改造实测 594；并入 0.6.301/302 后 +4：home/layout→xreadui.icon_registry、ui/form_panel→ui.message_box、menus/account→xreadui.util、menus/settings→xreadui.util；0.7.2 批次 1 把 1,458 行的 feature_book_cache 拆成 cache/{{pack,remove,download,cache_ops,comic_open}} 五个文件后 +21 → 623：增量全是新文件各自的 import 表（原来都列在那一个文件的头部），模块之间的新增耦合只有 feature_book_cache→这五个这一层，双向依赖仍为 0。下一次改动必须 ≤623，只许降不许涨）')
 
 methods = 0
 for rel in mods:
