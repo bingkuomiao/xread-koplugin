@@ -2,8 +2,8 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-15
 >
-> **当前线上版本 v0.7.15**：`xread.koplugin_v0.7.15_20261215-0145.tar.gz`（598836 B，md5 `b489d89dc425cd2352885ace33399a19`）
-> 配套 `zip`（725906 B，md5 `55c63d3df54c2ec65d5bf22b114c20c8`）与 `filelist.json` 已同步；两台后端列目录均可见、`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.15（挑中 tar.gz、235 文件、应用 changed=1/skipped=234、包内版本与四处 md5 一致、部署还原）。
+> **当前线上版本 v0.7.15**：`xread.koplugin_v0.7.15_20261215-0155.tar.gz`（598824 B，md5 `86b7305b47289e3c91c9e5ad98b5afb7`）
+> 配套 `zip`（725897 B，md5 `224a843641b00f02bdc81b994274f67e`）与 `filelist.json` 已同步；两台后端列目录均可见、`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.15（挑中 tar.gz、235 文件、应用 changed=1/skipped=234、包内版本与四处 md5 一致、部署还原）。
 > **注意：设备后端在 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`。
 > **2026-12-15 实测更正**：192.168.31.51 的 WebDAV 根同样是 `/reader3/webdav/plugin/`（`/reader3/webdav/bingkuomiao/plugin/` 现为 404）；两台都可直接 `curl -T` 上传，不必再走 scp。上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（本轮踩过一次，已删净）。
 > 两台各保留 3 个版本：**0.7.15 / 0.7.14 / 0.7.13**（.51 的 0.7.12 已清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
@@ -375,7 +375,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 用例：新增 `175_cache_policy_unify`（窗口形状、`keep=0`/`keep=n`、额度刀、`over`、`removePack` 连带清 `.done/.man`、`throttle` 三态、两套缓存必须走同一计划），CASE_INDEX 登记；`48`/`170` 中钉在 `comic_cache` 的旧断言迁到 `json_cache`（语义不变、位置下沉）并注明原因。
 - 文档：`doc/漫画缓存改造方案.md` 新增第十二节（融合前后对照、API 与参数表、额度定案、节流参数、**明确没合并的存储/身份/预取/TTL 及理由**）。
 - 验证：lint 全 baseline；14 条（09/10/24/48/58/78/135/160/170/171/172/173/174/175）PASS；运行时 `103/105/116/162` 与首页 `24/160` PASS；`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.15）。
-- 出包：`xread.koplugin_v0.7.15_20261215-0145.tar.gz` 598836 B（md5 `b489d89dc425cd2352885ace33399a19`）/ `.zip` 725906 B（md5 `55c63d3df54c2ec65d5bf22b114c20c8`），235 文件，REPRODUCIBLE；两台 `plugin/` 均已上传并复核 md5。
+- 出包：`xread.koplugin_v0.7.15_20261215-0155.tar.gz` 598824 B（md5 `86b7305b47289e3c91c9e5ad98b5afb7`）/ `.zip` 725897 B（md5 `224a843641b00f02bdc81b994274f67e`），235 文件，REPRODUCIBLE；两台 `plugin/` 均已上传并复核 md5。
 
 ## 六、常见问题
 
