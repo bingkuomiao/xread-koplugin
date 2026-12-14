@@ -167,13 +167,47 @@ emu_stop() {
     return 0
 }
 
+# 画面上「非背景像素」的占比。只把接近纯白当背景：日间页底色是白，
+# 夜间页整屏是深色，会整体算作墨迹（1.0），同样判为「渲染出来了」。
+png_ink_ratio() {
+    python3 - "$1" <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+w, h = im.size
+px = im.load()
+step = max(1, max(w, h) // 400)          # 抽样，1072x1448 约 2px 一取
+ink = total = 0
+for y in range(0, h, step):
+    for x in range(0, w, step):
+        r, g, b = px[x, y]
+        total += 1
+        if not (r > 235 and g > 235 and b > 235):
+            ink += 1
+print("%.5f" % (ink / total if total else 0.0))
+PY
+}
+
+# 截图断言：判「画面里有没有东西」，不再按 PNG 字节数卡。
+# 旧写法 assert_shot 20000 用文件体积当代理指标，空书架 / 单书卡这种几乎全白的
+# 正常页面 PNG 只有 13KB，会被误判成「界面未渲染」（0.7.12 全量回归
+# 01_shelf_smoke 就这样假红过一次，同一版本重跑又 PASS）。
+# 现在：文件非空且非背景像素占比 ≥ min_ratio 即通过；参数保留为「期望体积」提示，
+# 只写日志、不参与成败判定。第二个参数可覆盖墨迹阈值（默认 0.2%）。
 assert_shot() {
-    local min="${1:-20000}" size
+    local hint="${1:-20000}" size ratio
+    local min_ratio="${2:-0.002}"
     size=$(stat -c %s "$SHOT" 2>/dev/null || echo 0)
-    if [ "$size" -lt "$min" ]; then
-        fail "截图过小/无截图: ${size}B < ${min}B（界面未渲染或卡在启动）"
+    if [ "$size" -lt 2000 ]; then
+        fail "截图缺失或过小: ${size}B（页面没截出来）"
+        return 1
+    fi
+    ratio=$(png_ink_ratio "$SHOT" 2>/dev/null || echo 0)
+    if awk -v r="$ratio" -v m="$min_ratio" 'BEGIN{exit !(r+0 >= m+0)}'; then
+        log "  screenshot OK: ${size}B ink=${ratio} (expect>=${min_ratio})"
     else
-        log "  screenshot OK: ${size}B"
+        fail "截图无内容: ${size}B ink=${ratio} < ${min_ratio}（界面未渲染或卡在启动）"
+        return 1
     fi
 }
 
