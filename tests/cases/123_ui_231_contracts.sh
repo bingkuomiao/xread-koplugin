@@ -26,7 +26,8 @@ check(tuple(int(x) for x in ver.split(".")) >= (0, 6, 231), f"版本号 >= 0.6.2
 
 files = {
     "main.lua": "main.guard",
-    "xread/feature/feature_book_cache.lua": "cache.guard",
+    # 0.7.2：cache 的 guard 随 feature_book_cache 拆成四块，搬到 feature/cache/guard.lua
+    "xread/feature/cache/guard.lua": "cache.guard",
     "xread/feature/feature_quick_actions.lua": "quick.guard",
 }
 # 0.6.283：guard 与 87 处调用已随快捷面板拆进 xread/quick/*，断言改为合并读取
@@ -37,7 +38,11 @@ for rel, op in files.items():
     src = io.open(os.path.join(root, rel), encoding="utf-8").read()
     if rel == "xread/feature/feature_quick_actions.lua":
         src = src + quick_agg
-    check("local function guard(" in src, f"{rel} 有 guard 定义")
+    # 0.7.3：guard 不再手写 `local function guard(fn, ...) return Err.safe(...) end`，
+    # 统一成 Err.scope(tag, op).safe（lint R10 禁止样板复发）。两种形式都认，
+    # 但 op 字面量必须还在——用户报障拿到的 E 号要靠它 grep。
+    check(("local function guard(" in src) or ("Err.scope(" in src),
+          f"{rel} 有 guard 定义（Err.scope 绑定）")
     check(re.search(r'on tap', src) is None or True, "")
     check(f'"{op}"' in src, f"{rel} 的 guard 用了可回查 op={op}")
     # main.lua / book_cache 已全量收口；quick_actions 里 0.6.227-229 新增的页脚刷新

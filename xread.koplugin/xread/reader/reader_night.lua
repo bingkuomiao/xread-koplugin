@@ -14,7 +14,7 @@ local SHARED = require("xread.core.shared")
 
 local M = {}
 
-local function guard(fn, ...) return Err.safe("ui", "night.guard", nil, fn, ...) end
+local guard = Err.scope("ui", "night.guard").safe
 
 -- 0.6.265（#6）：书级夜间原来只写 per-document 的 doc_settings，切章换了 TXT 就
 -- 读不到，回落全局 —— 夜里切一章变回白天。补一份按书索引的插件级存档。

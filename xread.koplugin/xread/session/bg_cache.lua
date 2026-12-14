@@ -6,9 +6,7 @@
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.bg_cache")
-local function guard(fn, ...)
-    return Err.safe("session.bg_cache", "session.bg_cache.guard", nil, fn, ...)
-end
+local guard = Safe.safe
 local Autotest, Plog, Perf, Poll, UIManager, logger = D.Autotest, D.Plog, D.Perf, D.Poll, D.UIManager, D.logger
 local _, T, ffiutil, lfs, LocalUtil, Paths = D._, D.T, D.ffiutil, D.lfs, D.LocalUtil, D.Paths
 local ComicLayout, ActivityStatus, SHARED, BG, pageChapterIndex, chapterTitleAgrees = D.ComicLayout, D.ActivityStatus, D.SHARED, D.BG, D.pageChapterIndex, D.chapterTitleAgrees

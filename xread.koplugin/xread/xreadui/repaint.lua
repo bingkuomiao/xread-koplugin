@@ -13,7 +13,7 @@ local logger = require("logger")
 local Geom = require("ui/geometry")
 local Geometry = require("xread.xreadui.modal_geometry")
 local Err = require("xread.core.err")
-local function guard(fn, ...) return Err.safe("repaint", "repaint.guard", nil, fn, ...) end
+local guard = Err.scope("repaint", "repaint.guard").safe
 local function probe(fn, ...) return Err.probe("repaint", "repaint.probe", fn, ...) end
 
 local M = {}

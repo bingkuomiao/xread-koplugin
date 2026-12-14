@@ -28,6 +28,7 @@ local _ = require("gettext")
 -- 这样过程态无需依赖弹窗也能被看见（见 xread/core/activity_status.lua）。
 local ActivityStatus = require("xread.core.activity_status")
 local Repaint = require("xread.xreadui.repaint")
+local Timer = require("xread.core.timer")
 
 -- 从进度文字推断简短操作标签：优先用调用方显式给的 opts.activity，
 -- 否则按「正在下载/正在缓存/正在同步/正在更新/正在切换…」归一成「×中」。
@@ -81,7 +82,7 @@ local MAIN_CO = coroutine.running()
 local function yield_slice(delay)
     local co = coroutine.running()
     if not co or co == MAIN_CO then return end
-    UIManager:scheduleIn(delay or .08, function()
+    Timer.fire("toast", delay or .08, function()
         local ok, err = coroutine.resume(co)
         if not ok then logger.dbg("[XRead][ProgressToast] resume failed", tostring(err)) end
     end)
@@ -201,7 +202,7 @@ function M.show(text, opts)
         -- 必须等首帧画完再报：按钮 widget 的 dimen 那时才是屏幕绝对坐标
         -- （画之前只有手算值，进度卡内容行数和提示卡不同，会偏一整行）。
         if (with_buttons or ack_only) and (not only_cancel or ack_only) then
-            UIManager:scheduleIn(0.35, function()
+            Timer.fire("toast", 0.35, function()
                 if card then card:reportGeometry("progress") end
             end)
         end

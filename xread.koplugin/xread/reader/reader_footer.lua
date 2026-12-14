@@ -10,10 +10,11 @@ local UIManager = require("ui/uimanager")
 local Repaint = require("xread.xreadui.repaint")
 local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
-local function guard(fn, ...) return Err.safe("ui", "footer.guard", nil, fn, ...) end
+local guard = Err.scope("ui", "footer.guard").safe
 
 -- 0.6.129：页尾刷新的统一出口。
 --
@@ -103,7 +104,7 @@ function M.refreshChapterSoon(self, index)
     -- 页脚章节名已由「屏上文档 TOC」直接算出，落点第 1 页有 doc_first 兜底，
     -- 章内总页数在 TOC 建好后由下一次翻页/1.2s 补拍自然收敛，两拍足够。
     guard(function() M.refreshChapterNow(self, index) end)
-    UIManager:scheduleIn(1.2, function()
+    Timer.fire("footer", 1.2, function()
         guard(function() M.refreshChapterNow(self, index) end)
     end)
 end
@@ -161,7 +162,7 @@ function M.scheduleComicFooterPaint(self, reason)
     self._comic_footer_paint_gen = gen
     Plog.dlogw("footer_paint", "schedule reason=%s gen=%d", tostring(reason), gen)
     for _, delay in ipairs({ 1.3, 2.6 }) do
-        UIManager:scheduleIn(delay, function()
+        Timer.fire("footer", delay, function()
             if self._comic_footer_paint_gen ~= gen then return end
             guard(function()
                 M.forceComicFooterPaint(self, reason .. "@" .. tostring(delay))

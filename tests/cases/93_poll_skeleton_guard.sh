@@ -40,8 +40,9 @@ sites = [
     ('xread/net/backend_probe.lua', 'Poll.every(0.12, function()', 1, True),
     ('xread/cache/cover_pipeline.lua', 'Poll.every(0.1, function()', 1, False),
     ('xread/menus/update.lua', 'Poll.every(0.3, function()', 1, False),
-    ('xread/feature/feature_book_cache.lua', 'Poll.every(0.5, function()', 1, False),
-    ('xread/feature/feature_book_cache.lua', 'Poll.every(0.4, function()', 3, False),
+    # 0.7.2：漫画链路的 4 处 Poll.every 随 feature_book_cache 拆分搬进 feature/cache/comic_open.lua
+    ('xread/feature/cache/comic_open.lua', 'Poll.every(0.5, function()', 1, False),
+    ('xread/feature/cache/comic_open.lua', 'Poll.every(0.4, function()', 3, False),
     # 0.6.287：这两处原本在 main.lua，已随后台缓存/预取搬进 session/
     ('xread/session/bg_cache.lua', 'Poll.every(0.3, function()', 1, False),
     ('xread/session/prefetch.lua', 'Poll.every(0.2, function()', 2, False),

@@ -26,10 +26,10 @@ local XUtil = require("xread.core.util")
 local logger = require("logger")
 local DataStorage = require("datastorage")
 local Err = require("xread.core.err")
-local function guard(fn, ...) return Err.safe("updater", "updater.guard", nil, fn, ...) end
+local guard = Err.scope("updater", "updater.guard").safe
 -- 装包/换包失败要原样回显原因（「不高于本地」「与包内版本不符」），
 -- 而 Err.safe 的返回值已被 E 号取代，所以这两处单独取原文；错误号照样进日志。
-local function guardText(fn, ...) return Err.safe_text("updater", "updater.guard", nil, fn, ...) end
+local guardText = Err.scope("updater", "updater.guard").text
 local function probe(fn, ...) return Err.probe("updater", "updater.probe", fn, ...) end
 
 local Updater = {}

@@ -15,6 +15,7 @@ local Common = require("xread.quick.common")
 local guard = Common.guard
 local comicDocPages = Common.comicDocPages
 local Turn = require("xread.quick.turn")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
@@ -213,20 +214,20 @@ function M.setup(env)
             end
         end
         UIManager:nextTick(function() check("tick") end)
-        UIManager:scheduleIn(0.25, function() check("0.25s") end)
-        UIManager:scheduleIn(0.60, function() check("0.6s") end)
-        UIManager:scheduleIn(1.00, function() check("1.0s") end)
+        Timer.fire("landing", 0.25, function() check("0.25s") end)
+        Timer.fire("landing", 0.60, function() check("0.6s") end)
+        Timer.fire("landing", 1.00, function() check("1.0s") end)
         -- 0.6.229（缺陷）：落章末（mode=end）实测 1.25s 解锁后仍有残余翻页落到新包上—— 16/16 被推成 15/16、13/13 被推成 12/13（日志
         -- 20:02:27）。跨章连滑往往比 1.25s 长，所以章末落点的锁窗口放宽到 2.4s，期间每个翻页事件都钉回页末。
         -- 章首落点（mode=start）只需要盖住「换包瞬间那一下」，锁久了会让用户刚到章首 想往前翻却点不动，因此保持 1.2s。
         local hold = (mode == "end") and 2.40 or 1.20
         if hold >= 1.50 then
-            UIManager:scheduleIn(1.50, function() check("1.5s") end)
+            Timer.fire("landing", 1.50, function() check("1.5s") end)
         end
         if hold >= 2.00 then
-            UIManager:scheduleIn(2.00, function() check("2.0s") end)
+            Timer.fire("landing", 2.00, function() check("2.0s") end)
         end
-        UIManager:scheduleIn(hold, function()
+        Timer.fire("landing", hold, function()
             if SHARED._comic_land_gen == gen then
                 SHARED._comic_land_lock = nil
                 if Autotest.enabled() then Autotest.log("comic_land unlock") end
@@ -298,14 +299,14 @@ function M.setup(env)
         -- 后、真正重绘前）同步跳一次，首帧就是目标页；原先的 nextTick/延后补跳保留作兜底。 小说 TOC 可能还没建好，仍只走 nextTick。
         if type(SHARED.comic_layout) == "table" and #SHARED.comic_layout > 0 then
             guard(jump)
-            UIManager:scheduleIn(0.5, function() guard(jump) end)
+            Timer.fire("landing", 0.5, function() guard(jump) end)
         else
             -- 0.6.229（缺陷）：小说 TOC 是异步建的，nextTick 时往往还没建好， target_page 只能退回 pages（新文档整本末页）或干脆拿不到 →
             -- 停在首页。 实测 117 有一轮反向跨章落到 1/19（应落 6）。补几次幂等重试等 TOC 就绪。
             UIManager:nextTick(jump)
-            UIManager:scheduleIn(1.0, function() if not settled then guard(jump) end end)
-            UIManager:scheduleIn(1.8, function() if not settled then guard(jump) end end)
-            UIManager:scheduleIn(2.6, function() if not settled then guard(jump) end end)
+            Timer.fire("landing", 1.0, function() if not settled then guard(jump) end end)
+            Timer.fire("landing", 1.8, function() if not settled then guard(jump) end end)
+            Timer.fire("landing", 2.6, function() if not settled then guard(jump) end end)
         end
     end
 
@@ -355,12 +356,12 @@ function M.setup(env)
         -- 0.6.229（缺陷）：同上——漫画在 after_open 里同步落章首，首帧即第 1 页。
         if type(SHARED.comic_layout) == "table" and #SHARED.comic_layout > 0 then
             guard(jump)
-            UIManager:scheduleIn(0.5, function() guard(jump) end)
+            Timer.fire("landing", 0.5, function() guard(jump) end)
         else
             UIManager:nextTick(jump)
         end
         -- TOC 可能比首帧晚一拍建好，1.0s 后再对一次（幂等）
-        UIManager:scheduleIn(1.0, function() guard(jump) end)
+        Timer.fire("landing", 1.0, function() guard(jump) end)
     end
 end
 

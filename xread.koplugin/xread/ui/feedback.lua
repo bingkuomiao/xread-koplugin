@@ -8,6 +8,7 @@ local Err = require("xread.core.err")
 local Plog = require("xread.core.plog")
 local ffiutil = require("ffi/util")
 local _ = require("gettext")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
@@ -125,7 +126,7 @@ function M.attach(XRead, env)
             if not self:_backendUsable() then return end
             if self:_uiHasOverlay() and waited < (max_wait or 60) then
                 waited = waited + 1.5
-                UIManager:scheduleIn(1.5, attempt)
+                Timer.fire("feedback", 1.5, attempt)
                 return
             end
             -- 0.6.259：定时任务里跑的 job 必须就地兜住。它由 UIManager:scheduleIn
@@ -136,7 +137,7 @@ function M.attach(XRead, env)
                 Plog.dlogw("netjob", "fail id=%s", tostring(err_job))
             end
         end
-        UIManager:scheduleIn(delay or 0, attempt)
+        Timer.fire("feedback", delay or 0, attempt)
     end
 
 end

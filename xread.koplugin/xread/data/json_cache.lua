@@ -11,7 +11,7 @@
 -- 约定：所有函数都不抛异常；失败返回 nil/false/0，由调用方决定降级。
 local lfs = require("libs/libkoreader-lfs")
 local Err = require("xread.core.err")
-local function guard(fn, ...) return Err.safe("jc", "jc.guard", nil, fn, ...) end
+local guard = Err.scope("jc", "jc.guard").safe
 local function probe(fn, ...) return Err.probe("jc", "jc.probe", fn, ...) end
 
 local M = {}

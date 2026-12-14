@@ -13,6 +13,7 @@ local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local lfs = require("libs/libkoreader-lfs")
 local LocalIndex = require("xread.quick.local_index")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
@@ -46,7 +47,7 @@ function M.setup(env)
                 return
             end
             if ReaderUI.instance ~= nil and tries < 20 then
-                UIManager:scheduleIn(0.15, doOpen)   -- 旧 ReaderUI 还在拆除，等它收完
+                Timer.fire("local_books", 0.15, doOpen)   -- 旧 ReaderUI 还在拆除，等它收完
                 return
             end
             if ReaderUI.instance ~= nil and after_open then
@@ -76,7 +77,7 @@ function M.setup(env)
         local same_doc = (expected == nil) or (inst and inst.document and inst.document.file == expected)
         local ready = inst and inst.document and UIManager:isWidgetShown(inst) and same_doc
         if ready then
-            UIManager:scheduleIn(0.25, function()
+            Timer.fire("local_books", 0.25, function()
                 UIManager:nextTick(function() Err.safe("misc", "quick.callback.next", nil, callback) end)
             end)
             return
@@ -85,7 +86,7 @@ function M.setup(env)
             Err.safe("misc", "quick.callback", nil, callback)
             return
         end
-        UIManager:scheduleIn(0.05, function() self:_whenReaderPainted(callback, tries + 1) end)
+        Timer.fire("local_books", 0.05, function() self:_whenReaderPainted(callback, tries + 1) end)
     end
 
     -- 本地书（本地书架打开的书）关书 → 直接回「我的首页」（0.6.155）。 本地书没有阅读X工具栏（没有「首页」按钮），原来退出阅读器只能落回文件管理器 /
@@ -287,7 +288,7 @@ function M.setup(env)
         self._local_view = view
         -- 缺封面的后台补：网络段在 fork 里跑完再刷新网格， 顺带把封面存到 EPUB 旁边，下次离线进来也有图。
         if #pending_cover > 0 then
-            UIManager:scheduleIn(0.4, function()
+            Timer.fire("local_books", 0.4, function()
                 for _i, item in ipairs(pending_cover) do
                     self:saveLocalCover(item.shelf, item.mbook._xread_local, function(path)
                         if not path then return end

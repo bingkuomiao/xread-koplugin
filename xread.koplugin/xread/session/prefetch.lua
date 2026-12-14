@@ -6,9 +6,7 @@
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.prefetch")
-local function guard(fn, ...)
-    return Err.safe("session.prefetch", "session.prefetch.guard", nil, fn, ...)
-end
+local guard = Safe.safe
 local Autotest, Plog, Poll, Trapper, logger, _ = D.Autotest, D.Plog, D.Poll, D.Trapper, D.logger, D._
 local ffiutil, XUtil, Paths, MetaCache, ComicLayout, ProgressToast = D.ffiutil, D.XUtil, D.Paths, D.MetaCache, D.ComicLayout, D.ProgressToast
 local SHARED, xreadTocEntries, looksLikeComic, writeComicMark, isComic, readable_error_parts = D.SHARED, D.xreadTocEntries, D.looksLikeComic, D.writeComicMark, D.isComic, D.readable_error_parts

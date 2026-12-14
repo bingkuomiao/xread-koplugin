@@ -19,6 +19,7 @@ local Common = require("xread.quick.common")
 local guard = Common.guard
 local Turn = require("xread.quick.turn")
 local TailPlan = require("xread.quick.tail_plan")
+local Timer = require("xread.core.timer")
 local endOfBookTailPlan = TailPlan.endOfBookTailPlan
 
 local M = {}
@@ -318,7 +319,7 @@ function M.setup(env)
                     hotReload(Context.current(self), path, commit)
                     -- on_ok 可能在 reloadDocument 内同步触发，也可能稍晚（ReaderReady）； 1.5s 后还没提交就认定失败：doc_last 和
                     -- txt_size 一起还原， 保证下一次末章事件还能重新判定、重新 reload。
-                    UIManager:scheduleIn(1.5, function()
+                    Timer.fire("quick.close", 1.5, function()
                         if committed then
                             if self.dlogd then
                                 Plog.dlogd("end_of_book", "hot_reload cost=%.3fs bytes=%d chapters=%d..%d",

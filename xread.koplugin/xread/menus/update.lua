@@ -21,9 +21,7 @@ local Repaint = require("xread.xreadui.repaint")
 local Err = require("xread.core.err")
 -- 0.6.256：本文件不再用裸 pcall，统一走 guard（Err.safe 的薄封装，语义与 pcall 一致：
 -- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
-local function guard(fn, ...)
-    return Err.safe("update", "update.guard", nil, fn, ...)
-end
+local guard = Err.scope("update", "update.guard").safe
 -- 0.6.250：checkUpdateBest 不碰 self，下沉为文件级 local（前置声明，供前面的调用点用）
 local checkUpdateBest
 

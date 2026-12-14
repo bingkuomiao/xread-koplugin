@@ -154,16 +154,24 @@ function Err.probe(mod, op, fn, ...)
     return pcall(fn, ...)
 end
 
---- scope(tag)：把模块前缀绑死，返回 { safe = ..., probe = ... }。
+--- scope(tag, op)：把模块前缀绑死，返回 { safe = ..., text = ..., probe = ... }。
 --- 0.6.258：全仓收口后有几十个文件要各写一对 guard/probe 闭包，
 --- 统一用 scope 绑定，每个文件只多一行：
 ---   local Safe = require("xread.core.err").scope("cache")
 ---   Safe.safe(fn, ...)   -- 记 [ERR]
 ---   Safe.probe(fn, ...)  -- 静默（预期可能失败）
-function Err.scope(tag)
+---
+--- 0.7.3：全仓 20 处 `local function guard(fn, ...) return Err.safe(m, op, nil, fn, ...) end`
+--- 是纯样板（19 处一字不差），改为 `local guard = Err.scope(m, op).safe`。
+--- op 允许显式给出：历史上有几处 op 与 tag 不同名（comic_plate.op、quick.guard、
+--- host.catalog.guard），收口时把原值原样传进来，日志里的 mod/op 与用户报障
+--- 拿到的 E 号前缀都保持不变——纯搬运不该让任何一条旧日志的 grep 失效。
+function Err.scope(tag, op)
     local m = tostring(tag or "misc")
+    local o = tostring(op or (m .. ".guard"))
     local S = {}
-    function S.safe(fn, ...) return Err.safe(m, m .. ".guard", nil, fn, ...) end
+    function S.safe(fn, ...) return Err.safe(m, o, nil, fn, ...) end
+    function S.text(fn, ...) return Err.safe_text(m, o, nil, fn, ...) end
     function S.probe(fn, ...) return Err.probe(m, m .. ".probe", fn, ...) end
     return S
 end

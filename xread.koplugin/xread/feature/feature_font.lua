@@ -11,6 +11,7 @@ local Safe = require("xread.core.err").scope("featurefont")
 local Screen = require("device").screen
 local Plog = require("xread.core.plog")
 local Event = require("ui/event")
+local Timer = require("xread.core.timer")
 local UIManager = require("ui/uimanager")
 
 local M = {}
@@ -57,7 +58,7 @@ function M.setup(env)
                 return false
             end
             self._font_wait_tries = tries
-            UIManager:scheduleIn(0.2, function()
+            Timer.fire("font", 0.2, function()
                 -- 文档可能已经被关掉/换掉，只在同一个 ui 上重试
                 if self.ui == ui then self:applyFontSizePref() end
             end)
@@ -80,7 +81,7 @@ function M.setup(env)
             end)
             -- setFontSize 会触发异步 reflow；等它落定再 UpdatePos，
             -- 否则按旧版式算出的页位置会把阅读位置带偏。
-            UIManager:scheduleIn(0.15, function()
+            Timer.fire("font", 0.15, function()
                 if self.ui ~= ui then return end
                 Safe.safe(function() ui:handleEvent(Event:new("UpdatePos")) end)
             end)

@@ -11,8 +11,11 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
+# 0.7.2：cache 域已拆成 feature/cache/*，统一合并读取（见 tests/lib/plugin_text.py）
+sys.path.insert(0, str(root.parent / "tests" / "lib"))
+from plugin_text import cache_domain
 toast = (root / "xread/ui/progress_toast.lua").read_text(encoding="utf-8")
-cache = (root / "xread/feature/feature_book_cache.lua").read_text(encoding="utf-8")
+cache = cache_domain(root)
 
 assert "function M.abort()" in toast, "缺少外部取消入口 ProgressToast.abort"
 assert "toast.aborted = true" in toast, "取消按钮未置 aborted"

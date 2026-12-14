@@ -23,7 +23,8 @@ local Night = require("xread.reader.reader_night")
 -- 从未定义，guard(nil, ...) 每次都抛 "not a function"，工具栏拿不到当前话。
 local LocalUtil = require("xread.core.local_util")
 local Err = require("xread.core.err")
-local function guard(fn, ...) return Err.safe("toolbar", "toolbar.guard", nil, fn, ...) end
+local Timer = require("xread.core.timer")
+local guard = Err.scope("toolbar", "toolbar.guard").safe
 local wallClock = WallClock.now
 
 local M = {}
@@ -273,7 +274,7 @@ function XRead:showMiuiToolbar()
     -- 原来这里每呼出一次工具栏就同步打 2 个请求（各 3s 超时，最坏阻塞 6s），
     -- 表现就是「点正文中央，工具栏好几秒才响应」。状态由首页心跳维护（60s 一次），
     -- 只有从未探测过（nil）时才在后台补一次。
-    UIManager:scheduleIn(0.5, function()
+    Timer.fire("toolbar_ui", 0.5, function()
         if not panel or panel.closed then return end
         local healthy = self._health_ok
         if healthy == nil then
@@ -311,7 +312,7 @@ function XRead:showMiuiToolbar()
     SHARED._panel_just_opened = true
     UIManager:nextTick(function() SHARED._panel_just_opened = nil end)
     -- 首帧用 fast（A2）抢时间，0.45s 后再用 ui 局部刷新把文字精修一遍
-    UIManager:scheduleIn(0.45, function()
+    Timer.fire("toolbar_ui", 0.45, function()
         if not (panel and panel.panel_dimen) or panel.closed then return end
         guard(function()
             UIManager:setDirty(panel, function() return "ui", panel.panel_dimen end)

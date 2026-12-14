@@ -17,6 +17,7 @@ local Overlay = require("xread.ui.overlay")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local _ = require("gettext")
+local Timer = require("xread.core.timer")
 
 local M = {}
 local live = nil
@@ -89,7 +90,7 @@ function M.show(opts)
 
     local timeout = tonumber(opts.timeout)
     if timeout and timeout > 0 then
-        UIManager:scheduleIn(timeout, function()
+        Timer.fire("message_box", timeout, function()
             if live == box then box:close() end
         end)
     end
@@ -136,7 +137,7 @@ function M.toast(text, timeout)
     Overlay.show(box, { channel = "toast", replace = true })
     local t = tonumber(timeout) or 2.2
     if t > 0 then
-        UIManager:scheduleIn(t, function()
+        Timer.fire("message_box", t, function()
             if toast_live == box then M.closeToast() end
         end)
     end

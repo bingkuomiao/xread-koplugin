@@ -29,9 +29,7 @@ local wallClock = WallClock.now
 local xreadTocEntries = LocalUtil.xreadTocEntries
 local isComic = LocalUtil.isComic
 
-local function guard(fn, ...)
-    return Err.safe("xread.host.catalog", "host.catalog.guard", nil, fn, ...)
-end
+local guard = Err.scope("xread.host.catalog", "host.catalog.guard").safe
 
 function M.setup(env)
     local XRead = env.XRead

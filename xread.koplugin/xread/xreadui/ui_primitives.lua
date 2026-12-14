@@ -25,6 +25,7 @@ local U = require("xread.xreadui.util")
 local ImageWidget = require("ui/widget/imagewidget")
 local Memory = require("xread.xreadui.memory")
 local Tokens = require("xread.xreadui.tokens")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
@@ -310,7 +311,7 @@ function Button:onTapSelect()
     -- 先亮 100ms 再执行回调：e-ink 上能看到按压反馈，又不会让翻页明显变慢。
     self._pressed = true
     UIManager:setDirty(self, "ui")
-    UIManager:scheduleIn(0.10, function()
+    Timer.fire("ui", 0.10, function()
         self._pressed = false
         UIManager:setDirty(self, "ui")
         if self.callback then self.callback(self.dimen:copy()) end

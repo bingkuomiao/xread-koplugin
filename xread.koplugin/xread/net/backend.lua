@@ -23,6 +23,7 @@ function M.setup(env)
 -- 现在：真要发网络请求之前，先用子进程做一次 2.5s 的 TCP 探活（UI 不冻结）， 失败立刻弹一条「连不上哪台机器 + 去地址管理改」的提示，并在 25s 内不再重试，
 -- 避免用户每点一次都白等一次超时。探活通过后才在主线程发正式请求。
 local BackendProbe = require("xread.net.backend_probe")
+local Timer = require("xread.core.timer")
 -- 后端不可达后的冷却窗口（秒）
 local BACKEND_DOWN_COOLDOWN = 25
 --- 当前配置的后端地址（空串表示还没填）
@@ -343,7 +344,7 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
         self._token_user = username
         -- 换账号后上面清掉了书架缓存：这里主动拉一次新账号的书架回填， 否则每次进首页/书架都会走「探活 + 登录 + 全量拉取」慢路径（用户反馈的卡顿）。
         -- 走 runQuiet 后台通道（错峰、不冻结 UI），失败无声（pcall 已吞，离线时不影响首页）。
-        UIManager:scheduleIn(0.35, function()
+        Timer.fire("net", 0.35, function()
             self:runQuiet(function()
                 local ok_shelf, books = Safe.safe(function() return self.client:getBookshelf() end)
                 if ok_shelf and type(books) == "table" and #books > 0 then
@@ -359,7 +360,7 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     end
     if defer_login then
         -- 先让设置页关掉、界面重绘完，再去登录
-        UIManager:scheduleIn(0.3, function() Safe.safe(doLogin) end)
+        Timer.fire("net", 0.3, function() Safe.safe(doLogin) end)
     else
         doLogin()
     end

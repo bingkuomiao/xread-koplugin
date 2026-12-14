@@ -6,9 +6,7 @@
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_chapter")
-local function guard(fn, ...)
-    return Err.safe("session.open_chapter", "session.open_chapter.guard", nil, fn, ...)
-end
+local guard = Safe.safe
 local Autotest, Plog, Perf, UIManager, _, T = D.Autotest, D.Plog, D.Perf, D.UIManager, D._, D.T
 local ffiutil, lfs, XUtil, Paths, ComicPlate, MiuiUtil = D.ffiutil, D.lfs, D.XUtil, D.Paths, D.ComicPlate, D.MiuiUtil
 local ProgressToast, SHARED, BG, pageChapterIndex, looksLikeComic, chapterHtmlHead = D.ProgressToast, D.SHARED, D.BG, D.pageChapterIndex, D.looksLikeComic, D.chapterHtmlHead

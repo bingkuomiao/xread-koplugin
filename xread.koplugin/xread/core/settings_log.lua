@@ -9,7 +9,7 @@ local Paths = require("xread.core.paths")
 local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")
 local Trace = require("xread.core.trace")
-local function guard(fn, ...) return Err.safe("settings", "settings.guard", nil, fn, ...) end
+local guard = Err.scope("settings", "settings.guard").safe
 local function probe(fn, ...) return Err.probe("settings", "settings.probe", fn, ...) end
 local wallClock = WallClock.now
 

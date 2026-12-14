@@ -278,6 +278,28 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 出包：`xread.koplugin_v0.7.1_20261214-1229.tar.gz` 575016 B（md5 `a0c23ae3ae2eb8c4d413da9a963cea99`）/ `.zip` 694879 B（md5 `3474c23862ab927a1346e8a479cfff2b`），227 文件，REPRODUCIBLE。
 - **已上传 NAS**：远端 md5 一致；`webdav_e2e.sh 0.5.6` PASS（挑中 0.7.1 → 下载 227 文件 → 本地升到 0.7.1）。服务端清到 0.7.1 / 0.7.0 / 0.6.302。
 
+**v0.7.2 / v0.7.3 结构收口（2026-12-14，两批纯搬代码，不排功能）**
+
+批次 1（0.7.2）：拆开 `feature_book_cache`
+- 事实核对：1,458 行、110 个 `function`、顶层只暴露一个 `M.setup`；0.6.263 其实已先按链路拆成 `install_remove/download/cache/comic` 四块，只是都还挤在同一个文件里。所以这次是**把四块搬成独立模块**，不是重新切分逻辑。
+- 落地：`feature/cache/{remove 126, download 248, cache_ops 231, comic_open 692, pack 219, guard 8}.lua`；`feature_book_cache.lua` 剩 30 行装配（`Pack.init(env)` + 四个 `setup`）。方法仍挂在同一个 `XRead` 上，调用点、日志、错误号全部不变。
+- 装配块按仓库约定改名 `M.setup(env)`（用例 91 明确禁止模块再定义 `M.install`）。
+- **行数没有下降**：36,335 → 36,434（+99 全是新文件头部的 require）。买到的是「改缓存不用在 1,400 行里定位」，最大文件 1458 → 692 行。
+
+批次 2（0.7.3）：延时任务与异常守卫各收口到一处
+- 47 处裸 `UIManager:scheduleIn` 收口到 `core/timer`：新增 `Timer.fire(prefix, delay, fn)`，key 自动唯一——同前缀的多拍**互不撤销**（`landing` 的 0.25/0.6/1.0/1.5/2.0 五个累进探测点就是靠这个才安全），并可按前缀批量撤（关页 `Timer.cancel_prefix`）。
+- 兜底只写在一个出口：`Timer` 的 task 统一走 `Err.safe`。此前每个调用点都得自己记得包 guard（`ui/feedback` 里那段注释讲的就是这个坑），漏一处就是「点一下弹错误框并拆掉阅读器」。调用点已经包过 guard 的不会重复记日志（`Err.safe` 见到内层 E 号原样透传）。
+- 保留原样的 4 处（本身就是调度器，撤不掉）：`core/timer`（实现本体）、`core/poll`（轮询骨架）、`core/perf`（看门狗自调度）、`core/activity_status`（自带 `clear_timer` 句柄 + `unschedule`）。`reader_page` 的翻页工具栏防抖原来自己持句柄 `unschedule`，改成 `Timer.after(Timer.key_for(self,"page_chrome"))` + `Timer.cancel`，否则直换 `fire` 会撤不到旧拍。
+- 20 处 `local function guard(fn, ...) return Err.safe(m, op, nil, fn, ...) end` 统一成 `local guard = Err.scope(m, op).safe`：`Err.scope` 新增**显式 op** 与 `.text` 变体，日志里的 mod/op 与 E 号前缀一字不变（用户报过的号还能 grep 到）。
+- lint：`schedule_in` 基线从 21 个文件 53 处压到 4 个骨架文件 6 处；新增 **R10**（禁止手写 guard 样板，must be 0）。两条都做了反向验证——放一个探针文件进去，lint 立刻报红，删掉即恢复 OK。
+- 依赖边 623 → 640（+17 就是 17 个文件各多一行 `require("xread.core.timer")`，无新增环，双向依赖仍为 0）。
+
+测试侧欠账（批次 1 留下的，这次一并补）
+- 0.7.2 拆分后仍有 **9 条用例按「一个文件」读 `feature_book_cache.lua`** 并断言内容（预取上限、页脚补画、加载牌入口、`Poll.every` 落点、guard 定义、下载进度兜底），读到的已是 30 行空壳——用例红、产品没坏，属于断言绑死了文件位置。
+- 处理：新增 `tests/lib/plugin_text.py` 的 `cache_domain(root)`，把装配入口与 `cache/*.lua` 合并成一份文本；`103/104/135/144/84/92_comic_open` 改用它，`71` 直接指向 `cache/download.lua`，`93` 的两处 `Poll.every` 落点改到 `cache/comic_open.lua`，`123` 的 guard 断言改为认 `Err.scope` 形式。
+- 教训：**结构搬家必须跑全量（至少全跑结构类用例）**。断言绑死文件位置与产品缺陷长得很像，只看定向结果分不出来。
+- 出包：`xread.koplugin_v0.7.3_20261214-1258.tar.gz` 578199 B（md5 `18fdd31fa30d8908db4010a1e9bb518e`）/ `.zip` 702935 B（md5 `7ecbf943e5cf6f20a0345476f22426c9`），233 文件（其中 Lua 148），REPRODUCIBLE。
+
 ## 六、常见问题
 
 | 现象 | 原因 / 处理 |

@@ -9,9 +9,7 @@ local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")
 -- 0.6.231：裸 pcall 收成可回查错误号的守卫（立即执行，语义与 pcall 一致：
 -- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
-local function guard(fn, ...)
-    return Err.safe("main", "main.guard", nil, fn, ...)
-end
+local guard = Err.scope("main", "main.guard").safe
 local Perf = require("xread.core.perf")
 local DataStorage  = require("datastorage")
 local LuaSettings  = require("luasettings")

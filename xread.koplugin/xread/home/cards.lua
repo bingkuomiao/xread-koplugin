@@ -28,9 +28,7 @@ local Err = require("xread.core.err")
 -- 只做「给定数据 + 尺寸 -> widget」，不碰 HomeWidget 的实例状态。
 -- 0.6.256：本文件不再用裸 pcall，统一走 guard（Err.safe 的薄封装，语义与 pcall 一致：
 -- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
-local function guard(fn, ...)
-    return Err.safe("home_view", "home_view.guard", nil, fn, ...)
-end
+local guard = Err.scope("home_view", "home_view.guard").safe
 
 -- 0.6.265（#16）：简介字段名各源不统一，按优先级取第一个非空字符串。
 local INTRO_KEYS = { "description", "intro", "summary", "desc", "introduction", "bookIntro", "abstract" }

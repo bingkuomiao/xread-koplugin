@@ -12,6 +12,9 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
+# 0.7.2：cache 域已拆成 feature/cache/*，统一合并读取（见 tests/lib/plugin_text.py）
+sys.path.insert(0, str(root.parent / "tests" / "lib"))
+from plugin_text import cache_domain
 
 def read(rel):
     if rel.endswith("feature_quick_actions.lua"):
@@ -46,7 +49,7 @@ body = ob_src[ob:nxt if nxt > 0 else len(ob_src)]
 assert "on_tap = function() self:_plateTapOpenMenu() end" in body, \
     "openBook 的加载牌没有走统一入口"
 
-cache = read("xread/feature/feature_book_cache.lua")
+cache = cache_domain(root)
 assert "on_tap = function() self:_plateTapOpenMenu() end" in cache, \
     "缓存分支的加载牌没有走统一入口"
 

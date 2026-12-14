@@ -20,6 +20,8 @@ R7  单函数长度棘轮（0.6.261）：>= r7_cap 行的巨型函数只许减�
 R9  内部模块必须用点号 require（0.6.277 硬规则）：require("xread/a/b") 与
     require("xread.a.b") 在 package.loaded 里是两条键，会各自执行一遍模块体——
     模块级 local 状态被复制成两份（timer 的任务表就是这么裂开的）。dev/ 与 tools/ 不查。
+R10 guard 样板（0.7.3 硬规则）：不许再手写 `local function guard(fn, ...) return Err.safe(...) end`，
+    统一 `local guard = Err.scope(tag, op).safe`（op 保留历史值，日志口径不变）。
 
 用法：
   python3 tools/lint_xread.py            # 检查
@@ -43,6 +45,9 @@ ERR_ID_VAR_RE = re.compile(r'(\.\.\s*err_id\b)|(tostring\s*\(\s*err\s*\))')
 UI_TEXT_HINT_RE = re.compile(r'(text\s*=|InfoMessage|Notification|message\s*=|title\s*=)')
 # R5：裸延时调度
 SCHEDULE_RE = re.compile(r'UIManager\s*:\s*scheduleIn\s*\(')
+# R10：手写 guard 样板（0.7.3）
+GUARD_BOILER_RE = re.compile(
+    r'local\s+function\s+guard\w*\s*\(\s*fn\s*,\s*\.\.\.\s*\)\s*return\s+Err\s*\.\s*(?:safe|safe_text)\s*\(')
 # R6：顶层裸赋值
 GLOBAL_ASSIGN_RE = re.compile(r'^([A-Za-z_]\w*)\s*=(?!=)')
 LOCAL_DECL_RE = re.compile(r'\blocal[ \t]+(?:function[ \t]+)?([A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*)')
@@ -53,6 +58,26 @@ SHARED_DECL_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:nil|\"none\")")
 
 
 SLASH_REQ_RE = re.compile(r'require\("(xread/[^"]*)"\)')
+
+
+def guard_boilerplate():
+    """R10：手写的 guard 样板行。
+
+    0.7.3 收口前全仓有 20 处 `local function guard(fn, ...) return Err.safe(m, op, nil, fn, ...) end`，
+    19 处一字不差。这类「每文件抄一遍」的守卫最怕调用点包了、定义没跟上
+    （0.6.230 的 feature_quick_actions 就是这么开书即崩的）。统一改成
+    `local guard = Err.scope(tag, op).safe`，由 Err 保证签名与错误号一致。
+    """
+    out = []
+    for f in sorted(SRC.rglob('*.lua')):
+        rel = str(f.relative_to(ROOT)).replace('\\', '/')
+        text = f.read_text(encoding='utf-8', errors='replace')
+        for i, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith('--'):
+                continue
+            if GUARD_BOILER_RE.search(line):
+                out.append(f'{rel}:{i}: {line.strip()}')
+    return out
 
 
 def slash_requires():
@@ -300,6 +325,11 @@ def main():
     if slashes:
         fails.append(f'R9 内部模块斜杠 require {len(slashes)} 处（会加载出第二份模块实例）')
         fails.extend('  - ' + x for x in slashes)
+    guard_boiler = guard_boilerplate()
+    if guard_boiler:
+        fails.append(f'R10 手写 guard 样板 {len(guard_boiler)} 处'
+                     f'（统一 local guard = Err.scope(tag, op).safe）')
+        fails.extend('  - ' + x for x in guard_boiler)
     unknown_shared = shared_unknown()
     if unknown_shared:
         fails.append(f'R8 未登记的 SHARED 字段 {len(unknown_shared)} 处（先在 xread/core/shared.lua 登记）')
@@ -324,7 +354,8 @@ def main():
           f'bare_global={len(bare_globals)} (must be 0), '
           f'long_functions={len(funcs)} (baseline {len(b_funcs)}), '
           f'shared_unknown={len(shared_unknown())} (must be 0), '
-          f'slash_require={len(slash_requires())} (must be 0)')
+          f'slash_require={len(slash_requires())} (must be 0), '
+          f'guard_boilerplate={len(guard_boiler)} (must be 0)')
     return 0
 
 

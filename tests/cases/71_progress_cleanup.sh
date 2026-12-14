@@ -7,10 +7,11 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-71 下载/导出进度异常兜底"
 
-SRC="$PLUGIN_SRC/xread/feature/feature_book_cache.lua"
-[ -f "$SRC" ] || fail "找不到 feature_book_cache.lua: $SRC"
+# 0.7.2：下载链路整体搬到 xread/feature/cache/download.lua（feature_book_cache 只剩装配入口）
+SRC="$PLUGIN_SRC/xread/feature/cache/download.lua"
+[ -f "$SRC" ] || fail "找不到 cache/download.lua: $SRC"
 
-/opt/koreader/lib/koreader/luajit -e "assert(loadfile('$SRC'))" || fail "feature_book_cache.lua 语法错误"
+/opt/koreader/lib/koreader/luajit -e "assert(loadfile('$SRC'))" || fail "cache/download.lua 语法错误"
 
 python3 - "$SRC" <<'PY'
 import sys

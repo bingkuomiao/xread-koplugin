@@ -25,9 +25,7 @@ local Timer = require("xread.core.timer")
 
 local readable_error_parts = LocalUtil.readable_error_parts
 
-local function guard(fn, ...)
-    return Err.safe("xread.host.shelf_ui", "host.shelf_ui.guard", nil, fn, ...)
-end
+local guard = Err.scope("xread.host.shelf_ui", "host.shelf_ui.guard").safe
 
 function M.setup(env)
     local XRead = env.XRead

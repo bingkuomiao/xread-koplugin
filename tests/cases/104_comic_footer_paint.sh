@@ -13,6 +13,9 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
+# 0.7.2：cache 域已拆成 feature/cache/*，统一合并读取（见 tests/lib/plugin_text.py）
+sys.path.insert(0, str(root.parent / "tests" / "lib"))
+from plugin_text import cache_domain
 
 footer = (root / "xread" / "reader" / "reader_footer.lua").read_text(encoding="utf-8")
 assert "function M.forceComicFooterPaint(self, reason)" in footer, "缺少漫画页脚补画方法"
@@ -27,7 +30,7 @@ sched = footer[footer.find("function M.scheduleComicFooterPaint"):]
 assert "self._comic_footer_paint_gen" in sched, "补画调度没有代次保护"
 assert "{ 1.3, 2.6 }" in sched, "补画两拍时点不对"
 
-cache = (root / "xread" / "feature" / "feature_book_cache.lua").read_text(encoding="utf-8")
+cache = cache_domain(root)
 assert 'Footer.scheduleComicFooterPaint(self, "comic_open")' in cache, "openIt 没有触发漫画页脚补画"
 print("comic_footer_paint=1")
 PY

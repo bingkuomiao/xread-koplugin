@@ -13,6 +13,7 @@ local Plog = require("xread.core.plog")
 local MessageBox = require("xread.ui.message_box")
 
 local Trace = require("xread.core.trace")
+local Timer = require("xread.core.timer")
 --- ctx 需要：Context / Perf / Repaint / SHARED / UIManager / Autotest /
 ---           autotest_now / wallClock / guard
 function M.open(ctx, self, path, after_open)
@@ -54,7 +55,7 @@ function M.open(ctx, self, path, after_open)
     -- 十有八九是这扇门还开着，日志里能直接看到何时关、有没有按时关。
     Plog.dlogd("footer_gate", "on gen=%d path=%s", gate_gen,
         tostring(path and path:match("[^/\\]+$")))
-    UIManager:scheduleIn(6.5, function()
+    Timer.fire("open_html", 6.5, function()
         if SHARED.footer_gate_gen == gate_gen then
             if SHARED.footer_gate then Plog.dlogd("footer_gate", "off gen=%d after=6.5s", gate_gen) end
             SHARED.footer_gate = nil
@@ -93,7 +94,7 @@ function M.open(ctx, self, path, after_open)
         end
         -- 0.6.129：换文档结束后再解锁页尾单独刷新（0.35s/1.1s 两次 settle 全刷之后再放行），
         -- 让「新页码」第一次出现在屏幕上时，一定与正文的整屏刷同一帧。
-        UIManager:scheduleIn(1.15, function()
+        Timer.fire("open_html", 1.15, function()
             if SHARED.footer_gate_gen == gate_gen then
                 if SHARED.footer_gate then
                     Plog.dlogd("footer_gate", "off gen=%d after=1.15s", gate_gen)
@@ -115,7 +116,7 @@ function M.open(ctx, self, path, after_open)
             self._open_retry = (self._open_retry or 0) + 1
             Plog.dlogw("open_retry", "want=%s got=%s try=%d", tostring(path),
                 tostring(cur_file), self._open_retry)
-            UIManager:scheduleIn(0.5, function()
+            Timer.fire("open_html", 0.5, function()
                 if open_gen ~= self._open_gen then return end
                 guard(function()
                     local tf = io.open(path, "a")
@@ -178,7 +179,7 @@ function M.open(ctx, self, path, after_open)
             guard(function() self:memGuard("open") end)
             resumeAndThen()
         else
-            UIManager:scheduleIn(0.05, waitReaderShown)
+            Timer.fire("open_html", 0.05, waitReaderShown)
         end
     end
     wrapped_after_open = function()
@@ -241,7 +242,7 @@ function M.open(ctx, self, path, after_open)
             -- 0.6.195：没有可复用实例时也要快——只等最多 0.6s（6×100ms），
             -- 拆不完就交给 showReader 自己收尾（它会先 closing reader 再建新的）。
             if ReaderUI.instance ~= nil and tries < 6 then
-                UIManager:scheduleIn(0.1, function() guard(doOpen) end)
+                Timer.fire("open_html", 0.1, function() guard(doOpen) end)
                 return
             end
             self._opening_book = false

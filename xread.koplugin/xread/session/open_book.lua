@@ -6,9 +6,7 @@
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_book")
-local function guard(fn, ...)
-    return Err.safe("session.open_book", "session.open_book.guard", nil, fn, ...)
-end
+local guard = Safe.safe
 local Autotest, Plog, Perf, _, T, ffiutil = D.Autotest, D.Plog, D.Perf, D._, D.T, D.ffiutil
 local Paths, ComicPlate, Repaint, SHARED, isComic, autotest_now = D.Paths, D.ComicPlate, D.Repaint, D.SHARED, D.isComic, D.autotest_now
 local wallClock = D.wallClock

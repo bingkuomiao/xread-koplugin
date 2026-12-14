@@ -8,6 +8,7 @@
 local Safe = require("xread.core.err").scope("gesturebridge")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
+local Timer = require("xread.core.timer")
 
 local Bridge = {}
 local dispatching = false
@@ -55,7 +56,7 @@ local function stabilize_xread_root()
         end
     end
     UIManager:nextTick(settle)
-    UIManager:scheduleIn(.12, settle)
+    Timer.fire("gesture", .12, settle)
 end
 
 local function configured(gm, id, ges)

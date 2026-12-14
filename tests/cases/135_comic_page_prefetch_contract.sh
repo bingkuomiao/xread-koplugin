@@ -12,9 +12,12 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
+# 0.7.2：cache 域已拆成 feature/cache/*，统一合并读取（见 tests/lib/plugin_text.py）
+sys.path.insert(0, str(root.parent / "tests" / "lib"))
+from plugin_text import cache_domain
 # 0.6.287：按页预取族已从 main.lua 搬进 xread/session/prefetch.lua
 main = (root / "xread" / "session" / "prefetch.lua").read_text(encoding="utf-8")
-cache = (root / "xread" / "feature" / "feature_book_cache.lua").read_text(encoding="utf-8")
+cache = cache_domain(root)
 
 seg = main[main.find("function XRead:_maybePrefetchAdjacentByPage"):]
 seg = seg[:seg.find("function XRead:_prefetchCurrentContent")]

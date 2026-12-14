@@ -32,9 +32,7 @@ local live_gen = nil
 local WATCHDOG_SECS = 40
 
 -- 裸 pcall 收成可回查错误号的守卫（lint 棘轮不允许新增裸 pcall）。
-local function guard(fn, ...)
-    return Err.safe("ui", "comic_plate.op", nil, fn, ...)
-end
+local guard = Err.scope("ui", "comic_plate.op").safe
 
 local Plate = InputContainer:extend{}
 

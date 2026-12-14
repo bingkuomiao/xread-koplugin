@@ -18,6 +18,7 @@ local Common = require("xread.quick.common")
 local guard = Common.guard
 local prefetchPageNo = Common.prefetchPageNo
 local Turn = require("xread.quick.turn")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
@@ -119,7 +120,7 @@ function M.setup(env)
             end
         end
         if self._page_chrome_task then
-            guard(function() UIManager:unschedule(self._page_chrome_task) end)
+            Timer.cancel(Timer.key_for(self, "page_chrome"))
             self._page_chrome_task = nil
         end
         local task
@@ -129,7 +130,7 @@ function M.setup(env)
             guard(function() self:_refreshReaderChromeFromPage() end)
         end
         self._page_chrome_task = task
-        UIManager:scheduleIn(0.3, task)
+        Timer.after(Timer.key_for(self, "page_chrome"), 0.3, task)
     end
     -- 按当前页码重算「第 N / M 章」和章节名，刷新正文工具栏 + 底栏。 原来只有 onReaderReady（打开/跳章）时刷一次，正常翻页跨章后一直是旧章节名。
     function XRead:_refreshReaderChromeFromPage(retry)
@@ -165,7 +166,7 @@ function M.setup(env)
                     Autotest.logf("chrome_retry idx=%s retry=%s pageno=%s",
                         tostring(idx), tostring(retry), tostring(footer and footer.pageno))
                 end
-                UIManager:scheduleIn(0.4, function()
+                Timer.fire("reader_page", 0.4, function()
                     guard(function() self:_refreshReaderChromeFromPage(retry + 1) end)
                 end)
             end
@@ -399,7 +400,7 @@ function M.setup(env)
         -- 0.6.132：两个覆盖层的 close 已各自排出整屏 full（同 tick 由 KOReader 合并成一次），不再需要 0.12s 后的 after() 补刷。
         -- 0.6.128：移除 0.6.123 的 1.35s 长延迟，恢复即时刷新。 此前用「掐空门控 + 多重延迟」控制页码/正文先后，反复出现时序错位。 现在页尾回归
         -- ReaderFooter 原生绘制；这里只做章节名/进度的常规校正， 短延迟 0.15s 仅用于等文档就绪，不再人为拖到正文 settle 之后。
-        UIManager:scheduleIn(0.15, function()
+        Timer.fire("reader_page", 0.15, function()
             guard(function() self:_refreshReaderChromeFromPage() end)
         end)
     end

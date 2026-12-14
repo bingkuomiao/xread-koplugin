@@ -52,7 +52,7 @@ local function reapSubProcessAsync(pid, tries)
         Err.safe("misc", "main.subproc.kill3", nil, ffiutil.terminateSubProcess, pid)
         return
     end
-    UIManager:scheduleIn(0.5, function() reapSubProcessAsync(pid, tries) end)
+    Timer.fire("reap", 0.5, function() reapSubProcessAsync(pid, tries) end)
 end
 local function display_address(addr)
     local f = require("xread.net.backend").display_address

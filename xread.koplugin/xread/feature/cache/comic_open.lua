@@ -3,6 +3,7 @@
 -- 点开漫画时「下载当前话并打开」（当前话等包，后续话异步成包）。
 -- 0.7.2：从 feature_book_cache.lua 的 install_comic 整块搬出，行为不变。
 local Plog = require("xread.core.plog")
+local Timer = require("xread.core.timer")
 local UIManager = require("ui/uimanager")
 local Poll = require("xread.core.poll")
 local lfs = require("libs/libkoreader-lfs")
@@ -46,7 +47,7 @@ function M.setup(env)
                 local ok, done = guard(ffiutil.isSubProcessDone, pid)
                 if ok and done then return end
                 if tries > 10 then guard(ffiutil.terminateSubProcess, pid) return end
-                UIManager:scheduleIn(0.4, reap)
+                Timer.fire("cache.comic", 0.4, reap)
             end
             reap()
         end
@@ -260,7 +261,7 @@ function M.setup(env)
         local cur = tonumber(SHARED.index) or tonumber(SHARED.doc_first) or 0
         if cur == tonumber(index) then
             -- 还停在这一话：30s 后再看一次
-            UIManager:scheduleIn(30, function()
+            Timer.fire("cache.comic", 30, function()
                 self:_comicExtendIfNeeded(book, chapters, index, attempt + 1)
             end)
             return
@@ -391,7 +392,7 @@ function M.setup(env)
             -- 0.6.259：改到子进程。这条 saveBookProgress 是**同步 HTTP**（超时 5s，
             -- token 过期还要先登录一次），挂在 0.5s 定时器上跑 UI 线程 —— 跨话到下一话
             -- 第一页时正好撞上它，真机表现就是「缓存里明明已经有这一话，还是卡一下」。
-            UIManager:scheduleIn(0.5, function()
+            Timer.fire("cache.comic", 0.5, function()
                 local book_url = book.bookUrl or book.name
                 local zero = math.max(0, start_index - 1)
                 local client, meta_cache = self.client, self.meta_cache

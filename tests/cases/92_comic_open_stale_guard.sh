@@ -13,7 +13,10 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-cache = (root / "xread" / "feature" / "feature_book_cache.lua").read_text(encoding="utf-8")
+# 0.7.2：cache 域已拆成 feature/cache/*，统一合并读取（见 tests/lib/plugin_text.py）
+sys.path.insert(0, str(root.parent / "tests" / "lib"))
+from plugin_text import cache_domain
+cache = cache_domain(root)
 quick = ((root / "xread" / "feature" / "feature_quick_actions.lua").read_text(encoding="utf-8")
          + "\n" + "\n".join(p.read_text(encoding="utf-8")
                             for p in sorted((root / "xread" / "quick").glob("*.lua"))))
@@ -36,7 +39,7 @@ print("comic_stale_guard=1")
 PY
 [ "$?" -eq 0 ] || fail "漫画旧书防护契约未通过"
 
-for f in xread/feature/feature_book_cache.lua xread/feature/feature_quick_actions.lua; do
+for f in xread/feature/feature_book_cache.lua $(cd "$PLUGIN_SRC" && ls -1 xread/feature/cache/*.lua) xread/feature/feature_quick_actions.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

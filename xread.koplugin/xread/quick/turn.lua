@@ -3,6 +3,7 @@
 
 local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
@@ -16,7 +17,7 @@ M.DEDUPE_SEC = 4
         if Autotest.enabled() then
             Autotest.logf("chapter_turn begin reason=%s gen=%s", tostring(reason), tostring(gen))
         end
-        UIManager:scheduleIn(8, function()
+        Timer.fire("turn", 8, function()
             if SHARED._chapter_turning_gen == gen then
                 SHARED._chapter_turning = nil
                 SHARED._chapter_turn_reason = nil
