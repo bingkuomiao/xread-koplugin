@@ -103,11 +103,10 @@ function M._build_header(self, children, m)
     if account=="" then account="未登录" end
     local battery=tostring(self.opts.battery_text or "--%")
     local sync=tostring(self.opts.sync_text or "已连接")
-    -- 0.6.301：昵称最多 20 个单位（10 个汉字）。短昵称仍按 22% 收窄，保持原布局；
-    -- 超长时上限放到 32%，让 10 个汉字尽量单行显示，窄屏再由 TextBoxWidget 折成两行。
+    -- 0.7.4：昵称宽度口径与正文顶栏共用 U.nickname_cell_width（最宽 32%，超长截断）。
+    -- 原来的 22%/32% 分档其实等价于「min(自然宽, 32%)」，一并收掉，两页只剩一处规则。
     local account_natural=measured(account,label_face,true)+inside*2
-    local account_ratio=account_natural>math.floor(header_w*.22) and .32 or .22
-    local account_width=math.min(math.floor(header_w*account_ratio),account_natural)
+    local account_width=U.nickname_cell_width(account_natural,header_w)
     local battery_width=math.max(min_hit,icon_size+UiScale.dp(3,2,5)+measured("100%",label_face,true)+inside*2)
     local sync_width=math.min(math.floor(header_w*.19),icon_size+UiScale.dp(3,2,5)+measured(sync,label_face,true)+inside*2)
     local time_string=tostring(self.opts.time_text or "--:--")
@@ -150,7 +149,9 @@ function M._build_header(self, children, m)
     end,self.opts.on_header_title,0)
     local account_cell
     add("account",account_width,function(w)
-        account_cell=Ui.textbox(account,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
+        -- 0.7.4：单行显示，与正文顶栏同一规则（见 U.nickname_cell_width）。
+        -- 原来用 TextBoxWidget，昵称一超过格子宽度就折成两行，两页长得不一样。
+        account_cell=Ui.text(account,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
         return account_cell
     end,self.opts.on_account,4)
     -- Wi-Fi 图标只是状态展示：不再回退到 on_quick_panel，避免误触跳到书架。

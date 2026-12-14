@@ -42,14 +42,33 @@ seg = account[i:i + 400]
 assert "validate = MU.nickname_width_ok" in seg, "账号管理昵称字段没有加长度校验"
 
 toolbar = read("xread/xreadui/reader_toolbar.lua")
-ok_nick = toolbar.count('nickname_label or "", enabled = true, text_align = "center", bold = true, multiline = true')
+# 0.7.4：昵称改成单行，与首页顶栏共用同一字号与宽度口径
+ok_nick = toolbar.count('nickname = true, face_token = U.NICKNAME_HEADER_FACE')
 all_nick = toolbar.count('nickname_label or "", enabled = true')
 assert ok_nick == 2 and ok_nick == all_nick, \
-    f"阅读工具栏昵称条目没有全部开启 multiline（{ok_nick}/{all_nick}）"
+    f"阅读工具栏昵称条目没有全部走共用规格（{ok_nick}/{all_nick}）"
+assert 'nickname_label or "", enabled = true, text_align = "center", bold = true, multiline = true' not in toolbar, \
+    "阅读工具栏昵称仍在用 multiline（3 个汉字的昵称也会被折成两行）"
+assert "status_intrinsic_width(entry, height, width)" in toolbar, \
+    "状态行没有把整行宽传给宽度计算，昵称宽度上限无从判断"
+assert "if entry.nickname then" in toolbar, "状态行没有对昵称套用共用宽度口径"
 
 layout = read("xread/home/layout.lua")
-assert "and .32 or .22" in layout, "首页昵称宽度上限没有按长短分档放宽"
+assert "U.nickname_cell_width(account_natural,header_w)" in layout, \
+    "首页昵称宽度没有走共用口径 U.nickname_cell_width"
+assert "and .32 or .22" not in layout, "首页昵称宽度仍在用本地的 22%/32% 分档"
 assert "account_natural" in layout, "首页没有取昵称自然宽度"
+assert "Ui.text(account,w,m.header_h" in layout, "首页昵称不是单行 TextWidget（会折行）"
+
+assert "U.NICKNAME_HEADER_FACE" in util and "U.NICKNAME_HEADER_RATIO" in util, \
+    "util 缺少顶栏昵称共用规格常量"
+assert "function U.nickname_cell_width" in util, "util 缺少 nickname_cell_width"
+
+# 0.7.4：两页顶栏行高必须是同一个公式（差 2px 就会让昵称看起来一个偏上一个偏下）
+home_h = "math.max(UiScale.dp(42, 42, 58), math.min(UiScale.dp(56, 48, 64), math.floor(sh * .052)))"
+toolbar_h = "math.max(Skin.dp(42, 42, 58), math.min(Skin.dp(56, 48, 64), math.floor(sh * .052)))"
+assert home_h in layout, "首页 header_h 公式不是约定值"
+assert toolbar_h in toolbar, "正文状态行行高没有跟首页用同一公式（会差 2px）"
 
 print("contracts_301=1")
 PY
@@ -89,6 +108,10 @@ eq(U.nickname_width_ok("abcdefghijklmnopqrst"), true, "20ascii_ok")
 eq(U.nickname_width_ok("abcdefghijklmnopqrstu"), false, "21ascii_reject")
 eq(U.nickname_width_ok("abc十个汉字"), true, "mixed_ok")
 eq(U.display_width("\239\191\189"), 2, "replacement_char_wide")
+-- 0.7.4：顶栏昵称格宽度 = min(自然宽, 内容区 32%)，短昵称不占满、超长才封顶
+eq(U.nickname_cell_width(100, 1000), 100, "nick_short_natural")
+eq(U.nickname_cell_width(400, 1000), 320, "nick_cap_32pct")
+eq(U.nickname_cell_width(0, 0), 1, "nick_min_one")
 print("UNIT PASS")
 EOF
 ( cd "$UNIT" && /opt/koreader/lib/koreader/luajit -e 'package.path="/tmp/xread_nick_unit/?.lua;/tmp/xread_nick_unit/?/init.lua;"..package.path' run.lua ) >"$RUN_DIR/159_unit.log" 2>&1

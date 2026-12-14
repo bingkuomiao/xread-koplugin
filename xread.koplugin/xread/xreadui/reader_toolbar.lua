@@ -223,22 +223,46 @@ local function fit_two_lines(text, width, face, bold)
     return first .. "\n" .. fit_line(rest, width, face, bold, true)
 end
 
+-- 0.7.4：顶栏共用度量。用户要求「首页和正文最上面一行完全一致，包括位置」，
+-- 所以这里不再另立一套尺寸，全部取首页 header 的同一组值（home/layout.lua:_build_header）：
+-- 图标 dp(20,18,28)、图标与文字间距 dp(3,2,5)、左右内边距 dp(3,2,5)、
+-- 触控格 dp(38,32,48)、文字字体 tip.label。
+-- 之前这里是 dp(29,25,38) 图标 + dp(6,5,9) 内边距 + toolbar.action(10.5)，
+-- 每格都比首页大一圈，整行被推右 16px，昵称和 Wi-Fi 全部错位。
+local function header_icon_size() return UiScale.dp(20, 18, 28) end
+local function header_inner_pad() return UiScale.dp(3, 2, 5) end
+local function header_icon_gap() return UiScale.dp(3, 2, 5) end
+local function header_hit_width()
+    return math.max(UiScale.dp(38, 32, 48), header_icon_size() + UiScale.dp(12, 8, 18))
+end
+
 -- 状态行每个格子的自然宽度：图标 + 图标/文字间距 + 文字 + 左右内边距。
 -- 用它替代「按 weight 平分」，让相邻格子之间的空白完全一致。
-local function status_intrinsic_width(entry, height)
+local function entry_face(entry)
+    if entry.face_token then return Tokens.tf(entry.face_token) end
+    if entry.multiline then return Tokens.tf("toolbar.action_compact") end
+    return Tokens.tf("tip.label")
+end
+
+local function status_intrinsic_width(entry, height, area_width)
     entry = type(entry) == "table" and entry or {}
     if entry.icon_only == true and entry.icon then
-        return Skin.dp(24, 21, 32)
+        return header_hit_width()
     end
-    local icon_w = entry.icon and Skin.dp(29, 25, 38) or 0
-    local gap = entry.icon and Skin.dp(4, 3, 6) or 0
-    local face = entry.multiline
-        and Tokens.tf("toolbar.action_compact")
-        or Tokens.tf("toolbar.action")
+    local icon_w = entry.icon and header_icon_size() or 0
+    local gap = entry.icon and header_icon_gap() or 0
+    local face = entry_face(entry)
     local label = tostring(entry.label or ""):gsub("[\r\n]+", " ")
     local tw = text_pixel_width(label, face, entry.bold ~= false or entry.alert == true)
     if entry.multiline then tw = math.ceil(tw * 0.62) end
-    return icon_w + gap + tw + Skin.dp(6, 5, 9) * 2
+    local cell = icon_w + gap + tw + header_inner_pad() * 2
+    if entry.min_width then cell = math.max(cell, entry.min_width) end
+    -- 0.7.4：昵称跟首页顶栏同一口径（最宽占内容区 32%，单行），
+    -- 不再按 62% 折算成「两行高度」——那样 3 个汉字也会被挤成两行。
+    if entry.nickname then
+        cell = U.nickname_cell_width(cell, area_width or cell)
+    end
+    return cell
 end
 
 local function status_item(entry, width, height, callback, hold_callback, owner, ref_key)
@@ -247,14 +271,12 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
     -- icon_only：只画图标、不占文字位（「更多」用它 —— 首页 header 就只有一个 ⋯，
     -- 以前这里图标 + 文字「更多」一起画，看起来像有两个「更多」）
     local icon_only = entry.icon_only == true and entry.icon ~= nil
-    local icon_w = entry.icon and Skin.dp(29, 25, 38) or 0
-    local gap = entry.icon and Skin.dp(4, 3, 6) or 0
+    local icon_w = entry.icon and header_icon_size() or 0
+    local gap = entry.icon and header_icon_gap() or 0
     local text_w = math.max(1, width - icon_w - gap)
     local text_align = entry.text_align or (entry.icon and "left" or "center")
     local bold = entry.bold ~= false or entry.alert == true
-    local label_face = entry.multiline
-        and Tokens.tf("toolbar.action_compact")
-        or Tokens.tf("toolbar.action")
+    local label_face = entry_face(entry)
     -- 一律单行：原来用 TextBoxWidget 自动折行，昵称一长就折成「首页 昵 / 称」，
     -- 看着像「首页」和昵称挤在一起。这里先按可用宽度截断，再补省略号。
     local function format_label(value)
@@ -271,7 +293,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
     if icon_only then
         tap[1] = CenterContainer:new{
             dimen = Geom:new{w = width, h = height},
-            icon_box(entry.icon, width, height, enabled, Skin.dp(21, 18, 28)),
+            icon_box(entry.icon, width, height, enabled, header_icon_size()),
         }
         return tap
     end
@@ -310,7 +332,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
         entry.icon and HorizontalSpan:new{width = gap} or HorizontalSpan:new{width = 0},
         label_box,
     }
-    tap[1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, content}
+    tap[1] = Ui.align(content, width, height, entry.content_align or "center", "center")
     return tap
 end
 
@@ -450,9 +472,9 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
     -- 「更多」只画 ⋯ 图标（icon_only），与首页 header 一致。
     if has_bluetooth then
         entries = {
-            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
-            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, multiline = true, weight = 1.2},
-            {icon = "wifi", label = header.wifi_label or "Wi-Fi", enabled = type(header.wifi_callback) == "function", alert = header.wifi_alert == true, bold = true, multiline = true, weight = 1.1},
+            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, content_align = "left", weight = 1.0},
+            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
+            {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", bold = true, weight = 1.1},
             {icon = "bluetooth", label = header.bluetooth_label or "蓝牙", enabled = type(header.bluetooth_callback) == "function", bold = true, weight = 1.0},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
@@ -478,9 +500,9 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
         ref_keys = {"home","nickname","wifi","bluetooth","sync","battery","time","more"}
     else
         entries = {
-            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
-            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, multiline = true, weight = 1.2},
-            {icon = "wifi", label = header.wifi_label or "Wi-Fi", enabled = type(header.wifi_callback) == "function", alert = header.wifi_alert == true, bold = true, multiline = true, weight = 1.1},
+            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, content_align = "left", weight = 1.0},
+            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
+            {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", bold = true, weight = 1.1},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
             {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
@@ -509,8 +531,23 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
     local min_gap = Skin.dp(6, 5, 9)
     local widths, content_total = {}, 0
     for i, entry in ipairs(entries) do
-        widths[i] = status_intrinsic_width(entry, height)
+        widths[i] = status_intrinsic_width(entry, height, width)
         content_total = content_total + widths[i]
+    end
+    -- 0.7.4：首格（「首页」按钮）撑到与首页品牌格「阅读X」同宽。正文首格天然比
+    -- 品牌格窄二十几像素，不撑就是后面每一项整体左移，两页的昵称/Wi-Fi/时间对不上同一列。
+    -- 品牌格宽度公式与 home/layout.lua 的 title 格完全一致：`阅读` + 间距 + logo 边长 + 内边距。
+    if count > 1 then
+        local title_face = Tokens.tf("tip.title")
+        local glyph_w = text_pixel_width("阅", title_face, true)
+        local logo_size = math.max(UiScale.dp(12, 12, 16),
+            math.floor(math.min(glyph_w * 1.06, height * .95)))
+        local brand_w = text_pixel_width("阅读", title_face, true)
+            + UiScale.dp(2, 1, 3) + logo_size + header_inner_pad() * 2
+        if brand_w > widths[1] then
+            content_total = content_total - widths[1] + brand_w
+            widths[1] = brand_w
+        end
     end
     local gap = count > 1 and math.floor((width - content_total) / (count - 1)) or 0
     if gap < min_gap then
@@ -787,12 +824,19 @@ function Toolbar:_build_content()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local portrait = sw < sh
     local side_pad = math.max(Skin.dp(16, 13, 25), math.floor(sw * .025))
-    local top_pad = Skin.dp(5, 4, 8)
+    -- 0.7.4：上内边距与首页顶栏的 margin 用同一公式。原来这里是 dp(5,4,8)，
+    -- 正文顶栏文字整体比首页高 8px，同一个昵称在首页和正文不在同一条水平线上。
+    local top_pad = math.max(Skin.dp(7, 7, 15), math.min(Skin.dp(12, 9, 18), math.floor(math.min(sw, sh) * .016)))
     local bottom_pad = Skin.dp(6, 5, 9)
     local content_w = math.max(1, sw - side_pad * 2)
     local divider_h = math.max(1, Skin.line("thin"))
 
-    local status_h = math.max(Skin.dp(54, 47, 69), math.floor(sh * (portrait and .047 or .068)))
+    -- 0.7.4：顶栏状态行的行高与首页 header 用同一公式（原公式 dp(54,47,69)/sh*.047
+    -- 比首页矮 2px，昵称居中后整体比首页高一行文字的距离，两页看着不齐）。
+    -- 改这里必须同步 home/layout.lua 的 header_h，用例 159 会断言两处公式一致。
+    local status_h = portrait
+        and math.max(Skin.dp(42, 42, 58), math.min(Skin.dp(56, 48, 64), math.floor(sh * .052)))
+        or math.max(Skin.dp(38, 38, 52), math.min(Skin.dp(48, 42, 56), math.floor(sh * .068)))
     local title_h = math.max(Skin.dp(54, 46, 69), math.floor(sh * (portrait and .046 or .072)))
     local chapter_h = math.max(Skin.dp(44, 38, 57), math.floor(sh * (portrait and .038 or .058)))
     local content_h = math.max(Skin.dp(76, 65, 97), math.floor(sh * (portrait and .064 or .094)))
@@ -921,7 +965,7 @@ function Toolbar:updateFromOptions(opts)
     UIManager:nextTick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end)
     self.pending_action=nil
     local header=type(opts.header)=="table" and opts.header or {}
-    set_ref(self._text_refs.wifi,header.wifi_label or "Wi-Fi",self._text_formatters.wifi)
+    -- Wi-Fi 只画图标（与首页 header 一致），没有文字可刷新
     set_ref(self._text_refs.bluetooth,header.bluetooth_label or "蓝牙",self._text_formatters.bluetooth)
     set_ref(self._text_refs.sync,header.sync_label or "同步",self._text_formatters.sync)
     set_ref(self._text_refs.time,header.time_label or "")

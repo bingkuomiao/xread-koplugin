@@ -134,6 +134,19 @@ end
 function U.nickname_limit_text()
     return _("昵称最多 10 个汉字（英文/数字最多 20 个字符）")
 end
+-- 0.7.4：顶栏昵称的显示规格，首页与正文顶栏共用这一份。
+-- 之前两边各写一套：首页单行、正文把昵称当「可以折两行」处理（multiline + 宽度按
+-- 62% 折算），结果 3 个汉字的昵称在正文里也会折成两行，两行整体居中又与同一行的
+-- 「首页」错开基线；同一个昵称在两个页面长得不一样。
+-- 现在统一成：同一个字号（tip.label，与首页 header 其余格一致）、单行、最宽占内容区 32%
+-- （10 个汉字在 1072 宽上正好单行），超出由 TextWidget 截断加省略号，不再折行。
+U.NICKNAME_HEADER_FACE = "tip.label"
+U.NICKNAME_HEADER_RATIO = .32
+function U.nickname_cell_width(natural, area_width)
+    natural = math.max(1, math.floor(tonumber(natural) or 1))
+    area_width = math.max(1, math.floor(tonumber(area_width) or 1))
+    return math.min(natural, math.max(1, math.floor(area_width * U.NICKNAME_HEADER_RATIO)))
+end
 function U.replacement_char_count(value)
     local text=tostring(value or "")
     local _,count=text:gsub("\239\191\189","")
