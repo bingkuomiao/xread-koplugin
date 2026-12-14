@@ -132,6 +132,21 @@ function M.statusPending()
     return _("连接中")
 end
 
+--- 进入「连接中」（0.7.14）：地址刚改/刚解除冷却、探活还没结论时用。
+--- 与 setBase 的区别是联通标志回到「未知」(nil)：上一轮可能是「已断开」，
+--- 直接沿用 false 会让随后的后台操作状态（同步中/缓存中）继续被压住，
+--- 用户看到的就是「地址都改好了还是死死一个已断开」。文案与标志仍然成对产生。
+function M.setConnecting()
+    local text = M.statusPending()
+    if base == text and network_ready == nil then return end
+    base, network_ready = text, nil
+    local value = effective()
+    if value ~= nil then
+        home_update(value)
+        reader_update(value)
+    end
+end
+
 --- 更新连接状态（已连接 / 已断开 / 连接中）。
 --- ready：网络是否联通（true=已连接，false=已断开/连接中），**必填**。
 --- 0.6.278 起不再按显示文案反推联通性：原来拿「已连接」这四个字去反推布尔，

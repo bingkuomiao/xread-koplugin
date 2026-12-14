@@ -66,6 +66,9 @@ function M.setup(env)
             end,
             on_after_close = function()
                 self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
+                -- 0.7.14：账号/密码可能刚改过，关页时把连接状态补推一次顶栏
+                -- （重登结果是「已连接」的直接证据，不必等首页心跳或进书）。
+                self:flushConnStatus("account_page")
             end,
         }
     end

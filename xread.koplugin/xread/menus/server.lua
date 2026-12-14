@@ -11,7 +11,6 @@ local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local MessageBox = require("xread.ui.message_box")
-local BackendProbe = require("xread.net.backend_probe")
 local Repaint = require("xread.xreadui.repaint")
 
 local M = {}
@@ -110,6 +109,12 @@ function M.setup(env)
                 -- 真正的写入/探活逻辑在 applyServerAddress（设置页的地址/端口也用它）
                 self:applyServerAddress(d.ip, d.port)
                 self._server_draft = nil
+            end,
+            on_after_close = function()
+                -- 0.7.14：页面关掉时把「已连接/已断开/连接中」再推一次顶栏。
+                -- 探活结论常在页面还开着时就回来了，弹层压着首页，回到首页未必重绘头部；
+                -- 这里补推当前状态，且顶栏还没确认连通时真探一次——不等下一拍心跳。
+                self:flushConnStatus("server_page")
             end,
         }
     end
@@ -490,7 +495,9 @@ function M.setup(env)
         -- （以前要等到下一次点开页面才发现地址还是错的，且没有任何回执）
         self:clearBackendDown()
         if changed then
-            BackendProbe.check(addr, 2.5, function(ok, reason)
+            -- 0.7.14：地址一改，顶部立刻回到「连接中」，结论出来再写「已连接/已断开」。
+            -- 统一走 refreshConnStatus（同一时刻只认最后一次探活），回执仍在这里弹卡。
+            self:refreshConnStatus("server_save", function(ok, reason)
                 if ok then
                     self:showInfo{
                         msg = T(_("地址已保存：%1"), display_address(addr)),

@@ -17,6 +17,7 @@ function M.setup(env)
     local MessageBox = env.MessageBox
     local readable_error = env.readable_error
     local readable_error_parts = env.readable_error_parts
+    local ActivityStatus = env.ActivityStatus
 
 -- ---------- 后端可用性守卫 ---------- 背景：地址填错 / 后端没起时，插件里所有 HTTP 都是 UI 线程上的同步调用。
 -- 以前点「我的首页 / 我的书架 / 测试连接 / 更新」会整机冻结十几秒到半分钟， 画面停在原处、点击毫无反应，也**不报任何错**——用户只能以为插件坏了。 
@@ -62,6 +63,69 @@ end
 function XRead:markBackendDown(reason)
     self._backend_down = { at = os.time(), reason = tostring(reason or "") }
 end
+
+--- 连接状态的唯一写入口（0.7.14）：探活 / 登录 / 地址保存都走这里。
+--- 顶部「已连接 / 已断开」此前只有三处改：首页心跳（4 分钟才探一次）、正文工具栏
+--- （呼出时补一次 health）、测试连接。于是「后端已经恢复，顶部还挂着已断开，
+--- 进书才变」——真机反馈就是这条。统一成 pushConnStatus 后，任何一次已知结论
+--- （探活通过/失败、地址保存）都会立刻纠正顶部，并且顺手同步首页重建用的 _health_ok，
+--- 回首页重建时不会再从旧值画一遍。
+--- @param ready boolean|nil true=已连接，false=已断开，nil=连接中（结论未知）
+function XRead:pushConnStatus(ready)
+    if ready == nil then
+        self._health_ok = nil
+    else
+        self._health_ok = ready and true or false
+    end
+    Safe.safe(function()
+        if ready == nil then
+            ActivityStatus.setConnecting()
+        else
+            ActivityStatus.setBase(ActivityStatus.statusText(ready), ready)
+        end
+    end)
+end
+--- 主动探一次新地址并立刻纠正顶部（0.7.14）。
+--- 用在「用户刚改完地址/端口/账号，页面正在关掉」这种时刻：不等首页心跳那一拍，
+--- 也不等进书时正文工具栏那次 health。同刻只认最后一次探活（seq 丢弃过期回调），
+--- 连改两次地址时，旧地址的失败结论不会盖住新地址的成功结论。
+--- @param reason string 诊断日志用的触发来源（server_page / account_page / login_fail …）
+--- @param on_done function|nil 可选回调 (ok, why)：需要就地回执的调用方（地址保存）用
+function XRead:refreshConnStatus(reason, on_done)
+    local addr = self:backendAddress()
+    if addr == "" then return end
+    local seq = (self._conn_seq or 0) + 1
+    self._conn_seq = seq
+    self._conn_pending = seq
+    -- 先亮「连接中」：旧地址时期的「已断开」不能留在顶栏上继续误导。
+    self:pushConnStatus(nil)
+    BackendProbe.check(addr, 2.5, function(ok, why)
+        -- 有更新的探活发出：这次结论对现在已经没意义，直接丢弃。
+        if self._conn_seq ~= seq then return end
+        self._conn_pending = nil
+        self:pushConnStatus(ok and true or false)
+        Safe.safe(function()
+            require("xread.core.plog").dlog("conn_status",
+                "refresh reason=%s addr=%s ok=%s", tostring(reason), addr, tostring(ok))
+        end)
+        if type(on_done) == "function" then Safe.safe(on_done, ok, why) end
+    end)
+end
+
+--- 不发请求，把通道里「当前有效状态」再推一次两处顶栏（0.7.14）。
+--- 场景：探活结论在设置页/地址页还开着时就到了，控件当时被弹层压着；
+--- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
+--- 顶栏还没确认「已连接」且没有探活在飞：顺手真探一次——这正是用户说的
+--- 「关掉地址页就把顶栏刷新掉，别等定时检测」。
+function XRead:flushConnStatus(reason)
+    if ActivityStatus and ActivityStatus.refresh then
+        Safe.safe(ActivityStatus.refresh)
+    end
+    if self._health_ok ~= true and not self._conn_pending then
+        self:refreshConnStatus(reason or "page_close")
+    end
+end
+
 --- 后端类问题的统一弹窗：居中等宽卡片，一句话说明现状，
 --- 底部「忽略」在左继续用缓存、「修改」在右直达地址管理；右上角另有 ✕。
 --- 文案按 Dialog Kit 三槽位分层：msg 主信息浓墨加粗、note 说明弱化。
@@ -92,6 +156,8 @@ end
 --- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
 function XRead:notifyBackendDown(reason, silent)
     self:markBackendDown(reason)
+    -- 0.7.14：结论已经是「连不上」，顶部不许再挂着「已连接」等下一轮心跳纠正
+    self:pushConnStatus(false)
     local msg = T(_("连不上 %1"), display_address(self:backendAddress()))
     local note = T(_("%1，点「修改」改地址。"), readable_error(reason))
     logger.warn("xread backend unreachable:", self:backendAddress(), tostring(reason))
@@ -175,12 +241,16 @@ function XRead:withBackend(fn, opts)
         if not ok then
             -- quiet：调用方自己回显（测试管理页就地写一行），不弹全屏失败卡
             if not opts.quiet then self:notifyBackendDown(reason) end
+            -- 0.7.14：quiet 也一样要纠正顶部（原来只在弹卡那条路上顺带记了结论）
+            self:pushConnStatus(false)
             if type(opts.on_fail) == "function" then
                 Safe.safe(opts.on_fail, reason)
             end
             return
         end
         self:clearBackendDown()
+        -- 0.7.14：探活通过 = 后端此刻可达，顶部立刻回到「已连接」，不等心跳
+        self:pushConnStatus(true)
         local ok_fn, err = Safe.safe(fn)
         if not ok_fn then
             logger.warn("xread guarded task failed:", tostring(err))
@@ -344,10 +414,16 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
                 note = (body ~= "" and body) or hint or nil,
             }
             self._auth_switching = nil
+            -- 0.7.14：登录失败未必是断网（密码错、账号停用都会失败），不能直接判「已断开」。
+            -- 探一次只取「通不通」，把顶栏从旧地址时期的「已断开」纠正成真实结论。
+            self:refreshConnStatus("login_fail")
             return
         end
         self._token_addr = address
         self._token_user = username
+        -- 0.7.14：登录成功就是后端可用的直接证据——顶部立刻「已连接」，
+        -- 不必等首页心跳或进书时正文工具栏那次 health（真机反馈的「进书才变」）。
+        self:pushConnStatus(true)
         -- 换账号后上面清掉了书架缓存：这里主动拉一次新账号的书架回填， 否则每次进首页/书架都会走「探活 + 登录 + 全量拉取」慢路径（用户反馈的卡顿）。
         -- 走 runQuiet 后台通道（错峰、不冻结 UI），失败无声（pcall 已吞，离线时不影响首页）。
         Timer.fire("net", 0.35, function()

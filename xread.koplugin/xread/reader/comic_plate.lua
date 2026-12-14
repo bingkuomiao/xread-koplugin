@@ -157,4 +157,25 @@ function M.is_active()
     return live ~= nil
 end
 
+--- 换掉牌上的标题行（0.7.14）：开书时云端进度更靠后会把实际起话改掉，
+--- 而牌是点下去那一刻按本地旧话名上的屏（真机看到「牌上写第 354 话 1，
+--- 读出来的却是云端更新的那一话」）。只换文字并重排高度，不重建控件、
+--- 不重新上屏，避免白牌闪两下。
+function M.set_title(text)
+    if not live then return false end
+    local s = tostring(text or "")
+    if s == "" then return false end
+    if live.title_text == s then return true end
+    guard(function()
+        live.title_text = s
+        live.title:setText(s)
+        -- ch_h 是 init 时算好的一整块高度，换字后必须重算，否则 paintTo 会按旧宽度/旧高度排
+        local ts, ss, hs = live.title:getSize(), live.sub:getSize(), live.hint:getSize()
+        live.ch_h = ts.h + ((live.sub_text or "") ~= "" and (live.gap + ss.h) or 0)
+            + live.gap + hs.h
+        Repaint.commit()
+    end)
+    return true
+end
+
 return M

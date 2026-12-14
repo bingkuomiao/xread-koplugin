@@ -123,6 +123,9 @@ require("xread.core.plugin_host").mount_core{
     LocalUtil = LocalUtil,
     BackendProbe = BackendProbe,
     MessageBox = MessageBox,
+    -- 0.7.14：backend 的连接状态唯一写入口（pushConnStatus）要用它纠正两处顶栏。
+    -- 必须注入到 mount_core：backend 是 CORE_SPECS，缺键会直接装配失败（插件整个不加载）。
+    ActivityStatus = ActivityStatus,
 }
 
 require("xread.ui.feedback").attach(XRead, {
@@ -352,6 +355,8 @@ function XRead:testConnection(opts)
         Plog.dlogw("test_conn", "FAIL addr=%s reason=%s", tostring(addr), tostring(reason))
         -- 端口通了但服务不健康：也进冷却，避免反复等
         self:markBackendDown(reason)
+        -- 0.7.14：探活过（端口通）不代表可用——结论是失败，顶部不能停在「已连接」
+        self:pushConnStatus(false)
         report(false,
             T(_("连接失败：%1"), reason),
             T(_("连接失败：%1"), addr), reason)

@@ -107,7 +107,11 @@ function XRead:openBook(book, opts)
     -- 旧行为要等探活 + 目录 + 下载分支才换白屏，这几秒里首页还挂在屏上，首页心跳/
     -- 同步图标随手一刷，顶部就留下一条旧内容（真机看到「最上面一行残留」）。
     -- key 与 feature_book_cache 里的牌一致（bookUrl#起始话），后来的 show 直接复用。
-    if isComic(book) and not cached_first then
+    -- 0.7.14：牌按「点下去这一刻的起话」写标题。云端进度更靠后时会改 start，
+    -- 牌上还挂着本地旧话名——真机看到的「牌写第 354 话 1、实际读更靠后的话」。
+    -- 所以记下这一屏牌是不是本函数上的，云端接管后立刻改标题（见下方 newer 分支）。
+    local plate_shown = isComic(book) and not cached_first
+    if plate_shown then
         guard(function()
             ComicPlate.show{
                 key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(start),
@@ -155,6 +159,16 @@ function XRead:openBook(book, opts)
                     start = cloud
                     book.durChapterIndex = cloud - 1
                     if chapters and start > #chapters then start = #chapters end
+                    -- 0.7.14：牌已上屏（点书那一刻）就按接管后的话改标题，
+                    -- 别让用户对着旧话名等一件不是它的事。
+                    if plate_shown then
+                        local pch = type(chapters) == "table" and chapters[start] or nil
+                        guard(function()
+                            ComicPlate.set_title(T(_("正在加载 %1"),
+                                tostring((pch and (pch.title or pch.name)) or start)))
+                        end)
+                        Plog.dlog("comic_plate", "retitle index=%d cloud=%d", start, cloud)
+                    end
                     guard(function()
                         self.meta_cache:updateShelfProgress(
                             book.bookUrl or book.name, cloud - 1, os.time())

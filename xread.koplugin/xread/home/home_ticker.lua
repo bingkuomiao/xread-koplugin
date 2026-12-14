@@ -78,9 +78,12 @@ function M.setup(env)
                     end
                 end
             end)
-            -- 后端探活每 4 轮（约 4 分钟）一次：首页只是显示「已连接/已断开」，
-            -- 没必要每分钟都开一次 TCP 连接。
-            if rounds % 4 == 1 then
+            -- 后端探活：正常情况下每 4 轮（约 4 分钟）一次——首页只是显示
+            -- 「已连接/已断开」，没必要每分钟都开一次 TCP 连接。
+            -- 0.7.14：只要还没确认「已连接」（nil 或 false）就每轮都探。原来固定
+            -- 4 分钟一轮，真机就出现「后端早恢复了，顶部还挂着已断开，进书才被
+            -- 正文工具栏纠正」；断线期间每轮补一次，恢复最多滞后一拍（约 1 分钟）。
+            if rounds % 4 == 1 or self._health_ok ~= true then
                 if not self:_backendUsable() then
                     -- 已知连不上：不再发请求，直接按「已断开」显示，等冷却窗口过去再自动重试。
                     self._health_ok = false
@@ -112,7 +115,10 @@ function M.setup(env)
                     end
                 end
             end
-            Timer.after(Timer.key_for(self, "tick"), next_tick_delay(), tick)
+            -- 0.7.14：断线期间不等整分钟——25s 一拍，后端一恢复顶部就跟着变，
+            -- 不必等用户进书触发正文工具栏那次 health。连通时照旧对齐整分钟走字。
+            local delay = (self._health_ok == false) and 25 or next_tick_delay()
+            Timer.after(Timer.key_for(self, "tick"), delay, tick)
         end
         self._home_timer = tick
         -- 先立刻测一次连接

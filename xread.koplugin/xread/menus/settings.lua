@@ -83,6 +83,9 @@ function M.setup(env)
             self._settings_draft = nil
             closeSelf()
             self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
+            -- 0.7.14：设置页里改过地址/端口/账号的话，关页时把连接状态补推一次顶栏，
+            -- 不让首页顶部挂着旧地址时期的「已断开」，也不必等下一拍心跳。
+            self:flushConnStatus("settings_page")
         end
 
         local function refreshDialog()

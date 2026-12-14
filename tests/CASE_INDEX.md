@@ -48,6 +48,7 @@ tests/
 | 171_comic_multi_book_protect | 多书全局窗口保护（0.7.10 方案 B） | 静态契约 + luajit | `recentIndexByStem` 从磁盘包名反推话号兜底；A 书窗口不被 B 书开书时的全局回收删掉 | <5s |
 | 172_comic_read_index | 本地漫画话号文件读写与兜底 | 静态契约 + luajit | `xread_comic_read.json` 的 set/get/indices、非法输入不写入、坏文件按缺失退化 | <5s |
 | 173_open_sync_addr_tap | 开书进度优先级 / 地址归一化 / 穿透护栏 / 日志去重（0.7.13） | 静态契约 + luajit | 云端只在比本地更靠后时接管（`cloud > start`）、显式 `opts.index` 不拉云端；`clean_url` 折 `#/` 且保留 query；`split_address` 拆整条链接、拦 `127.0.0.0`、保留 https；`TapBox` 跨控件 0.15s 去重早于 debounce；`[ERR]` 单写、网络失败不打栈、A/B/A 交替折叠 | <5s |
+| 174_conn_status_plate | 顶部连接状态及时更新 / 加载牌文案随云端接管（0.7.14） | luajit 单测 + 静态契约 | `setConnecting` 让联通标志回未知、不再压住操作态；`pushConnStatus` 唯一写入口（同步 `_health_ok`）；`refreshConnStatus` seq 丢弃过期结论、`flushConnStatus` 关页补推且未确认连通时真探；地址/账号/设置页关闭接线；登录成功写已连接、失败只探通断；`ActivityStatus` 注入 `mount_core`（否则装配失败）；`ComicPlate.set_title` 与云端接管后重命名 | <5s |
 
 ### 为什么补 17/18（0.6.190）
 

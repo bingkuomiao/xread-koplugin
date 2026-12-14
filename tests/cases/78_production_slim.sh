@@ -5,7 +5,7 @@
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
 #      功能后按最新实测值重定上限并留约 76 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 37,420（0.7.12 实测 37,344）。
+#      来源，绝不裸放宽阈值。当前上限 37,690（0.7.14 实测 37,610）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,14 +31,17 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 37420   # 0.7.12：0.7.8~0.7.12 漫画缓存窗口/淘汰重构 + 方案B 多书保护
-                  # + 首页守卫 + 往前预取对齐后，按 0.7.12 实测（37344）重定并留 76 行余量。
-                  # 较 0.7.7（37074）净增 270 行，git diff --numstat 逐文件核对：
-                  #   comic_open +173（跳章裁剪/全局保护纯函数外提守 R7、trim 计算、往前 1 话）
-                  #   comic_cache +21（容量总量口径）、新增 core/comic_read_index +62
-                  #   feature_home +10（阅读态守卫）、session/prefetch +1、close +3。
-                  # 全部是新增功能与必要注释，不是等价代码重复，也未新增环。
-                  # 历史：0.7.7 实测 37074→37150；0.6.288 36755→36800；0.6.289 36842→36900。
+CEILING = 37690   # 0.7.14：0.7.13 开书进度优先级/地址归一化/穿透护栏/日志去重 + 0.7.14 连接状态
+                  # 单一写入口与加载牌改名后，按 0.7.14 实测（37610）重定并留 80 行余量。
+                  # 较 0.7.12（37344）净增 266 行，逐项核对：0.7.13 +171（client clean_url 收口、
+                  # server split_address/校验、ui_primitives 跨控件去重、err 去重表、settings_log 双写
+                  # 去重、open_book opts 显式目标章、diag 兜底地址）；0.7.14 +95（backend
+                  # pushConnStatus 唯一写入口与三处调用、activity_status setConnecting、
+                  # home_ticker 断线补探、comic_plate set_title、open_book 牌名随云同步）。
+                  # 全是新增行为与必要注释，不是等价代码重复。0.7.13 出包后未同步重跑 78
+                  # （37515 已越 37420），本轮一并补正。
+                  # 历史：0.7.12 实测 37344→37420；0.7.7 实测 37074→37150；
+                  # 0.6.288 36755→36800；0.6.289 36842→36900。
                   # 再涨就得先合并等价代码。
 if lines > CEILING:
     print(f"FAIL: 生产 Lua 行数 {lines} 超棘轮上限 {CEILING}"
