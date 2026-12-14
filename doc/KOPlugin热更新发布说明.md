@@ -2,10 +2,10 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-14
 >
-> **当前线上版本 v0.7.1**：`xread.koplugin_v0.7.1_20261214-1229.tar.gz`（575016 B，md5 `a0c23ae3ae2eb8c4d413da9a963cea99`）
-> 配套 `zip`（694879 B，md5 `3474c23862ab927a1346e8a479cfff2b`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，`webdav_e2e.sh` 实测能从 0.5.6 升到 0.7.1（列目录挑中、227 文件、包内版本一致）。
-> 服务端现只留 3 个版本：**0.7.1 / 0.7.0 / 0.6.302**（0.6.301 及其 sidecar 已清理）。
-> **回退到 v0.7.0**：`xread.koplugin_v0.7.0_20261214-1114.tar.gz`（575022 B，md5 `568507fe2f9c1e3dee1d527cb0fc2e47`）；若要退回分层前，用 `xread.koplugin_v0.6.302_20261214-1058.tar.gz`（574344 B，md5 `dfe1fed9f4a3a13250dd1f29f859fcfe`）。
+> **当前线上版本 v0.7.5**：`xread.koplugin_v0.7.5_20261214-1446.tar.gz`（580058 B，md5 `08d8a55f9594811cf3a1f9bd4eb0fe89`）
+> 配套 `zip`（704919 B，md5 `a1333c079427195caeee4d25df18ea5f`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，`webdav_e2e.sh 0.5.6` 实测能从 0.5.6 升到 0.7.5（列目录挑中、233 文件、应用 changed=1/skipped=232、包内版本一致）。
+> 服务端现只留 3 个版本：**0.7.5 / 0.7.1 / 0.7.0**（0.6.302 及其 sidecar 已清理）。
+> **回退到 v0.7.1**：`xread.koplugin_v0.7.1_20261214-1229.tar.gz`（575016 B，md5 `a0c23ae3ae2eb8c4d413da9a963cea99`）；再退一档用 `xread.koplugin_v0.7.0_20261214-1114.tar.gz`（575022 B，md5 `568507fe2f9c1e3dee1d527cb0fc2e47`）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -299,6 +299,21 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 处理：新增 `tests/lib/plugin_text.py` 的 `cache_domain(root)`，把装配入口与 `cache/*.lua` 合并成一份文本；`103/104/135/144/84/92_comic_open` 改用它，`71` 直接指向 `cache/download.lua`，`93` 的两处 `Poll.every` 落点改到 `cache/comic_open.lua`，`123` 的 guard 断言改为认 `Err.scope` 形式。
 - 教训：**结构搬家必须跑全量（至少全跑结构类用例）**。断言绑死文件位置与产品缺陷长得很像，只看定向结果分不出来。
 - 出包：`xread.koplugin_v0.7.3_20261214-1258.tar.gz` 578199 B（md5 `18fdd31fa30d8908db4010a1e9bb518e`）/ `.zip` 702935 B（md5 `7ecbf943e5cf6f20a0345476f22426c9`），233 文件（其中 Lua 148），REPRODUCIBLE。
+
+**v0.7.4 顶栏昵称不再折行、首页与正文对齐（2026-12-14，用户报的显示缺陷）**
+- 现象：两页最上面一行昵称的折行行为不一致；正文里三个汉字的昵称也被折成两行；两行整体位置对不齐（要求「样式完全一致，包括位置」）。
+- 根因两条：① 正文 toolbar 的昵称条目带 `multiline=true`，`fit_two_lines` 会把 3 个汉字拆成两行，首页一直是单行；② 两页顶栏是**两套独立实现**（`home/layout.lua:_build_header` 与 `xreadui/reader_toolbar.lua:_top_status_row`），算法同构但常量各写一套——正文图标 `dp(29,25,38)`、内边距 `dp(6,5,9)`、字号 `toolbar.action` 10.5，首页是 `dp(20,18,28)`/`dp(3,2,5)`/`tip.label` 10.8。于是正文首格比首页品牌格窄 22px，整行右移，行高矮 2px、顶边少 9dp；正文 Wi-Fi 还多一段「Wi-Fi」灰字。
+- 修法：昵称统一单行，两页共用 `U.NICKNAME_HEADER_FACE="tip.label"`、`U.NICKNAME_HEADER_RATIO=.32`、`U.nickname_cell_width(natural, area)`；正文状态行度量全换首页同款；首格「首页」按首页品牌格实测占比（`U.HEADER_LEAD_RATIO=122/575`）撑宽、内容贴左；Wi-Fi 改纯图标；行高与上内边距改用首页公式。
+- 实测（1072×1448 截图逐列量墨迹）：昵称纵向 `y[52,75]` 两页完全相同；横向起点首页 223 / 正文 222；Wi-Fi 图标 420 / 419。
+- 出包：`xread.koplugin_v0.7.4_20261214-1353.tar.gz` 579848 B / `.zip` 704655 B，233 文件（Lua 148），REPRODUCIBLE。**未上传**（线上由 0.7.1 直接跳到 0.7.5）。
+- 遗留：常量已共用，但两页的布局逻辑仍是两份（`_build_header` 与 `_top_status_row`），下次只改一边仍会分叉。
+
+**v0.7.5 缓存统计收口（2026-12-14，纯去重）**
+- `data/json_cache` 新增 `flat_stats(dir, pattern)`：单层目录（封面 PNG、漫画包）的 `{bytes, files}`。此前 `cover_cache:stats`（15 行）与 `comic_cache.stats`（13 行）各自手写一遍 `lfs.dir` + `lfs.attributes`。
+- 两处改为委托：`cover` → `JC.flat_stats(self.dir, "%.png$")`，`comic` → `JC.flat_stats(dir, "%.cbz$")`；与 `stats(root, pattern)` 的分工写进注释（后者统计「每本书一个子目录」的分片缓存，前者统计目录自身的文件）。
+- 行数：`cover_cache` 484→472、`comic_cache` 323→314、`json_cache` 235→256，净 0；四套缓存合计 **1520**（用例 48 上限 1550，baseline 1666）。
+- 验证：`09_syntax`、`10_package_consistency`、`48_cache_base_guard`、`91`、`92`（依赖边仍 640）、`169_require_paths` 全 PASS；运行时 `36_cache_usage`（屏上占用 == 重新扫盘、清除后数字会动）PASS，`162`/`167`/`07_stats` PASS；lint 全 baseline（`schedule_in` 6、`guard_boilerplate` 0）。
+- 出包：`xread.koplugin_v0.7.5_20261214-1446.tar.gz` 580058 B（md5 `08d8a55f9594811cf3a1f9bd4eb0fe89`）/ `.zip` 704919 B（md5 `a1333c079427195caeee4d25df18ea5f`），233 文件，REPRODUCIBLE。**已上传 NAS**，`webdav_e2e.sh 0.5.6` PASS。
 
 ## 六、常见问题
 
