@@ -13,6 +13,7 @@ local ffiutil = require("ffi/util")
 local MessageBox = require("xread.ui.message_box")
 local ComicLayout = require("xread.reader.comic_layout")
 local ComicCache = require("xread.cache.comic_cache")
+local ComicReadIndex = require("xread.core.comic_read_index")
 local ComicPlate = require("xread.reader.comic_plate")
 local LocalUtil = require("xread.core.local_util")
 local Paths = require("xread.core.paths")
@@ -22,6 +23,154 @@ local Pack = require("xread.feature.cache.pack")
 local guard = require("xread.feature.cache.guard")
 
 local comicPathOf, markComicBook, packComicRange = Pack.comicPathOf, Pack.markComicBook, Pack.packRange
+
+--- 0.7.9：按锚点重排预取队列（近的优先、同距话号小的优先）。
+-- 纯函数，不碰 SHARED/worker；抽到 setup 外便于单测，也让 M.setup 不越 R7 巨型函数线。
+local function order_by_near(order, anchor)
+    table.sort(order, function(a, b)
+        local da, db = math.abs(a - anchor), math.abs(b - anchor)
+        if da ~= db then return da < db end
+        return a < b
+    end)
+    return order
+end
+
+--- 0.7.9：生成受保护话号窗口（前一话 + 当前 + 后 ahead 话）。
+-- 纯函数，只产话号数组；包路径由调用方用 comicPathOf 生成。
+local function reading_window(reading, ahead)
+    local indices = {}
+    if reading then
+        for k = -1, ahead do
+            local idx = reading + k
+            if idx >= 1 then indices[#indices + 1] = idx end
+        end
+    end
+    return indices
+end
+
+--- 0.7.10：跳章裁剪——只保留「锚点窗口 ∪ 指定入队区间」内的话号，其余从队列丢弃。
+-- 锚点必须是稳定的 start_index（绝不用 from_index 或未更新的 SHARED.index）：
+--  · 陷阱 A：openIt 里往后一批(last_ch+1..+batch)与往前一话(start_index-1)是两次入队，
+--    若各自用自己的 from_index 当锚裁剪，后一次的窗口会把前一次刚入队的话删掉。
+--    所以两批入队全部完成后统一裁一次，区间作为 ranges 一并传入。
+--  · 陷阱 B：wait_prefetch 入队目标话时 SHARED.index 还是跳章前的旧值，用它会把目标话裁掉。
+-- @param ranges 数组 {{from,to},...}，本次要保住的入队区间（含端点）
+-- @return keep 话号集合, dropped 丢弃数
+local function prune_comic_order(job, anchor, ahead, ranges)
+    local keep = {}
+    for k = -1, ahead do
+        local idx = anchor + k
+        if idx >= 1 then keep[idx] = true end
+    end
+    for _r, range in ipairs(ranges or {}) do
+        for i = range[1], range[2] do
+            if i >= 1 then keep[i] = true end
+        end
+    end
+    local kept = {}
+    for _i, idx in ipairs(job.order) do
+        if keep[idx] then kept[#kept + 1] = idx end
+    end
+    local dropped = #job.order - #kept
+    job.order = kept
+    for idx in pairs(job.queue) do
+        if not keep[idx] then job.queue[idx] = nil end
+    end
+    return keep, dropped
+end
+
+--- 0.7.10：跳章裁剪的完整执行（纯逻辑，只碰 job/SHARED 里的 comic 队列态）。
+-- 正在下的话若落在集合外：终止子进程 + 清残片，但保留 job 让新话继续下。
+-- @return dropped 丢弃数
+local function trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)
+    local keep, dropped = prune_comic_order(job, anchor, ahead, ranges)
+    if dropped <= 0 then return 0 end
+    local cur = SHARED.comic_visual
+    if job.pid and cur and cur.key == job.key and not keep[tonumber(cur.index)] then
+        guard(ffiutil.terminateSubProcess, job.pid)
+        guard(LocalUtil.reapSubProcessAsync, job.pid, 1)
+        if job.part then
+            guard(os.remove, job.part)
+            guard(os.remove, job.part .. ".txt")
+        end
+        job.pid, job.part = nil, nil
+        SHARED.comic_visual = nil
+    end
+    Plog.dlog("comic_prefetch", "trim anchor=%d dropped=%d queued=%d",
+        anchor, dropped, #job.order)
+    return dropped
+end
+
+--- 0.7.10：裁剪封装（模块级，await SHARED/job 由调用方取，避免新增 XRead 方法）。
+local function trim_queue(SHARED, job, ahead, anchor, ranges)
+    if not job or job.cancelled then return end
+    trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)
+end
+
+--- 0.7.10：把「所有书的最近窗口」路径并入全局 protect（方案 B）。
+-- 话号来源优先本地 comic_read_index；缺失的 stem 用磁盘包名反推的最近一话兜底。
+-- 纯函数：path 数组由调用方拼（comicPathOf 闭包），这里只合并话号→路径。
+local function extend_global_protect(protect, path_of, ahead, read_idx, fallback_idx)
+    -- 话号有两种来源格式：本地文件给裸数字，磁盘包名反推给 {index=,mtime=} 表。
+    -- 统一归一化，否则表被当数字参与 idx+k 运算会抛错、整条全局回收被 guard 吞掉。
+    local function idx_of(v)
+        if type(v) == "table" then return tonumber(v.index) end
+        return tonumber(v)
+    end
+    local seen = {}
+    for _i, p in ipairs(protect) do seen[p] = true end
+    local stems = {}
+    for stem in pairs(read_idx) do stems[#stems + 1] = stem end
+    for stem in pairs(fallback_idx) do
+        if not idx_of(read_idx[stem]) then stems[#stems + 1] = stem end
+    end
+    for _i, stem in ipairs(stems) do
+        local idx = idx_of(read_idx[stem]) or idx_of(fallback_idx[stem])
+        if idx then
+            for _k, w in ipairs(reading_window(idx, ahead)) do
+                local p = path_of(stem, w)
+                if not seen[p] then seen[p] = true protect[#protect + 1] = p end
+            end
+        end
+    end
+    return protect
+end
+
+--- 0.7.10：trimComicCache 的核心计算（纯逻辑，依赖全部由参数注入），从 setup 外提以守 R7。
+-- @param P 依赖包 { ComicCache, ReadIndex, stem_of, path_of, BOOK_DIR }
+-- @param C 本次参数 { book, around, reading, spill_keep, mb, ahead }
+-- @return del, freed
+local function compute_trim(P, C)
+    local book, around = C.book, C.around
+    local stem = P.stem_of(book)
+    P.ComicCache.cleanParts(P.BOOK_DIR, stem)
+    local reading = C.reading
+    -- 0.7.10 方案B：回收时顺手记当前阅读话号（开书落点/关书/预取落盘都会走到这里），
+    -- 供全局回收按所有书窗口保护。失败被 guard 吞掉，不影响回收本身。
+    if reading then P.ReadIndex.set(P.BOOK_DIR, stem, reading) end
+    local window = reading_window(reading, C.ahead)
+    local protect = {}
+    local around_in_window = false
+    for _i, idx in ipairs(window) do
+        protect[#protect + 1] = P.path_of(book, idx)
+        if around and tonumber(around) == idx then around_in_window = true end
+    end
+    -- around 只在阅读窗口内才 pin；无 reading（pack/close 态）退化为保护 around。
+    local pin = around and (not reading or around_in_window) and tonumber(around) or nil
+    local d1, f1, o1 = P.ComicCache.trimBook(P.BOOK_DIR, stem,
+        pin, C.spill_keep, C.mb, window)
+    if (o1 or 0) > 0 then
+        Plog.dlog("comic_trim", "over around=%s pin=%s over=%d spill=%d mb=%d",
+            tostring(around), tostring(pin), o1, C.spill_keep, C.mb)
+    end
+    if pin then protect[#protect + 1] = P.path_of(book, pin) end
+    -- 方案B：全局回收按所有书的最近窗口保护，话号优先本地文件，缺记录按磁盘包兜底。
+    extend_global_protect(protect,
+        function(s, idx) return P.BOOK_DIR .. "/" .. s .. "_" .. idx .. ".cbz" end,
+        C.ahead, P.ReadIndex.indices(P.BOOK_DIR), P.ComicCache.recentIndexByStem(P.BOOK_DIR))
+    local d2, f2 = P.ComicCache.trimGlobal(P.BOOK_DIR, C.mb, protect)
+    return (d1 or 0) + (d2 or 0), (f1 or 0) + (f2 or 0)
+end
 
 local M = {}
 
@@ -58,6 +207,13 @@ function M.setup(env)
         Plog.dlog("comic_prefetch", "cancel reason=%s", tostring(reason))
     end
 
+    --- 0.7.10：同书跳章后裁掉旧方向残留的预取话（乱跳的加载侧根因）。
+    -- job.key 是书级键，同书跳章不触发 _cancelComicPrefetch("replace")，旧队列整段留着
+    -- 继续下完、每落一话刷一次目录灰底。这里统一裁一次：锚点用 start_index，保护本次两批
+    -- 入队区间；正在下的子进程目标若落在集合外，终止并清 .part（只终止子进程，不取消整个
+    -- job——新话还得继续下）。Poll 回调见 job.pid 消失且 .part 不在，会自然收尾。
+    -- 跳章裁剪入口已下沉为模块级 trim_queue（守 R7/XRead 方法数棘轮），两处调用直调。
+
     --- 后台预取后续话（各自一话一包），不占 UI 线程。
     --- 用户翻到本话末尾时，下一话的包多半已经躺在磁盘上，直接切文件即可。
     --- @param count 往后预取几话（含正在读的下一话）
@@ -78,15 +234,22 @@ function M.setup(env)
                 cancelled = false, pid = nil, part = nil, worker_alive = false }
             SHARED._comic_job = job
         end
-        -- 入队（有序、去重）；同书切话时只是把新范围并进来，不新起 worker
+        -- 入队（去重）；同书切话时把新范围并进来，不新起 worker
         for i = from_index, last do
             if not job.queue[i] then
                 job.queue[i] = true
                 job.order[#job.order + 1] = i
             end
         end
+        -- 0.7.9：以本次起点为锚重排待下载队列（离锚点近的优先，同距话号小的优先）。
+        -- 旧实现只 append 到队尾：用户从第 14 话跳回第 8 话时，13→17 方向的旧任务
+        -- 仍排在队首，worker 串行照单全收，落盘乱序（真机日志 chunk i=9,5,6,12...），
+        -- 每落一话又触发 trim + catalog_cache_notify —— 这是「灰底乱跳」的加载侧根因。
+        -- 正在下载的话已由 nextTarget 出队，重排不影响子进程，只收拾还没开始的。
+        order_by_near(job.order, from_index)
         if job.worker_alive then
-            Plog.dlogd("comic_prefetch", "merge %d..%d queued=%d", from_index, last, #job.order)
+            Plog.dlogd("comic_prefetch", "merge %d..%d queued=%d anchor=%d",
+                from_index, last, #job.order, from_index)
             return
         end
         job.worker_alive = true
@@ -218,34 +381,21 @@ function M.setup(env)
         pump()
     end
 
-    --- 0.6.143：漫画包额度回收（关书时调）。
-    --- 规则：本书留「当前话 + 最近 comic_keep_issues 话」（默认 3），
-    --- 再把所有书加起来压到 comic_cache_mb（默认 128MB）以内，只删包不动 _.comic。
+    --- 0.7.8：漫画包额度回收。
+    --- 保护窗口（无条件留）：当前话-1、当前话、当前话+1..+comic_chapters 配置话数
+    --- （默认 2，用户可设 3）。窗口外的散落包按 LRU + keep_spill + comic_cache_mb 淘汰。
+    --- 0.7.5 实测：预取落 i=6 那次 trim 删掉正在 switch 打开的第 9 话包（闪文件管理器
+    --- + 目录灰底 cached→nil）。所以窗口话必须 pin；0.7.7 只 pin 当前话，窗口外
+    --- 的散落包仍随乱序预取频繁增删，目录灰底看着「乱跳」，0.7.8 一并收口。
     function XRead:trimComicCache(book, around)
         if type(book) ~= "table" then return 0, 0 end
-        local ok, del, freed = guard(function()
-            local stem = bookCacheStem(book)
-            ComicCache.cleanParts(BOOK_DIR, stem)
-            local keep = tonumber(self:getSetting("comic_keep_issues", 3)) or 3
-            local mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128
-            -- 0.7.7：调用方传的 around 是「刚预取落盘的话」，不是「正在阅读的话」。
-            -- 后台预取每落一话就收一次额度，若只保护 around，正在 switch 打开的话
-            -- 会被删（0.7.5 实测第 9 话被 i=6 那次 trim 删掉，引发闪页 + 目录缓存乱跳）。
-            -- 把 SHARED.index（当前阅读话）作为额外 pin 一并传下去，两处回收都不删它。
-            local reading = tonumber(SHARED.index)
-            local extra = reading and { reading } or nil
-            local d1, f1, o1 = ComicCache.trimBook(BOOK_DIR, stem,
-                tonumber(around), keep, mb, extra)
-            if (o1 or 0) > 0 then
-                Plog.dlog("comic_trim", "over around=%s over=%d keep=%d mb=%d",
-                    tostring(around), o1, keep, mb)
-            end
-            -- trimGlobal 只认一个 protect 路径：优先保当前阅读话，其次才保 around。
-            local protect = reading and comicPathOf(book, reading) or nil
-            if not protect and around then protect = comicPathOf(book, around) end
-            local d2, f2 = ComicCache.trimGlobal(BOOK_DIR, mb, protect)
-            return (d1 or 0) + (d2 or 0), (f1 or 0) + (f2 or 0)
-        end)
+        local P = { ComicCache = ComicCache, ReadIndex = ComicReadIndex,
+            stem_of = bookCacheStem, path_of = comicPathOf, BOOK_DIR = BOOK_DIR }
+        local C = { book = book, around = around, reading = tonumber(SHARED.index),
+            spill_keep = tonumber(self:getSetting("comic_keep_issues", 3)) or 3,
+            mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128,
+            ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2) }
+        local ok, del, freed = guard(function() return compute_trim(P, C) end)
         if not ok then return 0, 0 end
         if (del or 0) > 0 then
             Plog.dlog("comic_trim", "book=%s around=%s del=%d freed=%d",
@@ -382,6 +532,11 @@ function M.setup(env)
             -- 0.6.139：把「这本书是漫画」落盘，下次开书（含重启后）不必再数图片，
             -- 也不会因为章节缓存里有 "[图 N]" 占位文本而被打回文本分支。
             markComicBook(book)
+            -- 0.7.10 方案B：开书落点记本地话号，供全局回收保护这本书的窗口。
+            -- 走 guard 不挡打开；写的是 stem+话号，不含书名/URL。
+            guard(function()
+                ComicReadIndex.set(Paths.bookDir(), bookCacheStem(book), start_index)
+            end)
             local first_ch, last_ch = start_index, start_index
             if layout then
                 first_ch, last_ch = ComicLayout.chapterRange(layout)
@@ -417,11 +572,25 @@ function M.setup(env)
             end)
             -- 后台预取后续话（本话已在磁盘上，从下一话开始）
             self:_prefetchComicChapters(book, chapters, last_ch + 1, batch)
-            -- 0.6.265（#13）：原来只朝后预取，补上前两话，回翻不再现下现等。
-            local prev_to = math.min(2, start_index - 1)
+            -- 0.7.12（方案 A）：往前只补 1 话，与保护窗口 reading_window 的 reading-1 对齐。
+            -- 0.6.265（#13）曾补前两话，但 start_index-2 落在窗口外：它只能靠
+            -- comic_keep_issues 当散落包留在盘上，目录灰底就比窗口多亮一格；且先落盘
+            -- 先刷 catalog_cache_notify，真机表现为「读第 N 话时第 N-2 话先灰、第 N-1 话后灰」。
+            -- 回退两话时的即时性交给按页预取（session/prefetch.lua 的 index-1）覆盖。
+            local prev_to = math.min(1, start_index - 1)
             if prev_to >= 1 then
                 self:_prefetchComicChapters(book, chapters,
                     math.max(1, start_index - prev_to), prev_to)
+            end
+            -- 0.7.10：两批入队全部完成后统一裁一次（锚点 start_index）。
+            -- 必须在两批之后：单独裁会互相删——后一批的窗口 [start_index-1..start_index+ahead]
+            -- 不含第一批入队的 start_index+batch 话。区间显式传入，锚点只用 start_index。
+            do
+                local ranges = { { last_ch + 1, math.min(last_ch + batch, #chapters) } }
+                if prev_to >= 1 then
+                    ranges[#ranges + 1] = { math.max(1, start_index - prev_to), start_index - 1 }
+                end
+                trim_queue(SHARED, SHARED._comic_job, math.max(0, batch), start_index, ranges)
             end
             -- 0.6.148（D3）：本话如果不是完整包（预算截断/部分图失败），
             -- 在用户读到别的话之后后台整包重建补齐。这就是原代码注释里
@@ -625,6 +794,10 @@ function M.setup(env)
             Plog.dlog("comic_open", "wait_prefetch index=%d pid=%s",
                 start_index, tostring(cjob.pid))
             self:_prefetchComicChapters(book, chapters, start_index, 1)
+            -- 0.7.10：跳回时此刻 SHARED.index 还是旧话，绝不能用它当裁剪锚点；
+            -- 用 start_index（本次目标话）裁掉旧方向残留，目标话本身在 ranges 里保住。
+            local ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2)
+            trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })
             local started = os.time()
             -- 0.6.223：后台 worker 是「整话下载」，当前话排在队尾时可能几十秒都不出包。
             -- 用户主动跳章不能无限干等：最多等 8s（且不超过 comic_open_budget），

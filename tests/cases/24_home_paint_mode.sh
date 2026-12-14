@@ -9,6 +9,25 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-24 返回首页刷新模式"
 
+# 0.7.11 静态契约：阅读中后台刷新首页不得重建并盖住阅读器。
+# 真机日志 19:52:53 点封面开书已成功（open_path=show → reader_ready → open_done），
+# 19:52:54 一次后台首页重建（HomePaint gen=2、hero 进度 0%→3%）把首页压在阅读器上，
+# 用户看到「点封面没进书、hero 卡片却更新了」。两个静默重建入口必须有阅读态守卫。
+python3 - "$PLUGIN_SRC" <<'PY'
+import sys
+from pathlib import Path
+s = (Path(sys.argv[1]) / "xread/feature/feature_home.lua").read_text(encoding="utf-8")
+guard = "if self._opening_book or SHARED.open_path then return end"
+for name, marker in (("_rebuildHomeNow", "function XRead:_rebuildHomeNow()"),
+                     ("_refreshHomeIfOpen", "function XRead:_refreshHomeIfOpen()")):
+    body = s.split(marker, 1)[-1].split("function XRead:", 1)[0]
+    if guard not in body:
+        print("FAIL: " + name + " 缺阅读态守卫")
+        raise SystemExit(1)
+print("OK")
+PY
+[ "$?" -eq 0 ] || fail "首页静默重建入口缺阅读态守卫"
+
 emu_start "open" "home_btn"
 emu_wait_mark "flow=home_btn done" 150
 assert_no_fatal

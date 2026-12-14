@@ -31,6 +31,7 @@ function M.setup(env)
     local BG = require("xread.core.bg_state")
     local stopBg = BG.stop
     local pageChapterIndex = env.pageChapterIndex
+    local bookCacheStem = env.bookCacheStem
     local fileSize = env.fileSize
     local disableEndPopup = env.disableEndPopup
     local restoreEndPopup = env.restoreEndPopup
@@ -166,6 +167,8 @@ function M.setup(env)
                         guard(function() cov:trim(32) end)
                     end
                     -- 0.6.143：漫画包按「留最近几话 + 总额」回收，只删包不动 _.comic
+                    -- 0.7.10：当前话号由 trimComicCache 内聚写入本地话号文件（开书落点/关书
+                    -- /预取落盘三处共用同一入口），这里不再单独写，避免多处口径漂移。
                     if SHARED.is_comic then
                         guard(function() self:trimComicCache(SHARED.book, idx) end)
                     end

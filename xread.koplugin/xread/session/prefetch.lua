@@ -165,11 +165,12 @@ function XRead:_maybePrefetchAdjacentByPage(ui, pageno, index)
                 ctarget = index - 1
             end
             -- 0.6.271（#5）：按页预取只能补在「配置的前后窗口」里，绝不能越界：
-            -- 配置 batch 话（comic_chapters，默认 2）是用户在缓存设置里定的预取量，
-            -- 往前另有 2 话（0.6.265 #13）。越界多下的话会被 trim 立刻回收，反而把
-            -- 配置预取下来的那几话挤掉，看起来就像「按配置预取失效了」。
+            -- 配置 batch 话（comic_chapters，默认 2）是用户在缓存设置里定的往后预取量，
+            -- 往前固定 1 话（0.7.12 起与保护窗口 reading-1 对齐，开书也不再补前两话）。
+            -- 越界多下的话会被 trim 立刻回收，反而把配置预取下来的那几话挤掉，
+            -- 看起来就像「按配置预取失效了」。ctarget 只会是 index±1，这里是防御性边界。
             local c_batch = tonumber(self:getSetting("comic_chapters", "2")) or 2
-            local c_back = math.min(2, math.max(1, c_batch))
+            local c_back = 1
             if ctarget then
                 if c_batch < 1 then
                     ctarget = nil                      -- 配置关掉预取：按页也不预取

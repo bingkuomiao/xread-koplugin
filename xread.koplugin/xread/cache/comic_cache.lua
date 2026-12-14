@@ -174,6 +174,26 @@ function M.issueFiles(dir, stem)
     return list
 end
 
+--- 0.7.10：从磁盘包名反推「每本书最近缓存的话号」，供全局保护的话号文件兜底。
+-- 包名 <stem>_<话号>.cbz；按 mtime 取每 stem 最新一话（没有话号文件时的最差保护，
+-- 至少保一话，不整本被 trimGlobal 清空）。
+function M.recentIndexByStem(dir)
+    local best = {}
+    local ok, iter, obj = Safe.probe(lfs.dir, dir)
+    if not ok then return best end
+    for name in iter, obj do
+        local stem, idx = tostring(name):match("^(.+)_(%d+)%.cbz$")
+        local n = tonumber(idx)
+        if stem and n then
+            local mt = lfs.attributes(dir .. "/" .. name, "modification") or 0
+            if not best[stem] or mt > best[stem].mtime then
+                best[stem] = { index = n, mtime = mt }
+            end
+        end
+    end
+    return best
+end
+
 --- 清掉某本书遗留的 .part（写包中断的半成品）
 function M.cleanParts(dir, stem)
     local n = 0
@@ -191,80 +211,81 @@ function M.cleanParts(dir, stem)
     return n
 end
 
---- 按「话号」估算最近使用：话号大的排后面。
--- 不能只看 mtime：预取是先建包后补页，同一本书里 mtime 顺序不保证和话号一致。
-local function newerFirst(a, b)
-    if (a.mtime or 0) ~= (b.mtime or 0) then return (a.mtime or 0) > (b.mtime or 0) end
-    return (a.index or 0) > (b.index or 0)
-end
-
---- 本书额度回收：保留「受保护话号 + 最近 keep 话」，再把总量压到 mb 以下。
+--- 本书额度回收（0.7.8）：受保护窗口无条件留，窗口外散落包走 LRU + 容量淘汰。
+--- 保护窗口由调用方给出（当前话-1 / 当前话 / 当前话+1..+comic_chapters 配置话数），
+--- around（刚落盘的话）也一并保护；窗口内的话无论 keep/mb 怎么算都不删。
+--- 窗口外的散落包按 mtime + 话号旧优先淘汰（LRU），直到「散落数 ≤ keep_spill」
+--- 且总量 ≤ mb。keep_spill 只管散落包，不再像旧版那样连保护话一起数。
+--- 0.7.5 实测教训：预取落 i=6 那次 trim 按 around=6 收，删掉正在 switch 打开的
+--- 第 9 话包（闪文件管理器 + 目录灰底 cached→nil）。所以正在阅读的话必须 pin。
 --- @param around 主保护话号（通常为预取落盘的那话；可能为 nil）
---- @param extra_protect 额外绝不删的话号数组（0.7.7：正在阅读的话，来自 SHARED.index）
--- @return deleted, freed_bytes
+--- @param keep 窗口外最多留几话散落缓存
+--- @param mb 本书容量上限（MB）
+--- @param extra_protect 绝不删的话号数组（阅读话及其相邻窗口）
+-- @return deleted, freed_bytes, over_bytes
 function M.trimBook(dir, stem, around, keep, mb, extra_protect)
-    keep = math.max(1, tonumber(keep) or 3)
     local limit = math.floor((tonumber(mb) or 64) * 1024 * 1024)
+    local spill_keep = math.max(0, tonumber(keep) or 0)
     local list = M.issueFiles(dir, stem)
-    if #list == 0 then return 0, 0 end
-    table.sort(list, newerFirst)
-    local protected, pinned = {}, {}
-    if around ~= nil then pinned[tonumber(around)] = true end
+    if #list == 0 then return 0, 0, 0 end
+    local protected = {}
+    if around ~= nil then
+        local n = tonumber(around)
+        if n then protected[n] = true end
+    end
     for _i, idx in ipairs(extra_protect or {}) do
         local n = tonumber(idx)
-        if n then pinned[n] = true end
+        if n then protected[n] = true end
     end
-    -- 0.7.7：pinned 里的话无论 keep/mb 怎么算都绝不删。0.7.5 实测：预取线程
-    -- 落到 i=6 就按 around=6 收一次，把正在 switch 打开的第 9 话包删掉
-    -- （freed 字节数与第 9 话完全一致），doc_mismatch→switch 假成功→
-    -- 6.5s 超时→退回 showReader 露出底衬文件管理器（用户报的「闪页面」）。
-    -- 同时目录缓存态随之乱跳（第 9 话由 cached 变回 nil），即「样式不连贯」。
-    for idx in pairs(pinned) do protected[idx] = true end
-    -- keep 是「总共留几话」：受保护话号必定在内，其余按最近补足。
-    local kept = 0
-    for _i, it in ipairs(list) do
-        if protected[it.index] then
-            if kept == 0 then kept = 1 end
-        elseif kept < keep then
-            protected[it.index] = true
-            kept = kept + 1
-        end
-    end
-    local deleted, freed = 0, 0
-    for _i, it in ipairs(list) do
-        if not protected[it.index] then
-            Safe.probe(os.remove, it.path)
-            M.clearDone(it.path)
-            M.clearMan(it.path)
-            deleted = deleted + 1
-            freed = freed + (it.size or 0)
-        end
-    end
-    -- 数量达标后仍可能超额度：从最旧的开始删，但绝不删受保护话（含正在阅读的话）
-    table.sort(list, function(a, b) return (a.mtime or 0) < (b.mtime or 0) end)
+    -- total 计入所有包（窗口 + 散落）：mb 是磁盘真实总量上限，不是「窗口话上限」。
+    -- 0.7.9 bugfix：0.7.8 这里只累加 protected，散落包从未计入；第一刀 drop 散落包
+    -- 也不减 total，第二刀常因 total 只含窗口话（已 ≤ mb）直接 break —— 实测
+    -- 15MB 总量 / mb=12 时 over=0、一个不多删，comic_cache_mb 形同虚设。
+    -- 窗口外按 LRU（mtime 旧优先，mtime 相同则话号小优先）排淘汰顺序。
     local total = 0
+    local spill = {}
     for _i, it in ipairs(list) do
-        if protected[it.index] then total = total + (it.size or 0) end
+        total = total + (it.size or 0)
+        if not protected[it.index] then spill[#spill + 1] = it end
     end
-    for _i, it in ipairs(list) do
+    table.sort(spill, function(a, b)
+        if (a.mtime or 0) ~= (b.mtime or 0) then return (a.mtime or 0) < (b.mtime or 0) end
+        return (a.index or 0) < (b.index or 0)
+    end)
+    local deleted, freed = 0, 0
+    local function drop(it)
+        Safe.probe(os.remove, it.path)
+        M.clearDone(it.path)
+        M.clearMan(it.path)
+        deleted = deleted + 1
+        freed = freed + (it.size or 0)
+        total = total - (it.size or 0)
+    end
+    -- 第一刀：散落包数量超过上限，从最旧开始删（容量没超也收）。
+    local excess = #spill - spill_keep
+    for i = 1, math.max(0, excess) do drop(spill[i]) end
+    -- 第二刀：总量仍超 mb，继续从剩下的最旧散落包删；窗口内一个不碰。
+    -- excess<0（散落数不足 keep_spill）时第一刀没删任何包，这里要从 1 起，
+    -- 不能从负数下标开始（否则 spill[i] 为 nil，drop 会报错）。
+    for i = math.max(1, excess + 1), #spill do
         if total <= limit then break end
-        if protected[it.index] and not pinned[it.index] then
-            Safe.probe(os.remove, it.path)
-            M.clearDone(it.path)
-            M.clearMan(it.path)
-            total = total - (it.size or 0)
-            deleted = deleted + 1
-            freed = freed + (it.size or 0)
-        end
+        drop(spill[i])
     end
-    -- 当前话自己就比额度大时删无可删，把超出部分回报给调用方落日志。
+    -- 窗口自身就比额度大时删无可删，把超出部分回报给调用方落日志。
     local over = total > limit and (total - limit) or 0
     return deleted, freed, over
 end
 
---- 全局额度回收：所有书的包加起来超过 mb 就从最旧的删（protect 指定绝不删的路径）。
+--- 全局额度回收：所有书的包加起来超过 mb 就从最旧的删（LRU）。
+--- @param protect 绝不删的路径，可为单个路径字符串或路径数组（0.7.8：相邻窗口内多话都要保）
 function M.trimGlobal(dir, mb, protect)
     local limit = math.floor((tonumber(mb) or 64) * 1024 * 1024)
+    local pinned = {}
+    if type(protect) == "table" then
+        for _i, p in ipairs(protect) do if p then pinned[p] = true end end
+    elseif protect then
+        pinned[protect] = true
+    end
     local list, total = {}, 0
     local ok, iter, obj = Safe.probe(lfs.dir, dir)
     if not ok then return 0, 0 end
@@ -283,7 +304,7 @@ function M.trimGlobal(dir, mb, protect)
     local deleted, freed = 0, 0
     for _i, it in ipairs(list) do
         if total <= limit then break end
-        if it.path ~= protect then
+        if not pinned[it.path] then
             Safe.probe(os.remove, it.path)
             M.clearDone(it.path)
             M.clearMan(it.path)

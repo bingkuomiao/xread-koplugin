@@ -85,6 +85,14 @@ function M.setup(env)
     end
 
     function XRead:_rebuildHomeNow()
+        -- 0.7.11：阅读中绝不把首页重新 show 到顶层。真机日志（19:52:53 点封面）
+        -- 开书已成功（open_path=show → reader_ready → open_done），但 19:52:54 一次
+        -- 后台首页重建（HomePaint gen=2、hero 进度 0%→3%）把首页压在阅读器上面，
+        -- 用户看到的是「点封面没进书、hero 卡片却更新了」。首页对象此时仍在栈里且
+        -- 未 _miu_closed，所以只看窗口是否关闭不够，必须按阅读态拦。
+        -- 守卫口径与同仓 refreshRecentBook / home_ticker / shelf_ui / update 一致。
+        -- 显式「从阅读器回首页」走 close_book → clear_session（open_path 已清），不受影响。
+        if self._opening_book or SHARED.open_path then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         self._home_rebuild_at = precise_now()
         -- 关键：绝不在这里提前关旧首页。
@@ -96,6 +104,8 @@ function M.setup(env)
     end
 
     function XRead:_refreshHomeIfOpen()
+        -- 0.7.11：同上，提前拦住，避免连「稍后重建」的 debounce 都排进队列。
+        if self._opening_book or SHARED.open_path then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         local now = precise_now()
         local last = tonumber(self._home_rebuild_at) or 0

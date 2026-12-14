@@ -2,7 +2,7 @@
 # TC-135 漫画按页过半预取契约（0.6.269）
 # 验收：漫画翻到本话 1/2 也触发相邻话整包预取（不是只写 comic 标记）；
 #      向下预取下一话、向上预取上一话、每话每方向只一次；
-#      开书仍自动补当前话之前的 2 话。
+#      开书自动补当前话之前的 1 话（0.7.12 起与保护窗口对齐，不再补 2 话）。
 CASE_ID="135_comic_page_prefetch_contract"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -30,12 +30,18 @@ assert 'return' in seg, "漫画分支未与小说链路分流"
 assert 'local cmid = math.floor((cs + ce) / 2)' in seg, "漫画未按包内页范围算中点"
 assert "function XRead:_prefetchComicChapters(book, chapters, from_index, count)" in cache, "整包预取入口缺失"
 assert 'prev_to' in cache and 'start_index - 1' in cache, "开书未补当前话之前的相邻话"
+# 0.7.12 方案 A：往前只补 1 话，与 reading_window 的 reading-1 对齐。
+# 补 2 话会让 start_index-2 作为窗口外散落包落盘，目录灰底多亮一格且先灰。
+assert 'math.min(1, start_index - 1)' in cache, "开书往前预取未按 1 话对齐保护窗口"
+assert 'math.min(2, start_index - 1)' not in cache, "开书往前又回退成 2 话（窗口外散落包）"
 # 0.6.271（#5）：按页预取只许补在「配置的前后窗口」里，不能顶掉按配置的预缓存
 assert 'getSetting("comic_chapters", "2")' in seg, "按页预取未读 comic_chapters 配置"
 assert 'ctarget > index + c_batch' in seg, "按页预取下界未受配置约束"
 assert 'ctarget < index - c_back' in seg, "按页预取上界未受配置约束"
 assert 'c_batch < 1 then' in seg, "配置关闭预取时按页预取未被禁用"
-print("comic_page_prefetch=1 comic_prev_on_open=1 config_window=1")
+assert 'local c_back = 1' in seg, "按页预取往前边界未按 1 话对齐保护窗口"
+assert 'math.min(2, math.max(1, c_batch))' not in seg, "按页预取往前边界仍是旧 2 话口径"
+print("comic_page_prefetch=1 comic_prev_on_open=1 front_window=1 config_window=1")
 PY
 [ "$?" -eq 0 ] || fail "漫画按页预取契约未通过"
 
