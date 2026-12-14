@@ -87,6 +87,15 @@ function Registry.path(value)
     return icon_root .. key .. ".svg"
 end
 
+-- 0.6.302：非 SVG 资源（如后端品牌 logo 的 PNG）按文件名直接取，存在才返回路径。
+function Registry.asset(name)
+    name = tostring(name or "")
+    if name == "" then return nil end
+    local path = icon_root .. name
+    if lfs.attributes(path, "mode") == "file" then return path end
+    return nil
+end
+
 local missing_once = {}
 
 local function image_widget(path, size)

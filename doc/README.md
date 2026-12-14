@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.6.301**，228 个文件（其中 Lua 144 个）。
+当前版本：**v0.6.302**，229 个文件（其中 Lua 144 个）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -30,11 +30,21 @@ xread-koplugin/
       err.lua            safe/guard：可回查错误号的调用包装
     （client / chapter_cache / comic_cache / reading_stats / 书架与目录视图等主体模块在 xread/ 根）
     dev/                 autotest 注入（boot / flows / home_flow）；只留在仓库，不进发布包
-    resources/           图标资源（80 个文件）
+    resources/           图标资源（81 个文件）
     tools/               release.sh（一次出两包）、build_release.py、lint.sh
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+## 品牌标记：文字 X 换成官方字形（0.6.302）
+
+首页左上角标题仍是「阅读X」，但末尾那个 X 不再用字体里的字母，改为后端 Web 端同一枚官方 X 字形：
+
+- 资源：`xread.koplugin/resources/icons/xread/brand-x.png`（96×96 方形画布，字形已裁掉透明留白，背景全透明，黑色前景）；
+- 取路径：`xread/miui/icon_registry.lua` 新增 `Registry.asset(name)`，按文件名取非 svg 资源，文件不存在返回 `nil`；原有 `Registry.path` 仍只拼 `.svg`，两者互不影响；
+- 渲染：`xread/home/layout.lua` 的标题 cell 把「阅读」和 logo 组成 `HorizontalGroup`；logo 走 `Ui.icon` 图标链（`is_icon = true`，夜间由屏幕统一反色，不会出现白块或二次反色）；
+- 尺寸：边长 = `min(「阅」字宽 × 1.06, 标题行高 × 0.95)`，下限 12–16dp。实测 1072 宽下 X 占 41×38px，与「阅读」两字（37–38px、纵向 36–73）同高同基线；间距随屏宽 1–3dp，与汉字字距一致；
+- 回退：只有「标题末尾是 X 且前面还有字」才替换；`title` 为其他值（外部自定义名）、或资源缺失时，仍按原样渲染纯文字，不会退化成 `more.svg` 之类的无关图标。
 
 ## 昵称长度限制（0.6.301）
 
@@ -57,7 +67,7 @@ xread-koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器。WSL1（无 VT-x）见 `doc/WSL1模拟测试指南.md`，WSL2 见 `doc/WSL2模拟测试指南.md`。
 
-仓库自带全量回归：`tests/` 下 **163 个 case**，其中 155 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
+仓库自带全量回归：`tests/` 下 **165 个 case**，其中 163 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
 
 ```bash
 cd tests

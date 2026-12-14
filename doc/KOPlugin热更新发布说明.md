@@ -266,6 +266,15 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 出包：`xread.koplugin_v0.6.301_20261214-0945.tar.gz` 572174 B（md5 `96555a0e44a5472dac7d1237c502b120`）/ `.zip` 689576 B（md5 `4ff1a9d8300c77f1cf276663d9ef3752`），225 条目、源码 228 文件 / 144 Lua，REPRODUCIBLE。
 - **已上传 NAS `plugin/`**：两包 + 两 `.md5` + `filelist.json`（指向 301）；GitHub main 已推到 `780f933`。
 
+**v0.6.302 发布（2026-12-14，已出包并上传 NAS）**
+- 首页左上角标题「阅读X」的尾部 X 换成后端 Web 端同一枚官方 X 字形：新增资源 `resources/icons/xread/brand-x.png`（96×96 方形画布、字形裁掉透明留白、透明底黑色前景）。
+- 取路径：`xread/miui/icon_registry.lua` 新增 `Registry.asset(name)`（按文件名取非 svg 资源，文件不存在返回 nil），原 `Registry.path` 仍只拼 `.svg`。
+- 渲染：`xread/home/layout.lua` 标题 cell 改为「阅读」+ logo 的 `HorizontalGroup`；logo 走 `Ui.icon` 图标链（`is_icon = true`，夜间由屏幕统一反色，无白块、无二次反色）。
+- 尺寸：边长 = `min(「阅」字宽 × 1.06, 标题行高 × 0.95)`，下限 12–16dp；间距 1–3dp。实测 1072 宽下 X 占 41×38px，与「阅读」（37–38px、纵向 36–73）同高同基线；第一版取 0.92 偏小，按用户反馈放大到 1.06。
+- 回退：仅当「标题末尾是 X 且前面还有字」时替换，其他标题与资源缺失仍按纯文本渲染，不退化到 `more.svg`。
+- 新增用例 `160_302_brand_logo`：版本号 / 替换条件 / 尺寸推导 / 回退分支 / 资源为正方形带 alpha 且字形占满画布 / 图标链 `is_icon` 夜间契约。定向回归 160 + 06_home（1072 日间、1072 夜间）+ 758 窄屏手拍全部通过；按用户要求未跑全量。
+- 出包：`xread.koplugin_v0.6.302_20261214-1058.tar.gz` 574344 B（md5 `dfe1fed9f4a3a13250dd1f29f859fcfe`）/ `.zip` 691428 B（md5 `c72990ae2d693020cdf6ecae47905ef5`），226 条目、源码 226 文件 / 141 Lua（不含 dev），REPRODUCIBLE。
+
 ## 六、常见问题
 
 | 现象 | 原因 / 处理 |

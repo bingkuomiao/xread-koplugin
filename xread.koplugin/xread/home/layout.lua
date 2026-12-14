@@ -17,6 +17,7 @@ local UiScale = require("xread.miui.ui_scale")
 local Tokens = require("xread.miui.tokens")
 local Ui = require("xread.miui.ui_components")
 local HeaderLayout = require("xread.miui.home_header_layout")
+local IconRegistry = require("xread.miui.icon_registry")
 local Memory = require("xread.miui.memory")
 local Pager = require("xread.miui.pager")
 local Perf = require("xread.perf")
@@ -113,8 +114,39 @@ function M._build_header(self, children, m)
     local time_cell
     -- 0.6.293：兜底标题与插件名对齐（原先沿用外部视觉层的品牌名，一旦 opts 丢字段
     -- 就会在用户面前露出另一套品牌，见 home_view:update 的浅合并修复）。
-    add("title",measured(self.opts.title or "阅读X",title_face,true)+inside*2,function(w)
-        return Ui.text(self.opts.title or "阅读X",w,m.header_h,title_face,{bold=true})
+    -- 0.6.302：品牌标记的尾部 X 换成后端 bingkuomiao/xread 的官方 X 字形
+    -- （resources/icons/xread/brand-x.png），「阅读」二字保持原标题字体。
+    -- 约定：标题仍以 "阅读X" 传入，只有「末尾是 X、前面还有字」时才替换，
+    -- 其他标题（如外部自定义名）原样走文字渲染，避免误伤。
+    local title_text=tostring(self.opts.title or "阅读X")
+    local title_prefix,title_suffix=title_text:match("^(.-)X(.*)$")
+    local title_logo_path=nil
+    if title_prefix and title_prefix~="" and title_suffix=="" then
+        title_logo_path=IconRegistry.asset("brand-x.png")
+    end
+    -- logo 资源已按字形裁紧（96×96 画布内字形占满高度 92/96），
+    -- 边长取「阅」字宽的 1.06（视觉与汉字同高；0.92 实测偏小），
+    -- 再用标题行高 0.95 封顶，防止矮 header 时撑破。
+    local title_gap=UiScale.dp(2,1,3)
+    local title_logo_size=0
+    if title_logo_path then
+        local glyph_w=measured("阅",title_face,true)
+        title_logo_size=math.max(UiScale.dp(12,12,16),math.floor(math.min(glyph_w*1.06,m.header_h*.95)))
+    end
+    local title_width=measured(title_text,title_face,true)
+    if title_logo_size>0 then
+        title_width=math.max(1,title_width-measured("X",title_face,true)+title_gap+title_logo_size)
+    end
+    add("title",title_width+inside*2,function(w)
+        if title_logo_size<=0 then
+            return Ui.text(title_text,w,m.header_h,title_face,{bold=true})
+        end
+        local label=TextWidget:new{text=title_prefix,face=title_face,bold=true}
+        local mark=Ui.icon("brand-x",title_logo_size,m.header_h,title_logo_size,{
+            icon_key="brand-x",icon_path=title_logo_path,fallback_text="X",
+        })
+        local group=HorizontalGroup:new{align="center",label,HorizontalSpan:new{width=title_gap},mark}
+        return Ui.align(group,w,m.header_h,"center","center")
     end,self.opts.on_header_title,0)
     local account_cell
     add("account",account_width,function(w)
