@@ -427,6 +427,11 @@ function CatalogView:init()
     local first = (self.page - 1) * page_size + 1
 
     local last = math.min(#chapters, first + page_size - 1)
+    -- 0.7.17：漫画判定必须早于首次签名。0.6.298 把 isComic 挪到「建行前」只算一次，但
+    -- 签名在下面先跑，那时 _book_is_comic 还是 nil → state() 回退 isComicBook(book)，
+    -- 小说书 12 行仍各 stat 一次，省下来的要等 2s 后第一拍轮询重算签名才生效。
+    local is_comic = LocalUtil.isComic(self.book)
+    self._book_is_comic = is_comic
     -- 0.6.299：一屏 12 行的缓存状态只算一次。原来建行算 12 次、紧接着签名又算 12 次
     -- （同一瞬间、同一页、同一本书），纯重复；现在建行 / 签名 / 局部刷色共用这份快照。
     if self.cache_fn then
@@ -731,8 +736,7 @@ function CatalogView:init()
     local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
     -- 0.6.298：漫画判定是「整本书」的量，一屏 12 行结果恒定。这里算一次存到视图上，
     -- 每行的 cache_fn 直接传值（state() 不再逐行 stat）。页头「共 N 话/章」也用这一份。
-    local is_comic = LocalUtil.isComic(self.book)
-    self._book_is_comic = is_comic
+    -- 0.7.17：计算已上移到 init 开头（必须早于 _cacheSignature），这里只复用。
     local count_widget = TextWidget:new{
         text = CatalogView.countLabel(total_chapters, is_comic),
         face = Font:getFace("cfont", scaled(12)),
@@ -1015,8 +1019,15 @@ function CatalogView:_refreshCacheRows()
         local bi = row.chapter_index
         if not bi then return false end
         -- 0.6.299：优先用签名那份快照；没有（外部直接调）才回退到 cache_fn。
-        local state = self._cache_states and self._cache_states[bi]
-            or self.cache_fn(bi, self._book_is_comic) or nil
+        -- 0.7.17：快照存在时 nil 就是结论（「本行没缓存」），不能再 `or` 去现场重算。
+        -- Lua 表里 nil 与「无此键」不可区分，原来的 or 链让未缓存行（一屏多数）每拍
+        -- 都重跑 cache_fn/io.open，0.6.299 的「一屏只算一次」在刷新路径上等于没落地。
+        local state
+        if self._cache_states then
+            state = self._cache_states[bi]
+        else
+            state = self.cache_fn(bi, self._book_is_comic) or nil
+        end
         local changed
         if perf_on then
             local t0 = Perf.now_ms()

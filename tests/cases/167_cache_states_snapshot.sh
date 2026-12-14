@@ -94,8 +94,11 @@ assert "self._cache_sig = self:_cacheSignature()" in cv, "建行前没先算一�
 assert "local cache_state = self._cache_states and self._cache_states[bi] or nil" in cv, \
     "建行没读快照（仍在逐行调 cache_fn）"
 assert "self._cache_states = states" in cv, "签名没把快照留在视图上"
-assert "local state = self._cache_states and self._cache_states[bi]" in cv, \
+# 0.7.17：刷色改「有快照就取值（nil 也是结论）」，不再 or 链回退重算；旧断言找不到新写法。
+assert "if self._cache_states then" in cv and "state = self._cache_states[bi]" in cv, \
     "局部刷色没优先用快照"
+assert "or self.cache_fn(bi, self._book_is_comic) or nil" not in cv, \
+    "快照里的 nil（未缓存）会被 or 链抛去现场重算"
 
 # 建行之后不该再算一遍签名（同一页同一瞬间的第二次 12 次 state()）
 tail = cv.split("self._cache_sig = self:_cacheSignature()", 1)[1]
@@ -107,5 +110,8 @@ assert second <= 1, f"init 里仍在重算签名（出现 {second} 次）"
 assert "for i = first, last do" not in cv or "cache_fn(bi" not in cv.split("for i = first, last do", 1)[1][:400], \
     "签名里还留着第二套 cache_fn 循环"
 PY
+# 0.7.17：本段原先没有 || fail —— python 断言失败只是退出码非 0，case_finish 只看
+# FAIL_REASONS，于是这一段自 0.6.299 起一直是「跑但不判」，断言失效也没人发现。
+[ "$?" -eq 0 ] || fail "目录视图快照接线契约失败"
 
 case_finish

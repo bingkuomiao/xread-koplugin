@@ -53,6 +53,16 @@ eq(ChapterNo.label("第四百二十章 建安五年"), "第420章 建安五年",
 eq(ChapterNo.number("序章"), nil, "无编号标题不该硬塞编号")
 eq(ChapterNo.number("第334话2 交流会"), 334, "漫画话号解析失败")
 
+-- 0.7.17：全角数字（「第１２３章」是网文真实写法）与中文数字话号。
+-- 旧实现：split 字符类认全角，但 number 用 %d / tonumber 只认 ASCII → 取不到号回退下标。
+eq(ChapterNo.number("第１２３章 标题"), 123, "全角章号取不到号")
+eq(ChapterNo.number("第１２３话 标题"), 123, "全角话号取不到号")
+eq(ChapterNo.label("第１２３章 标题"), "第123章 标题", "全角章号未归一成半角")
+eq(ChapterNo.number("第三百三十四话 交流会"), 334, "中文数字话号取不到号")
+local wno, wrest = ChapterNo.split("第12章 郑成功")
+eq(wrest, "郑成功", "全角转半角误伤含 0x91 续字节的汉字（不许写 [０-９] 字节字符类）")
+eq(wno, "第12章", "半角章号不应被改写")
+
 -- 整本无编号：全部回退下标 / 后端 total
 local plain = {}
 for i = 1, 10 do plain[i] = { title = "序章" .. i } end
@@ -89,7 +99,11 @@ assert "CatalogView.totalNo(chapters" in cv, "目录页头总数没走 totalNo"
 assert "CatalogView.chapterLabel(ch.title)" in cv, "目录行标题没归一章号"
 
 hero = (root / "xread/xreadui/hero_info.lua").read_text(encoding="utf-8")
-assert "dur + 1)" in hero and "tostring(dur + 1)" not in hero, "hero 卡片仍在直出 dur + 1"
+# 0.7.17：原断言写的是 `"dur + 1)" in hero`，但 0.6.297 起源码就是
+# `chapterPos(hero_chapters, dur + 1, total)` —— 子串带右括号永远匹配不上，
+# 本用例自那时起就挂在静态段（和 TC-48 一样属于「改了没复跑」的欠账）。
+# 改回真正的意图：不许把 dur + 1 直接拼进文案（tostring），且章节号走 chapterPos。
+assert "tostring(dur + 1)" not in hero, "hero 卡片仍在直出 dur + 1"
 assert "CatalogView.chapterPos(hero_chapters, dur + 1, total)" in hero, "hero 章号没走 chapterPos"
 assert "CatalogView.totalNo(hero_chapters, total)" in hero, "hero「共 N 话」没走 totalNo"
 

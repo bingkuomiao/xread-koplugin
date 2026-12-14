@@ -9,7 +9,7 @@
 tests/
 ├── CASE_INDEX.md          本文件：用例索引 + 判定规则 + 坐标基准
 ├── lib/                   公共库与夹具生成器：模拟器启停、标记等待、断言、截图
-├── cases/*.sh             165 个用例（163 个进全量，82/85 为性能用例）
+├── cases/*.sh             167 个用例（165 个进全量，82/85 为性能用例）
 ├── perf/                  性能子集
 ├── reports/<时间戳>/      每次运行归档：SUMMARY.md + 逐用例日志 + 截图（不入库）
 ├── webdav_e2e.sh          真实 NAS 端到端（手工用例）
@@ -51,6 +51,8 @@ tests/
 | 174_conn_status_plate | 顶部连接状态及时更新 / 加载牌文案随云端接管（0.7.14） | luajit 单测 + 静态契约 | `setConnecting` 让联通标志回未知、不再压住操作态；`pushConnStatus` 唯一写入口（同步 `_health_ok`）；`refreshConnStatus` seq 丢弃过期结论、`flushConnStatus` 关页补推且未确认连通时真探；地址/账号/设置页关闭接线；登录成功写已连接、失败只探通断；`ActivityStatus` 注入 `mount_core`（否则装配失败）；`ComicPlate.set_title` 与云端接管后重命名 | <5s |
 | 175_cache_policy_unify | 小说/漫画缓存策略融合（0.7.15） | luajit 单测 + 静态契约 | `JC.window` 对称/不对称窗口与裁到 1；`JC.plan_evict` 的 `keep=0`（窗口外全删）、`keep=n`（散落只留 n）、额度刀、`over` 回报、受保护项超额度只报不删；`removePack` 连带清 `.done/.man`；`JC.throttle` 三态与 force 放行；两套缓存都必须走同一份计划（不许本地 LRU/本地窗口） | <5s |
 | 176_stall_watchdog | 常开卡顿看门狗（0.7.16） | luajit 单测 + 静态契约 | `Perf.stall_rule` 打表：200ms 阈值上下沿、重绘归 paint、10s 待机线、可配阈值、缺参不报错；静态：`stall_watch` 里不许有 `enabled()` 闸（常开）、先 `initLogTap` 再装、限流 3s/500 行/60s 汇总三个常量都实际生效、明细行走 `logger.warn` + `xread ` 前缀、`Perf.phase` 不再受 XREAD_PERF 限制 | <5s |
+| 177_catalog_snapshot_order | 目录快照时序与缓存返回值（0.7.17） | luajit 单测 + 静态契约 | 静态：`is_comic` 计算/赋值先于首次 `_cacheSignature`、`isComic(self.book)` 全文件只算一次、`_refreshCacheRows` 不再用 `or` 链回退重算（快照里 `nil` 就是「未缓存」的结论）、无快照时回退分支仍在、`ChapterCache:trimBook` 第二返回值改 `#list - n_removed`；`CacheStates.collect` 实测逐行各算一次、未缓存行写的就是 `nil`、倒序按章节号入桶 | <5s |
+| 178_idle_scan | 全盘扫描挪空闲期（0.7.17） | luajit 单测 + 静态契约 | `Idle.due` 打表（quiet/max_wait 边界、缺参不放行、可配）；挂 `InputEvent` 钩子且只装一次；无输入满 quiet 才跑；同键重排不重置 max_wait（一直翻页也按时回收）；cancel 后迟到拍为空操作；静态：`gcSoon` 与漫画全局 `trimGlobal` 都走 `Idle.schedule`、单书 `compute_trim` 不再夹带 `trimGlobal`、无裸 `scheduleIn` | <5s |
 
 ### 为什么补 17/18（0.6.190）
 

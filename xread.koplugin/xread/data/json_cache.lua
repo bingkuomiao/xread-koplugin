@@ -209,7 +209,12 @@ function M.purge(dir)
     return purge_deep(dir)
 end
 
---- MB → 字节；非法/缺省时用 fallback（0 = 不限额，由调用方自己判）。
+--- MB → 字节；非法/缺省时才用 fallback。
+-- 0.7.17：显式 mb<=0 一律返回 0 字节 = 「只留 protect，其余全删」（0.7.15 之前
+-- `limit = mb*1MB` 时代就是这个语义：mb=0 → limit=0 → 额度刀删光散落包）。
+-- 0.7.15 新写的 plan_evict 把 limit<=0 当 math.huge，于是手改配置成
+-- `comic_cache_mb=0` 会从「极限清理」翻转成「永不按额度回收」，与 UI 档位 64/128/256
+-- 之外的旧配置语义断路。现在两处口径重新对齐：nil=不按额度收，0=零额度。
 function M.limit_bytes(mb, fallback)
     local n = tonumber(mb)
     if not n then n = tonumber(fallback) or 0 end
@@ -247,15 +252,18 @@ end
 --   2) 其余按 LRU 排（mtime 旧优先，同 mtime 时 key 小优先）；
 --   3) 第一刀看数量：窗口外最多留 keep 项。keep=0 → 全删；keep=nil → 不按数量收；
 --   4) 第二刀看额度：总量仍超 limit 就继续删最旧的散落项（protected 一个不碰）；
+--      0.7.17：limit=nil → 不按额度收；limit=0 → 零额度（删光散落包，只留 protect）；
 --   5) 受保护项自己就超额度时删无可删，把超出部分作为 over 回报给调用方落日志。
 -- @param list { {key=|index=, size=, mtime=} ... }（key 缺省取 index，再缺省取 path）
--- @param opts { protect=set, keep=number|nil, limit=bytes }
+-- @param opts { protect=set, keep=number|nil, limit=bytes|nil }
 -- @return drop 数组, freed 字节, over 字节
 function M.plan_evict(list, opts)
     opts = opts or {}
     local protect = opts.protect or {}
+    -- 0.7.17：只有「没给额度」才是不限额。给 0 是明确的零额度（见 limit_bytes 注释）。
     local limit = tonumber(opts.limit)
-    if not limit or limit <= 0 then limit = math.huge end
+    if not limit then limit = math.huge end
+    if limit < 0 then limit = 0 end
     local keep_n
     if opts.keep ~= nil then
         keep_n = math.max(0, math.floor(tonumber(opts.keep) or 0))

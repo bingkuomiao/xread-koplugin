@@ -91,6 +91,21 @@ drop, _, over = JC.plan_evict({ { key = "p1", size = 20 * MB, mtime = 1 } },
 eq(#drop, 0, "受保护且超额度时不应删任何东西")
 eq(over, 8 * MB, "over 应回报超出的 8MB")
 
+-- ⑥-bis 0.7.17：额度 0 是「零额度」= 只留 protect（0.7.15 之前的旧语义：mb=0 → limit=0 → 删光散落包）。
+-- 0.7.15 新写的 plan_evict 把 limit<=0 当 math.huge，手改配置 comic_cache_mb=0 会翻转成「不设额度」。
+eq(JC.limit_bytes(0, 64), 0, "limit_bytes(0) 应返回 0 字节")
+eq(JC.limit_bytes(nil, 64), 64 * MB, "limit_bytes(nil) 应回落 fallback")
+eq(JC.limit_bytes(-3, 64), 0, "负额度按零额度")
+local zero_list = {}
+for i = 1, 4 do zero_list[#zero_list + 1] = { key = i, size = 5 * MB, mtime = 100 + i } end
+drop, _, over = JC.plan_evict(zero_list, { protect = keyset({ 1 }), keep = 3, limit = JC.limit_bytes(0, 64) })
+eq(#drop, 3, "mb=0 应删光窗口外散落包（只留受保护项）")
+eq(over, 5 * MB, "mb=0 时受保护项 5MB 全部算超出")
+drop = JC.plan_evict(zero_list, { protect = keyset({ 1 }), keep = 3, limit = nil })
+eq(#drop, 0, "limit=nil 才是不按额度收")
+drop = JC.plan_evict(zero_list, { protect = keyset({ 1 }), keep = 3, limit = math.huge })
+eq(#drop, 0, "limit=math.huge 不按额度收")
+
 -- ⑦ 删包连带清 .done / .man（孤儿清单会让 identityOk 判定走错分支）。
 local dir = os.getenv("XREAD_POLICY_DIR")
 lfs.mkdir(dir)

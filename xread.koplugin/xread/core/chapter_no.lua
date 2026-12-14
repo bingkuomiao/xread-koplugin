@@ -75,10 +75,28 @@ local function normalizeChapterNo(no)
     return no
 end
 
+-- 0.7.17：全角数字统一转半角。Lua 的 %d 与 tonumber 只认 ASCII，而「第１２３章」在
+-- 网文标题里是真实写法：字符类认全角、取号处的 %d 不认，于是取不到号 → pos/total 回退
+-- 下标，目录「共 N 章」和左栏章号对不上。按字面串逐个替换，绝不写 [０-９] 字节字符类：
+-- Lua 模式按字节匹配，那会把三字节字符劈开，还会误伤含 0x90-0x99 续字节的汉字。
+local FULL_DIGITS = { "０", "１", "２", "３", "４", "５", "６", "７", "８", "９" }
+
+local function toHalf(s)
+    local out = s
+    for i = 1, 10 do
+        local d = FULL_DIGITS[i]
+        if out:find(d, 1, true) then
+            out = out:gsub(d, tostring(i - 1))
+        end
+    end
+    return out
+end
+
 -- 把标题拆成「章节号 + 正文标题」。拆不出来就整段当标题（序章/番外/停更通知不硬塞编号）。
+-- 0.7.17：入口先转半角，所以字符类里不再需要 ０-９（少一段字节集，也少一次误判机会）。
 function M.split(text)
-    local s = tostring(text or "")
-    local no, rest = s:match("^(第%s*[0-9０-９一二三四五六七八九十百千零〇两万]+%s*章)(.-)$")
+    local s = toHalf(tostring(text or ""))
+    local no, rest = s:match("^(第%s*[0-9一二三四五六七八九十百千零〇两万]+%s*章)(.-)$")
     if not no then return "", s end
     no = normalizeChapterNo(no)
     for _, sep in ipairs({ "：", ":", ".", "·", "-", "—", " " }) do
@@ -90,13 +108,22 @@ end
 
 --- 取标题里的章号（阿拉伯数字）。取不到返回 nil。漫画的「话」同样算章号。
 function M.number(text)
-    local s = tostring(text or "")
+    local s = toHalf(tostring(text or ""))
     local no = M.split(s)
     if no ~= "" then
         return tonumber(no:match("第%s*(%d+)%s*章"))
     end
     -- 漫画标题形如「第334话2 交流会」：允许尾部紧跟其它字符
-    return tonumber(s:match("第%s*([0-9０-９]+)%s*话"))
+    local issue = s:match("第%s*([0-9]+)%s*话")
+    if issue then return tonumber(issue) end
+    -- 0.7.17：「第三百三十四话」原来完全不认（话号只认阿拉伯数字），整本回退下标。
+    -- 与章号共用 cnToNumber，两条分支口径一致。
+    local cn = s:match("第%s*([一二三四五六七八九十百千零〇两万]+)%s*话")
+    if cn then
+        local n = M.cnToNumber(cn)
+        if n > 0 then return n end
+    end
+    return nil
 end
 
 --- 当前章号 + 总数（标题编号优先，取不到回退列表下标 / 后端 total）。

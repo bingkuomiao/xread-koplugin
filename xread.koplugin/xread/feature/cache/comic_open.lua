@@ -4,6 +4,7 @@
 -- 0.7.2：从 feature_book_cache.lua 的 install_comic 整块搬出，行为不变。
 local Plog = require("xread.core.plog")
 local Timer = require("xread.core.timer")
+local Idle = require("xread.core.idle")
 local UIManager = require("ui/uimanager")
 local Poll = require("xread.core.poll")
 local lfs = require("libs/libkoreader-lfs")
@@ -151,9 +152,30 @@ local function extend_global_protect(protect, path_of, ahead, read_idx, fallback
     return protect
 end
 
+--- 0.7.17：本书保护窗口（当前话 -1 .. +ahead，加 pin 的话）。单书裁剪与全局回收
+--- 共用同一份形状，只是「以哪一刻的阅读位置为准」不同。
+-- @return protect 路径数组, pin 话号或 nil, window 保护话号数组
+local function book_protect(P, C)
+    local book = C.book
+    local reading = C.reading
+    local window = reading_window(reading, C.ahead)
+    local protect = {}
+    local around_in_window = false
+    for _i, idx in ipairs(window) do
+        protect[#protect + 1] = P.path_of(book, idx)
+        if C.around and tonumber(C.around) == idx then around_in_window = true end
+    end
+    -- around 只在阅读窗口内才 pin；无 reading（pack/close 态）退化为保护 around。
+    local pin = C.around and (not reading or around_in_window) and tonumber(C.around) or nil
+    if pin then protect[#protect + 1] = P.path_of(book, pin) end
+    return protect, pin, window
+end
+
 --- 0.7.10：trimComicCache 的核心计算（纯逻辑，依赖全部由参数注入），从 setup 外提以守 R7。
 -- 0.7.15：话号落盘（ReadIndex.set）从本函数上移到 trimComicCache —— 节流会跳过本函数，
 -- 而话号是全局保护的前提，不能被节流吞掉。
+-- 0.7.17：只做「本书目录」这一刀（trimBook）。跨书的全局回收（trimGlobal 扫整个 BOOK_DIR）
+-- 拆到 compute_global_trim，由调用方排到空闲期，不和单书裁剪同一帧跑。
 -- @param P 依赖包 { ComicCache, ReadIndex, stem_of, path_of, BOOK_DIR }
 -- @param C 本次参数 { book, around, reading, spill_keep, quota_mb, ahead }
 -- @return del, freed
@@ -161,29 +183,44 @@ local function compute_trim(P, C)
     local book, around = C.book, C.around
     local stem = P.stem_of(book)
     P.ComicCache.cleanParts(P.BOOK_DIR, stem)
-    local reading = C.reading
-    local window = reading_window(reading, C.ahead)
-    local protect = {}
-    local around_in_window = false
-    for _i, idx in ipairs(window) do
-        protect[#protect + 1] = P.path_of(book, idx)
-        if around and tonumber(around) == idx then around_in_window = true end
-    end
-    -- around 只在阅读窗口内才 pin；无 reading（pack/close 态）退化为保护 around。
-    local pin = around and (not reading or around_in_window) and tonumber(around) or nil
+    local _protect, pin, window = book_protect(P, C)
     local d1, f1, o1 = P.ComicCache.trimBook(P.BOOK_DIR, stem,
         pin, C.spill_keep, C.quota_mb, window)
     if (o1 or 0) > 0 then
         Plog.dlog("comic_trim", "over around=%s pin=%s over=%d spill=%d quota_mb=%d",
             tostring(around), tostring(pin), o1, C.spill_keep, C.quota_mb)
     end
-    if pin then protect[#protect + 1] = P.path_of(book, pin) end
-    -- 方案B：全局回收按所有书的最近窗口保护，话号优先本地文件，缺记录按磁盘包兜底。
+    return d1 or 0, f1 or 0
+end
+
+--- 0.7.17：跨书全局回收（方案 B：按所有书的最近窗口保护，话号优先本地文件，
+--- 缺记录按磁盘包兜底）。这是全链路最重的一次全目录扫描；从空闲队列跑时按「当时」
+--- 的 SHARED.index 重算保护窗口 —— 排队期间用户可能已经翻到别的话或换了书，
+--- 用排队那一刻的旧窗口会误删。
+-- @return del, freed
+local function compute_global_trim(P, C)
+    local protect = book_protect(P, {
+        book = C.book, around = C.around,
+        reading = tonumber(P.SHARED.index), ahead = C.ahead,
+    })
     extend_global_protect(protect,
         function(s, idx) return P.BOOK_DIR .. "/" .. s .. "_" .. idx .. ".cbz" end,
         C.ahead, P.ReadIndex.indices(P.BOOK_DIR), P.ComicCache.recentIndexByStem(P.BOOK_DIR))
     local d2, f2 = P.ComicCache.trimGlobal(P.BOOK_DIR, C.quota_mb, protect)
-    return (d1 or 0) + (d2 or 0), (f1 or 0) + (f2 or 0)
+    return d2 or 0, f2 or 0
+end
+
+--- 0.7.17：把全局回收排进空闲队列（同键重排只替换成最新参数；max_wait 起算点不重置）。
+local function schedule_global_trim(P, C, book, around)
+    Idle.schedule("cache.comic.global", function()
+        local ok, d2, f2 = guard(function()
+            return compute_global_trim(P, { book = book, around = around,
+                quota_mb = C.quota_mb, ahead = C.ahead })
+        end)
+        if ok and (d2 or 0) > 0 then
+            Plog.dlog("comic_trim", "global del=%d freed=%d", d2, f2 or 0)
+        end
+    end, { quiet = 2, max_wait = 20 })
 end
 
 --- 0.7.16：回收参数装配（每本书共用同一份配置）。
@@ -239,6 +276,10 @@ local function trim_comic_cache(P, C)
         gate.cool_until = gate.at + TRIM_COOL
         Plog.dlog("comic_trim", "slow cost=%.2fs cool=%ds", cost, math.floor(TRIM_COOL))
     end
+    -- 0.7.17：全局回收（跨书全目录扫描）排到空闲期。单书裁剪仍在上面当拍做完 ——
+    -- 它只扫一本书自己的目录，是「当前书不超额度」的保证；跨书那一刀才是慢的部分，
+    -- 而且晚一拍收敛不影响当前阅读。
+    schedule_global_trim(P, C, book, around)
     return del or 0, freed or 0
 end
 

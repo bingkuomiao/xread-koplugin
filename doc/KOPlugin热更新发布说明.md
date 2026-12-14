@@ -2,12 +2,12 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-15
 >
-> **当前线上版本 v0.7.16**：`xread.koplugin_v0.7.16_20261215-0225.tar.gz`（601270 B，md5 `101f966ea53da683105a27a337c9edc5`）
-> 配套 `zip`（728791 B，md5 `a6275bdf71679fa8e003dc0d702c32b8`）与 `filelist.json` 已同步到两台；`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.16（挑中 tar.gz、235 文件、应用 changed=1/skipped=234、包内版本与四处 md5 一致、部署还原）。
+> **当前线上版本 v0.7.17**：`xread.koplugin_v0.7.17_20261215-0259.tar.gz`（605220 B，md5 `5c7e843361e888de1e86399a24dc3c79`）
+> 配套 `zip`（732914 B，md5 `1f2bd1ce87dee73f2191c3aed8877f22`）与 `filelist.json` 已同步到两台；`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.17（236 文件、应用 changed=1/skipped=235、包内版本与四处 md5 一致、部署还原）。
 > **注意：设备后端在 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`。
 > **2026-12-15 实测更正**：192.168.31.51 的 WebDAV 根同样是 `/reader3/webdav/plugin/`（`/reader3/webdav/bingkuomiao/plugin/` 现为 404）；两台都可直接 `curl -T` 上传，不必再走 scp。上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（本轮踩过一次，已删净）。
-> 两台各保留 3 个版本：**0.7.16 / 0.7.15 / 0.7.14**（0.7.13 四件已按 KEEP=3 清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
-> **回退到 v0.7.15**：`xread.koplugin_v0.7.15_20261215-0155.tar.gz`（598824 B，md5 `86b7305b47289e3c91c9e5ad98b5afb7`）；再退一档用 `xread.koplugin_v0.7.14_20261215-0051.tar.gz`（594952 B，md5 `dd1d9c0ec508ce6cdd2ff847c59e49a1`）。
+> 两台各保留 3 个版本：**0.7.17 / 0.7.16 / 0.7.15**（0.7.14 四件已按 KEEP=3 清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
+> **回退到 v0.7.16**：`xread.koplugin_v0.7.16_20261215-0225.tar.gz`（601270 B，md5 `101f966ea53da683105a27a337c9edc5`）；再退一档用 `xread.koplugin_v0.7.15_20261215-0155.tar.gz`（598824 B，md5 `86b7305b47289e3c91c9e5ad98b5afb7`）。
 > **2026-12-15 二次实测**：`filelist.json` 在 192.168.31.51 上**不能直接 PUT 覆盖**（返回 500），要 `DELETE` 后 `PUT` 才是 201；192.168.31.65 可直接覆盖。tar/zip 都是新文件名，不受影响。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
@@ -392,6 +392,22 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 棘轮：依赖边 649 → **650**（`core/perf → core/timer`，看门狗 1s 自调度所需；timer 只依赖 `ui/uimanager` 与 `core/err`，未引入环，双向依赖仍 0，本轮唯一一条边）；生产 Lua 37,986 行，78 棘轮按实测重定 38,040；`XRead:` 方法数仍 204；lint 全 baseline（并顺手把 `M.setup` 从 700 行的 R7 线上拉回：回收参数抽成模块级 `trim_opts`）。
 - 验证：16 条（09/10/24/41/48/58/78/135/160/170/171/172/173/174/175/176）PASS；运行时 `103/105`（漫画预取/裁剪）PASS 且日志无卡顿误报（模拟器太快，200ms 阈值下一条都没触发，符合预期）。
 - 出包：`xread.koplugin_v0.7.16_20261215-0225.tar.gz` 601270 B（md5 `101f966ea53da683105a27a337c9edc5`）/ `.zip` 728791 B（md5 `a6275bdf71679fa8e003dc0d702c32b8`），235 文件，REPRODUCIBLE；两台 `plugin/` 已上传、远端回读 md5 一致、`filelist.json` 均指向 0.7.16。
+
+**v0.7.17 静态审查 5 处修复 + 全盘扫描挪空闲期（2026-12-15）**
+- 起因：对 `2cd86bb`（0.6.288 所在大提交）→ `73a9f6d`（0.7.15）共 54 个提交、两次大重构做静态审查（`require` 无断链、22 个静态扫描未识别的模块都由 `plugin_host` 模块表加载），逐提交读高风险 diff 后确认 **2 处真实遗漏 + 3 处边界**；外加待办里最后一条「全局扫描挪空闲」。
+- 五处修复（一次提交）：
+  1. `book/catalog_view.lua`：`is_comic = LocalUtil.isComic(self.book)` 上移到 `_cache_sig = _cacheSignature()` 之前。原来首次签名时 `_book_is_comic` 还是 `nil`，`state()` 回退 `isComicBook(book)`，小说书开目录 12 行各 `lfs.attributes` 一次，0.6.298 的「构建期算一次」要等 2s 后第一拍轮询才生效。
+  2. `book/catalog_view.lua:_refreshCacheRows`：快照里「未缓存」本身就是 `nil`（与无键不可区分），原来的 `and/or` 链会让多数行每拍现场重算 `cache_fn`（连带 `stat`/`io.open`）。改成先判快照是否存在，存在时 `nil` 直接当结论（`refreshCacheState(nil)` 本来就能清色）；只有整体没有快照才回退。
+  3. `cache/chapter_cache.lua:trimBook`：第二返回值改 `#list - n_removed`（原 `#list - #drop` 把删失败的也算成已删）。当前无消费方，属口径修正。
+  4. `data/json_cache.lua`：`limit_bytes(mb<=0)` 返回 0 字节（=只留 protect），`plan_evict` 只有 `limit=nil` 才是不限额；修正 0.7.15 把 `limit<=0` 当 `math.huge` 导致 `comic_cache_mb=0` 从「极限清理」翻成「不设额度」的语义反转（`gc_lru` 的「0=不回收」保持原样）。
+  5. `core/chapter_no.lua`：`split`/`number` 入口按字面串把全角 `０-９` 转半角（不写字节字符类，避免误伤含 `0x90-0x99` 续字节的汉字），「第１２３章」能取号；话号补中文数字分支（「第三百三十四话」）与章号共用 `cnToNumber`。
+- 全局扫描挪空闲：新增 `core/idle.lua` —— 首次排队挂 `UIManager.event_hook("InputEvent")`（与 AutoSuspend 同源）记最后输入，`due(quiet, waited, opts)` 纯判定：距上次输入 ≥ `quiet` 或已等满 `max_wait`（防一直翻页饿死）才放行；同键重排保留 `since[key]` 起算点。
+  - `ChapterCache:gcSoon`：`Timer.after("chapter_cache.gc", 8, …)` → `Idle.schedule(…, { quiet = 2, max_wait = 30 })`（并删掉不再用的 `Timer` 依赖）。
+  - `comic_open`：`compute_trim` 只做单书 `trimBook`；跨书全局 `trimGlobal` 拆到 `compute_global_trim`，由 `schedule_global_trim` 排 `{ quiet = 2, max_wait = 20 }`，到点按**当时**的 `SHARED.index` 重算保护窗口。
+- 用例：新增 `177_catalog_snapshot_order`（顺序/唯一计算点/快照 `nil` 不 `or` 回退/返回口径 + `CacheStates.collect` 实测未缓存行写 `nil`）、`178_idle_scan`（`due` 打表、钩子只装一次、空闲才跑、同键重排不重置 `max_wait`、`cancel` 后迟到拍为空操作 + 静态接线）；`165` 加全角/中文话号并修掉自 0.6.297 起就匹配不上的 hero 断言子串；`175` 加 `limit=0/nil` 语义；`167`/`168` 的 python 断言段补 `|| fail` 门控（原来失败只落退出码不落 `FAIL_REASONS`），`167` 的刷色断言改到新写法。
+- 棘轮：依赖边 650 → **653**（`core/idle`→`core.timer`/`core.err` 2 条，`chapter_cache`→`idle`、`comic_open`→`idle` 各 1 条，`chapter_cache` 不再 require `timer` −1）；生产 Lua 37,986 → **38,164**（idle +88、comic_open +41、chapter_no +27、catalog_view +11、json_cache +8、chapter_cache +3），78 棘轮重定 38,244；`XRead:` 方法数不变；lint 全 baseline。
+- 验证：静态+单测 15 条 PASS（09/10/48/58/78/165/170/171/172/173/174/175/176/177/178）；模拟器 `36/41/04/30/167/168` 全 PASS；`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.17，236 文件，changed=1/skipped=235）。
+- 出包：`xread.koplugin_v0.7.17_20261215-0259.tar.gz` 605220 B（md5 `5c7e843361e888de1e86399a24dc3c79`）/ `.zip` 732914 B（md5 `1f2bd1ce87dee73f2191c3aed8877f22`），236 文件，REPRODUCIBLE；两台 `plugin/` 已上传、远端回读 md5 一致、`filelist.json` 均指向 0.7.17（.51 仍先 `DELETE` 后 `PUT`），0.7.14 四件已按 KEEP=3 清理。
 
 ## 六、常见问题
 

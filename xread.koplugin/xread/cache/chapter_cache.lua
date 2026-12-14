@@ -7,7 +7,7 @@ local Safe = require("xread.core.err").scope("chaptercache")
 local DataStorage = require("datastorage")
 local util        = require("util")
 local XUtil = require("xread.core.util")
-local Timer = require("xread.core.timer")
+local Idle = require("xread.core.idle")
 local lfs         = require("libs/libkoreader-lfs")
 local JC          = require("xread.data.json_cache")
 
@@ -254,7 +254,9 @@ function ChapterCache:trimBook(book, around, window)
     for _i, it in ipairs(drop) do
         if os.remove(it.path) then n_removed = n_removed + 1 end
     end
-    return n_removed, #list - #drop
+    -- 0.7.17：第二返回值是「实际留下的分片数」，必须减去真删成功的数量。原来减的是
+    -- 计划数 #drop，删失败的项也算成已删，留下的会被少报。（当前无消费方，属口径修正。）
+    return n_removed, #list - n_removed
 end
 
 --- 目录占用/统计/回收统一走 data/json_cache；本模块只绑定分片文件模式。
@@ -293,13 +295,14 @@ function ChapterCache:gcByAge(max_age_sec, keep_dir, now)
 end
 
 --- 空闲时回收一次（每进程最多排一次）。阅读中也回收，只保护当前书（keep_dir）。
+-- 0.7.17：排到空闲期（距上次输入 ≥ 2s 或已等满 30s）。原来写死 `Timer.after(8)`：8 秒
+-- 只是个延时，用户在翻页/点目录时照样撞上整盘扫描；0.7.15 的 30s 冷却也只是「慢过
+-- 一次就别再扫」的被动降频。现在等真没输入（或等满上限，防一直翻页饿死）才扫。
 function ChapterCache:gcSoon(limit_mb, keep_dir, ttl_sec)
     if self._gc_scheduled then return end
     self._gc_scheduled = true
-    local ok_um = Safe.probe(require, "ui/uimanager")
-    if not ok_um then return end
     local self_cc = self
-    Timer.after("chapter_cache.gc", 8, function()
+    Idle.schedule("chapter_cache.gc", function()
         local ok_shared = Safe.probe(require, "xread.core.shared")
         local SHARED = ok_shared and require("xread.core.shared") or nil
         -- 0.6.159（D27）：不再「阅读中一律跳过」，改为只跳过当前书。
@@ -311,7 +314,7 @@ function ChapterCache:gcSoon(limit_mb, keep_dir, ttl_sec)
         -- 0.6.187（R10）：容量回收之后再做一次按时间的回收（默认 30 天）。
         Safe.safe(function() self_cc:gcByAge(ttl_sec, guard) end)
         self_cc._gc_scheduled = false
-    end)
+    end, { quiet = 2, max_wait = 30 })
 end
 
 --- 清空所有章节缓存（设置页入口），返回释放的字节数

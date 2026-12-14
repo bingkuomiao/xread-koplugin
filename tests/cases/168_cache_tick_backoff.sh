@@ -68,5 +68,7 @@ assert "CACHE_TICK_MAX_IDLE" not in cv, "还留着旧的 CACHE_TICK_MAX_IDLE 硬
 assert "self._cache_idle = (self._cache_idle or 0) + interval_this" in cv, \
     "静止时长没按秒累加（数拍会导致降频后窗口缩短）"
 PY
+# 0.7.17：补门控（同 TC-167，python 断言失败原先只给退出码，不落到 FAIL_REASONS）
+[ "$?" -eq 0 ] || fail "灰底轮询降频接线契约失败"
 
 case_finish
