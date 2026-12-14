@@ -211,6 +211,26 @@ function M.cleanParts(dir, stem)
     return n
 end
 
+--- 回收节流判定（0.7.15）：实现与小说共用 json_cache.throttle，
+--- 从这里转供，调用方（comic_open）不必再新引一条依赖边。
+M.trimGate = JC.throttle
+
+--- 受保护话号窗口（0.7.15）：漫画是「前一话 .. +ahead」，小说是「当前章 ±window」，
+--- 两种形状只在 json_cache.window 里定义一次。放在这里而不是 comic_open，
+--- 是为了让调用方不必再新引入一条 data/json_cache 依赖边（58 棘轮只许降）。
+function M.readingWindow(reading, ahead)
+    return JC.window("issue", reading, { ahead = ahead })
+end
+
+--- 0.7.15：删一个包及其附属文件（.done / .man）。包和标记必须同生共死：
+--- 只删 .cbz 会留下「页数对、文件不在」的孤儿清单，identityOk 读到 pages>0 却没有包，
+--- 判定和目录灰底都会走错分支。
+function M.removePack(path)
+    Safe.probe(os.remove, path)
+    M.clearDone(path)
+    M.clearMan(path)
+end
+
 --- 本书额度回收（0.7.8）：受保护窗口无条件留，窗口外散落包走 LRU + 容量淘汰。
 --- 保护窗口由调用方给出（当前话-1 / 当前话 / 当前话+1..+comic_chapters 配置话数），
 --- around（刚落盘的话）也一并保护；窗口内的话无论 keep/mb 怎么算都不删。
@@ -218,102 +238,57 @@ end
 --- 且总量 ≤ mb。keep_spill 只管散落包，不再像旧版那样连保护话一起数。
 --- 0.7.5 实测教训：预取落 i=6 那次 trim 按 around=6 收，删掉正在 switch 打开的
 --- 第 9 话包（闪文件管理器 + 目录灰底 cached→nil）。所以正在阅读的话必须 pin。
+--- 0.7.15（缓存融合）：决策（谁该删）下沉到 json_cache.plan_evict，与小说共用一套；
+--- 这里只负责「哪些文件算一话、删完顺手清 .done/.man」。total 计入窗口+散落全部包，
+--- 0.7.9 那个「只算窗口话导致额度失效」的口径问题由共用实现统一兜住。
 --- @param around 主保护话号（通常为预取落盘的那话；可能为 nil）
 --- @param keep 窗口外最多留几话散落缓存
 --- @param mb 本书容量上限（MB）
 --- @param extra_protect 绝不删的话号数组（阅读话及其相邻窗口）
 -- @return deleted, freed_bytes, over_bytes
 function M.trimBook(dir, stem, around, keep, mb, extra_protect)
-    local limit = math.floor((tonumber(mb) or 64) * 1024 * 1024)
-    local spill_keep = math.max(0, tonumber(keep) or 0)
     local list = M.issueFiles(dir, stem)
     if #list == 0 then return 0, 0, 0 end
-    local protected = {}
+    local protect = {}
     if around ~= nil then
         local n = tonumber(around)
-        if n then protected[n] = true end
+        if n then protect[n] = true end
     end
     for _i, idx in ipairs(extra_protect or {}) do
         local n = tonumber(idx)
-        if n then protected[n] = true end
+        if n then protect[n] = true end
     end
-    -- total 计入所有包（窗口 + 散落）：mb 是磁盘真实总量上限，不是「窗口话上限」。
-    -- 0.7.9 bugfix：0.7.8 这里只累加 protected，散落包从未计入；第一刀 drop 散落包
-    -- 也不减 total，第二刀常因 total 只含窗口话（已 ≤ mb）直接 break —— 实测
-    -- 15MB 总量 / mb=12 时 over=0、一个不多删，comic_cache_mb 形同虚设。
-    -- 窗口外按 LRU（mtime 旧优先，mtime 相同则话号小优先）排淘汰顺序。
-    local total = 0
-    local spill = {}
-    for _i, it in ipairs(list) do
-        total = total + (it.size or 0)
-        if not protected[it.index] then spill[#spill + 1] = it end
-    end
-    table.sort(spill, function(a, b)
-        if (a.mtime or 0) ~= (b.mtime or 0) then return (a.mtime or 0) < (b.mtime or 0) end
-        return (a.index or 0) < (b.index or 0)
-    end)
-    local deleted, freed = 0, 0
-    local function drop(it)
-        Safe.probe(os.remove, it.path)
-        M.clearDone(it.path)
-        M.clearMan(it.path)
-        deleted = deleted + 1
-        freed = freed + (it.size or 0)
-        total = total - (it.size or 0)
-    end
-    -- 第一刀：散落包数量超过上限，从最旧开始删（容量没超也收）。
-    local excess = #spill - spill_keep
-    for i = 1, math.max(0, excess) do drop(spill[i]) end
-    -- 第二刀：总量仍超 mb，继续从剩下的最旧散落包删；窗口内一个不碰。
-    -- excess<0（散落数不足 keep_spill）时第一刀没删任何包，这里要从 1 起，
-    -- 不能从负数下标开始（否则 spill[i] 为 nil，drop 会报错）。
-    for i = math.max(1, excess + 1), #spill do
-        if total <= limit then break end
-        drop(spill[i])
-    end
-    -- 窗口自身就比额度大时删无可删，把超出部分回报给调用方落日志。
-    local over = total > limit and (total - limit) or 0
-    return deleted, freed, over
+    local drop, freed, over = JC.plan_evict(list, {
+        protect = protect, keep = keep, limit = JC.limit_bytes(mb, 64) })
+    for _i, it in ipairs(drop) do M.removePack(it.path) end
+    return #drop, freed, over
 end
 
 --- 全局额度回收：所有书的包加起来超过 mb 就从最旧的删（LRU）。
 --- @param protect 绝不删的路径，可为单个路径字符串或路径数组（0.7.8：相邻窗口内多话都要保）
 function M.trimGlobal(dir, mb, protect)
-    local limit = math.floor((tonumber(mb) or 64) * 1024 * 1024)
     local pinned = {}
     if type(protect) == "table" then
         for _i, p in ipairs(protect) do if p then pinned[p] = true end end
     elseif protect then
         pinned[protect] = true
     end
-    local list, total = {}, 0
+    local list = {}
     local ok, iter, obj = Safe.probe(lfs.dir, dir)
     if not ok then return 0, 0 end
     for name in iter, obj do
         name = tostring(name)
         if name:sub(-4) == ".cbz" then
             local path = dir .. "/" .. name
-            local size = sizeOf(path) or 0
-            total = total + size
-            list[#list + 1] = { path = path, size = size,
+            list[#list + 1] = { key = path, path = path, size = sizeOf(path) or 0,
                 mtime = lfs.attributes(path, "modification") or 0 }
         end
     end
-    if total <= limit then return 0, 0 end
-    table.sort(list, function(a, b) return (a.mtime or 0) < (b.mtime or 0) end)
-    local deleted, freed = 0, 0
-    for _i, it in ipairs(list) do
-        if total <= limit then break end
-        if not pinned[it.path] then
-            Safe.probe(os.remove, it.path)
-            M.clearDone(it.path)
-            M.clearMan(it.path)
-            total = total - (it.size or 0)
-            deleted = deleted + 1
-            freed = freed + (it.size or 0)
-        end
-    end
-    return deleted, freed
+    -- keep=nil：全局回收只受额度约束，不按「留几个散落」收（否则会被数量刀先砍空）。
+    local drop, freed = JC.plan_evict(list, {
+        protect = pinned, limit = JC.limit_bytes(mb, 64) })
+    for _i, it in ipairs(drop) do M.removePack(it.path) end
+    return #drop, freed
 end
 
 --- 清空全部漫画包（保留 _.comic 标记：那只是「是不是漫画」的结论，不是缓存内容）

@@ -220,34 +220,41 @@ function ChapterCache:touch(book)
 end
 
 -- - 只保留「上次读到的那一章附近 ±window」的分片，其余删掉。 单次遍历目录，通常只删个位数文件（窗口每关书都维护一次，不会攒成山）。
+-- 0.7.15（缓存融合）：窗口形状取 JC.window（与漫画「前一话..+ahead」共用同一处定义），
+-- 淘汰决策取 JC.plan_evict（keep=0 = 窗口外全删；limit=nil = 单书不设字节闸，
+-- 字节额度交给 gc 那一层的「整本目录 LRU」）。这里只剩「怎么遍历、怎么删」。
 function ChapterCache:trimBook(book, around, window)
     around = tonumber(around) or 1
     window = tonumber(window) or 0
     if window < 0 then window = 0 end
     local dir = self:dirFor(book)
-    local n_removed, n_kept = 0, 0
     -- 0.6.265（问题归档 #8）：目录可能刚被裁剪/额度回收线程删掉，lfs.dir 会直接抛
     -- "cannot open .../chapters/xxx: No such file or directory"。这条链路挂在
     -- onClose 同步栈上，一旦抛出，KOReader 会就近回退到文件管理器。先判存在再遍历。
     if lfs.attributes(dir, "mode") ~= "directory" then return 0, 0 end
+    local keep, list = {}, {}
+    for _i, idx in ipairs(JC.window("chapter", around, { window = window })) do
+        keep[idx] = true
+    end
     Safe.safe(function()
         for name in lfs.dir(dir) do
             name = tostring(name)
             local idx = name:match("^0*([%d]+)%.txt$")
             if idx then
-                idx = tonumber(idx)
-                if idx and math.abs(idx - around) > window then
-                    if os.remove(dir .. "/" .. name) then n_removed = n_removed + 1 end
-                else
-                    n_kept = n_kept + 1
-                end
+                list[#list + 1] = { key = tonumber(idx), path = dir .. "/" .. name }
             elseif name:match("%.txt%..+%.tmp$") then
                 -- 0.6.148：中断留下的写临时文件（00037.txt.xxxx-1.tmp）顺手清掉
                 Safe.probe(os.remove, dir .. "/" .. name)
             end
         end
     end)
-    return n_removed, n_kept
+    -- 分片不带 size：单书不设字节闸，plan_evict 的额度刀永远不会触发（limit=inf）。
+    local drop = JC.plan_evict(list, { protect = keep, keep = 0, limit = math.huge })
+    local n_removed = 0
+    for _i, it in ipairs(drop) do
+        if os.remove(it.path) then n_removed = n_removed + 1 end
+    end
+    return n_removed, #list - #drop
 end
 
 --- 目录占用/统计/回收统一走 data/json_cache；本模块只绑定分片文件模式。

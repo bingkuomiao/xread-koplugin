@@ -2,11 +2,12 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-15
 >
-> **当前线上版本 v0.7.14**：`xread.koplugin_v0.7.14_20261215-0051.tar.gz`（594952 B，md5 `dd1d9c0ec508ce6cdd2ff847c59e49a1`）
-> 配套 `zip`（721562 B，md5 `c1370f07dbfcf2a8a768ecc1681f6a6c`）与 `filelist.json` 已同步；远端列目录可见、`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.14（挑中 tar.gz、235 文件、应用 changed=1/skipped=234、包内版本与四处 md5 一致、部署还原）。
-> **注意：设备后端已改到 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台机器的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`；192.168.31.51 那台仍是 `/reader3/webdav/bingkuomiao/plugin/`。0.7.13 两台都已放包。
-> 服务端（192.168.31.51）保留 3 个版本：**0.7.14 / 0.7.13 / 0.7.12**（0.7.7 及四个 sidecar 已清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
-> **回退到 v0.7.13**：`xread.koplugin_v0.7.13_20261214-2344.tar.gz`（591777 B，md5 `1c072634d2babcd758fb1e4df36f7ebe`）；再退一档用 `xread.koplugin_v0.7.12_20261214-2145.tar.gz`（587562 B，md5 `b270c27d10b14b75552ec1e23da54a32`）。
+> **当前线上版本 v0.7.15**：`xread.koplugin_v0.7.15_20261215-0145.tar.gz`（598836 B，md5 `b489d89dc425cd2352885ace33399a19`）
+> 配套 `zip`（725906 B，md5 `55c63d3df54c2ec65d5bf22b114c20c8`）与 `filelist.json` 已同步；两台后端列目录均可见、`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.15（挑中 tar.gz、235 文件、应用 changed=1/skipped=234、包内版本与四处 md5 一致、部署还原）。
+> **注意：设备后端在 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`。
+> **2026-12-15 实测更正**：192.168.31.51 的 WebDAV 根同样是 `/reader3/webdav/plugin/`（`/reader3/webdav/bingkuomiao/plugin/` 现为 404）；两台都可直接 `curl -T` 上传，不必再走 scp。上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（本轮踩过一次，已删净）。
+> 两台各保留 3 个版本：**0.7.15 / 0.7.14 / 0.7.13**（.51 的 0.7.12 已清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
+> **回退到 v0.7.14**：`xread.koplugin_v0.7.14_20261215-0051.tar.gz`（594952 B，md5 `dd1d9c0ec508ce6cdd2ff847c59e49a1`）；再退一档用 `xread.koplugin_v0.7.13_20261214-2344.tar.gz`（591777 B，md5 `1c072634d2babcd758fb1e4df36f7ebe`）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -364,6 +365,17 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 验证：lint 全 baseline；静态 13 条、运行时 `02/06/08/18/42/43/105` 全 PASS；`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.14）。
 - 提交：`967de8f`，已推 main。
 - 出包：`xread.koplugin_v0.7.14_20261215-0051.tar.gz` 594952 B（md5 `dd1d9c0ec508ce6cdd2ff847c59e49a1`）/ `.zip` 721562 B（md5 `c1370f07dbfcf2a8a768ecc1681f6a6c`），235 文件，REPRODUCIBLE；已上传 192.168.31.65（`PUT /reader3/webdav/plugin/`）与 192.168.31.51（scp，KEEP=3 删 0.7.7）。
+
+**v0.7.15 小说/漫画缓存策略融合 + 回收节流（2026-12-15）**
+- 起因：`0.7.14` 之后用户要求「小说和漫画的缓存融合也一起做了」。前十节已确认两者不该合并存储层，但**决策层确实被写成了四份**（`chapter_cache:trimBook`、`comic_cache.trimBook`、`comic_cache.trimGlobal`、`json_cache.gc_lru`），0.7.9 的「total 只算窗口话、额度形同虚设」正是四份实现漂移的产物。
+- 融合方式：`data/json_cache.lua` 新增 `limit_bytes(mb, fallback)`、`window(kind, center, opts)`、`plan_evict(list, opts)`、`throttle(state, key, now, force, gap)` 四个纯函数。`window` 一处理对称（章节 ±window）与不对称（漫画 -1..+ahead）；`plan_evict` 一处决定「受保护项不动 → 其余按 mtime LRU → 数量刀（`keep`）→ 额度刀（`limit`）→ `over` 回报」。小说退化为 `keep=0, limit=∞`，漫画是 `keep=comic_keep_issues, limit=comic_cache_mb`，全局回收/整本 LRU 是 `keep=nil`。两套缓存只保留「自己的单位怎么遍历、删完清 `.done/.man`」。
+- 额度定案：`comic_cache_mb` = 磁盘上所有漫画包的合计上限；单书 `trimBook` 用同一个值，语义是「单书不得超过全局上限」，不是第二份额度。参数/日志统一改名 `quota_mb`，避免下一轮再被读成两个额度。
+- 回收节流 + 看门狗：每落一话都全扫 `BOOK_DIR`（几百包 × 2 次 stat + 可能的删除，全在 UI 线程），预取连落三话就叠在同一帧。`TRIM_GAP=1.5s` 内同书只真扫一次、期间请求记 `around` 最后补跑一次；单次超 `0.6s` 记 `comic_trim slow` 并进 `30s` 冷却，冷却期只跑强制回收。`force=true` 用于关书与开书首包（这两处是「必须收敛」的时机）。话号写入从 `compute_trim` 上移到 `trimComicCache` 入口，节流不会吞掉全局保护依赖的话号。
+- 依赖与棘轮：窗口/节流判定经 `comic_cache.readingWindow` / `comic_cache.trimGate` 转供，`comic_open` 不新引 `data/json_cache` 与 `core/wall_clock` 两条边，依赖边仍 **649**、`XRead:` 方法数仍 **204**；`M.setup` 因新增节流逻辑一度 734 行触 R7，外壳下沉为模块级 `trim_comic_cache(P, C)` 后恢复（long_functions=0）。生产行数 37666 → 37820，78 棘轮按实测重定 37900 并逐文件写明来源（json_cache +117 / comic_open +51 / chapter_cache +7 / pack、close 各 +2 / comic_cache −25）。
+- 用例：新增 `175_cache_policy_unify`（窗口形状、`keep=0`/`keep=n`、额度刀、`over`、`removePack` 连带清 `.done/.man`、`throttle` 三态、两套缓存必须走同一计划），CASE_INDEX 登记；`48`/`170` 中钉在 `comic_cache` 的旧断言迁到 `json_cache`（语义不变、位置下沉）并注明原因。
+- 文档：`doc/漫画缓存改造方案.md` 新增第十二节（融合前后对照、API 与参数表、额度定案、节流参数、**明确没合并的存储/身份/预取/TTL 及理由**）。
+- 验证：lint 全 baseline；14 条（09/10/24/48/58/78/135/160/170/171/172/173/174/175）PASS；运行时 `103/105/116/162` 与首页 `24/160` PASS；`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.15）。
+- 出包：`xread.koplugin_v0.7.15_20261215-0145.tar.gz` 598836 B（md5 `b489d89dc425cd2352885ace33399a19`）/ `.zip` 725906 B（md5 `55c63d3df54c2ec65d5bf22b114c20c8`），235 文件，REPRODUCIBLE；两台 `plugin/` 均已上传并复核 md5。
 
 ## 六、常见问题
 

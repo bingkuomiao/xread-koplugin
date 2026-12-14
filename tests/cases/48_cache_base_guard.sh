@@ -41,28 +41,29 @@ grep -q 'cover_cache:bestPathFor' xread/host/catalog.lua \
 # 目录灰底乱跳）；0.7.7 只 pin 当前话，0.7.8 连相邻窗口一起 pin，散落包按 LRU 收。
 grep -q 'extra_protect' xread/cache/comic_cache.lua \
     || fail "comic_cache.trimBook 不支持额外保护话号（可能删掉正在读的话）"
-grep -q 'protected\[it.index\]' xread/cache/comic_cache.lua \
-    || fail "trimBook 未跳过保护窗口内的话（可能删掉正在读/相邻窗口的话）"
-grep -q 'spill' xread/cache/comic_cache.lua \
-    || fail "trimBook 未把窗口外散落包与保护窗口分开淘汰"
-grep -q '(a.mtime or 0) < (b.mtime or 0)' xread/cache/comic_cache.lua \
+# 0.7.15（缓存融合）：保护判定与 LRU 排序下沉到 data/json_cache.plan_evict，
+# comic_cache 只负责「哪些文件算一话 + 删完清 .done/.man」。断言跟着搬到新家，
+# 语义不变：受保护项一律不动、散落包按 mtime 旧优先、窗口形状只在一处定义。
+grep -q 'if not protect\[k\] then spill\[#spill + 1\] = it end' xread/data/json_cache.lua \
+    || fail "plan_evict 未跳过受保护项（可能删掉正在读/相邻窗口的话）"
+grep -q '(a.mtime or 0) < (b.mtime or 0)' xread/data/json_cache.lua \
     || fail "散落包未按 LRU（mtime 旧优先）淘汰"
 grep -q 'SHARED.index' xread/feature/cache/comic_open.lua \
     || fail "trimComicCache 未把当前阅读话 SHARED.index 纳入保护窗口"
 grep -q 'comic_chapters' xread/feature/cache/comic_open.lua \
     || fail "保护窗口的后续话数未取 comic_chapters 配置（写死话数）"
-grep -q 'for k = -1, ahead' xread/feature/cache/comic_open.lua \
-    || fail "保护窗口未覆盖前一话到配置话数的后续话"
-grep -q 'pinned\[it.path\]' xread/cache/comic_cache.lua \
-    || fail "trimGlobal 未跳过保护路径（可能删掉窗口内的话）"
+grep -q 'for k = -1, ahead' xread/data/json_cache.lua \
+    || fail "窗口形状未覆盖前一话到配置话数的后续话（0.7.15 起在 json_cache.window）"
+grep -q 'protect = pinned' xread/cache/comic_cache.lua \
+    || fail "trimGlobal 未把保护路径交给 plan_evict（可能删掉窗口内的话）"
 
 # 0.7.9 ①：容量上限按磁盘真实总量算。0.7.8 只累加 protected，散落包从未计入，
 # comic_cache_mb 形同虚设（实测 15MB/mb=12 仍 over=0）。锁住 total 计入所有包 +
 # drop 统一扣减，防止回退。
-grep -q 'total = total + (it.size or 0)' xread/cache/comic_cache.lua \
-    || fail "trimBook 的 total 未计入所有包（容量上限会失效）"
-grep -q 'total = total - (it.size or 0)' xread/cache/comic_cache.lua \
-    || fail "trimBook 的 drop 未从 total 扣减（容量上限会失效）"
+grep -q 'total = total + (it.size or 0)' xread/data/json_cache.lua \
+    || fail "plan_evict 的 total 未计入所有项（容量上限会失效）"
+grep -q 'total = total - (it.size or 0)' xread/data/json_cache.lua \
+    || fail "plan_evict 的 drop 未从 total 扣减（容量上限会失效）"
 
 # 0.7.9 ②：切话按当前起点重排预取队列，不再 append 尾部造成乱序落盘。
 grep -q 'order_by_near(job.order, from_index)' xread/feature/cache/comic_open.lua \
@@ -101,7 +102,9 @@ grep -q 'recentIndexByStem' xread/cache/comic_cache.lua \
 grep -q 'ComicReadIndex.set' xread/feature/cache/comic_open.lua \
     || fail "开书落点未写本地话号"
 # 关书/预取落盘由 compute_trim 内聚写入（三处共用一个入口），不再在 close.lua 单写。
-grep -q 'P.ReadIndex.set(P.BOOK_DIR, stem, reading)' xread/feature/cache/comic_open.lua \
+# 0.7.15：话号写入从 compute_trim 上移到 trimComicCache 入口（节流会跳过 compute_trim，
+# 而话号是全局保护的前提，不能被节流吞掉）—— 断言改为「入口处必写」。
+grep -q 'ComicReadIndex.set(BOOK_DIR, stem, reading)' xread/feature/cache/comic_open.lua \
     || fail "关书/回收时未内聚写入本地话号"
 
 # 0.7.12 方案 A：往前只预取 1 话，与保护窗口 reading-1 对齐。

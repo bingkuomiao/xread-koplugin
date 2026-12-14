@@ -170,7 +170,9 @@ function M.setup(env)
                     -- 0.7.10：当前话号由 trimComicCache 内聚写入本地话号文件（开书落点/关书
                     -- /预取落盘三处共用同一入口），这里不再单独写，避免多处口径漂移。
                     if SHARED.is_comic then
-                        guard(function() self:trimComicCache(SHARED.book, idx) end)
+                        -- 0.7.15：关书必须立刻全扫（force），不能被预取节流窗口挡掉：
+                        -- 离开这本书是最后一次收敛额度的时机，跳过去就等下次开书了。
+                        guard(function() self:trimComicCache(SHARED.book, idx, true) end)
                     end
                 end
             end

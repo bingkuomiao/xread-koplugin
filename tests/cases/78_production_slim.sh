@@ -31,7 +31,15 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 37690   # 0.7.14：0.7.13 开书进度优先级/地址归一化/穿透护栏/日志去重 + 0.7.14 连接状态
+CEILING = 37900   # 0.7.15：缓存融合（json_cache 的 window/plan_evict/throttle 三个纯函数 +
+                  # comic 回收节流/看门狗 + 小说 trimBook 改走共用计划）按 0.7.15 实测 37820
+                  # 重定并留 80 行余量。净增 +154 逐项核对：json_cache +117（三个纯函数及其
+                  # 口径注释，替代的是四处重复实现）、comic_open +51（节流状态机与 force 时机
+                  # 注释、窗口转供）、chapter_cache +7（改走共用计划）、pack/close 各 +2
+                  # （force 参数与说明）、comic_cache −25（trimBook/trimGlobal 两段各砍一半，
+                  # 决策下沉）。0.7.14 注释里写的 37610 与 zip 实测 37666 有 56 行口径差，
+                  # 本轮按 zip 重新复核基线，不再沿用旧数字。
+                  # 0.7.14：0.7.13 开书进度优先级/地址归一化/穿透护栏/日志去重 + 0.7.14 连接状态
                   # 单一写入口与加载牌改名后，按 0.7.14 实测（37610）重定并留 80 行余量。
                   # 较 0.7.12（37344）净增 266 行，逐项核对：0.7.13 +171（client clean_url 收口、
                   # server split_address/校验、ui_primitives 跨控件去重、err 去重表、settings_log 双写

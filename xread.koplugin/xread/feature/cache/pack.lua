@@ -193,7 +193,9 @@ local function packComicRange(self, book, chapters, opts)
         complete = (not truncated) and (total_img >= first_expect and first_expect > 0),
     })
     -- 0.6.235：这一话落盘就按额度收一次，别攒到关书（关书前能涨到几百 MB）
-    guard(function() self:trimComicCache(book, opts.first) end)
+    -- 0.7.15：开书首包走 force —— 这是「窗口刚挪位」的那一拍，必须真扫一次；
+    -- 之后的预取落盘共用节流窗口，避免连落几话时在同一帧里叠三次全扫。
+    guard(function() self:trimComicCache(book, opts.first, true) end)
     return total_img, total_ch, nil, not truncated
 end
 

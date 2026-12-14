@@ -7,6 +7,18 @@
 -- 本模块只承接这层文件系统共性，不规定业务格式：
 --   atomic_write / read_text / read_json / write_json / mtime / hdr
 --   each_dir / dir_bytes / stats / flat_stats / gc_lru / gc_by_age / clear_all / purge
+--   limit_bytes / window / plan_evict（0.7.15 起：淘汰「策略」也在这里，见下）
+--
+-- 0.7.15（缓存融合）：小说与漫画过去各写一套「保护窗口 + LRU + 额度」，
+-- 决策逻辑重复在 chapter_cache.trimBook（按 |i-around|<=window 删）、
+-- comic_cache.trimBook（窗口内保 + 散落 LRU + 数量 + 总额）、comic_cache.trimGlobal
+-- 与 gc_lru（全局 LRU）。四处口径漂移过一次（0.7.9 的 total 只算窗口话，额度失效）。
+-- 现在统一成两个纯函数：
+--   window(kind, center, opts)  —— 保护窗口形状只在这里定义（对称 / 不对称两种）
+--   plan_evict(list, opts)      —— 「谁该删」只在这里决定（protect / keep / limit）
+-- 两个缓存只负责「自己的单位怎么落盘、怎么校验、删完补什么附属文件」。
+-- 参数差别就是全部差别：小说 keep=0（窗口外全删、不设单书额度）；
+-- 漫画 keep=comic_keep_issues、limit=comic_cache_mb；全局回收 keep=nil（只按额度收）。
 --
 -- 约定：所有函数都不抛异常；失败返回 nil/false/0，由调用方决定降级。
 local lfs = require("libs/libkoreader-lfs")
@@ -197,29 +209,134 @@ function M.purge(dir)
     return purge_deep(dir)
 end
 
+--- MB → 字节；非法/缺省时用 fallback（0 = 不限额，由调用方自己判）。
+function M.limit_bytes(mb, fallback)
+    local n = tonumber(mb)
+    if not n then n = tonumber(fallback) or 0 end
+    if n <= 0 then return 0 end
+    return math.floor(n * 1024 * 1024)
+end
+
+--- 保护窗口唯一实现（0.7.15）：小说对称、漫画不对称，但形状只在这里写一次。
+--   kind="chapter"：当前章 ± window（默认 0，调用方传 chapter_cache_window）
+--   kind="issue"  ：当前话 -1 .. +ahead（往前固定 1 话，0.7.12 起与预取边界对齐，
+--                  否则窗口外那话会被 comic_keep_issues 留在盘上，目录灰底多亮一格）
+-- @return 升序话号数组，已裁掉 < 1 的项；center 非法时返回空数组
+function M.window(kind, center, opts)
+    opts = opts or {}
+    local out = {}
+    local c = tonumber(center)
+    if not c or c < 1 then return out end
+    c = math.floor(c)
+    if kind == "chapter" then
+        local w = math.max(0, math.floor(tonumber(opts.window) or 0))
+        for idx = math.max(1, c - w), c + w do out[#out + 1] = idx end
+    else
+        local ahead = math.max(0, math.floor(tonumber(opts.ahead) or 0))
+        for k = -1, ahead do
+            local idx = c + k
+            if idx >= 1 then out[#out + 1] = idx end
+        end
+    end
+    return out
+end
+
+--- 统一淘汰计划（0.7.15）：纯函数，不碰文件系统，只回答「删哪些、省多少、还超多少」。
+-- 语义（与 0.7.8/0.7.9 的漫画口径逐条对齐，小说只是参数退化成「窗口外全删」）：
+--   1) protect 命中的项（key 集合）一律不动 —— 正在读的那章/那话、相邻窗口；
+--   2) 其余按 LRU 排（mtime 旧优先，同 mtime 时 key 小优先）；
+--   3) 第一刀看数量：窗口外最多留 keep 项。keep=0 → 全删；keep=nil → 不按数量收；
+--   4) 第二刀看额度：总量仍超 limit 就继续删最旧的散落项（protected 一个不碰）；
+--   5) 受保护项自己就超额度时删无可删，把超出部分作为 over 回报给调用方落日志。
+-- @param list { {key=|index=, size=, mtime=} ... }（key 缺省取 index，再缺省取 path）
+-- @param opts { protect=set, keep=number|nil, limit=bytes }
+-- @return drop 数组, freed 字节, over 字节
+function M.plan_evict(list, opts)
+    opts = opts or {}
+    local protect = opts.protect or {}
+    local limit = tonumber(opts.limit)
+    if not limit or limit <= 0 then limit = math.huge end
+    local keep_n
+    if opts.keep ~= nil then
+        keep_n = math.max(0, math.floor(tonumber(opts.keep) or 0))
+    end
+    local total, spill = 0, {}
+    for _i, it in ipairs(list or {}) do
+        total = total + (it.size or 0)
+        local k = M.evict_key(it)
+        if not protect[k] then spill[#spill + 1] = it end
+    end
+    table.sort(spill, function(a, b)
+        if (a.mtime or 0) ~= (b.mtime or 0) then return (a.mtime or 0) < (b.mtime or 0) end
+        local ka, kb = M.evict_key(a), M.evict_key(b)
+        if type(ka) == type(kb) then return ka < kb end
+        return tostring(ka) < tostring(kb)
+    end)
+    local drop, freed, start = {}, 0, 1
+    local function take(it)
+        drop[#drop + 1] = it
+        freed = freed + (it.size or 0)
+        total = total - (it.size or 0)
+    end
+    -- 第一刀：数量上限。keep=0 时这里就把窗口外全删了（小说的语义）。
+    if keep_n ~= nil then
+        local cut = #spill - keep_n
+        if cut > 0 then
+            for i = 1, cut do take(spill[i]) end
+            start = cut + 1
+        end
+    end
+    -- 第二刀：额度。total 计的是「磁盘真实总量」（窗口 + 散落），不是只算窗口话。
+    for i = start, #spill do
+        if total <= limit then break end
+        take(spill[i])
+    end
+    local over = total > limit and (total - limit) or 0
+    return drop, freed, over
+end
+
+--- 回收节流决策（0.7.15，纯函数）：小说/漫画共用「多久允许再全扫一次目录」。
+-- 每落一话/一章都全扫目录，预取连落三个就在同一帧里叠三次；节流把真扫压到
+-- 每 gap 秒一次，期间来的请求由调用方记一笔、这拍过去补跑最后一次。
+-- @param state { key=上次对象标识, at=上次真扫时刻, cool_until=看门狗冷却截止 }
+-- @param force true = 立刻跑（关书/删书/开书首包，这些是「必须收敛」的时机）
+-- @return "run" | "defer"（同对象还在窗口内，记 pending）| "cool"（本机太慢，先别扫）
+function M.throttle(state, key, now, force, gap)
+    state = state or {}
+    if force then return "run" end
+    -- 冷却优先于 defer：本机已经扛不住全扫时，不该再排一次「等会儿补跑」，
+    -- 那一拍落进冷却期照样会被丢掉，只是白占一个定时器。
+    if now < (tonumber(state.cool_until) or 0) then return "cool" end
+    local at, gap_s = tonumber(state.at) or 0, tonumber(gap) or 0
+    if key ~= nil and state.key == key and (now - at) < gap_s then return "defer" end
+    return "run"
+end
+
+--- 淘汰项的身份：key > index > path（漫画按话号、全局按路径、章节按章号）。
+function M.evict_key(it)
+    if it.key ~= nil then return it.key end
+    if it.index ~= nil then return it.index end
+    return it.path
+end
+
 --- 按额度回收：从「最久没读」的一级目录整本删除，直到总量 ≤ limit_mb。
 --- dir_bytes(dir) 由业务提供（chapter 只算 xx.txt，cover 可算全部文件）。
 function M.gc_lru(root, limit_mb, keep_dir, dir_bytes)
-    local limit = math.floor((tonumber(limit_mb) or 32) * 1024 * 1024)
+    local limit = M.limit_bytes(limit_mb, 32)
     if limit <= 0 then return 0 end
     keep_dir = keep_dir and tostring(keep_dir) or nil
-    local entries, total = {}, 0
+    local list, total = {}, 0
     M.each_dir(root, function(dir)
         local size = dir_bytes and dir_bytes(dir) or M.dir_bytes(dir)
         local used = M.mtime(dir .. "/.used") or M.mtime(dir) or 0
-        entries[#entries + 1] = { dir = dir, size = size, used = used }
+        list[#list + 1] = { key = dir, size = size, mtime = used }
         total = total + size
     end)
     if total <= limit then return 0 end
-    table.sort(entries, function(a, b) return (a.used or 0) < (b.used or 0) end)
-    local freed = 0
-    for _i, e in ipairs(entries) do
-        if total - freed <= limit then break end
-        if not (keep_dir and e.dir == keep_dir) then
-            M.purge(e.dir)
-            freed = freed + (e.size or 0)
-        end
-    end
+    -- keep=nil：整本回收只受额度约束（不按「留几个散落」收）。
+    local protect = keep_dir and { [keep_dir] = true } or nil
+    local drop, freed = M.plan_evict(list, { protect = protect, limit = limit })
+    for _i, it in ipairs(drop) do M.purge(it.key) end
     return freed
     -- 注意：调用方仍需在自己的缓存表上把 keep_dir 以外的条目失效。
 end

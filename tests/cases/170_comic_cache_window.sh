@@ -130,10 +130,12 @@ root = Path(sys.argv[1])
 s = (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8")
 checks = {
     "配置读取": 'getSetting("comic_chapters"' in s,
-    "窗口循环": "for k = -1, ahead" in s,
-    "前一话": "idx = reading + k" in s and "if idx >= 1" in s,
+    # 0.7.15：窗口形状下沉到 json_cache.window(kind="issue")，comic_cache 转供，
+    # 调用方只传 ahead（comic_open 不再直连 json_cache，避免新增依赖边）
+    "窗口委托": "ComicCache.readingWindow(reading, ahead)" in s,
     "数组保护": "P.path_of(book, idx)" in s,
-    "trimGlobal 多路径": "P.ComicCache.trimGlobal(P.BOOK_DIR, C.mb, protect)" in s,
+    # 0.7.15：额度参数更名 quota_mb（单书/全局共用同一个 comic_cache_mb，见 doc 第十二节）
+    "trimGlobal 多路径": "P.ComicCache.trimGlobal(P.BOOK_DIR, C.quota_mb, protect)" in s,
     "队列近距重排": "order_by_near(job.order, from_index)" in s
         and "math.abs(a - anchor)" in s,
     "around 窗口判定": "around_in_window" in s
@@ -150,10 +152,16 @@ checks = {
     "话号双格式归一": "local function idx_of(v)" in s
         and "if type(v) == \"table\" then return tonumber(v.index) end" in s,
 }
+jc = (root / "xread/data/json_cache.lua").read_text(encoding="utf-8")
 for name, ok in checks.items():
     if not ok:
         print("FAIL: " + name)
         raise SystemExit(1)
+# 窗口形状唯一实现：漫画「前一话 .. +ahead」的循环必须在 json_cache 里，
+# 不再各写一遍（0.7.15 融合前 comic_open 自己有一段）。
+if "for k = -1, ahead" not in jc or "if idx >= 1 then out[#out + 1] = idx end" not in jc:
+    print("FAIL: 漫画窗口循环未落在 json_cache.window")
+    raise SystemExit(1)
 print("OK")
 PY
 out=$?

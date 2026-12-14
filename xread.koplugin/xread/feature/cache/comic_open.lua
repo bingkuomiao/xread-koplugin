@@ -24,6 +24,25 @@ local guard = require("xread.feature.cache.guard")
 
 local comicPathOf, markComicBook, packComicRange = Pack.comicPathOf, Pack.markComicBook, Pack.packRange
 
+-- 0.7.15：漫画额度回收的节流/看门狗状态（进程级单例；同一时刻只有一本书在读）。
+--   key      —— 上次真扫是哪本书（stem），换书不节流，立刻扫
+--   at       —— 上次真扫的时刻（墙钟秒，见下面 now_s）
+--   around   —— 待补跑那一次的锚点（预取落盘时传进来的 target）
+--   cool_until —— 看门狗：单次全扫超预算后，到这个时刻为止只跑 force 回收
+local TRIM_GAP, TRIM_SLOW, TRIM_COOL = 1.5, 0.6, 30
+local trim_gate = { key = nil, at = 0, around = nil, pending = false, cool_until = 0 }
+
+-- 墙钟秒（带亚秒）：与 core/wall_clock 同源（ffiutil.gettime），但这里不另引一条
+-- require —— comic_open 本来就依赖 ffi/util，为一行时间戳新增依赖边不划算（58 棘轮）。
+-- 取不到时间就退化成 os.time()：节流窗口变粗（1 秒精度），不会误判成「已过窗口」。
+local function now_s()
+    local ok, sec, usec = guard(function() return ffiutil.gettime() end)
+    if ok and sec then
+        return (tonumber(sec) or 0) + (tonumber(usec) or 0) / 1000000
+    end
+    return os.time()
+end
+
 --- 0.7.9：按锚点重排预取队列（近的优先、同距话号小的优先）。
 -- 纯函数，不碰 SHARED/worker；抽到 setup 外便于单测，也让 M.setup 不越 R7 巨型函数线。
 local function order_by_near(order, anchor)
@@ -36,16 +55,12 @@ local function order_by_near(order, anchor)
 end
 
 --- 0.7.9：生成受保护话号窗口（前一话 + 当前 + 后 ahead 话）。
--- 纯函数，只产话号数组；包路径由调用方用 comicPathOf 生成。
+-- 0.7.15（缓存融合）：形状定义下沉到 JC.window(kind="issue")，与小说章节窗口
+-- JC.window(kind="chapter") 同一处维护。这里只保留「漫画往前固定 1 话」这一条业务含义：
+-- 0.7.12 起预取往前也只补 1 话，窗口与预取边界必须一致，否则窗口外那话会被
+-- comic_keep_issues 留下，目录灰底多亮一格。
 local function reading_window(reading, ahead)
-    local indices = {}
-    if reading then
-        for k = -1, ahead do
-            local idx = reading + k
-            if idx >= 1 then indices[#indices + 1] = idx end
-        end
-    end
-    return indices
+    return ComicCache.readingWindow(reading, ahead)
 end
 
 --- 0.7.10：跳章裁剪——只保留「锚点窗口 ∪ 指定入队区间」内的话号，其余从队列丢弃。
@@ -137,17 +152,16 @@ local function extend_global_protect(protect, path_of, ahead, read_idx, fallback
 end
 
 --- 0.7.10：trimComicCache 的核心计算（纯逻辑，依赖全部由参数注入），从 setup 外提以守 R7。
+-- 0.7.15：话号落盘（ReadIndex.set）从本函数上移到 trimComicCache —— 节流会跳过本函数，
+-- 而话号是全局保护的前提，不能被节流吞掉。
 -- @param P 依赖包 { ComicCache, ReadIndex, stem_of, path_of, BOOK_DIR }
--- @param C 本次参数 { book, around, reading, spill_keep, mb, ahead }
+-- @param C 本次参数 { book, around, reading, spill_keep, quota_mb, ahead }
 -- @return del, freed
 local function compute_trim(P, C)
     local book, around = C.book, C.around
     local stem = P.stem_of(book)
     P.ComicCache.cleanParts(P.BOOK_DIR, stem)
     local reading = C.reading
-    -- 0.7.10 方案B：回收时顺手记当前阅读话号（开书落点/关书/预取落盘都会走到这里），
-    -- 供全局回收按所有书窗口保护。失败被 guard 吞掉，不影响回收本身。
-    if reading then P.ReadIndex.set(P.BOOK_DIR, stem, reading) end
     local window = reading_window(reading, C.ahead)
     local protect = {}
     local around_in_window = false
@@ -158,18 +172,60 @@ local function compute_trim(P, C)
     -- around 只在阅读窗口内才 pin；无 reading（pack/close 态）退化为保护 around。
     local pin = around and (not reading or around_in_window) and tonumber(around) or nil
     local d1, f1, o1 = P.ComicCache.trimBook(P.BOOK_DIR, stem,
-        pin, C.spill_keep, C.mb, window)
+        pin, C.spill_keep, C.quota_mb, window)
     if (o1 or 0) > 0 then
-        Plog.dlog("comic_trim", "over around=%s pin=%s over=%d spill=%d mb=%d",
-            tostring(around), tostring(pin), o1, C.spill_keep, C.mb)
+        Plog.dlog("comic_trim", "over around=%s pin=%s over=%d spill=%d quota_mb=%d",
+            tostring(around), tostring(pin), o1, C.spill_keep, C.quota_mb)
     end
     if pin then protect[#protect + 1] = P.path_of(book, pin) end
     -- 方案B：全局回收按所有书的最近窗口保护，话号优先本地文件，缺记录按磁盘包兜底。
     extend_global_protect(protect,
         function(s, idx) return P.BOOK_DIR .. "/" .. s .. "_" .. idx .. ".cbz" end,
         C.ahead, P.ReadIndex.indices(P.BOOK_DIR), P.ComicCache.recentIndexByStem(P.BOOK_DIR))
-    local d2, f2 = P.ComicCache.trimGlobal(P.BOOK_DIR, C.mb, protect)
+    local d2, f2 = P.ComicCache.trimGlobal(P.BOOK_DIR, C.quota_mb, protect)
     return (d1 or 0) + (d2 or 0), (f1 or 0) + (f2 or 0)
+end
+
+--- 0.7.15：trimComicCache 的节流/看门狗外壳（控制流全部由参数注入，守 R7 巨型函数线）。
+-- 顺序要点：话号先落盘（不能被节流吞掉）→ 过闸 → 真扫 → 记时刻/耗时。
+-- @param P { ComicCache, ReadIndex, stem_of, BOOK_DIR, SHARED, gate }
+-- @param C { book, around, force, spill_keep, quota_mb, ahead }
+-- @return del, freed
+local function trim_comic_cache(P, C)
+    local book, around, force = C.book, C.around, C.force == true
+    local reading = tonumber(P.SHARED.index)
+    local stem = P.stem_of(book)
+    if reading then
+        guard(function() P.ReadIndex.set(P.BOOK_DIR, stem, reading) end)
+    end
+    local now, gate = now_s(), P.gate
+    local verdict = P.ComicCache.trimGate(gate, stem, now, force, TRIM_GAP)
+    if verdict == "defer" then
+        gate.around = around
+        if not gate.pending then
+            gate.pending = true
+            Timer.fire("cache.comic", TRIM_GAP, function()
+                local a = gate.around
+                gate.pending, gate.key = false, nil
+                guard(function() trim_comic_cache(P, { book = book, around = a,
+                    spill_keep = C.spill_keep, quota_mb = C.quota_mb, ahead = C.ahead }) end)
+            end)
+        end
+        return 0, 0
+    end
+    if verdict == "cool" then return 0, 0 end
+    local ok, del, freed = guard(function()
+        return compute_trim(P, { book = book, around = around, reading = reading,
+            spill_keep = C.spill_keep, quota_mb = C.quota_mb, ahead = C.ahead })
+    end)
+    if not ok then return 0, 0 end
+    gate.key, gate.at = stem, now_s()
+    local cost = gate.at - now
+    if cost > TRIM_SLOW then
+        gate.cool_until = gate.at + TRIM_COOL
+        Plog.dlog("comic_trim", "slow cost=%.2fs cool=%ds", cost, math.floor(TRIM_COOL))
+    end
+    return del or 0, freed or 0
 end
 
 local M = {}
@@ -387,16 +443,19 @@ function M.setup(env)
     --- 0.7.5 实测：预取落 i=6 那次 trim 删掉正在 switch 打开的第 9 话包（闪文件管理器
     --- + 目录灰底 cached→nil）。所以窗口话必须 pin；0.7.7 只 pin 当前话，窗口外
     --- 的散落包仍随乱序预取频繁增删，目录灰底看着「乱跳」，0.7.8 一并收口。
-    function XRead:trimComicCache(book, around)
+    --- @param force true = 必须立刻全扫（关书/删书）；默认走节流
+    function XRead:trimComicCache(book, around, force)
         if type(book) ~= "table" then return 0, 0 end
         local P = { ComicCache = ComicCache, ReadIndex = ComicReadIndex,
-            stem_of = bookCacheStem, path_of = comicPathOf, BOOK_DIR = BOOK_DIR }
-        local C = { book = book, around = around, reading = tonumber(SHARED.index),
+            stem_of = bookCacheStem, path_of = comicPathOf, BOOK_DIR = BOOK_DIR,
+            SHARED = SHARED, gate = trim_gate }
+        local C = { book = book, around = around, force = force,
             spill_keep = tonumber(self:getSetting("comic_keep_issues", 3)) or 3,
-            mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128,
+            -- 额度只有一个：comic_cache_mb。单书 trimBook 与跨书 trimGlobal 用同一个值，
+            -- 语义是「单书不得超过全局上限」，不是两个额度（见 doc 第十二节）。
+            quota_mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128,
             ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2) }
-        local ok, del, freed = guard(function() return compute_trim(P, C) end)
-        if not ok then return 0, 0 end
+        local del, freed = trim_comic_cache(P, C)
         if (del or 0) > 0 then
             Plog.dlog("comic_trim", "book=%s around=%s del=%d freed=%d",
                 tostring(book.name), tostring(around), del, freed)
