@@ -2,10 +2,11 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-14
 >
-> **当前线上版本 v0.7.12**：`xread.koplugin_v0.7.12_20261214-2145.tar.gz`（587562 B，md5 `b270c27d10b14b75552ec1e23da54a32`）
-> 配套 `zip`（713773 B，md5 `9074b2d34979736733f17015396eb078`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，`webdav_e2e.sh 0.5.6` 实测能从 0.5.6 升到 0.7.12（列目录挑中、235 文件、应用 changed=1/skipped=234、包内版本一致）。
-> 服务端现只留 3 个版本：**0.7.12 / 0.7.7 / 0.7.6**（0.7.5 及四个 sidecar 已清理）。
-> **回退到 v0.7.7**：`xread.koplugin_v0.7.7_20261214-1608.tar.gz`（582401 B，md5 `1ab222f8a7fc07551f49b09172eaa00c`）；再退一档用 `xread.koplugin_v0.7.6_20261214-1512.tar.gz`（581420 B，md5 `51cd98eb79853fe34774645d4a49436c`）。
+> **当前线上版本 v0.7.13**：`xread.koplugin_v0.7.13_20261214-2344.tar.gz`（591777 B，md5 `1c072634d2babcd758fb1e4df36f7ebe`）
+> 配套 `zip`（718204 B，md5 `2e75e3dd5126e7f47857d387ec53c305`）与 `filelist.json` 已同步；远端列目录可见、`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.13（挑中 tar.gz、235 文件、应用 changed=1/skipped=234、包内版本与四处 md5 一致、部署还原）。
+> **注意：设备后端已改到 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台机器的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`；192.168.31.51 那台仍是 `/reader3/webdav/bingkuomiao/plugin/`。0.7.13 两台都已放包。
+> 服务端（192.168.31.51）保留 3 个版本：**0.7.13 / 0.7.12 / 0.7.7**（0.7.6 及四个 sidecar 已清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
+> **回退到 v0.7.12**：`xread.koplugin_v0.7.12_20261214-2145.tar.gz`（587562 B，md5 `b270c27d10b14b75552ec1e23da54a32`）；再退一档用 `xread.koplugin_v0.7.7_20261214-1608.tar.gz`（582401 B，md5 `1ab222f8a7fc07551f49b09172eaa00c`）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -340,6 +341,17 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 验证：lint 全 baseline（long_functions=0、依赖边 649、XRead 方法数 201）；合并后 11 条静态用例（含 78/160）全 PASS，`--quick` 09/10 PASS，运行时 42/43/105 PASS，包一致性在 rsync 部署目录后 PASS。
 - 提交：`a886813`（0.7.8~0.7.12 改动）+ `78b2b64`（78 棘轮重定），rebase 到远端 `cd44945` 后推 main（`cd44945..78b2b64`）。
 - 出包：`xread.koplugin_v0.7.12_20261214-2145.tar.gz` 587562 B（md5 `b270c27d10b14b75552ec1e23da54a32`）/ `.zip` 713773 B（md5 `9074b2d34979736733f17015396eb078`），**235 文件**（新增 `core/comic_read_index.lua`），REPRODUCIBLE。四件套 + `filelist.json` 已上传，远端 md5 一致；NAS 侧 python3 重算 filelist 指向 0.7.12 tar.gz，`webdav_e2e.sh 0.5.6` **PASS**（挑中 0.7.12、235 文件、changed=1/skipped=234、md5 四处一致、部署还原）。
+
+**v0.7.13 开书进度 / 后端地址 / 点击穿透 / 错误日志（2026-12-14，P0+P1）**
+- 起因：`xread-diag-20261214-225153.zip`。① 点封面加载牌写「第354话1」，实际打开「第32话 蝴蝶」；② 换地址后全部接口失败；③ 卡顿后「点更多却进书」；④ 一份日志被错误栈刷掉几百行。
+- P0 开书进度：`sync_open` 从「`cloud ~= start` 就覆盖」改成「只有 `cloud > start` 才接管」，并把 `openBook` 扩成 `openBook(book, opts)`（`opts.index` 显式目标章最高优先、且此时不拉云端）。真机那条是云端停在旧设备留下的 32，本地已读到 592 —— 回退重读/旧设备残留不能再把位置往回拉。
+- P1 地址：`net/client.lua` 的 `_request` 前统一 `clean_url`（`#/` 折成 `/`、去残余 `#`、scheme 后重复斜杠压一个，**保留 query**，`accessToken` 就在 query 上）；`menus/server.lua` 新增 `split_address`，可拆整条粘贴的链接（`http://192.168.31.65:7777/#/`）、拦 `127.0.0.0`、保留 https 与链接自带端口，保存前校验主机名/端口并给出正确写法；`backendAddress`/`display_address` 做最小归一化；诊断上传兜底地址改 `192.168.31.65`。
+- P1 输入：`xreadui/ui_primitives.lua` 的 `TapBox` 加跨控件去重（0.15s 内、坐标不同的第二个点击直接吞掉并留 `tap_cross blocked`），治「卡顿后积压点击一次打中两个控件」；只吞一下，下一次点击照常。
+- P1 日志：`Err.file_sink` 与 `logger.warn` 同写 `xread_debug.log` 造成的每条错误双写去重（`log_tap.last_write` 比对）；去重从单槽 `last_sig` 改为 `sig → {at,n}` 小表（A/B/A 交替不再互相顶掉）；网络类失败（网络错误/HTTP 失败/超时/连接被拒）只留一行现场、不打栈。
+- 用例：新增 `173_open_sync_addr_tap`（luajit 真跑 `Err.report` + 静态契约），CASE_INDEX 登记。
+- 验证：lint 全 baseline；静态 11 条（09/10/24/48/58/78/135/160/170/171/172）+ `--quick` 2 条；运行时 `02/06/08/18/42/43/105` 全 PASS（18 点「更多」→ 点行，确认护栏不误吞）；`webdav_e2e.sh 0.5.6` PASS。
+- 提交：`5b32cde`，已推 main。
+- 出包：`xread.koplugin_v0.7.13_20261214-2344.tar.gz` 591777 B（md5 `1c072634d2babcd758fb1e4df36f7ebe`）/ `.zip` 718204 B（md5 `2e75e3dd5126e7f47857d387ec53c305`），235 文件，REPRODUCIBLE；已上传 192.168.31.51 与 192.168.31.65 两台的 `plugin/`。
 
 ## 六、常见问题
 
