@@ -43,6 +43,7 @@ tests/
 | 21_menu_close_repaint | KOReader 菜单关闭后补整屏 full | `home` + `FLOW=menu_watch_unit` | 出现 `menu_close_repaint` 且菜单正常关闭 | ~40s |
 | 159_301_nickname | 昵称长度上限与折行 | 静态 + luajit 单元 | `U.display_width` 10 汉字=20 单位、11 汉字拒；两处设置都传 `validate`；工具栏 `multiline` | ~20s |
 | 160_302_brand_logo | 首页品牌 logo | 静态 + PIL 资源体检 | `Registry.asset` 存在且校验文件、仅「末尾 X 且前面有字」替换、边长跟「阅」字宽 1.06、资源正方形带 alpha、`is_icon` 夜间链 | ~20s |
+| 169_require_paths | 动态 require 路径有效性 | 静态扫描 + luajit 真加载 | 所有 `require(..., "xread.*")` 字面量都能映射到实际文件；按 `local_util` 里的懒加载名能真 require 到 `zh_convert` 并 `汉字↔漢字` 双向转换（0.7.0 搬目录时这行漏改，`Err.safe` 静默吞掉 → 简繁失效且全过程无人报错） | ~5s |
 
 ### 为什么补 17/18（0.6.190）
 

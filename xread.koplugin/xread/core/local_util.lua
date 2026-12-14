@@ -303,7 +303,7 @@ zhText = function(s)
     local mode = SHARED.zh_mode
     if mode == "s" or mode == "t" then
         if not ZhConvert then
-            local ok_req, mod = Err.safe("misc", "main.zh.load", nil, require, "xread/zh_convert")
+            local ok_req, mod = Err.safe("misc", "main.zh.load", nil, require, "xread.core.zh_convert")
             ZhConvert = ok_req and mod or nil
         end
         if ZhConvert then
