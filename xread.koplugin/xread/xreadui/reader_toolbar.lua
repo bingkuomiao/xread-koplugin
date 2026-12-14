@@ -23,6 +23,8 @@ local Tokens = require("xread.xreadui.tokens")
 local Prims = require("xread.xreadui.ui_primitives")
 local Ui = require("xread.xreadui.ui_components")
 local UiScale = require("xread.xreadui.ui_scale")
+local HeaderSpec = require("xread.xreadui.header_spec")
+local HeaderLayout = require("xread.xreadui.home_header_layout")
 local U = require("xread.xreadui.util")
 local Repaint = require("xread.xreadui.repaint")
 local Overlay = require("xread.ui.overlay")
@@ -174,12 +176,8 @@ end
 function SliderBar:handleEvent(event) return InputContainer.handleEvent(self, event) end
 
 local function text_pixel_width(text, face, bold)
-    local widget = TextWidget:new{
-        text = tostring(text or ""), face = face, bold = bold == true,
-        fgcolor = Blitbuffer.COLOR_BLACK,
-    }
-    local size = widget:getSize()
-    return tonumber(size and size.w) or 0
+    -- 0.7.6：与首页顶栏共用文字测量，不再各自 new 一个 TextWidget。
+    return HeaderSpec.measure(text, face, bold)
 end
 
 local function fit_line(text, width, face, bold, ellipsis)
@@ -229,12 +227,10 @@ end
 -- 触控格 dp(38,32,48)、文字字体 tip.label。
 -- 之前这里是 dp(29,25,38) 图标 + dp(6,5,9) 内边距 + toolbar.action(10.5)，
 -- 每格都比首页大一圈，整行被推右 16px，昵称和 Wi-Fi 全部错位。
-local function header_icon_size() return UiScale.dp(20, 18, 28) end
-local function header_inner_pad() return UiScale.dp(3, 2, 5) end
-local function header_icon_gap() return UiScale.dp(3, 2, 5) end
-local function header_hit_width()
-    return math.max(UiScale.dp(38, 32, 48), header_icon_size() + UiScale.dp(12, 8, 18))
-end
+local function header_icon_size() return HeaderSpec.icon_size() end
+local function header_inner_pad() return HeaderSpec.inner_pad() end
+local function header_icon_gap() return HeaderSpec.icon_gap() end
+local function header_hit_width() return HeaderSpec.hit_width() end
 
 -- 状态行每个格子的自然宽度：图标 + 图标/文字间距 + 文字 + 左右内边距。
 -- 用它替代「按 weight 平分」，让相邻格子之间的空白完全一致。
@@ -524,55 +520,30 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
         }
         ref_keys = {"home","nickname","wifi","sync","battery","time","more"}
     end
-    -- 统一间距布局：每格按自己的自然宽度占位，剩余的空白平均分配到相邻格子之间。
-    -- 原来按 weight 分格，昵称格比「首页/Wi-Fi」宽，图标之间的空白就忽大忽小；
-    -- 现在「首页」「昵称」「Wi-Fi」「同步」「时间」「电量」「⋯」两两间距一致。
+    -- 0.7.6：排布算法与首页共用一个 HeaderLayout.arrange（自然宽度 + 均分空白）。
+    -- 两端原本的边界策略用 opts 表达：正文不丢格、窄屏缩窄每格、末格顶到行尾。
     local count = #entries
-    local min_gap = Skin.dp(6, 5, 9)
-    local widths, content_total = {}, 0
+    local min_gap = UiScale.dp(6, 5, 9)
+    local items = {}
     for i, entry in ipairs(entries) do
-        widths[i] = status_intrinsic_width(entry, height, width)
-        content_total = content_total + widths[i]
+        items[i] = {key = tostring(i), ref = i, width = status_intrinsic_width(entry, height, width)}
     end
-    -- 0.7.4：首格（「首页」按钮）撑到与首页品牌格「阅读X」同宽。正文首格天然比
-    -- 品牌格窄二十几像素，不撑就是后面每一项整体左移，两页的昵称/Wi-Fi/时间对不上同一列。
-    -- 品牌格宽度公式与 home/layout.lua 的 title 格完全一致：`阅读` + 间距 + logo 边长 + 内边距。
+    -- 首格（「首页」按钮）撑到与首页品牌格「阅读X」同宽；几何走 HeaderSpec.brand_width，
+    -- 两页后面的格子才会落在同一列。
     if count > 1 then
-        local title_face = Tokens.tf("tip.title")
-        local glyph_w = text_pixel_width("阅", title_face, true)
-        local logo_size = math.max(UiScale.dp(12, 12, 16),
-            math.floor(math.min(glyph_w * 1.06, height * .95)))
-        local brand_w = text_pixel_width("阅读", title_face, true)
-            + UiScale.dp(2, 1, 3) + logo_size + header_inner_pad() * 2
-        if brand_w > widths[1] then
-            content_total = content_total - widths[1] + brand_w
-            widths[1] = brand_w
-        end
+        local brand_w = HeaderSpec.brand_width(height, HeaderSpec.title_face())
+        if brand_w > items[1].width then items[1].width = brand_w end
     end
-    local gap = count > 1 and math.floor((width - content_total) / (count - 1)) or 0
-    if gap < min_gap then
-        -- 窄屏放不下：先压到最小间距，再按比例缩窄每格（status_item 内部会截断文字）
-        gap = min_gap
-        local need = content_total + gap * (count - 1)
-        if need > width then
-            local scale = width / math.max(1, need)
-            content_total = 0
-            for i = 1, count do
-                widths[i] = math.max(Skin.dp(22, 20, 28), math.floor(widths[i] * scale))
-                content_total = content_total + widths[i]
-            end
-            gap = count > 1 and math.max(0, math.floor((width - content_total) / (count - 1))) or 0
-        end
-    end
-    local used = 0
-    for index, entry in ipairs(entries) do
-        local w = widths[index]
-        if index == count then w = math.max(1, width - used) end
+    local arranged = HeaderLayout.arrange(width, items, min_gap, {
+        no_drop = true, shrink = true, no_remainder = true, last_fills = true,
+    })
+    for _, item in ipairs(arranged) do
+        local index = item.ref
         root[#root + 1] = OffsetContainer:new{
-            x_off = x + used, y_off = y,
-            status_item(entry, w, height, callbacks[index], holds[index], self, ref_keys[index]),
+            x_off = x + item.x, y_off = y,
+            status_item(entries[index], item.width, height,
+                callbacks[index], holds[index], self, ref_keys[index]),
         }
-        used = used + w + gap
     end
 end
 
@@ -826,7 +797,7 @@ function Toolbar:_build_content()
     local side_pad = math.max(Skin.dp(16, 13, 25), math.floor(sw * .025))
     -- 0.7.4：上内边距与首页顶栏的 margin 用同一公式。原来这里是 dp(5,4,8)，
     -- 正文顶栏文字整体比首页高 8px，同一个昵称在首页和正文不在同一条水平线上。
-    local top_pad = math.max(Skin.dp(7, 7, 15), math.min(Skin.dp(12, 9, 18), math.floor(math.min(sw, sh) * .016)))
+    local top_pad = HeaderSpec.top_pad(sw, sh)
     local bottom_pad = Skin.dp(6, 5, 9)
     local content_w = math.max(1, sw - side_pad * 2)
     local divider_h = math.max(1, Skin.line("thin"))
@@ -834,9 +805,7 @@ function Toolbar:_build_content()
     -- 0.7.4：顶栏状态行的行高与首页 header 用同一公式（原公式 dp(54,47,69)/sh*.047
     -- 比首页矮 2px，昵称居中后整体比首页高一行文字的距离，两页看着不齐）。
     -- 改这里必须同步 home/layout.lua 的 header_h，用例 159 会断言两处公式一致。
-    local status_h = portrait
-        and math.max(Skin.dp(42, 42, 58), math.min(Skin.dp(56, 48, 64), math.floor(sh * .052)))
-        or math.max(Skin.dp(38, 38, 52), math.min(Skin.dp(48, 42, 56), math.floor(sh * .068)))
+    local status_h = HeaderSpec.row_height(sh, portrait)
     local title_h = math.max(Skin.dp(54, 46, 69), math.floor(sh * (portrait and .046 or .072)))
     local chapter_h = math.max(Skin.dp(44, 38, 57), math.floor(sh * (portrait and .038 or .058)))
     local content_h = math.max(Skin.dp(76, 65, 97), math.floor(sh * (portrait and .064 or .094)))

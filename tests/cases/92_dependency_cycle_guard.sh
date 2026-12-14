@@ -68,7 +68,7 @@ missing = sorted({d for _, d in edges if d not in files})
 check(not missing, '存在解析不到的 xread 依赖: ' + ','.join(missing))
 pairs = sorted({tuple(sorted((a, b))) for a, b in edges if (b, a) in edges})
 check(not pairs, '仍有双向依赖: ' + ','.join('%s<->%s' % p for p in pairs))
-check(len(edges) <= 640, f'内部依赖边 {len(edges)} 超过棘轮 640（0.7.0 结构改造实测 594；并入 0.6.301/302 后 +4：home/layout→xreadui.icon_registry、ui/form_panel→ui.message_box、menus/account→xreadui.util、menus/settings→xreadui.util；0.7.2 批次 1 把 1,458 行的 feature_book_cache 拆成 cache/{{pack,remove,download,cache_ops,comic_open}} 五个文件后 +21 → 623：增量全是新文件各自的 import 表（原来都列在那一个文件的头部），模块之间的新增耦合只有 feature_book_cache→这五个这一层；0.7.3 把 47 处裸 scheduleIn 收口到 core/timer 后 +17 → 640：就是 17 个文件各多一行 require("xread.core.timer")，timer 自身只依赖 ui/uimanager 与 core/err，没有引入新的环，双向依赖仍为 0。下一次改动必须 ≤640，只许降不许涨）')
+check(len(edges) <= 647, f'内部依赖边 {len(edges)} 超过棘轮 647（0.7.0 结构改造实测 594；并入 0.6.301/302 后 +4：home/layout→xreadui.icon_registry、ui/form_panel→ui.message_box、menus/account→xreadui.util、menus/settings→xreadui.util；0.7.2 批次 1 把 1,458 行的 feature_book_cache 拆成 cache/{{pack,remove,download,cache_ops,comic_open}} 五个文件后 +21 → 623：增量全是新文件各自的 import 表（原来都列在那一个文件的头部），模块之间的新增耦合只有 feature_book_cache→这五个这一层；0.7.3 把 47 处裸 scheduleIn 收口到 core/timer 后 +17 → 640：就是 17 个文件各多一行 require("xread.core.timer")，timer 自身只依赖 ui/uimanager 与 core/err，没有引入新的环，双向依赖仍为 0。0.7.6 顶栏规格与排布收口后 +7 → 647：home/layout 与 reader_toolbar 各多一条 header_spec、reader_toolbar 多一条 home_header_layout，header_spec 自身三条（ui_scale/tokens/core.err）、home_header_layout 一条（ui_scale）；两页从此共用顶栏规格与排布算法，没有引入新的环，双向依赖仍为 0。下一次改动必须 ≤647，只许降不许涨）')
 
 methods = 0
 for rel in mods:

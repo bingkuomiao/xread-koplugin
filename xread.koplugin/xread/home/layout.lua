@@ -14,6 +14,7 @@ local Widget = require("ui/widget/widget")
 local U = require("xread.xreadui.util")
 local Config = require("xread.xreadui.config")
 local UiScale = require("xread.xreadui.ui_scale")
+local HeaderSpec = require("xread.xreadui.header_spec")
 local Tokens = require("xread.xreadui.tokens")
 local Ui = require("xread.xreadui.ui_components")
 local HeaderLayout = require("xread.xreadui.home_header_layout")
@@ -38,7 +39,8 @@ function M._metrics(self)
     local scale = UiScale.metrics()
     local sw, sh = scale.sw, scale.sh
     local portrait = scale.portrait
-    local margin = math.max(UiScale.dp(7, 7, 15), math.min(UiScale.dp(12, 9, 18), math.floor(scale.short * .016)))
+    -- 0.7.6：顶栏留白与行高走共用规格，正文工具栏也调同一处（原来两边各写一遍）。
+    local margin = HeaderSpec.top_pad(sw, sh)
     local items=self.opts and self.opts.header_items
     local all_hidden=type(items)=="table"
     if all_hidden then
@@ -50,9 +52,7 @@ function M._metrics(self)
         end
     end
     local header_hidden = self.opts and (self.opts.header_visible == false or all_hidden)
-    local header_h = portrait
-        and math.max(UiScale.dp(42, 42, 58), math.min(UiScale.dp(56, 48, 64), math.floor(sh * .052)))
-        or math.max(UiScale.dp(38, 38, 52), math.min(UiScale.dp(48, 42, 56), math.floor(sh * .068)))
+    local header_h = HeaderSpec.row_height(sh, portrait)
     local gap = math.max(UiScale.dp(4, 4, 8), math.min(UiScale.dp(7, 5, 10), math.floor(sh * .006)))
     local line = header_hidden and 0 or UiScale.line("thin")
     local body_y = header_hidden and margin or (margin + header_h + line + gap)
@@ -81,24 +81,18 @@ function M._build_header(self, children, m)
     local header_w=math.max(1,m.content_w-edge_pad*2)
     local fields=type(self.opts.header_items)=="table" and self.opts.header_items or {}
     local function enabled(key) return fields[key]~=false end
-    local icon_size=UiScale.dp(20,18,28)
-    local min_hit=math.max(UiScale.dp(38,32,48),icon_size+UiScale.dp(12,8,18))
-    local inside=UiScale.dp(3,2,5)
+    local icon_size=HeaderSpec.icon_size()
+    local min_hit=HeaderSpec.hit_width()
+    local inside=HeaderSpec.inner_pad()
     local items={}
     local function add(key,w,make,callback,priority)
         if enabled(key) and (key~="bluetooth" or self.opts.bluetooth_visible==true) then
             items[#items+1]={key=key,width=math.max(min_hit,math.floor(w)),make=make,callback=callback,priority=priority or 0}
         end
     end
-    local title_face=Tokens.tf("tip.title")
+    local title_face=HeaderSpec.title_face()
     local label_face=Tokens.tf("tip.label")
-    local function measured(str,font,bold)
-        local text=TextWidget:new{text=tostring(str or ""),face=font,bold=bold==true}
-        local size=text:getSize()
-        local w=math.ceil(size.w or min_hit)
-        if text.free then Cards.guard(text.free,text) end
-        return math.max(1,w)
-    end
+    local measured=HeaderSpec.measure
     local account=tostring(self.opts.account_name or "")
     if account=="" then account="未登录" end
     local battery=tostring(self.opts.battery_text or "--%")
@@ -107,8 +101,8 @@ function M._build_header(self, children, m)
     -- 原来的 22%/32% 分档其实等价于「min(自然宽, 32%)」，一并收掉，两页只剩一处规则。
     local account_natural=measured(account,label_face,true)+inside*2
     local account_width=U.nickname_cell_width(account_natural,header_w)
-    local battery_width=math.max(min_hit,icon_size+UiScale.dp(3,2,5)+measured("100%",label_face,true)+inside*2)
-    local sync_width=math.min(math.floor(header_w*.19),icon_size+UiScale.dp(3,2,5)+measured(sync,label_face,true)+inside*2)
+    local battery_width=math.max(min_hit,icon_size+HeaderSpec.icon_gap()+measured("100%",label_face,true)+inside*2)
+    local sync_width=math.min(math.floor(header_w*.19),icon_size+HeaderSpec.icon_gap()+measured(sync,label_face,true)+inside*2)
     local time_string=tostring(self.opts.time_text or "--:--")
     local time_cell
     -- 0.6.293：兜底标题与插件名对齐（原先沿用外部视觉层的品牌名，一旦 opts 丢字段
@@ -127,16 +121,16 @@ function M._build_header(self, children, m)
     -- 边长取「阅」字宽的 1.06（视觉与汉字同高；0.92 实测偏小），
     -- 再用标题行高 0.95 封顶，防止矮 header 时撑破。
     local title_gap=UiScale.dp(2,1,3)
-    local title_logo_size=0
-    if title_logo_path then
-        local glyph_w=measured("阅",title_face,true)
-        title_logo_size=math.max(UiScale.dp(12,12,16),math.floor(math.min(glyph_w*1.06,m.header_h*.95)))
-    end
-    local title_width=measured(title_text,title_face,true)
+    local title_logo_size=title_logo_path and HeaderSpec.logo_size(m.header_h,title_face) or 0
+    -- 0.7.6：品牌格几何与正文首格走同一个公式（原来首页用「阅读X」整串测量减「X」，
+    -- 正文用「阅读」实测，差 1px 就会让两页后面的格子错开一列）。
+    local title_width
     if title_logo_size>0 then
-        title_width=math.max(1,title_width-measured("X",title_face,true)+title_gap+title_logo_size)
+        title_width=HeaderSpec.brand_width(m.header_h,title_face)
+    else
+        title_width=measured(title_text,title_face,true)+inside*2
     end
-    add("title",title_width+inside*2,function(w)
+    add("title",title_width,function(w)
         if title_logo_size<=0 then
             return Ui.text(title_text,w,m.header_h,title_face,{bold=true})
         end
@@ -164,13 +158,13 @@ function M._build_header(self, children, m)
     end,self.opts.on_bluetooth or self.opts.on_quick_panel,5)
     local sync_cell
     add("sync",sync_width,function(w)
-        local icon_w=icon_size+UiScale.dp(3,2,5)
+        local icon_w=icon_size+HeaderSpec.icon_gap()
         sync_cell=Ui.textbox(sync,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="center"})
         return HorizontalGroup:new{align="center",Ui.icon("sync",icon_size,m.header_h,icon_size),sync_cell}
     end,self.opts.on_sync or self.opts.on_quick_panel,3)
     local battery_cell
     add("battery",battery_width,function(w)
-        local icon_w=icon_size+UiScale.dp(3,2,5)
+        local icon_w=icon_size+HeaderSpec.icon_gap()
         battery_cell=Ui.textbox(battery,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="center"})
         return HorizontalGroup:new{align="center",Ui.icon("battery",icon_size,m.header_h,icon_size),battery_cell}
     end,self.opts.on_battery,2)

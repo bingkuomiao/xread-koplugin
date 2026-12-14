@@ -64,11 +64,24 @@ assert "U.NICKNAME_HEADER_FACE" in util and "U.NICKNAME_HEADER_RATIO" in util, \
     "util 缺少顶栏昵称共用规格常量"
 assert "function U.nickname_cell_width" in util, "util 缺少 nickname_cell_width"
 
-# 0.7.4：两页顶栏行高必须是同一个公式（差 2px 就会让昵称看起来一个偏上一个偏下）
-home_h = "math.max(UiScale.dp(42, 42, 58), math.min(UiScale.dp(56, 48, 64), math.floor(sh * .052)))"
-toolbar_h = "math.max(Skin.dp(42, 42, 58), math.min(Skin.dp(56, 48, 64), math.floor(sh * .052)))"
-assert home_h in layout, "首页 header_h 公式不是约定值"
-assert toolbar_h in toolbar, "正文状态行行高没有跟首页用同一公式（会差 2px）"
+# 0.7.6：顶栏规格与排布都只留一份；两页各自只描述条目，不再各写一套公式
+spec = read("xread/xreadui/header_spec.lua")
+for fn in ("icon_size", "inner_pad", "icon_gap", "hit_width",
+           "top_pad", "row_height", "measure", "logo_size", "brand_width", "title_face"):
+    assert f"function M.{fn}(" in spec, f"header_spec 缺少共用规格 {fn}"
+toolbar_src = read("xread/xreadui/reader_toolbar.lua")
+for name, src in (("首页", layout), ("正文", toolbar_src)):
+    assert 'require("xread.xreadui.header_spec")' in src, f"{name}顶栏没有引用共用规格"
+    for fn in ("row_height", "top_pad", "brand_width", "icon_size", "hit_width"):
+        assert f"HeaderSpec.{fn}(" in src, f"{name}顶栏没有走共用规格 {fn}"
+    assert "UiScale.dp(42, 42, 58)" not in src and "Skin.dp(42, 42, 58)" not in src, \
+        f"{name}顶栏还留着本地行高公式（会与另一页分叉）"
+arrange = read("xread/xreadui/home_header_layout.lua")
+assert "function M.arrange(available,items,min_gap,opts)" in arrange, "排布没有收成共用算法"
+for opt in ("no_drop", "shrink", "last_fills"):
+    assert f"opts.{opt}" in arrange, f"共用排布缺少边界策略 {opt}"
+assert "HeaderLayout.arrange(width, items, min_gap, {" in toolbar_src, "正文排布没有走共用算法"
+assert "HeaderLayout.arrange(header_w,items,UiScale.dp(8,6,14))" in layout, "首页排布没有走共用算法"
 
 print("contracts_301=1")
 PY
