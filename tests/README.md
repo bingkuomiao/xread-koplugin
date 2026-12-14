@@ -1,6 +1,6 @@
 # 全量回归用例（tests/）
 
-仓库自带的全量回归工程：**154 个 case**，其中 **152 个进全量**（`82_home_build_perf` / `85_shelf_build_perf` 是性能用例，需 `--perf` 单独跑）。
+仓库自带的全量回归工程：**165 个 case**，其中 **163 个进全量**（`82_home_build_perf` / `85_shelf_build_perf` 是性能用例，需 `--perf` 单独跑）。
 
 ## 目录
 
