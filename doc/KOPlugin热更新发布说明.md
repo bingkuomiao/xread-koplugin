@@ -2,10 +2,10 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-14
 >
-> **当前线上版本 v0.7.5**：`xread.koplugin_v0.7.5_20261214-1446.tar.gz`（580058 B，md5 `08d8a55f9594811cf3a1f9bd4eb0fe89`）
-> 配套 `zip`（704919 B，md5 `a1333c079427195caeee4d25df18ea5f`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，`webdav_e2e.sh 0.5.6` 实测能从 0.5.6 升到 0.7.5（列目录挑中、233 文件、应用 changed=1/skipped=232、包内版本一致）。
-> 服务端现只留 3 个版本：**0.7.5 / 0.7.1 / 0.7.0**（0.6.302 及其 sidecar 已清理）。
-> **回退到 v0.7.1**：`xread.koplugin_v0.7.1_20261214-1229.tar.gz`（575016 B，md5 `a0c23ae3ae2eb8c4d413da9a963cea99`）；再退一档用 `xread.koplugin_v0.7.0_20261214-1114.tar.gz`（575022 B，md5 `568507fe2f9c1e3dee1d527cb0fc2e47`）。
+> **当前线上版本 v0.7.6**：`xread.koplugin_v0.7.6_20261214-1512.tar.gz`（581420 B，md5 `51cd98eb79853fe34774645d4a49436c`）
+> 配套 `zip`（706884 B，md5 `532022864cb05c97ab1545be441ff894`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，`webdav_e2e.sh 0.5.6` 实测能从 0.5.6 升到 0.7.6（列目录挑中、234 文件、应用 changed=1/skipped=233、包内版本一致）。
+> 服务端现只留 3 个版本：**0.7.6 / 0.7.5 / 0.7.1**（0.7.0 及其 sidecar 已清理）。
+> **回退到 v0.7.5**：`xread.koplugin_v0.7.5_20261214-1446.tar.gz`（580058 B，md5 `08d8a55f9594811cf3a1f9bd4eb0fe89`）；再退一档用 `xread.koplugin_v0.7.1_20261214-1229.tar.gz`（575016 B，md5 `a0c23ae3ae2eb8c4d413da9a963cea99`）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -314,6 +314,15 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 行数：`cover_cache` 484→472、`comic_cache` 323→314、`json_cache` 235→256，净 0；四套缓存合计 **1520**（用例 48 上限 1550，baseline 1666）。
 - 验证：`09_syntax`、`10_package_consistency`、`48_cache_base_guard`、`91`、`92`（依赖边仍 640）、`169_require_paths` 全 PASS；运行时 `36_cache_usage`（屏上占用 == 重新扫盘、清除后数字会动）PASS，`162`/`167`/`07_stats` PASS；lint 全 baseline（`schedule_in` 6、`guard_boilerplate` 0）。
 - 出包：`xread.koplugin_v0.7.5_20261214-1446.tar.gz` 580058 B（md5 `08d8a55f9594811cf3a1f9bd4eb0fe89`）/ `.zip` 704919 B（md5 `a1333c079427195caeee4d25df18ea5f`），233 文件，REPRODUCIBLE。**已上传 NAS**，`webdav_e2e.sh 0.5.6` PASS。
+
+**v0.7.6 顶栏布局共用化（2026-12-14，还 0.7.4 的技术债）**
+- 0.7.4 只把常量抽到 `util`/`U.*`，`_build_header`（首页）与 `_top_status_row`（正文）仍是两份同构布局，改一边就会让两页再次分叉。这版把「规格 + 排布算法」真正合成一份。
+- 新增 `xread/xreadui/header_spec.lua`：图标/间距/内边距/触控格度量、行高与上内边距公式、文字像素测量、品牌格几何全部集中；首页与正文都引用同一份，`Skin.dp`/`UiScale.dp` 差异收敛到规格层。
+- `xread/xreadui/home_header_layout.lua:arrange` 扩展 `no_drop`/`shrink`/`last_fills` 选项，正文排布也走这份「自然宽度 + 均分空白」算法，不再自己写一套按 weight 分格 + 缩窄的代码。
+- 两页只保留各自的条目描述（首页「阅读X/昵称/Wi-Fi/同步/时间/电量」、正文「首页/昵称/Wi-Fi/同步/时间/电量/⋯」），度量与摆放完全共用。
+- 依赖边棘轮 640→647（+7：`home/layout` 与 `reader_toolbar` 各多一条 `header_spec`、`reader_toolbar` 多一条 `home_header_layout`、`header_spec` 自身三条、`home_header_layout` 一条），无新环、双向依赖仍 0。
+- 验证：截图逐列量墨迹，两页昵称仍单行、`y[52,75]` 同列，位置与 0.7.4 一致；结构/UI 用例 `09`/`10`/`159`/`92`/`91`/`48` 全 PASS，运行时 `01`/`02`/`03`/`06`/`123`/`36` 全 PASS，lint 全 baseline。
+- 出包：`xread.koplugin_v0.7.6_20261214-1512.tar.gz` 581420 B（md5 `51cd98eb79853fe34774645d4a49436c`）/ `.zip` 706884 B（md5 `532022864cb05c97ab1545be441ff894`），234 文件（其中 Lua 149，新增 `header_spec.lua`），REPRODUCIBLE。**已上传 NAS**，`webdav_e2e.sh 0.5.6` PASS（234 文件、changed=1/skipped=233）。
 
 ## 六、常见问题
 
