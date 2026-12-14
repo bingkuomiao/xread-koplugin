@@ -70,7 +70,7 @@ assert "LocalUtil.isComicBook(self.book)" in cat, "目录页头未按漫画判�
 hero_info = read("xread/miui/hero_info.lua")
 assert "local hero_comic = LocalUtil.isComicBook(hero_book)" in hero_info, "首页卡片未判定漫画"
 assert 'T(hero_comic and _("第 %1 话") or _("第 %1 章")' in hero_info, "首页卡片仍在写死「章」"
-assert "CatalogView.countLabel(total, hero_comic)" in hero_info, "首页卡片共 N 章未走统一文案"
+assert "CatalogView.countLabel(chap_total, hero_comic)" in hero_info, "首页卡片共 N 章未走统一文案"
 
 # ---------- ④ 关书进度收口：写缓存必须早于重建首页/书架 ----------
 assert "function XRead:_commitReadProgress()" in qa, "缺少统一的进度落盘入口"
