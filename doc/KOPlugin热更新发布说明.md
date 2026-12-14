@@ -2,9 +2,10 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-14
 >
-> **当前线上版本 v0.6.297**：`xread.koplugin_v0.6.297_20261214-0107.tar.gz`（568871 B，md5 `21f06803ee621a57e3b9247cba568eda`）
-> 配套 `zip`（685292 B，md5 `d60ef15ee94ca7b2316bff639c916206`）与 `filelist.json` 已同步到 NAS `plugin/` 目录，远端 md5/sidecar/索引三方一致，`getWebdavFileList` 已能列出该包（远端现存 297/294/292/291 四个版本，291 为无 sidecar 的老包，待清理）。
-> **回退到 v0.6.294**：`xread.koplugin_v0.6.294_20261213-2048.tar.gz`（566030 B，md5 `a6520e7a10e2aa5e5a178631c422f2ee`）仍在目录里，删掉 297 的四个文件即回落 294。
+> **当前线上版本 v0.7.0**：`xread.koplugin_v0.7.0_20261214-1114.tar.gz`（575022 B，md5 `568507fe2f9c1e3dee1d527cb0fc2e47`）
+> 配套 `zip`（694733 B，md5 `5f7267f3239bbda26bebe82eb71c357a`）与 `filelist.json` 已同步到 NAS `plugin/` 目录；远端 `md5sum` 与本地一致，插件「检查更新」按包名语义版本会挑中 0.7.0。
+> 服务端现只留 3 个版本：**0.7.0 / 0.6.302 / 0.6.301**（297 / 294 / 292 / 291 连同 sidecar 已清理）。
+> **回退到 v0.6.302**：`xread.koplugin_v0.6.302_20261214-1058.tar.gz`（574344 B，md5 `dfe1fed9f4a3a13250dd1f29f859fcfe`）仍在目录里，删掉 0.7.0 的四个文件即回落 302。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -262,8 +263,10 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - **miui → xreadui**：视觉层目录改名（`require("xread.miui.xxx")` → `require("xread.xreadui.xxx")`，149 处引用），名字回到插件自己的命名域，不再和手机 ROM 撞名。
 - **SHARED 66 → 59**：把 7 个纯诊断字段（`open_trace*` / `trace_seq` / `_diag_page_key` / `_diag_title_key`）搬进新模块 `xread/core/trace.lua`。它们不参与任何阅读判定，却一直占着状态契约（R8 登记表），谁也不敢删；换书时由 `clear_session` 一并 `trace.reset()`，行为和原来一致。`shared.lua` 现在只登记「决定阅读行为」的 59 个会话/UI 状态。
 - **漫画判定三处收敛**：原来四种写法并存——`isComicBook(book) and true or false`（出错就抛）、`guard(function() ... end)`（吞错不留痕）、`isComicBook and isComicBook(book) or false`（依赖没注入就静默 false）。现在统一走 `LocalUtil.isComic(book)`：只回 `true/false`，异常按「不是漫画」处理但留 E 号可回查。顺带修掉一个真 bug——`book_settings_panel` 里的 `isComicBook` 是个**未定义的全局**（生产环境恒为 nil），所以「按小说打开（清除漫画标记）」这一行对真漫画书从来没出现过。
-- 出包：`xread.koplugin_v0.7.0_<stamp>.tar.gz` / `.zip`，226 文件（`dev/` 不进包），REPRODUCIBLE。
-- **全量回归：161 例全 PASS，0 FAIL**（2026-12-14 09:30 起干净跑一遍，45 分钟，报告 `tests/reports/20261214-093033/`）。含新增/改写的 45/48/49/91/93/166/167/168 与内存水位线 26。
+- **并入远端 0.6.301 / 0.6.302**：昵称支持超长折行（设置处限 10 汉字 / 20 字符，输入非法不关窗）、首页品牌标记的 X 换成后端官方 logo（`resources/icons/xread/brand-x.png`，与「阅读」二字同高同基线）。远端 4 个提交在一棵旧目录树上改，这里按新分层重新落点：`menus/settings.lua`、`menus/account.lua`、`ui/form_panel.lua`、`xreadui/util.lua`、`xreadui/reader_toolbar.lua`、`home/layout.lua`、`xreadui/icon_registry.lua` 七处 + 新图标；其中 `form_panel` 的裸 `pcall(require, "xread.message_box")` 改成静态 require（否则 lint R3 记新增 pcall，且 `MessageBox` 拿不到会静默不提示）。依赖边 594 → **598**（+4 已注明来源）。
+- 出包：`xread.koplugin_v0.7.0_20261214-1114.tar.gz` 575022 B（md5 `568507fe2f9c1e3dee1d527cb0fc2e47`）/ `.zip` 694733 B（md5 `5f7267f3239bbda26bebe82eb71c357a`），**227 文件（其中 Lua 142，`dev/` 不进包）**，两次构建 md5 一致，REPRODUCIBLE。
+- **已上传 NAS `plugin/`**：两个包 + 两个 `.md5` + 重建的 `filelist.json`；远端 `md5sum` 与本地一致，服务端按约定清到最近 3 个版本（0.7.0 / 0.6.302 / 0.6.301，297/294/292/291 已删）。
+- **全量回归：163 例全 PASS，0 FAIL**（2026-12-14 11:18 起跑，42 分 19 秒，报告 `tests/reports/20261214-111849/`）。含新增/改写的 45/48/49/91/93/166/167/168、新增的 `159_301_nickname` / `160_302_brand_logo` 与内存水位线 26。
 - 回归期间揪出并修掉两个改名副作用（都是真 bug，不是用例问题）：① `icon_registry` 算图标根还在剥 `xread/miui/`，改名后图标读不到 → 字形回退 `face=nil` → `TextWidget:paintTo` 崩，首页整屏白；② `updater` 推插件根只剥一层 `xread/`，模块搬进 `xread/core/` 后读不到 `_meta.lua`，本地版本恒 nil，「检查更新」永远说已是最新。
 - 另有 14 处用例断言在 0.7.0 下过时（写死 `isComicBook`、`xread/<模块>.lua` 旧路径、`0.6.2[345]x` 版本正则、cache_fn 调用点数），已一并改为按层定位 / 数值比较，不改产品代码。
 
