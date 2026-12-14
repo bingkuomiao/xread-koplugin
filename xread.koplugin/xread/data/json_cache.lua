@@ -6,7 +6,7 @@
 -- 但「怎么安全落盘、怎么判新旧、怎么按 LRU/TTL 回收」是同一套。
 -- 本模块只承接这层文件系统共性，不规定业务格式：
 --   atomic_write / read_text / read_json / write_json / mtime / hdr
---   each_dir / dir_bytes / stats / gc_lru / gc_by_age / clear_all / purge
+--   each_dir / dir_bytes / stats / flat_stats / gc_lru / gc_by_age / clear_all / purge
 --
 -- 约定：所有函数都不抛异常；失败返回 nil/false/0，由调用方决定降级。
 local lfs = require("libs/libkoreader-lfs")
@@ -143,6 +143,27 @@ function M.stats(root, pattern)
         end
     end)
     return { bytes = bytes, files = files, books = books }
+end
+
+--- 单层目录统计：目录里直接放文件（封面 PNG、漫画包），返回 { bytes =, files = }。
+-- 与 stats() 的分工：stats 是「root 下每本书一个子目录」的分片缓存（章节分片），
+-- flat_stats 统计目录自身的文件。封面、漫画包是扁平布局，以前各自手写一遍遍历。
+-- 0.7.5：cover_cache / comic_cache 的 stats 统一走这里。
+function M.flat_stats(dir, pattern)
+    local bytes, files = 0, 0
+    guard(function()
+        for name in lfs.dir(dir) do
+            name = tostring(name)
+            if name ~= "." and name ~= ".." and (not pattern or name:match(pattern)) then
+                local attr = lfs.attributes(dir .. "/" .. name)
+                if attr and attr.mode == "file" and attr.size then
+                    bytes = bytes + attr.size
+                    files = files + 1
+                end
+            end
+        end
+    end)
+    return { bytes = bytes, files = files }
 end
 
 local function purge_deep(dir)

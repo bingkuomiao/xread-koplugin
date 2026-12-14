@@ -307,17 +307,8 @@ end
 
 --- 总量（给设置页显示用）
 function M.stats(dir)
-    local bytes, files = 0, 0
-    local ok, iter, obj = Safe.probe(lfs.dir, dir)
-    if not ok then return { bytes = 0, files = 0 } end
-    for name in iter, obj do
-        name = tostring(name)
-        if name:sub(-4) == ".cbz" then
-            bytes = bytes + (sizeOf(dir .. "/" .. name) or 0)
-            files = files + 1
-        end
-    end
-    return { bytes = bytes, files = files }
+    -- 0.7.5：单层文件遍历统一走 data/json_cache（原来这里手写一遍 lfs.dir）。
+    return JC.flat_stats(dir, "%.cbz$")
 end
 
 return M

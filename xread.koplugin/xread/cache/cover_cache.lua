@@ -110,20 +110,8 @@ end
 -- 每本书每个尺寸一张 PNG，翻几轮改版就悄悄占满几百 MB，而容量面板上只显示
 -- 章节分片和漫画包两项，用户看不出磁盘去哪了。
 function CoverCache:stats()
-    local bytes, files = 0, 0
-    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
-    if not ok then return { bytes = 0, files = 0 } end
-    for name in iter, obj do
-        if type(name) == "string" and name:match("%.png$") then
-            local path = self.dir .. "/" .. name
-            local ok_a, size = Safe.probe(lfs.attributes, path, "size")
-            if ok_a and tonumber(size) then
-                bytes = bytes + tonumber(size)
-                files = files + 1
-            end
-        end
-    end
-    return { bytes = bytes, files = files }
+    -- 0.7.5：单层文件遍历统一走 data/json_cache（原来这里手写一遍 lfs.dir）。
+    return JC.flat_stats(self.dir, "%.png$")
 end
 
 --- 按最久未用回收封面缓存，压到 max_mb 以内（0.6.280）。
