@@ -4,6 +4,7 @@
 -- xread.ui.form_panel，这里只留「账号这三个字段 + 保存时同步登录态」。
 
 local _ = require("gettext")
+local MU = require("xread.miui.util")
 
 local M = {}
 
@@ -37,6 +38,8 @@ function M.setup(env)
                 {
                     key = "nickname", label = _("昵称"),
                     format = function() return shown("nickname") end,
+                    validate = MU.nickname_width_ok,
+                    invalid_text = MU.nickname_limit_text(),
                 },
                 {
                     key = "username", label = _("账号"),

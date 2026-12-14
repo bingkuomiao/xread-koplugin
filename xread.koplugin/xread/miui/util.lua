@@ -1,5 +1,6 @@
 local Safe = require("xread.err").scope("util")
 local lfs = require("libs/libkoreader-lfs")
+local _ = require("gettext")
 local U = {}
 -- 墙上时钟（秒，带小数）。
 -- 绝不能拿 os.clock() 做「双击防抖 / 刷新节流」：那是**进程 CPU 时间**，
@@ -111,6 +112,27 @@ function U.utf8_truncate(value,max_chars,ellipsis)
 end
 function U.contains_replacement_char(value)
     return tostring(value or ""):find("\239\191\189",1,true)~=nil
+end
+-- 0.6.301：昵称宽度口径。汉字/全角按 2 个单位、英文数字按 1 个，
+-- 上限 20 个单位（10 个汉字 = 20 个英文字符），首页与阅读菜单共用同一判据。
+U.NICKNAME_MAX_WIDTH = 20
+function U.display_width(value)
+    value = tostring(value or "")
+    local index, width = 1, 0
+    while index <= #value do
+        local ending, valid = utf8_char_end(value, index)
+        if not valid then break end
+        local bytes = ending - index + 1
+        width = width + (bytes >= 3 and 2 or 1)
+        index = ending + 1
+    end
+    return width
+end
+function U.nickname_width_ok(value)
+    return U.display_width(value) <= U.NICKNAME_MAX_WIDTH
+end
+function U.nickname_limit_text()
+    return _("昵称最多 10 个汉字（英文/数字最多 20 个字符）")
 end
 function U.replacement_char_count(value)
     local text=tostring(value or "")

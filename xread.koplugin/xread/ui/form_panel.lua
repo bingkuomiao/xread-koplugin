@@ -95,6 +95,7 @@ local function makeFieldRow(face_row)
 end
 
 --- 单字段编辑弹窗：确定后写回 draft 并重开面板（避免整屏黑闪）。
+-- opts.validate(v) 返回 false 时不关闭弹窗，只弹提示，让用户继续改。
 function M.editField(opts)
     local d
     d = InputDialog:new{
@@ -108,6 +109,13 @@ function M.editField(opts)
                 text = _("确定"), is_enter_default = true,
                 callback = function()
                     local v = d:getInputValue()
+                    if opts.validate and not opts.validate(v) then
+                        local ok, MessageBox = pcall(require, "xread.message_box")
+                        if ok and MessageBox and MessageBox.toast then
+                            MessageBox.toast(opts.invalid_text or _("输入不合法"))
+                        end
+                        return
+                    end
                     Repaint.close(d)
                     if opts.on_ok then opts.on_ok(v) end
                 end,
@@ -146,6 +154,8 @@ function M.show(opts)
             title = field.label,
             value = draft[field.key],
             password = field.password,
+            validate = field.validate,
+            invalid_text = field.invalid_text,
             on_ok = function(v)
                 draft[field.key] = v
                 refreshDialog()

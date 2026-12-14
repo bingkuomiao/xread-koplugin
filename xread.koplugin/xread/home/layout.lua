@@ -102,7 +102,11 @@ function M._build_header(self, children, m)
     if account=="" then account="未登录" end
     local battery=tostring(self.opts.battery_text or "--%")
     local sync=tostring(self.opts.sync_text or "已连接")
-    local account_width=math.min(math.floor(header_w*.22),measured(account,label_face,true)+inside*2)
+    -- 0.6.301：昵称最多 20 个单位（10 个汉字）。短昵称仍按 22% 收窄，保持原布局；
+    -- 超长时上限放到 32%，让 10 个汉字尽量单行显示，窄屏再由 TextBoxWidget 折成两行。
+    local account_natural=measured(account,label_face,true)+inside*2
+    local account_ratio=account_natural>math.floor(header_w*.22) and .32 or .22
+    local account_width=math.min(math.floor(header_w*account_ratio),account_natural)
     local battery_width=math.max(min_hit,icon_size+UiScale.dp(3,2,5)+measured("100%",label_face,true)+inside*2)
     local sync_width=math.min(math.floor(header_w*.19),icon_size+UiScale.dp(3,2,5)+measured(sync,label_face,true)+inside*2)
     local time_string=tostring(self.opts.time_text or "--:--")

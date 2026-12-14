@@ -451,7 +451,7 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
     if has_bluetooth then
         entries = {
             {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
-            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, weight = 1.2},
+            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, multiline = true, weight = 1.2},
             {icon = "wifi", label = header.wifi_label or "Wi-Fi", enabled = type(header.wifi_callback) == "function", alert = header.wifi_alert == true, bold = true, multiline = true, weight = 1.1},
             {icon = "bluetooth", label = header.bluetooth_label or "蓝牙", enabled = type(header.bluetooth_callback) == "function", bold = true, weight = 1.0},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
@@ -479,7 +479,7 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
     else
         entries = {
             {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
-            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, weight = 1.2},
+            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, multiline = true, weight = 1.2},
             {icon = "wifi", label = header.wifi_label or "Wi-Fi", enabled = type(header.wifi_callback) == "function", alert = header.wifi_alert == true, bold = true, multiline = true, weight = 1.1},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
