@@ -53,7 +53,12 @@ emu_start() {
     local mode="$1" flow="${2:-}"
     pkill -9 -f '[X]vfb' 2>/dev/null
     pkill -9 -f '[l]uajit' 2>/dev/null
-    sleep 1
+    # 轮询等旧进程真正退出；pkill 返回不等于进程已消失
+    local waited=0
+    while [ "$waited" -lt 20 ] && { pgrep -f '[X]vfb' >/dev/null 2>&1 || pgrep -f '[l]uajit' >/dev/null 2>&1; }; do
+        sleep 0.1
+        waited=$((waited+1))
+    done
     rm -f /tmp/.X99-lock 2>/dev/null
     # 0.6.185：除 autotest_once 外还必须清 flow_once —— 插件用 /tmp/xread_flow_once
     # 保证「同一进程内 flow 只跑一次」，残留文件会让下一条用例的 flow 静默不执行。
@@ -64,7 +69,17 @@ emu_start() {
     export DISPLAY=127.0.0.1:99
     Xvfb :99 -screen 0 1072x1448x24 -nolisten unix -listen tcp >/tmp/xread-xvfb.log 2>&1 &
     XVFB_PID=$!
-    sleep 2
+    # display :99 对应 TCP 6099；探测端口就绪即可，不再固定等 2 秒
+    waited=0
+    while [ "$waited" -lt 40 ]; do
+        (exec 3<>/dev/tcp/127.0.0.1/6099) 2>/dev/null && break
+        sleep 0.1
+        waited=$((waited+1))
+    done
+    if ! (exec 3<>/dev/tcp/127.0.0.1/6099) 2>/dev/null; then
+        fail "Xvfb :99 未就绪（TCP 6099 无响应）"
+        return 1
+    fi
 
     cd "$KOREADER_DIR" || { fail "无法进入 $KOREADER_DIR"; return 1; }
     export EMULATE_READER_W=1072 EMULATE_READER_H=1448 EMULATE_READER_DPI=300
@@ -80,7 +95,8 @@ emu_start() {
 
 # 等待插件输出验收标记。标记只在 XREAD_AUTOTEST* 存在时打印，生产环境无副作用。
 emu_wait_mark() {
-    local tag="$1" limit="${2:-180}" elapsed=0
+    local tag="$1" limit="${2:-180}" elapsed=0 start
+    start=$(date +%s)
     log "  waiting marker: $tag (limit ${limit}s)"
     while [ "$elapsed" -lt "$limit" ]; do
         if grep -qF "[XREAD_AUTOTEST] $tag" "$EMU_LOG" 2>/dev/null; then
@@ -91,8 +107,8 @@ emu_wait_mark() {
             fail "模拟器进程已退出但未见标记 $tag"
             return 1
         fi
-        sleep 3
-        elapsed=$((elapsed+3))
+        sleep 0.5
+        elapsed=$(( $(date +%s) - start ))
     done
     fail "超时未见标记: $tag (${limit}s)"
     return 1
@@ -100,15 +116,17 @@ emu_wait_mark() {
 
 # 等待画面稳定，避免 Trapper 任务期间截图/点击撞上 Paused 框
 emu_settle() {
-    local min="${1:-8}" elapsed=0 prev="" same=0 cur tmp="${EMU_LOG_DIR}/.stable.png"
+    # 稳定窗口保持 ≥2s：1s 间隔连续 4 帧相同才提前退出，比原 2s 间隔 3 帧更严格
+    local min="${1:-8}" elapsed=0 prev="" same=0 cur tmp="${EMU_LOG_DIR}/.stable.png" start
+    start=$(date +%s)
     while [ "$elapsed" -lt "$min" ]; do
-        sleep 2
-        elapsed=$((elapsed+2))
+        sleep 1
         import -window root "$tmp" 2>/dev/null
         cur=$(md5sum "$tmp" 2>/dev/null | cut -d' ' -f1)
         [ "$cur" = "$prev" ] && same=$((same+1)) || same=0
         prev="$cur"
-        [ "$same" -ge 2 ] && break
+        elapsed=$(( $(date +%s) - start ))
+        [ "$same" -ge 3 ] && break
     done
     log "  settled @${elapsed}s"
 }
