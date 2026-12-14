@@ -1,14 +1,14 @@
 #!/bin/bash
-# TC-136 长数组：跨话循环 + 内存水位（0.6.260 新增）
+# TC-63 长数组：跨话循环 + 内存水位（0.6.260 新增）
 # 同进程反复跳下一章（switchDocument 生产路径），用于抓跨话几十次后的堆/句柄泄漏。
 # 判定同 135：GC 后堆增量 <512KB、RSS 增量 <8MB，且拟合斜率外推到全程也 <512KB。
 # 0.6.289：原来只看「首两样本均值 / 末两样本均值」差 <256KB，GC 时机一点抖动就会
 # 在 ±300KB 上误判（实测样本在 13.6~14.3MB 带内来回、无单调趋势）。改成同时看
 # 端点差和最小二乘斜率，真实泄漏（每轮稳定上涨）仍会被抓住。
-CASE_ID="136_xchapter_cycle_soak"
+CASE_ID="63_xchapter_cycle_soak"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-136 长数组：跨话循环与内存水位"
+case_begin "TC-63 长数组：跨话循环与内存水位"
 
 export XREAD_AUTOTEST_BOOK="${TC136_BOOK:-长稳夹具书}"
 export XREAD_CYCLE_ROUNDS="${TC136_ROUNDS:-16}"

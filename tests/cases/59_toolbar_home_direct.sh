@@ -1,13 +1,13 @@
 #!/bin/bash
-# TC-93 工具栏「首页」直返（0.6.217）
+# TC-59 工具栏「首页」直返（0.6.217）
 # 背景：旧链路 Toolbar:_activate → _close → DialogTransition.after_close 两拍后
 #       才执行 closeBookToHome，用户先看到面板收起、正文露出，再回首页。
 # 验收：首页按钮以 direct=true 调用 _activate；冻结上屏→建首页→关 ReaderUI→一次提交；
 #       onCloseWidget 跳过旧画面恢复；最终 home_return direct=true/skeleton=false。
-CASE_ID="93_toolbar_home_direct"
+CASE_ID="59_toolbar_home_direct"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-93 工具栏首页直返"
+case_begin "TC-59 工具栏首页直返"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import sys

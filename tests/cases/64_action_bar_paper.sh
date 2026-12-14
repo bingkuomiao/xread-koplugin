@@ -1,11 +1,11 @@
 #!/bin/bash
-# TC-159 首页按钮排白底（0.6.291 灰带修复）
+# TC-64 首页按钮排白底（0.6.291 灰带修复）
 # 步骤：开书态跑 actions_probe flow，把按钮排画到灰底离屏图并读点位
 # 预期：四角/中线底色均为纸白（255），不是页面灰（COLOR_GRAY_D）
-CASE_ID="159_action_bar_paper"
+CASE_ID="64_action_bar_paper"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-159 首页按钮排白底"
+case_begin "TC-64 首页按钮排白底"
 
 export XREAD_AUTOTEST_BOOK="${TC02_BOOK:-长稳夹具书}"
 export EMU_TIMEOUT="${EMU_TIMEOUT:-300}"

@@ -1,12 +1,12 @@
 #!/bin/bash
-# TC-116 本地书架删除确认框（0.6.229 回归）
+# TC-61 本地书架删除确认框（0.6.229 回归）
 # 背景：本地书架长按删除框缺少 sticky，长按抬手产生的 tap 会按「点弹窗外=取消」
 #       把框瞬间关掉；「我的书架」删除框早已 sticky，所以只有本地书架异常。
 # 断言：弹窗外点不消失；按钮「忽略」在左、「移除」在右；点忽略关闭后能立刻重开。
-CASE_ID="116_local_delete_confirm"
+CASE_ID="61_local_delete_confirm"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-116 本地书架删除确认框"
+case_begin "TC-61 本地书架删除确认框"
 
 emu_start "home" "local_delete_confirm"
 emu_wait_mark "flow=local_delete_confirm done" 60

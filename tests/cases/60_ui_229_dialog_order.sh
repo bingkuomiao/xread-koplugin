@@ -1,12 +1,12 @@
 #!/bin/bash
-# TC-115 0.6.229 确认框按钮顺序与本地删除契约
+# TC-60 0.6.229 确认框按钮顺序与本地删除契约
 # 1) MessageBox.confirm 统一「忽略/取消在左、功能按钮在右」；
 # 2) 本地书架删除框 sticky、按钮「移除」、可立即重开；
 # 3) 升级提醒这类自定义双按钮框也把「稍后」放左边。
-CASE_ID="115_ui_229_dialog_order"
+CASE_ID="60_ui_229_dialog_order"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-115 确认框按钮顺序契约"
+case_begin "TC-60 确认框按钮顺序契约"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import os, sys

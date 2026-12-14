@@ -1,14 +1,14 @@
 #!/bin/bash
-# TC-135 长数组：开书/关书循环 + 内存水位（0.6.260 新增）
+# TC-62 长数组：开书/关书循环 + 内存水位（0.6.260 新增）
 # 逐例用例都是「开一次→断言→退出」，看不到「开关几十次之后堆/内存是否回落」。
 # 这条用例在同一个进程里反复「开书 → 关书」，每轮采 lua_kb/lua_after_gc/rss_kb。
 # 判定：GC 后堆增量 <256KB、RSS 增量 <8MB（与 132 同口径，只要求不持续攀升）。
 # 水位分档：XREAD_MEM_TIER=emu（默认）用模拟器口径；kpw3 用在真机跑同一 flow，
 #           阈值按真机实测填（脚本会把采样全量打印出来，便于回填）。
-CASE_ID="135_open_cycle_soak"
+CASE_ID="62_open_cycle_soak"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-135 长数组：开书/关书循环与内存水位"
+case_begin "TC-62 长数组：开书/关书循环与内存水位"
 
 export XREAD_AUTOTEST_BOOK="${TC135_BOOK:-长稳夹具书}"
 export XREAD_CYCLE_ROUNDS="${TC135_ROUNDS:-10}"

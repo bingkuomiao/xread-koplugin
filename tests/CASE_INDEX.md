@@ -179,7 +179,7 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 90_home_return_no_native_shelf | 返回首页不闪原生书架 | `open` + `FLOW=home_btn` | 有插件全屏层、`close=onClose`、`fm_top=false`、有 `HomePaint` | ~120s |
 | 91_plugin_host_composition | 组合根与 main 拆分护栏 | 静态 | `main.lua ≤3200`、核心 5 模块只走 `mount_core`、抽出的 9 类函数已迁出 | <5s |
 | 92_comic_open_stale_guard | 漫画首开旧书防护 | 静态 | 打开上下文令牌、所有异步回调先校验、离开阅读器即失效、文案为「漫画加载失败」 | <5s |
-| 93_toolbar_home_direct | 工具栏首页直返 | `open` + `FLOW=home_btn_toolbar` | `direct=true`、`ready=true`、`skeleton=false`、`close=onClose`、`top_home=true`、`fm_top=false` | ~120s |
+| 59_toolbar_home_direct | 工具栏首页直返 | `open` + `FLOW=home_btn_toolbar` | `direct=true`、`ready=true`、`skeleton=false`、`close=onClose`、`top_home=true`、`fm_top=false` | ~120s |
 
 - **为什么补 93**：0.6.217 修「正文工具栏首页先收面板露出正文再回首页」。93 真实呼出工具栏并调用首页按钮，覆盖 `Toolbar:_activate(direct=true)` 的冻结上屏、跳过 DialogTransition、建首页后一次提交，避免只测 `closeBookToHome()` 而漏掉按钮入口。
 - **为什么补 92**：0.6.217 修复漫画首开 90s 轮询在用户已打开下一本书后仍弹「漫画下载失败」并可能把旧书切回来的现场。92 用静态断言钉住 `open_ctx` 令牌、`still_current()` 校验位置、旧文案清除和 `releaseReadingState` 失效，避免以后新增轮询分支又绕开保护。
@@ -211,8 +211,8 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 132_soak_paging | 长稳翻页（改脱网） | 本地小说夹具 `127.0.0.1:7791` + `flow=soak` | GC 后堆增量 <256KB、RSS 增量 <8MB；不再依赖 NAS | ~150s |
 | 133_cold_open_book | 冷启动开书耗时 | `opentime` + `XREAD_AUTOTEST_ENTRY=home` | `reader_shown - t0` 中位 ≤3500ms、单次 ≤6000ms；必须有 `chapters_ready`/`html_written` | ~150s |
 | 134_xchapter_first_screen | 跨话首屏耗时 | `open` + `flow=catalog_jump` | `reader_open note=switch` 中位 ≤1500ms、单次 ≤3000ms | ~150s |
-| 135_open_cycle_soak | 开书往返循环内存 | `open` + `flow=open_cycle`（首页垫底→再开书） | 每轮采堆/RSS，GC 后堆增量 <256KB、RSS <8MB | ~200s |
-| 136_xchapter_cycle_soak | 跨话循环内存 | `open` + `flow=xchapter_cycle` | 同 135 口径，跑 16 次跨章 | ~220s |
+| 62_open_cycle_soak | 开书往返循环内存 | `open` + `flow=open_cycle`（首页垫底→再开书） | 每轮采堆/RSS，GC 后堆增量 <256KB、RSS <8MB | ~200s |
+| 63_xchapter_cycle_soak | 跨话循环内存 | `open` + `flow=xchapter_cycle` | 同 135 口径，跑 16 次跨章 | ~220s |
 
 - 夹具：`lib/novel_fixture_src.py`（40 章、`fixture://novel-1`），配套 `common.sh` 的 `novel_src_start` / `seed_address` / `settings_restore`，用例结束必须还原 `settings/xread.lua`。
 - 长数组只做趋势判定（不要求零增长），KPW3 真机水位需在设备上跑同一 flow 后回填。
@@ -293,8 +293,8 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 85_shelf_build_perf | 书架构建性能 | `shelf` × 5 | 首屏 `on_page_changed` 页码未变不得再 `updateItems`；`shelf_build` 中位 ≤235ms、单次 ≤500ms | ~110s |
 | 82_home_build_perf | 首页构建性能 | `home` × 5 | 5 样本取中位 ≤267ms、单次 ≤500ms | ~110s |
 | 111_ui_227_contracts | 0.6.227 书架计时契约 | 静态 + luajit | header/cards/footer 三段计时、`shelf_card_image` 聚合、首屏页码守卫、冷启动 `boot_net` 标记、版本 ≥0.6.227 | <5s |
-| 115_ui_229_dialog_order | 0.6.229 确认框按钮顺序契约 | 静态 | `MessageBox.confirm` 忽略在左、功能按钮在右；本地删除 sticky 且按钮为「移除」；升级提醒「稍后在左、更新在右」 | <5s |
-| 116_local_delete_confirm | 0.6.229 本地书架删除确认框 | `home` + `FLOW=local_delete_confirm` | 弹窗外点不消失、按钮「忽略\|移除」、点忽略后能立即重开 | ~20s |
+| 60_ui_229_dialog_order | 0.6.229 确认框按钮顺序契约 | 静态 | `MessageBox.confirm` 忽略在左、功能按钮在右；本地删除 sticky 且按钮为「移除」；升级提醒「稍后在左、更新在右」 | <5s |
+| 61_local_delete_confirm | 0.6.229 本地书架删除确认框 | `home` + `FLOW=local_delete_confirm` | 弹窗外点不消失、按钮「忽略\|移除」、点忽略后能立即重开 | ~20s |
 | 115_shelf_swipe_back | 0.6.229 首页/书架环形翻页运行态 | `home` + `FLOW=shelf_swipe_back_unit` | 第 1 页右滑回首页；非首屏右滑先翻上一页；末页继续后滑回首页；左右箭头同样环回 | ~30s |
 | 116_comic_chapter_land | 0.6.229 漫画跨话落点运行态 | `open` + `FLOW=comic_chapter_land_unit` | 跳话落话首/话末、正反向跨话落点、换章残余翻页被吞、切章卡片同话只提示一次 | ~70s |
 | 117_novel_chapter_land | 0.6.229 小说跨章落点运行态 | `open` + `FLOW=novel_chapter_land_unit` | 跳章落章首/章末、章末后翻落下一章第一页、章首前翻落上一章末页、prev_bridge 落上一章末页 | ~60s |

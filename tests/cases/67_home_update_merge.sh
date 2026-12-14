@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-162 首页局部刷新不得整表替换 opts（0.6.293）
+# TC-67 首页局部刷新不得整表替换 opts（0.6.293）
 #
 # 背景：用户从 0.6.288/289 起看到首页标题变成外部视觉层的品牌名、账号变「未登录」、
 #   书架变"书架还是空的"。不是代码被污染，是 0.6.289 把「本地阅读」统计改成
@@ -10,10 +10,10 @@
 #   1) HomeWidget:update 里有浅合并（for k, v in pairs(base/opts)），不再直接 self.opts = opts；
 #   2) 保留 opts 为空时的兜底 self.opts = self.opts or {}；
 #   3) 首页标题兜底不再是外部视觉层的品牌名。
-CASE_ID="162_home_update_merge"
+CASE_ID="67_home_update_merge"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-162 首页 update 浅合并与标题兜底"
+case_begin "TC-67 首页 update 浅合并与标题兜底"
 
 out=$(python3 - "$PLUGIN_SRC" <<'PY'
 import re, sys, io

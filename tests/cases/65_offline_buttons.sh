@@ -1,12 +1,12 @@
 #!/bin/bash
-# TC-150 无网（后端不可达）下逐个点击插件按钮
+# TC-65 无网（后端不可达）下逐个点击插件按钮
 # 背景：现场断网时，首页更新/同步/统计/缓存等按钮都会去摸后端；若某处是同步等待，
 #      按下去就会整屏卡住，甚至因为异常把插件打崩。
 # 判据：13 个按钮动作全部返回、无抛错、单次同步耗时 < 400ms，全程无致命错误。
-CASE_ID="159_offline_buttons"
+CASE_ID="65_offline_buttons"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-150 无网逐按钮点击可靠性"
+case_begin "TC-65 无网逐按钮点击可靠性"
 
 export XREAD_OFFLINE_MODE=dead
 export XREAD_OFFLINE_PORT=1

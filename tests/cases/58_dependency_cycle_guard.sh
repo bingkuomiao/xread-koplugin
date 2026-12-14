@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-92 0.6.243 依赖环与纯数值叶子（静态）
+# TC-58 0.6.243 依赖环与纯数值叶子（静态）
 # 背景：全仓唯一一对双向依赖是 miui/ui_kit ↔ ui/layout ——
 #      ui_kit.clamp 要 layout 的实现，layout.scaled 要 ui_kit 的实现，两边靠惰性 require 硬撑。
 # 验收：
@@ -9,10 +9,10 @@
 #   4) 静态 require 图的双向依赖对数 == 0；
 #   5) 依赖边数不超过 590（棘轮，0.6.287 实测 581）；
 #   6) XRead: 方法数不超过 229（棘轮，0.6.237 实测值，只许降不许涨）。
-CASE_ID="92_dependency_cycle_guard"
+CASE_ID="58_dependency_cycle_guard"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-92 依赖环与纯数值叶子"
+case_begin "TC-58 依赖环与纯数值叶子"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import re, sys, glob, os

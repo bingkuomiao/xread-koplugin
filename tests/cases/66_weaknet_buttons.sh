@@ -1,13 +1,13 @@
 #!/bin/bash
-# TC-151 弱网（TCP 连上但后端不回包）下逐个点击插件按钮
+# TC-66 弱网（TCP 连上但后端不回包）下逐个点击插件按钮
 # 背景：弱网比断网更阴险——连接能建立，请求永远等不到响应。若某条路径同步等它，
 #      按钮按下后整屏冻住十几秒，用户会以为插件崩了。
 # 判据：13 个按钮动作全部返回、无抛错、单次同步耗时 < 400ms；请求确实发出去了
 #      （日志里应看到后端地址被访问），但 UI 不等它。
-CASE_ID="160_weaknet_buttons"
+CASE_ID="66_weaknet_buttons"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-151 弱网逐按钮点击可靠性"
+case_begin "TC-66 弱网逐按钮点击可靠性"
 
 PORT=7799
 pkill -f "blackhole_src.py --port $PORT" 2>/dev/null
