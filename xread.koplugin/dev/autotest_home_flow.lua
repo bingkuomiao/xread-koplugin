@@ -869,7 +869,22 @@ function M.install(env)
                 state[8] = "cached"
                 -- 0.7.17 起 _refreshCacheRows 只认快照（nil 也是结论），外部改了状态
                 -- 必须像轮询循环那样先重算签名，否则快照全是 nil，永远刷不出脏区。
-                pcall(function() v:_cacheSignature() end)
+                -- 0.7.19：pcall 失败必须当场报（吞掉会伪装成「脏区几何不符」），
+                -- 且要守住 sig ~= _cache_sig —— 这是 tick 进刷新的前置条件；签名算法
+                -- 将来漏算某行时该用例必须 FAIL，不能靠 _refreshCacheRows 刷出脏区蒙混过去。
+                local old_sig = v._cache_sig
+                local ok_sig, sig = pcall(function() return v:_cacheSignature() end)
+                if not ok_sig then
+                    Repaint.setDirty = orig
+                    mark("flow=catalog_row_dirty_unit done verdict=FAIL reason=no_signature")
+                    return
+                end
+                if sig == old_sig then
+                    Repaint.setDirty = orig
+                    mark("flow=catalog_row_dirty_unit done verdict=FAIL reason=sig_unchanged")
+                    return
+                end
+                v._cache_sig = sig
                 local ok_ref, refreshed = pcall(function() return v:_refreshCacheRows() end)
                 Repaint.setDirty = orig
                 local L = v._layout or {}

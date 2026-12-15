@@ -93,6 +93,6 @@ if [ -z "$line2" ]; then
     fail "缺少 catalog_row_dirty_unit 结果行"
 fi
 log "  $line2"
-echo "$line2" | grep -q 'verdict=PASS' || fail "目录脏区单元未通过（脏区 y/高/宽不对）"
+echo "$line2" | grep -q 'verdict=PASS' || fail "目录脏区单元未通过：$line2"
 
 case_finish
