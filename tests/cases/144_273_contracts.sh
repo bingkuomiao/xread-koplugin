@@ -71,8 +71,14 @@ assert "Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE" in row, "在读项配�
 
 # ---- #4 检查更新失败要解释 ----
 up = read("xread/menus/update.lua")
-assert "local ok, manifest, info, err_text = guard(" in up, \
-    "仍把错误号当原因（err_text 没接）"
+assert "local function runUpdateCheckAsync(plugin, on_done, timeout_s)" in up, \
+    "检查更新未走子进程异步（0.7.19：主线程同步会冻 UI）"
+assert "runUpdateCheckAsync(self, on_result, 25)" in up, \
+    "交互检查更新未接异步结果回调"
+assert "error(tostring(rinfo or rmanifest), 0)" in up, \
+    "checkUpdateBest 失败仍只抛错误号（用户只能看到 EX 号）"
+assert "writeResult({ ok = false, err = tostring(res_err or res) })" in up, \
+    "子进程检查失败未保留错误原文"
 assert "local function update_check_failure_text(" in up, "缺少失败原因整理函数"
 assert "当前账号没有读取更新目录的权限" in up, "权限类失败没有明确解释"
 assert "本地安装" in up, "权限类失败没有给出可选出路"

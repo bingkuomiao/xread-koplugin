@@ -3,6 +3,7 @@
 local M = {}
 
 local book_dir
+local diag_dir
 
 function M.set(dir)
     if type(dir) == "string" and dir ~= "" then book_dir = dir end
@@ -17,6 +18,17 @@ function M.bookDir()
     return book_dir
 end
 
-function M.debugLogPath() return M.bookDir() .. "/xread_debug.log" end
+--- 0.7.19：诊断文件专项目录 <data>/xread-diag/（日志与诊断包都放这里）。
+--- 以前日志塞在 xread_books/ 里、诊断包散在 <data>/ 根下，用户找不到也看不出该删哪些；
+--- 单独一个目录后「清理/打包/发给别人」都是一个文件夹的事。
+function M.diagDir()
+    if not diag_dir then
+        local DS = require("datastorage")
+        diag_dir = (DS and DS:getDataDir() or ".") .. "/xread-diag"
+    end
+    return diag_dir
+end
+
+function M.debugLogPath() return M.diagDir() .. "/xread_debug.log" end
 
 return M

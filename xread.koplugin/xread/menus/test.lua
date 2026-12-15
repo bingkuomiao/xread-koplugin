@@ -209,9 +209,13 @@ function M.setup(env)
             callback = function() setOpenProgress(open_current == "hide" and "center" or "hide", true) end,
         }
         local open_row = ctlRow(_("引擎加载进度"), open_btn)
-        -- ---------- 一键诊断包（0.6.205 / 日志-4） ----------
+        -- ---------- 一键诊断包（0.6.205 / 日志-4；0.7.19 改异步） ----------
         -- 日志+设置快照+版本设备信息打成 zip；配置了 diag_upload_url 时顺带 PUT 到 WebDAV。
+        -- 0.7.19：打包（最多 3MB 日志 CRC32）+ 上传（30s 超时 PUT）整体挪进子进程，
+        -- 主线程只轮询结果文件。旧实现同步跑：无网时点「导出」整机冻十几到几十秒，
+        -- 且完成后还要关面板重开一次 —— 用户反馈的「点导出等按钮出现卡顿」就是它。
         local diag_btn
+        local backend_url_shown = ""
         local function exportDiag()
             if diag_btn._busy then return end
             diag_btn._busy = true
@@ -219,51 +223,178 @@ function M.setup(env)
             diag_btn:setText(_("打包中…"))
             setStatus(_("正在打包诊断信息…"))
             paint()
+            self._diag_export_result = nil
             local ok_d, D = Safe.probe(require, "xread.core.diag")
             if not ok_d or not D then
                 diag_btn._busy = false
                 diag_btn:setActive(false)
                 diag_btn:setText(_("导出"))
                 setStatus(_("诊断模块加载失败"))
+                self._diag_export_result = { ok = false, msg = _("诊断模块加载失败") }
                 paint()
                 return
             end
-            local path, err = D.export(self)
-            if not path then
+
+            -- 结果统一出口：path=nil 表示打包失败；否则展示上传成功/失败与远端目标地址
+            local function finish(path, up_ok, up_msg, up_target, pack_err)
                 diag_btn._busy = false
                 diag_btn:setActive(false)
                 diag_btn:setText(_("导出"))
-                setStatus(T(_("打包失败：%1"), tostring(err)))
-                paint()
-                return
-            end
-            local up_ok, up_msg, up_target = D.upload(path, self)
-            diag_btn._busy = false
-            diag_btn:setActive(false)
-            diag_btn:setText(_("导出"))
-            if up_ok then
-                -- 0.6.224：用户要求提示路径以后端为准。D.upload 成功返回的就是
-                -- WebDAV 目标 URL；前端本地路径只写日志，不再占用状态区。
-                Safe.safe(function() logger.info("xread diag upload OK " .. tostring(up_msg)) end)
-                self._test_status = _("已打包并上传成功")
-                self._test_backend_url = tostring(up_msg)
-            else
-                -- 失败也显示后端目标路径（上传函数第三个返回值），而不是前端本地文件。
-                local remote = up_target and tostring(up_target) or _("未配置")
-                Safe.safe(function()
-                    logger.info("xread diag upload FAIL " .. remote .. " " .. tostring(up_msg))
-                end)
-                self._test_status = T(_("已打包\n上传失败：%1"), tostring(up_msg))
-                self._test_backend_url = remote
-            end
-            -- 行数变了（后端行首次出现 / URL 变化）只能重排整块卡片：关掉当前面板再
-            -- 按新状态建一次。重开只发生在这一个动作之后，不会打断别的操作。
-            Safe.safe(function()
-                if dialog and not dialog._closed and type(dialog.close) == "function" then
-                    dialog:close()
+                if not path then
+                    local msg = tostring(pack_err or _("未知错误"))
+                    self._test_status = T(_("打包失败：%1"), msg)
+                    self._diag_export_result = { ok = false, msg = msg }
+                    setStatus(self._test_status)
+                    paint()
+                    return
                 end
-            end)
-            self:showTestManage()
+                if up_ok then
+                    -- 0.6.224：提示路径以后端为准。D.upload 成功返回的就是 WebDAV 目标 URL。
+                    Safe.safe(function() logger.info("xread diag upload OK " .. tostring(up_msg)) end)
+                    self._test_status = _("已打包并上传成功")
+                    self._test_backend_url = tostring(up_msg)
+                else
+                    local remote = up_target and tostring(up_target) or _("未配置")
+                    Safe.safe(function()
+                        logger.info("xread diag upload FAIL " .. remote .. " " .. tostring(up_msg))
+                    end)
+                    self._test_status = T(_("已打包\n上传失败：%1"), tostring(up_msg))
+                    self._test_backend_url = remote
+                end
+                self._diag_export_result = { ok = true, path = path,
+                    uploaded = up_ok and true or false, msg = tostring(up_msg or ""),
+                    target = tostring(up_target or "") }
+                -- 「后端日志文件」块首次出现/变化才重排整张卡片（关掉重开）；否则原地改状态行
+                local panel_open = dialog and not dialog._closed
+                local need_reopen = panel_open
+                    and tostring(self._test_backend_url or "") ~= backend_url_shown
+                if need_reopen then
+                    backend_url_shown = tostring(self._test_backend_url or "")
+                    Safe.safe(function()
+                        if dialog and not dialog._closed and type(dialog.close) == "function" then
+                            dialog:close()
+                        end
+                    end)
+                    self:showTestManage()
+                else
+                    setStatus(self._test_status)
+                    if panel_open then paint() end
+                end
+            end
+
+            -- 子进程里跑：打包 + （后端可用时）上传。返回结果表，主进程 JSON 解析。
+            local can_upload = self:_backendUsable()
+            local function packAndUpload()
+                local res = {}
+                local ok_e, Dc = Safe.probe(require, "xread.core.diag")
+                if not ok_e or not Dc then
+                    res.packed = false
+                    res.pack_err = _("诊断模块加载失败")
+                    return res
+                end
+                local path, err = Dc.export(self)
+                if not path then
+                    res.packed = false
+                    res.pack_err = tostring(err or _("未知错误"))
+                    return res
+                end
+                res.packed = true
+                res.path = path
+                if can_upload then
+                    local up_ok, up_msg, up_target = Dc.upload(path, self)
+                    res.up_ok = up_ok and true or false
+                    res.up_msg = tostring(up_msg or "")
+                    res.up_target = up_target and tostring(up_target) or ""
+                else
+                    -- 后端已知不可达：不白等 30s PUT，只打包并说明没上传
+                    res.up_ok = false
+                    res.up_msg = _("后端当前连不上，仅保存本地，未上传")
+                    res.up_target = tostring(Dc.uploadTarget(path, self) or "")
+                end
+                return res
+            end
+
+            local function applyResult(res, why)
+                if type(res) ~= "table" then
+                    finish(nil, false, nil, nil, why or _("打包结果无法解析"))
+                    return
+                end
+                if not res.packed then
+                    finish(nil, false, nil, nil, res.pack_err)
+                else
+                    finish(res.path, res.up_ok == true, res.up_msg, res.up_target)
+                end
+            end
+
+            local ok_f, ffiutil = Safe.probe(require, "ffi/util")
+            local ok_p, Poll = Safe.probe(require, "xread.core.poll")
+            local ok_j, Json = Safe.probe(require, "xread.core.json")
+            if ok_f and type(ffiutil.runInSubProcess) == "function"
+                    and ok_p and Poll and ok_j and Json then
+                local tmp_dir = os.getenv("TMPDIR")
+                if not tmp_dir or tmp_dir == "" then tmp_dir = "/tmp" end
+                self._diag_export_seq = (self._diag_export_seq or 0) + 1
+                local status_path = string.format("%s/xread_diag_export_%d_%d.json",
+                    tmp_dir, os.time(), self._diag_export_seq)
+                local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
+                    local ok_c = Safe.safe(function()
+                        local res = packAndUpload()
+                        local f = io.open(status_path, "w")
+                        if f then
+                            local ok_enc, text = Safe.probe(function() return Json.encode(res) end)
+                            if ok_enc and type(text) == "string" then
+                                f:write(text)
+                            else
+                                f:write('{"packed":false,"pack_err":"encode failed"}')
+                            end
+                            f:close()
+                        end
+                    end)
+                    if not ok_c then
+                        Safe.probe(function()
+                            local f = io.open(status_path, "w")
+                            if f then
+                                f:write('{"packed":false,"pack_err":"child failed"}')
+                                f:close()
+                            end
+                        end)
+                    end
+                end, false)
+                if ok_fork and type(pid) == "number" then
+                    local t0 = os.time()
+                    Poll.every(0.15, function()
+                        local f = io.open(status_path, "r")
+                        if f then
+                            local text = f:read("*a") or ""
+                            f:close()
+                            Safe.probe(os.remove, status_path)
+                            Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
+                            local ok_dec, res = Safe.probe(function() return Json.decode(text) end)
+                            applyResult(ok_dec and res or nil)
+                            return false
+                        end
+                        local alive = true
+                        Safe.safe(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+                        if not alive then
+                            Safe.probe(os.remove, status_path)
+                            applyResult(nil, _("导出进程异常退出"))
+                            return false
+                        end
+                        if os.time() - t0 > 80 then
+                            Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
+                            Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
+                            Safe.probe(os.remove, status_path)
+                            applyResult(nil, _("导出超时"))
+                            return false
+                        end
+                        return true
+                    end, 0.1)
+                    return
+                end
+            end
+
+            -- 极老环境没有 fork/Poll：退回同步执行（能出结果，只是会卡一下）
+            applyResult(packAndUpload())
         end
         diag_btn = SegButton:new{
             text = _("导出"), width = math.min(ctl_w, Screen:scaleBySize(120)),
@@ -400,6 +531,7 @@ function M.setup(env)
         -- 0.6.271（#1）：没导出过就完全不显示这一块（不是显示「尚未导出」占两行）。
         -- 导出完成后面板会整体重开一次，那时再按「后端日志文件：URL」出现。
         local backend_url = tostring(self._test_backend_url or "")
+        backend_url_shown = backend_url
         if backend_url ~= "" then
             backend_tw = TextBoxWidget:new{
                 text = table.concat(wrapFixedLines(
@@ -432,6 +564,8 @@ function M.setup(env)
                 open_progress = open_btn, set_open_progress = setOpenProgress,
                 diag = diag_btn, export_diag = exportDiag,
                 clear_log_btn = log_btn, clear_log = clearLog,
+                -- 状态行控件（验收用：读「测试」/「导出」后的最终文案）
+                status = status_tw,
             }
             Autotest.logf("test_manage_open level=%s open_progress=%s",
                 tostring(level), tostring(open_current))

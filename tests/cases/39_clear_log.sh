@@ -6,7 +6,8 @@ source "$(dirname "$0")/../lib/common.sh"
 case_begin "TC-39 清除诊断日志"
 
 # 先确保有日志：写一行再清
-printf '[%s] === tc39 seed\n' "$(date '+%m-%d %H:%M:%S')" >> /root/.config/koreader/xread_books/xread_debug.log 2>/dev/null || true
+mkdir -p /root/.config/koreader/xread-diag
+printf '[%s] === tc39 seed\n' "$(date '+%m-%d %H:%M:%S')" >> /root/.config/koreader/xread-diag/xread_debug.log 2>/dev/null || true
 
 emu_start "home" "clear_log"
 emu_wait_mark "flow=clear_log done" 240

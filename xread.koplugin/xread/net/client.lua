@@ -366,7 +366,8 @@ function Client:httpGet(url, opts)
     -- 报错只带路径不带 query：token 挂在 query 上，不能进日志/弹窗
     local path = tostring(url):match("^[^?]*" ) or tostring(url)
     if not ok then
-        error("HTTP GET 失败: 网络错误 " .. tostring(raw) .. " @" .. path, 0)
+        -- 0.7.19：raw 为空时原来打「网络错误 nil」，用户只看到个 nil。
+        error("HTTP GET 失败: 网络错误 " .. tostring(raw or "无返回（超时或连接被拒）") .. " @" .. path, 0)
     end
     assert(tonumber(code) == 200, "HTTP GET 失败: " .. tostring(code) .. " @" .. path)
     assert(data, "JSON 解析失败 @" .. path)

@@ -1,11 +1,12 @@
 -- xread/core/diag.lua — 一键诊断包（0.6.205 / 日志-4）
 --
--- 一次点击生成 xread-diag-<时间>.zip，内含：
+-- 一次点击生成 xread-diag-<时间>.zip（0.7.19 起落在 <data>/xread-diag/ 目录，只留最近 3 份），内含：
 --   info.txt            版本、设备、屏幕、KOReader 版本、trace、时间
 --   settings/xread.lua  设置快照（token/password 已脱敏）
 --   log/xread_debug.log 最近 2MB 诊断日志（含 .1 轮转文件尾部）
 --   meta/_meta.lua      插件元信息
 -- zip 用 store（不压缩），纯 Lua 实现，不依赖设备上有 zip 命令。
+-- 清理：Diag.cleanup() 按文件名时间戳保留最近 KEEP_ZIPS 份（含旧版直接放在 <data>/ 根下的包）。
 --
 -- 上传：设置 diag_upload_url 指向 WebDAV 目录（如 …/reader3/webdav/plugin/），
 -- 可选 diag_upload_auth 填 Basic 认证串；上传失败不影响本地文件。
@@ -22,6 +23,7 @@ local logger = require("logger")
 
 local MAX_LOG = 2 * 1024 * 1024
 local MAX_LOG1 = 1024 * 1024
+local KEEP_ZIPS = 3
 
 -- 依赖惰性加载：单测可直接 require 本模块测 zip，不必拉起整个 KOReader 栈。
 local function dep(name) return require(name) end
@@ -224,7 +226,9 @@ end
 
 --- 生成诊断包，返回 path 或 nil, err
 function Diag.export(plugin)
-    local dir = dep("datastorage"):getDataDir() or "."
+    -- 0.7.19：诊断包统一放进 <data>/xread-diag/（与日志同目录），不再散在数据目录根下
+    local dir = Paths.diagDir()
+    Safe.safe(function() require("util").makePath(dir) end)
     local stamp = os.date("%Y%m%d-%H%M%S")
     local out = string.format("%s/xread-diag-%s.zip", dir, stamp)
     local log_path = Paths.debugLogPath()
@@ -242,12 +246,55 @@ function Diag.export(plugin)
     local ok, err = zipStore(out, entries)
     if not ok then return nil, err end
     Safe.safe(function() logger.info("xread diag export " .. out) end)
+    -- 只留最近几份：导出即清理（启动时 initLogTap 也会调一次）
+    Safe.safe(function() Diag.cleanup() end)
     return out
 end
 
---- 上传诊断包到 WebDAV 目录（PUT）。未配置时返回 false, "未配置"。
-function Diag.upload(path, plugin)
-    if not path then return false, "no file" end    -- 后端地址/账号/密码与插件主设置同源：默认 address + 同一组 username/password，
+-- ---------------- 清理 ----------------
+local function listDiagZips(dir)
+    local out = {}
+    local ok, lfs = Safe.probe(require, "libs/libkoreader-lfs")
+    if not ok or type(lfs) ~= "table" or type(lfs.dir) ~= "function" then
+        ok, lfs = Safe.probe(require, "lfs")
+    end
+    if not ok or type(lfs) ~= "table" or type(lfs.dir) ~= "function" then return out end
+    Safe.probe(function()
+        for name in lfs.dir(dir) do
+            if type(name) == "string" and name:match("^xread%-diag%-[%d%-]+%.zip$") then
+                out[#out + 1] = { name = name, path = dir .. "/" .. name }
+            end
+        end
+    end)
+    return out
+end
+
+--- 清理历史诊断包：<data>/xread-diag/ 与旧版直接放在 <data>/ 根下的合并计数，
+--- 文件名带时间戳（xread-diag-YYYYMMDD-HHMMSS.zip），按名倒序只保留最近 keep 份。
+--- @return 删除的文件数
+function Diag.cleanup(keep)
+    keep = tonumber(keep) or KEEP_ZIPS
+    if keep < 1 then keep = 1 end
+    local all = {}
+    for _i, e in ipairs(listDiagZips(Paths.diagDir())) do all[#all + 1] = e end
+    Safe.safe(function()
+        local data_dir = dep("datastorage"):getDataDir() or "."
+        for _i, e in ipairs(listDiagZips(data_dir)) do all[#all + 1] = e end
+    end)
+    table.sort(all, function(a, b) return a.name > b.name end)
+    local removed = 0
+    for i = keep + 1, #all do
+        if Safe.probe(os.remove, all[i].path) then removed = removed + 1 end
+    end
+    if removed > 0 then
+        Safe.safe(function() logger.info("xread diag cleanup removed=" .. tostring(removed)) end)
+    end
+    return removed
+end
+
+-- 解析上传配置：返回 url（带尾斜杠）、target（完整目标地址）、auth、cfg_err
+local function uploadTargetOf(path, plugin)
+    -- 后端地址/账号/密码与插件主设置同源：默认 address + 同一组 username/password，
     -- 避免日志上传和正文请求各用一套凭据。可用 diag_upload_url/diag_upload_auth 覆盖。
     -- 0.7.13：兜底地址跟着当前后端走（原来写死 192.168.31.51，换机器后诊断包传错地方）
     local addr = plugin and plugin:getSetting("address", "http://192.168.31.65:7777")
@@ -255,10 +302,41 @@ function Diag.upload(path, plugin)
     local user = plugin and plugin:getSetting("username", "bingkuomiao") or "bingkuomiao"
     local pass = plugin and plugin:getSetting("password", "12345678") or "12345678"
     local url = plugin and plugin:getSetting("diag_upload_url", tostring(addr) .. "/reader3/webdav/diag/") or nil
-    if not url or tostring(url) == "" then return false, "diag_upload_url 未配置" end
+    if not url or tostring(url) == "" then return nil, nil, nil, "diag_upload_url 未配置" end
     local auth = plugin and plugin:getSetting("diag_upload_auth", b64(tostring(user) .. ":" .. tostring(pass))) or nil
     local name = tostring(path):match("[^/\\]+$") or "xread-diag.zip"
     if url:sub(-1) ~= "/" then url = url .. "/" end
+    return url, url .. name, auth
+end
+
+-- 网络层失败原因洗成人话（socket 原文多为英文/带地址）
+local function net_reason(msg)
+    local s = tostring(msg or "")
+    local low = s:lower()
+    if low:find("refused", 1, true) or low:find("not connected", 1, true) then
+        return "连接被拒绝（后端没启动或端口不对）"
+    end
+    if low:find("timeout", 1, true) or low:find("timed out", 1, true) then
+        return "连接超时（后端无响应）"
+    end
+    if low:find("unreachable", 1, true) then return "网络不可达" end
+    if low:find("network", 1, true) then return "网络错误" end
+    return s
+end
+
+--- 只算上传目标地址（不发请求）：离线只打包不上传时，界面仍要能显示「本该传到哪」。
+function Diag.uploadTarget(path, plugin)
+    local _url, target = uploadTargetOf(path, plugin)
+    return target
+end
+
+--- 上传诊断包到 WebDAV 目录（PUT）。未配置时返回 false, "未配置"。
+function Diag.upload(path, plugin)
+    if not path then return false, "no file" end
+    local url, target, auth, cfg_err = uploadTargetOf(path, plugin)
+    -- 0.6.224：失败时也把后端目标路径带回去，设置页不再只能显示前端本地文件。
+    local function fail(msg) return false, msg, target end
+    if not url then return fail(cfg_err or "diag_upload_url 未配置") end
     local f = io.open(path, "rb")
     if not f then return fail("open failed") end
     local data = f:read("*a") or ""
@@ -266,11 +344,9 @@ function Diag.upload(path, plugin)
     local ltn12 = require("ltn12")
     local Err = dep("xread.core.err")
     local Net = dep("xread.net.api")
-    local target = url .. name
-    -- 0.6.224：失败时也把后端目标路径带回去，设置页不再只能显示前端本地文件。
-    local function fail(msg) return false, msg, target end
 
     -- 统一发请求：PUT 带 zip 正文，MKCOL 发空正文。
+    -- @return ok, code, err_text（网络层错误时 code 为 nil，err_text 是原因）
     local function send(method, req_url, body)
         local headers = { ["Content-Type"] = "application/zip" }
         if auth and tostring(auth) ~= "" then
@@ -285,7 +361,7 @@ function Diag.upload(path, plugin)
             headers["Content-Length"] = tostring(#body)
             source = ltn12.source.string(body)
         end
-        local ok_req, res = Err.safe("misc", "diag.upload", { url = req_url }, function()
+        local ok_req, res, res_err = Err.safe("misc", "diag.upload", { url = req_url }, function()
             return { Net.request({
                 url = req_url, method = method,
                 headers = headers,
@@ -293,32 +369,41 @@ function Diag.upload(path, plugin)
             }, 30) }
         end)
         if ok_req and type(res) == "table" then
-            local ok, code = res[1], res[2]
-            return ok == true, tonumber(code)
+            local ok, code, _headers, err = res[1], res[2], res[3], res[4]
+            if ok == true then return true, tonumber(code) end
+            -- 0.7.19：网络层失败带上原因（原来是「HTTP nil」，用户完全看不懂）
+            return false, tonumber(code), tostring(err or "")
         end
-        return false, nil
+        return false, nil, tostring(res_err or res or "")
     end
 
-    local ok, code = send("PUT", target, data)
+    local ok, code, neterr = send("PUT", target, data)
     if ok and code and code >= 200 and code < 300 then return true, target end
 
     -- HTTP 409 是 WebDAV 最常见的「父目录不存在」：后端只建了 plugin/，
     -- 诊断默认的 diag/ 还没建。连通性测试只读根路径所以正常，导出才暴露。
     -- 先 MKCOL 建目录再重试一次；405 表示目录已存在（RFC 4918），同样重试。
     if code == 409 or code == 404 then
-        local mk_ok, mk_code = send("MKCOL", url, "")
+        local mk_ok, mk_code, mk_err = send("MKCOL", url, "")
         local dir_ready = mk_ok and mk_code
             and (mk_code == 201 or mk_code == 200 or mk_code == 204 or mk_code == 405)
         if dir_ready then
-            local ok2, code2 = send("PUT", target, data)
+            local ok2, code2, err2 = send("PUT", target, data)
             if ok2 and code2 and code2 >= 200 and code2 < 300 then
                 return true, target
+            end
+            if code2 == nil and err2 and err2 ~= "" then
+                return fail(net_reason(err2))
             end
             return fail(string.format("HTTP %s（诊断目录已创建，但文件不可写）",
                 tostring(code2 or "nil")))
         end
         return fail(string.format("HTTP %s（诊断目录不存在且创建失败：%s）",
-            tostring(code), tostring(mk_code or "请求失败")))
+            tostring(code), tostring(mk_code or mk_err or "请求失败")))
+    end
+    if code == nil and neterr and neterr ~= "" then
+        -- 网络层失败（无网/超时/连接被拒）：直接给原因，不再显示「HTTP nil」
+        return fail(net_reason(neterr))
     end
     return fail(string.format("HTTP %s", tostring(code or "nil")))
 end

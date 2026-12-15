@@ -1651,8 +1651,94 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "check_update" then
+            -- 0.7.19 回归：交互「检查更新」必须异步 + 结果卡留在屏上。
+            -- 旧实现主线程同步列目录（后端不通冻 7~15s），结果卡弹出又被排队点击瞬间关掉。
+            UIManager:scheduleIn(5, function()
+                local socket = require("socket")
+                local t0 = socket.gettime()
+                self:checkForUpdateInteractive()
+                mark("flow=check_update started")
+                UIManager:scheduleIn(0.3, function()
+                    -- 0.3s 后定时器能跑 = 调用没有阻塞 UI 线程
+                    local dt = socket.gettime() - t0
+                    mark(string.format("check_update ui_ok=%s dt=%.2f", tostring(dt < 1.0), dt))
+                end)
+                UIManager:scheduleIn(3.5, function()
+                    local Overlay = require("xread.ui.overlay")
+                    local live = Overlay.live("message")
+                    mark("check_update live=" .. tostring(live ~= nil)
+                        .. " text=" .. tostring(self._last_notice_text or ""))
+                    mark("flow=check_update done")
+                    UIManager:quit()
+                end)
+            end)
+        elseif flow == "test_conn_panel" then
+            -- 0.7.19 回归：测试管理「测试」按钮的结论必须是具体原因（连接超时/被拒绝…），
+            -- 不能只有错误码（EX0004）。异步探活结束后读状态行文案。
+            UIManager:scheduleIn(4, function()
+                self:showTestManage()
+                UIManager:scheduleIn(1.5, function()
+                    local ui = self._test_manage_ui
+                    if not ui or not ui.run_test or not ui.status then
+                        mark("test_conn_panel N UI")
+                        mark("flow=test_conn_panel done")
+                        UIManager:quit()
+                        return
+                    end
+                    ui.run_test()
+                    local tries = 0
+                    local function wait_done()
+                        local txt = tostring(ui.status.text or "")
+                        if (txt ~= "" and not txt:find("正在检测", 1, true)) or tries > 60 then
+                            mark("test_conn_panel status=" .. txt)
+                            mark("flow=test_conn_panel done")
+                            UIManager:quit()
+                            return
+                        end
+                        tries = tries + 1
+                        UIManager:scheduleIn(0.25, wait_done)
+                    end
+                    wait_done()
+                end)
+            end)
+        elseif flow == "diag_export_async" then
+            -- 0.7.19 回归：点「导出」后 UI 线程不能被打包/上传阻塞（旧版同步跑，整机卡顿）
+            UIManager:scheduleIn(4, function()
+                self:showTestManage()
+                UIManager:scheduleIn(1.5, function()
+                    local ui = self._test_manage_ui
+                    if not ui or not ui.export_diag then
+                        mark("diag_export_async N UI")
+                        mark("flow=diag_export_async done")
+                        UIManager:quit()
+                        return
+                    end
+                    local socket = require("socket")
+                    local t0 = socket.gettime()
+                    ui.export_diag()
+                    local dt = socket.gettime() - t0
+                    mark(string.format("diag_export_async call_dt=%.3f ui_ok=%s",
+                        dt, tostring(dt < 0.8)))
+                    local tries = 0
+                    local function wait_result()
+                        if self._diag_export_result or tries > 240 then
+                            local r = self._diag_export_result or {}
+                            mark("diag_export_async done ok=" .. tostring(r.ok)
+                                .. " uploaded=" .. tostring(r.uploaded)
+                                .. " msg=" .. tostring(r.msg or ""))
+                            mark("flow=diag_export_async done")
+                            UIManager:quit()
+                            return
+                        end
+                        tries = tries + 1
+                        UIManager:scheduleIn(0.25, wait_result)
+                    end
+                    wait_result()
+                end)
+            end)
         elseif flow == "diag_export" then
-            -- 验收：一键诊断包（0.6.205 日志-4）
+            -- 验收：一键诊断包（0.6.205 日志-4；0.7.19 起打包+上传在子进程异步执行）
             UIManager:scheduleIn(4, function()
                 self:showTestManage()
                 UIManager:scheduleIn(1.5, function()
@@ -1665,19 +1751,32 @@ function M.install(env)
                     end
                     ui.export_diag()
                     local lfs = require("libs/libkoreader-lfs")
-                    local dir = require("datastorage"):getDataDir()
-                    local newest, newest_t = "NONE", -1
-                    for name in lfs.dir(dir) do
-                        if name:match("^xread%-diag%-.+%.zip$") then
-                            local p = dir .. "/" .. name
-                            local t = lfs.attributes(p, "modification") or 0
-                            if t > newest_t then newest, newest_t = p, t end
+                    local dir = require("xread.core.paths").diagDir()
+                    local tries = 0
+                    local function scan()
+                        local newest, newest_t = "NONE", -1
+                        for name in lfs.dir(dir) do
+                            if name:match("^xread%-diag%-.+%.zip$") then
+                                local p = dir .. "/" .. name
+                                local t = lfs.attributes(p, "modification") or 0
+                                if t > newest_t then newest, newest_t = p, t end
+                            end
                         end
+                        mark("diag_export path=" .. tostring(newest)
+                            .. " size=" .. tostring(newest ~= "NONE" and lfs.attributes(newest, "size") or 0))
+                        mark("flow=diag_export done")
+                        UIManager:quit()
                     end
-                    mark("diag_export path=" .. tostring(newest)
-                        .. " size=" .. tostring(newest ~= "NONE" and lfs.attributes(newest, "size") or 0))
-                    mark("flow=diag_export done")
-                    UIManager:quit()
+                    local function wait_result()
+                        -- 异步导出：等结果表落定再扫目录（最多等 60s，留足上传超时）
+                        if self._diag_export_result or tries > 240 then
+                            scan()
+                            return
+                        end
+                        tries = tries + 1
+                        UIManager:scheduleIn(0.25, wait_result)
+                    end
+                    wait_result()
                 end)
             end)
         elseif flow == "font_default_unit" then

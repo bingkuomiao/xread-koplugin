@@ -54,6 +54,10 @@ tests/
 | 177_catalog_snapshot_order | 目录快照时序与缓存返回值（0.7.17） | luajit 单测 + 静态契约 | 静态：`is_comic` 计算/赋值先于首次 `_cacheSignature`、`isComic(self.book)` 全文件只算一次、`_refreshCacheRows` 不再用 `or` 链回退重算（快照里 `nil` 就是「未缓存」的结论）、无快照时回退分支仍在、`ChapterCache:trimBook` 第二返回值改 `#list - n_removed`；`CacheStates.collect` 实测逐行各算一次、未缓存行写的就是 `nil`、倒序按章节号入桶 | <5s |
 | 178_idle_scan | 全盘扫描挪空闲期（0.7.17） | luajit 单测 + 静态契约 | `Idle.due` 打表（quiet/max_wait 边界、缺参不放行、可配）；挂 `InputEvent` 钩子且只装一次；无输入满 quiet 才跑；同键重排不重置 max_wait（一直翻页也按时回收）；cancel 后迟到拍为空操作；静态：`gcSoon` 与漫画全局 `trimGlobal` 都走 `Idle.schedule`、单书 `compute_trim` 不再夹带 `trimGlobal`、无裸 `scheduleIn` | <5s |
 | 179_audit_fixes | 0.6.290→0.7.17 审查修复 P1/P2/P3（0.7.18） | luajit 单测 + 静态契约 | P1：`doc_switching_gen` 递增 + 6.5s 同代兜底清标志（带 warn 留痕），回书架/回首页显式清零早于 `_commitReadProgress`，`onCloseDocument` 不许清（换章会误放行）；`clear_session` 一并清 gen。P2：延迟 trim 用排期捕获读点（`reading_fixed`）、签名变化归零 `_cache_idle`、TapBox 去重收窄到同一输入帧（`Idle.frame()`）并升 warn、`clean_url` 只压 path 段保留 query。P3：`Perf.phase` 5s TTL、坏包校验失败关加载牌、EOCD 只认末尾合法记录（实测带伪签名前缀仍取合法尾条目数）、`removePack` 返回真实结果且 `trimBook/trimGlobal` 按真实删除数计票 | <5s |
+| 180_check_update_async | 检查更新异步化（0.7.19） | `home` + `FLOW=check_update` | 调用 0.3s 后定时器按时跑（`ui_ok=true`，不冻 UI）；结果卡 3.5s 后仍在屏（`live=true`）；失败给出具体中文原因，不含 `EXdddd` | ~15s |
+| 181_test_conn_reason | 测试按钮结论给具体原因（0.7.19） | `home` + `FLOW=test_conn_panel` | 测试管理状态行含「连接失败」+ 中文原因（被拒绝/超时/不可达…），不出现 `EXdddd` | ~15s |
+| 182_diag_export_async | 日志导出异步不卡顿（0.7.19） | `home` + `FLOW=diag_export_async` | 调 `export_diag()` 耗时 <0.5s（`ui_ok=true`）；子进程产出诊断包且结果 `ok=true`，上传失败原因非 nil / 不含「HTTP nil」 | ~25s |
+| 183_0719_contracts | 0.7.19 无网修复静态契约 | 静态（grep 断言） | 弹窗标题统一「服务异常」；检查更新走 `withBackend` + `runUpdateCheckAsync` + 具体原因；探针/健康检查/HTTP 取原文原因；`exportDiag` 子进程 + 轮询；`openBook` 离线 `offline_catalog`；诊断日志入 `xread-diag` + `Diag.cleanup` + 2MB 轮转 | <5s |
 
 ### 为什么补 17/18（0.6.190）
 

@@ -213,7 +213,27 @@ function XRead:openBook(book, opts)
     end
     -- 需要联网：先 2.5s 探活。地址不通时立刻提示，不再让点书毫无反应地卡半分钟。
     self:withBackend(proceed, {
-        on_fail = function() self:_cancelOpenBook() end,
+        on_fail = function(reason)
+            self:_cancelOpenBook()
+            -- 0.7.19 离网兜底：目录有缓存时仍把目录页打开。已缓存的章照常可读（走缓存直开），
+            -- 未缓存的章点了走占位页等联网。旧行为是直接取消，用户离线点一本目录早已
+            -- 缓存的书只得到一张「服务异常」，本地缓存白存着用不上。
+            -- 只认探活失败（中文原因）；proceed 抛错时 reason 是 E 号，不兜底。
+            local probe_failed = tostring(reason or "") ~= ""
+                and not tostring(reason):match("^E[A-Z]%d%d%d%d$")
+            if probe_failed and chapters and #chapters > 0 and not isComic(book) then
+                local ok_cat, err_cat = guard(function()
+                    self:showCatalog(book, chapters, start - 1, 1, nil)
+                end)
+                if ok_cat then
+                    Plog.dlog("open_book", "offline_catalog name=%s chapters=%d reason=%s",
+                        tostring(book and book.name), #chapters, tostring(reason))
+                else
+                    Plog.dlogw("open_book", "offline_catalog_fail name=%s err=%s",
+                        tostring(book and book.name), tostring(err_cat))
+                end
+            end
+        end,
     })
 end
 

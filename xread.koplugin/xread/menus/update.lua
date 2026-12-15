@@ -25,6 +25,88 @@ local guard = Err.scope("update", "update.guard").safe
 -- 0.6.250：checkUpdateBest 不碰 self，下沉为文件级 local（前置声明，供前面的调用点用）
 local checkUpdateBest
 
+-- 0.7.19：检查更新统一走「子进程 + 主线程轮询」，主线程零阻塞。
+-- 旧交互检查在主线程同步列目录：后端不通时要冻 7~15s（用户体感「点检查更新没反应」），
+-- 这期间连点的触摸事件会排队，等结果卡弹出来又被下一拍点击当「点卡片外」瞬间关掉。
+-- 子进程与启动静默检查共用 _childUpdateCheck：结果写 JSON 文件，主线程每 0.15s 轮询。
+-- 回调 on_done(ok, manifest, info, err_text)：ok=false 时 err_text 是给人看的原因原文。
+local function runUpdateCheckAsync(plugin, on_done, timeout_s)
+    local function finish(...)
+        local ok_cb, e = guard(on_done, ...)
+        if not ok_cb then logger.warn("xread update check callback error:", tostring(e)) end
+    end
+    local can_fork = type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function"
+    if can_fork then
+        local result_path = plugin:_updateResultPath()
+        local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
+            plugin:_childUpdateCheck(result_path)
+        end, false)
+        if ok_fork and type(pid) == "number" then
+            local t0 = os.time()
+            Poll.every(0.15, function()
+                local f = io.open(result_path, "r")
+                if f then
+                    local text = f:read("*a") or ""
+                    f:close()
+                    guard(os.remove, result_path)
+                    -- 子进程已写完文件、即将退出：阻塞回收近乎为 0，避免僵尸
+                    guard(function() ffiutil.isSubProcessDone(pid, true) end)
+                    local ok_dec, data = guard(function() return json_update.decode(text) end)
+                    if ok_dec and type(data) == "table" and data.ok and data.manifest and data.info then
+                        finish(true, data.manifest, data.info)
+                    else
+                        local why = ok_dec and type(data) == "table" and data.err or nil
+                        if why == nil or why == "" then
+                            why = ok_dec and "检查进程未返回结果" or "检查结果无法解析"
+                        end
+                        finish(false, nil, nil, tostring(why))
+                    end
+                    return false
+                end
+                local alive = true
+                guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+                if not alive then
+                    guard(os.remove, result_path)
+                    finish(false, nil, nil, "检查进程无响应")
+                    return false
+                end
+                if os.time() - t0 > (timeout_s or 25) then
+                    guard(function() ffiutil.terminateSubProcess(pid) end)
+                    guard(function() ffiutil.isSubProcessDone(pid, false) end)
+                    guard(os.remove, result_path)
+                    finish(false, nil, nil, "连接超时")
+                    return false
+                end
+                return true
+            end, 0.1)
+            return true
+        end
+    end
+    -- 极老环境没有 fork：退回本线程同步跑一次（至少能出结论，行为与旧版一致）
+    local ok, manifest, info = guard(function()
+        local updater = require("xread.core.updater"):new{ client = plugin.client }
+        if not plugin.client.accessToken then
+            local u = tostring(plugin:getSetting("username", "") or "")
+            local p = tostring(plugin:getSetting("password", "") or "")
+            local addr = tostring(plugin:getSetting("address", "") or "")
+            if u ~= "" and p ~= "" then
+                plugin.client.address = addr
+                plugin.client:login(u, p)
+            end
+        end
+        return checkUpdateBest(updater)
+    end)
+    if ok and manifest and info then
+        finish(true, manifest, info)
+    elseif ok then
+        finish(false, nil, nil, "本地和远端均没有检查可用的最新版本")
+    else
+        -- guard 失败返回 (false, err_id, 原文)：原文在第三个返回值
+        finish(false, nil, nil, tostring(info or manifest or ""))
+    end
+    return true
+end
+
 -- 0.6.280：两个贴边面板（加载管理 / 关于本机）原来各自在函数体里 require
 -- 同一批 widget，抄了两遍。这里提到模块级，一处加载两处共用。
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -258,20 +340,21 @@ install_update_check = function(XRead, env)
             f:close()
             os.rename(result_path .. ".tmp", result_path)
         end
-        local ok, res = guard(function()
+        local ok, res, res_err = guard(function()
             local client = self.client
             -- fork 拿到的是写时复制副本，禁掉写回只影响本进程
             client.auth_sink = nil
+            -- 地址/账号跟设置同步：token 过期时 _reauthorize 需要 username/password
+            local u = tostring(self:getSetting("username", "") or "")
+            local p = tostring(self:getSetting("password", "") or "")
+            local addr = tostring(self:getSetting("address", "") or "")
+            if addr ~= "" then client.address = addr end
+            if u ~= "" then client.username = u end
+            if p ~= "" then client.password = p end
             -- 列目录要有效 token：未登录时后端直接 400 NEED_LOGIN，这一轮就白跑。
             -- 子进程里静默补一次登录（不弹窗、不写设置），只为拿一个可用 token。
-            if not client.accessToken then
-                local u = tostring(self:getSetting("username", "") or "")
-                local p = tostring(self:getSetting("password", "") or "")
-                local addr = tostring(self:getSetting("address", "") or "")
-                if u ~= "" and p ~= "" then
-                    client.address = addr
-                    client:login(u, p)
-                end
+            if not client.accessToken and u ~= "" and p ~= "" then
+                client:login(u, p)
             end
             local updater = require("xread.core.updater"):new{ client = client }
             local manifest, info = checkUpdateBest(updater)
@@ -280,7 +363,8 @@ install_update_check = function(XRead, env)
         if ok and type(res) == "table" then
             writeResult(res)
         else
-            writeResult({ ok = false, err = tostring(res) })
+            -- guard 失败返回 (false, err_id, 原文)：要写回的是原文，不是 E 号
+            writeResult({ ok = false, err = tostring(res_err or res) })
         end
     end
 
@@ -610,7 +694,10 @@ install_about = function(XRead, env)
         if ok_r and rmanifest and rinfo then return rmanifest, rinfo end
         if ok_l and lmanifest and linfo then return lmanifest, linfo end
         -- 两者都没有：把远端错误抛出去（本地无包时保持原报错语义）
-        if not ok_r then error(rmanifest, 0) end
+        -- 0.7.19：rinfo 在失败时才是「错误原文」（成功时才是 info 表）；旧写法只抛
+        -- rmanifest（E 号），外层 guard 拿到的原因就是「EX0001」，用户看不到
+        -- 「无法列出更新目录：网络错误」这类真正原因。
+        if not ok_r then error(tostring(rinfo or rmanifest), 0) end
         return nil
     end
 end
@@ -640,81 +727,96 @@ install_apply = function(XRead, env)
     local now_ms = env.now_ms
     local readable_error = env.readable_error
     function XRead:checkForUpdateInteractive()
-        -- 单实例：连点「检查更新」会并发出多个 Trapper 任务，每个任务各自弹一次
-        -- 确认框；框叠框 + 旧帧没刷掉，看起来就是画面残留甚至卡死。
+        -- 单实例：连点「检查更新」会并发出多个子进程/多个结果卡。
         if self._update_checking then
             logger.info("xread update check ignored: already running")
             return
         end
+        if tostring(self:backendAddress() or "") == "" then
+            self:showInfo(_("请先在菜单中填写后端地址与账号密码"))
+            return
+        end
         self._update_checking = true
-        local done = function() self._update_checking = false end
-        -- 兜底：网络异常/协程被中断时也要解锁，否则以后点「检查更新」毫无反应
-        Timer.after("menu.update.interactive_lock", 30, done)
-        self:runQuiet(function()
-            local pending_confirm = false
-            local ok_task, err_task = guard(function()
-                -- 列 webdav 目录要 token；没登录先登（未填账号会自己提示）
-                if not self:ensureLogin() then return end
-                local updater = require("xread.core.updater"):new{ client = self.client }
-                -- 0.6.273（#4）：guard 失败时返回 (false, err_id, 错误原文)，成功时
-                -- 返回 (true, manifest, info)。旧写法直接把第二个返回值当原因，
-                -- 失败路径拿到的就是错误号 —— 真机弹窗只剩「原因：EX0002」，
-                -- 用户根本不知道是没权限。
-                local ok, manifest, info, err_text = guard(function() return checkUpdateBest(updater) end)
-                -- 「确实没有新版本」与「真异常」要分开说（0.6.182 用户口径）：
-                --   没有可用包 → 窗口标题「检查更新」/ 正文「当前 x 已是最新版本」；
-                --   连不上更新目录、目录格式无效、未登录等 → 窗口标题「检查更新」/ 正文「原因：…」
-                if not ok or not manifest or not info then
-                    local reason = ok and _("本地和远端均没有检查可用的最新版本")
-                        or readable_error(err_text or "")
-                    local no_pkg = tostring(reason or ""):find("没有检查可用的最新版本", 1, true)
-                    logger.warn(no_pkg and "xread update check no package:"
-                        or "xread update check failed:", tostring(reason))
-                    local local_v = updater:getLocalVersion()
-                    if no_pkg then
-                        self:showInfo{
-                            window_title = _("检查更新"),
-                            msg = local_v and T(_("当前 %1 已是最新版本"), tostring(local_v))
-                                or _("当前已是最新版本"),
-                        }
-                    else
-                        -- 真正异常必须让用户看到原因，否则「点了没反应 / 静默失败」
-                        self:showInfo{
-                            window_title = _("检查更新"),
-                            msg = update_check_failure_text(reason),
-                        }
-                    end
-                    return
-                end
-                self._update_manifest = manifest
-                self._update_info = info
-                -- 用户是主动点的「检查更新」，已经看到结果了，不再重复自动提示
-                self._update_pending_notice = nil
-                if not info.newer then
-                    -- 非失败但需要回执：不然点了没反应像卡住（与上面同一套文案口径）
-                    self:showInfo{
-                        window_title = _("检查更新"),
-                        msg = T(_("当前 %1 已是最新版本"), tostring(info.local_version)),
-                    }
-                    return
-                end
-                self._update_notified = info.remote_version
-                pending_confirm = true
-            end)
-            if pending_confirm and ok_task then
-                -- 确认框交给下一个 tick：既避开面板关闭的刷新，也把「检查中」标记
-                -- 一直压到框真正弹出来，防止两次点击各弹一个框。
-                UIManager:nextTick(function()
-                    self:confirmUpdate()
-                    done()
+        local done = function()
+            self._update_checking = false
+            Timer.cancel("menu.update.interactive_lock")
+        end
+        -- 兜底：子进程异常/回调丢失时也要解锁，否则以后点「检查更新」毫无反应
+        Timer.after("menu.update.interactive_lock", 40, done)
+
+        local function fail_with(reason)
+            reason = readable_error(tostring(reason or ""))
+            -- 「确实没有可用包」与「真异常」分开说（0.6.182 用户口径）
+            if reason:find("没有检查可用的最新版本", 1, true) then
+                logger.warn("xread update check no package:", tostring(reason))
+                local ok_u, updater = guard(function()
+                    return require("xread.core.updater"):new{ client = self.client }
                 end)
-            else
+                local local_v = ok_u and updater and updater:getLocalVersion() or nil
+                self:showInfo{
+                    window_title = _("检查更新"),
+                    msg = local_v and T(_("当前 %1 已是最新版本"), tostring(local_v))
+                        or _("当前已是最新版本"),
+                }
+                return
+            end
+            logger.warn("xread update check failed:", tostring(reason))
+            -- 真正异常必须让用户看到原因，否则「点了没反应 / 静默失败」
+            self:showInfo{
+                window_title = _("检查更新"),
+                msg = update_check_failure_text(reason),
+            }
+        end
+
+        -- 子进程回调（主线程轮询触发）：ok=false 时 err_text 是人话原文
+        local function on_result(ok, manifest, info, err_text)
+            ProgressToast.close()
+            done()
+            if not ok or not manifest or not info then
+                fail_with(err_text)
+                return
+            end
+            self._update_manifest = manifest
+            self._update_info = info
+            -- 用户是主动点的「检查更新」，已经看到结果了，不再重复自动提示
+            self._update_pending_notice = nil
+            if not info.newer then
+                self:showInfo{
+                    window_title = _("检查更新"),
+                    msg = T(_("当前 %1 已是最新版本"), tostring(info.local_version)),
+                }
+                return
+            end
+            self._update_notified = info.remote_version
+            -- 确认框交给下一个 tick：避开进度卡收起的同一拍，锁此时已放开
+            UIManager:nextTick(function() self:confirmUpdate() end)
+        end
+
+        -- 0.7.19：点击后立刻给反馈。旧实现是主线程同步列目录（后端不通冻 7~15s），
+        -- 看着像「点了没反应」，期间排队的点击还会在结果卡弹出后被当成「点卡片外」关掉它。
+        -- 现在：先 2.5s 探活（失败立刻出原因卡）→ 子进程列目录 + 主线程轮询 → 结果卡。
+        ProgressToast.show(_("正在检查更新…"), {
+            title = _("检查更新"), activity = _("检查更新"),
+        })
+        local accepted = self:withBackend(function()
+            if not runUpdateCheckAsync(self, on_result, 25) then
+                ProgressToast.close()
                 done()
+                fail_with("检查更新不可用")
             end
-            if not ok_task then
-                logger.warn("xread update check task error:", tostring(err_task))
-            end
-        end)
+        end, {
+            force = true, quiet = true, timeout = 2.5,
+            on_fail = function(reason)
+                ProgressToast.close()
+                done()
+                fail_with(reason)
+            end,
+        })
+        if accepted == false then
+            -- 地址为空已在入口拦过；走到这里说明探活没起来（极端情况），别让进度卡留在屏上
+            ProgressToast.close()
+            done()
+        end
     end
 
     function XRead:confirmUpdate()

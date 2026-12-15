@@ -334,8 +334,7 @@ function M.run(ctx)
                 autotest_mark("flow=boot_manage done")
             end)
         elseif flow == "diag_export" then
-            -- 验收：一键诊断包（0.6.205 日志-4）——打开测试管理，点「导出」，
-            -- 断言 zip 生成且内含 info/settings/log/meta 四类条目。
+            -- 验收：一键诊断包（0.6.205 日志-4；0.7.19 起异步打包+上传，等结果再扫目录）
             UIManager:scheduleIn(4, function()
                 self:showTestManage()
                 UIManager:scheduleIn(1.5, function()
@@ -346,18 +345,30 @@ function M.run(ctx)
                         return
                     end
                     ui.export_diag()
-                    local dir = require("datastorage"):getDataDir()
-                    local newest, newest_t = nil, -1
-                    for name in lfs.dir(dir) do
-                        if name:match("^xread%-diag%-.+%.zip$") then
-                            local p = dir .. "/" .. name
-                            local t = lfs.attributes(p, "modification") or 0
-                            if t > newest_t then newest, newest_t = p, t end
+                    local dir = require("xread.core.paths").diagDir()
+                    local tries = 0
+                    local function scan()
+                        local newest, newest_t = nil, -1
+                        for name in lfs.dir(dir) do
+                            if name:match("^xread%-diag%-.+%.zip$") then
+                                local p = dir .. "/" .. name
+                                local t = lfs.attributes(p, "modification") or 0
+                                if t > newest_t then newest, newest_t = p, t end
+                            end
                         end
+                        autotest_mark("diag_export path=" .. tostring(newest or "NONE")
+                            .. " size=" .. tostring(newest and lfs.attributes(newest, "size") or 0))
+                        UIManager:quit()
                     end
-                    autotest_mark("diag_export path=" .. tostring(newest or "NONE")
-                        .. " size=" .. tostring(newest and lfs.attributes(newest, "size") or 0))
-                    UIManager:quit()
+                    local function wait_result()
+                        if self._diag_export_result or tries > 240 then
+                            scan()
+                            return
+                        end
+                        tries = tries + 1
+                        UIManager:scheduleIn(0.25, wait_result)
+                    end
+                    wait_result()
                 end)
             end)
         elseif flow == "test_manage" then

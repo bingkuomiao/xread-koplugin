@@ -54,10 +54,14 @@ function HttpClient.request(req, timeout)
         end
     end
     -- http.request 自身抛异常（极少见，protect 一般已兜住）
-    if not ok then return false, nil, nil, tostring(r1) end
+    if not ok then return false, nil, nil, tostring(r1 or "请求失败") end
     -- 成败判定：protect 成功返回 1, code, headers, status；失败返回 nil, errmsg
+    -- 0.7.19：errmsg 也缺失时旧写法返回字符串 "nil"，一路显示成「上传失败：nil」；
+    -- 给个人话兜底。
     if r1 ~= 1 then
-        return false, nil, nil, tostring(r2 or r1)
+        local msg = r2 or r1
+        if msg == nil or msg == "" then msg = "网络错误（无返回）" end
+        return false, nil, nil, tostring(msg)
     end
     return true, tonumber(r2), r3
 end

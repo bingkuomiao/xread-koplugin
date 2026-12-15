@@ -143,7 +143,9 @@ function XRead:showBackendIssue(opts)
     -- 会把 client.lua:317: HTTP GET 失败: 400 这类源码位置/路径露给用户。
     if note then note = readable_error(note) end
     MessageBox.confirm{
-        title = opts.title or _("连不上服务器"),
+        -- 0.7.19：后端不可达的弹窗标题统一为「服务异常」（用户口径：所有「连不上/服务挂了」
+        -- 的卡片都叫服务异常；具体动作失败如「获取书架失败」仍保留各自标题）
+        title = opts.title or _("服务异常"),
         msg = msg,
         note = note,
         sticky = true,
@@ -165,7 +167,7 @@ function XRead:notifyBackendDown(reason, silent)
         Autotest.log("backend_down " .. tostring(reason))
     end
     if not silent then
-        self:showBackendIssue{ title = _("无法连接后端"), msg = msg, note = note }
+        self:showBackendIssue{ title = _("服务异常"), msg = msg, note = note }
     end
 end
 --- 探活期间的等待提示。

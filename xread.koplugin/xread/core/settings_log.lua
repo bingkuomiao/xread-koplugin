@@ -19,6 +19,7 @@ function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     local BOOK_DIR = Paths.bookDir()
+    local DIAG_DIR = Paths.diagDir()
 
 -- ---------- 设置读写 ----------
 -- 日志分流器状态（定义提前到这里：saveSetting 要把新级别同步给它，见下）
@@ -85,7 +86,8 @@ end
 --   调试 = 警告 + 正常 + 调试（含翻章、目录点击这类流水，最啰嗦）
 --   正常 = 警告 + 正常（默认关注的诊断）
 --   警告 = 只记失败/降级（日志最小，专治「出事时只想看错误」）
--- 落盘到 <dataDir>/xread_books/xread_debug.log；关闭时 dlog 直接返回，零 IO。
+-- 落盘到 <dataDir>/xread-diag/xread_debug.log（0.7.19 起；旧版在 xread_books/ 下）；
+-- 关闭时 dlog 直接返回，零 IO。
 -- 级别只影响「写不写这一行」，不改任何业务行为。
 --
 -- 0.6.136：插件里 90 多处诊断日志走的是 KOReader 的 logger.*（只 io.write 到启动
@@ -149,6 +151,25 @@ function XRead:debugLogEnabled()
     return self:debugLogLevel() ~= nil
 end
 
+-- 诊断日志单文件上限：超过就把当前文件挪成 .1（只保留 .1 一份，再满直接覆盖）。
+local LOG_MAX_BYTES = 2 * 1024 * 1024
+local LOG_CHECK_EVERY = 256 * 1024   -- 累计写入这么多字节才 stat 一次，避免每行 IO
+
+-- 0.7.19：运行期体积轮转。以前只在启动时查一次大小，长时间开着「调试」级别
+-- （一次会话写几小时）日志能涨到几十 MB 且从不轮转；现在每累计写 256KB 检查一次。
+local function rotate_log_if_needed()
+    local path = log_tap.path
+    if not path then return end
+    local f = io.open(path, "r")
+    if not f then return end
+    local size = f:seek("end")
+    f:close()
+    if size and size > LOG_MAX_BYTES then
+        os.remove(path .. ".1")
+        os.rename(path, path .. ".1")
+    end
+end
+
 -- 追加一行到诊断日志。逐行 open/close（不常驻句柄）：用户 rm 掉文件后能立刻重建，
 -- 也不会因为句柄指向已删除的 inode 而「写了看不见」。
 local function log_append(text, body)
@@ -160,6 +181,12 @@ local function log_append(text, body)
         f:write(text, "\n")
     end)
     f:close()
+    -- 运行期轮转：按累计写入量隔一段查一次大小（见 rotate_log_if_needed）
+    log_tap.written = (log_tap.written or 0) + #text + 1
+    if log_tap.written >= LOG_CHECK_EVERY then
+        log_tap.written = 0
+        guard(rotate_log_if_needed)
+    end
     -- 0.7.13：记住刚写进去的正文（不带时间戳/级别前缀），给 [ERR] sink 去重用
     log_tap.last_write = { body = tostring(body or text), at = os.time() }
 end
@@ -209,6 +236,28 @@ function XRead:initLogTap()
     if log_tap.installed then return end
     log_tap.installed = true
     guard(function() util.makePath(BOOK_DIR) end)
+    -- 0.7.19：诊断目录（日志 + 诊断包）独立成 <data>/xread-diag/
+    guard(function() util.makePath(DIAG_DIR) end)
+    -- 老版本日志在 xread_books/ 下：升级后首次启动搬过来，别让上一段现场丢掉
+    guard(function()
+        local cur = Paths.debugLogPath()
+        local legacy = BOOK_DIR .. "/xread_debug.log"
+        local f = io.open(cur, "r")
+        if f then f:close() return end
+        for _i, suffix in ipairs({ "", ".1" }) do
+            local op = legacy .. suffix
+            local of = io.open(op, "r")
+            if of then
+                of:close()
+                os.rename(op, cur .. suffix)
+            end
+        end
+    end)
+    -- 启动顺手清旧诊断包（只保留最近几份），避免一年下来堆满数据目录
+    guard(function()
+        local ok_d, D = probe(require, "xread.core.diag")
+        if ok_d and D and D.cleanup then D.cleanup() end
+    end)
     -- 0.6.176：每次启动先写一行「会话头」：版本 + 数据目录。
     -- 用户只把 xread_debug.log 发过来，也能确认是哪一版、日志是否完整。
     guard(function()
@@ -225,17 +274,10 @@ function XRead:initLogTap()
     log_tap.raw = {
         info = logger.info, warn = logger.warn, err = logger.err, dbg = logger.dbg,
     }
-    -- 一次性体积保护：超过 2MB 先挪走再继续写（不做每行 stat，免得拖慢刷新）
-    guard(function()
-        local f = io.open(log_tap.path, "r")
-        if not f then return end
-        local size = f:seek("end")
-        f:close()
-        if size and size > 2 * 1024 * 1024 then
-            os.remove(log_tap.path .. ".1")
-            os.rename(log_tap.path, log_tap.path .. ".1")
-        end
-    end)
+    -- 启动时先做一次体积保护（超过 2MB 挪成 .1 再继续写）；运行期由 log_append 里的
+    -- 累计字节数触发 rotate_log_if_needed（0.7.19）
+    log_tap.written = 0
+    guard(rotate_log_if_needed)
     local function apply()
         local raw = log_tap.raw or {}
         logger.info = log_tap_make("info", 2, raw.info)

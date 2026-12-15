@@ -326,7 +326,7 @@ function XRead:testConnection(opts)
     -- 先做 2.5s 的可达性探测：地址/端口不通时立刻给结论，
     -- 不再让界面卡在同步 health 请求上等到超时。
     local started = self:withBackend(function()
-        local ok, res = guard(function() return self.client:health({ timeout = 3 }) end)
+        local ok, res, res_text = guard(function() return self.client:health({ timeout = 3 }) end)
         local ms = math.floor(now_ms() - t0 + 0.5)
         local good = ok and type(res) == "table" and res.isSuccess ~= false
         if good then
@@ -347,7 +347,9 @@ function XRead:testConnection(opts)
         end
         local reason
         if not ok then
-            reason = tostring(res)
+            -- 0.7.19：guard 失败时 res 是 E 号（EX0004），原因在第三个返回值里。
+            -- 只取 res 会让面板状态行只剩「连接失败：EX0004」，用户看不懂。
+            reason = tostring(res_text or res)
         elseif type(res) == "table" then
             reason = tostring(res.errorMsg or "")
         else

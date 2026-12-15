@@ -4,9 +4,10 @@
 >
 > **当前线上版本 v0.7.18**：`xread.koplugin_v0.7.18_20261215-0825.tar.gz`（607041 B，md5 `f0e07a0706f742be2f0c545188115777`）
 > 配套 `zip`（734762 B，md5 `fa3b9750b7f7ab4be398bc7f18ef9e1a`）与 `filelist.json` 已同步到两台；`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.18（236 文件、应用 changed=1/skipped=235、包内版本与四处 md5 一致、部署还原）。
+> **v0.7.19 已出包、待上传**（2026-12-15 出包时本机不在 192.168.31.x 网段，两台后端均不可达）：`xread.koplugin_v0.7.19_20261215-1140.tar.gz`（612566 B，md5 `cee2d828b60e1e10242d89cfa2304d96`）/ `.zip`（740472 B，md5 `e90bd3820bd2a82eb0de783070811b6e`），236 文件，REPRODUCIBLE；到网段后按「二、发布流程」补传四件 + `filelist.json` 并清理 0.7.16。
 > **注意：设备后端在 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`。
 > **2026-12-15 实测更正**：192.168.31.51 的 WebDAV 根同样是 `/reader3/webdav/plugin/`（`/reader3/webdav/bingkuomiao/plugin/` 现为 404）；两台都可直接 `curl -T` 上传，不必再走 scp。上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（本轮踩过一次，已删净）。
-> 两台各保留 3 个版本：**0.7.18 / 0.7.17 / 0.7.16**（0.7.15 四件已按 KEEP=3 清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
+> 两台各保留 3 个版本：**0.7.18 / 0.7.17 / 0.7.16**（0.7.15 四件已按 KEEP=3 清理；0.7.19 上传后按 KEEP=3 删 0.7.16 四件）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
 > **回退到 v0.7.17**：`xread.koplugin_v0.7.17_20261215-0259.tar.gz`（605220 B，md5 `5c7e843361e888de1e86399a24dc3c79`）；再退一档用 `xread.koplugin_v0.7.16_20261215-0225.tar.gz`（601270 B，md5 `101f966ea53da683105a27a337c9edc5`）。
 > **2026-12-15 二次实测**：`filelist.json` 在 192.168.31.51 上**不能直接 PUT 覆盖**（返回 500），要 `DELETE` 后 `PUT` 才是 201；192.168.31.65 可直接覆盖。tar/zip 都是新文件名，不受影响。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
@@ -420,6 +421,19 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 棘轮：依赖边 653 → **654**（`ui_primitives → core.idle`；idle 不反向依赖 UI，双向仍 0）；生产 Lua 38,164 → **38,258**（+94：comic_cache +22、perf +15、close +13、idle +12、feature_open_html +11、comic_open +6、catalog_view +5、ui_primitives +5、client +4、shared +1），78 棘轮重定 38,338；四套缓存合计 1556（≤1580）；`XRead:` 方法数仍 204。
 - 验证：静态+单测 18 条 PASS（09/10/48/58/154/165/167/168/170/171/172/173/175/176/177/178/179；其中 10/78/41 用新包复跑 PASS）；模拟器 `12_catalog_jump_footer`（现场 `ready tries=3 ready=true`）、`30_comic_open`、`36_cache_usage`、`88_adjacent_prefetch_contract` 全 PASS；`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.18，236 文件，changed=1/skipped=235）。
 - 出包：`xread.koplugin_v0.7.18_20261215-0825.tar.gz` 607041 B（md5 `f0e07a0706f742be2f0c545188115777`）/ `.zip` 734762 B（md5 `fa3b9750b7f7ab4be398bc7f18ef9e1a`），236 文件，REPRODUCIBLE；两台 `plugin/` 已上传、远端回读 md5 一致、`filelist.json` 均指向 0.7.18（.51 仍先 `DELETE` 后 `PUT`），0.7.15 四件已按 KEEP=3 清理。
+
+**v0.7.19 无网测试 6 项修复：弹窗标题统一 / 检查更新异步 / 测试与导出给具体原因 / 诊断目录收拢（2026-12-15）**
+- 起因：用户离线（地址填 `127.0.0.1:9`）实测，反馈 6 项：① 后端不可达卡片标题要叫「服务异常」；② 点「检查更新」没反应也不报错；③ 测试管理点「测试」只显示 `EX0004` 一个码；④ 点「日志导出」等按钮卡顿；⑤ 无网是否影响本地书架；⑥ 诊断日志没清理、没放进 `xread-diag/` 文件夹。
+- **① 标题统一**：`net/backend.lua` 的 `showBackendIssue` 默认标题由「连不上服务器」改为「服务异常」，`notifyBackendDown` 由「无法连接后端」改为「服务异常」；`notifyBackendSoftDownOnce` 原本即是「服务异常」。动作类失败（如「获取书架失败」）仍保留各自标题。
+- **② 检查更新没反应**：根因是交互检查在主线程同步列目录（离线冻 7~15s），期间排队点击会在结果卡弹出后把它当「点卡片外」关掉；且 `guard` 解包取的是第二返回值（E 号）→ 原因空 →「连不上更新服务」。改为：先 `ProgressToast` 立刻反馈 → `withBackend`(2.5s 探活、quiet) → `runUpdateCheckAsync` fork 子进程列目录、主线程 `Poll.every(0.15)` 轮询结果 JSON → 结果卡显示人话原因（「连接被拒绝/连接超时/网络不可达」等），`_update_checking` 防重入；`checkUpdateBest` 与 `_childUpdateCheck` 失败一律传原文而非 E 号。
+- **③ 测试只显示错误码**：根因 `net/backend_probe.lua:childProbe` 把 `Safe.safe` 第二返回值（`EX0004`）写进结果文件，`main.lua:testConnection` 也只取 `guard` 第二返回值。改为取第三返回值原文；`client/http_client` 网络错误为空时兜底「无返回（超时或连接被拒）」/「网络错误（无返回）」，不再打出 `nil`。实测状态行「连接失败：连接被拒绝」。
+- **④ 导出/上传卡顿**：`menus/test.lua:exportDiag` 由 UI 线程同步跑 `Diag.export + Diag.upload`（PUT 30s 超时）改为 `ffiutil.runInSubProcess` 子进程执行 + 主线程 `Poll.every(0.15)` 轮询结果 JSON；`_backendUsable()` 为 false 时跳过上传只打本地包，原因写「后端当前连不上，仅保存本地，未上传」；仅当「后端日志文件」块出现/变化才重开面板，否则原地更新状态行。实测调用耗时 0.107s。
+- **⑤ 无网本地书架**：书架缓存优先渲染（`shelf_refresh ok src=cache`）、本地 TXT 正常打开、已缓存章节直读；`session/open_book.lua` 新增离线兜底——探活失败（非 E 码）且目录有缓存、非漫画时仍打开目录页（`offline_catalog` 日志），已缓存章照常可读，未缓存章点开走占位页并需联网补抓；完全未缓存的新章仍要联网。`diagExport` 上传目标/原因同时抽成 `Diag.uploadTarget`、`net_reason`（拒绝/超时/不可达/网络错误）。
+- **⑥ 诊断目录与清理**：`core/paths.lua` 新增叶子接口 `diagDir()` = `<data>/xread-diag`、`debugLogPath()`；`settings_log.lua` 首次 `initLogTap` 建目录并把旧 `<data>/xread_books/xread_debug.log(.1)` 迁过去；启动与每次导出后 `Diag.cleanup()`：`Paths.diagDir()` + 旧版散落在 `<data>/` 根下的 `xread-diag-*.zip` 合并扫描，按文件名时间戳只留最近 `KEEP_ZIPS=3` 份（首次启动实测删除 74 个历史包）；调试日志按累计 256KB 检查大小、超过 2MB 轮转 `.1`（只留一份），启动时复位计数。
+- 用例：新增 `180_check_update_async`（`ui_ok=true`、`live=true`、具体原因、不含 E 码）、`181_test_conn_reason`（状态行含中文原因、不含 E 码）、`182_diag_export_async`（调用耗时 <0.5s、`ok=true`、原因非 nil/无「HTTP nil」）、`183_0719_contracts`（6 项静态契约）；`38/102` 诊断包路径改为 `xread-diag/`，`39` 种子日志写新目录，`144` 更新为异步实现的新写法。
+- 棘轮：生产 Lua 38,258 → **38,664**（+406：test +134、update +102、diag +85、settings_log +42、open_book +20、paths +12、http_client +4、main +2、backend +2、backend_probe +2、client +1），78 上限重定 **38,744**；依赖边/方法数仍在上限内（58 PASS）；lint 全 baseline。
+- 验证：静态+契约+运行时 21 条全 PASS（02/09/10/19/38/39/48/55/58/78/99/102/106/144/173/174/179/180/181/182/183）；离线模拟器实测：`check_update ui_ok=true dt=0.36`、`原因：连接被拒绝`、`status=连接失败：连接被拒绝`、`diag_export_async call_dt=0.107 ok=true`。
+- 出包：`xread.koplugin_v0.7.19_20261215-1140.tar.gz`（612566 B，md5 `cee2d828b60e1e10242d89cfa2304d96`）/ `.zip`（740472 B，md5 `e90bd3820bd2a82eb0de783070811b6e`），236 文件，REPRODUCIBLE。**尚未上传**（出包时本机不在 192.168.31.x 网段，`.65/.51` 均超时）；恢复网络后补传两台的 `plugin/`（.51 的 `filelist.json` 先 `DELETE` 后 `PUT`）、按 KEEP=3 清理 0.7.16 四件、回读 md5 并跑 `webdav_e2e.sh 0.5.6`。
 
 ## 六、常见问题
 

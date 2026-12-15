@@ -5,7 +5,7 @@
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
 #      功能后按最新实测值重定上限并留约 80 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 38,338（0.7.18 实测 38,258）。
+#      来源，绝不裸放宽阈值。当前上限 38,744（0.7.19 实测 38,664）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,7 +31,22 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 38338   # 0.7.18：0.6.290→0.7.17 审查修复（P1 换文档兜底 + P2/P3 细节），按 0.7.18 实测 38258 重定并留 80 行余量。
+CEILING = 38744   # 0.7.19：无网测试 6 项修复（弹窗标题统一、检查更新异步+具体原因、
+                  # 测试按钮中文原因、导出/上传子进程化、离线开目录、诊断日志入 xread-diag
+                  # 并自动清理轮转），按 0.7.19 实测 38664 重定并留 80 行余量。
+                  # 净增 +406 逐项核对：menus/test.lua +134（exportDiag 改子进程 + Poll 轮询 +
+                  # finish 原地更新状态行 + 防重入）、menus/update.lua +102（runUpdateCheckAsync
+                  # 子进程检查 + interactive 重写为 withBackend/ProgressToast 立即反馈 + 具体原因
+                  # 格式化）、core/diag.lua +85（listDiagZips/cleanup 保留 3 份 + uploadTarget/
+                  # net_reason 人话原因）、core/settings_log.lua +42（DIAG_DIR 迁移旧日志 +
+                  # 启动 cleanup + 2MB 轮转 .1）、session/open_book.lua +20（探活失败但有目录
+                  # 缓存时改开目录页 offline_catalog）、core/paths.lua +12（diagDir/debugLogPath
+                  # 收进叶子模块）、net/http_client.lua +4、main.lua +2、net/backend.lua +2
+                  # （标题「服务异常」）、net/backend_probe.lua +2（写人话原因而非 E 号）、
+                  # net/client.lua +1（网络错误兜底文案）、_meta.lua ±0（版本号）。
+                  # 全是这轮要修的行为与必要注释，无等价代码重复。
+                  # 头注释里的上限以本常量为准。
+                  # 0.7.18：0.6.290→0.7.17 审查修复（P1 换文档兜底 + P2/P3 细节），按 0.7.18 实测 38258 重定并留 80 行余量。
                   # 净增 +94 逐项核对：comic_cache +22（EOCD 末尾合法记录校验 + removePack 返回值 + 计数）、
                   # perf +15（Perf.phase TTL/current_at）、close +13（显式退出清 doc_switching 助手与两处调用）、
                   # idle +12（M.frame 输入帧号）、feature_open_html +11（doc_switching_gen + 6.5s 兜底）、
