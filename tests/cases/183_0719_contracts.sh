@@ -126,6 +126,23 @@ i = co.index("function XRead:chooseBookToCache()")
 body = co[i:i + 2200]
 need(body, "self:withBackend(", "选择缓存书籍未探活（裸同步 getBookshelf）")
 need(body, "guard(function() return self.client:getBookshelf() end)", "选择缓存书籍未加异常守卫")
+
+# ---- 8 更新安装与开书云同步异步化（0.7.19 第三轮） ----
+need(up, "local function childApplyUpdate(plugin, manifest, progress_path, result_path)",
+     "更新安装缺子进程入口")
+need(up, "local function runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s)",
+     "更新安装缺异步包装")
+need(up, "Poll.every(0.15", "更新安装主线程未轮询子进程进度/结果")
+need(up, 'self:showInfo{ title = _("更新失败"), msg = msg }', "更新失败卡未给可读原因")
+need(up, "guard(on_progress, pct, d, cnt, name)", "更新进度未回传主线程刷新进度卡")
+need(ob, "local function startCloudProgressFetch(plugin)", "开书云同步缺子进程拉取入口")
+need(ob, "local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)",
+     "开书云同步缺少界异步等待")
+need(ob, "CLOUD_WAIT_MS = 1500", "开书云同步等待未设上限")
+need(ob, "awaitCloudChapterIndex(self, book, function(cloud)", "openBook 未接异步云同步结果")
+fbs = read("xread/feature/feature_book_settings.lua")
+assert "function XRead:fetchCloudChapterIndex" not in fbs, \
+    "feature_book_settings 仍保留同步 fetchCloudChapterIndex（已迁 open_book 异步化）"
 print("OK 183 contracts")
 PY
 RC=$?

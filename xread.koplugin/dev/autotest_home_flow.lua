@@ -1539,6 +1539,125 @@ function M.install(env)
                 opts.on_select({ _xread_local = path })
                 mark("flow=local_open invoked")
             end)
+        elseif flow == "update_install_async" then
+            -- 0.7.19：更新安装改子进程；主线程只轮询进度/结果，失败原因是原文不是 E 号。
+            local orig_updater = package.loaded["xread.core.updater"]
+            local orig_restart = UIManager.restartKOReader
+            local socket = require("socket")
+            local child_marker = "/tmp/xr_update_async_child"
+            os.remove(child_marker)
+            local function install_fake(apply_fn)
+                package.loaded["xread.core.updater"] = {
+                    new = function()
+                        return { apply = apply_fn, applyLocalPackage = apply_fn }
+                    end,
+                }
+            end
+            UIManager.restartKOReader = function() end
+            UIManager:scheduleIn(3, function()
+                -- ① 失败路径：子进程抛错，卡上必须是原文（不含 E 号）
+                install_fake(function()
+                    error("模拟写入失败：磁盘已满", 0)
+                end)
+                local t0 = socket.gettime()
+                self:applyUpdateFlow({ package = "fake.zip", version = "9.9.9" })
+                local call_dt = socket.gettime() - t0
+                package.loaded["xread.core.updater"] = orig_updater
+                local tries = 0
+                local function wait_fail()
+                    tries = tries + 1
+                    local txt = tostring(self._last_notice_text or "")
+                    if not self._update_installing and txt:find("模拟写入失败", 1, true) then
+                        local has_e = txt:match("E[A-Z]%d%d%d%d") ~= nil
+                        mark(string.format("update_install_fail call_dt=%.3f ok=true has_e=%s",
+                            call_dt, tostring(has_e)))
+                        -- ② 成功路径：子进程跑进度（模拟 4 步）+ 结果回主线程
+                        install_fake(function(_, manifest, on_progress)
+                            for i = 1, 4 do
+                                if on_progress then on_progress(i, 4, "xread/f" .. i .. ".lua") end
+                                socket.sleep(0.1)
+                            end
+                            local f = io.open(child_marker, "w")
+                            if f then f:write("child\n") f:close() end
+                            return 3, 1
+                        end)
+                        local t1 = socket.gettime()
+                        self:applyUpdateFlow({ package = "fake.zip", version = "9.9.9" })
+                        local call_dt2 = socket.gettime() - t1
+                        package.loaded["xread.core.updater"] = orig_updater
+                        local running = self._update_installing == true
+                        local tries2 = 0
+                        local function wait_ok()
+                            tries2 = tries2 + 1
+                            local t2 = tostring(self._last_notice_text or "")
+                            if t2:find("更新完成", 1, true) then
+                                local mk = io.open(child_marker, "r")
+                                local child_ran = mk ~= nil
+                                if mk then mk:close() end
+                                UIManager.restartKOReader = orig_restart
+                                mark(string.format(
+                                    "flow=update_install_async call_dt2=%.3f running=%s child=%s changed=%s done=true",
+                                    call_dt2, tostring(running), tostring(child_ran),
+                                    tostring(t2:find("变更3个", 1, true) ~= nil)))
+                            elseif tries2 < 80 then
+                                UIManager:scheduleIn(0.15, wait_ok)
+                            else
+                                mark("flow=update_install_async done=false reason=timeout")
+                            end
+                        end
+                        UIManager:scheduleIn(0.15, wait_ok)
+                    elseif tries < 80 then
+                        UIManager:scheduleIn(0.15, wait_fail)
+                    else
+                        mark("flow=update_install_async done=false reason=fail_timeout")
+                    end
+                end
+                UIManager:scheduleIn(0.15, wait_fail)
+            end)
+        elseif flow == "cloud_progress_async" then
+            -- 0.7.19：开书云同步改子进程异步；等待期间主线程仍处理定时器，云端更靠后仍接管。
+            UIManager:scheduleIn(3, function()
+                local socket = require("socket")
+                local book = {
+                    name = "异步云同步测试书",
+                    bookUrl = "http://mock.local/book/cloud_async",
+                    durChapterIndex = 0,
+                }
+                local chs = {
+                    { title = "第1章", url = "http://mock.local/book/cloud_async/1" },
+                    { title = "第2章", url = "http://mock.local/book/cloud_async/2" },
+                    { title = "第3章", url = "http://mock.local/book/cloud_async/3" },
+                }
+                self.meta_cache:putChapters(book, chs)
+                self.chapter_cache:put(book, 1, string.rep("云同步异步测试正文。", 12), chs[1].url)
+                local orig_ensure, orig_open = self.ensureLogin, self._openChapterPrefetched
+                local orig_sync = self.syncOnOpenEnabled
+                local orig_gs = self.client.getBookshelf
+                local orig_token = self.client.accessToken
+                local timer_ticked, t0 = false, socket.gettime()
+                self.ensureLogin = function() return true end
+                self.syncOnOpenEnabled = function() return true end
+                self._openChapterPrefetched = function(plugin, b, c, st)
+                    plugin._opening_book = false
+                    mark(string.format(
+                        "flow=cloud_progress_async start=%d dur=%s ticked=%s dt=%.2f done=true",
+                        tonumber(st) or -1, tostring(b and b.durChapterIndex),
+                        tostring(timer_ticked), socket.gettime() - t0))
+                    plugin.ensureLogin = orig_ensure
+                    plugin._openChapterPrefetched = orig_open
+                    plugin.syncOnOpenEnabled = orig_sync
+                    plugin.client.getBookshelf = orig_gs
+                    plugin.client.accessToken = orig_token
+                end
+                self.client.accessToken = "mock-token"
+                self.client.getBookshelf = function()
+                    socket.sleep(0.45)
+                    return { { bookUrl = book.bookUrl, durChapterIndex = 1 } }
+                end
+                UIManager:scheduleIn(0.15, function() timer_ticked = true end)
+                self:openBook(book)
+                mark(string.format("cloud_progress_async call_dt=%.3f", socket.gettime() - t0))
+            end)
         elseif flow == "offline_catalog" then
             -- 0.7.19：离线（地址 127.0.0.1:9）点目录有缓存的书，应打开与阅读器内
             -- 呼出一致的目录页（左下「返回」），点返回回书架，而不是弹「服务异常」。

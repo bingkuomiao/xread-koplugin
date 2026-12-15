@@ -103,33 +103,6 @@ function M.setup(env)
         return v
     end
 
-    -- 云端进度快照（模块级）：60s 内连续开书只拉一次书架，
-    -- 避免每开一本书都在 UI 线程上多等一个网络往返。
-    local CLOUD_PROGRESS = { at = 0, map = nil }
-
-    --- 拉一次云端进度，返回这本书的 1 基章节号（拿不到返回 nil）
-    -- 只认 bookUrl 相同的那本：书架里同名不同源的书很常见，不能按书名对位。
-    function XRead:fetchCloudChapterIndex(book)
-        if not (book and book.bookUrl) then return nil end
-        local url = tostring(book.bookUrl)
-        local now = os.time()
-        if not (CLOUD_PROGRESS.map and (now - CLOUD_PROGRESS.at) < 60) then
-            local ok, shelf = Safe.safe(function()
-                return self.client:getBookshelf(1, { timeout = 4 })
-            end)
-            if not ok or type(shelf) ~= "table" then return nil end
-            local map = {}
-            for _i, b in ipairs(shelf) do
-                local u = tostring(b.bookUrl or "")
-                if u ~= "" then map[u] = tonumber(b.durChapterIndex) end
-            end
-            CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = now, map
-        end
-        local idx = CLOUD_PROGRESS.map[url]
-        if idx and idx >= 0 then return idx + 1 end
-        return nil
-    end
-
     --- 退出同步的实际动作：把当前章推到云端，并同步写进本地书架缓存
     function XRead:_uploadProgressOnExit()
         if not self:syncOnExitEnabled() then

@@ -5,7 +5,7 @@
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
 #      功能后按最新实测值重定上限并留约 80 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 38,744（0.7.19 实测 38,660）。
+#      来源，绝不裸放宽阈值。当前上限 39,089（0.7.19 实测 39,009）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,7 +31,14 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 38744   # 0.7.19：无网测试 6 项修复（弹窗标题统一、检查更新异步+具体原因、
+CEILING = 39089   # 0.7.19：更新安装与开书云同步异步化（第三轮），按 0.7.19 实测 39009 重定并留
+                  # 80 行余量。净增 +308 逐项核对：menus/update.lua +149（childApplyUpdate 子进程
+                  # 下载/解包/替换 + runUpdateInstallAsync 轮询进度与结果 JSON + 失败卡原文 +
+                  # 无 fork 同步兜底）、session/open_book.lua +186（云同步改子进程拉书架 +
+                  # 1.5s 上限异步等待/60s 缓存 + continueOpen 拆分 + 超时回退本地进度）、
+                  # feature/feature_book_settings.lua −27（同步 fetchCloudChapterIndex 迁出）。
+                  # 全是本轮要修的阻塞路径与必要注释，无等价代码重复。
+                  # 0.7.19：无网测试 6 项修复（弹窗标题统一、检查更新异步+具体原因、
                   # 测试按钮中文原因、导出/上传子进程化、离线开目录、诊断日志入 xread-diag
                   # 并自动清理轮转），按 0.7.19 实测 38660 重定并留 80 行余量。
                   # 净增 +402 逐项核对：menus/test.lua +134（exportDiag 改子进程 + Poll 轮询 +

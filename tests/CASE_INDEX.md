@@ -59,6 +59,8 @@ tests/
 | 182_diag_export_async | 日志导出异步不卡顿（0.7.19） | `home` + `FLOW=diag_export_async` | 调 `export_diag()` 耗时 <0.5s（`ui_ok=true`）；子进程产出诊断包且结果 `ok=true`，上传失败原因非 nil / 不含「HTTP nil」 | ~25s |
 | 183_0719_contracts | 0.7.19 无网修复静态契约 | 静态（grep 断言） | 弹窗标题统一「服务异常」；检查更新走 `withBackend` + `runUpdateCheckAsync` + 具体原因；探针/健康检查/HTTP 取原文原因；`exportDiag` 子进程 + 轮询；`openBook` 离线 `offline_catalog` 且与阅读器目录同款（`back_label=返回`）；诊断日志入 `xread-diag` + `Diag.cleanup` + 2MB 轮转；目录只有一处 `CatalogView:new`（`openCatalogView`）；第二轮同类复查：backend/async_http/prefetch/shelf_ui/update/client/pack/bookshelf_view/cover_cache 改取原文原因（E 号仅进日志），`showShelfManage`/`doMoveGroup`/`chooseBookToCache` 改 `withBackend` + `runQuiet` |
 | 184_offline_catalog | 离线目录页与阅读器同款（0.7.19） | `home` + `FLOW=offline_catalog` | 离线点目录有缓存、正文未缓存的书：打开目录页且 `back=返回`；调 `on_back()` 后目录关闭并回到书架（`shelf_back=true`） | ~25s |
+| 185_update_install_async | 更新安装不阻塞 UI（0.7.19） | `home` + `FLOW=update_install_async` | 两次 `applyUpdateFlow` 调用均 <0.5s 返回（`running=true`）；安装在子进程执行（`child=true`）；失败卡显示原文且不含 E 号；成功提示含变更/未变更数（`changed=true`） | ~25s |
+| 186_cloud_progress_async | 开书云同步异步化（0.7.19） | `home` + `FLOW=cloud_progress_async` | `openBook` 调用 <0.4s 返回；等待云端进度期间主线程定时器照常触发（`ticked=true`）；云端更靠后章节接管（`start=2`）并回写进度（`dur=1`） | ~25s |
 
 ### 为什么补 17/18（0.6.190）
 

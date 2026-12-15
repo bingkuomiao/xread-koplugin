@@ -15,6 +15,174 @@ local Timer = require("xread.core.timer")
 
 local M = { start = nil }
 
+-- 0.7.19：开书云同步（云端读到哪一章）改子进程异步拉取。
+-- 旧实现 fetchCloudChapterIndex 在主线程同步 getBookshelf（4s 超时），后端慢一点
+-- 就白占 UI 线程；现在和预取当前章同款：fork 子进程拉书架、按行写临时文件，
+-- 主线程只轮询最多 1.5s（期间界面可响应），拿不到就按本地进度开，不挡开书。
+-- 缓存保留 60s：连续开几本书只拉一次书架。
+local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil }
+local CLOUD_TTL_S = 60
+local CLOUD_WAIT_MS = 1500
+local cloud_seq = 0
+local now_ms = D.now_ms
+
+local function cloudIndexFor(map, url)
+    local idx = map and map[url]
+    if idx and idx >= 0 then return idx + 1 end
+    return nil
+end
+
+local function cloudResolveWaiters(pending, map)
+    local waiters = pending.waiters or {}
+    pending.waiters = {}
+    for _, w in ipairs(waiters) do
+        guard(w.cb, cloudIndexFor(map, w.url))
+    end
+end
+
+local function cloudFinishPending(pending, map)
+    guard(os.remove, pending.path)
+    guard(function() ffiutil.isSubProcessDone(pending.pid, true) end)
+    if map then
+        CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = os.time(), map
+    end
+    if CLOUD_PROGRESS.pending == pending then CLOUD_PROGRESS.pending = nil end
+    cloudResolveWaiters(pending, map)
+end
+
+local function cloudExpireWaiters(pending)
+    local now = now_ms()
+    local keep, expired = {}, {}
+    for _, w in ipairs(pending.waiters or {}) do
+        if w.deadline and now > w.deadline then expired[#expired + 1] = w
+        else keep[#keep + 1] = w end
+    end
+    pending.waiters = keep
+    for _, w in ipairs(expired) do
+        guard(w.cb, nil)
+    end
+end
+
+local function parseCloudMap(text)
+    if not text or text == "" then return nil end
+    if (text:match("^[^\n]*")) ~= "OK" then return nil end
+    local map = {}
+    for line in text:gmatch("[^\n]+") do
+        local idx, url = line:match("^(%-?%d+)\t(.+)$")
+        if idx and url then map[url] = tonumber(idx) end
+    end
+    return map
+end
+
+local function childCloudProgress(plugin, path)
+    local function writeResult(text)
+        local f = io.open(path .. ".tmp", "w")
+        if not f then return end
+        f:write(text)
+        f:close()
+        os.rename(path .. ".tmp", path)
+    end
+    local ok, shelf, err_text = guard(function()
+        local client = plugin.client
+        client.auth_sink = nil
+        local u = tostring(plugin:getSetting("username", "") or "")
+        local p = tostring(plugin:getSetting("password", "") or "")
+        local addr = tostring(plugin:getSetting("address", "") or "")
+        if addr ~= "" then client.address = addr end
+        if u ~= "" then client.username = u end
+        if p ~= "" then client.password = p end
+        if not client.accessToken and u ~= "" and p ~= "" then
+            client:login(u, p)
+        end
+        return client:getBookshelf(1, { timeout = 4 })
+    end)
+    if not ok or type(shelf) ~= "table" then
+        writeResult("ERR " .. tostring(err_text or shelf or "获取书架失败"):gsub("[\r\n]+", " "))
+        return
+    end
+    local lines = { "OK" }
+    for _i, b in ipairs(shelf) do
+        local u = tostring(b.bookUrl or "")
+        local idx = tonumber(b.durChapterIndex)
+        if u ~= "" and idx then
+            lines[#lines + 1] = tostring(idx) .. "\t" .. u:gsub("[\t\r\n]", " ")
+        end
+    end
+    writeResult(table.concat(lines, "\n"))
+end
+
+local function startCloudProgressFetch(plugin)
+    if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then return end
+    if CLOUD_PROGRESS.pending then return end
+    if not (type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function") then return end
+    cloud_seq = cloud_seq + 1
+    local dir = os.getenv("TMPDIR")
+    if not dir or dir == "" then dir = "/tmp" end
+    local path = string.format("%s/xread_cloud_progress_%d_%d.txt", dir, os.time(), cloud_seq)
+    local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
+        childCloudProgress(plugin, path)
+    end, false)
+    if not (ok_fork and type(pid) == "number") then return end
+    local pending = { pid = pid, path = path, t0 = os.time(), waiters = {} }
+    CLOUD_PROGRESS.pending = pending
+    D.Poll.every(0.1, function()
+        if CLOUD_PROGRESS.pending ~= pending then return false end
+        local f = io.open(path, "r")
+        if f then
+            local text = f:read("*a") or ""
+            f:close()
+            cloudFinishPending(pending, parseCloudMap(text))
+            return false
+        end
+        local alive = true
+        guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+        if not alive then
+            cloudFinishPending(pending, nil)
+            return false
+        end
+        if os.time() - pending.t0 > 6 then
+            guard(function() ffiutil.terminateSubProcess(pid) end)
+            guard(function() ffiutil.isSubProcessDone(pid, false) end)
+            cloudFinishPending(pending, nil)
+            return false
+        end
+        cloudExpireWaiters(pending)
+        return true
+    end, 0.1)
+end
+
+-- 等云端进度：缓存命中直接给结论；在途则挂 waiter，由上面的轮询回调；
+-- 超时/失败给 nil（按本地进度开书，不弹错）。返回本书 1 基章节号或 nil。
+local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)
+    local url = tostring(book and book.bookUrl or "")
+    if url == "" then cb(nil) return end
+    if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then
+        cb(cloudIndexFor(CLOUD_PROGRESS.map, url))
+        return
+    end
+    startCloudProgressFetch(plugin)
+    local pending = CLOUD_PROGRESS.pending
+    if pending then
+        pending.waiters[#pending.waiters + 1] = {
+            url = url, cb = cb, deadline = now_ms() + (wait_ms or CLOUD_WAIT_MS),
+        }
+        return
+    end
+    -- 无 fork 的极老环境（或 fork 失败）：退回本线程同步拉一次，保持旧行为
+    local ok, shelf = guard(function() return plugin.client:getBookshelf(1, { timeout = 4 }) end)
+    if ok and type(shelf) == "table" then
+        local map = {}
+        for _i, b in ipairs(shelf) do
+            local u = tostring(b.bookUrl or "")
+            if u ~= "" then map[u] = tonumber(b.durChapterIndex) end
+        end
+        CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = os.time(), map
+        cb(cloudIndexFor(map, url))
+    else
+        cb(nil)
+    end
+end
+
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
@@ -137,73 +305,91 @@ function XRead:openBook(book, opts)
         -- 0.7.13：显式目标章不存在「云同步会改写 start」的问题，照 force 语义预取
         self:_prefetchCurrentContent(book, chapters, start, explicit ~= nil)
     end
+    -- 0.7.19：云端进度子进程提前起跑（与探活/正文预取并行），proceed 里只需等结果
+    if self:syncOnOpenEnabled() and not explicit and book and book.bookUrl then
+        startCloudProgressFetch(self)
+    end
+
+    -- 云同步结论落定后的开书主体（cloud 为 1 基章节号或 nil）
+    local function continueOpen(cloud, apply_cloud)
+        if apply_cloud then
+            -- 0.6.138 全流程日志：开书云同步（读到哪一章以云端为准与否）
+            -- use=true 只表示「云端更靠后、要接管」，不再用 cloud ~= start 判断
+            local newer = cloud ~= nil and cloud > start
+            Plog.dlog("sync_open", "cloud=%s local=%d use=%s why=%s",
+                tostring(cloud), start, tostring(newer),
+                newer and "cloud_newer" or (cloud and "local_not_older" or "no_cloud"))
+            if newer then
+                start = cloud
+                book.durChapterIndex = cloud - 1
+                if chapters and start > #chapters then start = #chapters end
+                -- 0.7.14：牌已上屏（点书那一刻）就按接管后的话改标题，
+                -- 别让用户对着旧话名等一件不是它的事。
+                if plate_shown then
+                    local pch = type(chapters) == "table" and chapters[start] or nil
+                    guard(function()
+                        ComicPlate.set_title(T(_("正在加载 %1"),
+                            tostring((pch and (pch.title or pch.name)) or start)))
+                    end)
+                    Plog.dlog("comic_plate", "retitle index=%d cloud=%d", start, cloud)
+                end
+                guard(function()
+                    self.meta_cache:updateShelfProgress(
+                        book.bookUrl or book.name, cloud - 1, os.time())
+                end)
+                if Autotest.enabled() then
+                    Autotest.log("sync_open chapter=" .. tostring(cloud))
+                end
+            end
+        end
+        local chs = chapters
+        if not chs or #chs == 0 then
+            chs = self.client:getChapterList(book)
+            if chs and #chs > 0 then self.meta_cache:putChapters(book, chs) end
+        elseif using_stale then
+            -- 用的旧目录：后台补一次新目录（refresh=1 让后端重抓），不挡这次开书
+            self:_bgFetchChapters(book, 1, 1)
+        end
+        if not chs or #chs == 0 then
+            self:showInfo(_("目录为空"))
+            self:_cancelOpenBook()
+            return
+        end
+        local st = start
+        if st < 1 then st = 1 end
+        if st > #chs then st = #chs end
+        if os.getenv("XREAD_AUTOTEST") == "opentime" then
+            Autotest.log("opentime: chapters_ready=" .. autotest_now())
+        end
+        -- 0.6.117：无缓存的当前章不再在 UI 线程同步抓（12-15s 卡 UI）。
+        -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
+        -- 已有缓存或云同步改写 start 时，内部自动走原路径。
+        self:_openChapterPrefetched(book, chs, st)
+    end
 
     local function proceed()
+        -- 登录仍可能同步阻塞（token 过期时登录 1~3s），单独包一层守卫；
+        -- 结束即返回，后面的云同步等待走异步回调，避免嵌套 Trapper。
+        local login_ok, login_done = false, false
         self:runQuiet(function()
-            if not self:ensureLogin() then
-                self:_cancelOpenBook()
-                return
-            end
-            -- 进入同步：开书前主动拉一次云端进度，跟随其它设备读到的最新章。
-            -- 失败/未开启时保持本地缓存位置，不影响开书。
-            -- 0.7.13：显式指定了章节就不拉——那是用户刚点的目录/封面，不能被云端顶掉。
-            if self:syncOnOpenEnabled() and not explicit then
-                local cloud = self:fetchCloudChapterIndex(book)
-                -- 0.6.138 全流程日志：开书云同步（读到哪一章以云端为准与否）
-                -- use=true 只表示「云端更靠后、要接管」，不再用 cloud ~= start 判断
-                local newer = cloud ~= nil and cloud > start
-                Plog.dlog("sync_open", "cloud=%s local=%d use=%s why=%s",
-                    tostring(cloud), start, tostring(newer),
-                    newer and "cloud_newer" or (cloud and "local_not_older" or "no_cloud"))
-                if newer then
-                    start = cloud
-                    book.durChapterIndex = cloud - 1
-                    if chapters and start > #chapters then start = #chapters end
-                    -- 0.7.14：牌已上屏（点书那一刻）就按接管后的话改标题，
-                    -- 别让用户对着旧话名等一件不是它的事。
-                    if plate_shown then
-                        local pch = type(chapters) == "table" and chapters[start] or nil
-                        guard(function()
-                            ComicPlate.set_title(T(_("正在加载 %1"),
-                                tostring((pch and (pch.title or pch.name)) or start)))
-                        end)
-                        Plog.dlog("comic_plate", "retitle index=%d cloud=%d", start, cloud)
-                    end
-                    guard(function()
-                        self.meta_cache:updateShelfProgress(
-                            book.bookUrl or book.name, cloud - 1, os.time())
-                    end)
-                    if Autotest.enabled() then
-                        Autotest.log("sync_open chapter=" .. tostring(cloud))
-                    end
-                end
-            elseif explicit then
-                Plog.dlog("sync_open", "skip reason=explicit index=%d", explicit)
-            end
-            local chs = chapters
-            if not chs or #chs == 0 then
-                chs = self.client:getChapterList(book)
-                if chs and #chs > 0 then self.meta_cache:putChapters(book, chs) end
-            elseif using_stale then
-                -- 用的旧目录：后台补一次新目录（refresh=1 让后端重抓），不挡这次开书
-                self:_bgFetchChapters(book, 1, 1)
-            end
-            if not chs or #chs == 0 then
-                self:showInfo(_("目录为空"))
-                self:_cancelOpenBook()
-                return
-            end
-            local st = start
-            if st < 1 then st = 1 end
-            if st > #chs then st = #chs end
-            if os.getenv("XREAD_AUTOTEST") == "opentime" then
-                Autotest.log("opentime: chapters_ready=" .. autotest_now())
-            end
-            -- 0.6.117：无缓存的当前章不再在 UI 线程同步抓（12-15s 卡 UI）。
-            -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
-            -- 已有缓存或云同步改写 start 时，内部自动走原路径。
-            self:_openChapterPrefetched(book, chs, st)
+            login_ok = self:ensureLogin()
+            if not login_ok then self:_cancelOpenBook() end
+            login_done = true
         end)
+        if not (login_done and login_ok) then return end
+        -- 进入同步：开书前主动拉一次云端进度，跟随其它设备读到的最新章。
+        -- 失败/未开启时保持本地缓存位置，不影响开书。
+        -- 0.7.13：显式指定了章节就不拉——那是用户刚点的目录/封面，不能被云端顶掉。
+        if self:syncOnOpenEnabled() and not explicit then
+            -- 0.7.19：异步等云端进度（最多 1.5s，期间 UI 可响应）；拿不到按本地进度开
+            awaitCloudChapterIndex(self, book, function(cloud)
+                self:runQuiet(function() continueOpen(cloud, true) end)
+            end)
+            return
+        elseif explicit then
+            Plog.dlog("sync_open", "skip reason=explicit index=%d", explicit)
+        end
+        self:runQuiet(function() continueOpen(nil, false) end)
     end
     if cached_first and chapters then
         -- 本地齐活：不探活、不等网络，直接开

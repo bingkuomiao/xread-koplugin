@@ -868,35 +868,143 @@ install_apply = function(XRead, env)
         end
     end
 
-    function XRead:applyUpdateFlow(manifest)
-        self:runQuiet(function()
-            local updater = require("xread.core.updater"):new{ client = self.client }
-            -- 进度提示统一走整套居中卡片（ProgressToast：单实例、文字原地刷新、不闪），
-            -- 与下载/缓存/同步进度卡观感一致；不再用系统 Trapper:info 小横幅。
-            -- 按时间节流（150ms），边写盘边刷屏反而更慢。
-            local last_t = 0
-            local on_progress = function(done, total, path)
-                local cnt = tonumber(total) or 0
-                local pct = cnt > 0 and math.floor((tonumber(done) or 0) * 100 / cnt) or 0
-                local t = now_ms()
-                if t - last_t < 150 then return end
-                last_t = t
-                local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
-                ProgressToast.update(T(_("正在更新 %1%（%2/%3） %4"),
-                    tostring(pct), tostring(done), tostring(cnt), name))
+    -- 0.7.19：更新安装（下载/解包/逐文件替换）整体挪到子进程，主线程只轮询进度与结果。
+    -- 旧实现在 runQuiet 的协程里同步下载 + 解包（socket 不让出），大包下载期间 UI
+    -- 实际冻住、只有进度卡文字在变；现在与检查更新同款：子进程干重活，进度写临时
+    -- 文件（150ms 节流），主线程 Poll 读来刷新进度卡，最终结果写 JSON。
+    local function childApplyUpdate(plugin, manifest, progress_path, result_path)
+        local function writeFile(path, text)
+            local f = io.open(path .. ".tmp", "w")
+            if not f then return end
+            f:write(text)
+            f:close()
+            os.rename(path .. ".tmp", path)
+        end
+        local last_t = 0
+        local function on_progress(done, total, path)
+            local d, cnt = tonumber(done) or 0, tonumber(total) or 0
+            local now = now_ms()
+            if now - last_t < 150 and d < cnt then return end
+            last_t = now
+            local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
+            writeFile(progress_path, tostring(d) .. "\t" .. tostring(cnt) .. "\t" .. name)
+        end
+        local ok, res, res_err = guard(function()
+            local client = plugin.client
+            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程
+            client.auth_sink = nil
+            local u = tostring(plugin:getSetting("username", "") or "")
+            local p = tostring(plugin:getSetting("password", "") or "")
+            local addr = tostring(plugin:getSetting("address", "") or "")
+            if addr ~= "" then client.address = addr end
+            if u ~= "" then client.username = u end
+            if p ~= "" then client.password = p end
+            if not client.accessToken and u ~= "" and p ~= "" then
+                client:login(u, p)
             end
-            ProgressToast.show(manifest.local_file and _("正在安装本地更新包…") or _("正在下载更新包…"), {
-                title = _("更新软件"),
-                activity = _("更新中"),
-                -- 0.6.224：更新不可取消；底部统一「知道了」，点击后静默继续。
-                ack = true,
-            })
+            local updater = require("xread.core.updater"):new{ client = client }
             local changed, skipped
             if manifest.local_file then
                 changed, skipped = updater:applyLocalPackage(manifest, on_progress)
             else
                 changed, skipped = updater:apply(manifest, on_progress)
             end
+            return { ok = true, changed = changed, skipped = skipped }
+        end)
+        local payload
+        if ok and type(res) == "table" then
+            payload = res
+        else
+            -- guard 失败时第三个返回值才是人话原文
+            payload = { ok = false, err = tostring(res_err or res) }
+        end
+        local ok_enc, text = guard(function() return json_update.encode(payload) end)
+        writeFile(result_path, (ok_enc and type(text) == "string")
+            and text or '{"ok":false,"err":"结果编码失败"}')
+    end
+
+    local function runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s)
+        local can_fork = type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function"
+        if not can_fork then return false end
+        local result_path = plugin:_updateResultPath()
+        local progress_path = result_path .. ".progress"
+        local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
+            childApplyUpdate(plugin, manifest, progress_path, result_path)
+        end, false)
+        if not (ok_fork and type(pid) == "number") then return false end
+        local t0 = os.time()
+        local last_paint = 0
+        Poll.every(0.15, function()
+            local pf = io.open(progress_path, "r")
+            if pf then
+                local text = pf:read("*a") or ""
+                pf:close()
+                local done_n, total_n, name = text:match("^(%d+)\t(%d+)\t(.-)\r?\n?$")
+                local now = now_ms()
+                if done_n and now - last_paint >= 150 then
+                    last_paint = now
+                    local d, cnt = tonumber(done_n) or 0, tonumber(total_n) or 0
+                    local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
+                    guard(on_progress, pct, d, cnt, name)
+                end
+            end
+            local rf = io.open(result_path, "r")
+            if rf then
+                local text = rf:read("*a") or ""
+                rf:close()
+                guard(os.remove, result_path)
+                guard(os.remove, progress_path)
+                -- 子进程已写完文件、即将退出：阻塞回收近乎为 0，避免僵尸
+                guard(function() ffiutil.isSubProcessDone(pid, true) end)
+                local ok_dec, data = guard(function() return json_update.decode(text) end)
+                if ok_dec and type(data) == "table" and data.ok then
+                    guard(on_done, true, data.changed, data.skipped)
+                else
+                    local why = ok_dec and type(data) == "table" and data.err or nil
+                    if why == nil or why == "" then why = "安装结果无法解析" end
+                    guard(on_done, false, nil, nil, tostring(why))
+                end
+                return false
+            end
+            -- 子进程已退出却没写结果（崩溃/被杀）：不必等满超时
+            local alive = true
+            guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+            if not alive then
+                guard(os.remove, progress_path)
+                guard(os.remove, result_path)
+                guard(on_done, false, nil, nil, "更新进程异常退出")
+                return false
+            end
+            if os.time() - t0 > (timeout_s or 600) then
+                guard(function() ffiutil.terminateSubProcess(pid) end)
+                guard(function() ffiutil.isSubProcessDone(pid, false) end)
+                guard(os.remove, progress_path)
+                guard(os.remove, result_path)
+                guard(on_done, false, nil, nil, "更新超时")
+                return false
+            end
+            return true
+        end, 0.1)
+        return true
+    end
+
+    function XRead:applyUpdateFlow(manifest)
+        if not manifest then return end
+        if self._update_installing then
+            logger.info("xread update install ignored: already running")
+            return
+        end
+        self._update_installing = true
+        -- 进度提示统一走整套居中卡片（ProgressToast：单实例、文字原地刷新、不闪），
+        -- 与下载/缓存/同步进度卡观感一致；不再用系统 Trapper:info 小横幅。
+        -- 0.6.224：更新不可取消；底部统一「知道了」，点击后静默继续。
+        ProgressToast.show(manifest.local_file and _("正在安装本地更新包…") or _("正在下载更新包…"), {
+            title = _("更新软件"),
+            activity = _("更新中"),
+            ack = true,
+        })
+        local function finish_ok(changed, skipped)
+            self._update_installing = false
             ProgressToast.close()
             Trapper:clear()
             self._update_manifest = nil
@@ -917,6 +1025,47 @@ install_apply = function(XRead, env)
                     self:showInfo(_("自动重启失败，请手动重启 KOReader 使更新生效"))
                 end
             end)
+        end
+        local function finish_fail(reason)
+            self._update_installing = false
+            ProgressToast.close()
+            Trapper:clear()
+            logger.warn("xread update install failed:", tostring(reason))
+            local msg = tostring(reason or "")
+            if type(readable_error) == "function" then msg = readable_error(msg) end
+            if msg == "" then msg = _("更新失败") end
+            self:showInfo{ title = _("更新失败"), msg = msg }
+        end
+        local function on_progress(pct, done, cnt, name)
+            ProgressToast.update(T(_("正在更新 %1%（%2/%3） %4"),
+                tostring(pct), tostring(done), tostring(cnt), tostring(name or "")))
+        end
+        local started = runUpdateInstallAsync(self, manifest, on_progress,
+            function(ok, changed, skipped, err)
+                if ok then finish_ok(changed, skipped) else finish_fail(err) end
+            end, 600)
+        if started then return end
+        -- 极老环境没有 fork（或 fork 失败）：退回本线程同步安装，至少保证更新可用
+        self:runQuiet(function()
+            local updater = require("xread.core.updater"):new{ client = self.client }
+            local last_t = 0
+            local function on_progress_sync(done, total, path)
+                local d, cnt = tonumber(done) or 0, tonumber(total) or 0
+                local t = now_ms()
+                if t - last_t < 150 then return end
+                last_t = t
+                local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
+                local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
+                ProgressToast.update(T(_("正在更新 %1%（%2/%3） %4"),
+                    tostring(pct), tostring(d), tostring(cnt), name))
+            end
+            local changed, skipped
+            if manifest.local_file then
+                changed, skipped = updater:applyLocalPackage(manifest, on_progress_sync)
+            else
+                changed, skipped = updater:apply(manifest, on_progress_sync)
+            end
+            finish_ok(changed, skipped)
         end)
     end
 end
