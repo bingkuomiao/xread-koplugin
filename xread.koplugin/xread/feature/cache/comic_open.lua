@@ -674,14 +674,15 @@ function M.setup(env)
                 local book_url = book.bookUrl or book.name
                 local zero = math.max(0, start_index - 1)
                 local client, meta_cache = self.client, self.meta_cache
+                -- 0.7.19：漫画开话上报一并落盘标题口径章号（openIt 的 chapters 成 upvalue）。
                 local forked = self:_spawnNetTask(function()
                     guard(function() client:saveBookProgress(book, zero) end)
-                    guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time()) end)
+                    guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
                 end)
                 if not forked then
                     -- 没有 fork 的老环境：只写本地书架，不在 UI 线程发请求
                     Plog.dlogw("sync_comic_report", "skip reason=no_fork index=%d", start_index)
-                    guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time()) end)
+                    guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
                 end
             end)
             -- 后台预取后续话（本话已在磁盘上，从下一话开始）
@@ -914,6 +915,23 @@ function M.setup(env)
             -- 用 start_index（本次目标话）裁掉旧方向残留，目标话本身在 ranges 里保住。
             local ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2)
             trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })
+            -- P0-c（0.7.19）：worker 是「整话串行下载」，目标话排在队尾时最多要先等
+            -- 正在下的那整话（40~60 张图）下完才轮到它。旧逻辑干等 wait_cap=8s 再取消重下，
+            -- 前 8s 完全没有产出、还白丢已下的一半。现在先判「正在下的是不是目标话」：
+            --  · 正在下的就是目标话 → 直接等它落盘（packOk 命中即开，本来就快）；
+            --  · 正在下的是别的话   → 立即取消 worker + 起 quick 包，目标话立刻开始下，
+            --    不再空等，把 14~16s 压到 ~5s。cancel 已正确处理 terminate + 收 .part。
+            local visual = SHARED.comic_visual
+            local downloading_target = (cjob.pid ~= nil and visual ~= nil
+                and visual.key == pref_key) and tonumber(visual.index) or nil
+            if downloading_target ~= nil and downloading_target ~= start_index then
+                Plog.dlogw("comic_open", "prefetch_skip_wait index=%d busy=%d wait=0s",
+                    start_index, downloading_target)
+                self:_cancelComicPrefetch("open_priority")
+                startAsyncPack(quickPackOpts(), true)
+                waitToast()
+                return
+            end
             local started = os.time()
             -- 0.6.223：后台 worker 是「整话下载」，当前话排在队尾时可能几十秒都不出包。
             -- 用户主动跳章不能无限干等：最多等 8s（且不超过 comic_open_budget），

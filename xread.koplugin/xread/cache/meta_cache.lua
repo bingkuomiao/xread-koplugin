@@ -8,6 +8,9 @@ local DataStorage = require("datastorage")
 local util        = require("util")
 local XUtil = require("xread.core.util")
 local Perf = require("xread.core.perf")
+-- 0.7.19：进度落盘时把「标题口径章号」一起写进书架条目，供首页 hero 卡冷启动
+-- （peekChapters 本会话未解码目录时为 nil）直接读，消除下标口径差 5 话的问题。
+local ChapterNo = require("xread.core.chapter_no")
 
 local MetaCache = {}
 MetaCache.__index = MetaCache
@@ -75,15 +78,31 @@ end
 -- 让首页「最近阅读」卡片实时反映刚读的书（不用等缓存过期）
 -- when_ts：本次进度的时间戳（默认当前时间）。同步时用它和服务器端的
 -- durChapterTime 比较，避免把几周前的旧本地进度推上去覆盖其它设备的新进度。
-function MetaCache:updateShelfProgress(book_url, dur_index, when_ts)
+function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     local d = readJson(self:shelfPath())
     if not d or type(d.books) ~= "table" then return nil end
     local changed = false
     local hit_pos = nil
+    local zero = tonumber(dur_index)
     for _i, b in ipairs(d.books) do
         if tostring(b.bookUrl or "") == tostring(book_url or "") then
-            b.durChapterIndex = tonumber(dur_index) or b.durChapterIndex
+            b.durChapterIndex = zero or b.durChapterIndex
             b.durChapterTime = tonumber(when_ts) or os.time()
+            -- 0.7.19：把「标题口径章号」随进度一起落盘。dur_index 是 0-based，
+            -- ChapterNo.pos 要 1-based（+1）；没传 chapters 的老调用点保持原字段。
+            -- 只写正数章号，避免无编号书/异常目录把正确值冲成 0。
+            if zero and type(chapters) == "table" and #chapters > 0 then
+                local ok, no, tot = pcall(ChapterNo.pos, chapters, zero + 1,
+                    tonumber(b.totalChapterNum) or 0)
+                if ok then
+                    no, tot = tonumber(no), tonumber(tot)
+                    if no and no > 0 then
+                        b.durChapterNo = no
+                        b.durChapterNoAt = zero  -- hero 侧校验：章号必须属于当前 dur
+                    end
+                    if tot and tot > 0 then b.chapterTotalNo = tot end
+                end
+            end
             changed = true
             hit_pos = _i
             break
@@ -211,6 +230,11 @@ function MetaCache:mergeShelf(remote_books, local_books)
         if li ~= nil and (ri == nil or lt > rt) then
             remote_b.durChapterIndex = li
             remote_b.durChapterTime = local_b.durChapterTime
+            -- 0.7.19：本地进度较新时，标题口径章号一并带过去，否则刷新书架会把
+            -- 刚落盘的章号字段冲掉（remote_b 是后端条目，没有这些字段）。
+            remote_b.durChapterNo = local_b.durChapterNo
+            remote_b.durChapterNoAt = local_b.durChapterNoAt
+            remote_b.chapterTotalNo = local_b.chapterTotalNo
         end
         return remote_b
     end

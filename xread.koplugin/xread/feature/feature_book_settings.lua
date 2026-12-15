@@ -125,10 +125,13 @@ function M.setup(env)
         -- 下次开书/退出会再报一次进度，语义不变。
         local client, meta = self.client, self.meta_cache
         local book_url = book.bookUrl or book.name
+        -- 0.7.19：退出同步把当前目录的标题口径章号一起落盘（hero 卡直接读）。
+        -- SHARED.chapters 配属当前书，fork 前取出成 upvalue，子进程内只读。
+        local chapters = SHARED.chapters
         local forked = self:_spawnNetTask(function()
             Safe.safe(function() client:saveBookProgress(book, zero) end)
             Safe.safe(function()
-                meta:updateShelfProgress(book_url, zero, os.time())
+                meta:updateShelfProgress(book_url, zero, os.time(), chapters)
             end)
         end)
         if not forked then
@@ -136,7 +139,7 @@ function M.setup(env)
             local ok = Safe.safe(function() client:saveBookProgress(book, zero) end)
             if not ok then return end
             Safe.safe(function()
-                meta:updateShelfProgress(book_url, zero, os.time())
+                meta:updateShelfProgress(book_url, zero, os.time(), chapters)
             end)
         end
         if Autotest.enabled() then

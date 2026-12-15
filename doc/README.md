@@ -11,7 +11,7 @@ KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅�
 ```
 xread-koplugin/
   README.md            入口（本文件在 doc/README.md）
-  doc/                 文档目录：README / 热更新说明 / WSL2 测试指南
+  doc/                 文档目录：README / 热更新说明 / WSL1·WSL2 测试指南 / 开书进度与输入治理 / 漫画缓存改造方案 / 开书与开漫画性能分析
   tests/               全量回归：cases + lib + perf（reports 不入库）
   xread.koplugin/      插件源码
     main.lua             入口装配（463 行）：只挂菜单、生命周期与转发

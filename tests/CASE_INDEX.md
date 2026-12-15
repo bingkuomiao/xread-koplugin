@@ -63,6 +63,7 @@ tests/
 | 185_update_install_async | 更新安装不阻塞 UI（0.7.19） | `home` + `FLOW=update_install_async` | 两次 `applyUpdateFlow` 调用均 <0.5s 返回（`running=true`）；安装在子进程执行（`child=true`）；失败卡显示原文且不含 E 号；成功提示含变更/未变更数（`changed=true`） | ~25s |
 | 186_cloud_progress_async | 开书云同步异步化（0.7.19） | `home` + `FLOW=cloud_progress_async` | `openBook` 调用 <0.4s 返回；等待云端进度期间主线程定时器照常触发（`ticked=true`）；云端更靠后章节接管（`start=2`）并回写进度（`dur=1`） | ~25s |
 | 187_prev_chapter_autoload | 小说在读章上一章无条件自动加载（0.7.19） | `home` + `FLOW=prev_chapter_autoload` | 夹具让 `_uiHasOverlay()` 恒真（旧调度器会让路到 60s）、当前章已缓存而上一章未缓存：8s 内上一章落盘（`cached=true`，实测 0.91s）；日志有 `delegate index=2 target=1` 与二次 `skip index=1 reason=cached`（已缓存才跳过） | ~20s |
+| 188_hero_landed_chapter_no | 首页 hero 冷启动章号走落盘字段（0.7.19） | 静态契约 + luajit | 5 个进度落盘点都传 chapters；`updateShelfProgress` 用 `ChapterNo.pos(+1)` 写 `durChapterNo/chapterTotalNo/durChapterNoAt`；mergeShelf 保留三字段；hero 以 `durChapterNoAt==dur` 为门禁优先读落盘字段、保留 chapterPos 回退；真数据 458 含 5 条无编号 → pos454=第449话/共453话（旧回退 454/458） | <5s |
 
 ### 为什么补 17/18（0.6.190）
 

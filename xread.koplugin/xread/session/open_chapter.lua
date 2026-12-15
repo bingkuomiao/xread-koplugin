@@ -476,14 +476,15 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         local zero = math.max(0, index - 1)
         Plog.tlogd("sync.submit", "zero=%d via=open", zero)
         local client, meta_cache = self.client, self.meta_cache
+        -- 0.7.19：开章上报一并落盘标题口径章号（openAtChapter 的 chapters 成 upvalue）。
         local forked = self:_spawnNetTask(function()
             guard(function() client:saveBookProgress(book, zero) end)
-            guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time()) end)
+            guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
         end)
         if not forked then
             -- 没有 ffiutil 的老环境：只写本地书架，不在 UI 线程发请求
             Plog.dlogw("sync_open_report", "skip reason=no_fork chapter=%d", index)
-            guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time()) end)
+            guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
         end
     end)
     -- 开发验收：XREAD_AUTOTEST_JUMP=<章号> 开书后自动跳一次章（走和目录点章同一条

@@ -109,6 +109,19 @@ function M.build(self, hero_book, cover_paths)
             and self.meta_cache:peekChapters(hero_book) or nil
         if type(cs) == "table" then hero_chapters = cs end
     end)
+    -- 0.7.19：冷启动/本会话未解码该书目录时 peekChapters 为 nil，旧逻辑回退 dur+1 下标
+    -- 与后端 total（图1「第454话/共458话」），而目录/页尾是标题口径（图2「第449/453话」），
+    -- 差在无编号条目数。改从书架条目读取进度落盘时算好的标题口径章号；必须校验
+    -- durChapterNoAt == dur（章号确实属于当前进度，防云同步改章后错配），异常则回退。
+    local landed_no, landed_total
+    guard(function()
+        if tonumber(hero_book.durChapterNoAt) == dur then
+            local no = tonumber(hero_book.durChapterNo)
+            local tot = tonumber(hero_book.chapterTotalNo)
+            if no and no > 0 then landed_no = no end
+            if tot and tot > 0 then landed_total = tot end
+        end
+    end)
     if latest_title == "" then
         guard(function()
             local chapters = hero_chapters
@@ -140,7 +153,8 @@ function M.build(self, hero_book, cover_paths)
         if dur > 0 then
             -- 0.6.297：原来写 dur + 1（列表下标）。目录里夹着无编号条目时会偏大，
             -- 《姻缘宝典》读到第194话却写成第196话。改走统一章号。
-            local chap_no = CatalogView.chapterPos(hero_chapters, dur + 1, total)
+            -- 0.7.19：优先用落盘章号（冷启动无目录快照时也正确），否则回退 chapterPos。
+            local chap_no = landed_no or CatalogView.chapterPos(hero_chapters, dur + 1, total)
             bits[#bits + 1] = T(hero_comic and _("第 %1 话") or _("第 %1 章"), tostring(chap_no))
         end
         bits[#bits + 1] = hero.when_text
@@ -151,7 +165,7 @@ function M.build(self, hero_book, cover_paths)
     -- 末行只保留「共 N 章」：章节号已经并到上一行，再写「上次读到第 X 章」就重复了。
     -- 0.6.297：总数与目录页头/左栏同口径（无编号条目不计入），否则卡片写「共 458 话」、
     -- 目录页头也写「共 458 话」，而菜单栏位置格却是「第 194 / 453 话」，三处对不上。
-    local chap_total = CatalogView.totalNo(hero_chapters, total)
+    local chap_total = landed_total or CatalogView.totalNo(hero_chapters, total)
     hero.last_chap_line = chap_total > 0 and CatalogView.countLabel(chap_total, hero_comic) or ""
     sp("chap")
     -- 经典（无仪表盘）布局仍按原来的字段读，保持向后兼容

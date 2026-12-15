@@ -409,7 +409,12 @@ function M.setup(env)
         SHARED.index = idx
         local url = tostring(SHARED.book.bookUrl or SHARED.book.name or "")
         if url ~= "" and self.meta_cache then
-            guard(function() self.meta_cache:updateShelfProgress(url, idx - 1, os.time()) end)
+            -- 0.7.19：把当前目录（标题口径）随进度落盘，供首页 hero 卡直接读章号。
+            -- 这里在主进程、SHARED.chapters 配属当前书（openAtChapter 处成对赋值）。
+            local chapters = SHARED.chapters
+            guard(function()
+                self.meta_cache:updateShelfProgress(url, idx - 1, os.time(), chapters)
+            end)
         end
         return idx
     end

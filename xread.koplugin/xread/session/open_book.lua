@@ -335,7 +335,7 @@ function XRead:openBook(book, opts)
                 end
                 guard(function()
                     self.meta_cache:updateShelfProgress(
-                        book.bookUrl or book.name, cloud - 1, os.time())
+                        book.bookUrl or book.name, cloud - 1, os.time(), chapters)
                 end)
                 if Autotest.enabled() then
                     Autotest.log("sync_open chapter=" .. tostring(cloud))
