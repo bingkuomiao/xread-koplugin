@@ -19,7 +19,7 @@
 | 已装依赖 | `Xvfb`、`xdotool`、`convert`/`import`（imagemagick）、`python3`、`curl` |
 | KOReader | `/opt/koreader`（模拟器整包解压） |
 | 插件部署 | `/opt/koreader/lib/koreader/plugins/xread.koplugin`，`_meta.lua` = 0.6.300 |
-| 后端 | `http://192.168.31.51:7777`，WSL 内 `curl` 返回 **200** |
+| 后端 | `http://127.0.0.1:7777`，WSL 内 `curl` 返回 **200** |
 | 实测结论 | Xvfb `:99` 正常出图（1072×1448）；`09_syntax` PASS（141 个 lua，bad=0） |
 
 ---
@@ -108,12 +108,12 @@ identify /tmp/probe.png            # 1072x1448
 mkdir -p ~/.config/koreader/settings
 cat > ~/.config/koreader/settings/xread.lua <<'EOF'
 return {
-    base = "http://192.168.31.51:7777",
+    base = "http://127.0.0.1:7777",
     username = "<你的账号>",
     password = "<你的密码>",
 }
 EOF
-curl -s -o /dev/null -w "%{http_code}\n" http://192.168.31.51:7777/   # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7777/   # 200
 ```
 
 WSL1 与主机同一网络栈，NAS 地址直接用局域网 IP 即可，不需要 `host.docker.internal` 之类写法。
@@ -141,8 +141,8 @@ bash run_all.sh --resume       # 全量 161 例，可续跑
 1. **`systemctl` 不存在**：任何“服务化”脚本都会失败。Xvfb、http.server 一律 `nohup ... &` + `pgrep` 确认。
 2. **进程随时会被带走**：Windows 侧会话断开、切执行环境、`wsl --shutdown` 都会杀进程。全量必须 `--resume`，不要指望一次跑完 60 分钟。
 3. **磁盘 IO 慢**：`tests/` 里大量小文件读写走 NTFS，首轮慢属正常；不要在 `/mnt/c` 下建仓库（更慢），放 `/root` 下。
-4. **`localhost` 与端口**：WSL1 共享主机端口，模拟器/Xvfb 无端口问题，但如果本机已占用 6080/7777 会直接冲突，用 `ss -ltnp | grep 6080` 查。
-5. **没有 Docker / iptables**：需要真 NAS、真后端的用例（`webdav_e2e.sh`）要连 `192.168.31.51`，本地起不了容器替代。
+4. **`localhost` 与端口**：WSL1 共享主机端口，模拟器/Xvfb 无端口问题，如果本机已占用 6080 会直接冲突；7777 是后端端口，必须保持监听，用 `ss -ltnp | grep 6080` 查。
+5. **没有 Docker / iptables**：0.7.19 起后端就是本机 `http://127.0.0.1:7777`（WSL1 共享 localhost 可直接连），`webdav_e2e.sh` 无需真 NAS 或容器。
 6. **中文与 locale**：实测 `LANG=C.UTF-8`，中文文件名正常；若你的环境是 `POSIX`，先 `export LANG=C.UTF-8`，否则日志与截图文件名可能乱码。
 7. **内存没有隔离**：`.wslconfig` 的 `memory` 限制只对 WSL2 生效；跑全量时注意主机剩余内存，必要时关掉浏览器等大占用程序。
 8. **`chmod` 语义弱**：drvfs 上权限位是模拟的，脚本从 Windows 拷进来可能丢执行位；统一用 `bash xxx.sh` 调用，别依赖 `./xxx.sh`。
@@ -166,7 +166,7 @@ done
 say "KOReader" "$([ -d /opt/koreader ] && echo ok || echo MISSING)"
 say "插件版本" "$(grep -m1 -oP '(?<=version = ")[^"]+' \
     /opt/koreader/lib/koreader/plugins/xread.koplugin/_meta.lua 2>/dev/null || echo MISSING)"
-say "NAS" "$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://192.168.31.51:7777/ || echo unreachable)"
+say "NAS" "$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:7777/ || echo unreachable)"
 
 pkill -f "Xvfb :99" 2>/dev/null
 nohup Xvfb :99 -screen 0 1072x1448x24 >/tmp/xvfb99.log 2>&1 &

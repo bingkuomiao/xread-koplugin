@@ -8,6 +8,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-184 离线目录与阅读器同款"
 
+seed_offline_address
 emu_start "home" "offline_catalog"
 emu_wait_mark "flow=offline_catalog done" 90
 emu_settle 1
@@ -33,3 +34,4 @@ esac
 
 case_finish
 emu_stop
+settings_restore

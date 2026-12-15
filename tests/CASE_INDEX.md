@@ -2,6 +2,7 @@
 
 > 目的：每次大改动后跑同一套用例，结果可比对、截图可回溯。
 > 所有脚本在 **WSL Ubuntu** 内运行，路径以本目录（仓库 `tests/`）为基准。
+> 后端：0.7.19 起统一 `http://127.0.0.1:7777`（本机 xread 服务，WSL1 共享 localhost 可直接连）；离线验收用例（180/181/182/184）用 `seed_offline_address()` 把地址临时钉到无人监听的 `127.0.0.1:9`，结束时 `settings_restore` 还原。
 
 ## 目录结构
 
@@ -12,7 +13,7 @@ tests/
 ├── cases/*.sh             168 个用例（166 个进全量，82/85 为性能用例）
 ├── perf/                  性能子集
 ├── reports/<时间戳>/      每次运行归档：SUMMARY.md + 逐用例日志 + 截图（不入库）
-├── webdav_e2e.sh          真实 NAS 端到端（手工用例）
+├── webdav_e2e.sh          真实 WebDAV 端到端热更新（本机 7777，手工用例）
 └── run_all.sh             统一入口（--resume / --only / --perf / --quick）
 ```
 

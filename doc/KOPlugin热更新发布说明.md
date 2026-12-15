@@ -2,14 +2,12 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-15
 >
-> **当前线上版本 v0.7.18**：`xread.koplugin_v0.7.18_20261215-0825.tar.gz`（607041 B，md5 `f0e07a0706f742be2f0c545188115777`）
-> 配套 `zip`（734762 B，md5 `fa3b9750b7f7ab4be398bc7f18ef9e1a`）与 `filelist.json` 已同步到两台；`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.18（236 文件、应用 changed=1/skipped=235、包内版本与四处 md5 一致、部署还原）。
-> **v0.7.19 已出包、待上传**（2026-12-15 出包时本机不在 192.168.31.x 网段，两台后端均不可达）：`xread.koplugin_v0.7.19_20261215-1300.tar.gz`（616680 B，md5 `2c01a4deb1558d96c69897df4e4447b3`）/ `.zip`（744489 B，md5 `a753e3f35563d5c03dd6112fc906ab57`），236 文件，REPRODUCIBLE（1140/1205/1236 旧包均作废：依次补入离线目录同款、第二轮同类复查、更新安装与云同步异步化）；到网段后按「二、发布流程」补传四件 + `filelist.json` 并清理 0.7.16。
-> **注意：设备后端在 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`。
-> **2026-12-15 实测更正**：192.168.31.51 的 WebDAV 根同样是 `/reader3/webdav/plugin/`（`/reader3/webdav/bingkuomiao/plugin/` 现为 404）；两台都可直接 `curl -T` 上传，不必再走 scp。上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（本轮踩过一次，已删净）。
-> 两台各保留 3 个版本：**0.7.18 / 0.7.17 / 0.7.16**（0.7.15 四件已按 KEEP=3 清理；0.7.19 上传后按 KEEP=3 删 0.7.16 四件）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
-> **回退到 v0.7.17**：`xread.koplugin_v0.7.17_20261215-0259.tar.gz`（605220 B，md5 `5c7e843361e888de1e86399a24dc3c79`）；再退一档用 `xread.koplugin_v0.7.16_20261215-0225.tar.gz`（601270 B，md5 `101f966ea53da683105a27a337c9edc5`）。
-> **2026-12-15 二次实测**：`filelist.json` 在 192.168.31.51 上**不能直接 PUT 覆盖**（返回 500），要 `DELETE` 后 `PUT` 才是 201；192.168.31.65 可直接覆盖。tar/zip 都是新文件名，不受影响。
+> **当前线上版本 v0.7.19**：`xread.koplugin_v0.7.19_20261215-1300.tar.gz`（616680 B，md5 `2c01a4deb1558d96c69897df4e4447b3`）
+> 配套 `zip`（744489 B，md5 `a753e3f35563d5c03dd6112fc906ab57`）与 `filelist.json` 已同步；`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.19（236 文件、应用 changed=1/skipped=235、包内版本与四处 md5 一致、部署还原）。
+> **0.7.19 起后端改用 `http://127.0.0.1:7777`**（本机 xread 服务；WSL1 与 Windows 共享 localhost，模拟器可直接连）。WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`；集合的 `GET` 返回 405，列目录用 `PROPFIND` + `Depth: 1`（返回的 href 以 `/plugin/` 开头）。Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带。
+> 上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（0.7.14 踩过一次，已删净）。本机 7777 的 `filelist.json` 可直接 `PUT` 覆盖（201，无需 DELETE）；旧的 192.168.31.51 曾需先 `DELETE` 后 `PUT`（覆盖返回 500）。tar/zip 都是新文件名，不受影响。
+> 保留 3 个版本：**0.7.19 / 0.7.18 / 0.7.17**（0.7.16 四件已按 KEEP=3 清理）；目录里另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
+> **回退到 v0.7.18**：`xread.koplugin_v0.7.18_20261215-0825.tar.gz`（607041 B，md5 `f0e07a0706f742be2f0c545188115777`）；再退一档用 `xread.koplugin_v0.7.17_20261215-0259.tar.gz`（605220 B，md5 `5c7e843361e888de1e86399a24dc3c79`）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**
@@ -77,7 +75,14 @@ bash tools/release.sh --stamp 20261213-1511     # 产物在 ../release/<版本>/
 
 脚本自动：连打两次比对 md5（不一致立即中止）→ 产出 `tar.gz`（发布版）、`zip`（测试版）、两份 `.md5`、`filelist.json`（只登记 tar.gz）→ 打印上传清单与测试版手动安装说明。它**不负责上传、也不清理远端旧包**。
 
-上传时：`tar.gz` + `.tar.gz.md5` + `filelist.json` 覆盖到 NAS `plugin/`；`zip` + `.zip.md5` 同目录放包但不改 filelist。上传后手动删掉第 4 个及更早的包（服务端只留 3 个）。
+上传时：`tar.gz` + `.tar.gz.md5` + `filelist.json` 覆盖到 `plugin/`；`zip` + `.zip.md5` 同目录放包但不改 filelist。上传后手动删掉第 4 个及更早的包（服务端只留 3 个）。0.7.19 起后端为本机 7777，实测命令（`curl -T` 会自动把文件名拼到结尾斜杠后）：
+
+```bash
+D="http://127.0.0.1:7777/reader3/webdav/plugin/"
+for f in <包>.tar.gz <包>.zip <包>.tar.gz.md5 <包>.zip.md5; do curl -T "$f" -u <用户>:<密码> "$D"; done
+curl -T filelist.json -u <用户>:<密码> "${D}filelist.json"   # 本机可直接覆盖（201）
+curl -s -X PROPFIND -H "Depth: 1" -u <用户>:<密码> "$D" | grep -o '<D:href>[^<]*'   # 列目录（GET 返回 405）
+```
 
 ### 3. 真机点击更新
 
@@ -444,7 +449,8 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 用例：新增 `180_check_update_async`（`ui_ok=true`、`live=true`、具体原因、不含 E 码）、`181_test_conn_reason`（状态行含中文原因、不含 E 码）、`182_diag_export_async`（调用耗时 <0.5s、`ok=true`、原因非 nil/无「HTTP nil」）、`183_0719_contracts`（6 项静态契约 + 目录唯一构建入口断言 + 第二轮同类复查）、`184_offline_catalog`（离线点书目录页 `back=返回`、点返回 `shelf_back=true`）、`185_update_install_async`、`186_cloud_progress_async`；`38/102` 诊断包路径改为 `xread-diag/`，`39` 种子日志写新目录，`144` 更新为异步实现的新写法；`86` 合帧断言随统一入口改为恰好一处，`156` 的 `showCatalog` 签名补 `opts`，`145` 脏区单元补「先重算签名」（0.7.17 快照语义后该 flow 未同步，属测试自身遗漏）。
 - 棘轮：生产 Lua 38,258 → **39,009**（第一轮 +402 至 38,660；第二轮 +41 至 38,701；第三轮 +308：update.lua +149、open_book.lua +186、feature_book_settings.lua −27），78 上限最终重定 **39,089**（实测 +80）；`94_menu_spec_split` 的 update.lua 行数上限 880 → 1153（实测 1073）；依赖边 654 / `XRead:` 方法数 203 仍在上限内（58 PASS）；lint 全 baseline。
 - 验证：第三轮后静态+契约+运行时 25 条全 PASS（02/09/10/38/39/48/55/58/78/86/102/106/144/145/156/173/174/179/180/181/182/183/184/185/186），另 12 条引用相关契约与 `29/155/91/94` 全 PASS；离线模拟器实测：`check_update ui_ok=true dt=0.36`、`原因：连接被拒绝`、`status=连接失败：连接被拒绝`、`diag_export_async call_dt=0.107 ok=true`、`offline_catalog view=true back=返回`、`shelf_back=true`、`update_install_fail call_dt=0.119 has_e=false`、`cloud_progress_async call_dt=0.123 ticked=true`。
-- 出包：`xread.koplugin_v0.7.19_20261215-1300.tar.gz`（616680 B，md5 `2c01a4deb1558d96c69897df4e4447b3`）/ `.zip`（744489 B，md5 `a753e3f35563d5c03dd6112fc906ab57`），236 文件，REPRODUCIBLE（1140、1205、1236 旧包均作废）。**尚未上传**（出包时本机不在 192.168.31.x 网段，`.65/.51` 均超时）；恢复网络后补传两台的 `plugin/`（.51 的 `filelist.json` 先 `DELETE` 后 `PUT`）、按 KEEP=3 清理 0.7.16 四件、回读 md5 并跑 `webdav_e2e.sh 0.5.6`。
+- 出包：`xread.koplugin_v0.7.19_20261215-1300.tar.gz`（616680 B，md5 `2c01a4deb1558d96c69897df4e4447b3`）/ `.zip`（744489 B，md5 `a753e3f35563d5c03dd6112fc906ab57`），236 文件，REPRODUCIBLE（1140、1205、1236 旧包均作废）。**已发布**：四件 + `filelist.json` 上传到 `http://127.0.0.1:7777` 的 `plugin/`（PUT 全 201、filelist 直接覆盖 201、回读两包 md5 一致），按 KEEP=3 删除 0.7.16 四件（DELETE 全 200），`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.19，236 文件，changed=1/skipped=235）。
+- 后端切换：0.7.19 起测试/发布后端统一 `http://127.0.0.1:7777`（本机 xread 服务，WSL1 与 Windows 共享 localhost）。`tests/lib/common.sh` 的无备份回落地址随之改为 7777，新增 `seed_offline_address()` 把离线用例（`180/181/182/184`）的地址钉到无人监听的 `127.0.0.1:9` 并在结束时 `settings_restore`，避免「后端可达」把无网验收前提破坏；生产侧 `diag.lua` 的诊断上传兜底地址仍是 `192.168.31.65:7777`（真机默认值，不随测试后端改）。
 
 ## 六、常见问题
 
@@ -475,7 +481,7 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 
 ```bash
 # 校验线上目录挑中的最新包（size/md5/包内版本，不下载源码）
-curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'
+curl -s -X PROPFIND -H "Depth: 1" -u <用户>:<密码> "http://127.0.0.1:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'
 # 与本地 release/<版本>/v1/ 下的 .md5 sidecar 逐行比对
 
 # 本地模拟更新全流程（WSL Ubuntu）：列目录更新 + 挑最新 + 包留存

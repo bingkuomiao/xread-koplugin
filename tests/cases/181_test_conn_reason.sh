@@ -7,6 +7,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-181 测试按钮具体原因"
 
+seed_offline_address
 emu_start "home" "test_conn_panel"
 emu_wait_mark "flow=test_conn_panel done" 180
 emu_settle 2
@@ -28,3 +29,4 @@ esac
 
 case_finish
 emu_stop
+settings_restore

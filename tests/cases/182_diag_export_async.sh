@@ -7,6 +7,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-182 诊断导出异步化"
 
+seed_offline_address
 emu_start "home" "diag_export_async"
 emu_wait_mark "flow=diag_export_async done" 240
 emu_settle 2
@@ -31,3 +32,4 @@ esac
 
 case_finish
 emu_stop
+settings_restore

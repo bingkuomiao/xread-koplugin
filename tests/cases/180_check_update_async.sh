@@ -8,6 +8,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-180 检查更新异步化"
 
+seed_offline_address
 emu_start "home" "check_update"
 emu_wait_mark "flow=check_update done" 180
 emu_settle 2
@@ -36,3 +37,4 @@ esac
 
 case_finish
 emu_stop
+settings_restore

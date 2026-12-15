@@ -114,7 +114,7 @@ bash run_all.sh --resume     # 全量 161 例；逐用例落盘，中断后重�
 ### 第 4 步：登录凭据
 
 首次启动进插件设置填：
-- 后端地址：`http://192.168.31.51:7777`（须与后端同一局域网）
+- 后端地址：`http://127.0.0.1:7777`（本机后端；WSL2 下改填 Windows 主机 IP 或开 mirrored 模式）
 - 账号：填你自己的后端账号密码（不要用公开示例里的账号）
 
 也可直接写配置文件一步到位：
@@ -195,7 +195,7 @@ wsl.exe -d Ubuntu -u root -e bash -lc 'bash tests/run_all.sh --only 100_home_mor
 | 项 | WSL1（原开发机） | WSL2（新机） |
 | --- | --- | --- |
 | GUI | 无 WSLg，必须 Xvfb + noVNC | Win11 有 WSLg 可直接弹窗看，但**建议仍走 Xvfb+noVNC**（分辨率锁定 1072×1448 与真机一致，截图脚本全兼容） |
-| 网络 | 与 Windows 共享 localhost，端口互通 | 默认 NAT，出站可达 192.168.31.51；入站（6080）可能要 mirrored 模式或用 WSL IP |
+| 网络 | 与 Windows 共享 localhost，端口互通 | 默认 NAT，后端在 Windows 主机 127.0.0.1:7777，需填主机 IP 或开 mirrored 模式；入站（6080）同理 |
 | 稳定性 | 偶发 SIGKILL（重跑即可） | 无此问题 |
 | 性能 | 开书首屏较慢 | 更快，crengine 首屏 ~8s 的等待可适当缩短 |
 | 已踩的坑 | `pkill Xvfb` 后必须 `rm /tmp/.X99-lock`；重启前 `rm -f /root/.config/koreader/history.lua /tmp/xread_autotest_once` | 同样适用（脚本已内置处理） |
@@ -214,6 +214,6 @@ DISPLAY=:99 import -window root /mnt/d/<路径>/manual_shot.png
 bash tests/run_all.sh --only 02_reading_open 29_updater_guard
 
 # 校验服务端热更新包（列目录 + md5 对拍）
-curl -s -u <用户>:<密码> "http://192.168.31.51:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'
+curl -s -X PROPFIND -H "Depth: 1" -u <用户>:<密码> "http://127.0.0.1:7777/reader3/webdav/plugin/" | grep -o 'xread\.koplugin_v[^"<]*'
 
 ```

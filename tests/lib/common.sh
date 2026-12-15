@@ -354,6 +354,13 @@ open(path, "w", encoding="utf-8").write(txt)
 PY
 }
 
+# 0.7.19：默认后端 http://127.0.0.1:7777 是可达的，离线用例必须自己把地址钉到
+# 无人监听的 127.0.0.1:9，否则「无网」前提不成立（会走在线分支或上传成功）。
+# 用例结束照常 settings_restore 还原；账号沿用当前凭据，避免影响地址回显类断言。
+seed_offline_address() {
+    seed_address "http://127.0.0.1:9" "bingkuomiao" "12345678"
+}
+
 settings_restore() {
     if [ -f "$SETTINGS_FILE.bak_fixture" ]; then
         mv -f "$SETTINGS_FILE.bak_fixture" "$SETTINGS_FILE"
@@ -361,13 +368,15 @@ settings_restore() {
         return 0
     fi
     # 0.6.260：没有备份说明上一次进程被强杀/手工脚本改过设置，地址可能还被钉在
-    # 夹具端口上（后续用例会集体打不开书）。这里无条件把地址与令牌拉回 NAS 默认。
+    # 夹具端口上（后续用例会集体打不开书）。这里无条件把地址与令牌拉回当前后端默认。
+    # 0.7.19：后续后端统一为 http://127.0.0.1:7777（本机 xread 服务，WSL1 与 Windows
+    # 共享 localhost 可直接连）；无备份时把夹具地址拉回这个默认，而不是旧的 NAS IP。
     if [ -f "$SETTINGS_FILE" ] && grep -q '127\.0\.0\.1:7791\|"fixture-token"' "$SETTINGS_FILE"; then
         python3 - "$SETTINGS_FILE" <<'PY'
 import re, sys
 path = sys.argv[1]
 txt = open(path, encoding="utf-8").read()
-txt = txt.replace("http://127.0.0.1:7791", "http://192.168.31.51:7777")
+txt = txt.replace("http://127.0.0.1:7791", "http://127.0.0.1:7777")
 txt = txt.replace('["token"] = "fixture-token"', '["token"] = ""')
 open(path, "w", encoding="utf-8").write(txt)
 PY
