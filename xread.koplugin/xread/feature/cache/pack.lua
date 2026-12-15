@@ -18,7 +18,7 @@ local M = {}
 local PARALLEL_IMAGES = 2
 
 local function get_ffiutil()
-    local ok, ffiutil = pcall(require, "ffi/util")
+    local ok, ffiutil = guard(function() return require("ffi/util") end)
     if ok and type(ffiutil) == "table"
         and type(ffiutil.runInSubProcess) == "function"
         and type(ffiutil.isSubProcessDone) == "function"
