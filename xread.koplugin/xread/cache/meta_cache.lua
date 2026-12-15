@@ -89,19 +89,16 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
             b.durChapterIndex = zero or b.durChapterIndex
             b.durChapterTime = tonumber(when_ts) or os.time()
             -- 0.7.19：把「标题口径章号」随进度一起落盘。dur_index 是 0-based，
-            -- ChapterNo.pos 要 1-based（+1）；没传 chapters 的老调用点保持原字段。
-            -- 只写正数章号，避免无编号书/异常目录把正确值冲成 0。
+            -- 换算与取数收在 ChapterNo.posFromDur（纯函数不抛错）；只写正数章号，
+            -- 避免无编号书/异常目录把正确值冲成 0。
             if zero and type(chapters) == "table" and #chapters > 0 then
-                local ok, no, tot = pcall(ChapterNo.pos, chapters, zero + 1,
+                local no, tot = ChapterNo.posFromDur(chapters, zero,
                     tonumber(b.totalChapterNum) or 0)
-                if ok then
-                    no, tot = tonumber(no), tonumber(tot)
-                    if no and no > 0 then
-                        b.durChapterNo = no
-                        b.durChapterNoAt = zero  -- hero 侧校验：章号必须属于当前 dur
-                    end
-                    if tot and tot > 0 then b.chapterTotalNo = tot end
+                if no and no > 0 then
+                    b.durChapterNo = no
+                    b.durChapterNoAt = zero  -- hero 侧校验：章号必须属于当前 dur
                 end
+                if tot and tot > 0 then b.chapterTotalNo = tot end
             end
             changed = true
             hit_pos = _i

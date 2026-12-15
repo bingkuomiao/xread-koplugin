@@ -287,6 +287,211 @@ local function trim_comic_cache(P, C)
     return del or 0, freed or 0
 end
 
+--- 0.7.19：漫画预取与取消原先内联在 M.setup 里，抽成模块级安装函数，
+-- 让 M.setup 不越 R7 的 700 行线。只依赖 XRead 与 SHARED 两个注入参数，
+-- 不新增 require 边（TC-58 依赖棘轮不变）。
+local function install_comic_prefetch(XRead, SHARED)
+function XRead:_cancelComicPrefetch(reason)
+    local job = SHARED._comic_job
+    if not job then return end
+    SHARED._comic_job = nil
+    job.cancelled = true
+    if job.pid then
+        local pid = job.pid
+        guard(ffiutil.terminateSubProcess, pid)
+        -- 非阻塞回收：每 0.4s waitpid(WNOHANG)，10 次不成再 kill 一次
+        local tries = 0
+        local function reap()
+            tries = tries + 1
+            local ok, done = guard(ffiutil.isSubProcessDone, pid)
+            if ok and done then return end
+            if tries > 10 then guard(ffiutil.terminateSubProcess, pid) return end
+            Timer.fire("cache.comic", 0.4, reap)
+        end
+        reap()
+    end
+    if job.part then
+        guard(os.remove, job.part)
+        guard(os.remove, job.part .. ".txt")
+    end
+    Plog.dlog("comic_prefetch", "cancel reason=%s", tostring(reason))
+end
+
+--- 0.7.10：同书跳章后裁掉旧方向残留的预取话（乱跳的加载侧根因）。
+-- job.key 是书级键，同书跳章不触发 _cancelComicPrefetch("replace")，旧队列整段留着
+-- 继续下完、每落一话刷一次目录灰底。这里统一裁一次：锚点用 start_index，保护本次两批
+-- 入队区间；正在下的子进程目标若落在集合外，终止并清 .part（只终止子进程，不取消整个
+-- job——新话还得继续下）。Poll 回调见 job.pid 消失且 .part 不在，会自然收尾。
+-- 跳章裁剪入口已下沉为模块级 trim_queue（守 R7/XRead 方法数棘轮），两处调用直调。
+
+--- 后台预取后续话（各自一话一包），不占 UI 线程。
+--- 用户翻到本话末尾时，下一话的包多半已经躺在磁盘上，直接切文件即可。
+--- @param count 往后预取几话（含正在读的下一话）
+function XRead:_prefetchComicChapters(book, chapters, from_index, count)
+    count = tonumber(count) or 1
+    if count < 1 or type(chapters) ~= "table" then return end
+    from_index = tonumber(from_index) or 1
+    local last = math.min(from_index + count - 1, #chapters)
+    if from_index > last then return end
+    local key = tostring(book.bookUrl or book.name or "")
+    local job = SHARED._comic_job
+    if job and (job.cancelled or job.key ~= key) then
+        self:_cancelComicPrefetch("replace")
+        job = nil
+    end
+    if not job then
+        job = { key = key, book = book, chapters = chapters, queue = {}, order = {},
+            cancelled = false, pid = nil, part = nil, worker_alive = false }
+        SHARED._comic_job = job
+    end
+    -- 入队（去重）；同书切话时把新范围并进来，不新起 worker
+    for i = from_index, last do
+        if not job.queue[i] then
+            job.queue[i] = true
+            job.order[#job.order + 1] = i
+        end
+    end
+    -- 0.7.9：以本次起点为锚重排待下载队列（离锚点近的优先，同距话号小的优先）。
+    -- 旧实现只 append 到队尾：用户从第 14 话跳回第 8 话时，13→17 方向的旧任务
+    -- 仍排在队首，worker 串行照单全收，落盘乱序（真机日志 chunk i=9,5,6,12...），
+    -- 每落一话又触发 trim + catalog_cache_notify —— 这是「灰底乱跳」的加载侧根因。
+    -- 正在下载的话已由 nextTarget 出队，重排不影响子进程，只收拾还没开始的。
+    order_by_near(job.order, from_index)
+    if job.worker_alive then
+        Plog.dlogd("comic_prefetch", "merge %d..%d queued=%d anchor=%d",
+            from_index, last, #job.order, from_index)
+        return
+    end
+    job.worker_alive = true
+    Plog.dlog("comic_prefetch", "begin %d..%d book=%s queued=%d",
+        from_index, last, tostring(book.name), #job.order)
+    local function finish()
+        job.worker_alive = false
+        SHARED.comic_visual = nil
+        if SHARED._comic_job == job then SHARED._comic_job = nil end
+        Plog.dlog("comic_prefetch", "done")
+    end
+    local function nextTarget()
+        while #job.order > 0 do
+            local i = table.remove(job.order, 1)
+            job.queue[i] = nil
+            local p = comicPathOf(book, i)
+            if ComicCache.packOk(p) and ComicCache.hasDone(p) then
+                Plog.dlogd("comic_prefetch", "skip i=%d reason=cached", i)
+            else
+                return i, p
+            end
+        end
+        return nil
+    end
+    local pump
+    pump = function()
+        if job.cancelled or SHARED._comic_job ~= job then finish() return end
+        -- 停止条件：换书（而不是 open_path 为空）。同书切话时 book 不变，队列继续跑。
+        if SHARED.book and tostring(SHARED.book.bookUrl or SHARED.book.name or "") ~= key then
+            Plog.dlogd("comic_prefetch", "stop reason=book_changed")
+            self:_cancelComicPrefetch("book_changed")
+            return
+        end
+        local target, path = nextTarget()
+        -- 0.6.229：目录「下载中」档——漫画预取时记下正在下的这一话。
+        if target then
+            SHARED.comic_visual = { key = key, index = target }
+        end
+        if not target then finish() return end
+        local ch = chapters[target]
+        if not ch then pump() return end
+        local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
+            -- 子进程里直接写包：父子共享文件系统
+            local Archiver = require("ffi/archiver")
+            local tmp = path .. ".part"
+            guard(os.remove, tmp)
+            local arc = Archiver.Writer:new{}
+            if not arc:open(tmp, "zip") then return end
+            arc:setZipCompression("store")
+            local ok_html, html = guard(function() return self.client:getBookContentRaw(ch, book) end)
+            if not ok_html then return end
+            local urls = self.client:extractImageUrls(html)
+            local mtime = os.time()
+            local okn, fail = 0, 0
+            for j, url in ipairs(urls) do
+                local data = self.client:downloadImage(url, nil, book.origin, 10)
+                if data then
+                    okn = okn + 1
+                    arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, j), data, mtime)
+                else
+                    fail = fail + 1
+                end
+            end
+            arc:close()
+            -- 子进程不能直接决定「完整」：把下载结果写给父进程，由它落 .done
+            -- expect 是「本话应该有几张图」，父进程用它判断是否下全（D3）
+            local f = io.open(path .. ".part.txt", "w")
+            if f then
+                f:write(string.format("ok=%d fail=%d expect=%d", okn, fail, #urls))
+                f:close()
+            end
+        end, false)
+        if not (ok_fork and type(pid) == "number") then
+            Plog.dlogw("comic_prefetch", "fork_failed i=%d", target)
+            finish()
+            return
+        end
+        job.pid, job.part = pid, path .. ".part"
+        Poll.every(0.5, function()
+            if job.cancelled or SHARED._comic_job ~= job then return false end
+            if not ffiutil.isSubProcessDone(pid, false) then return true end
+            job.pid = nil
+            local tmp = path .. ".part"
+            local okn, fail, expect = 0, 0, 0
+            local f = io.open(path .. ".part.txt", "r")
+            if f then
+                local s = f:read("*a") or ""
+                f:close()
+                okn = tonumber(s:match("ok=(%d+)") or 0) or 0
+                fail = tonumber(s:match("fail=(%d+)") or 0) or 0
+                expect = tonumber(s:match("expect=(%d+)") or 0) or 0
+            end
+            guard(os.remove, path .. ".part.txt")
+            if ComicCache.packOk(tmp) then
+                if lfs.attributes(path, "mode") == "file" then guard(os.remove, path) end
+                if os.rename(tmp, path) then
+                    if fail == 0 and okn > 0 then
+                        ComicCache.markDone(path, okn)
+                    else
+                        ComicCache.clearDone(path)
+                    end
+                    -- 0.6.148（D3）：身份清单（章节 url 打包时就知道）
+                    ComicCache.writeMan(path, {
+                        book = book.bookUrl or book.name,
+                        chapter = ch and (ch.url or ch.chapterUrl) or "",
+                        pages = okn,
+                        total = expect,
+                        complete = (fail == 0 and expect > 0 and okn >= expect),
+                    })
+                    Plog.dlog("comic_prefetch", "chunk i=%d bytes=%d ok=%d fail=%d",
+                        target, lfs.attributes(path, "size") or 0, okn, fail)
+                    -- 0.6.235：预取每落一话就过一遍额度闸（只扫目录，超限才删，当前话受保护）
+                    guard(function() self:trimComicCache(book, target) end)
+                    -- D13 相关：预取结果落盘后，若工具栏/面板正开着，刷新它的缓存提示
+                    if SHARED.catalog_cache_notify then guard(SHARED.catalog_cache_notify) end
+                else
+                    guard(os.remove, tmp)
+                    Plog.dlogw("comic_prefetch", "rename_failed i=%d", target)
+                end
+            else
+                guard(os.remove, tmp)
+                Plog.dlogw("comic_prefetch", "part_invalid i=%d", target)
+            end
+            job.part = nil
+            pump()
+            return false
+        end)
+    end
+    pump()
+end
+end
+
 local M = {}
 
 function M.setup(env)
@@ -296,205 +501,8 @@ function M.setup(env)
     local bookCacheStem = env.bookCacheStem
     local fileSize = env.fileSize
     local readable_error_parts = env.readable_error_parts
-    function XRead:_cancelComicPrefetch(reason)
-        local job = SHARED._comic_job
-        if not job then return end
-        SHARED._comic_job = nil
-        job.cancelled = true
-        if job.pid then
-            local pid = job.pid
-            guard(ffiutil.terminateSubProcess, pid)
-            -- 非阻塞回收：每 0.4s waitpid(WNOHANG)，10 次不成再 kill 一次
-            local tries = 0
-            local function reap()
-                tries = tries + 1
-                local ok, done = guard(ffiutil.isSubProcessDone, pid)
-                if ok and done then return end
-                if tries > 10 then guard(ffiutil.terminateSubProcess, pid) return end
-                Timer.fire("cache.comic", 0.4, reap)
-            end
-            reap()
-        end
-        if job.part then
-            guard(os.remove, job.part)
-            guard(os.remove, job.part .. ".txt")
-        end
-        Plog.dlog("comic_prefetch", "cancel reason=%s", tostring(reason))
-    end
+    install_comic_prefetch(XRead, SHARED)
 
-    --- 0.7.10：同书跳章后裁掉旧方向残留的预取话（乱跳的加载侧根因）。
-    -- job.key 是书级键，同书跳章不触发 _cancelComicPrefetch("replace")，旧队列整段留着
-    -- 继续下完、每落一话刷一次目录灰底。这里统一裁一次：锚点用 start_index，保护本次两批
-    -- 入队区间；正在下的子进程目标若落在集合外，终止并清 .part（只终止子进程，不取消整个
-    -- job——新话还得继续下）。Poll 回调见 job.pid 消失且 .part 不在，会自然收尾。
-    -- 跳章裁剪入口已下沉为模块级 trim_queue（守 R7/XRead 方法数棘轮），两处调用直调。
-
-    --- 后台预取后续话（各自一话一包），不占 UI 线程。
-    --- 用户翻到本话末尾时，下一话的包多半已经躺在磁盘上，直接切文件即可。
-    --- @param count 往后预取几话（含正在读的下一话）
-    function XRead:_prefetchComicChapters(book, chapters, from_index, count)
-        count = tonumber(count) or 1
-        if count < 1 or type(chapters) ~= "table" then return end
-        from_index = tonumber(from_index) or 1
-        local last = math.min(from_index + count - 1, #chapters)
-        if from_index > last then return end
-        local key = tostring(book.bookUrl or book.name or "")
-        local job = SHARED._comic_job
-        if job and (job.cancelled or job.key ~= key) then
-            self:_cancelComicPrefetch("replace")
-            job = nil
-        end
-        if not job then
-            job = { key = key, book = book, chapters = chapters, queue = {}, order = {},
-                cancelled = false, pid = nil, part = nil, worker_alive = false }
-            SHARED._comic_job = job
-        end
-        -- 入队（去重）；同书切话时把新范围并进来，不新起 worker
-        for i = from_index, last do
-            if not job.queue[i] then
-                job.queue[i] = true
-                job.order[#job.order + 1] = i
-            end
-        end
-        -- 0.7.9：以本次起点为锚重排待下载队列（离锚点近的优先，同距话号小的优先）。
-        -- 旧实现只 append 到队尾：用户从第 14 话跳回第 8 话时，13→17 方向的旧任务
-        -- 仍排在队首，worker 串行照单全收，落盘乱序（真机日志 chunk i=9,5,6,12...），
-        -- 每落一话又触发 trim + catalog_cache_notify —— 这是「灰底乱跳」的加载侧根因。
-        -- 正在下载的话已由 nextTarget 出队，重排不影响子进程，只收拾还没开始的。
-        order_by_near(job.order, from_index)
-        if job.worker_alive then
-            Plog.dlogd("comic_prefetch", "merge %d..%d queued=%d anchor=%d",
-                from_index, last, #job.order, from_index)
-            return
-        end
-        job.worker_alive = true
-        Plog.dlog("comic_prefetch", "begin %d..%d book=%s queued=%d",
-            from_index, last, tostring(book.name), #job.order)
-        local function finish()
-            job.worker_alive = false
-            SHARED.comic_visual = nil
-            if SHARED._comic_job == job then SHARED._comic_job = nil end
-            Plog.dlog("comic_prefetch", "done")
-        end
-        local function nextTarget()
-            while #job.order > 0 do
-                local i = table.remove(job.order, 1)
-                job.queue[i] = nil
-                local p = comicPathOf(book, i)
-                if ComicCache.packOk(p) and ComicCache.hasDone(p) then
-                    Plog.dlogd("comic_prefetch", "skip i=%d reason=cached", i)
-                else
-                    return i, p
-                end
-            end
-            return nil
-        end
-        local pump
-        pump = function()
-            if job.cancelled or SHARED._comic_job ~= job then finish() return end
-            -- 停止条件：换书（而不是 open_path 为空）。同书切话时 book 不变，队列继续跑。
-            if SHARED.book and tostring(SHARED.book.bookUrl or SHARED.book.name or "") ~= key then
-                Plog.dlogd("comic_prefetch", "stop reason=book_changed")
-                self:_cancelComicPrefetch("book_changed")
-                return
-            end
-            local target, path = nextTarget()
-            -- 0.6.229：目录「下载中」档——漫画预取时记下正在下的这一话。
-            if target then
-                SHARED.comic_visual = { key = key, index = target }
-            end
-            if not target then finish() return end
-            local ch = chapters[target]
-            if not ch then pump() return end
-            local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
-                -- 子进程里直接写包：父子共享文件系统
-                local Archiver = require("ffi/archiver")
-                local tmp = path .. ".part"
-                guard(os.remove, tmp)
-                local arc = Archiver.Writer:new{}
-                if not arc:open(tmp, "zip") then return end
-                arc:setZipCompression("store")
-                local ok_html, html = guard(function() return self.client:getBookContentRaw(ch, book) end)
-                if not ok_html then return end
-                local urls = self.client:extractImageUrls(html)
-                local mtime = os.time()
-                local okn, fail = 0, 0
-                for j, url in ipairs(urls) do
-                    local data = self.client:downloadImage(url, nil, book.origin, 10)
-                    if data then
-                        okn = okn + 1
-                        arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, j), data, mtime)
-                    else
-                        fail = fail + 1
-                    end
-                end
-                arc:close()
-                -- 子进程不能直接决定「完整」：把下载结果写给父进程，由它落 .done
-                -- expect 是「本话应该有几张图」，父进程用它判断是否下全（D3）
-                local f = io.open(path .. ".part.txt", "w")
-                if f then
-                    f:write(string.format("ok=%d fail=%d expect=%d", okn, fail, #urls))
-                    f:close()
-                end
-            end, false)
-            if not (ok_fork and type(pid) == "number") then
-                Plog.dlogw("comic_prefetch", "fork_failed i=%d", target)
-                finish()
-                return
-            end
-            job.pid, job.part = pid, path .. ".part"
-            Poll.every(0.5, function()
-                if job.cancelled or SHARED._comic_job ~= job then return false end
-                if not ffiutil.isSubProcessDone(pid, false) then return true end
-                job.pid = nil
-                local tmp = path .. ".part"
-                local okn, fail, expect = 0, 0, 0
-                local f = io.open(path .. ".part.txt", "r")
-                if f then
-                    local s = f:read("*a") or ""
-                    f:close()
-                    okn = tonumber(s:match("ok=(%d+)") or 0) or 0
-                    fail = tonumber(s:match("fail=(%d+)") or 0) or 0
-                    expect = tonumber(s:match("expect=(%d+)") or 0) or 0
-                end
-                guard(os.remove, path .. ".part.txt")
-                if ComicCache.packOk(tmp) then
-                    if lfs.attributes(path, "mode") == "file" then guard(os.remove, path) end
-                    if os.rename(tmp, path) then
-                        if fail == 0 and okn > 0 then
-                            ComicCache.markDone(path, okn)
-                        else
-                            ComicCache.clearDone(path)
-                        end
-                        -- 0.6.148（D3）：身份清单（章节 url 打包时就知道）
-                        ComicCache.writeMan(path, {
-                            book = book.bookUrl or book.name,
-                            chapter = ch and (ch.url or ch.chapterUrl) or "",
-                            pages = okn,
-                            total = expect,
-                            complete = (fail == 0 and expect > 0 and okn >= expect),
-                        })
-                        Plog.dlog("comic_prefetch", "chunk i=%d bytes=%d ok=%d fail=%d",
-                            target, lfs.attributes(path, "size") or 0, okn, fail)
-                        -- 0.6.235：预取每落一话就过一遍额度闸（只扫目录，超限才删，当前话受保护）
-                        guard(function() self:trimComicCache(book, target) end)
-                        -- D13 相关：预取结果落盘后，若工具栏/面板正开着，刷新它的缓存提示
-                        if SHARED.catalog_cache_notify then guard(SHARED.catalog_cache_notify) end
-                    else
-                        guard(os.remove, tmp)
-                        Plog.dlogw("comic_prefetch", "rename_failed i=%d", target)
-                    end
-                else
-                    guard(os.remove, tmp)
-                    Plog.dlogw("comic_prefetch", "part_invalid i=%d", target)
-                end
-                job.part = nil
-                pump()
-                return false
-            end)
-        end
-        pump()
-    end
 
     --- 0.7.8：漫画包额度回收。
     --- 保护窗口（无条件留）：当前话-1、当前话、当前话+1..+comic_chapters 配置话数

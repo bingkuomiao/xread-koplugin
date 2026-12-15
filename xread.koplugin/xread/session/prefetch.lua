@@ -372,6 +372,10 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
         if self.chapter_cache:has(book, index, _hit_url) then
             clearTask()
             Plog.dlogd("open_chapter", "index=%d hit=prefetch wait=%.1fs", index, tries * 0.2)
+            -- 0.7.20（P2）：预取落盘等待进 first_frame 行，省得再从秒级日志里反推
+            if self._open_e2e then
+                self._open_e2e.prefetch_ms = math.floor(tries * 0.2 * 1000)
+            end
             doOpen()
             return false
         end

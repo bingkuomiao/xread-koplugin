@@ -139,6 +139,17 @@ function M.pos(chapters, index, total)
     return n or index, m
 end
 
+--- posFromDur：dur（0-based 进度下标）→ 标题口径章号，供书架进度落盘。
+-- 纯函数、不抛错：chapters 缺失或异常时返回 nil，调用方据此跳过落盘。
+-- 0-based 与 1-based 的换算只在这里出现一次，避免各调用点各自 +1 加错。
+-- @return no（标题口径章号，取不到为 nil）, tot（总章数，取不到为 nil）
+function M.posFromDur(chapters, dur_index, total)
+    local zero = tonumber(dur_index)
+    if not zero or type(chapters) ~= "table" or #chapters == 0 then return nil end
+    local no, tot = M.pos(chapters, zero + 1, total)
+    return tonumber(no), tonumber(tot)
+end
+
 --- 总章数：最后一条可解析的编号。整本都没有编号时回退 total。
 function M.total(chapters, total)
     total = tonumber(total) or 0

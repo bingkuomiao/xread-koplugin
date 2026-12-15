@@ -369,9 +369,13 @@ function XRead:testConnection(opts)
     end, { force = true, timeout = 2.5, connecting = not quiet, quiet = quiet,
            on_fail = function(reason)
                -- 探活就没通：同样要给面板一个结论（原来只弹「后端不可达」卡）
+               -- 0.7.19：这一支也要过 readable_error——没被 map_socket_err 认出来的
+               -- errno 会把英文原文（Transport endpoint is not connected）直接
+               -- 拼进状态行，用户看不懂。
+               local why = readable_error(tostring(reason))
                report(false,
-                   T(_("连接失败：%1"), tostring(reason)),
-                   T(_("连接失败：%1"), addr), tostring(reason))
+                   T(_("连接失败：%1"), why),
+                   T(_("连接失败：%1"), addr), why)
            end })
     if started == false then
         -- 没填地址就没探活：别让面板一直停在「正在检测」

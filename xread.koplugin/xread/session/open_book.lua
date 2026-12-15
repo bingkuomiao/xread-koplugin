@@ -220,6 +220,11 @@ function XRead:openBook(book, opts)
         return
     end
     Perf.begin("open_book")
+    -- 0.7.20（P2）：端到端「点击 → 用户真正看到首帧」。终点在
+    -- Repaint.on_after_paint（UIManager:_repaint 返回之后），不是 setDirty ——
+    -- e-ink 上标脏区不等于画出来，老埋点就是在这里量偏的。
+    Perf.begin("first_frame")
+    self._open_e2e = {}
     -- 开书优先：先把「抢网络/抢 UI 线程」的后台任务全部停掉，再走网络取章节。
     -- 之前从书架点书慢，就是因为书架显示后还有一串目录预取、封面下载和
     -- health 心跳排队（都是同步阻塞请求），和开书互相等。
@@ -299,6 +304,10 @@ function XRead:openBook(book, opts)
     Plog.dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
         tostring(book and book.name), start, tostring(chapters and #chapters or 0),
         tostring(cached_first), tostring(using_stale))
+    if self._open_e2e then
+        self._open_e2e.cached_first = cached_first and true or false
+        self._open_e2e.comic = isComic(book) and true or false
+    end
     -- 0.6.116 开书加速：无本地缓存时，fork 子进程并行抓当前章正文（与探活同跑），
     -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
     if not cached_first and chapters and not isComic(book) then
@@ -382,12 +391,21 @@ function XRead:openBook(book, opts)
         -- 0.7.13：显式指定了章节就不拉——那是用户刚点的目录/封面，不能被云端顶掉。
         if self:syncOnOpenEnabled() and not explicit then
             -- 0.7.19：异步等云端进度（最多 1.5s，期间 UI 可响应）；拿不到按本地进度开
+            -- 0.7.20（P2）：这段等待单独计量，写进 first_frame 行（云同步是前置等待的大头）
+            local _cloud_t0 = Perf.now_ms()
+            if self._open_e2e then self._open_e2e.sync_open = true end
             awaitCloudChapterIndex(self, book, function(cloud)
+                if self._open_e2e and _cloud_t0 then
+                    self._open_e2e.cloud_ms = math.floor(Perf.now_ms() - _cloud_t0)
+                end
                 self:runQuiet(function() continueOpen(cloud, true) end)
             end)
             return
         elseif explicit then
             Plog.dlog("sync_open", "skip reason=explicit index=%d", explicit)
+            if self._open_e2e then self._open_e2e.sync_open = false end
+        else
+            if self._open_e2e then self._open_e2e.sync_open = false end
         end
         self:runQuiet(function() continueOpen(nil, false) end)
     end

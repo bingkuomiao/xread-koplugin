@@ -27,6 +27,48 @@ local _paints = {}
 --       gen 是代次，只有最后一代有权解除；defer_gen 记录「等待下一个人接手」的那一代。
 local _freeze = { gen = 0, active = false, orig_repaint = nil, defer_gen = nil }
 
+-- 0.7.20（P2）：真正上屏之后的回调。
+-- KOReader 的上屏出口只有 UIManager:_repaint，Screen:refresh 发生在它末尾；
+-- 从 _repaint 返回就代表这一帧已经交给屏幕 —— setDirty 只是标记脏区，不是上屏。
+-- 冻结期间 _repaint 被短路（缓冲没画、屏没刷），那一帧不算上屏，所以不触发回调。
+-- 回调一次性：注册后下一帧上屏完就清空，不做常驻挂钩，避免每帧都过一遍 Lua 表。
+local _after_paint = {}
+local _after_paint_hooked = false
+
+local function installAfterPaintHook()
+    if _after_paint_hooked then return end
+    local orig = UIManager._repaint
+    if type(orig) ~= "function" then return end
+    _after_paint_hooked = true
+    -- 一次性：回调跑完立刻把自己摘掉，把 _repaint 还原成原函数。
+    -- 常驻替换上屏出口会和 suspend_render/resume_render 的保存-还原互相覆盖
+    -- （冻结保存的是我这一层，恢复时又可能把我这层整体换掉），
+    -- 实测会让「换章 + 目录跳章」用例出现状态被提前释放。摘掉最省心。
+    local wrapper
+    local function unhook()
+        if UIManager._repaint == wrapper then UIManager._repaint = orig end
+        _after_paint_hooked = false
+    end
+    wrapper = function(...)
+        local frozen = _freeze.active
+        orig(...)
+        if frozen or #_after_paint == 0 then return end
+        local cbs = _after_paint
+        _after_paint = {}
+        unhook()
+        for i = 1, #cbs do guard(cbs[i]) end
+    end
+    UIManager._repaint = wrapper
+end
+
+--- 注册一次性「这一帧上屏完成后」回调；冻结期内的刷新不算上屏，不触发。
+function M.on_after_paint(cb)
+    if type(cb) ~= "function" then return end
+    installAfterPaintHook()
+    if not _after_paint_hooked then return end
+    _after_paint[#_after_paint + 1] = cb
+end
+
 --- 累计计数，诊断/自动验收用。
 M.stats = {
     full_requests = 0,

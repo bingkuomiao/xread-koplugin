@@ -71,6 +71,12 @@ local function map_socket_err(err)
     if msg:find("name or service", 1, true) or msg:find("host not found", 1, true) then
         return "无法解析主机名"
     end
+    -- 0.7.19：WSL1/部分内核在目标端口没有监听时给的是 ENOTCONN
+    -- （Transport endpoint is not connected），既不是 refused 也不是 timeout，
+    -- 之前会把这句英文原样甩到状态行。文案要带可读原因，别回退成 errno 原文。
+    if msg:find("not connected", 1, true) then
+        return "端口不通（服务未启动或无响应）"
+    end
     return msg
 end
 

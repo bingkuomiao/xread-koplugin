@@ -973,6 +973,7 @@ function M.run(ctx)
             -- 现在先轮询到阅读器真的就绪（书、章表、文档路径三者对齐）再开目录。
             local tries = 0
             local stable = 0
+            local why = "-"
             local function wait_ready()
                 tries = tries + 1
                 local ui = self.ui
@@ -980,20 +981,35 @@ function M.run(ctx)
                 -- 首页构建提速后，flow 会比「开书收尾」更早走到这里，抢跑会出现
                 -- 「正文已换到第 20 章、记账/章表还是第 10 章」的假失败。
                 -- 这条 flow 验的是「目录跳章后的页脚一致性」，不是「开书途中抢跳」。
-                local ready = ui and ui.document and ui.document.file
+                --
+                -- 0.7.20：只判 doc_switching 仍会漏半拍。首次开书收尾的第二次换文档
+                -- （reason=start 落到上次读的章）与目录跳章几乎同时发生：那一刻
+                -- doc_switching 可能已清、而章级「换章中」标记 _chapter_turning 还在，
+                -- 正文换了、记账还停在上一章，撞上就是「跳飞」（停在 _10.html）。
+                -- 所以两个静默标记一起等，并要求 txt_path 连续 3 次对齐当前文档。
+                local doc_ok = ui and ui.document and ui.document.file
                     and SHARED.book and SHARED.chapters
                     and not SHARED.doc_switching
-                    and SHARED.txt_path == ui.document.file
+                    and not SHARED._chapter_turning
+                local path_ok = doc_ok and (SHARED.txt_path == ui.document.file)
+                local ready = path_ok and true or false
+                if not ready then
+                    why = string.format("doc=%s book=%s ch=%s ds=%s turn=%s txt=%s",
+                        tostring(ui and ui.document and ui.document.file),
+                        tostring(SHARED.book ~= nil), tostring(SHARED.chapters ~= nil),
+                        tostring(SHARED.doc_switching), tostring(SHARED._chapter_turning),
+                        tostring(SHARED.txt_path))
+                end
                 -- 0.6.289：ready 只代表「此刻状态齐」，不代表「开书收尾已经停下来」。
-                -- 首页构建变快后，flow 会在开书收尾的第二次换文档刚起步时就开目录，
-                -- 于是跳章和那次换文档撞车。连续 3 次（约 1s）都齐才算稳。
+                -- 连续 3 次（约 1.5s）都齐才算稳。
                 if ready then stable = stable + 1 else stable = 0 end
-                if (not ready or stable < 3) and tries < 40 then   -- 最多等 20s
+                if stable < 3 and tries < 60 then   -- 最多等 30s
                     UIManager:scheduleIn(0.5, wait_ready)
                     return
                 end
                 Autotest.log("catalog_jump ready tries=" .. tostring(tries)
-                    .. " ready=" .. tostring(ready and true or false))
+                    .. " ready=" .. tostring(ready and true or false)
+                    .. " stable=" .. tostring(stable) .. " why=" .. tostring(why))
                 self:showReaderCatalog()
                 UIManager:scheduleIn(2, function()
                     local book, chapters = SHARED.book, SHARED.chapters

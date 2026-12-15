@@ -127,6 +127,11 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     if self._open_chapter_key == _open_key
         and (_open_now - (self._open_chapter_at or 0)) < 0.6 then
         Plog.dlog("open_book", "dedupe chapter key=%s", _open_key)
+        -- 0.7.20（P2）：早退也要收口。0.6.170 起这条去重 return 排在 Perf.finish 之前，
+        -- 双击时 open_book 的 begin 永远不闭合，诊断日志里只剩一次「超长开书」。
+        Perf.finish("open_book", "reason=dedupe")
+        Perf.finish("first_frame", "reason=dedupe")
+        if self._open_e2e then self._open_e2e = nil end
         return
     end
     self._open_chapter_key, self._open_chapter_at = _open_key, _open_now

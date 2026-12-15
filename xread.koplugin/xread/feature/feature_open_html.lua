@@ -83,6 +83,20 @@ function M.open(ctx, self, path, after_open)
             local resumed = false
             guard(function() resumed = Repaint.resume_render(freeze_gen) end)
             guard(function() Repaint.setDirty(nil, "full") end)
+            -- 0.7.20（P2）：这一帧就是用户看到的首帧。挂在「上屏完成」而不是 setDirty，
+            -- 否则量的还是「发起刷」，和 reader_open 是同一个盲区。
+            guard(function()
+                Repaint.on_after_paint(function()
+                    local e2e = self._open_e2e
+                    if not e2e then return end
+                    self._open_e2e = nil
+                    Perf.finish("first_frame", string.format(
+                        "cached_first=%s sync_on_open=%s comic=%s cloud_ms=%s prefetch_ms=%s",
+                        tostring(e2e.cached_first == true), tostring(e2e.sync_open == true),
+                        tostring(e2e.comic == true), tostring(e2e.cloud_ms or -1),
+                        tostring(e2e.prefetch_ms or -1)))
+                end)
+            end)
             if not resumed then
                 -- 冻结已被更新的一次换章接管：恢复与 settle 都交给它，这里不再补刷，
                 -- 否则连点换章会叠出多次整屏全刷（真机就是连闪几下黑屏）。
