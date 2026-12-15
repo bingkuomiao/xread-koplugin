@@ -253,13 +253,15 @@ function XRead:withBackend(fn, opts)
         self:clearBackendDown()
         -- 0.7.14：探活通过 = 后端此刻可达，顶部立刻回到「已连接」，不等心跳
         self:pushConnStatus(true)
-        local ok_fn, err = Safe.safe(fn)
+        local ok_fn, err_id, err_text = Safe.safe(fn)
         if not ok_fn then
-            logger.warn("xread guarded task failed:", tostring(err))
-            local body, hint = readable_error_parts(err)
+            -- 0.7.19：第二个返回值是 E 号，人话原文在第三个；给用户看原文，E 号进日志。
+            logger.warn("xread guarded task failed:", tostring(err_id), tostring(err_text))
+            local body, hint = readable_error_parts(tostring(err_text or err_id))
             self:showInfo{ title = _("失败"), msg = body, note = hint }
             if type(opts.on_fail) == "function" then
-                Safe.safe(opts.on_fail, err)
+                -- on_fail 仍传 E 号：调用方（如 open_book）用它区分「探活失败」与「任务内抛错」
+                Safe.safe(opts.on_fail, err_id)
             end
         end
     end)
@@ -363,9 +365,10 @@ function XRead:ensureLogin()
         return false
     end
     self.client.address = address
-    local ok, err = Safe.safe(function() self.client:login(user, pass) end)
+    local ok, err_id, err_text = Safe.safe(function() self.client:login(user, pass) end)
     if not ok then
-        local body, hint = readable_error_parts(err)
+        -- 0.7.19：原因取第三个返回值（原文），只取第二个会显示成 E 号
+        local body, hint = readable_error_parts(tostring(err_text or err_id))
         self:showInfo{ title = _("登录失败"), msg = body, note = hint }
         return false
     end
@@ -404,12 +407,13 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     end
 
     local function doLogin()
-        local ok, err = Safe.safe(function() self.client:login(username, password) end)
+        local ok, err_id, err_text = Safe.safe(function() self.client:login(username, password) end)
         if not ok then
             -- 0.6.111：登录失败即解除切换标记，并给出明确的账号密码提示。 文案必须含「请检查用户名或密码」——用户改错账号保存时要能看懂是账号问题，
             -- 而不是被「首页加载失败 / 暂时取不到书架」这种网络误导文案盖住。 0.6.139：提示精简。原来正文是「账号已保存，但重新登录失败，请检查用户名或密码」，
             -- note 又把服务器原话「登录失败: 密码错误」整行贴上去 —— 同一件事说三遍。 现在固定一句结论，note 只留服务器原话去掉「登录失败:」前缀，当原因用。
-            local body, hint = readable_error_parts(err)
+            -- 0.7.19：原因取第三个返回值（原文），只取第二个会让 note 变成 E 号
+            local body, hint = readable_error_parts(tostring(err_text or err_id))
             body = strip_error_prefix(body)
             self:showInfo{
                 msg = _("账号已保存，登录失败，请检查用户名或密码"),

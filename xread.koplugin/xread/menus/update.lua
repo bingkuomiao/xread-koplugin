@@ -515,13 +515,14 @@ install_about = function(XRead, env)
             local user = tostring(self:getSetting("username", "") or "")
             local pass = tostring(self:getSetting("password", "") or "")
             if user ~= "" and pass ~= "" then
-                local ok_login, login_err = guard(function()
+                local ok_login, login_err_id, login_err = guard(function()
                     self.client.address = self:backendAddress()
                     self.client:login(user, pass)
                     self._token_addr = self:backendAddress()
                     self._token_user = user
                 end)
-                if not ok_login then reason = login_err end
+                -- 0.7.19：取原文（第三个返回值），只取第二个会让版本行显示成 E 号
+                if not ok_login then reason = tostring(login_err or login_err_id) end
             else
                 reason = _("未设置账号密码")
             end

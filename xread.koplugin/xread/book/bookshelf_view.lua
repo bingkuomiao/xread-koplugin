@@ -23,7 +23,7 @@ function M.setup(env)
         Perf.begin("shelf_build")
         local want_last = (page == "last" or page == -1)
         page = tonumber(page) or 1
-        local ok, books
+        local ok, books, books_err
         -- 0.6.213：书架页与首页同一策略——有本地书架先渲染，再后台刷新。 旧实现每次进书架都同步 getBookshelf，后端 200–400ms 直接进入
         -- shelf_build 中位；先读缓存可把首屏稳定压到目标内。
         local src = cached_books and "cache" or "network"
@@ -34,16 +34,18 @@ function M.setup(env)
             if cached and #cached > 0 then
                 ok, books, src = true, cached, "cache"
             else
-                ok, books = Err.safe("net", "shelf.load", nil,
+                ok, books, books_err = Err.safe("net", "shelf.load", nil,
                     function() return self.client:getBookshelf() end)
             end
         end
         if not ok then
-            Plog.dlogw("shelf_refresh", "fail src=%s err=%s", src, tostring(books))
+            -- 0.7.19：失败时第二个返回值是 E 号，原因取第三个（原文），否则卡片 note 只显示「EX0001」
+            local why = tostring(books_err or books or "")
+            Plog.dlogw("shelf_refresh", "fail src=%s err=%s", src, why)
             self:showBackendIssue{
                 title = _("获取书架失败"),
                 msg = _("书架暂时取不到"),
-                note = tostring(books),
+                note = why,
             }
             -- 书架没开起来：恢复首页心跳（openShelf 开头为让路停掉了它）
             local home = self._home_view

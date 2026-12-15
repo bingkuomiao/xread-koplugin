@@ -90,6 +90,42 @@ need(sl, "Paths.diagDir()", "日志未放进 diagDir")
 need(sl, "D.cleanup()", "启动未清理历史诊断包")
 need(sl, "rotate_log_if_needed", "日志缺轮转")
 need(sl, "LOG_MAX_BYTES", "日志缺大小上限常量")
+
+# ---- 7 同类复查（0.7.19 第二轮）：错误原文不再被 E 号顶掉 + 无网入口不再裸同步 ----
+assert "readable_error_parts(err)" not in be, "backend.lua 仍有把 E 号当文案的 readable_error_parts(err)"
+need(be, "readable_error_parts(tostring(err_text or err_id))", "ensureLogin/doLogin 未取原文原因")
+need(be, "local ok_fn, err_id, err_text = Safe.safe(fn)", "withBackend 任务失败未取原文")
+need(be, "Safe.safe(opts.on_fail, err_id)", "withBackend on_fail 传参契约被改（需保持 E 号）")
+ah = read("xread/net/async_http.lua")
+need(ah, "local ok, err_id, err_text = Safe.safe(", "async_http childFetch 未取第三返回值")
+need(ah, 'tostring(err_text or err_id):gsub', "async_http 仍把 E 号写进结果文件")
+pf = read("xread/session/prefetch.lua")
+need(pf, "local ok, err_id, err_text = guard(", "openChapterPrefetched 失败未取原文")
+su = read("xread/host/shelf_ui.lua")
+need(su, "local ok, err_id, err_text = guard(function() self:showHome(", "返回首页失败未取原文")
+need(up, "local ok_login, login_err_id, login_err = guard(", "关于页补登录失败未取原文")
+need(cl, "local ok, res, res_text = Safe.safe(", "getServerVersion 失败未取原文")
+pk = read("xread/feature/cache/pack.lua")
+need(pk, "local ok_loop, loop_err_id, loop_err_text = guard(", "漫画打包失败未取原文")
+need(pk, "return 0, 0, tostring(loop_err_text or loop_err_id)", "漫画打包失败仍返回 E 号")
+bv = read("xread/book/bookshelf_view.lua")
+need(bv, "local ok, books, books_err", "书架加载失败未取原文")
+assert "note = tostring(books)" not in bv, "书架失败卡 note 仍可能显示 E 号"
+cc = read("xread/cache/cover_cache.lua")
+need(cc, "local ok, result, result_text = Safe.safe(", "封面解码失败未取原文")
+sv = read("xread/menus/server.lua")
+i = sv.index("function XRead:showShelfManage()")
+body = sv[i:i + 1400]
+need(body, "self:withBackend(", "书架管理未探活直接同步请求")
+need(body, "readable_error(tostring(books_err or books or \"\"))", "书架管理失败未给具体原因")
+i = sv.index("local function doMoveGroup()")
+body = sv[i:i + 1800]
+need(body, "self:withBackend(", "移动分组未探活")
+co = read("xread/feature/cache/cache_ops.lua")
+i = co.index("function XRead:chooseBookToCache()")
+body = co[i:i + 2200]
+need(body, "self:withBackend(", "选择缓存书籍未探活（裸同步 getBookshelf）")
+need(body, "guard(function() return self.client:getBookshelf() end)", "选择缓存书籍未加异常守卫")
 print("OK 183 contracts")
 PY
 RC=$?

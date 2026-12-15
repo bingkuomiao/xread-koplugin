@@ -90,7 +90,7 @@ local function packComicRange(self, book, chapters, opts)
     local truncated = false
     -- 用 pcall 包住整个下载 + 写包过程：任何异常都必须能走到 arc:close()，
     -- 否则 libarchive 句柄泄漏，并留下半个 .cbz（下次会被当成完整缓存直接打开）。
-    local ok_loop, loop_err = guard(function()
+    local ok_loop, loop_err_id, loop_err_text = guard(function()
         for i = opts.first, math.min(opts.last, #chapters) do
             if deadline and os.time() > deadline then
                 Plog.dlogd("comic_pack", "budget_stop i=%d images=%d", i, total_img)
@@ -163,7 +163,8 @@ local function packComicRange(self, book, chapters, opts)
     guard(arc.close, arc)
     if not ok_loop then
         guard(os.remove, tmp)
-        return 0, 0, loop_err
+        -- 0.7.19：返回原文（第三个返回值）给上层弹窗，E 号只进日志
+        return 0, 0, tostring(loop_err_text or loop_err_id)
     end
     if total_img == 0 then
         guard(os.remove, tmp)      -- 不留 0 图片的坏 cbz

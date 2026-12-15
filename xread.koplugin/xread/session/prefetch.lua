@@ -308,13 +308,14 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
     -- Trapper 上下文已结束，再 wrap 一层会让 openAtChapter 静默失败（真机表现为
     -- 「点一次书进不去，多点几次缓存命中走同步路径才行」）。这里用轻量 pcall 兜底即可。
     local function doOpen()
-        local ok, err = guard(function()
+        local ok, err_id, err_text = guard(function()
             self:openAtChapter(book, chapters, index, after_open, land)
         end)
         if not ok then
-            logger.warn("xread openChapterPrefetched failed:", tostring(err))
+            -- 0.7.19：第二个返回值是 E 号，弹给用户的必须是第三个人话原文
+            logger.warn("xread openChapterPrefetched failed:", tostring(err_id), tostring(err_text))
             guard(function() ProgressToast.close() end)
-            local body, hint = readable_error_parts(tostring(err))
+            local body, hint = readable_error_parts(tostring(err_text or err_id))
             self:showInfo{ title = _("失败"), msg = body, note = hint }
         end
     end

@@ -36,7 +36,7 @@ end
 
 -- 子进程里执行：只碰 socket / 文件
 local function childFetch(path, url, tt)
-    local ok, err = Safe.safe(function()
+    local ok, err_id, err_text = Safe.safe(function()
         local Net = require("xread.net.api")
         local chunks = {}
         local ok_req, code = Net.request({
@@ -49,7 +49,9 @@ local function childFetch(path, url, tt)
         writeResult(path, "OK\n" .. tostring(tonumber(code) or 0) .. "\n" .. table.concat(chunks))
     end)
     if not ok then
-        writeResult(path, "ERR " .. tostring(err):gsub("[\r\n]+", " "))
+        -- 0.7.19：与 backend_probe 同一坑——第二个返回值是 E 号，第三个才是人话。
+        -- 旧写法把 E 号写进结果文件，「关于本机 → 后端版本」就会显示「未获取到（EX0001）」。
+        writeResult(path, "ERR " .. tostring(err_text or err_id):gsub("[\r\n]+", " "))
     end
 end
 

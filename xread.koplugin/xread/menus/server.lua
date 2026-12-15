@@ -120,14 +120,23 @@ function M.setup(env)
     end
 
     function XRead:showShelfManage()
-        self:runQuiet(function()
-            if not self:ensureLogin() then return end
-            local ok, books = Safe.safe(function() return self.client:getBookshelf() end)
-            if not ok or type(books) ~= "table" or #books == 0 then
-                self:showInfo(_("书架为空"))
-                return
-            end
-            self:_showShelfManageDialog(books, {}, 1)
+        -- 0.7.19：原来不探活直接在 UI 线程同步 getBookshelf（无网时冻 12s 超时后误报「书架为空」）。
+        -- 改成与首页/书架同一套：先 2.5s 探活，通过后再走后台协程。
+        self:withBackend(function()
+            self:runQuiet(function()
+                if not self:ensureLogin() then return end
+                local ok, books, books_err = Safe.safe(function() return self.client:getBookshelf() end)
+                if not ok or type(books) ~= "table" then
+                    local why = readable_error(tostring(books_err or books or ""))
+                    self:showInfo{ title = _("获取书架失败"), msg = why }
+                    return
+                end
+                if #books == 0 then
+                    self:showInfo(_("书架为空"))
+                    return
+                end
+                self:_showShelfManageDialog(books, {}, 1)
+            end)
         end)
     end
 
@@ -283,44 +292,48 @@ function M.setup(env)
                 if selected[url] then targets[#targets + 1] = book end
             end
             if #targets == 0 then self:showInfo(_("先勾选要移动的书")); return end
-            self:runQuiet(function()
-                if not self:ensureLogin() then return end
-                local okg, groups = Safe.safe(function() return self.client:getBookGroups() end)
-                if not okg or type(groups) ~= "table" then
-                    self:showInfo(_("获取分组失败"))
-                    return
-                end
-                local items = {
-                    { text = _("未分组"), group_id = "" },
-                }
-                for _, g in ipairs(groups) do
-                    items[#items + 1] = {
-                        text = tostring(g.groupName or g.name or g.groupId),
-                        group_id = tostring(g.groupId or g.id or ""),
-                    }
-                end
-                for _it, it in ipairs(items) do
-                    local gid = it.group_id
-                    it.callback = function()
-                        Trapper:wrap(function()
-                            local ok_n, fail_n = 0, 0
-                            for _ti, b in ipairs(targets) do
-                                local nb = util.tableDeepCopy(b) or b
-                                nb.group = gid
-                                local okm = Safe.safe(function() self.client:saveBook(nb) end)
-                                if okm then ok_n = ok_n + 1 else fail_n = fail_n + 1 end
-                            end
-                            Trapper:clear()
-                            if fail_n > 0 then self:showInfo(T(_("移动失败 %1 本"), fail_n)) end
-                        end)
+            -- 0.7.19：先探活再拉分组，避免无网时在 UI 线程同步等超时（同 showShelfManage）
+            self:withBackend(function()
+                self:runQuiet(function()
+                    if not self:ensureLogin() then return end
+                    local okg, groups, groups_err = Safe.safe(function() return self.client:getBookGroups() end)
+                    if not okg or type(groups) ~= "table" then
+                        local why = readable_error(tostring(groups_err or groups or ""))
+                        self:showInfo{ title = _("获取分组失败"), msg = why }
+                        return
                     end
-                end
-                UIManager:show(Menu:new{
-                    title = T(_("移动 %1 本到分组"), #targets),
-                    item_table = items,
-                    width = Screen:getWidth(),
-                    height = Screen:getHeight(),
-                })
+                    local items = {
+                        { text = _("未分组"), group_id = "" },
+                    }
+                    for _, g in ipairs(groups) do
+                        items[#items + 1] = {
+                            text = tostring(g.groupName or g.name or g.groupId),
+                            group_id = tostring(g.groupId or g.id or ""),
+                        }
+                    end
+                    for _it, it in ipairs(items) do
+                        local gid = it.group_id
+                        it.callback = function()
+                            Trapper:wrap(function()
+                                local ok_n, fail_n = 0, 0
+                                for _ti, b in ipairs(targets) do
+                                    local nb = util.tableDeepCopy(b) or b
+                                    nb.group = gid
+                                    local okm = Safe.safe(function() self.client:saveBook(nb) end)
+                                    if okm then ok_n = ok_n + 1 else fail_n = fail_n + 1 end
+                                end
+                                Trapper:clear()
+                                if fail_n > 0 then self:showInfo(T(_("移动失败 %1 本"), fail_n)) end
+                            end)
+                        end
+                    end
+                    UIManager:show(Menu:new{
+                        title = T(_("移动 %1 本到分组"), #targets),
+                        item_table = items,
+                        width = Screen:getWidth(),
+                        height = Screen:getHeight(),
+                    })
+                end)
             end)
         end
         -- 底部按钮行

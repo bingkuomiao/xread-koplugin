@@ -59,34 +59,45 @@ function M.setup(env)
     -- ---------- 整本预缓存（后端） ----------
 
     function XRead:chooseBookToCache()
-        local books = self.client:getBookshelf()
-        if #books == 0 then self:showInfo(_("书架为空")); return end
-        local items = {}
-        for _i, book in ipairs(books) do
-            items[#items + 1] = {
-                text = (book.name or "?") .. "　" .. (book.author or ""),
-                callback = function()
-                    if Autotest.enabled() then
-                        Autotest.log("cache_confirm ok=缓存")
-                    end
-                    MessageBox.confirm{
-                        title = _("缓存书籍"),
-                        msg = T(_("让服务器缓存「%1」？"), book.name or ""),
-                        note = _("缓存后阅读秒开，失败会提示。"),
-                        ok_text = _("缓存"),
-                        callback = function(ok)
-                            if ok then self:doCacheBook(book) end
+        -- 0.7.19：原来在 UI 线程裸调 self.client:getBookshelf()（无探活、无守卫）：
+        -- 无网时冻到超时后抛错，连错误提示都没有。改成先探活再走后台协程，失败给原因。
+        self:withBackend(function()
+            self:runQuiet(function()
+                local ok, books, books_err = guard(function() return self.client:getBookshelf() end)
+                if not ok or type(books) ~= "table" then
+                    local why = readable_error(tostring(books_err or books or ""))
+                    self:showInfo{ title = _("获取书架失败"), msg = why }
+                    return
+                end
+                if #books == 0 then self:showInfo(_("书架为空")); return end
+                local items = {}
+                for _i, book in ipairs(books) do
+                    items[#items + 1] = {
+                        text = (book.name or "?") .. "　" .. (book.author or ""),
+                        callback = function()
+                            if Autotest.enabled() then
+                                Autotest.log("cache_confirm ok=缓存")
+                            end
+                            MessageBox.confirm{
+                                title = _("缓存书籍"),
+                                msg = T(_("让服务器缓存「%1」？"), book.name or ""),
+                                note = _("缓存后阅读秒开，失败会提示。"),
+                                ok_text = _("缓存"),
+                                callback = function(ok)
+                                    if ok then self:doCacheBook(book) end
+                                end,
+                            }
                         end,
                     }
-                end,
-            }
-        end
-        UIManager:show(Menu:new{
-            title = _("选择要缓存的书"),
-            item_table = items,
-            width = Screen:getWidth(),
-            height = Screen:getHeight(),
-        })
+                end
+                UIManager:show(Menu:new{
+                    title = _("选择要缓存的书"),
+                    item_table = items,
+                    width = Screen:getWidth(),
+                    height = Screen:getHeight(),
+                })
+            end)
+        end)
     end
 
     function XRead:doCacheBook(book, count)

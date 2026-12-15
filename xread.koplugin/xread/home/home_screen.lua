@@ -38,12 +38,13 @@ function M.setup(env)
                     self._home_skeleton_pending = false
                     skel:close()
                     self._home_skip_skeleton = true
-                    local ok_build, err = Err.safe("main", "home.skeleton_build", nil,
+                    local ok_build, err_build, err_build_text = Err.safe("main", "home.skeleton_build", nil,
                         function() self:showHome(page) end)
                     self._home_skip_skeleton = nil
                     if not ok_build then
                         self:showInfo(_("首页加载失败"))
-                        logger.warn("xread home build after skeleton failed:", tostring(err))
+                        logger.warn("xread home build after skeleton failed:",
+                            tostring(err_build), tostring(err_build_text))
                     end
                 end)
                 return

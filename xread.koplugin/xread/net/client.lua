@@ -575,7 +575,7 @@ end
 -- /health 里的版本字段（很多后端 health 会带 version）；④把最后一次失败原因返回给界面。
 function Client:getServerVersion()
     local last_err
-    local ok, res = Safe.safe(function()
+    local ok, res, res_text = Safe.safe(function()
         return self:httpGet(self:apiUrl("getVersionUpdate"), { timeout = 4 })
     end)
     if ok and type(res) == "table" then
@@ -585,7 +585,8 @@ function Client:getServerVersion()
         if v and tostring(v) ~= "" then return tostring(v) end
         last_err = tostring(res.errorMsg or "接口未返回版本号")
     else
-        last_err = tostring(res)
+        -- 0.7.19：失败原因取原文（第三个返回值），只取第二个是 E 号
+        last_err = tostring(res_text or res)
     end
     -- 兜底：/health 一般不需要 token，能拿到说明「连得上但版本接口没给」
     local ok_h, hres = Safe.safe(function() return self:health({ timeout = 3 }) end)
@@ -607,7 +608,10 @@ function Client:getShelfBookWithCacheInfo(opts)
     local res = self:httpGet(self:apiUrl("getShelfBookWithCacheInfo"),
         { timeout = tonumber(opts.timeout) or 8 })
     if type(res) ~= "table" or not res.isSuccess then
-        error("获取书架缓存信息失败: " .. tostring(res and res.errorMsg), 0)
+        -- 0.7.19：res 是 table 时取 errorMsg；缺失时给兜底句，不再打「nil」
+        local why = type(res) == "table" and tostring(res.errorMsg or "") or ""
+        if why == "" then why = "鉴权失败或后端返回异常" end
+        error("获取书架缓存信息失败: " .. why, 0)
     end
     local data = res.data
     if type(data) ~= "table" then return {} end

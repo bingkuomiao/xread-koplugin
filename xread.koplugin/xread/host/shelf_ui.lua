@@ -66,10 +66,10 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             else
                 -- 首页已不在栈里：先建好新首页（新页压在书架之上），
                 -- 再收掉书架；中间不留 repaint 空档。
-                local ok, err = guard(function() self:showHome(self._home_shelf_page or 1) end)
+                local ok, err_id, err_text = guard(function() self:showHome(self._home_shelf_page or 1) end)
                 if not ok then
-                    logger.warn("xread back to home failed:", tostring(err))
-                    local body, hint = readable_error_parts(err)
+                    logger.warn("xread back to home failed:", tostring(err_id), tostring(err_text))
+                    local body, hint = readable_error_parts(tostring(err_text or err_id))
                     self:showInfo{ title = _("返回首页失败"), msg = body, note = hint }
                 elseif shelf and not shelf._miu_closed then
                     guard(function() UIManager:close(shelf) end)

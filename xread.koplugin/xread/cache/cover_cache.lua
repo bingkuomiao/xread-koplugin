@@ -243,7 +243,7 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
     local f = io.open(tmp, "wb")
     if not f then return nil, "cannot write temp" end
     f:write(data); f:close()
-    local ok, result = Safe.safe(function()
+    local ok, result, result_text = Safe.safe(function()
         local source = RenderImage:renderImageFile(tmp, false)
         assert(source, "decode failed")
         local sw, sh = source:getWidth(), source:getHeight()
@@ -264,7 +264,8 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
     end)
     os.remove(tmp)
     if ok and result then return result end
-    return nil, tostring(result)
+    -- 0.7.19：失败原因取原文（第三个返回值），不要写回 E 号
+    return nil, tostring(result_text or result)
 end
 
 -- URL encode（后端 cover 代理要求 path 参数）
