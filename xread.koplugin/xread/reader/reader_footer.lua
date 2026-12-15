@@ -144,6 +144,26 @@ function M.forceComicFooterPaint(self, reason)
         local pageno = doc.getCurrentPage and doc:getCurrentPage()
         if pageno and footer.pageno ~= pageno then footer.pageno = pageno end
     end)
+    -- 0.7.21（P1）：页脚内容没变就不再重画。
+    -- 1.3s / 2.6s 两拍原先无条件各 force 一次（updateFooterText(true) 内部
+    -- 先 widgetRepaint 再 setDirty("ui")），e-ink 上首帧落地后又白闪两次。
+    -- 这里按「文档 + 页码 + 总页 + 页脚文本」的签名判断：同一内容只画一次；
+    -- 期间若页码/页脚文本变了，签名随之改变，该拍照常重画。
+    -- scheduleComicFooterPaint 每次打开会清空签名，保证 1.3s 第一拍必画。
+    local sig
+    guard(function()
+        local text = "-"
+        if type(footer.genFooterText) == "function" then
+            text = tostring(footer:genFooterText() or "-")
+        end
+        sig = tostring(doc.file) .. "|" .. tostring(footer.pageno) .. "|"
+            .. tostring(footer.pages) .. "|" .. text
+    end)
+    if sig and self._comic_footer_paint_sig == sig then
+        Plog.dlogd("footer_paint", "skip reason=%s why=unchanged", tostring(reason))
+        return false
+    end
+    if sig then self._comic_footer_paint_sig = sig end
     guard(function() footer:updateFooterText(true) end)
     -- updateFooterText(true) 内部会 widgetRepaint + setDirty；再补一次 footer 区域，
     -- 防止 footer_content.dimen 尚未建立时那一帧被 UIManager 丢掉。
@@ -160,6 +180,9 @@ end
 function M.scheduleComicFooterPaint(self, reason)
     local gen = (self._comic_footer_paint_gen or 0) + 1
     self._comic_footer_paint_gen = gen
+    -- 0.7.21（P1）：新一次打开清签名 —— 1.3s 第一拍必画（首帧后页脚兜底），
+    -- 2.6s settle 拍只有在内容变了时才重画（见 forceComicFooterPaint）。
+    self._comic_footer_paint_sig = nil
     Plog.dlogw("footer_paint", "schedule reason=%s gen=%d", tostring(reason), gen)
     for _, delay in ipairs({ 1.3, 2.6 }) do
         Timer.fire("footer", delay, function()

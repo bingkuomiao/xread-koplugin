@@ -29,6 +29,10 @@ assert 'getSetting("reader_footer", "1") == "0"' in force, "补画没有尊重�
 sched = footer[footer.find("function M.scheduleComicFooterPaint"):]
 assert "self._comic_footer_paint_gen" in sched, "补画调度没有代次保护"
 assert "{ 1.3, 2.6 }" in sched, "补画两拍时点不对"
+# 0.7.21（P1）：页脚签名去重——同内容同签名的后续拍跳过重画
+assert "_comic_footer_paint_sig" in force, "forceComicFooterPaint 缺少页脚内容签名"
+assert "why=unchanged" in force, "forceComicFooterPaint 缺少签名未变跳过日志"
+assert "_comic_footer_paint_sig" in sched, "scheduleComicFooterPaint 未清空签名"
 
 cache = cache_domain(root)
 assert 'Footer.scheduleComicFooterPaint(self, "comic_open")' in cache, "openIt 没有触发漫画页脚补画"

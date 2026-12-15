@@ -258,7 +258,11 @@ function XRead:openBook(book, opts)
     Timer.after(Timer.key_for(self, "open_book.comic_guard"), 8, function() releaseOpenGuard(0) end)
     -- 记住最后一次打开的书：首页「最近阅读」卡片实时指向它（写进设置，重启后仍生效）
     self._last_open_book_url = tostring((book and book.bookUrl) or "")
-    self:saveSetting("last_book_url", self._last_open_book_url)
+    -- 0.7.21（P1）：同一本书重复打开时跳过 saveSetting —— 内部每次 flush 落盘
+    -- 并记一条 setting 日志，值没变时反复写只增加开书路径上的同步 IO。
+    if tostring(self:getSetting("last_book_url") or "") ~= self._last_open_book_url then
+        self:saveSetting("last_book_url", self._last_open_book_url)
+    end
     -- 目录：优先本地缓存。**过期也先用**——点书时为了目录新章节再等后端
     -- 重新抓一遍目录（几秒）是进书慢的主因；目录刷新改由后台静默补。
     local ttl = tonumber(self:getSetting("catalog_ttl", "1800")) or 1800

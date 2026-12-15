@@ -49,7 +49,9 @@ grep -q '无法写入漫画文件' "$EMU_LOG" && fail "出现「无法写入漫�
 # 0.6.223：漫画开书后页脚必须真的补画一次（CBZ 不触发 PageUpdate）。
 grep -q '\[footer_paint\] schedule reason=comic_open' "$EMU_LOG" || fail "漫画开书后没有页脚补画调度"
 grep -q '\[footer_paint\] force reason=comic_open@1.3' "$EMU_LOG" || fail "第一拍页脚补画没有执行"
-grep -q '\[footer_paint\] force reason=comic_open@2.6' "$EMU_LOG" || fail "settle 拍页脚补画没有执行"
+# 0.7.21（P1）：settle 拍（2.6s）改为条件触发——页脚内容签名没变就 skip 不再重画，
+# 避免 e-ink 首帧落地后再白闪一次。此处接受 force（内容变了）或 skip（内容未变）两种落地。
+grep -qE '\[footer_paint\] (force|skip) reason=comic_open@2\.6' "$EMU_LOG" || fail "settle 拍页脚补画既没执行也没跳过"
 
 # 夹具侧独立证据：下过几张图。12 张说明只下了一遍；24 张就是下了两遍。
 imgs=$(comic_src_field img)
