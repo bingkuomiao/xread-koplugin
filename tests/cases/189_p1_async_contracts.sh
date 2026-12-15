@@ -1,0 +1,60 @@
+#!/bin/bash
+# TC-189 0.7.22 P1 剩余两项契约（占位页先行 + 空目录异步）
+# 背景：
+#   1) open_chapter 里「无缓存时 UI 线程同步 getBookContentRaw(timeout=10)」弱网下整屏冻 10s；
+#      改为后台预取 + 占位页先行，_watchPlaceholderFill 负责正文落盘后重开（含漫画标记）。
+#   2) open_book 空目录同步 getChapterList（timeout=12）改为子进程拉 + 轮询 meta_cache。
+# 验收（静态契约）：
+#   - open_chapter：占位先行分支（defer_net）、后台预取、ph_skip=true 存在；
+#     _watchPlaceholderFill 认漫画标记（comic_mark）且在重开前清 0.6s 去重键；
+#   - open_book：_fetchChapterListAsync 存在（fork + Poll 轮询 + putChapters），
+#     continueOpen 走它，不再直接同步 getChapterList。
+CASE_ID="189_p1_async_contracts"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-189 P1 占位先行 + 空目录异步契约"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+oc = (root / "xread" / "session" / "open_chapter.lua").read_text(encoding="utf-8")
+ob = (root / "xread" / "session" / "open_book.lua").read_text(encoding="utf-8")
+
+# --- open_chapter：占位先行 ---
+assert "defer_net" in oc, "缺少 defer_net 占位先行分支"
+assert "self:_prefetchCurrentContent(book, chapters, index, true)" in oc, "占位先行没有起后台预取"
+assert "ph_skip = true" in oc, "占位先行没有置 ph_skip"
+# 静态兜底仍在（无 fork 老环境）
+assert "timeout = 10" in oc, "无 fork 回退的同步兜底被误删"
+
+# --- _watchPlaceholderFill：认漫画标记 + 清去重键 ---
+fill = oc[oc.find("function XRead:_watchPlaceholderFill"):]
+fill = fill[:fill.find("Timer.after(Timer.key_for(self, \"open_chapter.placeholder_fill\"")]
+assert "comic_mark" in fill, "_watchPlaceholderFill 不认漫画标记"
+assert "isComic(book)" in fill, "_watchPlaceholderFill 没判 isComic"
+assert "self._open_chapter_key, self._open_chapter_at = nil, 0" in fill, \
+    "占位补正文重开前没清 0.6s 去重键"
+
+# --- open_book：空目录异步 ---
+assert "function XRead:_fetchChapterListAsync(book, cb)" in ob, "缺少 _fetchChapterListAsync"
+fn = ob[ob.find("function XRead:_fetchChapterListAsync(book, cb)"):]
+fn = fn[:fn.find("function XRead:openBook(book, opts)")]
+assert "runInSubProcess" in fn, "空目录异步没有走子进程"
+assert "client:getChapterList(book)" in fn, "子进程没有调 getChapterList"
+assert "cache:putChapters(book, list)" in fn, "子进程没有写 meta_cache"
+assert "D.Poll.every(0.2" in fn, "空目录异步没有轮询 meta_cache"
+assert "cache:getChapters(book, nil)" in fn, "轮询没有读 meta_cache"
+
+assert "self:_fetchChapterListAsync(book, function(list)" in ob, "continueOpen 没有走异步目录拉取"
+assert "chs = self.client:getChapterList(book)" not in ob, "continueOpen 仍有同步 getChapterList"
+print("p1_async_contracts=1")
+PY
+[ "$?" -eq 0 ] || fail "P1 占位先行/空目录异步契约未通过"
+
+for f in xread/session/open_chapter.lua xread/session/open_book.lua; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+    [ "$out" = "OK" ] || fail "$f: $out"
+done
+
+case_finish

@@ -201,6 +201,50 @@ function XRead:_cancelOpenBook()
     end
 end
 
+-- 0.7.22（P1）：空目录时的异步目录拉取。原来 continueOpen 里同步 getChapterList
+-- （timeout 12s），后端慢/弱网会把 UI 线程冻住。请求丢子进程（与 _bgFetchChapters
+-- 同一套请求体：getChapterList → meta_cache:putChapters），主线程每 0.2s 轮询
+-- meta_cache（最长 15s）；成功 cb(chapters)，失败/超时 cb(nil)。无 fork 的老环境退回同步。
+function XRead:_fetchChapterListAsync(book, cb)
+    local client, cache = self.client, self.meta_cache
+    local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
+        local ok, list = Err.probe("misc", "open_book.get_chapters", function()
+            return client:getChapterList(book)
+        end)
+        if ok and type(list) == "table" and #list > 0 then
+            guard(function() cache:putChapters(book, list) end)
+        end
+    end, false)
+    if not (ok_fork and type(pid) == "number") then
+        local list
+        guard(function() list = client:getChapterList(book) end)
+        if type(list) == "table" and #list > 0 then
+            guard(function() cache:putChapters(book, list) end)
+        end
+        guard(cb, list)
+        return
+    end
+    local tries = 0
+    D.Poll.every(0.2, function()
+        local got = cache:getChapters(book, nil)
+        if type(got) == "table" and #got > 0 then
+            guard(cb, got)
+            return false
+        end
+        local alive = true
+        guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+        if not alive or tries > 75 then
+            if alive then guard(function() ffiutil.terminateSubProcess(pid) end) end
+            guard(function() ffiutil.isSubProcessDone(pid, false) end)
+            Plog.dlogw("open_book", "chapters_async_fail tries=%d alive=%s", tries, tostring(alive))
+            guard(cb, nil)
+            return false
+        end
+        tries = tries + 1
+        return true
+    end)
+end
+
 --- 开书。
 --- @param book 书架记录（带 durChapterIndex 等）
 --- @param opts 可选：opts.index = 明确要开的 1 基章节号（调用方已定章节时传）
@@ -356,28 +400,36 @@ function XRead:openBook(book, opts)
             end
         end
         local chs = chapters
-        if not chs or #chs == 0 then
-            chs = self.client:getChapterList(book)
-            if chs and #chs > 0 then self.meta_cache:putChapters(book, chs) end
-        elseif using_stale then
+        if using_stale and chs and #chs > 0 then
             -- 用的旧目录：后台补一次新目录（refresh=1 让后端重抓），不挡这次开书
             self:_bgFetchChapters(book, 1, 1)
         end
-        if not chs or #chs == 0 then
-            self:showInfo(_("目录为空"))
-            self:_cancelOpenBook()
+        local function openWith(list)
+            if not list or #list == 0 then
+                self:showInfo(_("目录为空"))
+                self:_cancelOpenBook()
+                return
+            end
+            local st = start
+            if st < 1 then st = 1 end
+            if st > #list then st = #list end
+            if os.getenv("XREAD_AUTOTEST") == "opentime" then
+                Autotest.log("opentime: chapters_ready=" .. autotest_now())
+            end
+            -- 0.6.117：无缓存的当前章不再在 UI 线程同步抓（12-15s 卡 UI）。
+            -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
+            self:_openChapterPrefetched(book, list, st)
+        end
+        if chs and #chs > 0 then
+            openWith(chs)
             return
         end
-        local st = start
-        if st < 1 then st = 1 end
-        if st > #chs then st = #chs end
-        if os.getenv("XREAD_AUTOTEST") == "opentime" then
-            Autotest.log("opentime: chapters_ready=" .. autotest_now())
-        end
-        -- 0.6.117：无缓存的当前章不再在 UI 线程同步抓（12-15s 卡 UI）。
-        -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
-        -- 已有缓存或云同步改写 start 时，内部自动走原路径。
-        self:_openChapterPrefetched(book, chs, st)
+        -- 0.7.22（P1）：空目录不再在 UI 线程同步 getChapterList，改子进程拉 + 轮询缓存
+        self:_fetchChapterListAsync(book, function(list)
+            if self._open_generation ~= open_gen then return end
+            if list and #list > 0 then chapters = list end
+            self:runQuiet(function() openWith(list) end)
+        end)
     end
 
     local function proceed()

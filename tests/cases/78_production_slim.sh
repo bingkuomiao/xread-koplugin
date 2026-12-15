@@ -5,7 +5,7 @@
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
 #      功能后按最新实测值重定上限并留约 80 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 39,089（0.7.19 实测 39,009）。
+#      来源，绝不裸放宽阈值。当前上限 39,371（0.7.22 实测 39,291）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,7 +31,8 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 39300   # 0.7.20：P2 首帧埋点等新增 + R3/R7/缓存行数修复（净 +19 行）后重定，原 39089（0.7.19 实测 39009）
+CEILING = 39371   # 0.7.22：P1 两项后台化（open_chapter 占位先行、open_book 空目录异步）按实测 39291 重定，留 80 行余量；原 39300
+                  # 0.7.20：P2 首帧埋点等新增 + R3/R7/缓存行数修复（净 +19 行）后重定，原 39089（0.7.19 实测 39009）
                   # 80 行余量。净增 +308 逐项核对：menus/update.lua +149（childApplyUpdate 子进程
                   # 下载/解包/替换 + runUpdateInstallAsync 轮询进度与结果 JSON + 失败卡原文 +
                   # 无 fork 同步兜底）、session/open_book.lua +186（云同步改子进程拉书架 +

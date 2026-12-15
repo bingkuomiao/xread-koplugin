@@ -298,26 +298,33 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         end
     end
     if not cached_first and not pre_intro_done and not ph_skip then
-        -- 0.6.139：走事件里还没判过漫画，才需要联网数图片。
-        -- （本地已有本话包 / 已知漫画这两条已经在上面短路，不再重复判断。）
-        -- 0.6.186（R5/O7）：同步兜底不再 retry（原来 15s×2 ≈ 30s 全砸在 UI 线程）。
-        -- 预取子进程已经把常见路径接走了，这里只做「一次 10s」的最后手段。
-        local ok, html = guard(function()
-            return self.client:getBookContentRaw(chapters[index], book, { retry = false, timeout = 10 })
+        -- 0.7.22（P1）：这里原来在 UI 线程同步 getBookContentRaw（timeout=10），
+        -- 弱网/后端慢时点书/换章整屏冻 10s。改为「先开占位页 + 后台补」：
+        -- 起后台预取（fork 落 chapter_cache / 写漫画标记），当前先用占位页开文档，
+        -- 正文一落盘由 _watchPlaceholderFill 自动重开本章（漫画由子进程写标记后，
+        -- watch 侧认 isComic 改走漫画通道）。没有 fork 的老环境保留原同步兜底。
+        local defer_ok = false
+        guard(function()
+            self:_prefetchCurrentContent(book, chapters, index, true)
+            local k = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
+            defer_ok = SHARED._prefetch_tasks and SHARED._prefetch_tasks[k] ~= nil
         end)
-        if ok and type(html) == "string" then
-            raw, raw_ok = html, true
-            content_src = "network"
-            -- 漫画判定：只数图片 URL，不再用「去标签后的正文长度 < 200」。
-            -- 旧写法把 <script>/<style> 的内容也算进正文，漫画页的 JS 动辄几千字，
-            -- text_len 轻易破 200，导致漫画被当成小说渲染成一串「[图 N]」占位。
-            -- 小说正文偶尔也有 1 张插图，所以要 >= 2 张才判漫画，避免误伤。
-            local urls = self.client:extractImageUrls(html)
-            if looksLikeComic(html, urls) then
-                -- 判定为漫画就立刻落盘标记：下次开这本书（含重启后）直接走漫画通道，
-                -- 不再依赖「再数一次图片」这种易被缓存挡掉的一次性判断。
-                writeComicMark(book, "images=" .. tostring(#urls))
-                return self:downloadComicAndOpen(book, chapters, index, after_open)
+        if defer_ok then
+            ph_skip = true
+            Plog.dlogw("open_chapter", "defer_net index=%d reason=placeholder_first", index)
+        else
+            local ok, html = guard(function()
+                return self.client:getBookContentRaw(chapters[index], book, { retry = false, timeout = 10 })
+            end)
+            if ok and type(html) == "string" then
+                raw, raw_ok = html, true
+                content_src = "network"
+                -- 漫画判定：只数图片 URL（>=2 张），不按正文长度（漫画页 JS 文本很长）
+                local urls = self.client:extractImageUrls(html)
+                if looksLikeComic(html, urls) then
+                    writeComicMark(book, "images=" .. tostring(#urls))
+                    return self:downloadComicAndOpen(book, chapters, index, after_open)
+                end
             end
         end
     end
@@ -556,9 +563,20 @@ function XRead:_watchPlaceholderFill(book, chapters, index, path, tries)
         return
     end
     local ch = chapters and chapters[index]
-    if self.chapter_cache:has(book, index, ch and (ch.url or ch.chapterUrl)) then
+    local filled = self.chapter_cache:has(book, index, ch and (ch.url or ch.chapterUrl))
+    local comic = (not filled) and isComic(book)
+    if filled then
         Plog.dlog("placeholder_fill", "ok index=%d tries=%d wait=%.1fs", index, tries, tries * 0.5)
+    elseif comic then
+        -- 0.7.22（P1）：后台预取发现是漫画只写漫画标记、不写文本缓存；
+        -- 不认标记就会对着一屏占位文字白等满 120s。
+        Plog.dlog("placeholder_fill", "comic_mark index=%d tries=%d wait=%.1fs", index, tries, tries * 0.5)
+    end
+    if filled or comic then
         guard(function() ProgressToast.close() end)
+        -- 0.7.22（P1）：占位补正文的重开不能被 0.6s 同章去重吞掉
+        -- （占位页开得快、缓存落得也快时，重开可能落在窗口内 → 占位页卡死）。
+        self._open_chapter_key, self._open_chapter_at = nil, 0
         self:openAtChapter(book, chapters, index, nil, "start")
         return
     end

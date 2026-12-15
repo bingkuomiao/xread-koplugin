@@ -964,6 +964,59 @@ function M.run(ctx)
                 hotReload(self.ui, SHARED.txt_path)
                 autotest_mark("flow=reload done")
             end)
+        elseif flow == "defer_probe" then
+            -- 0.7.22（P1）运行时验收：直接 openAtChapter 打开一个未缓存章节，
+            -- 应走「先开占位页 + 后台预取补正文」（defer_net → placeholder_open → placeholder_fill）。
+            local tries = 0
+            local function wait_ready()
+                tries = tries + 1
+                local ui = self.ui
+                local ok = ui and ui.document and ui.document.file
+                    and SHARED.book and SHARED.chapters
+                    and not SHARED.doc_switching and not SHARED._chapter_turning
+                    and SHARED.txt_path == ui.document.file
+                if not ok and tries < 60 then
+                    UIManager:scheduleIn(0.5, wait_ready)
+                    return
+                end
+                local book, chapters = SHARED.book, SHARED.chapters
+                if not (book and chapters and #chapters > 0) then
+                    autotest_mark("flow=defer_probe skipped no_book")
+                    return
+                end
+                local cur = SHARED.index or 1
+                local target = nil
+                for i = #chapters, cur + 1, -1 do
+                    local ch = chapters[i]
+                    if not self.chapter_cache:has(book, i, ch and (ch.url or ch.chapterUrl)) then
+                        target = i
+                        break
+                    end
+                end
+                if not target then
+                    autotest_mark("flow=defer_probe skipped all_cached")
+                    return
+                end
+                autotest_mark("flow=defer_probe start cur=" .. tostring(cur)
+                    .. " target=" .. tostring(target))
+                self:openAtChapter(book, chapters, target, nil, "start")
+                local n = 0
+                local function wait_done()
+                    n = n + 1
+                    local cached = self.chapter_cache:has(book, target,
+                        chapters[target] and (chapters[target].url or chapters[target].chapterUrl))
+                    local settled = SHARED.index == target and cached and not SHARED.doc_switching
+                    if settled or n > 80 then
+                        autotest_mark("flow=defer_probe done idx=" .. tostring(SHARED.index)
+                            .. " target=" .. tostring(target)
+                            .. " cached=" .. tostring(cached) .. " tries=" .. tostring(n))
+                        return
+                    end
+                    UIManager:scheduleIn(0.5, wait_done)
+                end
+                UIManager:scheduleIn(0.5, wait_done)
+            end
+            UIManager:scheduleIn(1, wait_ready)
         elseif flow == "catalog_jump" then
             -- 验收：目录点章节（目录保持到新文档就绪）
             -- 0.6.288：原来固定 4s 后开目录。XREAD_AUTOTEST_JUMP 指的章要现下正文时，
