@@ -1029,7 +1029,11 @@ function M.run(ctx)
             local why = "-"
             local function wait_ready()
                 tries = tries + 1
-                local ui = self.ui
+                -- 0.7.24：开书换文档会重建 ReaderUI，flow 闭包里的 self.ui 可能已是被拆除的
+                -- 旧实例（document=nil）。与其它 flow 同口径，优先取当前登记的 SHARED.ui；
+                -- 拿到带 document 的实例后同步回 self.ui，后续 showReaderCatalog/jump 才用得上。
+                local ui = SHARED.ui or self.ui
+                if ui and ui.document then self.ui = ui end
                 -- 0.6.289：还要等首次开书的换文档真正收尾（doc_switching 清空）。
                 -- 首页构建提速后，flow 会比「开书收尾」更早走到这里，抢跑会出现
                 -- 「正文已换到第 20 章、记账/章表还是第 10 章」的假失败。

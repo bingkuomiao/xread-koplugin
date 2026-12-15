@@ -321,6 +321,13 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 119_novel_paging_sweep | 0.6.229 小说分页全量 + 正文连续性 | `open` + `FLOW=novel_paging_sweep_unit` | 8 章×30 段夹具（max_chapters 压到 1 切成两个文档）：章内+跨章正向 12 页全扫、跨文档后翻落下一章第 1 段、文档内前后镜像、跨文档前翻落上一章末段、跳第 3 章落章首再前后翻；每页正文抽「第N章第M段」记号，页序 +1、段落号单调且相邻页仅允许跨页断 1 段 | ~70s |
 | 120_comic_paging_sweep | 0.6.229 漫画分页全量 | `open` + `FLOW=comic_paging_sweep_unit` | 3 话×4 页 CBZ：第1话1→4 跨话 第2话1→4 跨话 第3话1→4 反向 4→1 跨话回第2话 4→1 跨话回第1话 4→1 跳第2话落第1页 +1 -1 -1 回第1话末页；每步校验话号/话内页码/页脚 n / 4 三者一致 | ~90s |
 
+| 188_first_frame_metrics | 0.7.20 首帧埋点静态契约 | 静态 | first_frame 字段齐全、去重早退 reason=dedupe 收口、埋点落在真正上屏回调 | <5s |
+| 189_p1_async_contracts | 0.7.22 P1 空目录异步 + 占位先行契约 | 静态 | 空目录子进程拉目录、defer_net reason=placeholder_first、placeholder_open/fill 日志 | <5s |
+| 190_p1_placeholder_first | 0.7.22 占位先行运行时验收 | `home` + placeholder_first flow | defer_net→placeholder_open→prefetch_cur done→placeholder_fill ok 链路 | ~40s |
+| 191_p2_first_frame_runtime | 0.7.23 首帧埋点运行时验收 | `opentime` + `XREAD_PERF=1` | uncached/cached 两阶段各收口 1 次 first_frame，字段齐全、ms≥open_book ms | ~70s |
+| 192_p0_open_prefetch_parallel | 0.7.24 P0-a 开书预取并行运行时 | `home` + `opentime`（未缓存） | 无 prefetch_cur skip reason=sync_on_open；prefetch begin index=1 早于 sync_open | ~70s |
+| 193_p0_open_contracts | 0.7.24 P0-a/P0-b 代码契约 | 静态 | force=true 首章预取、cloud_newer 取消旧预取并重预取、首帧前云端闸门与接管/超时日志 | <5s |
+
 - **85 修复说明**：0.6.226 书架中位 266.1ms，分段发现 `_build` 被执行两次。`on_page_changed` 在 `onShow` 时以相同页码触发，回调无条件 `updateItems()`，把 16 张卡重建设一遍。0.6.227 加页码变化守卫后，实测 178.8/312.9/283.0/160.3/179.6ms，中位 179.6ms。
 - **82 口径变更**：从 3 样本改为 5 样本取第 3 位，减少宿主负载造成的单点假失败；阈值仍为 267ms。
 - **111 说明**：同时钉住性能修复和计时接口，防止后续把首屏守卫删掉或退回每卡 `print/flush` 的高开销测量方式。

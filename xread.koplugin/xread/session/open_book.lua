@@ -189,6 +189,7 @@ function M.setup(env)
 
 function XRead:_cancelOpenBook()
     self._opening_book = false
+    self._open_cloud_gate = nil
     -- 0.6.272（#2）：点下去就先上了漫画加载牌，登录失败/目录为空这些取消路径
     -- 必须把牌收掉，否则整屏白牌会挂在屏幕上。
     guard(function() ComicPlate.close("cancel_open") end)
@@ -269,6 +270,8 @@ function XRead:openBook(book, opts)
     -- e-ink 上标脏区不等于画出来，老埋点就是在这里量偏的。
     Perf.begin("first_frame")
     self._open_e2e = {}
+    -- 0.7.24（P0-b）：上次开书挂在首帧前的云端判定闸门（本次开书作废旧的）
+    self._open_cloud_gate = nil
     -- 开书优先：先把「抢网络/抢 UI 线程」的后台任务全部停掉，再走网络取章节。
     -- 之前从书架点书慢，就是因为书架显示后还有一串目录预取、封面下载和
     -- health 心跳排队（都是同步阻塞请求），和开书互相等。
@@ -359,8 +362,12 @@ function XRead:openBook(book, opts)
     -- 0.6.116 开书加速：无本地缓存时，fork 子进程并行抓当前章正文（与探活同跑），
     -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
     if not cached_first and chapters and not isComic(book) then
-        -- 0.7.13：显式目标章不存在「云同步会改写 start」的问题，照 force 语义预取
-        self:_prefetchCurrentContent(book, chapters, start, explicit ~= nil)
+        -- 0.7.24（P0-a）：正文预取不再被 sync_on_open 挡掉（旧写法传 explicit ~= nil，
+        -- 默认开书 force=false → prefetch_cur skip reason=sync_on_open，预取被顺延到
+        -- 云同步结论之后才起跑）。先按本地 start force 预取；若云端判定更靠后，
+        -- continueOpen 的 newer 分支会取消这条任务并对云端章重新 fork。
+        if self._open_e2e then self._open_e2e.prefetch_ms = 0 end
+        self:_prefetchCurrentContent(book, chapters, start, true)
     end
     -- 0.7.19：云端进度子进程提前起跑（与探活/正文预取并行），proceed 里只需等结果
     if self:syncOnOpenEnabled() and not explicit and book and book.bookUrl then
@@ -377,9 +384,18 @@ function XRead:openBook(book, opts)
                 tostring(cloud), start, tostring(newer),
                 newer and "cloud_newer" or (cloud and "local_not_older" or "no_cloud"))
             if newer then
+                local _old_start = start
                 start = cloud
                 book.durChapterIndex = cloud - 1
                 if chapters and start > #chapters then start = #chapters end
+                -- 0.7.24（P0-a）：目标章被云端改写——取消按本地章起的在途预取（不白下
+                -- 一整章、不占任务槽），改对云端章 force 预取。
+                if _old_start ~= start and not isComic(book) then
+                    guard(function() self:_cancelPrefetchCurrent(book, _old_start, "cloud_newer") end)
+                    if chapters then
+                        self:_prefetchCurrentContent(book, chapters, start, true)
+                    end
+                end
                 -- 0.7.14：牌已上屏（点书那一刻）就按接管后的话改标题，
                 -- 别让用户对着旧话名等一件不是它的事。
                 if plate_shown then
@@ -449,6 +465,49 @@ function XRead:openBook(book, opts)
             -- 0.7.19：异步等云端进度（最多 1.5s，期间 UI 可响应）；拿不到按本地进度开
             -- 0.7.20（P2）：这段等待单独计量，写进 first_frame 行（云同步是前置等待的大头）
             local _cloud_t0 = Perf.now_ms()
+            local gate = self._open_cloud_gate
+            if gate and gate.active then
+                -- 0.7.24（P0-b 路线乙）：本地已命中（cached_first）时不再先等云端再开书。
+                -- 先把本地章开起来、云端判定挂 waiter；首帧上屏前（feature_open_html
+                -- 的 resumeAndThen）由闸门判定：云端更靠后则当场接管目标章（屏仍冻结，
+                -- 只画云端章一次）；否则 / 超时按本地章正常上屏。
+                if self._open_e2e then self._open_e2e.sync_open = true end
+                gate.t0_ms = _cloud_t0
+                if not gate.kicked then
+                    gate.kicked = true
+                    awaitCloudChapterIndex(self, book, function(cloud)
+                        if self._open_generation ~= open_gen then return end
+                        if gate.resolved then return end
+                        gate.resolved = true
+                        gate.cloud = cloud
+                        if self._open_e2e and gate.t0_ms then
+                            self._open_e2e.cloud_ms = math.floor(Perf.now_ms() - gate.t0_ms)
+                        end
+                        if not (gate.active and gate.opened_local) then return end
+                        if cloud ~= nil and cloud > gate.start then
+                            gate.active = false
+                            self._open_cloud_gate = nil
+                            Plog.dlog("sync_open", "prepaint_takeover local=%d cloud=%d", gate.start, cloud)
+                            self:runQuiet(function() gate.continueOpen(cloud, true) end)
+                        else
+                            Plog.dlog("sync_open", "cloud=%s local=%d use=false why=%s",
+                                tostring(cloud), gate.start,
+                                cloud and "local_not_older" or "no_cloud")
+                        end
+                    end)
+                end
+                if gate.resolved then
+                    -- 云端结论同步就绪（TTL 命中/同拍返回）：直接按结论开章
+                    self._open_cloud_gate = nil
+                    gate.active = false
+                    local cloud = gate.cloud
+                    self:runQuiet(function() continueOpen(cloud, true) end)
+                    return
+                end
+                gate.opened_local = true
+                self:runQuiet(function() continueOpen(nil, false) end)
+                return
+            end
             if self._open_e2e then self._open_e2e.sync_open = true end
             awaitCloudChapterIndex(self, book, function(cloud)
                 if self._open_e2e and _cloud_t0 then
@@ -468,6 +527,15 @@ function XRead:openBook(book, opts)
     if cached_first and chapters then
         -- 本地齐活：不探活、不等网络，直接开
         if Autotest.enabled() then Autotest.log("openbook_quick") end
+        -- 0.7.24（P0-b 路线乙）：本章已缓存时给云端进度判定挂一道「首帧前闸门」，
+        -- 不再让 1.5s 的云端等待排在开书前面；详见 proceed 里的 gate 分支。
+        if self:syncOnOpenEnabled() and not explicit and book and book.bookUrl then
+            self._open_cloud_gate = {
+                active = true, opened_local = false, resolved = false, cloud = nil,
+                start = start, continueOpen = continueOpen, now_ms = now_ms,
+                deadline = now_ms() + CLOUD_WAIT_MS, t0_ms = nil,
+            }
+        end
         proceed()
         return
     end

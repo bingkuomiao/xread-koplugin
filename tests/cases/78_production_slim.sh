@@ -31,7 +31,7 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 39371   # 0.7.22：P1 两项后台化（open_chapter 占位先行、open_book 空目录异步）按实测 39291 重定，留 80 行余量；原 39300
+CEILING = 39473   # 0.7.24：P0-a/P0-b 开书预取并行 + 云端闸门按实测 39393 重定，留 80 行余量（较 0.7.22 实测 +102 含期间累积）；原 39371（0.7.22 P1 两项后台化实测 39291 +80）
                   # 0.7.20：P2 首帧埋点等新增 + R3/R7/缓存行数修复（净 +19 行）后重定，原 39089（0.7.19 实测 39009）
                   # 80 行余量。净增 +308 逐项核对：menus/update.lua +149（childApplyUpdate 子进程
                   # 下载/解包/替换 + runUpdateInstallAsync 轮询进度与结果 JSON + 失败卡原文 +

@@ -1630,7 +1630,9 @@ function M.install(env)
                 UIManager:scheduleIn(0.15, wait_fail)
             end)
         elseif flow == "cloud_progress_async" then
-            -- 0.7.19：开书云同步改子进程异步；等待期间主线程仍处理定时器，云端更靠后仍接管。
+            -- 0.7.19：开书云同步改子进程异步；0.7.24 P0-b 路线乙：缓存命中先开本地章
+            -- （首调 start=1），云端更靠后由首帧前闸门接管到云端章（再调 start=2），
+            -- 不再把 1.5s 云端等待排在开书前面。
             UIManager:scheduleIn(3, function()
                 local socket = require("socket")
                 local book = {
@@ -1649,20 +1651,34 @@ function M.install(env)
                 local orig_sync = self.syncOnOpenEnabled
                 local orig_gs = self.client.getBookshelf
                 local orig_token = self.client.accessToken
+                local orig_prefetch = self._prefetchCurrentContent
                 local timer_ticked, t0 = false, socket.gettime()
+                local calls, restored = {}, false
+                local function restore_186()
+                    if restored then return end
+                    restored = true
+                    self.ensureLogin = orig_ensure
+                    self._openChapterPrefetched = orig_open
+                    self.syncOnOpenEnabled = orig_sync
+                    self.client.getBookshelf = orig_gs
+                    self.client.accessToken = orig_token
+                    self._prefetchCurrentContent = orig_prefetch
+                end
                 self.ensureLogin = function() return true end
                 self.syncOnOpenEnabled = function() return true end
+                self._prefetchCurrentContent = function() return nil end
                 self._openChapterPrefetched = function(plugin, b, c, st)
-                    plugin._opening_book = false
-                    mark(string.format(
-                        "flow=cloud_progress_async start=%d dur=%s ticked=%s dt=%.2f done=true",
-                        tonumber(st) or -1, tostring(b and b.durChapterIndex),
-                        tostring(timer_ticked), socket.gettime() - t0))
-                    plugin.ensureLogin = orig_ensure
-                    plugin._openChapterPrefetched = orig_open
-                    plugin.syncOnOpenEnabled = orig_sync
-                    plugin.client.getBookshelf = orig_gs
-                    plugin.client.accessToken = orig_token
+                    local idx = tonumber(st) or -1
+                    calls[#calls + 1] = idx
+                    if idx == 2 then
+                        plugin._opening_book = false
+                        mark(string.format(
+                            "flow=cloud_progress_async start=%d dur=%s ticked=%s dt=%.2f first=%d done=true",
+                            idx, tostring(b and b.durChapterIndex),
+                            tostring(timer_ticked), socket.gettime() - t0,
+                            calls[1] or -1))
+                        restore_186()
+                    end
                 end
                 self.client.accessToken = "mock-token"
                 self.client.getBookshelf = function()
@@ -1672,6 +1688,15 @@ function M.install(env)
                 UIManager:scheduleIn(0.15, function() timer_ticked = true end)
                 self:openBook(book)
                 mark(string.format("cloud_progress_async call_dt=%.3f", socket.gettime() - t0))
+                UIManager:scheduleIn(3.0, function()
+                    if not restored then
+                        mark(string.format(
+                            "flow=cloud_progress_async start=%d dur=%s ticked=%s dt=%.2f done=false reason=no_takeover",
+                            calls[#calls] or -1, tostring(book.durChapterIndex),
+                            tostring(timer_ticked), socket.gettime() - t0))
+                        restore_186()
+                    end
+                end)
             end)
         elseif flow == "offline_catalog" then
             -- 0.7.19：离线（地址 127.0.0.1:9）点目录有缓存的书，应打开与阅读器内

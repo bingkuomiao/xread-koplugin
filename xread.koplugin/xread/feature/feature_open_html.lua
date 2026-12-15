@@ -76,6 +76,22 @@ function M.open(ctx, self, path, after_open)
     -- 前向声明：resumeAndThen 的重试分支要用到它（真正赋值在下面 show 之前）
     local wrapped_after_open
     local function resumeAndThen()
+        -- 0.7.24（P0-b）：首帧前云端判定闸门。本地缓存命中时开书不再先等云端，
+        -- 而是先把本地章装好；这里在恢复重绘（真正上屏那一拍）前等云端结论落定：
+        -- 未落定就每 50ms 探一次（最多到 CLOUD_WAIT_MS）；结论若为「云端更靠后」，
+        -- 云端回调已抢先接管到云端章（本代次冻结随新开书代次作废，不会画本地章）。
+        local gate = self._open_cloud_gate
+        if gate and gate.active then
+            if not gate.resolved and gate.now_ms and gate.now_ms() < gate.deadline then
+                Timer.fire("open_html", 0.05, function() guard(resumeAndThen) end)
+                return
+            end
+            gate.active = false
+            self._open_cloud_gate = nil
+            if not gate.resolved then
+                Plog.dlogw("sync_open", "prepaint_wait_timeout local=%d", gate.start)
+            end
+        end
         if owned_freeze then
             owned_freeze = false
             -- 0.6.133：原生 setSuspendRepaints 在多数机型/版本上不存在（v2026.07.1 就没有），
