@@ -867,6 +867,8 @@ function M.install(env)
                     return orig(target, mode, region)
                 end
                 state[8] = "cached"
+                -- 0.7.17：刷新路径优先读 _cacheSignature 的快照；用例改了源表，先让快照跟上（等价轮询那一拍）
+                pcall(function() v:_cacheSignature() end)
                 local ok_ref, refreshed = pcall(function() return v:_refreshCacheRows() end)
                 Repaint.setDirty = orig
                 local L = v._layout or {}
