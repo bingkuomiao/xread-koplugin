@@ -76,7 +76,7 @@ for name in ("function XRead:showMiuiShelfGrid(books, page, cover_paths)",
 for name in ("function XRead:showReaderCatalog(page, order)",
              "function XRead:queueCatalogJump(view, book, chapters, i)",
              "function XRead:jumpToChapterFromCatalog(view, book, chapters, i)",
-             "function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)"):
+             "function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, opts)"):
     assert name in cat, f"catalog 缺方法：{name}"
 assert sh.rstrip().endswith("return M") and cat.rstrip().endswith("return M"), "host 模块不是模块"
 assert nlines(sh) >= 180 and nlines(cat) >= 250, "host 模块行数异常，疑似被掏空"

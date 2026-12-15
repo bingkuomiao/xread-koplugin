@@ -57,7 +57,8 @@ tests/
 | 180_check_update_async | 检查更新异步化（0.7.19） | `home` + `FLOW=check_update` | 调用 0.3s 后定时器按时跑（`ui_ok=true`，不冻 UI）；结果卡 3.5s 后仍在屏（`live=true`）；失败给出具体中文原因，不含 `EXdddd` | ~15s |
 | 181_test_conn_reason | 测试按钮结论给具体原因（0.7.19） | `home` + `FLOW=test_conn_panel` | 测试管理状态行含「连接失败」+ 中文原因（被拒绝/超时/不可达…），不出现 `EXdddd` | ~15s |
 | 182_diag_export_async | 日志导出异步不卡顿（0.7.19） | `home` + `FLOW=diag_export_async` | 调 `export_diag()` 耗时 <0.5s（`ui_ok=true`）；子进程产出诊断包且结果 `ok=true`，上传失败原因非 nil / 不含「HTTP nil」 | ~25s |
-| 183_0719_contracts | 0.7.19 无网修复静态契约 | 静态（grep 断言） | 弹窗标题统一「服务异常」；检查更新走 `withBackend` + `runUpdateCheckAsync` + 具体原因；探针/健康检查/HTTP 取原文原因；`exportDiag` 子进程 + 轮询；`openBook` 离线 `offline_catalog`；诊断日志入 `xread-diag` + `Diag.cleanup` + 2MB 轮转 | <5s |
+| 183_0719_contracts | 0.7.19 无网修复静态契约 | 静态（grep 断言） | 弹窗标题统一「服务异常」；检查更新走 `withBackend` + `runUpdateCheckAsync` + 具体原因；探针/健康检查/HTTP 取原文原因；`exportDiag` 子进程 + 轮询；`openBook` 离线 `offline_catalog` 且与阅读器目录同款（`back_label=返回`）；诊断日志入 `xread-diag` + `Diag.cleanup` + 2MB 轮转；目录只有一处 `CatalogView:new`（`openCatalogView`） |
+| 184_offline_catalog | 离线目录页与阅读器同款（0.7.19） | `home` + `FLOW=offline_catalog` | 离线点目录有缓存、正文未缓存的书：打开目录页且 `back=返回`；调 `on_back()` 后目录关闭并回到书架（`shelf_back=true`） | ~25s |
 
 ### 为什么补 17/18（0.6.190）
 

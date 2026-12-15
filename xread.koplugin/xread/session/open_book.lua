@@ -223,7 +223,10 @@ function XRead:openBook(book, opts)
                 and not tostring(reason):match("^E[A-Z]%d%d%d%d$")
             if probe_failed and chapters and #chapters > 0 and not isComic(book) then
                 local ok_cat, err_cat = guard(function()
-                    self:showCatalog(book, chapters, start - 1, 1, nil)
+                    -- 与阅读器内呼出的目录同款页面（左下「返回」，背后回书架），不另做一套
+                    self:showCatalog(book, chapters, start - 1, 1, nil, nil, {
+                        back_label = _("返回"),
+                    })
                 end)
                 if ok_cat then
                     Plog.dlog("open_book", "offline_catalog name=%s chapters=%d reason=%s",

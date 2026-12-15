@@ -69,7 +69,12 @@ assert "_test_manage_ui" in tst, "测试管理面板缺失"
 ob = read("xread/session/open_book.lua")
 need(ob, "offline_catalog", "openBook 离线目录兜底日志缺失")
 need(ob, 'not tostring(reason):match("^E[A-Z]%d%d%d%d$")', "离线兜底未排除 E 码原因")
-need(ob, "self:showCatalog(book, chapters, start - 1, 1, nil)", "离线兜底未打开目录页")
+need(ob, 'self:showCatalog(book, chapters, start - 1, 1, nil, nil, {', "离线兜底未打开目录页")
+need(ob, 'back_label = _("返回")', "离线目录未与阅读器内目录同款（缺「返回」按钮）")
+cat = read("xread/host/catalog.lua")
+assert cat.count("CatalogView:new{") == 1, "目录页存在多套 CatalogView 构建（应统一走 openCatalogView）"
+need(cat, "local function openCatalogView(self, book, chapters, cfg)", "缺少统一目录构建入口")
+need(cat, "cover_path = self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h)", "目录未复用已缓存封面")
 
 # ---- 6 诊断目录收拢 + 清理 + 轮转 ----
 pth = read("xread/core/paths.lua")

@@ -867,6 +867,9 @@ function M.install(env)
                     return orig(target, mode, region)
                 end
                 state[8] = "cached"
+                -- 0.7.17 起 _refreshCacheRows 只认快照（nil 也是结论），外部改了状态
+                -- 必须像轮询循环那样先重算签名，否则快照全是 nil，永远刷不出脏区。
+                pcall(function() v:_cacheSignature() end)
                 local ok_ref, refreshed = pcall(function() return v:_refreshCacheRows() end)
                 Repaint.setDirty = orig
                 local L = v._layout or {}
@@ -1535,6 +1538,46 @@ function M.install(env)
                 end
                 opts.on_select({ _xread_local = path })
                 mark("flow=local_open invoked")
+            end)
+        elseif flow == "offline_catalog" then
+            -- 0.7.19：离线（地址 127.0.0.1:9）点目录有缓存的书，应打开与阅读器内
+            -- 呼出一致的目录页（左下「返回」），点返回回书架，而不是弹「服务异常」。
+            UIManager:scheduleIn(4, function()
+                local isComic = require("xread.core.local_util").isComic
+                local books = self.meta_cache:getShelf(nil) or {}
+                local pick, pick_i, n = nil, 0, 0
+                for _, b in ipairs(books) do
+                    local chs = self.meta_cache:getChapters(b)
+                    if chs and #chs > 0 and not isComic(b) then
+                        -- 找一个「目录有、正文没缓存」的章：点书才会走联网探活 → 离线兜底。
+                        -- 首章已缓存的书直接秒开正文，不会进目录页。
+                        for i = 1, #chs do
+                            local ch = chs[i]
+                            if not self.chapter_cache:get(b, i, ch and ch.url) then
+                                pick, pick_i, n = b, i, #chs
+                                break
+                            end
+                        end
+                    end
+                    if pick then break end
+                end
+                if not pick then mark("flow=offline_catalog verdict=FAIL reason=no_cached_book") return end
+                self:openBook(pick, { index = pick_i })
+                UIManager:scheduleIn(5, function()
+                    local v = self._catalog_view
+                    local ok = v and not v._miu_closed
+                    mark(string.format("flow=offline_catalog view=%s back=%s chapters=%d",
+                        tostring(ok and true or false), tostring(v and v.back_label), n))
+                    if ok and v.on_back then
+                        v.on_back()
+                        UIManager:scheduleIn(1.5, function()
+                            local back_ok = self._catalog_view == nil and self._home_view ~= nil
+                            mark(string.format("flow=offline_catalog done shelf_back=%s", tostring(back_ok)))
+                        end)
+                    else
+                        mark("flow=offline_catalog done shelf_back=false")
+                    end
+                end)
             end)
         elseif flow == "notice_demo" then
             -- 回归（v0.6.33）：结果类提示不再自动消失。

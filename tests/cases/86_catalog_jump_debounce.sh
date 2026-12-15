@@ -18,7 +18,8 @@ assert "self._catalog_jump_pending = { view = view, book = book, chapters = chap
 # 0.6.261 起定时器统一走 Timer.after（UIManager:scheduleIn 被收口），窗口值仍是 0.12
 assert "0.12, function()" in main, "合帧窗口不是 120ms"
 assert "self:queueCatalogJump(view, book, chapters, i)" in main, "目录 on_select 未接入合帧"
-assert main.count("self:queueCatalogJump(view, book, chapters, i)") >= 2, "两个目录入口都应接入合帧"
+# 0.7.19：两套目录构建合并成 openCatalogView，统一一处接入合帧即可
+assert main.count("self:queueCatalogJump(view, book, chapters, i)") == 1, "目录统一入口未接入合帧（应恰好一处）"
 assert "if not p or (p.view and p.view._closed) then return end" in main, "目录已关闭时仍会执行待处理跳章"
 print("catalog_jump_debounce=1")
 PY

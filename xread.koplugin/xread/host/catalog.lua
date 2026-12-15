@@ -37,6 +37,56 @@ function M.setup(env)
     -- mount 之前赋好再传进来，本模块 setup 期就能拿到，不再依赖文件末尾时序。
     local Ctx = env.Ctx or {}
 
+    -- 0.7.19：目录页唯一构建入口。书架入口（showCatalog）、阅读器入口
+    -- （showReaderCatalog）与离线兜底（openBook 探活失败）都走这里，区别只在
+    -- back_label 与返回/重建回调；不许再另起一套 CatalogView:new。
+    local function openCatalogView(self, book, chapters, cfg)
+        Perf.begin("catalog_open")
+        if self._catalog_view then
+            Overlay.close(self._catalog_view, { channel = "catalog" })
+            self._catalog_view = nil
+        end
+        local cover_path = cfg.cover_path
+        if not cover_path or cover_path == "" then
+            -- 优先复用本地已缓存封面（任意尺寸）：本地有图却显示「无封面」是用户实测过的毛病
+            local layout = Layout.shelf(1)
+            cover_path = SHARED.cover_paths and SHARED.cover_paths[book]
+            if not cover_path then
+                cover_path = self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h)
+            end
+        end
+        local view
+        view = CatalogView:new{
+            book = book,
+            chapters = chapters,
+            cover_path = cover_path,
+            dur_index = cfg.dur_index,
+            page = cfg.page or 1,
+            order = cfg.order or "asc",
+            back_label = cfg.back_label,
+            on_select = function(i)
+                self:queueCatalogJump(view, book, chapters, i)
+            end,
+            on_back = function() cfg.on_back(view) end,
+            on_order_toggle = function(next_order)
+                cfg.reopen(1, next_order)
+            end,
+            on_page_changed = function(new_page)
+                cfg.reopen(new_page, cfg.order)
+            end,
+            cache_fn = function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end,
+            on_cache_changed = function(p)
+                cfg.reopen(p, cfg.order)
+            end,
+        }
+        self._catalog_view = view
+        -- 0.6.212：目录页迁 Overlay（通道单实例 + 关闭兜底）；刷新仍保持整屏 full。
+        Overlay.show(view, { channel = "catalog", commit = false })
+        Repaint.setDirty(view, "full")
+        Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
+        return view
+    end
+
 function XRead:showReaderCatalog(page, order)
     -- 0.6.170（重入）：用户连点「目录」时，第二次不要再关掉刚建好的目录重建。
     -- 翻页/缓存回调会带 page/order 参数，那些重建必须允许。
@@ -57,10 +107,6 @@ function XRead:showReaderCatalog(page, order)
         self:showInfo(_("请从书架打开书籍"))
         return
     end
-    if self._catalog_view then
-        Overlay.close(self._catalog_view, { channel = "catalog" })
-        self._catalog_view = nil
-    end
     -- 0.6.137：同上——目录的「在读」高亮取自 SHARED.index，
     -- 翻页后立刻点目录时防抖还没跑，会把「在读」标在上一章。先同步重算一次。
     guard(function()
@@ -72,52 +118,20 @@ function XRead:showReaderCatalog(page, order)
         local idx = math.max(1, math.min(SHARED.index or 1, #chapters))
         page = math.max(1, math.ceil(idx / math.max(1, L.page_size)))
     end
-    local layout = Layout.shelf(1)
-    -- 优先复用书架已经下好的封面。
-    -- 0.7.7：原实现只按目录版式的精确尺寸 pathFor，再手扫 12 种 Layout.shelf(n)
-    -- 尺寸。书架/hero 用的尺寸不在这 12 种里时就落空——书架有图、目录却显示
-    -- 「无封面」（用户实测《晋时归》必现，部分书因尺寸碰巧命中才正常）。
-    -- bestPathFor 就是为这个场景准备的：精确尺寸优先，落空退回 anyPathFor
-    -- 按指纹前缀找任意已缓存尺寸，拉伸显示也远比显示占位/重下便宜。
-    local cover_path = SHARED.cover_paths and SHARED.cover_paths[book]
-    if not cover_path then
-        cover_path = self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h)
-    end
-    local view
-    view = CatalogView:new{
-        book = book,
-        chapters = chapters,
-        cover_path = cover_path,
+    openCatalogView(self, book, chapters, {
         dur_index = (SHARED.index or 1) - 1,
         page = page,
-        order = order or "asc",
+        order = order,
+        -- 阅读器内呼出：返回按钮只收目录，露出下面的正文
         back_label = _("返回"),
-        on_select = function(i)
-            self:queueCatalogJump(view, book, chapters, i)
-        end,
-        on_back = function()
--- 0.6.131/0.6.132：整屏覆盖层关闭必须显式要整屏 full 刷。原来的 close() 走 _refresh(nil) 是空操作，
--- 主循环兜底发一次整屏 partial（真机 0.6~1.0s 出现），目录的细线条按钮还没退干净、正文就从缝里透出来。
--- 0.6.132 统一走 Repaint.close(view)，把 full 作为 refreshtype 直接传给 close；不再用 commit()+forceRePaint()（后者会多刷一次）。
+        reopen = function(p, ord) self:showReaderCatalog(p, ord) end,
+        on_back = function(view)
             self._catalog_view = nil
             -- 用户没等跳章完成就返回：撤销「等新文档就绪再关目录」的挂起状态
             if self._switch_overlay == view then self._switch_overlay = nil end
             Overlay.close(view, { channel = "catalog" })
         end,
-        on_order_toggle = function(next_order)
-            -- 切顺序时回到第 1 页：倒序就从最后一章开始看
-            self:showReaderCatalog(1, next_order)
-        end,
-        on_page_changed = function(new_page)
-            self:showReaderCatalog(new_page, order)
-        end,
-        cache_fn = function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end,
-        on_cache_changed = function(p) self:showReaderCatalog(p, order) end,
-    }
-    self._catalog_view = view
-    -- 0.6.212：目录页迁 Overlay（通道单实例 + 关闭兜底）；刷新仍保持整屏 full。
-    Overlay.show(view, { channel = "catalog", commit = false })
-    Repaint.setDirty(view, "full")
+    })
 end
 
 function XRead:queueCatalogJump(view, book, chapters, i)
@@ -224,48 +238,27 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
     self:_openChapterPrefetched(book, chapters, i, nil, _land)
 end
 
-function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order)
-    Perf.begin("catalog_open")
-    if self._catalog_view then
-        Overlay.close(self._catalog_view, { channel = "catalog" })
-        self._catalog_view = nil
+-- opts.back_label：可选；离线兜底要与阅读器内呼出的目录同款（「返回」）时传。
+function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, opts)
+    local function reopen(p, ord)
+        self:showCatalog(book, chapters, dur_index, p, cover_path, ord, opts)
     end
-    local view
-    view = CatalogView:new{
-        book = book,
-        chapters = chapters,
-        cover_path = cover_path,
+    openCatalogView(self, book, chapters, {
         dur_index = dur_index,
-        page = page or 1,
-        order = order or "asc",
-        on_select = function(i)
-            -- 同阅读器内目录：目录盖到新文档就绪再关，避免中间空档闪出书架/首页
-            self:queueCatalogJump(view, book, chapters, i)
-        end,
-        on_back = function()
-            -- 0.6.131：同阅读器内目录——先整屏 full 刷干净再建书架。
+        page = page,
+        order = order,
+        cover_path = cover_path,
+        back_label = opts and opts.back_label,
+        reopen = reopen,
+        on_back = function(view)
+            -- 0.6.131：书架/离线入口——先整屏 full 刷干净再建书架。
             -- 原来 forceRePaint() 在队列为空时会被兜底成「整屏 partial」，
             -- 目录的按钮线条会半透明地留在正文上，再被书架盖掉。
             self._catalog_view = nil
             Overlay.close(view, { channel = "catalog" })
             self:showBookshelf(self._shelf_page or 1)
         end,
-        on_order_toggle = function(next_order)
-            self:showCatalog(book, chapters, dur_index, 1, cover_path, next_order)
-        end,
-        on_page_changed = function(new_page)
-            self:showCatalog(book, chapters, dur_index, new_page, cover_path, order)
-        end,
-        cache_fn = function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end,
-        on_cache_changed = function(p)
-            self:showCatalog(book, chapters, dur_index, p, cover_path, order)
-        end,
-    }
-    self._catalog_view = view
-    -- 0.6.212：书架入口的目录页同样走 Overlay 通道。
-    Overlay.show(view, { channel = "catalog", commit = false })
-    Repaint.setDirty(view, "full")
-    Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
+    })
 end
 
 -- ---------- 章节缓存状态 / 目录灰底（0.6.288 从 main 下沉） ----------
