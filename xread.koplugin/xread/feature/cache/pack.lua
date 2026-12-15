@@ -12,6 +12,113 @@ local guard = require("xread.feature.cache.guard")
 
 local M = {}
 
+-- 0.7.25：漫画一话内的图片下载从串行改为最多 2 路并发。
+-- 实测慢图源 12 张 × 1s 串行要 12s；并发 2 路可把下载阶段压到约 6s，
+-- 同时把常驻内存峰值限制在 2 张图的量级（单张上限 12MB），照顾低内存机型。
+local PARALLEL_IMAGES = 2
+
+local function get_ffiutil()
+    local ok, ffiutil = pcall(require, "ffi/util")
+    if ok and type(ffiutil) == "table"
+        and type(ffiutil.runInSubProcess) == "function"
+        and type(ffiutil.isSubProcessDone) == "function"
+        and ffiutil.sleep ~= nil then  -- Linux 上 util.sleep = C.sleep（cdata，不能判 type）
+        return ffiutil
+    end
+    return nil
+end
+
+local function read_and_remove(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local data = f:read("*a")
+    f:close()
+    guard(os.remove, path)
+    return data
+end
+
+--- 并发下载一批图片到临时文件，按原始 j 顺序返回 { j=, data=, err= }。
+--- 子进程只负责下载并落临时文件；任何 fork 失败都会当场退回同步下载，
+--- 保证单张超时/异常时不会丢页、不会改变调用方口径。
+local function fetch_image_batch(client, book, urls, from_j, count, ffiutil)
+    local jobs = {}
+    for k = 0, count - 1 do
+        local j = from_j + k
+        local url = urls[j]
+        local out = os.tmpname()
+        local errp = out and (out .. ".err") or nil
+        local pid
+        if out then
+            local ok_fork, child = guard(ffiutil.runInSubProcess, function()
+                local data, err = client:downloadImage(url, nil, book.origin, 10)
+                if data then
+                    local f = io.open(out, "wb")
+                    if f then f:write(data); f:close() end
+                else
+                    local ef = io.open(errp, "wb")
+                    if ef then ef:write(tostring(err or "网络错误")); ef:close() end
+                end
+            end, false)
+            if ok_fork and type(child) == "number" then pid = child end
+        end
+        if not pid then
+            -- fork 不可用：退回同步下载，保持旧行为可工作
+            local data, err = client:downloadImage(url, nil, book.origin, 10)
+            if out and data then
+                local f = io.open(out, "wb")
+                if f then f:write(data); f:close() end
+            elseif errp and not data then
+                local ef = io.open(errp, "wb")
+                if ef then ef:write(tostring(err or "网络错误")); ef:close() end
+            end
+        end
+        jobs[#jobs + 1] = { j = j, out = out, errp = errp, pid = pid, done = (pid == nil) }
+    end
+    local started = os.time()
+    while true do
+        local pending = false
+        for _, job in ipairs(jobs) do
+            if not job.done then
+                local ok_done, done = guard(ffiutil.isSubProcessDone, job.pid, false)
+                if ok_done and done then
+                    job.done = true
+                else
+                    pending = true
+                end
+            end
+        end
+        if not pending then break end
+        -- 单张客户端超时 10s；再兜一层，避免子进程异常卡死拖住整话
+        if os.time() - started > 15 then
+            for _, job in ipairs(jobs) do
+                if not job.done then
+                    guard(ffiutil.terminateSubProcess, job.pid)
+                    guard(ffiutil.isSubProcessDone, job.pid, false)
+                    job.done = true
+                end
+            end
+            break
+        end
+        guard(function() ffiutil.sleep(0.05) end)
+    end
+    local results = {}
+    for _, job in ipairs(jobs) do
+        local data = job.out and read_and_remove(job.out) or nil
+        local err = nil
+        if not data and job.errp then
+            err = read_and_remove(job.errp)
+        elseif job.errp then
+            guard(os.remove, job.errp)
+        end
+        results[#results + 1] = { j = job.j, data = data, err = err }
+    end
+    return results
+end
+
+M.PARALLEL_IMAGES = PARALLEL_IMAGES
+M.fetchImageBatch = fetch_image_batch
+M.getFfiUtil = get_ffiutil
+
 -- 0.6.290：4xx／缺书源是「按书永久失败」，同一本书的多条链路（预取、额度回收、点开）
 -- 各自再试一次，每次都会让 cache.guard 打一条同样的 EC0002；两条相同错误即触发
 -- ERRDUP 致命中断（126 漫画跨话加载牌就是这么被判红的）。这里按书短期记忆失败，
@@ -83,6 +190,7 @@ local function packComicRange(self, book, chapters, opts)
         return 0, 0, "无法创建漫画文件"
     end
     arc:setZipCompression("store")   -- 图片已压缩，无需再 deflate
+    local ffiutil = get_ffiutil()
     local total_img, total_ch = 0, 0
     -- 0.6.148（D3）：本话「应该有几张图」——清单里用它判断包是否下全
     local first_expect = 0
@@ -127,15 +235,7 @@ local function packComicRange(self, book, chapters, opts)
                     local urls = self.client:extractImageUrls(html)
                     if i == opts.first then first_expect = #urls end
                     local n, failed = 0, 0
-                    for j, url in ipairs(urls) do
-                        if deadline and os.time() > deadline then break end
-                        if pages_limit > 0 and n >= pages_limit then
-                            Plog.dlogd("comic_pack", "pages_limit i=%d n=%d limit=%d", i, n, pages_limit)
-                            truncated = true
-                            break
-                        end
-                        -- 单张 10s：漫画 CDN 正常 0.15s，卡住的图不该拖垮整页
-                        local data, err = self.client:downloadImage(url, nil, book.origin, 10)
+                    local function accept(j, data, err)
                         if data then
                             n = n + 1
                             arc:addFileFromMemory(string.format("%04d_%04d.jpg", i, j), data, mtime)
@@ -144,8 +244,31 @@ local function packComicRange(self, book, chapters, opts)
                             failed = failed + 1
                             if failed <= 2 then
                                 Plog.dlogw("comic_img_fail", "url=%s err=%s",
-                                    tostring(url), tostring(err))
+                                    tostring(urls[j]), tostring(err or "网络错误"))
                             end
+                        end
+                    end
+                    local j = 1
+                    while j <= #urls do
+                        if deadline and os.time() > deadline then break end
+                        if pages_limit > 0 and n >= pages_limit then
+                            Plog.dlogd("comic_pack", "pages_limit i=%d n=%d limit=%d", i, n, pages_limit)
+                            truncated = true
+                            break
+                        end
+                        local remaining = #urls - j + 1
+                        local cap = PARALLEL_IMAGES
+                        if pages_limit > 0 then cap = math.min(cap, pages_limit - n) end
+                        local batch_n = math.min(cap, remaining)
+                        if ffiutil and batch_n >= 2 then
+                            local results = fetch_image_batch(self.client, book, urls, j, batch_n, ffiutil)
+                            for _ri, r in ipairs(results) do accept(r.j, r.data, r.err) end
+                            j = j + batch_n
+                        else
+                            -- 单张或并发不可用：保持旧串行路径
+                            local data, err = self.client:downloadImage(urls[j], nil, book.origin, 10)
+                            accept(j, data, err)
+                            j = j + 1
                         end
                         -- 静默下载：不弹进度框，点书后直接等正文打开（避免弹窗挡住操作）
                     end

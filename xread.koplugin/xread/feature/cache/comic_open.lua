@@ -414,14 +414,29 @@ function XRead:_prefetchComicChapters(book, chapters, from_index, count)
             local urls = self.client:extractImageUrls(html)
             local mtime = os.time()
             local okn, fail = 0, 0
-            for j, url in ipairs(urls) do
-                local data = self.client:downloadImage(url, nil, book.origin, 10)
-                if data then
-                    okn = okn + 1
-                    arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, j), data, mtime)
+            -- 0.7.25：与当前话打包共用双路并发下载（Pack.fetchImageBatch），
+            -- 后续话整话预取从 N 张串行压到约一半，翻到下一话时包更早落盘。
+            local j = 1
+            local par = tonumber(Pack.PARALLEL_IMAGES) or 1
+            while j <= #urls do
+                local batch_n = math.min(par, #urls - j + 1)
+                local results
+                if batch_n >= 2 and type(Pack.fetchImageBatch) == "function" and par > 1 then
+                    results = Pack.fetchImageBatch(self.client, book, urls, j, batch_n, ffiutil)
                 else
-                    fail = fail + 1
+                    local data = self.client:downloadImage(urls[j], nil, book.origin, 10)
+                    results = { { j = j, data = data } }
                 end
+                for _ri, r in ipairs(results or {}) do
+                    if r.data then
+                        okn = okn + 1
+                        arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, r.j), r.data, mtime)
+                    else
+                        fail = fail + 1
+                    end
+                end
+                j = j + #(results or {})
+                if not results or #results == 0 then break end
             end
             arc:close()
             -- 子进程不能直接决定「完整」：把下载结果写给父进程，由它落 .done
