@@ -27,6 +27,7 @@ local ImageWidget = require("ui/widget/imagewidget")
 local Memory = require("xread.xreadui.memory")
 local Tokens = require("xread.xreadui.tokens")
 local Timer = require("xread.core.timer")
+local Idle = require("xread.core.idle")
 
 local M = {}
 
@@ -58,12 +59,16 @@ end
 -- 恢复后积压的几下在几毫秒内一起派发——点「更多」打开面板的那一下，同时命中了面板下面的
 -- 书架卡片，于是「点菜单却进了书」。这里做最小护栏：0.15s 内第二个**位置不同**的 TapBox
 -- 不再触发。同控件的双击仍由各自的 debounce 管；正常连点两本不同的书也远超这个窗口。
-local LAST_TAP = { at = 0, x = -1, y = -1 }
+-- 0.7.18（P2）：去重收窄到「同一输入帧」——同一批 InputEvent 里积压的多下才会互吞，
+-- 快设备/自动化里两次独立点击（各自一帧）不再被误吞。被吞时升到 warn 级并带 xread
+-- 前缀，诊断日志里能直接 grep 到（原来只有 dbg，用户日志永远看不到）。
+local LAST_TAP = { at = 0, x = -1, y = -1, frame = -1 }
 local CROSS_TAP_WINDOW = 0.15
 
 --- 吞掉这一下并留痕（只记日志，不弹窗）：便于下一次真机日志直接确认是不是穿透。
 local function cross_tap_blocked(gx, gy, now)
     if (now - (LAST_TAP.at or 0)) > CROSS_TAP_WINDOW then return false end
+    if Idle.frame() ~= LAST_TAP.frame then return false end
     if math.abs(gx - (LAST_TAP.x or 0)) <= 1 and math.abs(gy - (LAST_TAP.y or 0)) <= 1 then
         return false       -- 同一坐标：交给控件自己的 debounce
     end
@@ -119,11 +124,11 @@ function TapBox:onTapSelect(_, ges)
     -- 0.7.13：卡顿后积压的点击会被成串派发，一次手势可能打中两个控件。
     -- 第二个（位置不同、且在 0.15s 内）直接吞掉，避免「点菜单却进了书」。
     if cross_tap_blocked(gx, gy, now) then
-        -- 只走 debug 级流水：这是在吞用户输入，排查时要能一眼看到（grep tap_cross）
-        logger.dbg("xread tap_cross blocked", tostring(gx) .. "," .. tostring(gy))
+        -- 在吞用户输入，警告级留痕（grep tap_cross）
+        logger.warn("xread tap_cross blocked", tostring(gx) .. "," .. tostring(gy))
         return true
     end
-    LAST_TAP.at, LAST_TAP.x, LAST_TAP.y = now, gx, gy
+    LAST_TAP.at, LAST_TAP.x, LAST_TAP.y, LAST_TAP.frame = now, gx, gy, Idle.frame()
     local window = tonumber(self.debounce) or 0
     if window > 0 then
         if now < (tonumber(self._tap_block_until) or 0) then return true end

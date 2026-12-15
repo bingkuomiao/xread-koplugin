@@ -2,12 +2,12 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-15
 >
-> **当前线上版本 v0.7.17**：`xread.koplugin_v0.7.17_20261215-0259.tar.gz`（605220 B，md5 `5c7e843361e888de1e86399a24dc3c79`）
-> 配套 `zip`（732914 B，md5 `1f2bd1ce87dee73f2191c3aed8877f22`）与 `filelist.json` 已同步到两台；`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.17（236 文件、应用 changed=1/skipped=235、包内版本与四处 md5 一致、部署还原）。
+> **当前线上版本 v0.7.18**：`xread.koplugin_v0.7.18_20261215-0825.tar.gz`（607041 B，md5 `f0e07a0706f742be2f0c545188115777`）
+> 配套 `zip`（734762 B，md5 `fa3b9750b7f7ab4be398bc7f18ef9e1a`）与 `filelist.json` 已同步到两台；`webdav_e2e.sh 0.5.6` 实测从 0.5.6 升到 0.7.18（236 文件、应用 changed=1/skipped=235、包内版本与四处 md5 一致、部署还原）。
 > **注意：设备后端在 `http://192.168.31.65:7777`**（Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带）。这台的 WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`。
 > **2026-12-15 实测更正**：192.168.31.51 的 WebDAV 根同样是 `/reader3/webdav/plugin/`（`/reader3/webdav/bingkuomiao/plugin/` 现为 404）；两台都可直接 `curl -T` 上传，不必再走 scp。上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（本轮踩过一次，已删净）。
-> 两台各保留 3 个版本：**0.7.17 / 0.7.16 / 0.7.15**（0.7.14 四件已按 KEEP=3 清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
-> **回退到 v0.7.16**：`xread.koplugin_v0.7.16_20261215-0225.tar.gz`（601270 B，md5 `101f966ea53da683105a27a337c9edc5`）；再退一档用 `xread.koplugin_v0.7.15_20261215-0155.tar.gz`（598824 B，md5 `86b7305b47289e3c91c9e5ad98b5afb7`）。
+> 两台各保留 3 个版本：**0.7.18 / 0.7.17 / 0.7.16**（0.7.15 四件已按 KEEP=3 清理）；192.168.31.65 上另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
+> **回退到 v0.7.17**：`xread.koplugin_v0.7.17_20261215-0259.tar.gz`（605220 B，md5 `5c7e843361e888de1e86399a24dc3c79`）；再退一档用 `xread.koplugin_v0.7.16_20261215-0225.tar.gz`（601270 B，md5 `101f966ea53da683105a27a337c9edc5`）。
 > **2026-12-15 二次实测**：`filelist.json` 在 192.168.31.51 上**不能直接 PUT 覆盖**（返回 500），要 `DELETE` 后 `PUT` 才是 201；192.168.31.65 可直接覆盖。tar/zip 都是新文件名，不受影响。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
@@ -408,6 +408,18 @@ KOReader → 顶部菜单「工具 → 阅读X · 更多 → 关于本机 → �
 - 棘轮：依赖边 650 → **653**（`core/idle`→`core.timer`/`core.err` 2 条，`chapter_cache`→`idle`、`comic_open`→`idle` 各 1 条，`chapter_cache` 不再 require `timer` −1）；生产 Lua 37,986 → **38,164**（idle +88、comic_open +41、chapter_no +27、catalog_view +11、json_cache +8、chapter_cache +3），78 棘轮重定 38,244；`XRead:` 方法数不变；lint 全 baseline。
 - 验证：静态+单测 15 条 PASS（09/10/48/58/78/165/170/171/172/173/174/175/176/177/178）；模拟器 `36/41/04/30/167/168` 全 PASS；`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.17，236 文件，changed=1/skipped=235）。
 - 出包：`xread.koplugin_v0.7.17_20261215-0259.tar.gz` 605220 B（md5 `5c7e843361e888de1e86399a24dc3c79`）/ `.zip` 732914 B（md5 `1f2bd1ce87dee73f2191c3aed8877f22`），236 文件，REPRODUCIBLE；两台 `plugin/` 已上传、远端回读 md5 一致、`filelist.json` 均指向 0.7.17（.51 仍先 `DELETE` 后 `PUT`），0.7.14 四件已按 KEEP=3 清理。
+
+**v0.7.18 0.6.290→0.7.17 审查修复：P1 换文档标志兜底 + P2/P3 边界（2026-12-15）**
+- 起因：对 0.6.290→0.7.17（234 文件、+4858 行）静态审查+逐提交读 diff，确认 1 条 P1、4 条 P2、5 条 P3 及 `154_284_contracts` 环境变量白名单失败。
+- **P1（必修）**：`SHARED.doc_switching` 原来只在成功回调里清（`wrapped_after_open → waitReaderShown → resumeAndThen`）。KOReader `ReaderUI:showReader` 在「文件不存在」「格式不支持」两条路径直接 return、永不回调 → 标志永久为真：进度不落盘、关书不清缓存、跳章守卫卡死。
+  - `feature/feature_open_html.lua`：`doc_switching_gen` 递增，与 `footer_gate` 共用同一个 6.5s `Timer.fire` 兜底，按代次只清自己那一次（`Plog.dlogw("doc_switch", "timeout clear gen=%d", …)` 留痕）；`SHARED` 登记 `doc_switching_gen` 并进 `SESSION_FIELDS`。
+  - `quick/close.lua`：回书架/回首页在 `_commitReadProgress()` 之前显式 `_clearDocSwitching("shelf"/"home")`；**不写在 `onCloseDocument` 顶部**（`switchDocument` 会先 `onClose`，换章中途放行会误清缓存/把换章记成开书）。
+- **P2**：① 延迟 trim 闭包捕获排期时读点（`reading_fixed`），换书不再把新书 `SHARED.index` 写进旧书话号/开错保护窗口；② 目录签名变化分支补 `_cache_idle = 0`（接近 160s 自停后灰底不再卡在「正在下」）；③ TapBox 跨控件去重收窄到**同一输入帧**（`core/idle.lua:M.frame()` 每次 `InputEvent` +1），快设备/自动化独立点击不再被吞，吞时升 `logger.warn("xread tap_cross blocked", …)` 可落盘；④ `clean_url` 只对 `?` 之前的 path 压 `//`，query 原样保留。
+- **P3**：`Perf.phase` 加 5s TTL（`current_at` / `phase_now()`），常开后 stall 行不再挂过期 phase；坏包校验失败分支补 `ComicPlate.close("pack_failed")`；`comic_cache` EOCD 改认「末尾合法记录」（22 字节头 + 注释长度正好结束在文件尾，伪签名不再抢先）；`removePack` 返回真实删除结果、`trimBook/trimGlobal` 按真实删除数计数；`154_284_contracts` 白名单补 `XREAD_STALL_MS`；文档 `limit_bytes` 残留「`<=0` 不限额」更正为「`0`/负数 = 零额度，`nil` 才不限额」。
+- 用例：新增 `179_audit_fixes`（`clear_session` 清 gen、`clean_url` 保 query、`Idle.frame` 递增、EOCD 伪签名/末尾合法记录、`removePack` 返回值、`trimGlobal` 按真实删除计数 + P1/P2/P3 静态契约）；`173` 随 TapBox/clean_url 新写法更新断言；`154` 补白名单；`48` 缓存行数上限 1550→1580（comic_cache +22）。
+- 棘轮：依赖边 653 → **654**（`ui_primitives → core.idle`；idle 不反向依赖 UI，双向仍 0）；生产 Lua 38,164 → **38,258**（+94：comic_cache +22、perf +15、close +13、idle +12、feature_open_html +11、comic_open +6、catalog_view +5、ui_primitives +5、client +4、shared +1），78 棘轮重定 38,338；四套缓存合计 1556（≤1580）；`XRead:` 方法数仍 204。
+- 验证：静态+单测 18 条 PASS（09/10/48/58/154/165/167/168/170/171/172/173/175/176/177/178/179；其中 10/78/41 用新包复跑 PASS）；模拟器 `12_catalog_jump_footer`（现场 `ready tries=3 ready=true`）、`30_comic_open`、`36_cache_usage`、`88_adjacent_prefetch_contract` 全 PASS；`webdav_e2e.sh 0.5.6` PASS（0.5.6 → 0.7.18，236 文件，changed=1/skipped=235）。
+- 出包：`xread.koplugin_v0.7.18_20261215-0825.tar.gz` 607041 B（md5 `f0e07a0706f742be2f0c545188115777`）/ `.zip` 734762 B（md5 `fa3b9750b7f7ab4be398bc7f18ef9e1a`），236 文件，REPRODUCIBLE；两台 `plugin/` 已上传、远端回读 md5 一致、`filelist.json` 均指向 0.7.18（.51 仍先 `DELETE` 后 `PUT`），0.7.15 四件已按 KEEP=3 清理。
 
 ## 六、常见问题
 

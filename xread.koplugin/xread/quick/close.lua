@@ -40,6 +40,17 @@ function M.setup(env)
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
 
+    -- 0.7.18（P1）：显式退出（回书架 / 回首页）无条件清掉换文档标志。
+    -- 换文档失败（文件不存在 / 格式不支持）时 showReader 永不回调，若此时退出，
+    -- 残留的 doc_switching=true 会让 onCloseDocument 跳过进度提交、清缓存与会话释放。
+    -- 不能写在 onCloseDocument 顶部：换章（switchDocument 先 onClose）也会走那里。
+    local function _clearDocSwitching(reason)
+        if SHARED.doc_switching then
+            SHARED.doc_switching = nil
+            Plog.dlog("doc_switch", "clear reason=%s", tostring(reason))
+        end
+    end
+
 
     function XRead:releaseReadingState(reason, force)
         -- force=true：onCloseDocument 触发时 ReaderUI 还在，Context.current(self).document 尚未销毁，
@@ -412,6 +423,7 @@ function M.setup(env)
         -- 0.6.217：离开阅读器立即让漫画首开轮询失效。
         self._comic_open_ctx = nil
         -- 0.6.276：先落进度再重建书架，否则书架/首页按旧缓存渲染，卡片落后一章。
+        _clearDocSwitching("shelf")
         self:_commitReadProgress()
         local ui = Context.current(self)
         -- 切换界面的瞬间屏蔽一下触摸，避免这一下的“抬手”被新界面当成点击
@@ -468,6 +480,7 @@ function M.setup(env)
             -- 0.6.217：返回首页不显示「正在恢复书架…」骨架。直接置 skip 标志让 showHome 在 ReaderUI 仍盖满屏幕时同步建好；没有首页实例也不再先挂
             -- 骨架屏再等 0.15s，避免关书第一帧露出骨架页。
             -- 0.6.276：showHome 在 ReaderUI 关文档之前执行，先落进度，首页才会读到最后一章。
+            _clearDocSwitching("home")
             self:_commitReadProgress()
             local prev_skip = self._home_skip_skeleton
             self._home_skip_skeleton = true

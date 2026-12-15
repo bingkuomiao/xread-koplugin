@@ -17,7 +17,7 @@ local M = {
     doc_first = nil, doc_last = nil, file_last = nil,
     is_comic = nil, comic_layout = nil, comic_visual = nil, cache_visual = nil,
     zh_mode = "none", read_start = nil, source_cursor = nil,
-    local_reading = nil, reloading = nil, doc_switching = nil,
+    local_reading = nil, reloading = nil, doc_switching = nil, doc_switching_gen = nil,
     -- 页脚 / 分页门控
     footer_gate = nil, footer_gate_gen = nil, _footer_painted_text = nil,
     _toc_page_snap = nil,
@@ -51,6 +51,7 @@ local SESSION_FIELDS = {
     "doc_first", "doc_last", "file_last",
     "is_comic", "comic_layout", "comic_visual", "cache_visual",
     "read_start", "source_cursor", "local_reading", "reloading", "doc_switching",
+    "doc_switching_gen",
     "footer_gate", "footer_gate_gen", "_footer_painted_text",
     "_toc_page_snap",
     "_chapter_turning", "_chapter_turning_gen", "_chapter_turn_reason",

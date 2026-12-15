@@ -89,6 +89,16 @@ end
 local started = {}
 --- 当前正在跑的采样段名（卡顿看门狗把它打出来，用来定位「卡在哪一步」）
 M.current = "-"
+M.current_at = 0
+-- 0.7.18（P3）：phase 只是「此刻在哪」的瞬时标记，不配对也不收尾；超过这个秒数
+-- 就当它过期显示 "-"，否则常开后 stall 行会永远挂着最后一次 phase 名，误导排查。
+local PHASE_TTL = 5
+
+local function phase_now()
+    if M.current == "-" then return "-" end
+    if (now() - (M.current_at or 0)) > PHASE_TTL then return "-" end
+    return tostring(M.current)
+end
 
 --- 采样是否开启。调用方要自己跳过计时/计数时用它，别在热路径里反复 getenv。
 function M.on() return enabled() end
@@ -99,6 +109,7 @@ function M.begin(key)
     installPaintCounter()
     started[key] = now()
     M.current = tostring(key)
+    M.current_at = now()
 end
 
 --- 结束计时并输出；note 原样附加在行尾
@@ -107,7 +118,10 @@ function M.finish(key, note)
     local s = started[key]
     if not s then return end
     started[key] = nil
-    if M.current == tostring(key) then M.current = "-" end
+    if M.current == tostring(key) then
+        M.current = "-"
+        M.current_at = 0
+    end
     emit("%s ms=%.1f mem_kb=%.0f %s %s", tostring(key), (now() - s) * 1000,
         collectgarbage("count"), paint_suffix(), note and tostring(note) or "")
 end
@@ -227,7 +241,7 @@ function M.watchdog(threshold_ms)
         last = t
         if gap >= limit then
             local cur = snap_now()
-            local busy = (M.current ~= "-")
+            local busy = (phase_now() ~= "-")
             if snap then
                 for i = 1, #cur do
                     if cur[i] ~= snap[i] then
@@ -238,7 +252,7 @@ function M.watchdog(threshold_ms)
             end
             if busy then
                 emit("stall ms=%.0f mem_kb=%.0f %s phase=%s", gap, collectgarbage("count"),
-                    paint_suffix(), tostring(M.current))
+                    paint_suffix(), phase_now())
             else
                 emit("idle_gap ms=%.0f mem_kb=%.0f %s phase=-", gap, collectgarbage("count"),
                     paint_suffix())
@@ -255,6 +269,7 @@ end
 --- 用户日志里也能看出「卡在哪一步」，而不是只有一行毫秒数。
 function M.phase(name)
     M.current = tostring(name)
+    M.current_at = now()
 end
 
 -- ---------- 常开卡顿看门狗（0.7.16） ----------
@@ -350,7 +365,7 @@ function M.stall_watch(opts)
         last_write = t
         local p = M.paint
         say("stall over=%.0fms gap=%.0fms phase=%s ui=%d full=%d mem_kb=%.0f",
-            over, gap, tostring(M.current), p.ui or 0, p.full or 0,
+            over, gap, phase_now(), p.ui or 0, p.full or 0,
             collectgarbage("count"))
     end
 

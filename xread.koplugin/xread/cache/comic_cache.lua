@@ -26,6 +26,26 @@ local function sizeOf(path)
     return attr.size or 0
 end
 
+--- 0.7.18（P3）：从 tail 里找「合法 EOCD」——签名后接 22 字节固定头与注释长度，
+--- 记录必须正好结束在文件尾。原实现取尾部第一个伪签名，图片数据/注释里偶然出现
+--- `PK\x05\x06` 会被误当目录尾（校验通过坏包 / 页数算错）。
+-- @return 条目数或 nil
+local function eocd_entries(data)
+    local sig = string.char(80, 75, 5, 6)
+    local pos = 1
+    while true do
+        local found = data:find(sig, pos, true)
+        if not found then return nil end
+        local lo, hi = data:byte(found + 20), data:byte(found + 21)
+        local clen = (lo or 0) + (hi or 0) * 256
+        if found + 22 + clen - 1 == #data then
+            local e1, e2 = data:byte(found + 10), data:byte(found + 11)
+            return (e1 or 0) + (e2 or 0) * 256
+        end
+        pos = found + 1
+    end
+end
+
 --- 末尾找 zip 的 EOCD 记录：签名 "PK\x05\x06" + 条目数 > 0。
 -- 只读文件尾 4KB，几 MB 的包也不会为了判定把整包读进内存。
 function M.packOk(path)
@@ -37,12 +57,8 @@ function M.packOk(path)
     f:seek("set", size - tail)
     local data = f:read("*a") or ""
     f:close()
-    local sig = string.char(80, 75, 5, 6)
-    local pos = data:find(sig, 1, true)
-    if not pos then return false end
-    local e1, e2 = data:byte(pos + 10), data:byte(pos + 11)
-    local entries = (e1 or 0) + (e2 or 0) * 256
-    return entries > 0
+    local entries = eocd_entries(data)
+    return entries ~= nil and entries > 0
 end
 
 --- 只读包尾 4KB 的 EOCD，拿条目数（页数）。与 packOk 同口径，不整包解析。
@@ -55,10 +71,7 @@ function M.zipPages(path)
     f:seek("set", size - tail)
     local data = f:read("*a") or ""
     f:close()
-    local pos = data:find(string.char(80, 75, 5, 6), 1, true)
-    if not pos then return 0 end
-    local e1, e2 = data:byte(pos + 10), data:byte(pos + 11)
-    return (e1 or 0) + (e2 or 0) * 256
+    return eocd_entries(data) or 0
 end
 
 --- 完整标记：只有「整话都下全了」才写，用来区分「预算截断的可用包」。
@@ -225,10 +238,13 @@ end
 --- 0.7.15：删一个包及其附属文件（.done / .man）。包和标记必须同生共死：
 --- 只删 .cbz 会留下「页数对、文件不在」的孤儿清单，identityOk 读到 pages>0 却没有包，
 --- 判定和目录灰底都会走错分支。
+--- 删一个包（连带 .done/.man）。0.7.18：返回是否真删掉 —— 调用方计数不能用「计划数」，
+--- 删失败（权限/被占用）的项要算作保留。
 function M.removePack(path)
-    Safe.probe(os.remove, path)
+    local ok, removed = Safe.probe(os.remove, path)
     M.clearDone(path)
     M.clearMan(path)
+    return ok and removed and true or false
 end
 
 --- 本书额度回收（0.7.8）：受保护窗口无条件留，窗口外散落包走 LRU + 容量淘汰。
@@ -260,8 +276,11 @@ function M.trimBook(dir, stem, around, keep, mb, extra_protect)
     end
     local drop, freed, over = JC.plan_evict(list, {
         protect = protect, keep = keep, limit = JC.limit_bytes(mb, 64) })
-    for _i, it in ipairs(drop) do M.removePack(it.path) end
-    return #drop, freed, over
+    local n_rm = 0
+    for _i, it in ipairs(drop) do
+        if M.removePack(it.path) then n_rm = n_rm + 1 end
+    end
+    return n_rm, freed, over
 end
 
 --- 全局额度回收：所有书的包加起来超过 mb 就从最旧的删（LRU）。
@@ -287,8 +306,11 @@ function M.trimGlobal(dir, mb, protect)
     -- keep=nil：全局回收只受额度约束，不按「留几个散落」收（否则会被数量刀先砍空）。
     local drop, freed = JC.plan_evict(list, {
         protect = pinned, limit = JC.limit_bytes(mb, 64) })
-    for _i, it in ipairs(drop) do M.removePack(it.path) end
-    return #drop, freed
+    local n_rm = 0
+    for _i, it in ipairs(drop) do
+        if M.removePack(it.path) then n_rm = n_rm + 1 end
+    end
+    return n_rm, freed
 end
 
 --- 清空全部漫画包（保留 _.comic 标记：那只是「是不是漫画」的结论，不是缓存内容）

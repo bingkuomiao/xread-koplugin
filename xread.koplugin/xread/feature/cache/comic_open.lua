@@ -244,7 +244,9 @@ end
 -- @return del, freed
 local function trim_comic_cache(P, C)
     local book, around, force = C.book, C.around, C.force == true
-    local reading = tonumber(P.SHARED.index)
+    -- 0.7.18（P2）：延迟拍用排期时捕获的读点（reading_fixed），不再读执行时的
+    -- SHARED.index —— 1.5s 内换书会把新书的读点写进旧书话号并给旧书开错保护窗口。
+    local reading = C.reading_fixed and tonumber(C.reading) or tonumber(P.SHARED.index)
     local stem = P.stem_of(book)
     if reading then
         guard(function() P.ReadIndex.set(P.BOOK_DIR, stem, reading) end)
@@ -255,10 +257,12 @@ local function trim_comic_cache(P, C)
         gate.around = around
         if not gate.pending then
             gate.pending = true
+            local reading_at = reading
             Timer.fire("cache.comic", TRIM_GAP, function()
                 local a = gate.around
                 gate.pending, gate.key = false, nil
                 guard(function() trim_comic_cache(P, { book = book, around = a,
+                    reading = reading_at, reading_fixed = true,
                     spill_keep = C.spill_keep, quota_mb = C.quota_mb, ahead = C.ahead }) end)
             end)
         end
@@ -714,6 +718,8 @@ function M.setup(env)
                 guard(os.remove, path)
                 ComicCache.clearDone(path)
                 ComicCache.clearMan(path)
+                -- 0.7.18（P3）：跨话加载牌可能还开着，失败必须一起收，否则白牌盖在旧正文上。
+                guard(function() ComicPlate.close("pack_failed") end)
                 guard(function()
                     MessageBox.toast(T(_("这一话的文件不完整，已重新排队下载")), 2.5)
                 end)

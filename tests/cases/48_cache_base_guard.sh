@@ -19,12 +19,14 @@ for f in chapter_cache meta_cache comic_cache cover_cache; do
 done
 
 sum=$(wc -l xread/cache/chapter_cache.lua xread/cache/meta_cache.lua xread/cache/comic_cache.lua xread/cache/cover_cache.lua | awk '/total/{print $1}')
-log "  cache lines sum=$sum (baseline 1666, target <=1550)"
+log "  cache lines sum=$sum (baseline 1666, target <=1580)"
 # 0.6.289：meta_cache 新增 peekChapters（内存目录快照）+ _memoChapters，
 # 首页「最新章节」不再为一行字读盘解 JSON；上限按 1520 -> 1535 微调。
 # 0.6.298/299：chapter_cache 加 detachNotify（子进程写片前摘 onPut）+ 无头分片不算命中，
 # 两段共 +6 行，上限放到 1550。仍是「不许回到 1666」。
-[ "$sum" -le 1550 ] || fail "四套缓存合计 $sum 行，超过放宽后的上限 1550（baseline 1666）"
+# 0.7.18：comic_cache 补 EOCD 末尾合法记录校验（伪签名不再抢先）+ removePack 返回真实
+# 删除结果 + trimBook/trimGlobal 按真实删除计数，+22 行，上限放到 1580（仍 -5.2%）。
+[ "$sum" -le 1580 ] || fail "四套缓存合计 $sum 行，超过放宽后的上限 1580（baseline 1666）"
 
 grep -q 'local function uniqSuffix' xread/cache/meta_cache.lua && fail "meta_cache 仍保留本地 uniqSuffix"
 grep -q 'local function purgeDirDeep' xread/cache/chapter_cache.lua && fail "chapter_cache 仍保留本地 purgeDirDeep"

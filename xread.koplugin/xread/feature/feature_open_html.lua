@@ -38,6 +38,11 @@ function M.open(ctx, self, path, after_open)
     local freeze_gen = nil
     -- 0.6.116：标记「正在换文档」，让 onCloseDocument 区分跳章与真正退出（退出才清缓存）
     SHARED.doc_switching = true
+    -- 0.7.18（P1）：带上代次，配合下面的 6.5s 硬兜底。showReader 在「文件不存在 /
+    -- 格式不支持」两条路径上直接 return、永不触发 after_open_callback；没有兜底时
+    -- 标志一旦置上就永久为真：进度不落盘、关书不清缓存、跳章守卫全卡死。
+    SHARED.doc_switching_gen = (SHARED.doc_switching_gen or 0) + 1
+    local switch_gen = SHARED.doc_switching_gen
     -- 0.6.129：换文档窗口门控。
     -- 换章走 switchDocument 会在 ReaderUI:init 里重跑 onReaderReady，此时新正文
     -- 还没有 show/绘制，而页尾文本已经变成新页码。0.6.128 里 onReaderReady 路径上的
@@ -56,6 +61,12 @@ function M.open(ctx, self, path, after_open)
     Plog.dlogd("footer_gate", "on gen=%d path=%s", gate_gen,
         tostring(path and path:match("[^/\\]+$")))
     Timer.fire("open_html", 6.5, function()
+        -- 0.7.18（P1）：换文档标志同样要有硬兜底（与 footer_gate 共用同一个 6.5s 代次）。
+        -- 只清「自己这一代」：连点换章时后一次已接管，前一次的兜底不能误清。
+        if SHARED.doc_switching_gen == switch_gen and SHARED.doc_switching then
+            Plog.dlogw("doc_switch", "timeout clear gen=%d", switch_gen)
+            SHARED.doc_switching = nil
+        end
         if SHARED.footer_gate_gen == gate_gen then
             if SHARED.footer_gate then Plog.dlogd("footer_gate", "off gen=%d after=6.5s", gate_gen) end
             SHARED.footer_gate = nil

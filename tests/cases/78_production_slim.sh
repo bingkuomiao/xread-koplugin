@@ -5,7 +5,7 @@
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
 #      功能后按最新实测值重定上限并留约 80 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 38,244（0.7.17 实测 38,164）。
+#      来源，绝不裸放宽阈值。当前上限 38,338（0.7.18 实测 38,258）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,7 +31,14 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 38244   # 0.7.17：静态审查 5 处修复 + 全盘扫描挪空闲期，按 0.7.17 实测 38164 重定并留 80 行余量。
+CEILING = 38338   # 0.7.18：0.6.290→0.7.17 审查修复（P1 换文档兜底 + P2/P3 细节），按 0.7.18 实测 38258 重定并留 80 行余量。
+                  # 净增 +94 逐项核对：comic_cache +22（EOCD 末尾合法记录校验 + removePack 返回值 + 计数）、
+                  # perf +15（Perf.phase TTL/current_at）、close +13（显式退出清 doc_switching 助手与两处调用）、
+                  # idle +12（M.frame 输入帧号）、feature_open_html +11（doc_switching_gen + 6.5s 兜底）、
+                  # comic_open +6（延迟 trim 捕获读点 + 坏包关加载牌）、catalog_view +5（签名变化归零 _cache_idle）、
+                  # ui_primitives +5（同帧去重 + warn 留痕）、client +4（clean_url 分段只压 path）、shared +1
+                  # （doc_switching_gen 登记）。全是这轮要修的行为与必要注释，无等价代码重复。
+                  # 0.7.17：静态审查 5 处修复 + 全盘扫描挪空闲期，按 0.7.17 实测 38164 重定并留 80 行余量。
                   # 净增 +178 逐项核对：core/idle.lua +88（新模块：InputEvent 钩子 + due 纯判定 +
                   # around/max_wait 排队）、comic_open +41（单书裁剪与全局回收拆成两个函数 +
                   # schedule_global_trim + 注释）、chapter_no +27（全角转半角 + 中文话号分支 +

@@ -116,6 +116,9 @@ cl = read('xread/net/client.lua')
 check('local function clean_url(url)' in cl, 'client 缺少 clean_url 收口')
 check('u = u:gsub("#/+", "/"):gsub("#", "")' in cl, 'clean_url 未把 #/ 折成 /')
 check('[#?].*$' not in cl, 'clean_url 误删 query（accessToken 挂在 query 上）')
+# 0.7.18：重复斜杠只压 path 段，query 原样保留
+check('local q = u:find("?", 1, true)' in cl and 'u:sub(1, q - 1):gsub("([^:])//+", "%1/")' in cl,
+      'clean_url 仍对整串压 //（会改坏 query 参数）')
 check('url = clean_url(url)' in cl, '_request 未调用 clean_url')
 check('Client.clean_url = clean_url' in cl, 'clean_url 未导出（单测/排障要用）')
 
@@ -141,8 +144,13 @@ check('http://192.168.31.65:7777' in dg, '诊断上传兜底地址未跟进当�
 up = read('xread/xreadui/ui_primitives.lua')
 check('local function cross_tap_blocked(gx, gy, now)' in up, '缺少跨控件点击去重')
 check('local CROSS_TAP_WINDOW = 0.15' in up, '跨控件去重窗口不是 0.15s')
+check('if Idle.frame() ~= LAST_TAP.frame then return false end' in up,
+      '去重未收窄到同一输入帧（快设备/自动化正常连点会被误吞）')
+check('LAST_TAP.at, LAST_TAP.x, LAST_TAP.y, LAST_TAP.frame = now, gx, gy, Idle.frame()' in up,
+      '没有记录本次点击所在输入帧')
 check('if cross_tap_blocked(gx, gy, now) then' in up, 'TapBox:onTapSelect 未接去重')
-check('logger.dbg("xread tap_cross blocked"' in up, '穿透被吞时没有留痕（无法复盘）')
+# 0.7.18：吞输入升到 warn + xread 前缀，用户诊断日志里能直接 grep
+check('logger.warn("xread tap_cross blocked"' in up, '穿透被吞时没有可落盘的留痕（应为 warn）')
 check(up.index('cross_tap_blocked(gx, gy, now)') < up.index('self._tap_block_until = now + window'),
       '去重必须早于单控件 debounce')
 

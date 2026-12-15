@@ -17,6 +17,7 @@ local M = {}
 
 local hooked = false
 local last_input = 0
+local frame_no = 0
 
 --- 单调时钟（秒）。取不到就退回 os.time（绝对秒；此时 last_input=0 → 视为早已空闲）。
 local function clock()
@@ -29,8 +30,19 @@ local function ensure_hook()
     if hooked then return end
     hooked = true
     Safe.probe(function()
-        UIManager.event_hook:register("InputEvent", function() last_input = clock() end)
+        UIManager.event_hook:register("InputEvent", function()
+            last_input = clock()
+            frame_no = frame_no + 1
+        end)
     end)
+end
+
+--- 0.7.18：当前输入帧号（每次 InputEvent 钩子 +1）。
+-- 同一批积压输入共享一个帧号；TapBox 的跨控件去重据此收窄到「同帧」，
+-- 快设备/自动化里正常连点不同控件（各自独立输入帧）不再被吞。
+function M.frame()
+    ensure_hook()
+    return frame_no
 end
 
 --- 距上一次输入的秒数（从未有输入时 = 开机以来秒数）。

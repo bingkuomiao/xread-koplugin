@@ -328,8 +328,12 @@ local function clean_url(url)
     if u == "" then return u end
     u = u:gsub("#/+", "/"):gsub("#", "")
     u = u:gsub("^(%a[%w+.-]*://)/+", "%1")
-    u = u:gsub("([^:])//+", "%1/")
-    return u
+    -- 0.7.18（P2）：只压 path 段的重复斜杠，query 原样保留（参数值里出现 // 不能被改）。
+    local q = u:find("?", 1, true)
+    if q then
+        return (u:sub(1, q - 1):gsub("([^:])//+", "%1/")) .. u:sub(q)
+    end
+    return (u:gsub("([^:])//+", "%1/"))
 end
 Client.clean_url = clean_url
 

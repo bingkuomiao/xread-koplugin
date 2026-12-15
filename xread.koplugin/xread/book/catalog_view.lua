@@ -1087,6 +1087,11 @@ function CatalogView:_scheduleCacheTick()
 
             self._cache_sig = sig
 
+            -- 0.7.18（P2）：有变化就把静止计时归零（cache_tick 注释约定）。
+            -- 否则静止接近 160s 时来一次「正在下→已缓存」，下一拍就自停，
+            -- 灰底可能永远停在「正在下」。
+            self._cache_idle = 0
+
             -- 优先局部刷新；失败则回退到整页重建回调（保底，兼容旧行为）。
             if not self:_refreshCacheRows() then
                 local cb = self.on_cache_changed
