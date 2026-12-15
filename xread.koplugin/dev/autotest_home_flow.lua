@@ -1713,6 +1713,63 @@ function M.install(env)
                     end
                 end)
             end)
+        elseif flow == "prev_chapter_autoload" then
+            -- 0.7.19 融合方案补齐：小说与漫画一样，开书无条件预取「在读章的上一章」，
+            -- 已缓存才跳过。夹具刻意让 _uiHasOverlay() 恒为真（阅读器里本来就是），
+            -- 旧 _scheduleNetJob 会每 1.5s 让路到 60s 上限，这里 10s 内不落盘即判 FAIL。
+            UIManager:scheduleIn(3, function()
+                local socket = require("socket")
+                local book = {
+                    name = "上一章自动加载测试书",
+                    bookUrl = "http://mock.local/book/prev_autoload",
+                    durChapterIndex = 1,
+                }
+                local chs = {
+                    { title = "第1章 上一章", url = "http://mock.local/book/prev_autoload/1" },
+                    { title = "第2章 在读", url = "http://mock.local/book/prev_autoload/2" },
+                    { title = "第3章 下一章", url = "http://mock.local/book/prev_autoload/3" },
+                }
+                self.meta_cache:putChapters(book, chs)
+                -- 夹具可重跑：上一章必须从「未缓存」开始，否则只会命中已缓存分支
+                os.remove(self.chapter_cache:pathFor(book, 1))
+                self.chapter_cache:put(book, 2, string.rep("在读章正文。", 30), chs[2].url)
+                SHARED.book, SHARED.chapters, SHARED.index = book, chs, 2
+                local orig_overlay, orig_raw = self._uiHasOverlay, self.client.getBookContentRaw
+                self._uiHasOverlay = function() return true end
+                self.client.getBookContentRaw = function()
+                    return "<html><body>" .. string.rep("上一章自动加载正文。", 30) .. "</body></html>"
+                end
+                local t0 = socket.gettime()
+                self:_precachePrevChapter(book, chs, 2)
+                local tries = 0
+                local function restore()
+                    self._uiHasOverlay, self.client.getBookContentRaw = orig_overlay, orig_raw
+                end
+                local function check()
+                    tries = tries + 1
+                    local ok, has = pcall(function() return self.chapter_cache:has(book, 1, chs[1].url) end)
+                    if ok and has then
+                        -- 已缓存后再触发一次：应直接跳过，不再入队
+                        self:_precachePrevChapter(book, chs, 2)
+                        UIManager:scheduleIn(0.6, function()
+                            restore()
+                            mark(string.format(
+                                "flow=prev_chapter_autoload cached=true dt=%.2f tries=%d done=true",
+                                socket.gettime() - t0, tries))
+                        end)
+                        return
+                    end
+                    if tries >= 20 then
+                        restore()
+                        mark(string.format(
+                            "flow=prev_chapter_autoload cached=false dt=%.2f tries=%d done=true",
+                            socket.gettime() - t0, tries))
+                        return
+                    end
+                    UIManager:scheduleIn(0.3, check)
+                end
+                UIManager:scheduleIn(0.3, check)
+            end)
         elseif flow == "notice_demo" then
             -- 回归（v0.6.33）：结果类提示不再自动消失。
             -- 用例流程：等 notice_shown → 静置 12s（断言没有同 id 的 notice_closed）

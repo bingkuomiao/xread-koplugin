@@ -31,14 +31,18 @@ for guard in ("self._chapter_switch_token", "self._opening_book", "SHARED.doc_sw
 assert "self.chapter_cache:has(book, target, ch.url or ch.chapterUrl)" in main, "已缓存章节未跳过"
 assert "self:_prefetchCurrentContent(book, chapters, target, true)" in main, "相邻章未复用正文预取链路"
 # 0.6.217：开章 2.5s 的上一章预热不再独立 fork，而是并入相邻预取队列。
+# 0.7.19：不再走 _scheduleNetJob —— 它的「有弹层让路」在阅读器里恒真，实测让路
+# 60s 后用户已切书（left_book），上一章永远补不上。改成与漫画一致的开书即入队。
 seg = main[main.find("function XRead:_precachePrevChapter"):]
 seg = seg[:seg.find("function XRead:_prefetchAdjacentChapter")]
-assert "_scheduleNetJob(2.5" in seg, "上一章预热触发点被误删"
+assert "_scheduleNetJob" not in seg, "上一章预热仍走会让路的同步任务调度器"
+assert "Poll.every(0.5" in seg, "上一章预热未改成开书即入队的轮询（first=0.2）"
+assert 'Plog.dlog("precache_prev", "enqueue index=%d target=%d", index, prev)' in seg, "缺少入队日志"
 assert 'self:_prefetchAdjacentChapter(book, chapters, index, prev, "open_prev")' in seg, "上一章预热未复用相邻预取入口"
 assert "runInSubProcess" not in seg, "上一章预热仍在独立 fork"
 assert "tonumber(SHARED.index) ~= tonumber(index)" in seg, "预热延迟任务缺少当前章校验"
-assert "SHARED.doc_switching" in seg, "预热延迟任务缺少换文档校验"
-print("adjacent_prefetch_page_based=1 prev_precache_merged=1")
+assert "SHARED.doc_switching and tries <= 6" in seg, "换文档不应直接放弃（应短等后无条件入队）"
+print("adjacent_prefetch_page_based=1 prev_precache_merged=1 prev_precache_no_yield=1")
 PY
 [ "$?" -eq 0 ] || fail "相邻章预取契约未通过"
 

@@ -60,33 +60,44 @@ function XRead:_precachePrevChapter(book, chapters, index)
         Plog.dlogd("precache_prev", "skip index=%d reason=cached", prev)
         return
     end
-    Plog.dlogd("precache_prev", "schedule index=%d target=%d", index, prev)
-    self:_scheduleNetJob(2.5, function()
-        -- 书没真正打开 / 已经换了别的书：放弃，避免给不相关的书写缓存
-        if not SHARED.open_path or SHARED.book ~= book then
+    -- 0.7.19（缓存融合补齐）：与漫画 comic_open「开话即把 start_index-1 并入预取
+    -- 队列」对齐——只判「已缓存」，其余不再让路。旧实现走「同步网络任务调度器」
+    -- 的 2.5s 排期，那是为同步网络任务写的：_uiHasOverlay() 在阅读器里恒为真（顶层是
+    -- ReaderUI，不是首页/书架），于是每 1.5s 让路直到 60s 上限才执行；真机诊断包
+    -- 实测 14:02:37 schedule target=17 → 14:03:40 skip reason=left_book（63s），
+    -- 用户早已切书，上一章永远补不上（目录里在读章的上一章一直白底）。
+    -- 预取本身是 _prefetchCurrentContent 的子进程，不占 UI 线程，没有让路理由。
+    Plog.dlog("precache_prev", "enqueue index=%d target=%d", index, prev)
+    local tries = 0
+    Poll.every(0.5, function()
+        tries = tries + 1
+        -- 只保留书/章一致性：真切走了由新开章自己的预热补它的上一章
+        if SHARED.book ~= book then
             Plog.dlogd("precache_prev", "skip index=%d reason=left_book", prev)
-            return
+            return false
         end
-        -- 用户已经切到别的章：这里要预热的“上一章”已不对，交给新开章自己的预热
         if tonumber(SHARED.index) ~= tonumber(index) then
             Plog.dlogd("precache_prev", "skip index=%d reason=left_chapter cur=%s",
                 prev, tostring(SHARED.index))
-            return
-        end
-        if SHARED.doc_switching then
-            Plog.dlogd("precache_prev", "skip index=%d reason=doc_switching", prev)
-            return
+            return false
         end
         local ok_late, cached_late = Err.safe("cache", "precache_prev.has_late", nil, function()
             return cache:has(book, prev, ch and (ch.url or ch.chapterUrl))
         end)
         if ok_late and cached_late then
             Plog.dlogd("precache_prev", "skip index=%d reason=cached_late", prev)
-            return
+            return false
         end
-        Plog.dlogd("precache_prev", "delegate index=%d target=%d", index, prev)
+        -- 换文档是瞬时状态：旧实现直接放弃，现在只短等（最多 6 拍 / 3s），
+        -- 到点无条件入队；与漫画「切话重排队列、不丢前一话」同理。
+        if SHARED.doc_switching and tries <= 6 then
+            Plog.dlogd("precache_prev", "wait index=%d reason=doc_switching try=%d", prev, tries)
+            return true
+        end
+        Plog.dlog("precache_prev", "delegate index=%d target=%d", index, prev)
         self:_prefetchAdjacentChapter(book, chapters, index, prev, "open_prev")
-    end)
+        return false
+    end, 0.2)
 end
 
 function XRead:_prefetchAdjacentChapter(book, chapters, index, target, reason)
