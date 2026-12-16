@@ -21,6 +21,7 @@ import re, sys, io
 root = sys.argv[1]
 hv = io.open(root + "/xread/xreadui/home_view.lua", encoding="utf-8").read()
 ly = io.open(root + "/xread/home/layout.lua", encoding="utf-8").read()
+hs = io.open(root + "/xread/home/home_screen.lua", encoding="utf-8").read()
 
 # 历史品牌名用转义写，避免本用例自身把该字面量带回仓库
 BANNED_TITLE = "\u89c5\u9605"
@@ -46,7 +47,13 @@ if BANNED_TITLE in ly:
 if 'self.opts.title or "阅读X"' not in ly:
     bad("layout.lua 标题兜底不是「阅读X」")
 
-print("OK update 浅合并、标题兜底为阅读X")
+# 0.7.43：周统计回填必须走 updateDashboard 单卡原位替换，不能 hv:update 重建整页。
+if 'hv:updateDashboard({ local_stats = stats })' not in hs:
+    bad("home_screen 周统计回填未走 updateDashboard（会重建整页）")
+if hs.find('hv:updateDashboard({ local_stats = stats })') > hs.find('hv:update({ local_stats = stats }, "content")'):
+    bad("home_screen 周统计回填仍优先走整页重建")
+
+print("OK update 浅合并、统计卡原位刷新、标题兜底为阅读X")
 PY
 )
 

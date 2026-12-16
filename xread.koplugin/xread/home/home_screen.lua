@@ -199,16 +199,26 @@ function M.setup(env)
                 Timer.after(Timer.key_for(self, "home.week_stats"), 0.15, function()
                     Safe.safe(function()
                         _week_stats_cache = ReadingStats.getHomeStats()
-                        -- 算完只更新「本地阅读」卡片，不重建整页
+                        -- 算完只原位替换「本地阅读」卡片，不重建整页
                         Safe.safe(function()
                             local hv = stats_self._home_view
                             -- 0.6.289：统计是上屏后才算的，期间用户可能已经进了书架/翻开书。
                             -- 首页已经收掉就别再往它身上刷脏区（否则是在已经 close 的控件上排队重绘）。
                             if hv and hv._miu_closed then return end
-                            -- home_view:update 只换这张统计卡并按脏区重绘，不动书架和封面
-                            if hv and type(hv.update) == "function" then
-                                hv:update({ local_stats = _week_stats_cache or {} }, "content")
+                            local stats = _week_stats_cache or {}
+                            local patch_started = os.clock()
+                            local method = "full"
+                            -- 0.7.43：updateDashboard 只替换单张统计卡并按脏区重绘；
+                            -- 旧路径 hv:update 会重建整页控件树（实测额外约 100ms），纯属浪费。
+                            if hv and type(hv.updateDashboard) == "function" then
+                                method = "dashboard"
+                                hv:updateDashboard({ local_stats = stats })
+                            elseif hv and type(hv.update) == "function" then
+                                hv:update({ local_stats = stats }, "content")
                             end
+                            logger.info("[XRead][HomeStats] patched",
+                                "method=", method, "ms=",
+                                tostring(math.floor((os.clock() - patch_started) * 1000 + .5)))
                         end)
                     end)
                 end)
@@ -228,12 +238,13 @@ function M.setup(env)
             or (sync_ready and _("已连接") or _("已断开"))
         -- 同步状态通道的联通标志：此后若有后台操作，「已断开/连接中」会优先于「×中」显示。
         Safe.safe(function() ActivityStatus.setQuiet(sync_text, sync_ready) end)
+        local now_time = os.date("%H:%M")
         local opts = {
             title = _("阅读X"),
             account_name = nickname,
             sync_text = sync_text,
             -- 顶部时间由 header 直接渲染；补上初值，重建时不再出现「--:-- → 真实时间」的闪变。
-            time_text = os.date("%H:%M"),
+            time_text = now_time,
             hero = hero,
             shelf_books = miui_books,
             shelf_title = _("我的书架"),
@@ -247,7 +258,7 @@ function M.setup(env)
             show_local_stats = true,
             local_stats = week_stats,
             show_clock_card = true,
-            clock_text = os.date("%H:%M"),
+            clock_text = now_time,
             date_text = HomeDate.format(),
             -- 「本地阅读」卡片：标题进本地书架，数据区进阅读记录
             on_local_stats = function() self:showLocalBooks() end,

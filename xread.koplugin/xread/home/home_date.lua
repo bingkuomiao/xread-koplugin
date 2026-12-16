@@ -77,7 +77,10 @@ local function year_days(year)
 end
 
 --- 公历转农历。返回 lunar_year, month, day, is_leap；超出表范围返回 nil。
+local _lunar_key, _lunar_y, _lunar_m, _lunar_d, _lunar_leap
 function M.to_lunar(year, month, day)
+    local key = year * 10000 + month * 100 + day
+    if key == _lunar_key then return _lunar_y, _lunar_m, _lunar_d, _lunar_leap end
     if not info(year) then return nil end
     -- 用正午求整数天差，避免夏令时/时区在午夜附近把日期挪一天。
     local base = os.time{ year = 1900, month = 1, day = 31, hour = 12 }
@@ -111,7 +114,9 @@ function M.to_lunar(year, month, day)
         lunar_month = lunar_month + 1
     end
     if lunar_month > 12 then return nil end
-    return lunar_year, lunar_month, offset + 1, is_leap
+    _lunar_key = key
+    _lunar_y, _lunar_m, _lunar_d, _lunar_leap = lunar_year, lunar_month, offset + 1, is_leap
+    return _lunar_y, _lunar_m, _lunar_d, _lunar_leap
 end
 
 local function ganzhi_year(year)
@@ -120,17 +125,22 @@ local function ganzhi_year(year)
 end
 
 --- 首页日期行，例如「12月8日周二·丙午年十月三十」。
+local _format_key, _format_text
 function M.format(now)
     now = now or os.date("*t")
     local year, month, day = tonumber(now.year), tonumber(now.month), tonumber(now.day)
     if not (year and month and day) then return os.date("%m月%d日") end
-    local weekday = WEEK_NAMES[(tonumber(now.wday) or (tonumber(os.date("%w")) or 0) + 1)]
+    local wday = tonumber(now.wday) or ((tonumber(os.date("%w")) or 0) + 1)
+    local cache_key = year * 1000000 + month * 10000 + day * 100 + wday
+    if cache_key == _format_key then return _format_text end
+    local weekday = WEEK_NAMES[wday]
     local text = string.format("%d月%d日%s", month, day, weekday or "")
     local ly, lm, ld, is_leap = M.to_lunar(year, month, day)
     if ly and MONTH_NAMES[lm] and DAY_NAMES[ld] then
         text = text .. "·" .. ganzhi_year(ly) .. "年"
             .. (is_leap and "闰" or "") .. MONTH_NAMES[lm] .. DAY_NAMES[ld]
     end
+    _format_key, _format_text = cache_key, text
     return text
 end
 
