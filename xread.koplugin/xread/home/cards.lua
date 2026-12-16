@@ -57,7 +57,6 @@ local INK = {
 }
 
 local OffsetContainer = Prims.OffsetContainer
-local RoundedImageContainer = Prims.RoundedImage
 local fixed_frame = Prims.frame
 
 local function background(width, height)
@@ -67,20 +66,6 @@ end
 -- 卡片统一 0.2s 防抖：首页卡片是「点一下开书」，误触代价太大
 local function tappable(width, height, child, callback, hold_callback)
     return Prims.tappable(width, height, child, callback, hold_callback, {debounce = .20})
-end
-
-local function text_button(text, width, height, callback, options)
-    options = options or {}
-    -- 0.6.201：走 Prims.button，按下/禁用/加载三态由 tokens + states 统一着色。
-    -- callback=nil（翻页到头）时自动进入 disabled，不再看起来可点。
-    return Prims.button(tostring(text or ""), width, height, callback, {
-        kind = options.kind or (options.borderless and "ghost" or "secondary"),
-        state = options.state,
-        face = options.face or Tokens.tf(options.role or "button.label"),
-        bordersize = options.borderless and 0 or UiScale.line("thin"),
-        radius = Tokens.rd("sm", 4, 12),
-        mode = options.mode,
-    })
 end
 
 -- 0.6.279：封面图实现收敛到 Prims.cover（书架格子共用同一条）。
@@ -335,13 +320,12 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local info = OverlapGroup:new{dimen = Geom:new{w = text_w, h = info_h}, allow_mirroring = false}
     local function info_line(text, y, bold)
         if text == "" then return end
-        info[#info + 1] = OffsetContainer:new{x_off = 0, y_off = y, TextBoxWidget:new{
-            text = text,
-            face = Tokens.tf(mini and "hero.info_mini" or "hero.info"),
-            bold = bold == true,
-            width = text_w, height = line_h, height_adjust = false,
-            height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
-        }}
+        -- 详情行是固定单行 + 省略号，用 TextWidget 直出，省掉 TextBoxWidget 多行排版。
+        info[#info + 1] = OffsetContainer:new{x_off = 0, y_off = y, Ui.text(text, text_w, line_h,
+            Tokens.tf(mini and "hero.info_mini" or "hero.info"), {
+                bold = bold == true, alignment = "left", halign = "left",
+                fgcolor = Blitbuffer.COLOR_BLACK,
+            })}
     end
     -- 「最近阅读」标签：和右上角刷新按钮同一行、同一行高，横坐标 0 与封面左边缘对齐。
     -- 用黑色（灰色在电子墨水屏上发虚），字号比详情小一号不抢戏。
@@ -724,7 +708,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
             local x=(i-1)*cell_w
             local w=(i==7) and math.max(1,area_w-x) or cell_w
             group[#group+1]=OffsetContainer:new{x_off=x,y_off=0,
-                Ui.textbox(labels[i],w,label_h,Tokens.tf("calendar.weekday"),
+                Ui.text(labels[i],w,label_h,Tokens.tf("calendar.weekday"),
                     {bold=true,halign='center',alignment='center'})}
             local day=days[i] or {}
             local checked=stats.available~=false and (tonumber(day.seconds) or 0)>=threshold and day.future~=true
@@ -840,15 +824,23 @@ local function welcome_card(width, height, callback)
     return tappable(width, height, layers, callback)
 end
 
-local function shelf_folder_card(folder, width, height, callback)
-    -- A folder occupies exactly one normal book slot.  Its visual body uses the
-    -- same cover geometry as a book, so mixed folders/books stay on one grid.
+-- 文件夹/书籍卡片/封面目标尺寸共用同一套格子几何，避免三处公式漂移。
+local function shelf_card_metrics(width, height, extra_h, extra_gaps)
     local pad = math.max(UiScale.dp(1, 0, 2), math.floor(width * .004))
     local inner_w = math.max(1, width - pad * 2)
     local title_h = math.max(UiScale.dp(29, 25, 40), math.min(UiScale.dp(39, 32, 47), math.floor(height * .155)))
     local vgap = UiScale.dp(2, 2, 4)
-    local cover_h = math.max(UiScale.dp(78, 64, 108), height - title_h - vgap)
-    local cover_w = math.max(UiScale.dp(54, 46, 78), math.min(math.floor(inner_w * .995), math.floor(cover_h * .715)))
+    local cover_h = math.max(UiScale.dp(78, 64, 108),
+        height - title_h - (tonumber(extra_h) or 0) - vgap * (1 + (tonumber(extra_gaps) or 0)))
+    local cover_w = math.max(UiScale.dp(54, 46, 78),
+        math.min(math.floor(inner_w * .995), math.floor(cover_h * .715)))
+    return pad, inner_w, title_h, vgap, cover_w, cover_h
+end
+
+local function shelf_folder_card(folder, width, height, callback)
+    -- A folder occupies exactly one normal book slot.  Its visual body uses the
+    -- same cover geometry as a book, so mixed folders/books stay on one grid.
+    local _, inner_w, title_h, vgap, cover_w, cover_h = shelf_card_metrics(width, height)
     local icon_key = folder.local_parent==true and "back" or "folder"
     local icon_size = math.max(UiScale.dp(36, 31, 52), math.min(math.floor(cover_w * .58), math.floor(cover_h * .35)))
     local cover_inset = UiScale.line("thin") + UiScale.dp(2, 1, 4)
@@ -867,59 +859,68 @@ local function shelf_folder_card(folder, width, height, callback)
         align = "center",
         cover,
         VerticalSpan:new{width = vgap},
-        TextBoxWidget:new{
-            text = tostring(folder.title or "文件夹"), face = Tokens.tf("card.folder_title"), bold = true,
-            width = inner_w, height = title_h, height_adjust = false,
-            height_overflow_show_ellipsis = true, alignment = "center",
-        },
+        Ui.text(tostring(folder.title or "文件夹"), inner_w, title_h, Tokens.tf("card.folder_title"), {
+            bold = true, alignment = "center", halign = "center",
+        }),
     }
     return tappable(width, height, CenterContainer:new{dimen = Geom:new{w = width, h = height}, body}, function(anchor)
         if callback then callback(folder, anchor) end
     end)
 end
 
-local function outlined_badge_text(text, width, height, badge_face)
-    local layer = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
-    local radius = math.max(2, UiScale.dp(2, 2, 3))
-    local offsets = {
-        {-radius,0},{radius,0},{0,-radius},{0,radius},
-        {-radius,-radius},{-radius,radius},{radius,-radius},{radius,radius},
-    }
-    for _, off in ipairs(offsets) do
-        layer[#layer + 1] = OffsetContainer:new{
-            x_off = off[1], y_off = off[2],
-            CenterContainer:new{dimen = Geom:new{w = width, h = height}, TextWidget:new{
-                text = text, face = badge_face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE,
-            }},
-        }
+local BADGE_OFFSETS = {
+    {-1, 0}, {1, 0}, {0, -1}, {0, 1},
+    {-1, -1}, {-1, 1}, {1, -1}, {1, 1},
+}
+
+local BadgeOutline = Widget:extend{
+    width = 1, height = 1, text = "", face = nil,
+}
+
+function BadgeOutline:init()
+    self.dimen = Geom:new{w = math.max(1, self.width), h = math.max(1, self.height)}
+    self._radius = math.max(2, UiScale.dp(2, 2, 3))
+    self._white = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE}
+    self._black = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_BLACK}
+end
+
+function BadgeOutline:getSize()
+    return self.dimen
+end
+
+function BadgeOutline:paintTo(bb, x, y)
+    local size = self._black:getSize()
+    local tx = math.floor((self.dimen.w - size.w) / 2)
+    local ty = math.floor((self.dimen.h - size.h) / 2)
+    for i = 1, #BADGE_OFFSETS do
+        local off = BADGE_OFFSETS[i]
+        self._white:paintTo(bb, x + tx + off[1] * self._radius, y + ty + off[2] * self._radius)
     end
-    layer[#layer + 1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, TextWidget:new{
-        text = text, face = badge_face, bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
-    }}
-    return layer
+    self._black:paintTo(bb, x + tx, y + ty)
+end
+
+function BadgeOutline:free()
+    if self._white and self._white.free then guard(self._white.free, self._white) end
+    if self._black and self._black.free then guard(self._black.free, self._black) end
+end
+
+-- 描边徽标只创建 2 个 TextWidget（旧实现 9 个），排版一次、绘制时偏移描边。
+local function outlined_badge_text(text, width, height, badge_face)
+    return BadgeOutline:new{text = text, width = width, height = height, face = badge_face}
 end
 
 local function shelf_cover_target_size(width, height, oversample)
-    width=math.max(1,tonumber(width) or 1)
-    height=math.max(1,tonumber(height) or 1)
-    local pad=math.max(UiScale.dp(1,0,2),math.floor(width*.004))
-    local inner_w=math.max(1,width-pad*2)
-    local title_h=math.max(UiScale.dp(29,25,40),math.min(UiScale.dp(39,32,47),math.floor(height*.155)))
-    local vgap=UiScale.dp(2,2,4)
-    -- Use the largest normal shelf-cover geometry. Cards with a status/progress
-    -- row render a little smaller, so this remains a safe quality upper bound.
-    local cover_h=math.max(UiScale.dp(78,64,108),height-title_h-vgap)
-    local cover_w=math.max(UiScale.dp(54,46,78),math.min(math.floor(inner_w*.995),math.floor(cover_h*.715)))
-    local scale=math.max(1.0,math.min(1.25,tonumber(oversample) or 1.12))
-    return math.max(1,math.floor(cover_w*scale+.5)),math.max(1,math.floor(cover_h*scale+.5))
+    width = math.max(1, tonumber(width) or 1)
+    height = math.max(1, tonumber(height) or 1)
+    local _, _, _, _, cover_w, cover_h = shelf_card_metrics(width, height)
+    local scale = math.max(1.0, math.min(1.25, tonumber(oversample) or 1.12))
+    return math.max(1, math.floor(cover_w * scale + .5)), math.max(1, math.floor(cover_h * scale + .5))
 end
 
 local function shelf_book_card(book, width, height, callback, hold_callback, show_cover)
     if book and (book.local_folder==true or book.kind=="folder") then
         return shelf_folder_card(book,width,height,callback)
     end
-    local pad = math.max(UiScale.dp(1, 0, 2), math.floor(width * .004))
-    local inner_w = math.max(1, width - pad * 2)
     local progress_known = book.progress_known~=false and tonumber(book.progress)~=nil
     local progress = progress_known and math.max(0, math.min(100, tonumber(book.progress))) or 0
     local status = U.trim(tostring(book.status_text or ""))
@@ -969,14 +970,11 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
             hold_callback and function(anchor) hold_callback(book,anchor) end or nil)
     end
 
-    local title_h = math.max(UiScale.dp(29, 25, 40), math.min(UiScale.dp(39, 32, 47), math.floor(height * .155)))
     local status_h = status ~= "" and UiScale.dp(18, 15, 25) or 0
     local download_h = download_active and UiScale.dp(4, 3, 6) or 0
-    local vgap = UiScale.dp(2, 2, 4)
-    local extra_h = status_h + download_h
     local extra_gaps = (status_h > 0 and 1 or 0) + (download_h > 0 and 1 or 0)
-    local cover_h = math.max(UiScale.dp(78, 64, 108), height - title_h - extra_h - vgap * (1 + extra_gaps))
-    local cover_w = math.max(UiScale.dp(54, 46, 78), math.min(math.floor(inner_w * .995), math.floor(cover_h * .715)))
+    local _, inner_w, title_h, vgap, cover_w, cover_h = shelf_card_metrics(
+        width, height, status_h + download_h, extra_gaps)
     -- 用户要求去掉所有封面的百分比角标：占位封面也不用再为角标留空。
     local badge_reserve = downloaded
         and (UiScale.dp(18, 16, 25) + UiScale.dp(2, 1, 4) * 2) or 0
@@ -1008,10 +1006,9 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
             progress_bar(math.max(UiScale.dp(44, 38, 68), math.floor(cover_w * .86)), download_h, download_progress),
         }
     elseif status_h > 0 then
-        body[#body + 1] = TextBoxWidget:new{
-            text = status, face = Tokens.tf("card.badge"), bold = true, width = inner_w, height = status_h,
-            height_adjust = false, height_overflow_show_ellipsis = true, alignment = "center", fgcolor = Blitbuffer.COLOR_BLACK,
-        }
+        body[#body + 1] = Ui.text(status, inner_w, status_h, Tokens.tf("card.badge"), {
+            bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
+        })
     end
     return tappable(width, height, CenterContainer:new{dimen = Geom:new{w = width, h = height}, body},
         function(anchor,ges) if callback then callback(book, anchor, ges) end end,
@@ -1116,7 +1113,7 @@ local function category_tabs(tabs, width, height, on_more)
             padding = UiScale.dp(1, 1, 2),
             radius = UiScale.radius(7, 5, 11),
             background = tab.selected and Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_WHITE,
-        }, Ui.textbox(label, math.max(1, visual_w - UiScale.dp(8, 6, 12)), visual_h,
+        }, Ui.text(label, math.max(1, visual_w - UiScale.dp(8, 6, 12)), visual_h,
             Tokens.tf("tab.label"), {
                 bold = tab.selected == true, alignment = "center", halign = "center",
                 fgcolor = Blitbuffer.COLOR_BLACK,
@@ -1157,12 +1154,10 @@ end
 
 return {
     OffsetContainer = OffsetContainer,
-    RoundedImageContainer = RoundedImageContainer,
     guard = guard,
     intro_of = intro_of,
     background = background,
     tappable = tappable,
-    text_button = text_button,
     image_widget = image_widget,
     placeholder = placeholder,
     solid_bar = solid_bar,

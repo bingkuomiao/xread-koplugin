@@ -878,6 +878,7 @@ HomeWidget.onHomeShelfSwipe = Events.onHomeShelfSwipe
 HomeWidget._add = Layout._add
 HomeWidget._metrics = Layout._metrics
 HomeWidget._build_header = Layout._build_header
+HomeWidget._build_dashboard = Layout._build_dashboard
 HomeWidget._grid_geometry = Layout._grid_geometry
 HomeWidget._render_grid = Layout._render_grid
 HomeWidget._build_landscape_sections = Layout._build_landscape_sections

@@ -278,6 +278,13 @@ local function page_footer(width, height, page, pages, on_page, opts)
 end
 
 
+local function dashboard_frame(width, height, pad, body)
+    return fixed_frame(width, height, {
+        bordersize = UiScale.line("thin"), radius = Tokens.rd("lg", 6, 15),
+        padding = pad, background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_GRAY,
+    }, body)
+end
+
 local function dashboard_clock_card(width, height, time_text, date_text)
     local pad = UiScale.dp(8, 7, 13)
     local inner_w = math.max(1, width - pad * 2)
@@ -293,29 +300,29 @@ local function dashboard_clock_card(width, height, time_text, date_text)
             bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
             height_overflow_show_ellipsis = true,
         })
-    local card = fixed_frame(width, height, {
-        bordersize = UiScale.line("thin"), radius = Tokens.rd("lg", 6, 15),
-        padding = pad, background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_GRAY,
-    }, VerticalGroup:new{align = "center", time_box, date_box})
+    local card = dashboard_frame(width, height, pad,
+        VerticalGroup:new{align = "center", time_box, date_box})
     return card, {time = time_box[1], date = date_box[1]}
 end
 
 local DASH_WEEKDAY = {"一", "二", "三", "四", "五", "六", "日"}
 
 
-local function dashboard_duration(seconds)
+local function duration_parts(seconds)
     seconds = math.max(0, math.floor(tonumber(seconds) or 0))
-    local hours = math.floor(seconds / 3600)
-    local minutes = math.floor((seconds % 3600) / 60)
+    return math.floor(seconds / 3600), math.floor((seconds % 3600) / 60)
+end
+
+
+local function dashboard_duration(seconds)
+    local hours, minutes = duration_parts(seconds)
     if hours > 0 then return tostring(hours) .. "小时" .. tostring(minutes) .. "分" end
     return tostring(minutes) .. "分钟"
 end
 
 
 local function dashboard_short_duration(seconds)
-    seconds = math.max(0, math.floor(tonumber(seconds) or 0))
-    local hours = math.floor(seconds / 3600)
-    local minutes = math.floor((seconds % 3600) / 60)
+    local hours, minutes = duration_parts(seconds)
     if hours > 0 then return tostring(hours) .. "时" .. tostring(minutes) .. "分" end
     return tostring(minutes) .. "分"
 end
@@ -420,10 +427,7 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
         body[#body + 1] = Widget:new{dimen = Geom:new{w = inner_w, h = checks_h}}
     end
 
-    local card = fixed_frame(width, height, {
-        bordersize = UiScale.line("thin"), radius = Tokens.rd("lg", 6, 15),
-        padding = pad, background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_GRAY,
-    }, body)
+    local card = dashboard_frame(width, height, pad, body)
     if type(body_callback) == "function" and type(callback) == "function" then
         -- 卡片分两个热区：标题「本地阅读 ›」仍进本地书架；
         -- 下面的时长/今日/打卡等数据区进阅读记录，不再整卡都跳本地书架。
@@ -446,6 +450,44 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
         return Cards.tappable(width, height, card, on_card_tap)
     end
     return Cards.tappable(width, height, card, callback)
+end
+
+
+function M._build_dashboard(self, children, x, y, w, h, gap, clock_min, clock_ratio, gap_factor)
+    local dash_gap = math.max(UiScale.dp(3, 3, 6), math.floor(gap * .72))
+    local outer_inset = Cards.home_card_outer_inset()
+    local dashboard_y = y + outer_inset
+    local dashboard_h = math.max(1, h - outer_inset * 2)
+    local show_local = self.opts.show_local_stats ~= false
+    local stats_count = show_local and 1 or 0
+    local show_clock = self.opts.show_clock_card ~= false
+    local clock_h = 0
+    self._dashboard_text_refs = {}
+    self._dashboard_card_slots = {}
+    self._dashboard_field_dimens = {}
+    if show_clock then
+        clock_h = stats_count == 0 and dashboard_h
+            or math.max(clock_min, math.floor((dashboard_h - dash_gap * gap_factor) * clock_ratio))
+        local clock_card, clock_refs = dashboard_clock_card(w, clock_h,
+            self.opts.clock_text, self.opts.date_text)
+        self:_add(children, x, dashboard_y, clock_card)
+        self._dashboard_text_refs = {clock = clock_refs.time, date = clock_refs.date}
+        self._dashboard_field_dimens.clock = Geom:new{x = x, y = dashboard_y, w = w, h = clock_h}
+        self._dashboard_field_dimens.date = Geom:new{x = x, y = dashboard_y, w = w, h = clock_h}
+    end
+    if stats_count > 0 then
+        -- 0.6.294：仪表盘只剩「本地阅读」一张卡（外部阅读来源的统计卡已整体移除）。
+        local stats_y = dashboard_y + (show_clock and clock_h + dash_gap or 0)
+        local stats_h = math.max(1, dashboard_h - (show_clock and clock_h + dash_gap or 0))
+        local card = dashboard_stats_card("本地阅读", self.opts.local_stats, w, stats_h,
+            self.opts.on_local_stats, true, self.opts.on_stats_page)
+        self:_add(children, x, stats_y, card)
+        self._dashboard_card_slots.local_stats = {
+            parent = children, index = #children, x = x, y = stats_y, w = w, h = stats_h,
+            title = "本地阅读", callback = self.opts.on_local_stats, expanded = true,
+        }
+        self._dashboard_field_dimens.local_stats = Geom:new{x = x, y = stats_y, w = w, h = stats_h}
+    end
 end
 
 
@@ -481,34 +523,8 @@ if build_static then
     else
         self:_add(children, x, y, Cards.welcome_card(hero_w, available_h, self.opts.on_empty_account))
     end
-    local dash_gap = math.max(UiScale.dp(3, 3, 6), math.floor(gap * .72)); local outer_inset=Cards.home_card_outer_inset()
-    local dashboard_y=y+outer_inset; local dashboard_h=math.max(1,available_h-outer_inset*2)
-    local show_local=self.opts.show_local_stats~=false
-    local stats_count=show_local and 1 or 0
-    local show_clock=self.opts.show_clock_card~=false
-    local clock_h=0
-    self._dashboard_text_refs={}
-    self._dashboard_card_slots={}
-    self._dashboard_field_dimens={}
-    if show_clock then
-        clock_h=stats_count==0 and dashboard_h or math.max(UiScale.dp(66,58,90),math.floor((dashboard_h-dash_gap*2)*.32))
-        local clock_card,clock_refs=dashboard_clock_card(dashboard_w,clock_h,
-            self.opts.clock_text,self.opts.date_text)
-        self:_add(children,dashboard_x,dashboard_y,clock_card)
-        self._dashboard_text_refs={clock=clock_refs.time,date=clock_refs.date}
-        self._dashboard_field_dimens.clock=Geom:new{x=dashboard_x,y=dashboard_y,w=dashboard_w,h=clock_h}
-        self._dashboard_field_dimens.date=Geom:new{x=dashboard_x,y=dashboard_y,w=dashboard_w,h=clock_h}
-    end
-    if stats_count>0 then
-        -- 0.6.294：仪表盘只剩「本地阅读」一张卡（外部阅读来源的统计卡已整体移除）。
-        local stats_y=dashboard_y+(show_clock and clock_h+dash_gap or 0)
-        local stats_total_h=math.max(1,dashboard_h-(show_clock and clock_h+dash_gap or 0))
-        local card=dashboard_stats_card("本地阅读",self.opts.local_stats,dashboard_w,stats_total_h,
-            self.opts.on_local_stats,true,self.opts.on_stats_page)
-        self:_add(children,dashboard_x,stats_y,card)
-        self._dashboard_card_slots.local_stats={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h,title="本地阅读",callback=self.opts.on_local_stats,expanded=true}
-        self._dashboard_field_dimens.local_stats=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_total_h}
-    end
+    self:_build_dashboard(children, dashboard_x, y, dashboard_w, available_h, gap,
+        UiScale.dp(66, 58, 90), .32, 2)
 end
 self.section_dimen = Geom:new{x = shelf_x, y = y, w = shelf_w, h = available_h}
 if build_section then
@@ -595,39 +611,8 @@ if y + hero_h < bottom then
             self:_add(children, x, y, Cards.welcome_card(hero_w, hero_h, self.opts.on_empty_account))
         end
 
-        local dash_gap = math.max(UiScale.dp(3, 3, 6), math.floor(gap * .72))
-        -- beta.26: the visible dashboard uses the same top/bottom inset as
-        -- the recent-reading frame, so both outer borders align exactly.
-        local outer_inset=Cards.home_card_outer_inset()
-        local dashboard_y=y+outer_inset
-        local dashboard_h=math.max(1,hero_h-outer_inset*2)
-        local show_local=self.opts.show_local_stats~=false
-        local stats_count=show_local and 1 or 0
-        local show_clock=self.opts.show_clock_card~=false
-        local clock_h=0
-        self._dashboard_text_refs={}
-        self._dashboard_card_slots={}
-        self._dashboard_field_dimens={}
-        if show_clock then
-            clock_h=stats_count==0 and dashboard_h
-                or math.max(UiScale.dp(68,60,92),math.floor((dashboard_h-dash_gap)*.29))
-            local clock_card,clock_refs=dashboard_clock_card(dashboard_w,clock_h,
-                self.opts.clock_text,self.opts.date_text)
-            self:_add(children,dashboard_x,dashboard_y,clock_card)
-            self._dashboard_text_refs={clock=clock_refs.time,date=clock_refs.date}
-            self._dashboard_field_dimens.clock=Geom:new{x=dashboard_x,y=dashboard_y,w=dashboard_w,h=clock_h}
-            self._dashboard_field_dimens.date=Geom:new{x=dashboard_x,y=dashboard_y,w=dashboard_w,h=clock_h}
-        end
-        if stats_count>0 then
-            -- 0.6.294：仪表盘只剩「本地阅读」一张卡（外部阅读来源的统计卡已整体移除）。
-            local stats_y=dashboard_y+(show_clock and clock_h+dash_gap or 0)
-            local stats_h=math.max(1,dashboard_h-(show_clock and clock_h+dash_gap or 0))
-            local card=dashboard_stats_card("本地阅读",self.opts.local_stats,dashboard_w,stats_h,
-                self.opts.on_local_stats,true,self.opts.on_stats_page)
-            self:_add(children,dashboard_x,stats_y,card)
-            self._dashboard_card_slots.local_stats={parent=children,index=#children,x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h,title="本地阅读",callback=self.opts.on_local_stats,expanded=true}
-            self._dashboard_field_dimens.local_stats=Geom:new{x=dashboard_x,y=stats_y,w=dashboard_w,h=stats_h}
-        end
+        self:_build_dashboard(children, dashboard_x, y, dashboard_w, hero_h, gap,
+            UiScale.dp(68, 60, 92), .29, 1)
     end
     y = y + hero_h + gap
 end
