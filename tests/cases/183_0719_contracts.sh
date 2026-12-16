@@ -36,13 +36,14 @@ assert '_("连不上服务器")' not in be, "backend.lua 仍残留「连不上�
 # ---- 2 检查更新异步 + 具体原因 ----
 up = read("xread/menus/update.lua")
 need(up, "local function runUpdateCheckAsync(plugin, on_done, timeout_s)", "缺少异步检查更新函数")
-need(up, "ProgressToast.show(_(\"正在检查更新…\")", "检查更新没有即时进度提示")
+need(up, 'msg = _("正在检查更新…")', "检查更新没有即时进度提示")
 assert "function XRead:checkForUpdateInteractive()" in up, "缺少交互检查更新入口"
 i = up.index("function XRead:checkForUpdateInteractive()")
 body = up[i:i + 6000]
 need(body, "self:withBackend(", "检查更新未走后端探活守卫")
 need(body, "runUpdateCheckAsync(self, on_result, 25)", "检查更新未用子进程/超时包装")
-need(body, "ProgressToast.close()", "检查更新结束未关进度卡")
+need(body, "box:setContent{", "检查更新结果卡未原地刷新")
+need(body, "self:confirmUpdate(reuse_box)", "升级确认未复用检查更新卡片")
 need(up, "error(tostring(rinfo or rmanifest), 0)", "checkUpdateBest 失败仍只抛 E 号")
 need(up, "writeResult({ ok = false, err = tostring(res_err or res) })", "子进程失败未写人话原因")
 
@@ -61,8 +62,8 @@ need(hc, "网络错误（无返回）", "http_client 缺错误兜底文案")
 # ---- 4 诊断导出/上传子进程化 ----
 tst = read("xread/menus/test.lua")
 need(tst, "diag_btn._busy", "exportDiag 缺防重入")
-need(tst, "ffiutil.runInSubProcess", "exportDiag 未子进程化")
-need(tst, "Poll.every(0.15", "exportDiag 未轮询子进程结果")
+need(tst, "Subproc.start{", "exportDiag 未子进程化")
+need(tst, "Subproc.watch(pid, {", "exportDiag 未轮询子进程结果")
 assert "_test_manage_ui" in tst, "测试管理面板缺失"
 
 # ---- 5 离线开目录 ----
@@ -132,7 +133,8 @@ need(up, "local function childApplyUpdate(plugin, manifest, progress_path, resul
      "更新安装缺子进程入口")
 need(up, "local function runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s)",
      "更新安装缺异步包装")
-need(up, "Poll.every(0.15", "更新安装主线程未轮询子进程进度/结果")
+need(up, "Subproc.watch(pid, {", "更新安装主线程未轮询子进程进度/结果")
+need(up, "Subproc.read(progress_path)", "更新安装主线程未读取子进程进度")
 need(up, 'self:showInfo{ title = _("更新失败"), msg = msg }', "更新失败卡未给可读原因")
 need(up, "guard(on_progress, pct, d, cnt, name)", "更新进度未回传主线程刷新进度卡")
 need(ob, "local function startCloudProgressFetch(plugin)", "开书云同步缺子进程拉取入口")

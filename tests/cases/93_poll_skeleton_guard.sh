@@ -35,17 +35,17 @@ poll_deps = sorted(set(re.findall(r'require\("(xread[^"]*)"\)', poll)))
 check(poll_deps == ['xread.core.err'], f'poll.lua 只允许依赖 xread.core.err，实际 {poll_deps}')
 
 # (文件, 期望的 Poll.every 头部, 该文件出现次数, 是否必须有 first 参数)
+# 0.7.41：异步子进程场景（async_http/backend_probe/update）统一改走 Subproc.watch，
+# 内部仍复用 Poll.every；直接调用点由 11 降为 9（含 subproc 自身 1 处）。
 sites = [
-    ('xread/net/async_http.lua', 'Poll.every(0.15, function()', 1, True),
-    ('xread/net/backend_probe.lua', 'Poll.every(0.12, function()', 1, True),
     ('xread/cache/cover_pipeline.lua', 'Poll.every(0.1, function()', 1, False),
-    ('xread/menus/update.lua', 'Poll.every(0.3, function()', 1, False),
     # 0.7.2：漫画链路的 4 处 Poll.every 随 feature_book_cache 拆分搬进 feature/cache/comic_open.lua
     ('xread/feature/cache/comic_open.lua', 'Poll.every(0.5, function()', 1, False),
     ('xread/feature/cache/comic_open.lua', 'Poll.every(0.4, function()', 3, False),
     # 0.6.287：这两处原本在 main.lua，已随后台缓存/预取搬进 session/
     ('xread/session/bg_cache.lua', 'Poll.every(0.3, function()', 1, False),
     ('xread/session/prefetch.lua', 'Poll.every(0.2, function()', 2, False),
+    ('xread/core/subproc.lua', 'Poll.every(interval, function()', 1, False),
 ]
 total = 0
 for rel, head, times, needs_first in sites:
@@ -61,7 +61,19 @@ for rel, head, times, needs_first in sites:
         # 该现场的首跳延迟必须作为第三参保留：..., end, 0.1)
         check('end, 0.1)' in t, f'{rel} 丢失首跳延迟 end, 0.1)')
 
-check(total == 11, f'Poll.every 接入点 {total} 个（棘轮 11）')
+check(total == 9, f'Poll.every 接入点 {total} 个（棘轮 9）')
+
+# 0.7.41：异步子进程场景走 Subproc.watch（内部复用 Poll.every），逐个守住调用点。
+watch_sites = [
+    ('xread/net/async_http.lua', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
+    ('xread/net/backend_probe.lua', 'Subproc.watch(pid, {', 1, 'interval = .12, first = .1'),
+    ('xread/menus/update.lua', 'Subproc.watch(pid, {', 3, 'interval = .3, timeout = 25'),
+]
+for rel, head, times, param in watch_sites:
+    t = read(rel)
+    check('require("xread.core.subproc")' in t, f'{rel} 未拿到 xread.core.subproc')
+    check(t.count(head) == times, f'{rel} 的 {head} 出现 {t.count(head)} 次（应 {times}）')
+    check(param in t, f'{rel} 丢失子进程轮询参数 {param}')
 
 bad = []
 for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(root / 'main.lua')]:

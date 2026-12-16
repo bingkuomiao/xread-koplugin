@@ -7,7 +7,6 @@ local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
 -- 圆角白卡 + 两条滑块（章节进度 / 字号）+ 3×4 图标网格。
 
 local UICommon        = require("xread.ui.ui_common")
-local Repaint         = require("xread.xreadui.repaint")
 local Overlay         = require("xread.ui.overlay")
 
 local Prims           = require("xread.xreadui.ui_primitives")

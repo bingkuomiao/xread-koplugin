@@ -21,7 +21,6 @@ local UiScale = require("xread.xreadui.ui_scale")
 local Tokens = require("xread.xreadui.tokens")
 local Ui = require("xread.xreadui.ui_components")
 local Prims = require("xread.xreadui.ui_primitives")
-local Perf = require("xread.core.perf")
 local Err = require("xread.core.err")
 
 -- 0.6.282：首页卡片构建器（从 miui/home_view.lua 原样搬出，行为不变）。

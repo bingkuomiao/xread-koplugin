@@ -7,7 +7,6 @@ local Plog = require("xread.core.plog")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
 local ComicCache = require("xread.cache.comic_cache")
-local Err = require("xread.core.err")
 local guard = require("xread.feature.cache.guard")
 
 local M = {}

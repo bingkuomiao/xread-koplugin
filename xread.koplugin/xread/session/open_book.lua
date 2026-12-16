@@ -546,7 +546,6 @@ end
 
 -- ---------- 文档打开（无缝换章） → xread/feature/feature_open_html.lua ----------
 -- 0.6.232：225 行的换文档流程已拆出（见模块头部注释），这里只保留委托。
-local OpenHtml = require("xread.feature.feature_open_html")
 
 end
 
