@@ -6,20 +6,11 @@
 local Safe = require("xread.core.err").scope("backendprobe")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
-local Poll = require("xread.core.poll")
+local Subproc = require("xread.core.subproc")
 
 local Probe = {}
 
 Probe.DEFAULT_TIMEOUT = 2.5
-
-local seq = 0
-
-local function tmpPath()
-    seq = seq + 1
-    local dir = os.getenv("TMPDIR")
-    if not dir or dir == "" then dir = "/tmp" end
-    return string.format("%s/xread_probe_%d_%d.txt", dir, os.time(), seq)
-end
 
 --- 从 "http://1.2.3.4:7777" 之类的地址里取 host / port
 -- 支持带 scheme、带路径、带尾斜杠、IPv6 方括号写法。
@@ -54,8 +45,7 @@ local function childProbe(path, host, port, timeout)
         -- 旧写法把 E 号写进结果文件，测试管理页的状态行就只剩「连接失败：EX0004」。
         result = "ERR " .. tostring(err_text or err):gsub("[\r\n]+", " ")
     end
-    local f = io.open(path, "w")
-    if f then f:write(result); f:close() end
+    Subproc.write(path, result)
 end
 
 --- 非阻塞探测
@@ -95,59 +85,26 @@ function Probe.check(address, timeout, callback)
         return
     end
 
-    local path = tmpPath()
-    local ok_run, pid = Safe.safe(ffiutil.runInSubProcess, function()
-        childProbe(path, host, port, timeout)
-    end)
-    if not ok_run or type(pid) ~= "number" then
+    local path = Subproc.tmpPath("probe")
+    local pid = Subproc.start{
+        path = path, log_tag = "probe",
+        child = function() childProbe(path, host, port, timeout) end,
+    }
+    if not pid then
         -- fork 失败：不能退回同步（可能再次冻结），直接给出结论让调用方提示
-        logger.warn("xread probe fork failed:", tostring(pid))
         UIManager:nextTick(function() finish(false, "无法启动探测进程") end)
         return
     end
 
-    local ok_socket, socket = Safe.probe(require, "socket")
-    local function nowSec()
-        if ok_socket and socket and socket.gettime then return socket.gettime() end
-        return os.time()
-    end
-    local t0 = nowSec()
-    local deadline = timeout + 1.2
-
-    Poll.every(0.12, function()
-        if done then return false end
-        local f = io.open(path, "r")
-        if f then
-            local text = f:read("*a") or ""
-            f:close()
-            Safe.probe(os.remove, path)
-            -- 结果已拿到，阻塞回收子进程（此刻它已写完文件、即将退出，
-            -- waitpid 阻塞时间近乎为 0，避免留下僵尸进程）
-            Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
-            if text:sub(1, 2) == "OK" then
-                finish(true, "")
-            else
-                finish(false, (text:gsub("^ERR%s*", "")))
-            end
-            return false
-        end
-        -- 子进程已退出但没写结果（崩溃/被杀）：不必等满超时
-        local alive = true
-        Safe.safe(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
-        if not alive then
-            Safe.probe(os.remove, path)
-            finish(false, "探测进程无响应")
-            return false
-        end
-        if nowSec() - t0 > deadline then
-            Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
-            Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
-            Safe.probe(os.remove, path)
-            finish(false, "连接超时")
-            return false
-        end
-        return true
-    end, 0.1)
+    Subproc.watch(pid, {
+        path = path, interval = .12, first = .1, timeout = timeout + 1.2,
+        exit_reason = "探测进程无响应", timeout_reason = "连接超时",
+        on_result = function(text)
+            if text:sub(1, 2) == "OK" then finish(true, "")
+            else finish(false, (text:gsub("^ERR%s*", ""))) end
+        end,
+        on_fail = function(reason) finish(false, reason) end,
+    })
 end
 
 return Probe

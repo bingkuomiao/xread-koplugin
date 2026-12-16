@@ -6,7 +6,6 @@ local Screen = require("device").screen
 local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
-local UICommon = require("xread.ui.ui_common")
 local Repaint = require("xread.xreadui.repaint")
 local MenuBuilder = require("xread.ui.menu_builder")
 local MU = require("xread.xreadui.util")
@@ -23,14 +22,10 @@ function M.setup(env)
         -- 版式用「分组卡片」：每组一个圆角白框、组内行之间一条细线、组与组之间留白。
         -- 原来所有行挤成一竖列，分组标题和下一行贴在一起，看着很挤。
         local VerticalGroup = require("ui/widget/verticalgroup")
-        local HorizontalGroup = require("ui/widget/horizontalgroup")
-        local HorizontalSpan = require("ui/widget/horizontalspan")
         local VerticalSpan = require("ui/widget/verticalspan")
-        local FrameContainer = require("ui/widget/container/framecontainer")
         local TextWidget = require("ui/widget/textwidget")
         local Font = require("ui/font")
         local Blitbuffer = require("ffi/blitbuffer")
-        local Geom = require("ui/geometry")
         -- 草稿：账号 / 缓存项跨面板重建保留（点地址、点账号都会重建面板）
         local draft = self._settings_draft
         if not draft then
@@ -203,50 +198,10 @@ function M.setup(env)
             max_width = inner_w,
         }
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(3) }
-        local card_box = VerticalGroup:new{ align = "left" }
-        -- 标题行右侧「✕」：点空白关闭收不到手势时也有可见的关闭入口
-        local title_tw = TextWidget:new{
-            text = _("设置"), face = face_title, bold = true,
-            fgcolor = Blitbuffer.COLOR_BLACK,
-        }
-        local close_w = UICommon.closeButtonSize()
-        -- ✕ 的热区宽度是 size + pad（贴右边框），这里把这段 pad 也算进去，
-        -- 否则标题行比卡片宽 pad，整个卡片被撑宽、底部出现横向滚动条。
-        local stretch = inner_w - title_tw:getSize().w - close_w - pad
-        if stretch < 0 then stretch = 0 end
-        card_box[#card_box + 1] = HorizontalGroup:new{ align = "center",
-            title_tw, HorizontalSpan:new{ width = stretch },
-            UICommon.closeButtonAtEdge(saveAndClose, pad, close_w) }
-        card_box[#card_box + 1] = rows
-        -- 内容比屏幕高时套一层滚动容器（小屏上不至于把首尾行挤出屏幕）
-        local body = card_box
-        local max_body_h = sh - pad * 2 - Screen:scaleBySize(48)
-        local ok_size, card_size = Safe.safe(function() return card_box:getSize() end)
-        if ok_size and card_size and tonumber(card_size.h) and card_size.h > max_body_h then
-            local ok_scroll, ScrollableContainer = Safe.probe(require, "ui/widget/container/scrollablecontainer")
-            if ok_scroll and ScrollableContainer then
-                body = ScrollableContainer:new{
-                    dimen = Geom:new{ w = inner_w, h = math.max(1, max_body_h) },
-                    _show_v_scrollbar = true,
-                    _show_h_scrollbar = false,
-                    card_box,
-                }
-            end
-        end
-        local frame = FrameContainer:new{
-            -- 边框/圆角与「更多 / 地址管理 / 账号管理」一致：纯黑 2px、圆角 8
-            bordersize = 2,
-            radius = 8,
-            padding = pad,
-            background = Blitbuffer.COLOR_WHITE,
-            color = Blitbuffer.COLOR_BLACK,
-            body,
-        }
-        -- 全屏浮层：子控件未消费的点击 = 点空白 → 保存并关闭
-        local Modal = require("xread.xreadui.modal")
-        dialog = Modal.show{
-            frame = frame,
-            on_close = saveAndClose,
+        dialog = MenuBuilder.show_panel{
+            title = _("设置"), rows = rows, inner_w = inner_w, pad = pad, sh = sh,
+            face_title = face_title, on_close = saveAndClose,
+            title_extra = pad, hide_h_scrollbar = true,
         }
     end
 

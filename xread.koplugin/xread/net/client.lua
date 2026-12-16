@@ -118,6 +118,23 @@ function Client:toText(html)
     return htmlToText(html)
 end
 
+--- 子进程/后台任务里把客户端地址与账号同步成当前设置；detach=true 时禁掉写回。
+function Client:syncSettings(get_setting, opts)
+    if type(get_setting) ~= "function" then return self end
+    opts = opts or {}
+    if opts.detach then self.auth_sink = nil end
+    local u = tostring(get_setting("username", "") or "")
+    local p = tostring(get_setting("password", "") or "")
+    local addr = tostring(get_setting("address", "") or "")
+    if addr ~= "" then self.address = addr end
+    if u ~= "" then self.username = u end
+    if p ~= "" then self.password = p end
+    if opts.login ~= false and not self.accessToken and u ~= "" and p ~= "" then
+        self:login(u, p)
+    end
+    return self
+end
+
 --- 构造客户端
 -- @param address 后端根地址，如 "http://192.168.31.51:7777"
 function Client:new(address)

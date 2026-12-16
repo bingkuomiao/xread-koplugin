@@ -2,10 +2,9 @@
 
 local Context = require("xread.core.context")
 local Autotest = require("xread.core.autotest")
-local ffiutil = require("ffi/util")
 local json_update = require("xread.menus.json")
 local UIManager = require("ui/uimanager")
-local Poll = require("xread.core.poll")
+local Subproc = require("xread.core.subproc")
 local Timer = require("xread.core.timer")
 local Trapper = require("ui/trapper")
 local Device = require("device")
@@ -35,22 +34,17 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
         local ok_cb, e = guard(on_done, ...)
         if not ok_cb then logger.warn("xread update check callback error:", tostring(e)) end
     end
-    local can_fork = type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function"
-    if can_fork then
+    if Subproc.available() then
         local result_path = plugin:_updateResultPath()
-        local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
-            plugin:_childUpdateCheck(result_path)
-        end, false)
-        if ok_fork and type(pid) == "number" then
-            local t0 = os.time()
-            Poll.every(0.15, function()
-                local f = io.open(result_path, "r")
-                if f then
-                    local text = f:read("*a") or ""
-                    f:close()
-                    guard(os.remove, result_path)
-                    -- 子进程已写完文件、即将退出：阻塞回收近乎为 0，避免僵尸
-                    guard(function() ffiutil.isSubProcessDone(pid, true) end)
+        local pid = Subproc.start{
+            path = result_path, log_tag = "update_check",
+            child = function() plugin:_childUpdateCheck(result_path) end,
+        }
+        if pid then
+            Subproc.watch(pid, {
+                path = result_path, interval = .15, first = .1, timeout = timeout_s or 25,
+                exit_reason = "检查进程无响应", timeout_reason = "连接超时",
+                on_result = function(text)
                     local ok_dec, data = guard(function() return json_update.decode(text) end)
                     if ok_dec and type(data) == "table" and data.ok and data.manifest and data.info then
                         finish(true, data.manifest, data.info)
@@ -61,39 +55,16 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
                         end
                         finish(false, nil, nil, tostring(why))
                     end
-                    return false
-                end
-                local alive = true
-                guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
-                if not alive then
-                    guard(os.remove, result_path)
-                    finish(false, nil, nil, "检查进程无响应")
-                    return false
-                end
-                if os.time() - t0 > (timeout_s or 25) then
-                    guard(function() ffiutil.terminateSubProcess(pid) end)
-                    guard(function() ffiutil.isSubProcessDone(pid, false) end)
-                    guard(os.remove, result_path)
-                    finish(false, nil, nil, "连接超时")
-                    return false
-                end
-                return true
-            end, 0.1)
+                end,
+                on_fail = function(reason) finish(false, nil, nil, reason) end,
+            })
             return true
         end
     end
     -- 极老环境没有 fork：退回本线程同步跑一次（至少能出结论，行为与旧版一致）
     local ok, manifest, info = guard(function()
         local updater = require("xread.core.updater"):new{ client = plugin.client }
-        if not plugin.client.accessToken then
-            local u = tostring(plugin:getSetting("username", "") or "")
-            local p = tostring(plugin:getSetting("password", "") or "")
-            local addr = tostring(plugin:getSetting("address", "") or "")
-            if u ~= "" and p ~= "" then
-                plugin.client.address = addr
-                plugin.client:login(u, p)
-            end
-        end
+        plugin.client:syncSettings(function(k, d) return plugin:getSetting(k, d) end)
         return checkUpdateBest(updater)
     end)
     if ok and manifest and info then
@@ -391,29 +362,12 @@ install_update_check = function(XRead, env)
     function XRead:_childUpdateCheck(result_path)
         local function writeResult(tbl)
             local ok_enc, text = guard(function() return json_update.encode(tbl) end)
-            if not ok_enc or type(text) ~= "string" then return end
-            local f = io.open(result_path .. ".tmp", "w")
-            if not f then return end
-            f:write(text)
-            f:close()
-            os.rename(result_path .. ".tmp", result_path)
+            if ok_enc and type(text) == "string" then Subproc.writeAtomic(result_path, text) end
         end
         local ok, res, res_err = guard(function()
             local client = self.client
-            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程
-            client.auth_sink = nil
-            -- 地址/账号跟设置同步：token 过期时 _reauthorize 需要 username/password
-            local u = tostring(self:getSetting("username", "") or "")
-            local p = tostring(self:getSetting("password", "") or "")
-            local addr = tostring(self:getSetting("address", "") or "")
-            if addr ~= "" then client.address = addr end
-            if u ~= "" then client.username = u end
-            if p ~= "" then client.password = p end
-            -- 列目录要有效 token：未登录时后端直接 400 NEED_LOGIN，这一轮就白跑。
-            -- 子进程里静默补一次登录（不弹窗、不写设置），只为拿一个可用 token。
-            if not client.accessToken and u ~= "" and p ~= "" then
-                client:login(u, p)
-            end
+            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程；地址/账号跟设置同步
+            client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
             local updater = require("xread.core.updater"):new{ client = client }
             local manifest, info = checkUpdateBest(updater)
             return { ok = true, manifest = manifest, info = info }
@@ -459,28 +413,22 @@ install_update_check = function(XRead, env)
     function XRead:_runUpdateCheck()
         Perf.begin("update_check")
         -- 每次启动只查一次，不再排周期任务；想再查走「关于本机 → 检查更新」
-        if not (type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function") then
+        if not Subproc.available() then
             self:_runUpdateCheckSyncLegacy()
             return
         end
         local result_path = self:_updateResultPath()
-        local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
-            self:_childUpdateCheck(result_path)
-        end, false)
-        if not (ok_fork and type(pid) == "number") then
-            logger.warn("xread update check fork failed:", tostring(pid))
+        local pid = Subproc.start{
+            path = result_path, log_tag = "update_check",
+            child = function() self:_childUpdateCheck(result_path) end,
+        }
+        if not pid then
             self:_runUpdateCheckSyncLegacy()
             return
         end
-        local t0 = os.time()
-        Poll.every(0.3, function()
-            local f = io.open(result_path, "r")
-            if f then
-                local text = f:read("*a") or ""
-                f:close()
-                guard(os.remove, result_path)
-                -- 子进程已写完文件、即将退出，这里阻塞回收近乎为 0，避免僵尸
-                guard(function() ffiutil.isSubProcessDone(pid, true) end)
+        Subproc.watch(pid, {
+            path = result_path, interval = .3, timeout = 25,
+            on_result = function(text)
                 local ok_dec, data = guard(function() return json_update.decode(text) end)
                 Perf.finish("update_check", "via=subprocess")
                 if ok_dec and type(data) == "table" and data.ok and data.manifest and data.info then
@@ -489,26 +437,12 @@ install_update_check = function(XRead, env)
                     logger.warn("xread quiet update check failed (child):",
                         tostring(ok_dec and data and data.err or "no result"))
                 end
-                return false
-            end
-            -- 子进程已退出却没写结果（崩溃/被杀）：不必等满超时
-            local alive = true
-            guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
-            if not alive then
-                guard(os.remove, result_path)
-                Perf.finish("update_check", "via=subprocess,no-result")
-                logger.warn("xread update check child exited without result")
-                return false
-            end
-            if os.time() - t0 > 25 then
-                guard(function() ffiutil.terminateSubProcess(pid) end)
-                guard(function() ffiutil.isSubProcessDone(pid, false) end)
-                guard(os.remove, result_path)
-                Perf.finish("update_check", "via=subprocess,timeout")
-                return false
-            end
-            return true
-        end)
+            end,
+            on_fail = function(reason, kind)
+                Perf.finish("update_check", kind == "timeout" and "via=subprocess,timeout" or "via=subprocess,no-result")
+                logger.warn("xread update check child failed:", tostring(reason))
+            end,
+        })
     end
 end
 
@@ -995,13 +929,6 @@ install_apply = function(XRead, env)
     -- 实际冻住、只有进度卡文字在变；现在与检查更新同款：子进程干重活，进度写临时
     -- 文件（150ms 节流），主线程 Poll 读来刷新进度卡，最终结果写 JSON。
     local function childApplyUpdate(plugin, manifest, progress_path, result_path)
-        local function writeFile(path, text)
-            local f = io.open(path .. ".tmp", "w")
-            if not f then return end
-            f:write(text)
-            f:close()
-            os.rename(path .. ".tmp", path)
-        end
         local last_t = 0
         local function on_progress(done, total, path)
             local d, cnt = tonumber(done) or 0, tonumber(total) or 0
@@ -1009,21 +936,12 @@ install_apply = function(XRead, env)
             if now - last_t < 150 and d < cnt then return end
             last_t = now
             local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
-            writeFile(progress_path, tostring(d) .. "\t" .. tostring(cnt) .. "\t" .. name)
+            Subproc.writeAtomic(progress_path, tostring(d) .. "\t" .. tostring(cnt) .. "\t" .. name)
         end
         local ok, res, res_err = guard(function()
             local client = plugin.client
-            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程
-            client.auth_sink = nil
-            local u = tostring(plugin:getSetting("username", "") or "")
-            local p = tostring(plugin:getSetting("password", "") or "")
-            local addr = tostring(plugin:getSetting("address", "") or "")
-            if addr ~= "" then client.address = addr end
-            if u ~= "" then client.username = u end
-            if p ~= "" then client.password = p end
-            if not client.accessToken and u ~= "" and p ~= "" then
-                client:login(u, p)
-            end
+            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程；地址/账号跟设置同步
+            client:syncSettings(function(k, d) return plugin:getSetting(k, d) end, { detach = true })
             local updater = require("xread.core.updater"):new{ client = client }
             local changed, skipped
             if manifest.local_file then
@@ -1041,26 +959,26 @@ install_apply = function(XRead, env)
             payload = { ok = false, err = tostring(res_err or res) }
         end
         local ok_enc, text = guard(function() return json_update.encode(payload) end)
-        writeFile(result_path, (ok_enc and type(text) == "string")
+        Subproc.writeAtomic(result_path, (ok_enc and type(text) == "string")
             and text or '{"ok":false,"err":"结果编码失败"}')
     end
 
     local function runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s)
-        local can_fork = type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function"
-        if not can_fork then return false end
+        if not Subproc.available() then return false end
         local result_path = plugin:_updateResultPath()
         local progress_path = result_path .. ".progress"
-        local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
-            childApplyUpdate(plugin, manifest, progress_path, result_path)
-        end, false)
-        if not (ok_fork and type(pid) == "number") then return false end
-        local t0 = os.time()
+        local pid = Subproc.start{
+            path = result_path, log_tag = "update_install",
+            child = function() childApplyUpdate(plugin, manifest, progress_path, result_path) end,
+        }
+        if not pid then return false end
         local last_paint = 0
-        Poll.every(0.15, function()
-            local pf = io.open(progress_path, "r")
-            if pf then
-                local text = pf:read("*a") or ""
-                pf:close()
+        Subproc.watch(pid, {
+            path = result_path, interval = .15, first = .1, timeout = timeout_s or 600,
+            exit_reason = "更新进程异常退出", timeout_reason = "更新超时",
+            on_poll = function()
+                local text = Subproc.read(progress_path)
+                if not text then return true end
                 local done_n, total_n, name = text:match("^(%d+)\t(%d+)\t(.-)\r?\n?$")
                 local now = now_ms()
                 if done_n and now - last_paint >= 150 then
@@ -1069,15 +987,10 @@ install_apply = function(XRead, env)
                     local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
                     guard(on_progress, pct, d, cnt, name)
                 end
-            end
-            local rf = io.open(result_path, "r")
-            if rf then
-                local text = rf:read("*a") or ""
-                rf:close()
-                guard(os.remove, result_path)
+                return true
+            end,
+            on_result = function(text)
                 guard(os.remove, progress_path)
-                -- 子进程已写完文件、即将退出：阻塞回收近乎为 0，避免僵尸
-                guard(function() ffiutil.isSubProcessDone(pid, true) end)
                 local ok_dec, data = guard(function() return json_update.decode(text) end)
                 if ok_dec and type(data) == "table" and data.ok then
                     guard(on_done, true, data.changed, data.skipped)
@@ -1086,27 +999,12 @@ install_apply = function(XRead, env)
                     if why == nil or why == "" then why = "安装结果无法解析" end
                     guard(on_done, false, nil, nil, tostring(why))
                 end
-                return false
-            end
-            -- 子进程已退出却没写结果（崩溃/被杀）：不必等满超时
-            local alive = true
-            guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
-            if not alive then
+            end,
+            on_fail = function(reason)
                 guard(os.remove, progress_path)
-                guard(os.remove, result_path)
-                guard(on_done, false, nil, nil, "更新进程异常退出")
-                return false
-            end
-            if os.time() - t0 > (timeout_s or 600) then
-                guard(function() ffiutil.terminateSubProcess(pid) end)
-                guard(function() ffiutil.isSubProcessDone(pid, false) end)
-                guard(os.remove, progress_path)
-                guard(os.remove, result_path)
-                guard(on_done, false, nil, nil, "更新超时")
-                return false
-            end
-            return true
-        end, 0.1)
+                guard(on_done, false, nil, nil, reason)
+            end,
+        })
         return true
     end
 

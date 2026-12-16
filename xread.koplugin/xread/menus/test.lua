@@ -326,69 +326,34 @@ function M.setup(env)
                 end
             end
 
-            local ok_f, ffiutil = Safe.probe(require, "ffi/util")
-            local ok_p, Poll = Safe.probe(require, "xread.core.poll")
+            local ok_s, Subproc = Safe.probe(require, "xread.core.subproc")
             local ok_j, Json = Safe.probe(require, "xread.core.json")
-            if ok_f and type(ffiutil.runInSubProcess) == "function"
-                    and ok_p and Poll and ok_j and Json then
-                local tmp_dir = os.getenv("TMPDIR")
-                if not tmp_dir or tmp_dir == "" then tmp_dir = "/tmp" end
-                self._diag_export_seq = (self._diag_export_seq or 0) + 1
-                local status_path = string.format("%s/xread_diag_export_%d_%d.json",
-                    tmp_dir, os.time(), self._diag_export_seq)
-                local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
-                    local ok_c = Safe.safe(function()
-                        local res = packAndUpload()
-                        local f = io.open(status_path, "w")
-                        if f then
+            if ok_s and Subproc and ok_j and Json then
+                local status_path = Subproc.tmpPath("diag_export", "json")
+                local pid = Subproc.start{
+                    path = status_path, log_tag = "diag_export",
+                    child = function()
+                        local ok_c = Safe.safe(function()
+                            local res = packAndUpload()
                             local ok_enc, text = Safe.probe(function() return Json.encode(res) end)
-                            if ok_enc and type(text) == "string" then
-                                f:write(text)
-                            else
-                                f:write('{"packed":false,"pack_err":"encode failed"}')
-                            end
-                            f:close()
-                        end
-                    end)
-                    if not ok_c then
-                        Safe.probe(function()
-                            local f = io.open(status_path, "w")
-                            if f then
-                                f:write('{"packed":false,"pack_err":"child failed"}')
-                                f:close()
-                            end
+                            Subproc.write(status_path, (ok_enc and type(text) == "string")
+                                and text or '{"packed":false,"pack_err":"encode failed"}')
                         end)
-                    end
-                end, false)
-                if ok_fork and type(pid) == "number" then
-                    local t0 = os.time()
-                    Poll.every(0.15, function()
-                        local f = io.open(status_path, "r")
-                        if f then
-                            local text = f:read("*a") or ""
-                            f:close()
-                            Safe.probe(os.remove, status_path)
-                            Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
+                        if not ok_c then
+                            Subproc.write(status_path, '{"packed":false,"pack_err":"child failed"}')
+                        end
+                    end,
+                }
+                if pid then
+                    Subproc.watch(pid, {
+                        path = status_path, interval = .15, first = .1, timeout = 80,
+                        exit_reason = _("导出进程异常退出"), timeout_reason = _("导出超时"),
+                        on_result = function(text)
                             local ok_dec, res = Safe.probe(function() return Json.decode(text) end)
                             applyResult(ok_dec and res or nil)
-                            return false
-                        end
-                        local alive = true
-                        Safe.safe(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
-                        if not alive then
-                            Safe.probe(os.remove, status_path)
-                            applyResult(nil, _("导出进程异常退出"))
-                            return false
-                        end
-                        if os.time() - t0 > 80 then
-                            Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
-                            Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
-                            Safe.probe(os.remove, status_path)
-                            applyResult(nil, _("导出超时"))
-                            return false
-                        end
-                        return true
-                    end, 0.1)
+                        end,
+                        on_fail = function(reason) applyResult(nil, reason) end,
+                    })
                     return
                 end
             end

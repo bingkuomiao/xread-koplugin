@@ -15,7 +15,7 @@
 -- 子进程只碰 socket/文件；失败静默（简介缺失不是错误，不能弹窗打扰阅读）。
 
 local Safe = require("xread.core.err").scope("bookintro")
-local Poll = require("xread.core.poll")
+local Subproc = require("xread.core.subproc")
 local MiuiUtil = require("xread.xreadui.util")
 local logger = require("logger")
 
@@ -36,7 +36,6 @@ local INTRO_KEYS = {
 }
 
 local TRIED = {}   -- bookUrl → true（仅本会话，防止每次重绘都再抓一遍）
-local seq = 0
 
 local function safe(fn, ...)
     local ok, res = Safe.safe(fn, ...)
@@ -94,13 +93,6 @@ function M.pickChapter(chapters)
     return nil
 end
 
-local function tmpPath()
-    seq = seq + 1
-    local dir = os.getenv("TMPDIR")
-    if not dir or dir == "" then dir = "/tmp" end
-    return string.format("%s/xread_intro_%d_%d.txt", dir, os.time(), seq)
-end
-
 -- 子进程：只碰网络与文件
 local function childFetch(client, book, chapter, path)
     local text = ""
@@ -115,11 +107,7 @@ local function childFetch(client, book, chapter, path)
             text = M.clean(client:getBookContent(chapter, book) or "")
         end)
     end
-    local f = io.open(path, "w")
-    if f then
-        f:write(tostring(text or ""))
-        f:close()
-    end
+    Subproc.write(path, text)
 end
 
 --- 确保这本书有简介；没有就后台补一次。
@@ -134,48 +122,30 @@ function M.ensure(x, book, on_done)
     if key == "" or TRIED[key] then return false end
     local client = x.client
     if not (client and client.accessToken) then return false end
-    local ffiutil = safe(require, "ffi/util")
-    if type(ffiutil) ~= "table" or type(ffiutil.runInSubProcess) ~= "function" then
-        return false
-    end
+    if not Subproc.available() then return false end
 
     local chapters = safe(function() return x.meta_cache:getChapters(book) end)
     local chapter = M.pickChapter(chapters)
 
     TRIED[key] = true
-    local path = tmpPath()
-    local ok_run, pid = Safe.safe(ffiutil.runInSubProcess, function()
-        childFetch(client, book, chapter, path)
-    end, false)
-    if not ok_run or type(pid) ~= "number" then
-        logger.warn("xread book_intro fork failed:", tostring(pid))
-        return false
-    end
+    local path = Subproc.tmpPath("intro")
+    local pid = Subproc.start{
+        path = path, log_tag = "book_intro",
+        child = function() childFetch(client, book, chapter, path) end,
+    }
+    if not pid then return false end
 
-    local deadline = os.time() + 20
-    Poll.every(0.35, function()
-        local f = io.open(path, "r")
-        if f then
-            local raw = f:read("*a") or ""
-            f:close()
-            safe(os.remove, path)
-            safe(function() ffiutil.isSubProcessDone(pid, true) end)
+    Subproc.watch(pid, {
+        path = path, interval = .35, timeout = 20,
+        on_result = function(raw)
             local cleaned = M.clean(raw)
-            if cleaned == "" then return false end
+            if cleaned == "" then return end
             book.intro = cleaned
             safe(function() x.meta_cache:updateShelfIntro(key, cleaned) end)
             logger.info("xread book_intro filled", tostring(book.name))
             if type(on_done) == "function" then safe(on_done, cleaned) end
-            return false
-        end
-        local alive = true
-        safe(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
-        if not alive then
-            safe(os.remove, path)
-            return false
-        end
-        return os.time() <= deadline
-    end)
+        end,
+    })
     return true
 end
 

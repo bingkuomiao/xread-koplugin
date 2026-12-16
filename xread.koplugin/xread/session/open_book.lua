@@ -11,6 +11,7 @@ local Autotest, Plog, Perf, _, T, ffiutil = D.Autotest, D.Plog, D.Perf, D._, D.T
 local Paths, ComicPlate, Repaint, SHARED, isComic, autotest_now = D.Paths, D.ComicPlate, D.Repaint, D.SHARED, D.isComic, D.autotest_now
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
+local Subproc = require("xread.core.subproc")
 
 
 local M = { start = nil }
@@ -23,7 +24,6 @@ local M = { start = nil }
 local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil }
 local CLOUD_TTL_S = 60
 local CLOUD_WAIT_MS = 1500
-local cloud_seq = 0
 local now_ms = D.now_ms
 
 local function cloudIndexFor(map, url)
@@ -41,8 +41,6 @@ local function cloudResolveWaiters(pending, map)
 end
 
 local function cloudFinishPending(pending, map)
-    guard(os.remove, pending.path)
-    guard(function() ffiutil.isSubProcessDone(pending.pid, true) end)
     if map then
         CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = os.time(), map
     end
@@ -75,29 +73,13 @@ local function parseCloudMap(text)
 end
 
 local function childCloudProgress(plugin, path)
-    local function writeResult(text)
-        local f = io.open(path .. ".tmp", "w")
-        if not f then return end
-        f:write(text)
-        f:close()
-        os.rename(path .. ".tmp", path)
-    end
     local ok, shelf, err_text = guard(function()
         local client = plugin.client
-        client.auth_sink = nil
-        local u = tostring(plugin:getSetting("username", "") or "")
-        local p = tostring(plugin:getSetting("password", "") or "")
-        local addr = tostring(plugin:getSetting("address", "") or "")
-        if addr ~= "" then client.address = addr end
-        if u ~= "" then client.username = u end
-        if p ~= "" then client.password = p end
-        if not client.accessToken and u ~= "" and p ~= "" then
-            client:login(u, p)
-        end
+        client:syncSettings(function(k, d) return plugin:getSetting(k, d) end, { detach = true })
         return client:getBookshelf(1, { timeout = 4 })
     end)
     if not ok or type(shelf) ~= "table" then
-        writeResult("ERR " .. tostring(err_text or shelf or "获取书架失败"):gsub("[\r\n]+", " "))
+        Subproc.writeAtomic(path, "ERR " .. tostring(err_text or shelf or "获取书架失败"):gsub("[\r\n]+", " "))
         return
     end
     local lines = { "OK" }
@@ -108,47 +90,31 @@ local function childCloudProgress(plugin, path)
             lines[#lines + 1] = tostring(idx) .. "\t" .. u:gsub("[\t\r\n]", " ")
         end
     end
-    writeResult(table.concat(lines, "\n"))
+    Subproc.writeAtomic(path, table.concat(lines, "\n"))
 end
 
 local function startCloudProgressFetch(plugin)
     if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then return end
     if CLOUD_PROGRESS.pending then return end
-    if not (type(ffiutil) == "table" and type(ffiutil.runInSubProcess) == "function") then return end
-    cloud_seq = cloud_seq + 1
-    local dir = os.getenv("TMPDIR")
-    if not dir or dir == "" then dir = "/tmp" end
-    local path = string.format("%s/xread_cloud_progress_%d_%d.txt", dir, os.time(), cloud_seq)
-    local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
-        childCloudProgress(plugin, path)
-    end, false)
-    if not (ok_fork and type(pid) == "number") then return end
+    if not Subproc.available() then return end
+    local path = Subproc.tmpPath("cloud_progress")
+    local pid = Subproc.start{
+        path = path, log_tag = "cloud_progress",
+        child = function() childCloudProgress(plugin, path) end,
+    }
+    if not pid then return end
     local pending = { pid = pid, path = path, t0 = os.time(), waiters = {} }
     CLOUD_PROGRESS.pending = pending
-    D.Poll.every(0.1, function()
-        if CLOUD_PROGRESS.pending ~= pending then return false end
-        local f = io.open(path, "r")
-        if f then
-            local text = f:read("*a") or ""
-            f:close()
-            cloudFinishPending(pending, parseCloudMap(text))
-            return false
-        end
-        local alive = true
-        guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
-        if not alive then
-            cloudFinishPending(pending, nil)
-            return false
-        end
-        if os.time() - pending.t0 > 6 then
-            guard(function() ffiutil.terminateSubProcess(pid) end)
-            guard(function() ffiutil.isSubProcessDone(pid, false) end)
-            cloudFinishPending(pending, nil)
-            return false
-        end
-        cloudExpireWaiters(pending)
-        return true
-    end, 0.1)
+    Subproc.watch(pid, {
+        path = path, interval = .1, timeout = 6,
+        on_poll = function()
+            if CLOUD_PROGRESS.pending ~= pending then return false end
+            cloudExpireWaiters(pending)
+            return true
+        end,
+        on_result = function(text) cloudFinishPending(pending, parseCloudMap(text)) end,
+        on_fail = function() cloudFinishPending(pending, nil) end,
+    })
 end
 
 -- 等云端进度：缓存命中直接给结论；在途则挂 waiter，由上面的轮询回调；

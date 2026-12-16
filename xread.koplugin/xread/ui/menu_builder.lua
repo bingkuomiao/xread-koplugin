@@ -428,7 +428,7 @@ function MenuBuilder.show_panel(opts)
         fgcolor = Blitbuffer.COLOR_BLACK,
     }
     local close_w = UICommon.closeButtonSize()
-    local stretch = inner_w - title_tw:getSize().w - close_w
+    local stretch = inner_w - title_tw:getSize().w - close_w - (opts.title_extra or 0)
     if stretch < 0 then stretch = 0 end
     card_box[#card_box + 1] = HorizontalGroup:new{ align = "center",
         title_tw, HorizontalSpan:new{ width = stretch },
@@ -444,6 +444,7 @@ function MenuBuilder.show_panel(opts)
             body = ScrollableContainer:new{
                 dimen = Geom:new{ w = inner_w, h = math.max(1, max_body_h) },
                 _show_v_scrollbar = true,
+                _show_h_scrollbar = not opts.hide_h_scrollbar,
                 card_box,
             }
         end
