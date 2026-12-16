@@ -334,23 +334,50 @@ function Card:_build()
     end
 
     -- 槽位③ actions
+    -- 0.7.39：按钮样式统一（用户反馈：单按钮按下时黑底横条过长；双按钮按下区域
+    -- 贴着上方横线、下方却留着卡片 padding，看起来没有垂直居中）。
+    --   · 单按钮宽度最多占内容区一半并居中，与双按钮对话框的单个按钮同宽；
+    --   · 按钮行上下各留 pad（上：横线下；下：卡片底 padding），按下反色块在
+    --     按钮区内垂直居中；
+    --   · 双/多按钮仍等分整行，竖分隔线贯穿「横线→卡片底边」。
     local n_btn = self.buttons and #self.buttons or 0
     self._n_btn = n_btn
+    self._action_gap = 0
+    self._btn_widths = nil
+    self._btn_row_w = nil
+    self._btn_row_x = 0
     if n_btn > 0 then
         content[#content + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }
         content[#content + 1] = Divider:new{
             width = inner_w, height = self.div_h,
             x_off = -self.pad, x_ext = self.pad * 2,
         }
+        local action_gap = self.pad
+        self._action_gap = action_gap
         local row = HorizontalGroup:new{ align = "center" }
-        local bw = math.floor(inner_w / n_btn)
+        -- 单按钮：与双按钮中的一格同宽（内容区一半），居中显示；多按钮：等分整行。
+        local bw = (n_btn == 1)
+            and math.max(1, math.floor(inner_w / 2))
+            or math.floor(inner_w / n_btn)
         self._bw = bw
         self._btn_widgets = {}
+        local widths = {}
+        local row_w = 0
         for i = 1, n_btn do
             local btn = self.buttons[i]
+            local w
+            if n_btn == 1 then
+                w = bw
+            elseif i == n_btn then
+                w = inner_w - bw * (n_btn - 1)
+            else
+                w = bw
+            end
+            widths[i] = w
+            row_w = row_w + w
             local cb = CardButton:new{
                 text = btn.text,
-                width = (i == n_btn) and (inner_w - bw * (n_btn - 1)) or bw,
+                width = w,
                 height = self.btn_h,
                 bold = btn.bold == true or n_btn == 1,
                 host = self,
@@ -365,19 +392,23 @@ function Card:_build()
             row[#row + 1] = cb
             self._btn_widgets[i] = cb
         end
-        local actions = row
+        self._btn_widths = widths
+        self._btn_row_w = row_w
+        self._btn_row_x = math.max(0, math.floor((inner_w - row_w) / 2))
+        row.overlap_offset = { self._btn_row_x, action_gap }
+        local actions_h = action_gap + self.btn_h
+        local actions = OverlapGroup:new{
+            dimen = Geom:new{ w = inner_w, h = actions_h },
+            allow_mirroring = false, row,
+        }
         if n_btn > 1 then
-            -- 竖线贯穿到按钮区底部边缘：向下延伸 pad（按钮行底→边框内侧），
-            -- 顶部已贴住贯穿的按钮区横线，形成完整的十字分割。
+            -- 竖线从横线下方贯穿到卡片底边：高度包含按钮上方留白 + 按钮行，y_ext 补底部 padding。
             local vl = Divider:new{
-                width = self.div_h, height = self.btn_h,
+                width = self.div_h, height = actions_h,
                 y_ext = self.pad,
             }
             vl.overlap_offset = { bw - math.floor(self.div_h / 2), 0 }
-            actions = OverlapGroup:new{
-                dimen = Geom:new{ w = inner_w, h = self.btn_h },
-                allow_mirroring = false, row, vl,
-            }
+            actions[#actions + 1] = vl
         end
         content[#content + 1] = actions
     end
@@ -433,6 +464,34 @@ end
 function Card:_redrawAfterRebuild(old_h)
     local mode = (self._card_h ~= old_h) and "full" or "ui"
     UIManager:setDirty("all", mode)
+end
+
+--- 原地更新整张卡片的内容（0.7.39）：检查更新这类「过程 → 结果」流程复用同一张卡，
+--- 只替换标题/正文/备注/按钮，不再关旧卡再开新卡。传 nil 的字段按「清空」处理。
+--- @param opts table { title=?, msg=?, text=?, note=?, status_line=?, buttons=?, show_close=? }
+function Card:setContent(opts)
+    opts = opts or {}
+    local old_h = self._card_h
+    if opts.title ~= nil then self.title = tostring(opts.title) end
+    if opts.msg ~= nil or opts.text ~= nil then
+        if opts.msg ~= nil then
+            self.msg = opts.msg
+            self.text = nil
+        else
+            self.text = opts.text
+            self.msg = nil
+        end
+    end
+    if opts.keep_note ~= true then self.note = opts.note end
+    if opts.keep_status_line ~= true then self.status_line = opts.status_line end
+    if opts.buttons ~= nil or opts.hide_buttons == true then
+        self.buttons = opts.hide_buttons and nil or opts.buttons
+    end
+    if opts.show_close ~= nil then self.show_close = opts.show_close end
+    self._button_pressed = false
+    self:_build()
+    self:_redrawAfterRebuild(old_h)
+    return self
 end
 
 --- 原地更新正文（进度卡用）：只重建内容并重绘整张卡片，不 new 新 widget。

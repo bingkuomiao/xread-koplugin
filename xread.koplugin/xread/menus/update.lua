@@ -803,6 +803,48 @@ install_apply = function(XRead, env)
         -- 兜底：子进程异常/回调丢失时也要解锁，否则以后点「检查更新」毫无反应
         Timer.after("menu.update.interactive_lock", 40, done)
 
+        -- 0.7.39：过程与结果复用同一张卡片，原地 setContent 更新正文/按钮/备注，
+        -- 不再先关「正在检查」进度卡再弹结果卡（用户看到两次弹窗）。
+        local box
+        local function clear_box_ref()
+            if self._update_check_box == box then self._update_check_box = nil end
+            if self._update_confirm_box == box then self._update_confirm_box = nil end
+        end
+        local function box_alive()
+            return box ~= nil and not box._closed and UIManager:isWidgetShown(box)
+        end
+        local function record_notice(msg, note)
+            if Autotest.enabled() then
+                self._last_notice_text = tostring(msg or "") .. " || " .. tostring(note or "")
+                Autotest.log("update_check_updated len="
+                    .. tostring(#(tostring(msg or "") .. tostring(note or ""))))
+            end
+        end
+        local function show_result(msg, note, buttons)
+            if box_alive() then
+                box:setContent{
+                    title = _("检查更新"),
+                    msg = msg,
+                    note = note,
+                    buttons = buttons or { { text = _("知道了"), bold = true } },
+                }
+                record_notice(msg, note)
+                return box
+            end
+            -- 检查途中用户已关闭过程卡：结果仍按原语义独立出示，避免结果丢失。
+            box = MessageBox.show{
+                title = _("检查更新"),
+                msg = msg,
+                note = note,
+                dismissable = true,
+                buttons = buttons or { { text = _("知道了"), bold = true } },
+                on_close = clear_box_ref,
+            }
+            self._update_check_box = box
+            record_notice(msg, note)
+            return box
+        end
+
         local function fail_with(reason)
             reason = readable_error(tostring(reason or ""))
             -- 「确实没有可用包」与「真异常」分开说（0.6.182 用户口径）
@@ -812,24 +854,17 @@ install_apply = function(XRead, env)
                     return require("xread.core.updater"):new{ client = self.client }
                 end)
                 local local_v = ok_u and updater and updater:getLocalVersion() or nil
-                self:showInfo{
-                    window_title = _("检查更新"),
-                    msg = local_v and T(_("当前 %1 已是最新版本"), tostring(local_v))
-                        or _("当前已是最新版本"),
-                }
+                show_result(local_v and T(_("当前 %1 已是最新版本"), tostring(local_v))
+                    or _("当前已是最新版本"))
                 return
             end
             logger.warn("xread update check failed:", tostring(reason))
             -- 真正异常必须让用户看到原因，否则「点了没反应 / 静默失败」
-            self:showInfo{
-                window_title = _("检查更新"),
-                msg = update_check_failure_text(reason),
-            }
+            show_result(update_check_failure_text(reason))
         end
 
         -- 子进程回调（主线程轮询触发）：ok=false 时 err_text 是人话原文
         local function on_result(ok, manifest, info, err_text)
-            ProgressToast.close()
             done()
             if not ok or not manifest or not info then
                 fail_with(err_text)
@@ -840,45 +875,48 @@ install_apply = function(XRead, env)
             -- 用户是主动点的「检查更新」，已经看到结果了，不再重复自动提示
             self._update_pending_notice = nil
             if not info.newer then
-                self:showInfo{
-                    window_title = _("检查更新"),
-                    msg = T(_("当前 %1 已是最新版本"), tostring(info.local_version)),
-                }
+                show_result(T(_("当前 %1 已是最新版本"), tostring(info.local_version)))
                 return
             end
             self._update_notified = info.remote_version
-            -- 确认框交给下一个 tick：避开进度卡收起的同一拍，锁此时已放开
-            UIManager:nextTick(function() self:confirmUpdate() end)
+            -- 确认框复用当前卡片原地刷新（已关闭时 confirmUpdate 会退回独立弹框）
+            local reuse_box = box
+            UIManager:nextTick(function() self:confirmUpdate(reuse_box) end)
         end
 
         -- 0.7.19：点击后立刻给反馈。旧实现是主线程同步列目录（后端不通冻 7~15s），
         -- 看着像「点了没反应」，期间排队的点击还会在结果卡弹出后被当成「点卡片外」关掉它。
-        -- 现在：先 2.5s 探活（失败立刻出原因卡）→ 子进程列目录 + 主线程轮询 → 结果卡。
-        ProgressToast.show(_("正在检查更新…"), {
-            title = _("检查更新"), activity = _("检查更新"),
-        })
+        -- 现在：先 2.5s 探活（失败立刻出原因卡）→ 子进程列目录 + 主线程轮询 → 原地结果。
+        box = MessageBox.show{
+            title = _("检查更新"),
+            msg = _("正在检查更新…"),
+            dismissable = true,
+            on_close = clear_box_ref,
+        }
+        self._update_check_box = box
         local accepted = self:withBackend(function()
             if not runUpdateCheckAsync(self, on_result, 25) then
-                ProgressToast.close()
                 done()
                 fail_with("检查更新不可用")
             end
         end, {
             force = true, quiet = true, timeout = 2.5,
             on_fail = function(reason)
-                ProgressToast.close()
                 done()
                 fail_with(reason)
             end,
         })
         if accepted == false then
-            -- 地址为空已在入口拦过；走到这里说明探活没起来（极端情况），别让进度卡留在屏上
-            ProgressToast.close()
-            done()
+            -- 地址为空已在入口拦过；走到这里说明探活没起来（极端情况），
+            -- 若 on_fail 尚未给出原因，至少把卡片从「正在检查」切成明确失败态。
+            if self._update_checking then
+                done()
+                show_result(_("检查更新不可用"))
+            end
         end
     end
 
-    function XRead:confirmUpdate()
+    function XRead:confirmUpdate(existing_box)
         local manifest, info = self._update_manifest, self._update_info
         if not manifest or not info then return end
         if not info.newer then
@@ -906,20 +944,46 @@ install_apply = function(XRead, env)
         end
         -- 唯一确认框：一句话说明，更新 + 重启合并成一次询问
         local body = T(_("新版本 %1 已就绪。"), tostring(info.remote_version))
+        local note = _("安装后自动重启，阅读进度不受影响。")
         local owner = self
         local box
-        box = MessageBox.confirm{
-            title = _("检查更新"),
-            msg = body,
-            note = _("安装后自动重启，阅读进度不受影响。"),
-            ok_text = _("升级"),
-            -- 更新前这一步关框后整屏重刷一次，清掉叠层残影
-            full_refresh = true,
-            callback = function(ok)
-                if owner._update_confirm_box == box then owner._update_confirm_box = nil end
-                if ok then self:applyUpdateFlow(manifest) end
-            end,
+        local function finish(ok)
+            if owner._update_confirm_box == box then owner._update_confirm_box = nil end
+            if ok then self:applyUpdateFlow(manifest) end
+        end
+        local buttons = {
+            {
+                text = _("忽略"),
+                callback = function() finish(false) end,
+            },
+            {
+                text = _("升级"), bold = true,
+                callback = function() finish(true) end,
+            },
         }
+        local can_reuse = existing_box and not existing_box._closed
+            and UIManager:isWidgetShown(existing_box)
+        if can_reuse then
+            -- 0.7.39：检查更新卡原地变为升级确认卡，不关旧卡再开新卡。
+            box = existing_box
+            box:setContent{
+                title = _("检查更新"),
+                msg = body,
+                note = note,
+                buttons = buttons,
+            }
+            self._update_check_box = box
+        else
+            box = MessageBox.confirm{
+                title = _("检查更新"),
+                msg = body,
+                note = note,
+                ok_text = _("升级"),
+                -- 更新前这一步关框后整屏重刷一次，清掉叠层残影
+                full_refresh = true,
+                callback = function(ok) finish(ok) end,
+            }
+        end
         self._update_confirm_box = box
         if Autotest.enabled() then
             Autotest.log("update_confirm_shown ok=升级")

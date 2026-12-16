@@ -24,8 +24,22 @@ function M.buttonCenter(card, i)
     end
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local card_top = math.floor(-m.top_ratio * sh + (sh - card._card_h) / 2)
-    local bw = math.floor(card.inner_w / n)
-    local bx = math.floor((sw - card.card_w) / 2 + m.pad + bw * (i - 1) + bw / 2)
+    -- 0.7.39：单按钮居中等宽 / 双按钮等分整行；按钮行底部仍是内容区底部，
+    -- 上方新增的对称留白不改变按钮中心相对内容底边的高度公式。
+    local row_x = card._btn_row_x or 0
+    local widths = card._btn_widths
+    local bw_center = 0
+    if widths then
+        for k = 1, i do
+            local wk = widths[k] or 0
+            if k == i then bw_center = bw_center + wk / 2
+            else bw_center = bw_center + wk end
+        end
+    else
+        local bw = math.floor(card.inner_w / n)
+        bw_center = bw * (i - 0.5)
+    end
+    local bx = math.floor((sw - card.card_w) / 2 + m.pad + row_x + bw_center)
     local by = card_top + m.pad + card._content_h - math.floor(card.btn_h / 2)
     return bx, by
 end

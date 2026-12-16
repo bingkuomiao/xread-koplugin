@@ -1954,6 +1954,86 @@ function M.install(env)
                     UIManager:quit()
                 end)
             end)
+        elseif flow == "dialog_btn_polish" then
+            -- 0.7.39 回归：
+            -- 1) 同一张卡 setContent 从「正在检查」原地切到单按钮结果（不新建卡）；
+            -- 2) 单按钮宽度≤内容区一半且水平居中，按钮行上下留白对称（按下反色块居中）；
+            -- 3) 检查更新确认卡复用同一张卡原地切换出「忽略/升级」双按钮。
+            UIManager:scheduleIn(3, function()
+                local MessageBox = require("xread.ui.message_box")
+                local Overlay = require("xread.ui.overlay")
+                local box1 = MessageBox.show{
+                    title = "检查更新",
+                    msg = "正在检查更新…",
+                    dismissable = true,
+                }
+                UIManager:scheduleIn(0.5, function()
+                    box1:setContent{
+                        msg = "当前 0.7.39 已是最新版本",
+                        buttons = { { text = "知道了", bold = true } },
+                    }
+                    UIManager:scheduleIn(0.5, function()
+                        local live = Overlay.live("message")
+                        local b = box1._btn_widgets and box1._btn_widgets[1]
+                        local f = box1._card_frame
+                        local border = box1._m.border
+                        local center_diff = -1
+                        local bottom_inner_gap = -1
+                        if b and f and b.dimen and f.dimen then
+                            center_diff = math.abs((b.dimen.x + b.dimen.w / 2) - Screen:getWidth() / 2)
+                            bottom_inner_gap = (f.dimen.y + f.dimen.h) - (b.dimen.y + b.dimen.h) - border
+                        end
+                        mark(string.format(
+                            "dialog_polish single reuse=%s inner_w=%d btn_w=%d row_x=%d gap=%d pad=%d center_diff=%d bottom_gap=%d",
+                            tostring(live == box1), box1.inner_w or -1,
+                            (box1._btn_widths and box1._btn_widths[1]) or -1,
+                            box1._btn_row_x or -1, box1._action_gap or -1,
+                            box1.pad or -1, center_diff, bottom_inner_gap))
+                        box1:close()
+                        UIManager:scheduleIn(0.6, function()
+                            local box2 = MessageBox.show{
+                                title = "缓存书籍",
+                                msg = "正在缓存 0/10",
+                                dismissable = true,
+                                buttons = {
+                                    { text = "取消" },
+                                    { text = "缓存", bold = true },
+                                },
+                            }
+                            UIManager:scheduleIn(0.5, function()
+                                mark(string.format(
+                                    "dialog_polish double inner_w=%d w1=%d w2=%d row_x=%d gap=%d pad=%d",
+                                    box2.inner_w or -1,
+                                    (box2._btn_widths and box2._btn_widths[1]) or -1,
+                                    (box2._btn_widths and box2._btn_widths[2]) or -1,
+                                    box2._btn_row_x or -1, box2._action_gap or -1,
+                                    box2.pad or -1))
+                                -- 模拟检查更新发现新版本：确认卡复用同一张 box2 原地切换
+                                self._update_manifest = {}
+                                self._update_info = { newer = true, remote_version = "0.7.40" }
+                                self:confirmUpdate(box2)
+                                UIManager:scheduleIn(0.5, function()
+                                    local live2 = Overlay.live("message")
+                                    local txt = box2.buttons and (#box2.buttons .. ":"
+                                        .. tostring(box2.buttons[1] and box2.buttons[1].text or "")
+                                        .. "|" .. tostring(box2.buttons[2] and box2.buttons[2].text or ""))
+                                        or "N"
+                                    mark(string.format(
+                                        "dialog_polish confirm reuse=%s btns=%s",
+                                        tostring(live2 == box2), txt))
+                                    self._update_manifest = nil
+                                    self._update_info = nil
+                                    self._update_confirm_box = nil
+                                    self._update_check_box = nil
+                                    box2:close()
+                                    mark("flow=dialog_btn_polish done")
+                                    UIManager:quit()
+                                end)
+                            end)
+                        end)
+                    end)
+                end)
+            end)
         elseif flow == "test_conn_panel" then
             -- 0.7.19 回归：测试管理「测试」按钮的结论必须是具体原因（连接超时/被拒绝…），
             -- 不能只有错误码（EX0004）。异步探活结束后读状态行文案。
