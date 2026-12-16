@@ -14,6 +14,7 @@ local md5 = require("ffi/sha2").md5
 local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
 local JC = require("xread.data.json_cache")
+local CoverIndex = require("xread.cache.cover_index")
 
 local CoverCache = {}
 CoverCache.__index = CoverCache
@@ -23,18 +24,17 @@ function CoverCache:new(cache_dir, base_url, client_getter)
     util.makePath(cache_dir)
     local o = setmetatable({
         dir = cache_dir, base_url = base_url, client_getter = client_getter,
+        cover_index = CoverIndex.new(cache_dir),
     }, self)
     Safe.safe(o.migrateLegacy, o)     -- 清掉旧命名（纯 md5）的孤儿封面，只做一次
     return o
 end
 
 function CoverCache:keyFor(book, max_w, max_h)
-    local seed = table.concat({
-        tostring(book.bookUrl or ""),
-        tostring(book.coverUrl or ""),
-        tostring(book.customCoverUrl or ""),
-        tostring(max_w or 0), "x", tostring(max_h or 0),
-    }, "|")
+    local seed = tostring(book.bookUrl or "") .. "|"
+        .. tostring(book.coverUrl or "") .. "|"
+        .. tostring(book.customCoverUrl or "") .. "|"
+        .. tostring(max_w or 0) .. "x" .. tostring(max_h or 0)
     return md5(seed)
 end
 
@@ -43,11 +43,11 @@ end
 --- （后端对 local-txt/local-epub 不返回 coverUrl）。以前各处只判 coverUrl，
 --- 本地书的封面就永远进不了下载队列，只能显示占位色块。
 function CoverCache:sourceFor(book)
-    if not book then return nil end
-    for _, k in ipairs({ "customCoverUrl", "coverUrl" }) do
-        local v = book[k]
-        if type(v) == "string" and v ~= "" then return v end
-    end
+    if type(book) ~= "table" then return nil end
+    local v = book.customCoverUrl
+    if type(v) == "string" and v ~= "" then return v end
+    v = book.coverUrl
+    if type(v) == "string" and v ~= "" then return v end
     return nil
 end
 
@@ -82,17 +82,7 @@ end
 -- 按指纹前缀扫一遍比自己再下一次图便宜得多（离线时也只有这条能成）。
 function CoverCache:anyPathFor(book)
     if not book or not book.bookUrl then return nil end
-    local prefix = bookFingerprint(book) .. "-"
-    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
-    if not ok then return nil end
-    local best
-    for name in iter, obj do
-        if type(name) == "string" and name:sub(1, #prefix) == prefix and name:match("%.png$") then
-            best = self.dir .. "/" .. name
-            break
-        end
-    end
-    return best
+    return self.cover_index:path_for(bookFingerprint(book))
 end
 
 --- 取这本书能用的封面路径：先精确尺寸，再退回任意尺寸。
@@ -152,6 +142,7 @@ function CoverCache:trim(max_mb, protect_prefix)
             freed = freed + e.size
         end
     end
+    if removed > 0 then self.cover_index:invalidate() end
     return removed, freed
 end
 
@@ -170,6 +161,7 @@ function CoverCache:removeBook(book)
         end
     end
     for _, p in ipairs(targets) do Safe.probe(os.remove, p) end
+    if #targets > 0 then self.cover_index:invalidate() end
     return #targets
 end
 
@@ -190,6 +182,7 @@ function CoverCache:migrateLegacy()
             end
         end
         for _, p in ipairs(targets) do Safe.probe(os.remove, p) end
+        if #targets > 0 then self.cover_index:invalidate() end
     end
     JC.atomic_write(marker, "3\n")
 end
@@ -262,6 +255,7 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
         filled:free(); out:free(); source:free()
         return path
     end)
+    if ok and result then self.cover_index:invalidate() end
     os.remove(tmp)
     if ok and result then return result end
     -- 0.7.19：失败原因取原文（第三个返回值），不要写回 E 号

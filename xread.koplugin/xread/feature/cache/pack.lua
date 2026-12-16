@@ -12,10 +12,20 @@ local guard = require("xread.feature.cache.guard")
 
 local M = {}
 
--- 0.7.25：漫画一话内的图片下载从串行改为最多 2 路并发。
--- 实测慢图源 12 张 × 1s 串行要 12s；并发 2 路可把下载阶段压到约 6s，
--- 同时把常驻内存峰值限制在 2 张图的量级（单张上限 12MB），照顾低内存机型。
-local PARALLEL_IMAGES = 2
+-- 0.7.26：自适应并发 + 滚动下载池。
+-- 低内存档保持 2 路（照顾 KPW3），普通档 3 路；并发窗口随已完成任务滚动补位，
+-- 不再等「一批全结束」才发下一批。结果按 j 顺序流式交给调用方，落盘后的临时
+-- 文件也按序读取释放，常驻内存仍只有 1 张图量级（其余在子进程/临时文件中）。
+local LOW_PARALLEL, NORMAL_PARALLEL = 2, 3
+local PARALLEL_IMAGES = NORMAL_PARALLEL
+local function parallel_limit()
+    local ok, Memory = guard(function() return require("xread.xreadui.memory") end)
+    if ok and Memory and type(Memory.is_low) == "function" then
+        local ok_low, low = guard(function() return Memory.is_low() end)
+        if ok_low then return low and LOW_PARALLEL or NORMAL_PARALLEL end
+    end
+    return LOW_PARALLEL
+end
 
 local function get_ffiutil()
     local ok, ffiutil = guard(function() return require("ffi/util") end)
@@ -37,85 +47,141 @@ local function read_and_remove(path)
     return data
 end
 
---- 并发下载一批图片到临时文件，按原始 j 顺序返回 { j=, data=, err= }。
---- 子进程只负责下载并落临时文件；任何 fork 失败都会当场退回同步下载，
---- 保证单张超时/异常时不会丢页、不会改变调用方口径。
-local function fetch_image_batch(client, book, urls, from_j, count, ffiutil)
-    local jobs = {}
-    for k = 0, count - 1 do
-        local j = from_j + k
-        local url = urls[j]
-        local out = os.tmpname()
-        local errp = out and (out .. ".err") or nil
-        local pid
-        if out then
-            local ok_fork, child = guard(ffiutil.runInSubProcess, function()
-                local data, err = client:downloadImage(url, nil, book.origin, 10)
-                if data then
-                    local f = io.open(out, "wb")
-                    if f then f:write(data); f:close() end
-                else
-                    local ef = io.open(errp, "wb")
-                    if ef then ef:write(tostring(err or "网络错误")); ef:close() end
-                end
-            end, false)
-            if ok_fork and type(child) == "number" then pid = child end
-        end
-        if not pid then
-            -- fork 不可用：退回同步下载，保持旧行为可工作
+local function drop_job(job)
+    if job.out then guard(os.remove, job.out) end
+    if job.errp then guard(os.remove, job.errp) end
+end
+
+local function launch_job(client, book, j, url, ffiutil)
+    local out = os.tmpname()
+    local errp = out and (out .. ".err") or nil
+    local pid
+    if out then
+        local ok_fork, child = guard(ffiutil.runInSubProcess, function()
             local data, err = client:downloadImage(url, nil, book.origin, 10)
-            if out and data then
+            if data then
                 local f = io.open(out, "wb")
                 if f then f:write(data); f:close() end
-            elseif errp and not data then
+            else
                 local ef = io.open(errp, "wb")
                 if ef then ef:write(tostring(err or "网络错误")); ef:close() end
             end
-        end
-        jobs[#jobs + 1] = { j = j, out = out, errp = errp, pid = pid, done = (pid == nil) }
+        end, false)
+        if ok_fork and type(child) == "number" then pid = child end
     end
-    local started = os.time()
+    if not pid then
+        -- fork 不可用：退回同步下载，保持旧行为可工作
+        local data, err = client:downloadImage(url, nil, book.origin, 10)
+        if out and data then
+            local f = io.open(out, "wb")
+            if f then f:write(data); f:close() end
+        elseif errp and not data then
+            local ef = io.open(errp, "wb")
+            if ef then ef:write(tostring(err or "网络错误")); ef:close() end
+        end
+    end
+    return { j = j, out = out, errp = errp, pid = pid, done = (pid == nil), t0 = os.time() }
+end
+
+--- 滚动并发下载 [from_j .. from_j+count-1] 的图片。
+--- 返回按 j 升序的 { j=, data=, err= }；传 opts.on_result(j,data,err) 时逐张流式
+--- 回调（不积攒整批图片数据）。opts.should_stop / opts.max_parallel 可选。
+--- 子进程只负责下载并落临时文件；fork 失败会当场退回同步下载，
+--- 保证单张超时/异常时不会丢页、不会改变调用方口径。
+local function fetch_image_batch(client, book, urls, from_j, count, ffiutil, opts)
+    count = tonumber(count) or 0
+    if count <= 0 then return {} end
+    opts = type(opts) == "table" and opts or {}
+    local on_result, should_stop = opts.on_result, opts.should_stop
+    local max_par = tonumber(opts.max_parallel) or parallel_limit()
+    if max_par < 1 then max_par = 1 end
+    if max_par > count then max_par = count end
+    local last_j = from_j + count - 1
+    local active, pending, results = {}, {}, {}
+    local pending_n = 0
+    local next_launch, next_flush = from_j, from_j
+    local stopped = false
     while true do
-        local pending = false
-        for _, job in ipairs(jobs) do
-            if not job.done then
-                local ok_done, done = guard(ffiutil.isSubProcessDone, job.pid, false)
-                if ok_done and done then
-                    job.done = true
-                else
-                    pending = true
+        if should_stop and should_stop() then stopped = true end
+        if not stopped then
+            while next_launch <= last_j do
+                local cap = max_par
+                if opts.launch_cap then
+                    local cap_v = opts.launch_cap()
+                    if cap_v then cap = math.min(cap, tonumber(cap_v) or cap) end
                 end
+                if #active + pending_n >= cap then break end
+                local job = launch_job(client, book, next_launch, urls[next_launch], ffiutil)
+                next_launch = next_launch + 1
+                if job.done then
+                    pending[job.j] = job
+                    pending_n = pending_n + 1
+                    break  -- 同步兜底先按序刷出去，别一口气下载整个窗口
+                end
+                active[#active + 1] = job
             end
         end
-        if not pending then break end
-        -- 单张客户端超时 10s；再兜一层，避免子进程异常卡死拖住整话
-        if os.time() - started > 15 then
-            for _, job in ipairs(jobs) do
-                if not job.done then
-                    guard(ffiutil.terminateSubProcess, job.pid)
-                    guard(ffiutil.isSubProcessDone, job.pid, false)
-                    job.done = true
-                end
+        local progressed = false
+        while pending[next_flush] do
+            local job = pending[next_flush]
+            pending[next_flush] = nil
+            pending_n = pending_n - 1
+            local data = job.out and read_and_remove(job.out) or nil
+            local err = nil
+            if not data and job.errp then
+                err = read_and_remove(job.errp)
+            elseif job.errp then
+                guard(os.remove, job.errp)
             end
-            break
+            if not data and not err and job.timed_out then err = "超时" end
+            local j = next_flush
+            next_flush = next_flush + 1
+            progressed = true
+            if on_result then
+                on_result(j, data, err)
+            else
+                results[#results + 1] = { j = j, data = data, err = err }
+            end
+            if should_stop and should_stop() then stopped = true break end
         end
-        guard(function() ffiutil.sleep(0.05) end)
+        if stopped or next_flush > last_j then break end
+        local idx = 1
+        while idx <= #active do
+            local job = active[idx]
+            local ok_done, done = guard(ffiutil.isSubProcessDone, job.pid, false)
+            if not (ok_done and done) and os.time() - (job.t0 or 0) > 15 then
+                -- 单张客户端超时 10s；再兜一层，避免子进程异常卡死拖住整话
+                guard(ffiutil.terminateSubProcess, job.pid)
+                guard(ffiutil.isSubProcessDone, job.pid, false)
+                job.timed_out, done = true, true
+            end
+            if done then
+                job.done = true
+                table.remove(active, idx)
+                pending[job.j] = job
+                pending_n = pending_n + 1
+                progressed = true
+            else
+                idx = idx + 1
+            end
+        end
+        if not progressed then guard(function() ffiutil.sleep(0.05) end) end
     end
-    local results = {}
-    for _, job in ipairs(jobs) do
-        local data = job.out and read_and_remove(job.out) or nil
-        local err = nil
-        if not data and job.errp then
-            err = read_and_remove(job.errp)
-        elseif job.errp then
-            guard(os.remove, job.errp)
+    if stopped then
+        for _, job in ipairs(active) do
+            if not job.done and job.pid then
+                guard(ffiutil.terminateSubProcess, job.pid)
+                guard(ffiutil.isSubProcessDone, job.pid, false)
+            end
+            drop_job(job)
         end
-        results[#results + 1] = { j = job.j, data = data, err = err }
+        for _, job in pairs(pending) do drop_job(job) end
     end
     return results
 end
 
 M.PARALLEL_IMAGES = PARALLEL_IMAGES
+M.parallelImages = parallel_limit
 M.fetchImageBatch = fetch_image_batch
 M.getFfiUtil = get_ffiutil
 
@@ -248,30 +314,37 @@ local function packComicRange(self, book, chapters, opts)
                             end
                         end
                     end
-                    local j = 1
-                    while j <= #urls do
-                        if deadline and os.time() > deadline then break end
+                    local limit_logged = false
+                    local function should_stop()
                         if pages_limit > 0 and n >= pages_limit then
-                            Plog.dlogd("comic_pack", "pages_limit i=%d n=%d limit=%d", i, n, pages_limit)
-                            truncated = true
-                            break
+                            if not limit_logged then
+                                limit_logged = true
+                                Plog.dlogd("comic_pack", "pages_limit i=%d n=%d limit=%d", i, n, pages_limit)
+                            end
+                            return true
                         end
-                        local remaining = #urls - j + 1
-                        local cap = PARALLEL_IMAGES
-                        if pages_limit > 0 then cap = math.min(cap, pages_limit - n) end
-                        local batch_n = math.min(cap, remaining)
-                        if ffiutil and batch_n >= 2 then
-                            local results = fetch_image_batch(self.client, book, urls, j, batch_n, ffiutil)
-                            for _ri, r in ipairs(results) do accept(r.j, r.data, r.err) end
-                            j = j + batch_n
-                        else
-                            -- 单张或并发不可用：保持旧串行路径
+                        return deadline ~= nil and os.time() > deadline
+                    end
+                    if #urls >= 2 and ffiutil then
+                        fetch_image_batch(self.client, book, urls, 1, #urls, ffiutil, {
+                            max_parallel = parallel_limit(),
+                            should_stop = should_stop,
+                            launch_cap = function()
+                                if pages_limit > 0 then
+                                    return math.max(0, pages_limit - n)
+                                end
+                            end,
+                            on_result = accept,
+                        })
+                    else
+                        -- 单张或并发不可用：保持旧串行路径
+                        for j = 1, #urls do
+                            if should_stop() then break end
                             local data, err = self.client:downloadImage(urls[j], nil, book.origin, 10)
                             accept(j, data, err)
-                            j = j + 1
                         end
-                        -- 静默下载：不弹进度框，点书后直接等正文打开（避免弹窗挡住操作）
                     end
+                    -- 静默下载：不弹进度框，点书后直接等正文打开（避免弹窗挡住操作）
                     if n > 0 then total_ch = total_ch + 1 end
                     if failed > 0 or (pages_limit > 0 and n < #urls) then truncated = true end
                     Plog.dlogd("comic_pack", "chapter i=%d urls=%d ok=%d failed=%d",
@@ -312,8 +385,10 @@ local function packComicRange(self, book, chapters, opts)
     ComicCache.writeMan(path, {
         book = book.bookUrl or book.name,
         chapter = ch0 and (ch0.url or ch0.chapterUrl) or "",
+        index = opts.first,
         pages = total_img,
         total = first_expect,
+        chs = total_ch,
         complete = (not truncated) and (total_img >= first_expect and first_expect > 0),
     })
     -- 0.6.235：这一话落盘就按额度收一次，别攒到关书（关书前能涨到几百 MB）

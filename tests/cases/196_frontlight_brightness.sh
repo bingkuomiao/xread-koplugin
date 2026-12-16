@@ -1,0 +1,115 @@
+#!/bin/bash
+# TC-196 插件管理亮度调节 + 菜单改名 + 关于本机提示文案（0.7.28）
+# 覆盖：更多菜单「系统管理/插件管理」改名、关于本机提示文案原文、
+#       Kindle 前光能力探测/亮度设置夹取与异常兜底、面板接入亮度调节区域。
+CASE_ID="196_frontlight_brightness"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-196 插件管理亮度调节与文案契约"
+
+PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
+import os
+plugin = os.environ["PLUGIN_SRC"]
+def read(rel):
+    return os.path.join(plugin, rel), open(os.path.join(plugin, rel), encoding="utf-8").read()
+
+_, more = read("xread/menus/more.lua")
+assert 'label = _("系统管理"), icon = "ko-reader"' in more, "「系统管理」缺少小号 KOReader 图标"
+assert 'label = _("插件管理"), icon = "puzzle"' in more, "「插件管理」未沿用 puzzle 图标"
+assert 'label = _("加载管理")' not in more, "更多菜单仍残留「加载管理」"
+assert more.find('label = _("系统管理")') < more.find('label = _("插件管理")'), "系统管理/插件管理顺序不对"
+
+_, update = read("xread/menus/update.lua")
+hint = "优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。"
+assert hint in update, "关于本机提示文案不是要求原文"
+old_hint = "优先从服务端检查更新；不可用或无新版时"
+assert old_hint not in update, "关于本机仍残留旧提示文案"
+assert 'title = _("插件管理")' in update, "改名后的插件管理页标题不对"
+assert 'MB.group_title(_("亮度调节"))' in update, "插件管理页缺少「亮度调节」区域"
+assert "enabled = light_supported" in update and "当前设备不支持亮度调节。" in update, "无前光设备未展示亮度调节禁用态"
+assert "Frontlight.state()" in update and "Toolbar.buildLightControl" in update, "亮度调节未接入前光探测/控件"
+assert "require(\"xread.core.frontlight\")" in update, "update 未接入 frontlight 模块"
+
+_, toolbar = read("xread/xreadui/reader_toolbar.lua")
+assert "function M.buildLightControl(opts)" in toolbar, "缺少亮度滑条控件构造入口"
+assert "circle_icon_button(\"minus\"" in toolbar and "circle_icon_button(\"plus\"" in toolbar, "亮度控件缺少 +/- 圆形按钮"
+
+path, fl = read("xread/core/frontlight.lua")
+assert "Device:hasFrontlight()" in fl, "未用 Device:hasFrontlight 判断机型支持"
+assert "powerd.fl_min" in fl and "powerd.fl_max" in fl, "未读取前光档位范围"
+assert "setIntensity" in fl and "updateResumeFrontlightState" in fl, "未调用前光设置/状态同步"
+assert "pcall" not in fl, "frontlight 不应裸用 pcall（走 core.err Safe.safe）"
+print("contract=OK")
+PY
+[ "$?" -eq 0 ] || fail "0.7.28 契约检查未通过"
+
+TMPLUA=$(mktemp /tmp/xread_fl_XXXX.lua)
+cat >"$TMPLUA" <<'LUA'
+local K = os.getenv("KOREADER_DIR")
+package.path = os.getenv("XREAD_LUA_PATH") .. "/?.lua;"
+    .. K .. "/lib/koreader/common/?.lua;" .. K .. "/lib/koreader/?.lua;" .. package.path
+package.cpath = K .. "/lib/koreader/?.so;" .. K .. "/lib/koreader/libs/?.so;" .. package.cpath
+package.loaded["logger"] = { warn = function() end, info = function() end, err = function() end, dbg = function() end }
+
+local fake = {
+    has = true,
+    intensity = 5,
+    set_calls = {},
+    resume = 0,
+    fail_set = false,
+}
+fake.powerd = {
+    fl_min = 0, fl_max = 24,
+    frontlightIntensity = function(self) return fake.intensity end,
+    setIntensity = function(self, v)
+        if fake.fail_set then error("lipc failed") end
+        fake.intensity = v
+        fake.set_calls[#fake.set_calls + 1] = v
+    end,
+    updateResumeFrontlightState = function(self) fake.resume = fake.resume + 1 end,
+}
+fake.hasFrontlight = function() return fake.has end
+fake.getPowerDevice = function() return fake.powerd end
+package.loaded["device"] = fake
+
+local FL = require("xread.core.frontlight")
+local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
+local function eq(a, b, msg)
+    if a ~= b then fail(string.format("%s（实际 %s，期望 %s）", msg, tostring(a), tostring(b))) end
+end
+
+local st = FL.state()
+assert(st, "有前光设备应返回状态")
+eq(st.min, 0, "min 档位")
+eq(st.max, 24, "max 档位")
+eq(st.value, 5, "当前亮度")
+eq(FL.set(st, 30), 24, "超过上限应夹到 max")
+eq(fake.intensity, 24, "应调用 setIntensity(24)")
+eq(st.value, 24, "state.value 应同步")
+eq(FL.set(st, -3), 0, "低于下限应夹到 min")
+eq(FL.set(st, 12.6), 13, "小数应四舍五入")
+eq(fake.resume, 3, "每次设置后应 updateResumeFrontlightState")
+fake.fail_set = true
+eq(FL.set(st, 10), false, "setIntensity 异常应安全返回 false")
+eq(st.value, 13, "异常时不应改坏 state.value")
+
+fake.has = false
+eq(FL.state(), nil, "无前光设备应返回 nil")
+fake.has = true
+fake.powerd.fl_max = 0
+eq(FL.state(), nil, "档位范围无效应返回 nil")
+fake.powerd.fl_max = 24
+fake.powerd.setIntensity = nil
+eq(FL.state(), nil, "缺少 setIntensity 应返回 nil")
+io.write("OK\n")
+LUA
+
+out=$(cd "$KOREADER_DIR" && KOREADER_DIR="$KOREADER_DIR" XREAD_LUA_PATH="$PLUGIN_SRC" ./lib/koreader/luajit "$TMPLUA" 2>&1)
+rc=$?
+rm -f "$TMPLUA"
+if [ "$rc" -ne 0 ] || [ "$out" != "OK" ]; then
+    fail "frontlight 模块单测失败：$(echo "$out" | tail -8)"
+fi
+log "  前光能力探测 / 档位夹取 / 异常兜底 PASS"
+
+case_finish

@@ -37,6 +37,7 @@ local UICommon = require("xread.ui.ui_common")
 local CardText = require("xread.ui.card_text")
 local CardAutotest = require("xread.ui.card_autotest")
 local Repaint = require("xread.xreadui.repaint")
+local Timer = require("xread.core.timer")
 
 local M = {}
 
@@ -124,24 +125,60 @@ end
 -- 卡片按钮（自带热区）
 ----------------------------------------------------------------------
 local CardButton = InputContainer:extend{
-    text = nil, width = nil, height = nil, bold = false, callback = nil,
+    text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil,
 }
+-- 0.7.38：按钮按下反馈——先反色显示（黑底白字，参考 KOReader 原生菜单选中态），
+-- 让 e-ink 真正刷出这一帧后再执行回调；否则「知道了」等按钮一按就关窗，用户看不到反馈。
+local BTN_PRESS_FEEDBACK_DELAY = 0.18
 function CardButton:init()
-    local tw = TextWidget:new{
+    self._pressed = false
+    self._tw = TextWidget:new{
         text = self.text or "",
         face = Font:getFace("cfont", FACE_BTN),
         bold = self.bold,
         fgcolor = C_FG,
         max_width = math.max(1, self.width - Screen:scaleBySize(12)),
     }
-    self[1] = CenterContainer:new{
-        dimen = Geom:new{ w = self.width, h = self.height }, tw,
+    self._bg = FrameContainer:new{
+        bordersize = 0, padding = 0, margin = 0,
+        background = C_BG,
+        width = self.width, height = self.height,
+        CenterContainer:new{
+            dimen = Geom:new{ w = self.width, h = self.height }, self._tw,
+        },
     }
+    self[1] = self._bg
     self.dimen = Geom:new{ w = self.width, h = self.height }
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
 end
+function CardButton:paintTo(bb, x, y)
+    self._abs_x, self._abs_y = x, y
+    InputContainer.paintTo(self, bb, x, y)
+end
+function CardButton:setPressed(pressed)
+    if self._pressed == pressed then return end
+    self._pressed = pressed
+    self._bg.background = pressed and C_FG or C_BG
+    self._tw.fgcolor = pressed and C_BG or C_FG
+    local host = self.host
+    if host then
+        local rect = (self._abs_x and self._abs_y)
+            and Geom:new{ x = self._abs_x, y = self._abs_y, w = self.width, h = self.height }
+            or nil
+        Repaint.setDirty(host, "ui", rect)
+        UIManager:forceRePaint()
+    end
+end
 function CardButton:onTap()
-    if self.callback then Safe.safe(self.callback) end
+    local host = self.host
+    if self._pressed or (host and host._button_pressed) then return true end
+    if host then host._button_pressed = true end
+    self:setPressed(true)
+    local cb = self.callback
+    Timer.fire("dialog_card.btn", BTN_PRESS_FEEDBACK_DELAY, function()
+        if host then host._button_pressed = false end
+        if cb then Safe.safe(cb) end
+    end)
     return true
 end
 
@@ -316,6 +353,7 @@ function Card:_build()
                 width = (i == n_btn) and (inner_w - bw * (n_btn - 1)) or bw,
                 height = self.btn_h,
                 bold = btn.bold == true or n_btn == 1,
+                host = self,
                 callback = function()
                     if btn.callback then Safe.safe(btn.callback) end
                     -- 「确定」这类按钮的业务回调可能只收起按钮行（hideButtons）让任务继续，
@@ -438,6 +476,8 @@ end
 --- 关键：不再走 ges_events.Tap → Event:new("Tap") 二次传播的路子，否则
 --- CardButton:onTap 会被无差别触发（详见 init 里 ges_events 的注释）。
 function Card:_tapAt(ges)
+    -- 按钮反色反馈的短暂等待期内不再响应点外关闭，避免业务回调落到已关闭的卡上。
+    if self._button_pressed then return true end
     local frame = self._card_frame
     local pos = ges and ges.pos
     if pos and frame and frame.dimen and frame.dimen.w > 0 then

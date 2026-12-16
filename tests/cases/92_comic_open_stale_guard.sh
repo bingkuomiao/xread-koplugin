@@ -28,7 +28,7 @@ assert "local function still_current()" in seg, "缺少仍在原书校验"
 assert "tonumber(self._open_generation) or 0) == open_ctx.gen" in seg, "校验未带 _open_generation"
 for where in ("open", "fallback", "poll_prefetch", "poll_join", "poll_pack"):
     assert 'drop_stale("%s"' % where in seg, f"{where} 缺少 stale 分支"
-assert seg.find("if not still_current() then") < seg.find("local layout = ComicLayout.build(path)"), "openIt 未在任何打开动作前校验"
+assert seg.find("if not still_current() then") < seg.find("local layout = buildLayout(path, start_index)"), "openIt 未在任何打开动作前校验"
 assert seg.find("if not still_current() then") < seg.find("local images, chs, err = packComicRange"), "fallbackSync 未在兜底下载前校验"
 assert "if not still_current() then\n                    drop_stale" in seg, "同步兜底结果未二次校验"
 assert '_("漫画加载失败")' in seg, "文案未改为漫画加载失败"

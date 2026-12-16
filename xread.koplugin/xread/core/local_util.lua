@@ -508,11 +508,19 @@ end
 local function writeComicMark(book, hint)
     Err.safe("misc", "main.comic.mark.write", nil, function()
         util.makePath(BOOK_DIR)
-        local f = io.open(comicMarkPath(book), "w")
+        local path = comicMarkPath(book)
+        local hash = tostring(XUtil.hash(tostring(book.bookUrl or book.name or "")))
+        -- 0.7.27：同一本书标记已存在且指纹相同就不再覆写，省一次闪存写。
+        local old_f = io.open(path, "r")
+        if old_f then
+            local old = old_f:read("*a") or ""
+            old_f:close()
+            if old:match("book=([%w]+)") == hash then return end
+        end
+        local f = io.open(path, "w")
         if f then
             f:write(string.format("book=%s\nsrc=%s\nt=%d\n",
-                tostring(XUtil.hash(tostring(book.bookUrl or book.name or ""))),
-                tostring(hint or "unknown"), os.time()))
+                hash, tostring(hint or "unknown"), os.time()))
             f:close()
         end
     end)

@@ -25,11 +25,10 @@ emu_wait_mark "flow=catalog_jump done" 90
 # 跳章是异步的：正文先换到新档（reader_ready kind=open …_20.html），
 # 页脚要等新章 meta 回来才重绘（日志里 chapter=nil/nil 就是还没回来）。
 # 原来固定 settle 6s，冷启动取章慢一点就只看到第 10 章的页脚——改成轮询到页脚落到第 20 章。
-# 0.6.289：夹具是 40 章、每章一份 html，页脚 idx 由原生 TOC 条目反查得出，
-# 而 TOC 只覆盖到前 12 条（toc=13），越靠后的章 idx 会偏（实测落地 _20.html 却报 idx=22）。
-# 所以等的是「页脚落到第 20 章的文档」，idx 只记录不断言。
+# 0.7.25：批次按字节把已缓存的连续章节拼进同一份 HTML（例如 _10.html 可含 10..21）。
+# 跳第 20 章时若已被组进 _10.html，就不会另起 _20.html；两种落点都合法，页面落点仍须是第 20 章。
 for _ in $(seq 1 25); do
-    grep -q 'footer_title.*doc=.*_20\.html' "$EMU_LOG" 2>/dev/null && break
+    grep -qE 'footer_title.*(doc=.*_20\.html|idx=20 src=[^ ]+ title=第20章)' "$EMU_LOG" 2>/dev/null && break
     sleep 1
 done
 emu_settle 4
@@ -61,8 +60,14 @@ last_ch=$(printf '%s\n' "$last_line" | grep -o 'idx=[0-9]*' | sed 's/idx=//')
 last_doc=$(printf '%s\n' "$last_line" | grep -o 'doc=[^ ]*' | sed 's/doc=//')
 log "  footer_idx=${last_ch:-?} doc=${last_doc:-?}"
 case "$last_doc" in
-    *_20.html) log "  跳章落到第 20 章文档（idx 由 TOC 反查，偏 2 属夹具 TOC 只盖前 12 条的已知限制）" ;;
-    *) fail "跳章未落到第 20 章（footer doc=${last_doc:-?} idx=${last_ch:-?}）" ;;
+    *_20.html)
+        log "  跳章落到第 20 章文档（idx 由 TOC 反查，偏 2 属夹具 TOC 只盖前 12 条的已知限制）" ;;
+    *)
+        if printf '%s\n' "$last_line" | grep -qE 'idx=20 src=[^ ]+ title=第20章'; then
+            log "  跳章落到含第 20 章的批次文档（${last_doc:-?}），页脚 idx=20 / 标题第20章"
+        else
+            fail "跳章未落到第 20 章（footer doc=${last_doc:-?} idx=${last_ch:-?}）"
+        fi ;;
 esac
 
 case_finish

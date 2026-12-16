@@ -206,11 +206,16 @@ function BarLine:paintTo(bb, x, y)
 end
 local TapBox = Prims.TapBox
 local function smallCard(w, h, inner)
+    local pad = scaled(8)
+    -- 0.7.37：卡片高度以内容实测高度为下限，避免固定高度小于排版高度时
+    -- 边框/分隔线穿进正文（阅读记录概览卡曾出现「读过/读完/阅读」压在下边框上）。
+    local needed = inner:getSize().h + 2 * (pad + 1)
+    if not h or h < needed then h = needed end
     return FrameContainer:new{
         bordersize = 1, radius = scaled(10),
         color = Blitbuffer.COLOR_GRAY_D,
         background = Blitbuffer.COLOR_WHITE,
-        padding = scaled(8), margin = 0,
+        padding = pad, margin = 0,
         width = w, height = h,
         inner,
     }
@@ -287,12 +292,49 @@ local function loadData()
     return { books = books, days = days, notes = notes, highlights = highlights,
              finished = finished }
 end
+-- 0.7.35：首页只需要本周每天的阅读秒数，不再调用 loadData() 扫整库书籍表 +
+-- 把全部 page_stat_data 行读进 Lua 逐行 os.date（实测后台统计卡卡顿 ~100ms）。
+-- 这里只按时间范围捞本周明细（SQLite 内完成过滤），只把少量行转成日期键。
+local function loadWeekDays(now)
+    local days, db_has_days = {}, false
+    local cutoff = math.max(0, now - 8 * 86400)
+    local db_ok, db_err = Safe.safe(function()
+        local SQ3 = require("lua-ljsqlite3/init")
+        local db = DataStorage:getSettingsDir() .. "/statistics.sqlite3"
+        if lfs.attributes(db, "mode") ~= "file" then return end
+        local conn = SQ3.open(db)
+        local res = conn:exec(string.format(
+            "SELECT start_time, duration FROM page_stat_data WHERE start_time > 0 AND start_time >= %d AND duration > 0;",
+            cutoff))
+        if res and res[1] then
+            for i = 1, #res[1] do
+                local ts, d = tonumber(res[1][i]) or 0, tonumber(res[2][i]) or 0
+                if ts > 0 and d > 0 then
+                    local k = os.date("%Y-%m-%d", ts)
+                    days[k] = (days[k] or 0) + d
+                    db_has_days = true
+                end
+            end
+        end
+        conn:close()
+    end)
+    if not db_ok then logger.warn("xread reading stats week db:", tostring(db_err)) end
+    local s = openLog()
+    if s then
+        for k, v in pairs(s:readSetting("days") or {}) do
+            if not db_has_days or not days[k] then
+                days[k] = (days[k] or 0) + (tonumber(v) or 0)
+            end
+        end
+    end
+    return days
+end
+
 -- 首页右侧卡片用：本周（周一起）每天阅读时长汇总。
--- 注意：必须定义在局部函数 loadData 之后（依赖它做 upvalue）。
+-- 注意：必须定义在局部函数 loadData / loadWeekDays 之后。
 local function getHomeStats()
-    local data = loadData()
-    local days = data.days or {}
     local now = os.time()
+    local days = loadWeekDays(now)
     local today_key = os.date("%Y-%m-%d")
     local wday = tonumber(os.date("%w")) or 0   -- 0=周日
     local offset_to_monday = (wday == 0) and 6 or (wday - 1)

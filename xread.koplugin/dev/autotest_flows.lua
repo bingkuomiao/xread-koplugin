@@ -333,6 +333,22 @@ function M.run(ctx)
                 self:showBootManage()
                 autotest_mark("flow=boot_manage done")
             end)
+        elseif flow == "boot_manage_light" then
+            -- 0.7.28：模拟有前光 Kindle，验证「插件管理」页亮度调节区域可正常构建/绘制。
+            UIManager:scheduleIn(4, function()
+                local Device = require("device")
+                local fake = { intensity = 5 }
+                local powerd = {
+                    fl_min = 0, fl_max = 24,
+                    frontlightIntensity = function() return fake.intensity end,
+                    setIntensity = function(_, v) fake.intensity = v end,
+                    updateResumeFrontlightState = function() end,
+                }
+                Device.hasFrontlight = function() return true end
+                Device.getPowerDevice = function() return powerd end
+                self:showBootManage()
+                autotest_mark("flow=boot_manage_light done")
+            end)
         elseif flow == "diag_export" then
             -- 验收：一键诊断包（0.6.205 日志-4；0.7.19 起异步打包+上传，等结果再扫目录）
             UIManager:scheduleIn(4, function()
@@ -968,14 +984,20 @@ function M.run(ctx)
             -- 0.7.22（P1）运行时验收：直接 openAtChapter 打开一个未缓存章节，
             -- 应走「先开占位页 + 后台预取补正文」（defer_net → placeholder_open → placeholder_fill）。
             local tries = 0
+            local stable = 0
             local function wait_ready()
                 tries = tries + 1
                 local ui = self.ui
                 local ok = ui and ui.document and ui.document.file
                     and SHARED.book and SHARED.chapters
+                    and not self._opening_book
                     and not SHARED.doc_switching and not SHARED._chapter_turning
+                    and not SHARED.footer_gate
                     and SHARED.txt_path == ui.document.file
-                if not ok and tries < 60 then
+                if ok then stable = stable + 1 else stable = 0 end
+                -- 必须连续稳定 3 拍（约 1.5s）再发跳章：首次开书的 open_done 收尾回调
+                -- 可能晚于 reader_ready，撞上会把新开的占位章按旧开书收尾重置（TC-190）。
+                if stable < 3 and tries < 80 then
                     UIManager:scheduleIn(0.5, wait_ready)
                     return
                 end
@@ -1005,7 +1027,10 @@ function M.run(ctx)
                     n = n + 1
                     local cached = self.chapter_cache:has(book, target,
                         chapters[target] and (chapters[target].url or chapters[target].chapterUrl))
-                    local settled = SHARED.index == target and cached and not SHARED.doc_switching
+                    local ui_doc = self.ui and self.ui.document and self.ui.document.file
+                    local settled = SHARED.index == target and cached
+                        and not SHARED.doc_switching and not SHARED._chapter_turning
+                        and SHARED.txt_path == ui_doc
                     if settled or n > 80 then
                         autotest_mark("flow=defer_probe done idx=" .. tostring(SHARED.index)
                             .. " target=" .. tostring(target)
@@ -2968,12 +2993,30 @@ function M.run(ctx)
                 Autotest.log(string.format("comic_slow_unit start mode=%s src=%s", cmode, src))
                 Err.safe("misc", "test.comic", nil, function() self:downloadComicAndOpen(book, chapters, 1) end)
                 if cmode == "reclick" then
-                    -- 冷开第 9 秒再点同一话（跳过 openAtChapter 的 0.6s 双击去重）：
-                    -- 旧版会起第二个 fork 写同一个 .part → rename 失败 → 整话白下
-                    UIManager:scheduleIn(9, function()
-                        Autotest.log("comic_slow_unit tap2 t=" .. tostring(os.time() - t0))
-                        Err.safe("misc", "test.comic", nil, function() self:downloadComicAndOpen(book, chapters, 1) end)
-                    end)
+                    -- 冷开下载在途时再点同一话（跳过 openAtChapter 的 0.6s 双击去重）：
+                    -- 旧版会起第二个 fork 写同一个 .part → rename 失败 → 整话白下。
+                    -- 0.7.25 起图片双路并发约 7s 就下完，固定第 9 秒点会落到「已下完」分支；
+                    -- 改为轮询到 _comic_open_fork 在途即点，确保真正覆盖 join_inflight 窗口。
+                    local tapped2 = false
+                    local function tap2_when_inflight()
+                        if tapped2 then return end
+                        local f = SHARED._comic_open_fork
+                        if type(f) == "table" and f.pid then
+                            tapped2 = true
+                            Autotest.log("comic_slow_unit tap2 t=" .. tostring(os.time() - t0))
+                            Err.safe("misc", "test.comic", nil, function()
+                                self:downloadComicAndOpen(book, chapters, 1)
+                            end)
+                            return
+                        end
+                        if os.time() - t0 < 8 then
+                            UIManager:scheduleIn(0.1, tap2_when_inflight)
+                        else
+                            Autotest.log("comic_slow_unit tap2 missed inflight t="
+                                .. tostring(os.time() - t0))
+                        end
+                    end
+                    UIManager:scheduleIn(0.1, tap2_when_inflight)
                 end
                 -- 0.6.231 夹具修正：只认夹具自己这本书。启动时若自动打开了上一本漫画，
                 -- SHARED.is_comic/doc_first 会提前满足，flow 会误判 opened 立刻 quit。

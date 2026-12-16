@@ -34,7 +34,8 @@ more = read("xread/menus/more.lua")
 assert "_(\"更多设置\")" in more, "「更多」标题未改为“更多设置”"
 assert "hide_title = true" not in more, "「更多」仍在隐藏标题"
 assert "half_screen = true" in more, "「更多」未走半屏"
-assert "openReaderMenuFromHome()" in more, "「插件管理」原有系统菜单入口被改动"
+assert 'label = _("系统管理")' in more and "openReaderMenuFromHome()" in more, "「系统管理」入口未指向原系统菜单"
+assert 'label = _("插件管理")' in more and "showBootManage()" in more, "「插件管理」入口未指向开机/亮度管理页"
 
 # 0.6.227 起「加载管理 / 缓存管理 / 测试管理 / 更多」统一走 menu_builder 的 card_panel，
 # 贴边几何在 menu_builder 收成一处：edge=true → 无边框 / 无外边距 / 顶部对齐。
@@ -45,11 +46,12 @@ assert 'align = edge and "top" or nil' in mb, "edge 面板未顶部对齐"
 assert "margin = edge and 0 or Screen:scaleBySize(12)" in mb, "edge 面板仍有外边距"
 
 update = read("xread/menus/update.lua")
-assert "function XRead:showBootManage()" in update, "找不到加载管理面板"
+assert "function XRead:showBootManage()" in update, "找不到插件管理面板"
 startb = update.find("function XRead:showBootManage()")
 endb = update.find("function XRead:applyBootTarget", startb)
 boot = update[startb:(endb if endb > startb else startb + 6000)]
-assert "MB.card_panel{" in boot and "edge = true" in boot, "加载管理未走贴边 card_panel"
+assert "MB.card_panel{" in boot and "edge = true" in boot, "插件管理未走贴边 card_panel"
+assert '优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。' in update, "关于本机提示文案未按最新要求更新"
 
 for rel in ("xread/menus/cache.lua", "xread/menus/test.lua"):
     s = read(rel)

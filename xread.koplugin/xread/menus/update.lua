@@ -107,15 +107,18 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
     return true
 end
 
--- 0.6.280：两个贴边面板（加载管理 / 关于本机）原来各自在函数体里 require
+-- 0.6.280：两个贴边面板（插件管理 / 关于本机）原来各自在函数体里 require
 -- 同一批 widget，抄了两遍。这里提到模块级，一处加载两处共用。
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
+local HorizontalSpan = require("ui/widget/horizontalspan")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local Blitbuffer = require("ffi/blitbuffer")
 local MenuBuilder = require("xread.ui.menu_builder")
 local PanelMetrics = require("xread.ui.panel_metrics")
+local Frontlight = require("xread.core.frontlight")
 local Screen = Device.screen
 
 local M = {}
@@ -149,7 +152,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
     end
 
     function XRead:showBootManage()
-        -- 0.6.228：加载管理与缓存/测试管理统一为同一套「贴边白底 + 分组卡片」版式。
+        -- 0.6.228：插件管理与缓存/测试管理统一为同一套「贴边白底 + 分组卡片」版式。
         -- 原来复用 showMoreListPanel 的一列大行，行高和字号与后两页明显两套观感。
         local sw, sh = Screen:getWidth(), Screen:getHeight()
         local W = sw
@@ -191,16 +194,71 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             width = inner_w, alignment = "left",
         }
 
+        -- 0.7.29：亮度调节区域始终显示；有前光设备可调，无前光设备展示禁用态并提示。
+        local light = Frontlight.state()
+        local light_supported = light ~= nil
+        local Toolbar = require("xread.xreadui.reader_toolbar")
+        local light_h = math.max(row_h, Screen:scaleBySize(52))
+        local light_ctl = Toolbar.buildLightControl{
+            enabled = light_supported,
+            width = content_w,
+            height = light_h,
+            min = light and light.min or 0,
+            max = light and light.max or 100,
+            value = light and light.value or 0,
+            on_change = function(target, phase)
+                if not light then return false end
+                local actual = Frontlight.set(light, target)
+                if actual == false then return false end
+                if phase == "commit" and Autotest.enabled() then
+                    Autotest.logf("boot_manage_light value=%s", tostring(actual))
+                    Autotest.flush()
+                end
+                return actual
+            end,
+        }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
+        rows[#rows + 1] = MB.group_title(_("亮度调节"))
+        rows[#rows + 1] = MB.card({
+            HorizontalGroup:new{
+                align = "center",
+                HorizontalSpan:new{ width = hpad },
+                light_ctl,
+                HorizontalSpan:new{ width = hpad },
+            },
+        })
+        if not light then
+            rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+            rows[#rows + 1] = TextBoxWidget:new{
+                text = _("当前设备不支持亮度调节。"),
+                face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
+                width = inner_w, alignment = "left",
+            }
+        end
+
         dialog = MB.card_panel{
-            title = _("加载管理"), rows = rows,
+            title = _("插件管理"), rows = rows,
             inner_w = inner_w, pad = pad, sh = sh, W = W,
             face_title = face_title, edge = true,
             gap_top = pad,
             gap_bottom = 0,
             on_close = close_self,
         }
+        if light_ctl and dialog then
+            -- 顶层 Overlay 才是窗口栈中的 widget；滑条拖动需要它来 setDirty。
+            dialog._controls_ready = true
+            dialog.closed = false
+            dialog.panel_dimen = dialog.dimen or { x = 0, y = 0, w = W, h = sh }
+            if type(light_ctl.bind) == "function" then light_ctl:bind(dialog) end
+        end
         if Autotest.enabled() then
             Autotest.logf("boot_manage_open current=%s", tostring(cur))
+            if light then
+                Autotest.logf("boot_manage_light_state supported=1 min=%s max=%s value=%s",
+                    tostring(light.min), tostring(light.max), tostring(light.value))
+            else
+                Autotest.logf("boot_manage_light_state supported=0")
+            end
             Autotest.flush()
         end
     end
@@ -665,7 +723,7 @@ install_about = function(XRead, env)
                     },
                 },
             },
-            hints = { _("先从服务端检查更新；服务端不可用或无新版时，再安装放在插件目录内的本地更新包。zip包为测试版，tar.gz为发布版。确认后自动安装并重启 KOReader。") },
+            hints = { _("优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。") },
             on_close = close_self,
         }
         dialog = Panel:show()

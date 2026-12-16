@@ -286,12 +286,15 @@ function MetaCache:chaptersPath(book)
     -- 32 位撞了会把「A 书的目录」喂给 B 书 —— 表现是章名/章数全错，比缺缓存严重得多。
     local key = XUtil.hash64(id)
     local path = self.dir .. "/chapters_" .. key .. ".json"
-    -- 旧 8 位文件懒迁移，避免升级后所有书都要重拉目录
-    local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
-    if ok_lfs and lfs and not lfs.attributes(path, "mode") then
-        local legacy = self.dir .. "/chapters_" .. hash(id) .. ".json"
-        if legacy ~= path and lfs.attributes(legacy, "mode") == "file" then
-            Safe.probe(os.rename, legacy, path)
+    if not (self._path_seen and self._path_seen[path]) then
+        self._path_seen = self._path_seen or {}
+        self._path_seen[path] = true
+        local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
+        if ok_lfs and lfs and not lfs.attributes(path, "mode") then
+            local legacy = self.dir .. "/chapters_" .. hash(id) .. ".json"
+            if legacy ~= path and lfs.attributes(legacy, "mode") == "file" then
+                Safe.probe(os.rename, legacy, path)
+            end
         end
     end
     return path

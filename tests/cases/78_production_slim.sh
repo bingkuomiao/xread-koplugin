@@ -5,7 +5,7 @@
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
 #      功能后按最新实测值重定上限并留约 80 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 39,611（0.7.25 实测 39,531）。
+#      来源，绝不裸放宽阈值。当前上限 39,951（0.7.28 实测 39,871）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,7 +31,7 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 39611   # 0.7.25：漫画图片双路并发下载（pack.lua fetch_image_batch + comic_open.lua 后续话预取复用）按实测 39531 重定，留 80 行余量（较 0.7.24 实测 +138）；原 39473（0.7.24 实测 39393 +80）
+CEILING = 39951   # 0.7.28：插件管理亮度调节 + 菜单改名 + 关于本机文案，按实测 39871 重定，留 80 行余量（较 0.7.27 实测 39685 +186：reader_toolbar +93 复用前光滑条控件 buildLightControl、core/frontlight 新增 +53 能力探测/读写、menus/update +46 标题改名/亮度区域/新提示文案、menus/more −6 清理旧注释）；原 39765（0.7.27 实测 39685 +80）
                   # 0.7.20：P2 首帧埋点等新增 + R3/R7/缓存行数修复（净 +19 行）后重定，原 39089（0.7.19 实测 39009）
                   # 80 行余量。净增 +308 逐项核对：menus/update.lua +149（childApplyUpdate 子进程
                   # 下载/解包/替换 + runUpdateInstallAsync 轮询进度与结果 JSON + 失败卡原文 +

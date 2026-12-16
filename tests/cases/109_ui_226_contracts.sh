@@ -20,8 +20,8 @@ assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 226), f"版本号低于 0
 
 more = read("xread/menus/more.lua")
 for key, icon in (
+    ("系统管理", "ko-reader"),
     ("插件管理", "puzzle"),
-    ("加载管理", "download"),
     ("缓存管理", "cache"),
     ("测试管理", "diagnostics"),
     ("关于本机", "info"),

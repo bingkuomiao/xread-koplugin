@@ -159,17 +159,17 @@ function M._build_header(self, children, m)
     local sync_cell
     add("sync",sync_width,function(w)
         local icon_w=icon_size+HeaderSpec.icon_gap()
-        sync_cell=Ui.textbox(sync,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="center"})
+        sync_cell=Ui.text(sync,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="center"})
         return HorizontalGroup:new{align="center",Ui.icon("sync",icon_size,m.header_h,icon_size),sync_cell}
     end,self.opts.on_sync or self.opts.on_quick_panel,3)
     local battery_cell
     add("battery",battery_width,function(w)
         local icon_w=icon_size+HeaderSpec.icon_gap()
-        battery_cell=Ui.textbox(battery,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="center"})
+        battery_cell=Ui.text(battery,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="center"})
         return HorizontalGroup:new{align="center",Ui.icon("battery",icon_size,m.header_h,icon_size),battery_cell}
     end,self.opts.on_battery,2)
     add("time",measured(time_string,label_face,true)+inside*2,function(w)
-        time_cell=Ui.textbox(time_string,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
+        time_cell=Ui.text(time_string,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
         -- 0.6.179：时间块每分钟单独标脏重绘。原来直接返回 TextBoxWidget，它只覆写
         -- 自己那块 bb；一旦底下被弹层遮罩压过，重绘后这块就和周围不是同一个白。
         -- 套一层无边框白底 frame，保证每次重绘都把整格刷成与顶栏一致的纸白。
@@ -284,7 +284,7 @@ local function dashboard_clock_card(width, height, time_text, date_text)
     local inner_h = math.max(1, height - pad * 2)
     local time_h = math.max(UiScale.dp(42, 36, 58), math.floor(inner_h * .62))
     local date_h = math.max(1, inner_h - time_h)
-    local time_box = Ui.textbox(tostring(time_text or "--:--"), inner_w, time_h,
+    local time_box = Ui.text(tostring(time_text or "--:--"), inner_w, time_h,
         Tokens.tf("clock.time"), {
             bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
         })
@@ -348,7 +348,7 @@ local function dashboard_week_cells(stats, width, height)
             }, Widget:new{dimen = Geom:new{w = 1, h = 1}})
         end
         marks[#marks + 1] = CenterContainer:new{dimen = Geom:new{w = cell_w, h = mark_h}, mark}
-        labels[#labels + 1] = Ui.textbox(DASH_WEEKDAY[index], cell_w, label_h,
+        labels[#labels + 1] = Ui.text(DASH_WEEKDAY[index], cell_w, label_h,
             Tokens.tf("calendar.weekday"), {
                 bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
             })
@@ -393,21 +393,20 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
         end
     end
 
+    -- 0.7.36：这些字段语义都是单行短文本（时间/同步/电量/星期/统计标题与主值），
+    -- 用 TextWidget 直出，避免 TextBoxWidget 多行排版整条路径；首页构建少 14 个 TextBoxWidget。
     local body = VerticalGroup:new{align = "left",
-        Ui.textbox(tostring(title or "阅读数据") .. " ›", inner_w, title_h,
+        Ui.text(tostring(title or "阅读数据") .. " ›", inner_w, title_h,
             Tokens.tf("dash.title"), {
                 bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
-                height_overflow_show_ellipsis = true,
             }),
-        Ui.textbox(caption, inner_w, caption_h,
+        Ui.text(caption, inner_w, caption_h,
             Tokens.tf("dash.caption"), {
                 bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
-                height_overflow_show_ellipsis = true,
             }),
-        Ui.textbox(main_text, inner_w, main_h,
+        Ui.text(main_text, inner_w, main_h,
             Tokens.tf("dash.value"), {
                 bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
-                height_overflow_show_ellipsis = true,
             }),
         Ui.textbox(secondary, inner_w, secondary_h,
             Tokens.tf("dash.secondary"), {

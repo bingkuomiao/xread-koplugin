@@ -101,9 +101,11 @@ function M.writeMan(path, info)
     info = info or {}
     local function clean(s) return (tostring(s or ""):gsub("%s", "")) end
     local payload = string.format(
-        "v=1\nbook=%s\nchapter=%s\npages=%d\ntotal=%d\ncomplete=%d\nsrc=%s\nt=%d\n",
+        "v=1\nbook=%s\nchapter=%s\nindex=%d\npages=%d\ntotal=%d\nchs=%d\ncomplete=%d\nsrc=%s\nt=%d\n",
         clean(info.book), clean(info.chapter),
+        tonumber(info.index) or 0,
         tonumber(info.pages) or 0, tonumber(info.total) or 0,
+        tonumber(info.chs) or 0,
         info.complete and 1 or 0, clean(info.src or "pack"), os.time())
     return JC.atomic_write(M.manPath(path), payload)
 end
@@ -113,8 +115,10 @@ function M.readMan(path)
     local t = {}
     for k, v in s:gmatch("(%a+)=([^%s]*)") do t[k] = v end
     if not t.v then return nil end
+    t.index = tonumber(t.index) or 0
     t.pages = tonumber(t.pages) or 0
     t.total = tonumber(t.total) or 0
+    t.chs = tonumber(t.chs) or 0
     t.complete = tonumber(t.complete) or 0
     return t
 end

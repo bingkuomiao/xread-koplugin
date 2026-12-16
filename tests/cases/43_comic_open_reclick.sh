@@ -1,12 +1,12 @@
 #!/bin/bash
 # TC-43 漫画下载中再点一次：不许起第二个 fork（0.6.204 补）
-# 背景：这是「16 秒变 45~82 秒」的主因。首话下包 15~30s，用户等不到反馈就在第 9 秒
+# 背景：这是「16 秒变 45~82 秒」的主因。首话下包较慢，用户等不到反馈就在下载中途
 #   再点一次；旧版两条 fork 同时写同一个 .part，互相删对方文件 → rename 失败 →
 #   这一话整包白下（真机日志：fork 744 / fork 749 → fail err=无法写入漫画文件），
 #   然后才走 12s 应急包，白等 45s+17s。
 # 修法：downloadComicAndOpen 里 join_inflight —— 同一话已有 fork 在写就只是等待。
 # 步骤：慢图源（12 张 × 1.0s）→ mode=open → flow=comic_slow_unit(mode=reclick)
-#       第 9 秒再调一次 downloadComicAndOpen（跳过 0.6s 双击去重，等价于用户再点）
+#       轮询到下载 fork 在途后再调一次 downloadComicAndOpen（跳过 0.6s 双击去重，等价于用户再点）
 # 断言：`async fork` 恰好 1、出现 join_inflight + join_done、无「无法写入漫画文件」、
 #       夹具只收到 12 张图（不是 24）、总等待 < 60s、最终仍成功打开
 CASE_ID="43_comic_open_reclick"
@@ -27,7 +27,7 @@ emu_settle 4
 emu_shot
 assert_no_fatal
 
-grep -q 'comic_slow_unit tap2' "$EMU_LOG" || fail "第 9 秒的二次点击没有发生（flow 时序没走到）"
+grep -q 'comic_slow_unit tap2' "$EMU_LOG" || fail "下载在途时的二次点击没有发生（flow 时序没走到）"
 
 line=$(grep -m1 'comic_slow_unit opened ' "$EMU_LOG" 2>/dev/null)
 if [ -z "$line" ]; then

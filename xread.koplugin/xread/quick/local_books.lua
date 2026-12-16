@@ -103,8 +103,15 @@ function M.setup(env)
         ui._xread_local_exit_hooked = true
         local orig_close = ui.onClose
         ui.onClose = function(ui_self, ...)
-            if not SHARED.local_reading or self._local_exit_busy then
-                return orig_close(ui_self, ...)
+            local doc = ui_self and ui_self.document
+            local is_local_doc = SHARED.local_reading and doc and doc.file == SHARED.local_reading
+            -- 换文档（switchDocument）内部会先调一次 onClose(false)，那不是用户退出：
+            -- 不能拦截，否则会排一个延后的 closeBookToHome，把刚打开的新书立刻关掉。
+            if not is_local_doc or SHARED.doc_switching or SHARED.reloading
+                or self._local_exit_busy then
+                local ret = orig_close(ui_self, ...)
+                if self._local_exit_busy then self._local_exit_busy = nil end
+                return ret
             end
             SHARED.local_reading = nil
             self._local_exit_busy = true

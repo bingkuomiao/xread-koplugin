@@ -6,7 +6,26 @@
 -- 条目名就能还原「每话多少页、起始页是第几页」，无需额外索引文件， 对历史遗留的「5 话一包」cbz 同样成立。
 
 local Safe = require("xread.core.err").scope("comiclayout")
+local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
 local M = {}
+
+-- 0.7.27：同一 CBZ 布局缓存（path+inode+mtime+size 失效），避免重复开同一话/
+-- 多入口查询时反复解析 zip 中央目录。返回副本，调用方改布局不会污染缓存。
+local layout_cache, cache_n = {}, 0
+local CACHE_MAX = 16
+local function copy_layout(layout)
+    local out = {}
+    for i = 1, #layout do
+        local r = layout[i]
+        out[i] = { chapter = r.chapter, pages = r.pages,
+            start_page = r.start_page, end_page = r.end_page }
+    end
+    return out
+end
+
+function M.clearCache()
+    layout_cache, cache_n = {}, 0
+end
 
 --- 从条目名里取全书章号：`0012_0003.jpg` → 12（兼容带目录前缀的包）
 local function chapterOf(entry_path)
@@ -20,6 +39,16 @@ end
 --- @return table|nil 不是漫画包 / 打不开 / 没有可识别条目时返回 nil
 function M.build(path)
     if type(path) ~= "string" or path == "" then return nil end
+    local cache_key
+    if ok_lfs and lfs then
+        local ok_st, st = Safe.safe(function() return lfs.attributes(path) end)
+        if ok_st and type(st) == "table" and st.mode == "file" then
+            cache_key = path .. "|" .. tostring(st.ino or "") .. "|"
+                .. tostring(st.modification) .. "|" .. tostring(st.size)
+            local hit = layout_cache[cache_key]
+            if hit then return copy_layout(hit) end
+        end
+    end
     local ok_a, Archiver = Safe.probe(require, "ffi/archiver")
     if not ok_a or not Archiver then return nil end
     local arc = Archiver.Reader:new()
@@ -49,6 +78,13 @@ function M.build(path)
         rec.start_page = page
         rec.end_page = page + rec.pages - 1
         page = page + rec.pages
+    end
+    if cache_key then
+        if cache_n >= CACHE_MAX then
+            layout_cache, cache_n = {}, 0
+        end
+        if not layout_cache[cache_key] then cache_n = cache_n + 1 end
+        layout_cache[cache_key] = copy_layout(layout)
     end
     return layout
 end

@@ -500,6 +500,12 @@ function XRead:_primeComicSidecar(path, index, land)
     if not okds or not DocSettings then return end
     local ok2, ds = Safe.safe(DocSettings.open, DocSettings, path)
     if not (ok2 and ds and type(ds.data) == "table") then return end
+    -- 0.7.27：侧车目标页没变就不落盘，避免同话重开/重复预处理时无谓 flush。
+    if tonumber(ds.data.last_page) == page then
+        Plog.dlogd("comic_prime", "path=%s land=%s page=%d flush=skip",
+            tostring(path:match("[^/\\]+$")), tostring(land), page)
+        return
+    end
     ds.data.last_page = page
     local ok3 = guard(function() ds:flush() end)
     Plog.dlogd("comic_prime", "path=%s land=%s page=%d flush=%s",

@@ -82,6 +82,9 @@ end
 local FULL_DIGITS = { "０", "１", "２", "３", "４", "５", "６", "７", "８", "９" }
 
 local function toHalf(s)
+    -- 0.7.34：全角数字在 UTF-8 里以 EF BC 开头；普通标题没有则直接返回，
+    -- 避免每次解析章号都做 10 次全角字符 find（目录/页尾/首页热路径高频调用）。
+    if not s:find("\239\188", 1, true) then return s end
     local out = s
     for i = 1, 10 do
         local d = FULL_DIGITS[i]
@@ -92,10 +95,9 @@ local function toHalf(s)
     return out
 end
 
--- 把标题拆成「章节号 + 正文标题」。拆不出来就整段当标题（序章/番外/停更通知不硬塞编号）。
--- 0.7.17：入口先转半角，所以字符类里不再需要 ０-９（少一段字节集，也少一次误判机会）。
-function M.split(text)
-    local s = toHalf(tostring(text or ""))
+-- 把已转半角的标题拆成「章节号 + 正文标题」。
+-- 0.7.34：number() 原来先 toHalf 再调 split() 又 toHalf 一遍，拆出内部版本避免重复转换。
+local function splitHalf(s)
     local no, rest = s:match("^(第%s*[0-9一二三四五六七八九十百千零〇两万]+%s*章)(.-)$")
     if not no then return "", s end
     no = normalizeChapterNo(no)
@@ -106,10 +108,17 @@ function M.split(text)
     return no, rest
 end
 
+-- 把标题拆成「章节号 + 正文标题」。拆不出来就整段当标题（序章/番外/停更通知不硬塞编号）。
+-- 0.7.17：入口先转半角，所以字符类里不再需要 ０-９（少一段字节集，也少一次误判机会）。
+function M.split(text)
+    local s = toHalf(tostring(text or ""))
+    return splitHalf(s)
+end
+
 --- 取标题里的章号（阿拉伯数字）。取不到返回 nil。漫画的「话」同样算章号。
 function M.number(text)
     local s = toHalf(tostring(text or ""))
-    local no = M.split(s)
+    local no = splitHalf(s)
     if no ~= "" then
         return tonumber(no:match("第%s*(%d+)%s*章"))
     end
@@ -150,16 +159,31 @@ function M.posFromDur(chapters, dur_index, total)
     return tonumber(no), tonumber(tot)
 end
 
+-- 0.7.34：目录/页尾/工具栏每次 pos() 都会调 total() 倒扫章节目录；同一 chapters
+-- 表在渲染热路径里反复传入，按弱键缓存结果，只在长度或最后一条标题变化时重算。
+-- 整本都无可解析编号时 found=nil，仍按调用方传入的兜底 total 返回，不把兜底值缓存死。
+local total_cache = setmetatable({}, { __mode = "k" })
+
 --- 总章数：最后一条可解析的编号。整本都没有编号时回退 total。
 function M.total(chapters, total)
     total = tonumber(total) or 0
     if type(chapters) ~= "table" then return total end
-    for i = #chapters, 1, -1 do
-        local ch = chapters[i]
-        local n = type(ch) == "table" and M.number(ch.title or ch.name) or nil
-        if n and n > 0 then return n end
+    local n = #chapters
+    if n == 0 then return total end
+    local last = chapters[n]
+    local last_title = type(last) == "table" and tostring(last.title or last.name or "") or ""
+    local hit = total_cache[chapters]
+    if hit and hit.n == n and hit.last_title == last_title then
+        return hit.found or total
     end
-    return total
+    local found
+    for i = n, 1, -1 do
+        local ch = chapters[i]
+        local no = type(ch) == "table" and M.number(ch.title or ch.name) or nil
+        if no and no > 0 then found = no break end
+    end
+    total_cache[chapters] = { n = n, last_title = last_title, found = found }
+    return found or total
 end
 
 --- 目录行/工具栏共用的「第N章 标题」文本（编号已归一化，无编号条目原样返回）。

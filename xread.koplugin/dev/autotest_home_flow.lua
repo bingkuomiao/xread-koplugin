@@ -479,6 +479,28 @@ function M.install(env)
                 self:showBootManage()
                 mark("flow=boot_manage done")
             end)
+        elseif flow == "boot_manage_light" then
+            -- 0.7.28：模拟有前光 Kindle，验证「插件管理」页亮度调节区域可正常构建/绘制。
+            UIManager:scheduleIn(4, function()
+                local Device = require("device")
+                local fake = { intensity = 5 }
+                local powerd = {
+                    fl_min = 0, fl_max = 24,
+                    frontlightIntensity = function() return fake.intensity end,
+                    setIntensity = function(_, v) fake.intensity = v end,
+                    updateResumeFrontlightState = function() end,
+                }
+                Device.hasFrontlight = function() return true end
+                Device.getPowerDevice = function() return powerd end
+                self:showBootManage()
+                mark("flow=boot_manage_light done")
+            end)
+        elseif flow == "more_panel_view" then
+            -- 0.7.30：更多面板图标验收截图。
+            UIManager:scheduleIn(4, function()
+                self:showMorePanel()
+                mark("flow=more_panel_view done")
+            end)
         elseif flow == "about_edge" then
             UIManager:scheduleIn(4, function()
                 self:showAboutPanel(true)

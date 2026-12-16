@@ -92,6 +92,7 @@ local SliderBar = InputContainer:extend{
     value_widget = nil,
     value_suffix = "",
     last_refresh = 0,
+    enabled = true,
 }
 function SliderBar:init()
     self.dimen = self.dimen or Geom:new{w = 1, h = 1}
@@ -118,9 +119,12 @@ function SliderBar:paintTo(bb, x, y)
     local ratio = self:_ratio()
     local fill_w = math.floor(self.track_w * ratio)
     local marker_x = x + math.floor((self.track_w - marker) * ratio)
+    local fill_color = self.enabled == false
+        and (Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_GRAY)
+        or Blitbuffer.COLOR_BLACK
     bb:paintRect(x, bar_y, self.track_w, track_h, Blitbuffer.COLOR_GRAY)
-    if fill_w > 0 then bb:paintRect(x, bar_y, math.min(self.track_w, fill_w), track_h, Blitbuffer.COLOR_BLACK) end
-    bb:paintRect(marker_x, y + math.floor((self.dimen.h - marker) / 2), marker, marker, Blitbuffer.COLOR_BLACK)
+    if fill_w > 0 then bb:paintRect(x, bar_y, math.min(self.track_w, fill_w), track_h, fill_color) end
+    bb:paintRect(marker_x, y + math.floor((self.dimen.h - marker) / 2), marker, marker, fill_color)
 end
 function SliderBar:_refresh(force)
     if not self.owner or self.owner.closed then return end
@@ -131,6 +135,7 @@ function SliderBar:_refresh(force)
     if not force and now - (tonumber(self.last_refresh) or 0) < interval then return end
     self.last_refresh = now
     local region=self.refresh_dimen or self.owner.panel_dimen
+    if not region then return end
     UIManager:setDirty(self.owner, function() return "ui", Skin.expand_region(region, Skin.dp(2, 2, 3)) end)
 end
 function SliderBar:setValue(value, force)
@@ -141,6 +146,7 @@ function SliderBar:setValue(value, force)
     self:_refresh(force ~= false)
 end
 function SliderBar:_set_from_position(ges, force)
+    if self.enabled == false then return true end
     if not (self.owner and self.owner._controls_ready==true) then return true end
     local pos = ges and ges.pos
     if not pos then return false end
@@ -673,16 +679,17 @@ function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     --   顶到右边缘，于是「字号」比上下图标更靠左、「+」比上下图标更靠右。
     --   这里按同样的半格内缩 edge = (cell - icon)/2 收进左右边界，并把 label
     --   改为左对齐（见 _stepper），使两个字行的可见左右边缘与上下图标齐平。
+    -- 0.7.32：行距组 label 与字号组一样左对齐，使「文字到减号」的间距完全一致；
+    --   组间留白加大，保证两个控件组仍是清晰的整体。
     local cell = math.floor(width / 5)
     local icon = math.min(Skin.dp(31, 27, 40), math.floor(height * .80))
     local edge = math.max(0, math.floor((cell - icon) / 2))
     local inner_w = math.max(1, width - edge * 2)
-    local half = math.floor(inner_w / 2)
-    -- 左组「字号」label 左对齐贴到内缩后的左边缘；右组末尾「+」圆圈右对齐
-    -- 贴到内缩后的右边缘。两组中间的数值/圆圈间距保持不变。
-    self:_stepper(root, typeset.font or {}, x + edge, y, half, height, "font_value", "left")
-    self:_stepper(root, typeset.spacing or {}, x + edge + half, y, inner_w - half, height,
-        "spacing_value", nil, "right")
+    local group_gap = math.min(Skin.dp(78, 64, 96), math.floor(inner_w * .12))
+    local group_w = math.max(1, math.floor((inner_w - group_gap) / 2))
+    self:_stepper(root, typeset.font or {}, x + edge, y, group_w, height, "font_value", "left")
+    self:_stepper(root, typeset.spacing or {}, x + edge + inner_w - group_w, y, group_w, height,
+        "spacing_value", "left", "right")
 end
 
 function Toolbar:_light_row(root, setting, x, y, width, height)
@@ -1096,5 +1103,102 @@ function M.show(opts,key)
         "build_ms=",tostring(math.floor((built-started)*1000+.5)),
         "submit_ms=",tostring(math.floor((os.clock()-built)*1000+.5)))
     return toolbar
+end
+
+-- 0.7.28：复用阅读工具栏的前光滑条控件，供「插件管理」页的「亮度调节」区域使用。
+-- 仅显示图标 + 减号 + 滑条 + 加号，不带标签/数值文字；不依赖阅读工具栏实例。
+function M.buildLightControl(opts)
+    opts = opts or {}
+    local width = math.max(120, math.floor(tonumber(opts.width) or 300))
+    local height = math.max(36, math.floor(tonumber(opts.height) or Skin.dp(56, 48, 64)))
+    local min_v = tonumber(opts.min) or 0
+    local max_v = tonumber(opts.max) or 100
+    if max_v <= min_v then max_v = min_v + 1 end
+    local value = math.max(min_v, math.min(max_v, tonumber(opts.value) or min_v))
+    local gap = Skin.dp(9, 7, 12)
+    local icon_w = math.min(Skin.dp(36, 31, 46), math.floor(height * .82))
+    local btn = math.max(24, math.min(Skin.dp(50, 43, 56), height - 4))
+    local track_w = math.max(40, width - icon_w - btn * 2 - gap * 4)
+    local enabled = opts.enabled ~= false
+
+    local control
+    local on_change = function(target, phase)
+        if type(opts.on_change) == "function" then
+            local ok, res = Safe.safe(opts.on_change, target, phase)
+            if ok and res ~= false and tonumber(res) then return tonumber(res) end
+            if not ok then logger.warn("[XRead][ReaderToolbar] light change failed", tostring(res)) end
+        end
+        return target
+    end
+
+    local slider = SliderBar:new{
+        dimen = Geom:new{w = track_w, h = height},
+        track_w = track_w,
+        min = min_v, max = max_v, value = value,
+        enabled = enabled,
+        on_change = on_change,
+    }
+
+    local function step(delta)
+        if not enabled then return end
+        local target = math.max(min_v, math.min(max_v, (tonumber(slider.value) or value) + delta))
+        local actual = on_change(target, "commit")
+        slider:setValue(actual or target, true)
+    end
+
+    local minus = TapBox:new{
+        dimen = Geom:new{w = btn, h = height},
+        enabled = enabled,
+        callback = function()
+            if control and control.closed then return end
+            step(-1)
+        end,
+    }
+    minus[1] = circle_icon_button("minus", btn, height, enabled)
+    local plus = TapBox:new{
+        dimen = Geom:new{w = btn, h = height},
+        enabled = enabled,
+        callback = function()
+            if control and control.closed then return end
+            step(1)
+        end,
+    }
+    plus[1] = circle_icon_button("plus", btn, height, enabled)
+
+    local row = HorizontalGroup:new{
+        align = "center",
+        icon_box(opts.icon or "frontlight", icon_w, height, enabled, math.floor(icon_w * .68)),
+        HorizontalSpan:new{ width = gap },
+        minus,
+        HorizontalSpan:new{ width = gap },
+        slider,
+        HorizontalSpan:new{ width = gap },
+        plus,
+    }
+
+    control = InputContainer:new{
+        dimen = Geom:new{w = width, h = height},
+        [1] = row,
+        slider = slider,
+        minus = minus,
+        plus = plus,
+        _controls_ready = true,
+        closed = false,
+        setValue = function(self, v, force)
+            local actual = math.max(min_v, math.min(max_v, tonumber(v) or value))
+            slider:setValue(actual, force ~= false)
+            return actual
+        end,
+    }
+    -- 滑条需要顶层浮层作为 owner（UIManager:setDirty 只认窗口栈里的 widget）；
+    -- 面板建好后再 bind，未绑定时使用自身（无区域则跳过刷新，不报错）。
+    control.bind = function(self, owner)
+        self.owner = owner
+        slider.owner = owner or self
+        return self
+    end
+    slider.owner = control
+    control.panel_dimen = control.dimen
+    return control
 end
 return M

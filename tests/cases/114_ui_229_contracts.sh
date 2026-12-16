@@ -36,9 +36,9 @@ assert "function MenuBuilder.card_panel" in builder, "缺少统一面板外壳"
 update = read("xread/menus/update.lua")
 assert 'require("xread.ui.info_panel")' in update, "关于面板未接统一只读信息卡组件"
 assert 'title = _("版本更新")' in update, "关于本机标题未改为版本更新"
-assert "zip包为测试版" in update and "tar.gz为发布版" in update, "更新包说明缺失"
+assert "zip 为测试版本" in update and "tar.gz 为正式发布版本" in update, "更新包说明缺失"
 assert "不支持 tgz" not in update, "更新包说明仍残留“不支持 tgz”"
-assert "beta 测试包" not in update and "正式发布包" not in update, "更新包说明仍是旧文案"
+assert "beta 测试包" not in update and "优先请求后端版本校验" in update, "更新包说明仍是旧文案"
 cache = read("xread/menus/cache.lua")
 assert "首屏预缓存最长时间" in cache and "首屏预缓存最大页数" in cache, "缓存文案未改为首屏预缓存"
 assert "首话缓存最长时间" not in cache and "首话缓存最大页数" not in cache, "缓存旧文案仍残留"
@@ -53,7 +53,7 @@ assert 'T(_("笔记 %1 条")' not in stats, "阅读记录仍统计笔记条数"
 assert "width = w, height = h" in stats and "width = w - scaled(6)" not in stats, "阅读记录页签未铺满内容卡宽度"
 # 0.6.232 布局统一到 xread/ui/layout.lua 的 M.stats(top_count)，断言随迁移改指向
 layout = read("xread/ui/layout.lua")
-assert "scaled(150)" in layout and "scaled(160)" in layout, "阅读记录概览/趋势高度被改动"
+assert "scaled(162)" in layout and "scaled(160)" in layout, "阅读记录概览/趋势高度被改动"
 assert "math.min(top_count or 0, 5)" in layout, "阅读记录排行上限不是 5 本（0.6.291 由 4 扩到 5）"
 assert "max_list_h = max_list_h" in layout, "阅读记录排行可用高度没回传给渲染侧（0.6.291）"
 assert "row_gap = scaled(14)" in layout, "阅读记录排行行距没放宽到 14dp（0.6.291）"

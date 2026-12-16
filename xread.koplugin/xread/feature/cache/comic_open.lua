@@ -44,6 +44,21 @@ local function now_s()
     return os.time()
 end
 
+--- 0.7.27：开漫画布局优先走新包身份清单快路径（一话一包：chs=1 且 index/pages
+--- 与 zip EOCD 条目数一致），免去打开时整包扫中央目录；老包/多话包回退 ComicLayout.build
+--- （已有 path+inode+mtime+size 缓存）。
+local function buildLayout(path, start_index)
+    local okm, man = guard(function() return ComicCache.readMan(path) end)
+    if okm and type(man) == "table" and tonumber(man.chs) == 1
+        and tonumber(man.index) == tonumber(start_index) and man.pages > 0
+        and ComicCache.zipPages(path) == man.pages then
+        Plog.dlogd("comic_open", "layout_fastpath pages=%d", man.pages)
+        return { { chapter = start_index, pages = man.pages,
+            start_page = 1, end_page = man.pages } }
+    end
+    return ComicLayout.build(path)
+end
+
 --- 0.7.9：按锚点重排预取队列（近的优先、同距话号小的优先）。
 -- 纯函数，不碰 SHARED/worker；抽到 setup 外便于单测，也让 M.setup 不越 R7 巨型函数线。
 local function order_by_near(order, anchor)
@@ -414,29 +429,32 @@ function XRead:_prefetchComicChapters(book, chapters, from_index, count)
             local urls = self.client:extractImageUrls(html)
             local mtime = os.time()
             local okn, fail = 0, 0
-            -- 0.7.25：与当前话打包共用双路并发下载（Pack.fetchImageBatch），
-            -- 后续话整话预取从 N 张串行压到约一半，翻到下一话时包更早落盘。
-            local j = 1
-            local par = tonumber(Pack.PARALLEL_IMAGES) or 1
-            while j <= #urls do
-                local batch_n = math.min(par, #urls - j + 1)
-                local results
-                if batch_n >= 2 and type(Pack.fetchImageBatch) == "function" and par > 1 then
-                    results = Pack.fetchImageBatch(self.client, book, urls, j, batch_n, ffiutil)
-                else
+            -- 0.7.26：与当前话打包共用滚动并发池（Pack.fetchImageBatch）；
+            -- 普通机型 3 路、低内存 2 路，随完成逐张补位，预取整话更早落盘。
+            local par = type(Pack.parallelImages) == "function"
+                and tonumber(Pack.parallelImages()) or tonumber(Pack.PARALLEL_IMAGES) or 1
+            if #urls >= 2 and par > 1 and type(Pack.fetchImageBatch) == "function" then
+                Pack.fetchImageBatch(self.client, book, urls, 1, #urls, ffiutil, {
+                    max_parallel = par,
+                    on_result = function(j, data)
+                        if data then
+                            okn = okn + 1
+                            arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, j), data, mtime)
+                        else
+                            fail = fail + 1
+                        end
+                    end,
+                })
+            else
+                for j = 1, #urls do
                     local data = self.client:downloadImage(urls[j], nil, book.origin, 10)
-                    results = { { j = j, data = data } }
-                end
-                for _ri, r in ipairs(results or {}) do
-                    if r.data then
+                    if data then
                         okn = okn + 1
-                        arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, r.j), r.data, mtime)
+                        arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, j), data, mtime)
                     else
                         fail = fail + 1
                     end
                 end
-                j = j + #(results or {})
-                if not results or #results == 0 then break end
             end
             arc:close()
             -- 子进程不能直接决定「完整」：把下载结果写给父进程，由它落 .done
@@ -650,7 +668,7 @@ function M.setup(env)
             end
             -- 布局：本包里每话有多少页、起始页是第几页。
             -- 有了它，「当前页 → 第几话」才算得出来（CBZ 没有 TOC）。
-            local layout = ComicLayout.build(path)
+            local layout = buildLayout(path, start_index)
             if not layout then
                 Plog.dlogw("comic_open", "layout_failed path=%s", tostring(path))
             end
