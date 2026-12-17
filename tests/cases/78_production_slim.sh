@@ -5,7 +5,7 @@
 #   2) 依赖 flow 的用例仍可从源码 dev/ 目录加载；
 #   3) 生产 Lua 行数按棘轮口径卡：以 0.6.226 的 34,978 行为基线，每次成批新增
 #      功能后按最新实测值重定上限并留约 80 行余量，同时在常量处写明本次增量
-#      来源，绝不裸放宽阈值。当前上限 40,000（0.7.44 实测 39,987，硬目标 ≤40000）。
+#      来源，绝不裸放宽阈值。当前上限 40,000（0.7.45 实测 39,984，硬目标 ≤40000）。
 #      0.6.211 时定的「相对 0.6.210 净减 1400 行」是一次性减重目标，
 #      0.6.227-231 修翻页/漫画预取/表单去重净增约 900 行后已失效。
 CASE_ID="78_production_slim"
@@ -31,7 +31,7 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 40000   # 0.7.41：按用户要求压到 40000 以内，实测 39959（较 0.7.40 的 40172 净减 213 行）。收敛 core/subproc.lua 子进程临时文件/fork/轮询骨架（更新检查/安装、诊断导出、后端探活、异步 HTTP、简介补全、云进度）、Client:syncSettings 凭据同步与 writeAtomic，设置页复用 MenuBuilder.show_panel；0.7.42 再清理 4 条未使用 require，实测 39955；0.7.43 周统计单卡原位刷新与日期缓存净增 21 行，实测 39976（余量 24）；0.7.44 清理死字号角色 button.label + 后台补章延后到 after_open 与自动跳章时序修复，实测 39987（余量 13）
+CEILING = 40000   # 0.7.41：按用户要求压到 40000 以内，实测 39959（较 0.7.40 的 40172 净减 213 行）。收敛 core/subproc.lua 子进程临时文件/fork/轮询骨架（更新检查/安装、诊断导出、后端探活、异步 HTTP、简介补全、云进度）、Client:syncSettings 凭据同步与 writeAtomic，设置页复用 MenuBuilder.show_panel；0.7.42 再清理 4 条未使用 require，实测 39955；0.7.43 周统计单卡原位刷新与日期缓存净增 21 行，实测 39976（余量 24）；0.7.44 清理死字号角色 button.label + 后台补章延后到 after_open 与自动跳章时序修复，实测 39987（余量 13）；0.7.45 同步去重第二次 getBookshelf + 关书自动上报进度，删重复注释后实测 39984（余量 16）
                   # 0.7.20：P2 首帧埋点等新增 + R3/R7/缓存行数修复（净 +19 行）后重定，原 39089（0.7.19 实测 39009）
                   # 80 行余量。净增 +308 逐项核对：menus/update.lua +149（childApplyUpdate 子进程
                   # 下载/解包/替换 + runUpdateInstallAsync 轮询进度与结果 JSON + 失败卡原文 +

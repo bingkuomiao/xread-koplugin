@@ -23,5 +23,13 @@ grep -q 'progress_update text=正在同步 1/' "$EMU_LOG" \
 grep -q 'progress_force=1' "$EMU_LOG" \
     || fail "同步进度更新没有强制上屏，可能被阻塞请求挡住"
 
+# 0.7.45 同步契约：同步复用首份远端书架，不再阻塞拉第二次；关书自动上报进度
+grep -q 'home.shelf.fresh' "$PLUGIN_SRC/xread/feature/feature_home.lua" \
+    && fail "同步仍在拉第二次 getBookshelf（应复用同步前快照）"
+grep -q 'mergeShelf(remote, local_books)' "$PLUGIN_SRC/xread/feature/feature_home.lua" \
+    || fail "同步结束未用首份远端快照合并写回"
+grep -q 'auto_sync close' "$PLUGIN_SRC/xread/quick/close.lua" \
+    || fail "关书未自动上报最后进度"
+
 case_finish
 emu_stop

@@ -449,6 +449,8 @@ function M.setup(env)
                     end)
                     if ok then
                         pushed = pushed + 1
+                        -- 复用同步前的远端快照合并时，确保刚推的进度时间不旧于远端
+                        if lt <= rt then b.durChapterTime = math.max(os.time(), rt + 1) end
                     else
                         failed = failed + 1
                     end
@@ -459,16 +461,12 @@ function M.setup(env)
             -- 不能让它一直顶着「54/54」不消失。异常路径由 runQuiet 统一兜底 close。
             Err.safe("misc", "home.toast.close", nil, function() ProgressToast.close() end)
             if Autotest.enabled() then Autotest.log("sync_progress_closed=1") end
-            -- 同步完拉一次最新书架写回缓存，首页进度与后端一致
-            local ok_fresh, fresh = Err.safe("misc", "home.shelf.fresh", nil, function() return self.client:getBookshelf() end)
-            if ok_fresh and type(fresh) == "table" and #fresh > 0 then
-                -- 0.6.192：这一步也不能用 putShelf 整体覆盖 —— 同步刚把本地较新的进度
-                -- 推上去，若此时后端返回的顺序被直接写盘，本地「刚读的书在前」的顺序
-                -- 会被打回；用 mergeShelf 兼容（新书插最前、进度取较新）。
+            -- 0.7.45：复用同步前的 remote 快照合并写回，省掉第二次阻塞 getBookshelf；
+            -- 刚推送成功的本子已把本地时间戳抬到不旧于远端，mergeShelf 会保留本地进度。
+            if type(remote) == "table" and #remote > 0 then
                 Safe.safe(function()
-                    local local_books = self.meta_cache:getShelf(nil)
-                    fresh = self.meta_cache:mergeShelf(fresh, local_books) or fresh
-                    self.meta_cache:putShelf(fresh)
+                    local merged = self.meta_cache:mergeShelf(remote, local_books) or remote
+                    self.meta_cache:putShelf(merged)
                 end)
             end
             if failed > 0 then

@@ -140,10 +140,6 @@ function M.setup(env)
 
     -- 正文菜单里的「刷新」：重载当前章节文件 + 全屏重绘。 之前这里只 setDirty("all","full")，除了清残影什么都不做，用户点了 屏幕几乎没变化。xread 的正文是本地
     -- html（后台会追加新章节）， 热重载后能立刻看到追加内容；漫画 cbz / epub 要重新解析整本， 慢且会丢临时状态，所以只做全屏重绘。
-
-
-    -- 正文菜单里的「刷新」：重载当前章节文件 + 全屏重绘。 之前这里只 setDirty("all","full")，除了清残影什么都不做，用户点了 屏幕几乎没变化。xread 的正文是本地
-    -- html（后台会追加新章节）， 热重载后能立刻看到追加内容；漫画 cbz / epub 要重新解析整本， 慢且会丢临时状态，所以只做全屏重绘。
     function XRead:refreshCurrentChapter()
         -- 0.6.170（重入）：连点刷新会重复 reload 同一 HTML，先挡 1.5s。
         local _rf_now = WallClock.now()

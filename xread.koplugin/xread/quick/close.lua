@@ -377,12 +377,6 @@ function M.setup(env)
     end
     -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
 
-    --- 关书前把「最后读到第几章」写进书架缓存（0.6.276）。
-    -- 首页卡片读的是 meta_cache 的 durChapterIndex，而 closeBookToHome 会先
-    -- showHome 再关文档：旧实现只在 onCloseDocument 里写缓存，首页已经按旧值
-    -- 建好了，卡片就停在上一章。这里在重建首页/书架之前先落一次，之后
-    -- onCloseDocument 再兜一次，两条路径都是同一份口径。
-
     -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
 
     --- 关书前把「最后读到第几章」写进书架缓存（0.6.276）。
@@ -415,6 +409,21 @@ function M.setup(env)
             guard(function()
                 self.meta_cache:updateShelfProgress(url, idx - 1, os.time(), chapters)
             end)
+        end
+        -- 0.7.45：关书/回首页自动上报最后进度（子进程，不阻塞关书；同一进度只报一次）
+        local bk = SHARED.book
+        if bk and url ~= "" and self.client and self.client.accessToken then
+            local mark = url .. "#" .. tostring(idx)
+            if self._auto_synced_mark ~= mark then
+                local client, zero = self.client, idx - 1
+                local forked = self:_spawnNetTask(function()
+                    guard(function() client:saveBookProgress(bk, zero) end)
+                end)
+                if forked then
+                    self._auto_synced_mark = mark
+                    if Autotest.enabled() then Autotest.log("auto_sync close idx=" .. tostring(idx)) end
+                end
+            end
         end
         return idx
     end
