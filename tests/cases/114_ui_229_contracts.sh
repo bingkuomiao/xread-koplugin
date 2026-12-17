@@ -91,7 +91,8 @@ emu_settle 10
 wid=$(xdotool search --name KOReader 2>/dev/null | head -1)
 [ -n "$wid" ] && xdotool windowmove "$wid" 0 0 && sleep 2
 import -window root "$RUN_DIR/114_before_wifi.png"
-xdotool mousemove 375 55 click 1
+# 0.7.58：顶栏账号格宽度变化后，WiFi 图标中心约在 (465,55)；旧坐标 375 会点中账号名。
+xdotool mousemove 465 55 click 1
 sleep 2
 emu_settle 4
 import -window root "$RUN_DIR/114_after_wifi.png"

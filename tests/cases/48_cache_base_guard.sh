@@ -30,6 +30,15 @@ log "  cache lines sum=$sum (baseline 1666, target <=1580)"
 
 grep -q 'local function uniqSuffix' xread/cache/meta_cache.lua && fail "meta_cache 仍保留本地 uniqSuffix"
 grep -q 'local function purgeDirDeep' xread/cache/chapter_cache.lua && fail "chapter_cache 仍保留本地 purgeDirDeep"
+# 0.7.58：目录内存快照增加 mtime/TTL/total 元数据，重复 getChapters 命中内存时不再读 hdr/JSON。
+grep -q 'memo_meta = memo and (self._chapters_memo_meta or {})\[path\]' xread/cache/meta_cache.lua \
+    || fail "meta_cache 缺少目录 memo 元数据快路径"
+grep -q 'mt == memo_mt' xread/cache/meta_cache.lua \
+    || fail "meta_cache 目录 memo 未校验文件 mtime"
+grep -q 'self._chapters_memo_meta\[path\] = { time =' xread/cache/meta_cache.lua \
+    || fail "meta_cache 目录 memo 未保存 time/mtime"
+grep -q 'if self._chapters_memo_meta then self._chapters_memo_meta\[path\] = nil end' xread/cache/meta_cache.lua \
+    || fail "meta_cache 删除目录缓存后未清理 memo 元数据"
 
 # 0.7.7：目录页封面必须能复用书架已下好的任意尺寸封面。0.7.5 实测《晋时归》
 # 书架有图、目录却「无封面」——catalog 只按精确尺寸 pathFor + 手扫 12 尺寸，

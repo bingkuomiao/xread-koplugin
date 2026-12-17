@@ -9,6 +9,7 @@ local Plog = require("xread.core.plog")
 local ffiutil = require("ffi/util")
 local _ = require("gettext")
 local Timer = require("xread.core.timer")
+local Subproc = require("xread.core.subproc")
 
 local M = {}
 
@@ -112,21 +113,14 @@ function M.attach(XRead, env)
         end, false)
         if ok and type(pid) == "number" then
             if type(on_done) == "function" then
-                local tries = 0
-                local function poll()
-                    tries = tries + 1
-                    local done = Err.safe("net", "net.poll", nil,
-                        function() return ffiutil.isSubProcessDone(pid, false) end)
-                    if done or tries >= 20 then
-                        if not done then
-                            Err.safe("net", "net.kill", nil, ffiutil.terminateSubProcess, pid)
-                        end
-                        Err.safe("net", "net.done", nil, on_done)
-                    else
-                        Timer.fire("feedback", 0.5, poll)
-                    end
-                end
-                Timer.fire("feedback", 0.5, poll)
+                -- 0.7.58：子进程退出轮询收口到 Subproc.watchPid / Poll.every，
+                -- 不再在 feedback 内维护自递归 poll 闭包。
+                Subproc.watchPid(pid, {
+                    interval = 0.5,
+                    first = 0.5,
+                    max_tries = 20,
+                    on_done = on_done,
+                })
             else
                 reapSubProcessAsync(pid)
             end

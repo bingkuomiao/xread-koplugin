@@ -86,7 +86,10 @@ assert i_commit_home < i_show, "回首页时进度落盘晚于 showHome（卡片
 i_close = qa.index("function XRead:onCloseDocument()")
 assert "self:_commitReadProgress()" in qa[i_close:i_close + 6000], \
     "onCloseDocument 没有兜底落盘"
-assert qa.count("updateShelfProgress(") == 1, "进度写入仍有第二条路径（应收口到 _commitReadProgress）"
+# 0.7.58：qa 会拼接 quick/*.lua；reading_ops.lua 的手动「同步进度」是独立用户动作，
+# 由 51/188 单独守护。这里只约束关书/回首页收口文件 close.lua 内不得再出现第二条落盘路径。
+close_qa = read("xread/quick/close.lua")
+assert close_qa.count("updateShelfProgress(") == 1, "关书进度写入仍有第二条路径（应收口到 _commitReadProgress）"
 
 print("contracts_276=1")
 PY

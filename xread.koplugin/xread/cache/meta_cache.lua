@@ -20,17 +20,14 @@ local writeJson = JC.write_json
 local hdrPath = JC.hdr_path
 local readHdr = JC.read_hdr
 local writeHdr = JC.write_hdr
-
 function MetaCache:new(root)
     local dir = root or (DataStorage:getDataDir() .. "/xread_books/meta")
     util.makePath(dir)
     return setmetatable({ dir = dir, _shelf_memo = nil }, self)
 end
-
 function MetaCache:shelfPath()
     return self.dir .. "/shelf.json"
 end
-
 function MetaCache:getShelf(max_age)
     local path = self:shelfPath()
     local mt = fileMtime(path)
@@ -54,7 +51,6 @@ function MetaCache:getShelf(max_age)
     if max_age and os.time() - (memo.time or 0) > max_age then return nil end
     return memo.books
 end
-
 function MetaCache:putShelf(books, opts)
     if type(books) ~= "table" or #books == 0 then return nil end
     local dirty = opts and opts.order_dirty
@@ -64,12 +60,10 @@ function MetaCache:putShelf(books, opts)
     self._shelf_memo = nil
     return writeJson(self:shelfPath(), d)
 end
-
 function MetaCache:orderDirty()
     self:getShelf(nil)
     return self._shelf_memo ~= nil and self._shelf_memo.order_dirty == true
 end
-
 function MetaCache:markOrderDirty()
     local d = readJson(self:shelfPath())
     if not d or type(d.books) ~= "table" then return nil end
@@ -78,7 +72,6 @@ function MetaCache:markOrderDirty()
     self._shelf_memo = nil
     return writeJson(self:shelfPath(), d)
 end
-
 function MetaCache:clearOrderDirty()
     local d = readJson(self:shelfPath())
     if not d then return nil end
@@ -87,7 +80,6 @@ function MetaCache:clearOrderDirty()
     self._shelf_memo = nil
     return writeJson(self:shelfPath(), d)
 end
-
 function MetaCache:notifyOrderDirty()
     if type(self.on_order_dirty) == "function" then Safe.safe(self.on_order_dirty) end
 end
@@ -338,6 +330,18 @@ function MetaCache:getChapters(book, max_age)
     Perf.begin("meta_chapters")
     local path = self:chaptersPath(book)
     local total = tonumber(book.totalChapterNum or 0)
+    local memo = self._chapters_memo and self._chapters_memo[path]
+    local memo_meta = memo and (self._chapters_memo_meta or {})[path]
+    local memo_mt = memo_meta and memo_meta.mtime
+    local mt = memo_mt and fileMtime(path)
+    if type(memo) == "table" and #memo > 0 and memo_mt and mt == memo_mt then
+        local memo_total = tonumber((self._chapters_memo_total or {})[path] or 0)
+        local memo_time = tonumber(memo_meta.time or 0)
+        if not (total > 0 and memo_total > 0 and total ~= memo_total) and not (max_age and os.time() - memo_time > max_age) then
+            Perf.finish("meta_chapters", "memo chapters=" .. tostring(#memo))
+            return memo
+        end
+    end
     local hdr = readHdr(path)
     if hdr then
         local stale = (total > 0 and hdr.total > 0 and total ~= hdr.total)
@@ -360,7 +364,7 @@ function MetaCache:getChapters(book, max_age)
     if total > 0 and cached_total > 0 and total ~= cached_total then return nil end
     if max_age and os.time() - (tonumber(d.time) or 0) > max_age then return nil end
     if not hdr then writeHdr(path, d.time, cached_total, #d.chapters) end
-    self:_memoChapters(path, d.chapters, cached_total)
+    self:_memoChapters(path, d.chapters, cached_total, tonumber(d.time) or 0, fileMtime(path))
     return d.chapters
 end
 
@@ -374,11 +378,12 @@ function MetaCache:peekChapters(book)
     return chapters
 end
 
-function MetaCache:_memoChapters(path, chapters, total)
+function MetaCache:_memoChapters(path, chapters, total, time, mtime)
     self._chapters_memo = self._chapters_memo or {}
     self._chapters_memo_total = self._chapters_memo_total or {}
-    self._chapters_memo[path] = chapters
-    self._chapters_memo_total[path] = total
+    self._chapters_memo_meta = self._chapters_memo_meta or {}
+    self._chapters_memo[path], self._chapters_memo_total[path] = chapters, total
+    self._chapters_memo_meta[path] = { time = tonumber(time) or 0, mtime = tonumber(mtime) or 0 }
 end
 
 function MetaCache:hasFreshChapters(book, max_age)
@@ -402,6 +407,9 @@ function MetaCache:removeChapters(book)
     local path = self:chaptersPath(book)
     Safe.probe(os.remove, path)
     Safe.probe(os.remove, hdrPath(path))
+    if self._chapters_memo then self._chapters_memo[path] = nil end
+    if self._chapters_memo_total then self._chapters_memo_total[path] = nil end
+    if self._chapters_memo_meta then self._chapters_memo_meta[path] = nil end
 end
 
 function MetaCache:putChapters(book, chapters)
@@ -415,7 +423,7 @@ function MetaCache:putChapters(book, chapters)
     })
     if ok then
         writeHdr(path, t, total, #chapters)
-        self:_memoChapters(path, chapters, total)
+        self:_memoChapters(path, chapters, total, t, fileMtime(path))
     end
     return ok
 end

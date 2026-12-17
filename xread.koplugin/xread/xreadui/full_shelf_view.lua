@@ -220,7 +220,7 @@ end
 
 function GridShelfWidget:_next()
     if self.page < self.pages then return self:_change_page(1) end
-    return true
+    return true -- 0.6.276：已经是末页，右键/向左滑都没有下一页，就停在末页（不环回首页）。
 end
 
 function GridShelfWidget:_notify_page()

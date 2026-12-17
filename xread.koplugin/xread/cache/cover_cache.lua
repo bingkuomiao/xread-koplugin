@@ -29,7 +29,6 @@ function CoverCache:new(cache_dir, base_url, client_getter)
     Safe.safe(o.migrateLegacy, o)     -- 清掉旧命名（纯 md5）的孤儿封面，只做一次
     return o
 end
-
 function CoverCache:keyFor(book, max_w, max_h)
     local seed = tostring(book.bookUrl or "") .. "|"
         .. tostring(book.coverUrl or "") .. "|"
@@ -61,11 +60,9 @@ local function bookFingerprint(book)
     end
     return string.format("%08x", h)
 end
-
 function CoverCache:fileNameFor(book, max_w, max_h)
     return bookFingerprint(book) .. "-" .. self:keyFor(book, max_w, max_h) .. ".png"
 end
-
 function CoverCache:pathFor(book, max_w, max_h)
     local path = self.dir .. "/" .. self:fileNameFor(book, max_w, max_h)
     local f = io.open(path, "rb")
@@ -186,7 +183,6 @@ function CoverCache:migrateLegacy()
     end
     JC.atomic_write(marker, "3\n")
 end
-
 local function fetch(url)
     local chunks = {}
     -- 封面走懒加载队列，一张卡太久会拖累翻页交互：单张 8s。
@@ -372,12 +368,10 @@ end
 function CoverCache:rawErrPath(book, max_w, max_h)
     return self.dir .. "/.rawerr_" .. self:keyFor(book, max_w, max_h)
 end
-
 function CoverCache:writeRawError(book, err, max_w, max_h)
     local f = io.open(self:rawErrPath(book, max_w, max_h), "w")
     if f then f:write(tostring(err or "")); f:close() end
 end
-
 function CoverCache:readRawError(book, max_w, max_h)
     local p = self:rawErrPath(book, max_w, max_h)
     local f = io.open(p, "r")
@@ -409,7 +403,6 @@ end
 local FAIL_TTL_HARD = 30 * 60
 local FAIL_TTL_SOFT = 3 * 60
 local failed_until = {}
-
 local function isHardFail(err)
     local s = tostring(err or "")
     return s:find("unsupported image format", 1, true) ~= nil
@@ -418,7 +411,6 @@ local function isHardFail(err)
         or s:find("HTTP 400", 1, true) ~= nil
         or s:find("no url", 1, true) ~= nil
 end
-
 function CoverCache:recentlyFailed(book, max_w, max_h)
     local key = self:keyFor(book, max_w, max_h)
     local until_t = failed_until[key]

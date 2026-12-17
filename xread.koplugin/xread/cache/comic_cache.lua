@@ -19,7 +19,6 @@ M.MIN_BYTES = 1024
 function M.pathIsComicPack(path)
     return tostring(path or ""):sub(-4):lower() == ".cbz"
 end
-
 local function sizeOf(path)
     local attr = lfs.attributes(path)
     if not attr or attr.mode ~= "file" then return nil end
@@ -81,11 +80,9 @@ function M.markDone(path, images)
     f:write(tostring(tonumber(images) or 0))
     f:close()
 end
-
 function M.clearDone(path)
     Safe.probe(os.remove, path .. ".done")
 end
-
 function M.hasDone(path)
     return lfs.attributes(path .. ".done", "mode") == "file"
 end
@@ -96,7 +93,6 @@ end
 function M.manPath(path)
     return tostring(path) .. ".man"
 end
-
 function M.writeMan(path, info)
     info = info or {}
     local function clean(s) return (tostring(s or ""):gsub("%s", "")) end
@@ -109,7 +105,6 @@ function M.writeMan(path, info)
         info.complete and 1 or 0, clean(info.src or "pack"), os.time())
     return JC.atomic_write(M.manPath(path), payload)
 end
-
 function M.readMan(path)
     local s = JC.read_text(M.manPath(path)) or ""
     local t = {}

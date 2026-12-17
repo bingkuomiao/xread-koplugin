@@ -27,8 +27,9 @@ q = read(quick)
 b = read(backend)
 
 cases = [
-    (h, "self.client:saveBook(r)", "搜书加入书架 saveBook"),
-    (q, "self.client:saveBook(found_book)", "换源后保存书籍"),
+    # 0.7.58：搜书加入书架已从单本 saveBook 改为批量 upsert；换源保留书架位置走 setBookSource。
+    (h, "self.client:batchBooks({ r }, \"upsert\")", "搜书加入书架 batchBooks"),
+    (q, "self.client:setBookSource(old_url, new_url, src_url)", "换源后原位更新书源"),
 ]
 for text, call, label in cases:
     pos = text.find(call)
@@ -42,8 +43,8 @@ for text, call, label in cases:
         print(f"FAIL: {label} 没有异常守卫")
         sys.exit(1)
 
-if "Err.safe(\"net\", \"quick.save_book\"" not in q or "save_err" not in q:
-    print("FAIL: 换源 saveBook 未保留 err_id")
+if "Err.safe(\"net\", \"quick.save_book\"" not in q or "save_book_failed err=%s" not in q:
+    print("FAIL: 换源 setBookSource 未保留失败原因")
     sys.exit(1)
 
 if "function XRead:runQuiet(fn)" not in b:

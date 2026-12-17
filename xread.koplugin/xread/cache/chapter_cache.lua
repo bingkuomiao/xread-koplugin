@@ -28,7 +28,6 @@ function ChapterCache.detachNotify() _onPut = nil end
 
 -- 分片首行的章节身份前缀。写成注释行，被误当正文读到时也不会显示出来 （get 里始终会剥掉这一行）。
 local HEAD = "--xread:ch="
-
 local function safeName(s)
     s = tostring(s or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
     if #s > 60 then s = s:sub(1, 60) end
@@ -45,7 +44,6 @@ local DIR_CACHE_MAX = 500
 local MIN_BYTES = 32
 
 local uniqSuffix = JC.uniq_suffix
-
 function ChapterCache:new(root)
     local dir = root or (DataStorage:getDataDir() .. "/xread_books/chapters")
     util.makePath(dir)
@@ -80,7 +78,6 @@ function ChapterCache:dirFor(book)
     end
     return dir
 end
-
 function ChapterCache:pathFor(book, index)
     return string.format("%s/%05d.txt", self:dirFor(book), index)
 end
@@ -196,7 +193,6 @@ end
 function ChapterCache.purgeDir(dir)
     return JC.purge(dir)
 end
-
 function ChapterCache:remove(book)
     local dir = self:dirFor(book)
     Safe.safe(function()
@@ -262,15 +258,12 @@ end
 
 --- 目录占用/统计/回收统一走 data/json_cache；本模块只绑定分片文件模式。
 local SHARD_PATTERN = "^0*[%d]+%.txt$"
-
 function ChapterCache:pathBytes(dir)
     return JC.dir_bytes(dir)
 end
-
 function ChapterCache:dirBytes(dir)
     return JC.dir_bytes(dir, SHARD_PATTERN)
 end
-
 function ChapterCache:stats()
     return JC.stats(self.root, SHARD_PATTERN)
 end

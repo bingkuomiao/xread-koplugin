@@ -64,6 +64,24 @@ function M.start(opts)
     return pid
 end
 
+-- 只等待 pid 退出的轻量轮询：供不写结果文件的后台任务复用；超时 kill 并回调 on_done。
+function M.watchPid(pid, opts)
+    opts = opts or {}
+    local interval = tonumber(opts.interval) or 0.5
+    local max_tries, tries = tonumber(opts.max_tries) or 20, 0
+    Poll.every(interval, function()
+        tries = tries + 1
+        local done = false
+        Err.probe("net", "net.poll", function() done = ffiutil.isSubProcessDone(pid, false) end)
+        if done or tries >= max_tries then
+            if not done then Err.probe("net", "net.kill", ffiutil.terminateSubProcess, pid) end
+            if type(opts.on_done) == "function" then Err.safe("net", "net.done", nil, opts.on_done) end
+            return false
+        end
+        return true
+    end, opts.first or interval)
+end
+
 function M.watch(pid, opts)
     local interval = tonumber(opts.interval) or 0.15
     local timeout = tonumber(opts.timeout) or 25
