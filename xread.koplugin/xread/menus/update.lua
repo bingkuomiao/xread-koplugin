@@ -215,7 +215,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         end
     end
 
-    local BOOT_RETRY_MAX = 60
+    local BOOT_RETRY_MAX = 200
 
     function XRead:applyBootTarget()
         if Autotest.enabled() then return end
@@ -230,17 +230,18 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             local top = UIManager:getTopmostVisibleWidget()
             local own_top = (top == self._home_view) or (top == self._shelf_view)
             local base_ui = self.ui or Context.current(self)
-            -- 0.7.51：启动首帧可能还没入栈（top 为 nil），或慢设备上原生文件管理器
-            -- 要晚于旧 7.5s 窗口才稳定；等待到顶层是自身根页/FileManager 再进入目标页，
-            -- 避免首页被随后入栈的 FileManager 盖住，升级重启后停留在原生界面。
-            if not own_top and (top == nil or (top ~= base_ui and top ~= Context.current(self))) then
+            -- 0.7.55：只要 FileManager 已显示就直接进入目标页；0.7.51 等顶层必须等于
+            -- FileManager，会被启动期临时提示/浮层拖到数秒甚至几十秒，看起来像启动页没生效。
+            local base_ready = base_ui ~= nil and UIManager:isWidgetShown(base_ui)
+            if not own_top and not base_ready and (top == nil or (top ~= base_ui and top ~= Context.current(self))) then
                 if attempt < BOOT_RETRY_MAX then
-                    Timer.after("menu.update.boot_retry", 1.0, function() go(attempt + 1) end)
+                    Timer.after("menu.update.boot_retry", 0.1, function() go(attempt + 1) end)
                 else
                     logger.warn("xread boot_target wait timeout", target, tostring(top))
                 end
                 return
             end
+            logger.info("xread boot_target open", target, "attempt=" .. tostring(attempt))
             if target == "shelf" then
                 if self._home_view and not self._home_view._miu_closed then
                     UIManager:close(self._home_view)
@@ -252,7 +253,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 self:openHome()
             end
         end
-        Timer.after("menu.update.boot_start", 1.5, function() go(1) end)
+        Timer.after("menu.update.boot_start", 0.05, function() go(1) end)
     end
 end
 

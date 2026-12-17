@@ -1,7 +1,5 @@
 -- xread.koplugin/xread/cache/meta_cache.lua
--- 轻量元数据缓存：书架列表 / 章节目录，落到本地 JSON。
--- 目的：进书架、开书不再每次都等网络；缓存命中秒开，后台再静默刷新。
--- 所有读写都有 pcall 保护，坏缓存直接视为未命中，绝不影响主流程。
+-- 轻量元数据缓存：书架/目录落本地 JSON；坏缓存视为未命中，不影响主流程。
 
 local Safe = require("xread.core.err").scope("metacache")
 local DataStorage = require("datastorage")
@@ -125,6 +123,7 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     end
     if changed then
         local moved = false
+        local was_dirty = d.order_dirty == true
         if hit_pos and hit_pos > 1 then
             local hit = table.remove(d.books, hit_pos)
             table.insert(d.books, 1, hit)
@@ -135,7 +134,7 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
         d.time = os.time()
         self._shelf_memo = nil
         local ok = writeJson(self:shelfPath(), d)
-        if ok and moved then self:notifyOrderDirty() end
+        if ok and (moved or was_dirty) then self:notifyOrderDirty() end
         return ok
     end
     return nil
@@ -148,6 +147,7 @@ function MetaCache:applyServerProgress(book_url, p)
     local want = tostring(book_url or "")
     for i, b in ipairs(d.books) do
         if tostring(b.bookUrl or b.name or "") == want then
+            local was_dirty = d.order_dirty == true
             if tonumber(p.durChapterIndex) then b.durChapterIndex = tonumber(p.durChapterIndex) end
             if tonumber(p.durChapterPos) then b.durChapterPos = tonumber(p.durChapterPos) end
             if tonumber(p.durChapterTime) then b.durChapterTime = XUtil.normTime(p.durChapterTime) end
@@ -162,7 +162,7 @@ function MetaCache:applyServerProgress(book_url, p)
             d.time = os.time()
             self._shelf_memo = nil
             local ok = writeJson(self:shelfPath(), d)
-            if ok and moved then self:notifyOrderDirty() end
+            if ok and (moved or was_dirty) then self:notifyOrderDirty() end
             return ok
         end
     end

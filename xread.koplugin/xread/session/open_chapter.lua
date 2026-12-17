@@ -492,6 +492,8 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         local forked = self:_spawnNetTask(function()
             guard(function() client:saveBookProgress(book, zero) end)
             guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
+        end, function()
+            guard(function() if meta_cache:orderDirty() then meta_cache:notifyOrderDirty() end end)
         end)
         if not forked then
             -- 没有 ffiutil 的老环境：只写本地书架，不在 UI 线程发请求

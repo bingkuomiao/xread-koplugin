@@ -23,9 +23,7 @@ local Json = require("xread.core.json")
 
 local M = {}
 
--- 首页重建合并窗口（秒）：0.6.209 把首页 flow 拆出去时，这个常量只留在了
--- autotest_home_flow 的局部作用域里，生产方法 _refreshHomeIfOpen 反而读到 nil，
--- 保存地址/账号后一刷新就 “attempt to compare number with nil”。常量回到唯一使用者。
+-- 首页重建合并窗口（秒）
 local HOME_REBUILD_MIN_INTERVAL = 0.6
 local function norm_time(v)
     v = tonumber(v) or 0
@@ -33,9 +31,7 @@ local function norm_time(v)
 end
 local function now_ms() return os.time() * 1000 end
 
---- 0.7.51：同步时把本地当前书架顺序（含「刚读置顶」）经 bookshelf/order 推给后端。
--- 返回 (是否推送成功, 排序后的新远端书架)。只比较两端都存在的书，避免本地独有书干扰；
--- 本地缺少远端新书时不做排序，交给合并以远端完整顺序为准。
+--- 0.7.51：同步时把本地当前书架顺序经 bookshelf/order 推给后端。
 local function orderUrls(books)
     local out = {}
     for _i, b in ipairs(books or {}) do
@@ -60,6 +56,8 @@ local function runSilentOrderSync(self)
     local urls = orderUrls(meta:getShelf(nil))
     if #urls == 0 then meta:clearOrderDirty() return end
     self._silent_order_running = true
+    self._silent_order_again = false
+    logger.info("xread silent_order start n=" .. tostring(#urls))
     local path = Subproc.tmpPath("order", "json")
     local function finish(ok, data)
         self._scheduleIdle("home.silent_order_apply", function()
@@ -71,21 +69,23 @@ local function runSilentOrderSync(self)
                 if sameUrls(orderUrls(current), urls) then meta:clearOrderDirty() end
                 meta:putShelf(meta:mergeShelf(data.books, current) or data.books)
             end)
+            logger.info("xread silent_order ok dirty=" .. tostring(meta:orderDirty()))
             if meta:orderDirty() then self._silent_order_again = true end
             if self._silent_order_again then
                 self._silent_order_again = false
-                self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = 0.4 })
+                self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = 0.4 })
             end
             return
         end
         self._silent_order_fails = (self._silent_order_fails or 0) + 1
+        logger.warn("xread silent_order fail count=" .. tostring(self._silent_order_fails))
         if self._silent_order_again then
             self._silent_order_again = false
-            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = 0.4 })
+            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = 0.4 })
         elseif self._silent_order_fails <= 3 then
-            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = 4 * (2 ^ (self._silent_order_fails - 1)) })
+            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = 4 * (2 ^ (self._silent_order_fails - 1)) })
         end
-        end, { quiet = 1.5, max_wait = 300, step = 0.3, first = 0.1 })
+        end, { quiet = 1.5, max_wait = 10, step = 0.3, first = 0.1 })
     end
     local pid = Subproc.start{ path = path, log_tag = "home.order", child = function()
         local ok, res = Err.safe("misc", "home.order.run", nil, function() return client:reorderBooks(urls) end)
@@ -110,7 +110,8 @@ end
 local function scheduleSilentOrderSync(self, delay)
     if Subproc.in_child or Autotest.enabled() or not self.meta_cache then return end
     self._silent_order_fails = 0
-    self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = tonumber(delay) or 1.2 })
+    logger.info("xread silent_order schedule delay=" .. tostring(delay or 1.2))
+    self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = tonumber(delay) or 1.2 })
 end
 
 local function syncRemoteOrder(client, remote, local_books)

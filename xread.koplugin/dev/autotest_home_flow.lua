@@ -986,6 +986,48 @@ function M.install(env)
                     pcall(function() Repaint.close(view) end)
                 end)
             end)
+        elseif flow == "silent_order_unit" then
+            UIManager:scheduleIn(4, function()
+                local okp, err = pcall(function()
+                    local MetaCache = require("xread.cache.meta_cache")
+                    local Json = require("xread.core.json")
+                    local dir = "/tmp/xread_silent_order_unit"
+                    os.execute("rm -rf " .. dir)
+                    require("util").makePath(dir)
+                    local mc = MetaCache:new(dir)
+                    local function mk(u) return { bookUrl = u, name = u, durChapterIndex = 0, durChapterTime = 0 } end
+                    local function raw(order, dirty)
+                        local f = io.open(dir .. "/shelf.json", "w")
+                        f:write(Json.encode({ time = os.time(), books = order, order_dirty = dirty and true or nil }))
+                        f:close()
+                        mc._shelf_memo = nil
+                    end
+                    local hits = 0
+                    mc.on_order_dirty = function() hits = hits + 1 end
+                    raw({ mk("u:a"), mk("u:b"), mk("u:c") }, false)
+                    mc:updateShelfProgress("u:c", 1, os.time(), {})
+                    local hits1, dirty1 = hits, mc:orderDirty()
+                    local top1 = mc:getShelf(nil)[1].bookUrl
+                    -- 子进程已把 C 置顶并标脏，父进程随后只更新进度（不再移动）也必须通知调度
+                    raw({ mk("u:c"), mk("u:a"), mk("u:b") }, true)
+                    mc:updateShelfProgress("u:c", 2, os.time(), {})
+                    local hits2, dirty2 = hits, mc:orderDirty()
+                    -- 干净且未移动时不应重复通知
+                    mc:clearOrderDirty()
+                    mc:updateShelfProgress("u:c", 3, os.time(), {})
+                    local hits3, clean = hits, not mc:orderDirty()
+                    os.execute("rm -rf " .. dir)
+                    local ok = hits1 == 1 and hits2 == 2 and hits3 == 2
+                        and dirty1 and dirty2 and clean and top1 == "u:c"
+                    mark(string.format(
+                        "flow=silent_order_unit done hits1=%d hits2=%d hits3=%d dirty1=%s dirty2=%s clean=%s top=%s verdict=%s",
+                        hits1, hits2, hits3, tostring(dirty1), tostring(dirty2), tostring(clean), tostring(top1),
+                        ok and "PASS" or "FAIL"))
+                end)
+                if not okp then
+                    mark("flow=silent_order_unit done verdict=FAIL reason=" .. tostring(err))
+                end
+            end)
         elseif flow == "shelf_page_cache_unit" then
             UIManager:scheduleIn(5, function()
                 local books = {}
