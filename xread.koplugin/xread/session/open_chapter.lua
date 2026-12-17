@@ -499,22 +499,19 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
         end
     end)
-    -- 开发验收：XREAD_AUTOTEST_JUMP=<章号> 开书后自动跳一次章（走和目录点章同一条
-    -- openAtChapter + land=start 路径），用于在模拟器里验证「跳章后页脚章节名」。
+    -- 开发验收：XREAD_AUTOTEST_JUMP=<章号> 首份文档真正打开（after_open）后再跳章；
+    -- 旧写法固定 3s 后跳，首开慢时会和并发 switchDocument 撞车被吞掉。
+    local jump_to
     if Autotest.enabled() and not SHARED._autotest_jump_done then
-        local jump_to = tonumber(os.getenv("XREAD_AUTOTEST_JUMP") or "")
-        if jump_to and jump_to > 0 then
-            SHARED._autotest_jump_done = true
-            Timer.after(Timer.key_for(self, "open_chapter.autotest_jump"), 3, function()
-                local _jt = XUtil.resolveReadableIndex(chapters, jump_to, 1) or jump_to -- 卷节点先解析
-                self:openAtChapter(book, chapters, _jt, nil, "start")
-            end)
-        end
+        jump_to = tonumber(os.getenv("XREAD_AUTOTEST_JUMP") or "")
+        if jump_to and jump_to > 0 then SHARED._autotest_jump_done = true end
     end
-    -- 开书全程静默：不再弹「已就绪 X 章 / 正在打开」提示
-    -- 剩余章节后台补，退出书籍即中断
+    -- 开书全程静默：不再弹「已就绪 X 章 / 正在打开」提示；剩余章节后台补，退出书籍即中断。
+    -- 0.7.44：后台补章也等 after_open 后再启动，避免子进程把后续章追加进正被
+    -- crengine 解析的 HTML（解析结果比 doc_last 多一章会让页脚错章）。
+    local pending_bg_job
     if contig_end < bg_last then
-        startBg{
+        pending_bg_job = {
             client = self.client,
             cache = self.chapter_cache,
             book = book,
@@ -526,6 +523,22 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             last = bg_last,
             target_bytes = target_bytes,
         }
+    end
+    if pending_bg_job or jump_to then
+        local base_after_open = after_open
+        after_open = function()
+            if base_after_open then Safe.safe(base_after_open) end
+            local job = pending_bg_job
+            pending_bg_job = nil
+            if SHARED.txt_path ~= path or SHARED.book ~= book then return end
+            if job then guard(function() startBg(job) end) end
+            if jump_to then
+                Timer.after(Timer.key_for(self, "open_chapter.autotest_jump"), 0.8, function()
+                    local _jt = XUtil.resolveReadableIndex(chapters, jump_to, 1) or jump_to
+                    self:openAtChapter(book, chapters, _jt, nil, "start")
+                end)
+            end
+        end
     end
 -- 首页/书架留在窗口栈当底衬：ReaderUI 是 covers_fullscreen 的，盖上去不会被画出来；先关掉会露一帧文件管理器
 -- （真机表现为点书闪一下 xread_books 目录）；返回时直接复用，也不用重取书架。

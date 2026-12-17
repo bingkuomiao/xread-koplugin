@@ -55,7 +55,6 @@ toolbar.chapter|1072x1448@300|compact|11
 toolbar.menu_label|1072x1448@300|compact|11
 toolbar.menu_item|1072x1448@300|compact|12
 toolbar.menu_hint|1072x1448@300|compact|11
-button.label|1072x1448@300|compact|13
 hero.title|1072x1448@300|standard|19
 hero.title_compact|1072x1448@300|standard|18
 hero.title_mini|1072x1448@300|standard|17
@@ -113,7 +112,6 @@ toolbar.chapter|1072x1448@300|standard|14
 toolbar.menu_label|1072x1448@300|standard|14
 toolbar.menu_item|1072x1448@300|standard|15
 toolbar.menu_hint|1072x1448@300|standard|14
-button.label|1072x1448@300|standard|16
 hero.title|1072x1448@300|large|21
 hero.title_compact|1072x1448@300|large|20
 hero.title_mini|1072x1448@300|large|19
@@ -171,7 +169,6 @@ toolbar.chapter|1072x1448@300|large|15
 toolbar.menu_label|1072x1448@300|large|16
 toolbar.menu_item|1072x1448@300|large|16
 toolbar.menu_hint|1072x1448@300|large|16
-button.label|1072x1448@300|large|18
 hero.title|600x800@167|compact|15
 hero.title_compact|600x800@167|compact|15
 hero.title_mini|600x800@167|compact|14
@@ -229,7 +226,6 @@ toolbar.chapter|600x800@167|compact|11
 toolbar.menu_label|600x800@167|compact|11
 toolbar.menu_item|600x800@167|compact|12
 toolbar.menu_hint|600x800@167|compact|11
-button.label|600x800@167|compact|13
 hero.title|600x800@167|standard|19
 hero.title_compact|600x800@167|standard|18
 hero.title_mini|600x800@167|standard|17
@@ -287,7 +283,6 @@ toolbar.chapter|600x800@167|standard|14
 toolbar.menu_label|600x800@167|standard|14
 toolbar.menu_item|600x800@167|standard|15
 toolbar.menu_hint|600x800@167|standard|14
-button.label|600x800@167|standard|16
 hero.title|600x800@167|large|21
 hero.title_compact|600x800@167|large|20
 hero.title_mini|600x800@167|large|19
@@ -345,7 +340,6 @@ toolbar.chapter|600x800@167|large|15
 toolbar.menu_label|600x800@167|large|16
 toolbar.menu_item|600x800@167|large|16
 toolbar.menu_hint|600x800@167|large|16
-button.label|600x800@167|large|18
 hero.title|1264x1680@300|compact|15
 hero.title_compact|1264x1680@300|compact|15
 hero.title_mini|1264x1680@300|compact|14
@@ -403,7 +397,6 @@ toolbar.chapter|1264x1680@300|compact|11
 toolbar.menu_label|1264x1680@300|compact|11
 toolbar.menu_item|1264x1680@300|compact|12
 toolbar.menu_hint|1264x1680@300|compact|11
-button.label|1264x1680@300|compact|13
 hero.title|1264x1680@300|standard|19
 hero.title_compact|1264x1680@300|standard|18
 hero.title_mini|1264x1680@300|standard|17
@@ -461,7 +454,6 @@ toolbar.chapter|1264x1680@300|standard|14
 toolbar.menu_label|1264x1680@300|standard|14
 toolbar.menu_item|1264x1680@300|standard|15
 toolbar.menu_hint|1264x1680@300|standard|14
-button.label|1264x1680@300|standard|16
 hero.title|1264x1680@300|large|21
 hero.title_compact|1264x1680@300|large|20
 hero.title_mini|1264x1680@300|large|19
@@ -519,4 +511,3 @@ toolbar.chapter|1264x1680@300|large|15
 toolbar.menu_label|1264x1680@300|large|16
 toolbar.menu_item|1264x1680@300|large|16
 toolbar.menu_hint|1264x1680@300|large|16
-button.label|1264x1680@300|large|18

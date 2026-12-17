@@ -14,7 +14,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-43 漫画下载中二次点击"
 
-PORT=7791
+PORT=7793
 export XREAD_COMIC_PORT=$PORT XREAD_COMIC_PAGES=12 XREAD_SLOW_MS=1000
 comic_src_start $PORT || { case_finish; exit 1; }
 

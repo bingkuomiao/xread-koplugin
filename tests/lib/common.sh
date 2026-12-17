@@ -259,7 +259,8 @@ comic_src_start() {
     COMIC_SRC_PID=$!
     local i=0
     while [ "$i" -lt 30 ]; do
-        if curl -s -m 2 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+        if curl -s -m 2 "http://127.0.0.1:$port/health" 2>/dev/null | grep -q 'comic fixture ok' \
+            && curl -s -m 2 "http://127.0.0.1:$port/__stats" 2>/dev/null | grep -q '"pages"'; then
             log "  comic fixture up on 127.0.0.1:$port (pid=$COMIC_SRC_PID)"
             return 0
         fi

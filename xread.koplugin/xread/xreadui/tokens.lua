@@ -155,8 +155,6 @@ M.type = {
     ["toolbar.menu_item"] = {"cfont", 11.2, 14.8, 9.5},
     ["toolbar.menu_hint"] = {"cfont", 10.7, 14.1, 9},
 
-    -- 通用按钮（text_button 默认档）
-    ["button.label"] = {"smallinfofont", 12, 16, nil},
 }
 
 --- 按角色取字号：Tokens.tf("list.title")。
