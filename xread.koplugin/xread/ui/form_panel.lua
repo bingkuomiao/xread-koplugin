@@ -138,10 +138,17 @@ end
 --   value_placeholder（默认「(未设置)」）
 function M.show(opts)
     local draft = opts.draft
+    local initial = {}
+    for _, f in ipairs(opts.fields or {}) do initial[f.key] = draft[f.key] end
     local m = M.metrics(opts.width)
     local FieldRow = makeFieldRow(m.face_row)
     local placeholder = opts.value_placeholder or _("(未设置)")
     local dialog
+    local function draftChanged()
+        for _, f in ipairs(opts.fields or {}) do
+            if draft[f.key] ~= initial[f.key] then return true end
+        end
+    end
 
     local function refreshDialog()
         -- 0.6.133 起就有的口径：替换式重开走 ui 局部刷，避免改一项整屏黑闪
@@ -165,9 +172,10 @@ function M.show(opts)
     end
 
     local function saveAndClose()
-        if opts.on_save then opts.on_save(draft) end
+        local changed = draftChanged()
+        if changed and opts.on_save then opts.on_save(draft) end
         Repaint.close(dialog)   -- 0.6.132：close 自带 full
-        if opts.on_after_close then opts.on_after_close() end
+        if opts.on_after_close then opts.on_after_close(changed) end
     end
 
     local rows = VerticalGroup:new{ align = "left" }

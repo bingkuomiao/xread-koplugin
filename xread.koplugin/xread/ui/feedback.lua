@@ -104,16 +104,33 @@ function M.attach(XRead, env)
     -- 晚几秒完全无所谓，没有理由占着主线程。
     -- 返回 true 表示已经交给子进程；false 表示环境没有 ffiutil（极老版本），
     -- 调用方自己决定要不要退化成同步请求。
-    function XRead:_spawnNetTask(fn)
+    function XRead:_spawnNetTask(fn, on_done)
         if not (ffiutil and type(ffiutil.runInSubProcess) == "function") then return false end
-        -- 0.6.205：子进程里的异常原来直接消失（父进程只看退出码）。包一层 Err.safe，
-        -- 失败时在诊断日志里留 E<模块><序号> + traceback，用户报障报号即可回查。
+        -- 0.6.205：子进程异常用 Err.safe 兜底并在诊断日志留 E 号 + traceback。
         local ok, pid = Err.safe("net", "net.fork", nil, ffiutil.runInSubProcess, function()
             Err.safe("net", "net.task", nil, fn)
         end, false)
         if ok and type(pid) == "number" then
-            reapSubProcessAsync(pid)
-            return true
+            if type(on_done) == "function" then
+                local tries = 0
+                local function poll()
+                    tries = tries + 1
+                    local done = Err.safe("net", "net.poll", nil,
+                        function() return ffiutil.isSubProcessDone(pid, false) end)
+                    if done or tries >= 20 then
+                        if not done then
+                            Err.safe("net", "net.kill", nil, ffiutil.terminateSubProcess, pid)
+                        end
+                        Err.safe("net", "net.done", nil, on_done)
+                    else
+                        Timer.fire("feedback", 0.5, poll)
+                    end
+                end
+                Timer.fire("feedback", 0.5, poll)
+            else
+                reapSubProcessAsync(pid)
+            end
+            return true, pid
         end
         return false
     end

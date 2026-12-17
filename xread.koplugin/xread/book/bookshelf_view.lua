@@ -148,14 +148,17 @@ function M.setup(env)
             -- 已经在开书就别抢网络：开书用的也是同步请求，会互相等
             if self._opening_book or SHARED.open_path then return end
             if self:_uiHasOverlay() then return end
-            local ok, books = Err.safe("net", "shelf.refresh", nil, function() return self.client:getBookshelf() end)
-            if ok and books and #books > 0 then
-                -- 0.6.190（Q3）：静默刷新也只合并、不覆盖，避免把本地顺序/较新进度冲掉。
-                local local_books = self.meta_cache:getShelf(nil)
-                books = self.meta_cache:mergeShelf(books, local_books) or books
-                self.meta_cache:putShelf(books)
-                logger.info("xread shelf refreshed in background")
-            end
+            local fetch = SHARED.fetchShelfAsync
+            if not fetch then return end
+            fetch(self, function(ok, books)
+                if ok and type(books) == "table" and #books > 0 then
+                    -- 0.6.190（Q3）：静默刷新也只合并、不覆盖，避免把本地顺序/较新进度冲掉。
+                    local local_books = self.meta_cache:getShelf(nil)
+                    books = self.meta_cache:mergeShelf(books, local_books) or books
+                    self.meta_cache:putShelf(books)
+                    logger.info("xread shelf refreshed in background")
+                end
+            end)
         end)
     end
 end

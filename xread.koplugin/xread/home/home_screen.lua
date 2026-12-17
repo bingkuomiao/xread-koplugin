@@ -25,9 +25,7 @@ function M.setup(env)
     local SHARED = env.SHARED
 
     function XRead:showHome(page)
-        -- 0.6.212：首次进入首页（当前没有首页实例）先给一帧骨架屏，再让同步构建
-        -- 在下一拍执行。只在“没有首页可保留”时生效；翻页/刷新/返回已有首页仍走
-        -- 原同步路径，避免多一次全屏刷新。
+        -- 0.6.212：首次进入首页且无首页实例时先给一帧骨架屏，下一拍再同步构建；翻页/刷新/返回已有首页走原路径。
         if not self._home_view and not self._home_skip_skeleton
             and not self._home_skeleton_pending then
             local Skeleton = require("xread.xreadui.skeleton")
@@ -51,21 +49,17 @@ function M.setup(env)
             end
         end
         Perf.begin("home_build")
-        -- 分段计时：每个取点只累加，构建结束打一行 home_parts，
-        -- 避免十几条 Perf.mark 的 print+flush 混进被测量的耗时里。
+        -- 分段计时：每个取点只累加，构建结束打一行 home_parts，避免 Perf.mark 混进被测量耗时。
         local seg = Perf.seg("home_build")
-        -- 注意：单实例收尾放在「数据已经准备好、马上要建新首页」处（见下方 MiuiHome.show 前），
-        -- 不能一进函数就关旧首页——否则中途取书架失败会只剩空白/底层视图可看。
+        -- 单实例收尾放在数据就绪、马上建新首页处，避免中途取书架失败只剩空白。
         local ttl = tonumber(self:getSetting("shelf_cache_ttl", "300")) or 300
         local books = self.meta_cache:getShelf(ttl)
         seg("shelf_read")
         if not books then
-            -- 缓存过期时先用旧缓存渲染（进度可能略旧），后台再静默刷新；
-            -- 避免从书架点返回时卡在同步网络请求上（真机表现为「返回没反应」）
+            -- 缓存过期但旧缓存可用：先渲染旧数据，后台静默刷新，避免返回首页等网络。
             books = self.meta_cache:getShelf(nil)
             if books then
-                -- 去重 + 节流：反复进出首页原来会叠出多个 1s 后的同步 getBookshelf。
-                -- 只保留一个待执行的刷新，且 60s 内不重复拉。
+                -- 节流去重：只保留一个待执行刷新，60s 内不重复拉。
                 local last = self._home_refresh_at or 0
                 if not self._home_refresh_pending and os.time() - last >= 60 then
                     self._home_refresh_pending = true
@@ -77,50 +71,57 @@ function M.setup(env)
                         local shelf = SHARED.shelf_view
                         if shelf and not shelf._miu_closed then return end
                         if not self.client.accessToken then return end
-                        -- 0.6.137：这次刷新的结果只写缓存（当前首页不会重建），
-                        -- 却原来是同步 HTTP —— 后端一慢就把首页冻住，用户正好在这时
-                        -- 点菜单，表现为「点阅读X/插件管理没反应」。改到子进程跑：
+                        -- 0.6.137：刷新结果只写缓存，改到子进程跑，避免后端慢时冻结首页;
                         -- 子进程写完缓存文件，下次 getShelf 按 mtime 自动取到新数据。
                         local client, meta = self.client, self.meta_cache
                         local forked = self:_spawnNetTask(function()
                             local ok2, fresh2 = Safe.safe(function() return client:getBookshelf() end)
                             if ok2 and fresh2 and #fresh2 > 0 then
-                                Safe.safe(function() meta:putShelf(fresh2) end)
+                                Safe.safe(function()
+                                    local local_books = meta:getShelf(nil)
+                                    meta:putShelf(meta:mergeShelf(fresh2, local_books) or fresh2)
+                                end)
                             end
                         end)
                         if not forked then
                             -- 没有 ffiutil 的老环境：保持原来的同步请求
                             local ok, fresh = Safe.safe(function() return client:getBookshelf() end)
-                            if ok and fresh and #fresh > 0 then meta:putShelf(fresh) end
+                            if ok and fresh and #fresh > 0 then meta:putShelf(meta:mergeShelf(fresh, meta:getShelf(nil)) or fresh) end
                         end
                     end)
                 end
             end
         end
         if not books then
-            -- 0.6.111：账号/地址切换窗口期，缓存刚被清、还没用新账号回填。
-            -- 这里绝不自行探活取书架：一是取书架失败会弹「首页加载失败 / 暂时取不到书架」，
-            -- 正好盖住 doLogin 即将给出的「请检查用户名或密码」（用户改错账号时看懂是账号问题）；
-            -- 二是保留旧首页在屏，不打断用户。等 doLogin 回填缓存后再统一刷新。
+            -- 账号/地址切换窗口期缓存刚清空：不自行探活，保留旧首页等 doLogin 回填。
             if self._auth_switching then return end
-            -- 本地完全没有书架缓存（首次安装 / 清过缓存）：
-            -- 先探活再请求，地址不通时 2.5s 内给出明确提示，而不是卡到 socket 超时。
+            -- 冷启动无缓存：探活后异步拉书架，不阻塞主线程。
             if self._home_loading then return end
             self._home_loading = true
             Perf.mark("boot_net", "cold=1")
-            local accepted = self:withBackend(function()
+            local function done_cold(ok, res)
                 self._home_loading = false
-                local ok, res = Safe.safe(function() return self.client:getBookshelf() end)
                 Perf.mark("boot_net_done", "ok=" .. tostring(ok) .. ",n=" .. tostring(ok and type(res) == "table" and #res or 0))
+                local away = self._opening_book or SHARED.open_path
+                    or (self._shelf_view and not self._shelf_view._miu_closed)
                 if ok and type(res) == "table" and #res > 0 then
                     self.meta_cache:putShelf(res)
-                    self:showHome(page)
-                else
+                    if not away then self:showHome(page) end
+                elseif not away then
                     self:showBackendIssue{
                         title = _("首页加载失败"),
                         msg = _("暂时取不到书架"),
                         note = _("可以先看本地缓存。"),
                     }
+                end
+            end
+            local accepted = self:withBackend(function()
+                local fetch = SHARED.fetchShelfAsync
+                if fetch then
+                    fetch(self, done_cold)
+                else
+                    local ok, res = Safe.safe(function() return self.client:getBookshelf() end)
+                    done_cold(ok and type(res) == "table", res)
                 end
             end, { on_fail = function() self._home_loading = false end })
             if not accepted then self._home_loading = false end
@@ -152,8 +153,7 @@ function M.setup(env)
         end
         local layout = Layout.shelf(#page_books)
         local show_n = #page_books
-        -- 预取本页书籍的章节目录（hero 最近在读优先），点书秒开。
-        -- 0.6.260：预取不参与首帧，挪到首页上屏之后再跑（原来在首帧关键路径上占 10–15ms）。
+        -- 0.6.260：预取不参与首帧，挪到首页上屏之后再跑（原来占首帧 10–15ms）。
         local defer_books, defer_page_books = books, page_books
         seg("prefetch")
         local cover_paths = self:prepareCovers(page_books, 1, show_n, layout, true)
@@ -166,9 +166,7 @@ function M.setup(env)
         -- 0.6.278：选书规则收口到 MetaCache:pickRecent（原来这里、feature_home、main 各一份）。
         local last_url = self._last_open_book_url or self:getSetting("last_book_url", "")
         local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
-        -- hero 不在当前书架页时单独备好封面。
-        -- 注意必须把 prepareCovers 的返回值合并回 cover_paths：原来只 pcall 不接返回值，
-        -- 首页左上角那张封面永远是空白的（书架里同一本书却有图）。
+        -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
         if cover_paths[hero_book] == nil then
             local ok_hero_cover, hero_covers = Safe.safe(function()
                 return self:prepareCovers({ hero_book }, 1, 1, layout, true)

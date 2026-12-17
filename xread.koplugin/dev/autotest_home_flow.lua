@@ -1955,10 +1955,10 @@ function M.install(env)
                 end)
             end)
         elseif flow == "dialog_btn_polish" then
-            -- 0.7.39 回归：
+            -- 0.7.48 回归：
             -- 1) 同一张卡 setContent 从「正在检查」原地切到单按钮结果（不新建卡）；
-            -- 2) 单按钮宽度≤内容区一半且水平居中，按钮行上下留白对称（按下反色块居中）；
-            -- 3) 检查更新确认卡复用同一张卡原地切换出「忽略/升级」双按钮。
+            -- 2) 单按钮宽 = 卡片内宽（左右边框之间），按下整块第三段；文字垂直居中；
+            -- 3) 检查更新确认卡复用同一张卡原地切换出「忽略/升级」双按钮同样铺满半区。
             UIManager:scheduleIn(3, function()
                 local MessageBox = require("xread.ui.message_box")
                 local Overlay = require("xread.ui.overlay")
@@ -1969,7 +1969,7 @@ function M.install(env)
                 }
                 UIManager:scheduleIn(0.5, function()
                     box1:setContent{
-                        msg = "当前 0.7.39 已是最新版本",
+                        msg = "当前 0.7.48 已是最新版本",
                         buttons = { { text = "知道了", bold = true } },
                     }
                     UIManager:scheduleIn(0.5, function()
@@ -1977,18 +1977,28 @@ function M.install(env)
                         local b = box1._btn_widgets and box1._btn_widgets[1]
                         local f = box1._card_frame
                         local border = box1._m.border
-                        local center_diff = -1
-                        local bottom_inner_gap = -1
-                        if b and f and b.dimen and f.dimen then
-                            center_diff = math.abs((b.dimen.x + b.dimen.w / 2) - Screen:getWidth() / 2)
-                            bottom_inner_gap = (f.dimen.y + f.dimen.h) - (b.dimen.y + b.dimen.h) - border
+                        local center_diff, bottom_inner_gap, top_gap, text_dy = -1, -1, -1, -1
+                        if b and f and f.dimen and b._abs_x and b._abs_y then
+                            local bw_abs, bh_abs = b.width or 0, b.height or 0
+                            center_diff = math.abs((b._abs_x + bw_abs / 2) - Screen:getWidth() / 2)
+                            bottom_inner_gap = (f.dimen.y + f.dimen.h) - (b._abs_y + bh_abs) - border
+                            local divider_bottom = f.dimen.y + border + box1.pad
+                                + box1._content_h + box1.div_h
+                            top_gap = b._abs_y - divider_bottom
+                            local tw_h = b._tw and b._tw:getSize().h or 0
+                            local center_box = b._bg and b._bg[1]
+                            if center_box and center_box.dimen
+                                and center_box.dimen.h == bh_abs and tw_h <= bh_abs then
+                                text_dy = math.abs((bh_abs - tw_h) / 2 + tw_h / 2 - bh_abs / 2)
+                            end
                         end
                         mark(string.format(
-                            "dialog_polish single reuse=%s inner_w=%d btn_w=%d row_x=%d gap=%d pad=%d center_diff=%d bottom_gap=%d",
-                            tostring(live == box1), box1.inner_w or -1,
+                            "dialog_polish single reuse=%s inner_w=%d card_w=%d btn_w=%d row_x=%d gap=%d pad=%d btn_h=%d action_h=%d center_diff=%d top_gap=%d bottom_gap=%d text_dy=%d",
+                            tostring(live == box1), box1.inner_w or -1, box1.card_w or -1,
                             (box1._btn_widths and box1._btn_widths[1]) or -1,
                             box1._btn_row_x or -1, box1._action_gap or -1,
-                            box1.pad or -1, center_diff, bottom_inner_gap))
+                            box1.pad or -1, (b and b.dimen and b.dimen.h) or -1,
+                            box1._action_h or -1, center_diff, top_gap, bottom_inner_gap, text_dy))
                         box1:close()
                         UIManager:scheduleIn(0.6, function()
                             local box2 = MessageBox.show{
@@ -2001,13 +2011,26 @@ function M.install(env)
                                 },
                             }
                             UIManager:scheduleIn(0.5, function()
+                                local b2 = box2._btn_widgets and box2._btn_widgets[2]
+                                local f2 = box2._card_frame
+                                local border2 = box2._m.border
+                                local bottom2, top2, center2 = -1, -1, -1
+                                if b2 and f2 and f2.dimen and b2._abs_x and b2._abs_y then
+                                    local bw2 = b2.width or 0
+                                    bottom2 = (f2.dimen.y + f2.dimen.h)
+                                        - (b2._abs_y + (b2.height or 0)) - border2
+                                    top2 = b2._abs_y - (f2.dimen.y + border2 + box2.pad
+                                        + box2._content_h + box2.div_h)
+                                    center2 = math.abs((b2._abs_x + bw2 / 2)
+                                        - (f2.dimen.x + border2 + box2.card_w * 0.75))
+                                end
                                 mark(string.format(
-                                    "dialog_polish double inner_w=%d w1=%d w2=%d row_x=%d gap=%d pad=%d",
-                                    box2.inner_w or -1,
+                                    "dialog_polish double inner_w=%d card_w=%d w1=%d w2=%d row_x=%d gap=%d pad=%d top_gap=%d bottom_gap=%d half_center_diff=%d",
+                                    box2.inner_w or -1, box2.card_w or -1,
                                     (box2._btn_widths and box2._btn_widths[1]) or -1,
                                     (box2._btn_widths and box2._btn_widths[2]) or -1,
                                     box2._btn_row_x or -1, box2._action_gap or -1,
-                                    box2.pad or -1))
+                                    box2.pad or -1, top2, bottom2, center2))
                                 -- 模拟检查更新发现新版本：确认卡复用同一张 box2 原地切换
                                 self._update_manifest = {}
                                 self._update_info = { newer = true, remote_version = "0.7.40" }

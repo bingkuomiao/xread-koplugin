@@ -45,8 +45,7 @@ function M.setup(env)
             -- 的返回路径」），释放会被拒绝，3000 章目录继续常驻 —— 兜底等于没兜。
             self:releaseReadingState("open_home", true)
         end
-        -- 本地已有书架缓存：直接渲染，不为了登录态先卡一次网络。
-        -- （首页的封面/进度刷新都会在后台补，登录态仅在写操作时才需要）
+        -- 本地已有书架缓存直接渲染；首次无缓存才联网（先 2.5s 探活）。
         local cached = self.meta_cache:getShelf(nil)
         if cached and #cached > 0 then
             self:showHome()
@@ -78,6 +77,7 @@ function M.setup(env)
     function XRead:_rebuildHomeNow()
         -- 0.7.11：阅读中绝不把首页重新 show 到顶层。真机日志（19:52:53 点封面）
         if self._opening_book or SHARED.open_path then return end
+        if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         self._home_rebuild_at = precise_now()
         -- 关键：绝不在这里提前关旧首页。
@@ -87,6 +87,7 @@ function M.setup(env)
     function XRead:_refreshHomeIfOpen()
         -- 0.7.11：同上，提前拦住，避免连「稍后重建」的 debounce 都排进队列。
         if self._opening_book or SHARED.open_path then return end
+        if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         local now = precise_now()
         local last = tonumber(self._home_rebuild_at) or 0
@@ -117,7 +118,7 @@ function M.setup(env)
                     function() return Json.encode({ ok = true, books = books }) end)
                 if ok_enc then text = enc end
             end
-            Subproc.write(path, text)
+            Subproc.writeAtomic(path, text)
         end }
         if not pid then
             local ok, books = Err.safe("misc", "home.shelf.load", nil,
@@ -135,6 +136,7 @@ function M.setup(env)
             end,
             on_fail = function(reason) deliver(false, reason) end })
     end
+    SHARED.fetchShelfAsync = fetchShelfAsync
     -- 最近阅读卡片右上角刷新：只更新 hero 一张卡；网络请求放子进程，不阻塞首页。
     function XRead:refreshRecentBook()
         if Autotest.enabled() then
@@ -409,7 +411,7 @@ function M.setup(env)
             local ok, res = Err.safe("misc", "home.sync.run", nil, compute)
             local ok_enc, text = Err.safe("misc", "home.sync.enc", nil,
                 function() return Json.encode(ok and res or { ok = false, why = "run" }) end)
-            Subproc.write(path, ok_enc and text or '{"ok":false}')
+            Subproc.writeAtomic(path, ok_enc and text or '{"ok":false}')
         end }
         local seen_lines, last_shown = 0, nil
         local function flush_progress()
@@ -450,15 +452,18 @@ function M.setup(env)
     end
     -- 首页「同步」：把插件本地记录的书籍进度推到后端。
     function XRead:syncProgressFromHome(opts)
+        if self._sync_home_pending then return end
         local _sync_now = WallClock.now()
         if (_sync_now - (self._sync_home_at or 0)) < 2.0 then
             logger.debug("[XRead][sync_home] dedupe")
             return
         end
         self._sync_home_at = _sync_now
+        self._sync_home_pending = true
         local no_push = type(opts) == "table" and opts.no_push == true
-        self:withBackend(function()
-            if not self:ensureLogin() then return end
+        local function finish_sync() self._sync_home_pending = nil end
+        local accepted = self:withBackend(function()
+            if not self:ensureLogin() then finish_sync() return end
             local local_books = self.meta_cache:getShelf(nil) or {}
             local n_local = #local_books
             if n_local > 0 then
@@ -500,8 +505,10 @@ function M.setup(env)
                     end
                     Err.safe("misc", "home.refresh2", nil, function() self:_refreshHomeIfOpen() end)
                 end)
+                finish_sync()
             end)
-        end)
+        end, { on_fail = finish_sync })
+        if not accepted then finish_sync() end
     end
     -- 搜书并加入书架：按书名搜启用书源，结果点一下即 saveBook
     function XRead:searchAndAddBook()
@@ -593,37 +600,44 @@ function M.setup(env)
     function XRead:buildHomeActions()
         return {
             { icon_key = "refresh", label = _("更新"), callback = function()
-                -- 拉取最新书架，写回缓存后重建整个首页。
+                if self._home_update_pending then return end
+                self._home_update_pending = true
                 if Autotest.enabled() then Autotest.log("refresh_tap") end
-                -- 顶部同步图标亮「更新中」：探活是异步的（fork + 轮询），这段 UI
-                -- 空闲窗口足以让状态栏把状态画出来；任务各出口统一 clear。
                 Err.safe("misc", "home.activity.set", nil, function() ActivityStatus.set(_("更新中")) end)
-                local function done() Err.safe("misc", "home.activity.clear", nil, function() ActivityStatus.clear() end) end
+                local function done()
+                    self._home_update_pending = nil
+                    Err.safe("misc", "home.activity.clear", nil, function() ActivityStatus.clear() end)
+                end
                 -- withBackend 在地址为空/冷却期会直接返回 false 且不走 on_fail，
                 -- 这里兜底清状态，避免「更新中」残留在状态栏。
                 local started = self:withBackend(function()
                     if not self:ensureLogin() then done() return end
                     fetchShelfAsync(self, function(ok, books)
-                        if ok and type(books) == "table" and #books > 0 then
-                            Safe.safe(function()
-                                local local_books = self.meta_cache:getShelf(nil)
-                                books = self.meta_cache:mergeShelf(books, local_books) or books
-                                self.meta_cache:putShelf(books)
-                            end)
-                            if not self._opening_book and not SHARED.open_path then
-                                self:showHome(self._home_shelf_page or 1)
-                            elseif self._home_view and not self._home_view._miu_closed then
-                                self:_refreshHomeIfOpen()
+                        Err.safe("misc", "home.update.cb", nil, function()
+                            if ok and type(books) == "table" and #books > 0 then
+                                Safe.safe(function()
+                                    local local_books = self.meta_cache:getShelf(nil)
+                                    books = self.meta_cache:mergeShelf(books, local_books) or books
+                                    self.meta_cache:putShelf(books)
+                                end)
+                                if not self._opening_book and not SHARED.open_path
+                                    and not (self._shelf_view and not self._shelf_view._miu_closed) then
+                                    self:showHome(self._home_shelf_page or 1)
+                                elseif self._home_view and not self._home_view._miu_closed then
+                                    self:_refreshHomeIfOpen()
+                                end
+                            elseif not self._opening_book and not SHARED.open_path then
+                                if not (self._shelf_view and not self._shelf_view._miu_closed) then
+                                    self:showHome(self._home_shelf_page or 1)
+                                end
+                                UIManager:nextTick(function()
+                                    self:showBackendIssue{
+                                        title = _("更新失败"), msg = _("书架暂时更新不了"),
+                                        note = _("当前显示缓存内容。"),
+                                    }
+                                end)
                             end
-                        elseif not self._opening_book and not SHARED.open_path then
-                            self:showHome(self._home_shelf_page or 1)
-                            UIManager:nextTick(function()
-                                self:showBackendIssue{
-                                    title = _("更新失败"), msg = _("书架暂时更新不了"),
-                                    note = _("当前显示缓存内容。"),
-                                }
-                            end)
-                        end
+                        end)
                         done()
                     end)
                 end, { on_fail = done })

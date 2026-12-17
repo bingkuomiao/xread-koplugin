@@ -9,7 +9,7 @@ local Trace = require("xread.core.trace")
 local M = {
     -- 实例与 UI
     client = nil, ui = nil, fm = nil, plugin = nil, settings = nil,
-    panel = nil, more_panel = nil, home_view = nil, shelf_view = nil,
+    panel = nil, more_panel = nil, more_panel_sig = nil, home_view = nil, shelf_view = nil,
     catalog_cache_notify = nil, cover_paths = nil,
     -- 当前书籍 / 正文（会话级，退出书籍时清）
     book = nil, books = nil, chapters = nil, index = nil,
@@ -31,6 +31,7 @@ local M = {
     _panel_just_opened = nil, _quick_panel_guard = nil,
     -- 后台任务 / 目录扫描
     _bg_dir_pids = nil, _bg_dir_fail = nil,
+    fetchShelfAsync = nil,
     _autotest_jump_done = nil,
     prev_end_action = nil,
     -- 退出清理入口（方法，见文件末尾 clear_session 定义；占位登记供 R8 校验）

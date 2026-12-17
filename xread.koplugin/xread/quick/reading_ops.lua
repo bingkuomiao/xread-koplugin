@@ -46,11 +46,6 @@ function M.setup(env)
     -- 这里按「源色」把页脚底色 / 文字色一起翻过来： 书内夜晚 ≠ 全局夜晚 → 页脚写深色（正片是黑底白字） 相等           →
     -- 写浅色（正片白底黑字；全局夜晚时由整屏反色负责翻黑） ----------------------------------------------------------------
 
-    -- 正文局部夜晚：只改文档样式，不动 Screen 反色，所以菜单和弹出页不受影响。 复用 applyParaIndent 的样式表入口，避免覆盖用户已有的 style tweaks。
-    -- 书内「夜晚」只改正文颜色（不整屏反色），而页脚是 ReaderFooter 自己画的 白色 FrameContainer，于是出现「正文黑、页脚白」这种半截反色。
-    -- 这里按「源色」把页脚底色 / 文字色一起翻过来： 书内夜晚 ≠ 全局夜晚 → 页脚写深色（正片是黑底白字） 相等           →
-    -- 写浅色（正片白底黑字；全局夜晚时由整屏反色负责翻黑） ----------------------------------------------------------------
-
     function XRead:changeFontSize(delta)
         local ui = Context.current(self)
         if not ui then return end
@@ -63,10 +58,6 @@ function M.setup(env)
             if v then self:rememberFontSize(v) end
         end)
     end
-    -- 行距加减（百分比，100 = 原生行距）。走 crengine 的 setInterlineSpacePercent， 与 KOReader
-    -- 原生「行距」设置是同一个值，所以两处显示一致。 不用 Event:new("SetLineSpace") 是因为它会额外弹一个 Notification， 连点几下 ±
-    -- 就会弹一串提示盖住正文。
-
     -- 行距加减（百分比，100 = 原生行距）。走 crengine 的 setInterlineSpacePercent， 与 KOReader
     -- 原生「行距」设置是同一个值，所以两处显示一致。 不用 Event:new("SetLineSpace") 是因为它会额外弹一个 Notification， 连点几下 ±
     -- 就会弹一串提示盖住正文。
@@ -162,6 +153,10 @@ function M.setup(env)
 
 
     function XRead:syncProgress()
+        if self._reading_sync_pending then
+            MessageBox.toast(_("正在后台同步进度"), 2)
+            return
+        end
         local book, index = SHARED.book, SHARED.index
         if not book or not self.client then return end
         -- 0.6.138 全流程日志：手动「同步进度」
@@ -170,17 +165,17 @@ function M.setup(env)
         local zero = math.max(0, (index or 1) - 1)
         local client = self.client
         guard(function() self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time(), SHARED.chapters) end)
+        self._reading_sync_pending = true
         local forked = self:_spawnNetTask(function()
             guard(function() client:saveBookProgress(book, zero) end)
-        end)
+        end, function() self._reading_sync_pending = nil end)
         if not forked then
+            self._reading_sync_pending = nil
             local ok = guard(function() client:saveBookProgress(book, zero) end)
             if not ok then self:showInfo(_("同步失败")) return end
         end
         MessageBox.toast(_("正在后台同步进度"), 2)
     end
-    -- 书源切换：每次点击从当前源的下一个开始，按顺序试 5 个启用小说源； 搜到精确同名书即换到新书源并重开当前章；没找到则记住游标，下次点击接着找。
-
     -- 书源切换：每次点击从当前源的下一个开始，按顺序试 5 个启用小说源； 搜到精确同名书即换到新书源并重开当前章；没找到则记住游标，下次点击接着找。
     function XRead:switchBookSource()
         -- 0.6.170（重入）：切源要试最多 5 个源，连点会叠两条 40s 任务。

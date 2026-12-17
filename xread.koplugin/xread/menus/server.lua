@@ -111,6 +111,7 @@ function M.setup(env)
                 self._server_draft = nil
             end,
             on_after_close = function()
+                self._server_draft = nil
                 -- 0.7.14：页面关掉时把「已连接/已断开/连接中」再推一次顶栏。
                 -- 探活结论常在页面还开着时就回来了，弹层压着首页，回到首页未必重绘头部；
                 -- 这里补推当前状态，且顶栏还没确认连通时真探一次——不等下一拍心跳。

@@ -31,7 +31,7 @@ if dev:
 lua = [n for n in names if n.startswith("xread.koplugin/") and n.endswith(".lua")]
 lines = sum(len(z.read(n).decode("utf-8", "replace").splitlines()) for n in lua)
 BASE_226 = 34978   # 0.6.226 实测生产 Lua 行数
-CEILING = 40000   # 0.7.41：按用户要求压到 40000 以内，实测 39959（较 0.7.40 的 40172 净减 213 行）。收敛 core/subproc.lua 子进程临时文件/fork/轮询骨架（更新检查/安装、诊断导出、后端探活、异步 HTTP、简介补全、云进度）、Client:syncSettings 凭据同步与 writeAtomic，设置页复用 MenuBuilder.show_panel；0.7.42 再清理 4 条未使用 require，实测 39955；0.7.43 周统计单卡原位刷新与日期缓存净增 21 行，实测 39976（余量 24）；0.7.44 清理死字号角色 button.label + 后台补章延后到 after_open 与自动跳章时序修复，实测 39987（余量 13）；0.7.45 同步去重第二次 getBookshelf + 关书自动上报进度，删重复注释后实测 39984（余量 16）；0.7.46 首页更新/同步改子进程异步执行并压注释，实测 39999（余量 1）
+CEILING = 40000   # 0.7.41：按用户要求压到 40000 以内，实测 39959（较 0.7.40 的 40172 净减 213 行）。收敛 core/subproc.lua 子进程临时文件/fork/轮询骨架（更新检查/安装、诊断导出、后端探活、异步 HTTP、简介补全、云进度）、Client:syncSettings 凭据同步与 writeAtomic，设置页复用 MenuBuilder.show_panel；0.7.42 再清理 4 条未使用 require，实测 39955；0.7.43 周统计单卡原位刷新与日期缓存净增 21 行，实测 39976（余量 24）；0.7.44 清理死字号角色 button.label + 后台补章延后到 after_open 与自动跳章时序修复，实测 39987（余量 13）；0.7.45 同步去重第二次 getBookshelf + 关书自动上报进度，删重复注释后实测 39984（余量 16）；0.7.46 首页更新/同步改子进程异步执行并压注释，实测 39999（余量 1）；0.7.48 弹窗按钮整段高亮/文字居中+诊断同值落盘优化并压注释，实测 39991（余量 9）
                   # 0.7.20：P2 首帧埋点等新增 + R3/R7/缓存行数修复（净 +19 行）后重定，原 39089（0.7.19 实测 39009）
                   # 80 行余量。净增 +308 逐项核对：menus/update.lua +149（childApplyUpdate 子进程
                   # 下载/解包/替换 + runUpdateInstallAsync 轮询进度与结果 JSON + 失败卡原文 +

@@ -49,6 +49,8 @@ end
 function XRead:saveSetting(key, value)
     local old = nil
     guard(function() old = self.settings:readSetting(key) end)
+    -- 0.7.48：值没变就不写盘/flush/记日志（诊断中地址页退出曾连续 4 次同值落盘）。
+    if old == value then return end
     self.settings:saveSetting(key, value)
     self.settings:flush()
     -- 日志级别的读方是分流器共用的那一份 settings（FM / ReaderUI 各有一个实例，

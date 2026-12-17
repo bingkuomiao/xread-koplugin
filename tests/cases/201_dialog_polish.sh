@@ -1,13 +1,13 @@
 #!/bin/bash
-# TC-201 0.7.39 检查更新单弹窗 + 三段式按钮样式统一
+# TC-201 0.7.48 检查更新单弹窗 + 三段式按钮整段高亮
 # 背景：
 #   1) 点「检查更新」过去先弹进度卡、再关掉重开结果卡，用户看到两次弹窗；
-#   2) 三段式弹窗按钮按下反色：单按钮铺满整行黑条过长；按钮行贴着上方横线、
-#      下方却留卡片 padding，反色块看起来不垂直居中。
+#   2) 0.7.48 统一要求：三段式弹窗的按钮文字垂直居中，且按下黑底白字区域
+#      横向/竖向铺满整个第三段——单按钮铺满整行，双按钮以竖线为界各铺半区。
 # 验收：
 #   1) 检查更新过程卡与结果/确认卡复用同一个 Card（setContent 原地更新）；
-#   2) 单按钮宽度 ≤ 内容区一半且水平居中；按钮行上下留白相等；
-#   3) 双按钮仍等分整行，确认卡原地切换出「忽略/升级」。
+#   2) 单按钮宽度 = 卡片内宽（左右边框之间），上下紧贴横线与底边；
+#   3) 双按钮等分整行，文字中心与按钮中心一致（垂直居中）。
 CASE_ID="201_dialog_polish"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -22,11 +22,10 @@ def read(rel):
 dialog = read("xread/ui/dialog_card.lua")
 assert "function Card:setContent(opts)" in dialog, "Card 缺少原地 setContent 接口"
 assert "box:setContent" in read("xread/menus/update.lua"), "检查更新未原地更新卡片"
-assert "math.floor(inner_w / 2)" in dialog, "单按钮未限制为内容区一半宽度"
-segment = dialog[dialog.index("-- 槽位③ actions"):dialog.index("local content_h = content:getSize().h")]
-assert "local action_gap = self.pad" in segment, "按钮行缺少与卡片 padding 对称的上方留白"
-assert "self._btn_row_x = math.max(0, math.floor((inner_w - row_w) / 2))" in segment, \
-    "按钮行未按实际宽度水平居中"
+assert "local action_w = self.card_w" in dialog, "按钮未铺满卡片内宽（第三段整行）"
+assert "local action_h = self.btn_h + self.pad * 2" in dialog, "按钮高度未覆盖第三段完整高度"
+assert "CenterContainer:new{" in dialog and "self._tw" in dialog, "按钮文字未做垂直水平居中"
+assert "math.floor(inner_w / 2)" not in dialog, "单按钮仍缩成半宽"
 
 update = read("xread/menus/update.lua")
 seg = update[update.index("function XRead:checkForUpdateInteractive"):update.index("function XRead:confirmUpdate")]
@@ -58,25 +57,30 @@ kv = dict(re.findall(r"(\w+)=(-?\d+|\w+)", single))
 print("single:", single)
 if kv.get("reuse") != "true":
     print("FAIL single card not reused"); sys.exit(1)
-inner_w, btn_w = int(kv["inner_w"]), int(kv["btn_w"])
-gap, pad = int(kv["gap"]), int(kv["pad"])
-if inner_w <= 0 or btn_w > (inner_w // 2) + 1:
-    print(f"FAIL single button too wide: btn_w={btn_w} inner_w={inner_w}"); sys.exit(1)
-if int(kv["row_x"]) != (inner_w - btn_w) // 2:
-    print(f"FAIL single button not centered: row_x={kv['row_x']}"); sys.exit(1)
+card_w, btn_w = int(kv["card_w"]), int(kv["btn_w"])
+if card_w <= 0 or btn_w != card_w:
+    print(f"FAIL single button not full row: btn_w={btn_w} card_w={card_w}"); sys.exit(1)
+if int(kv["row_x"]) != 0:
+    print(f"FAIL single button row_x={kv['row_x']}"); sys.exit(1)
 if int(kv["center_diff"]) > 2:
     print(f"FAIL single button screen center diff={kv['center_diff']}"); sys.exit(1)
-if gap != pad or int(kv["bottom_gap"]) != pad:
-    print(f"FAIL button bar not vertically symmetric: gap={gap} bottom={kv['bottom_gap']} pad={pad}"); sys.exit(1)
+if int(kv["top_gap"]) != 0 or int(kv["bottom_gap"]) != 0:
+    print(f"FAIL single button not filling third segment: top={kv['top_gap']} bottom={kv['bottom_gap']}"); sys.exit(1)
+if int(kv["btn_h"]) != int(kv["action_h"]) or int(kv["action_h"]) <= 0:
+    print(f"FAIL single button height: btn_h={kv['btn_h']} action_h={kv['action_h']}"); sys.exit(1)
+if int(kv["text_dy"]) > 2:
+    print(f"FAIL button text not vertically centered: text_dy={kv['text_dy']}"); sys.exit(1)
 
 double = one(r"dialog_polish double (.*)", "double line")
 dkv = dict(re.findall(r"(\w+)=(-?\d+|\w+)", double))
 print("double:", double)
-inner2, w1, w2 = int(dkv["inner_w"]), int(dkv["w1"]), int(dkv["w2"])
-if w1 + w2 != inner2 or abs(w1 - w2) > 1 or int(dkv["row_x"]) != 0:
-    print(f"FAIL double buttons not equal-width full row: w1={w1} w2={w2} inner={inner2} row_x={dkv['row_x']}"); sys.exit(1)
-if int(dkv["gap"]) != int(dkv["pad"]):
-    print("FAIL double button bar gap asymmetry"); sys.exit(1)
+card2, w1, w2 = int(dkv["card_w"]), int(dkv["w1"]), int(dkv["w2"])
+if w1 + w2 != card2 or abs(w1 - w2) > 1 or int(dkv["row_x"]) != 0:
+    print(f"FAIL double buttons not equal-width full row: w1={w1} w2={w2} card={card2} row_x={dkv['row_x']}"); sys.exit(1)
+if int(dkv["top_gap"]) != 0 or int(dkv["bottom_gap"]) != 0:
+    print(f"FAIL double buttons not filling third segment: top={dkv['top_gap']} bottom={dkv['bottom_gap']}"); sys.exit(1)
+if int(dkv["half_center_diff"]) > 2:
+    print(f"FAIL double button half not centered: diff={dkv['half_center_diff']}"); sys.exit(1)
 
 confirm = one(r"dialog_polish confirm (.*)", "confirm line")
 ckv = dict(re.findall(r"(\w+)=(\S+)", confirm))

@@ -34,9 +34,6 @@ function M.setup(env)
     end
     -- - 恢复被本插件改写的 footer 设置（关闭 xread 书时调用） 因为不再写 G_reader_settings，恢复只是把实例字段换回原表， 防止同一 ReaderUI
     -- 实例复用（reloadDocument 等）时残留定制样式。
-
-    -- - 恢复被本插件改写的 footer 设置（关闭 xread 书时调用） 因为不再写 G_reader_settings，恢复只是把实例字段换回原表， 防止同一 ReaderUI
-    -- 实例复用（reloadDocument 等）时残留定制样式。
     function XRead:_restoreReaderFooter()
         local orig = self._footer_orig_settings
         if not orig then return end
@@ -258,12 +255,6 @@ function M.setup(env)
     -- 自带「点页尾切换底栏模式」的分区（readerfooter_tap），点几次就把 footer 切到
     -- off（view.footer_visible=false），插件定制的「章节名+页码」也没了； 用户自己也不确定是不是误触。两道保险：main.lua 的
     -- xread_footer_guard 分区吞掉 页尾条上的点击；这里再挂一个低频看门狗，任何路径把底栏切走都按设置挂回来。
-
-
-    -- ---------- 页尾页码守护（0.6.155） ---------- 现象：本地书架打开的书，在屏幕上多点几下，页尾页码有时会消失（正常翻页不会）。 成因：KOReader
-    -- 自带「点页尾切换底栏模式」的分区（readerfooter_tap），点几次就把 footer 切到
-    -- off（view.footer_visible=false），插件定制的「章节名+页码」也没了； 用户自己也不确定是不是误触。两道保险：main.lua 的
-    -- xread_footer_guard 分区吞掉 页尾条上的点击；这里再挂一个低频看门狗，任何路径把底栏切走都按设置挂回来。
     function XRead:_footerModeDrifted()
         local view = Context.current(self) and Context.current(self).view
         local footer = view and view.footer
@@ -321,10 +312,6 @@ function M.setup(env)
         -- 0.6.264：除了 gen 失效，再把已排的那一拍撤掉（关书后不再空转一次）
         Timer.cancel("quick.footer_guard")
     end
-    -- 扫描 TXT 正文里的 "== 章节标题 ==" 行，构建 页码->章节 映射并注入 KOReader TOC。 HTML 正文：crengine 从 h2 自动生成原生
-    -- TOC，无需注入；纯 TXT 才走扫描注入。 0.6.236：用屏上文档自己的 TOC 校正「这一份 html 到底含哪几章」。
-    -- 不修的话本批末章续章会从「已经在本文件里的下一章」重开一份新 html（读过的又出现）， 页脚的 first/last 也会和屏上文档对不上（正文 534、页尾 533 这类）。
-
     -- 扫描 TXT 正文里的 "== 章节标题 ==" 行，构建 页码->章节 映射并注入 KOReader TOC。 HTML 正文：crengine 从 h2 自动生成原生
     -- TOC，无需注入；纯 TXT 才走扫描注入。 0.6.236：用屏上文档自己的 TOC 校正「这一份 html 到底含哪几章」。
     -- 不修的话本批末章续章会从「已经在本文件里的下一章」重开一份新 html（读过的又出现）， 页脚的 first/last 也会和屏上文档对不上（正文 534、页尾 533 这类）。

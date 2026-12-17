@@ -65,11 +65,6 @@ function M.setup(env)
     -- 等到阅读器真正就绪、并且已经在窗口栈上，再执行回调（关本地书架）。 判定：ReaderUI.instance 有 document 且被 UIManager 显示；带 expected
     -- 时还要求 当前文档已经是目标文件（switchDocument 之后旧文档还会停留一小会儿）。 再多等两拍，确保正文首帧已经落到屏幕上。最多等 ~3s，超时也照常回调，
     -- 绝不把书架永久留在栈里。
-
-
-    -- 等到阅读器真正就绪、并且已经在窗口栈上，再执行回调（关本地书架）。 判定：ReaderUI.instance 有 document 且被 UIManager 显示；带 expected
-    -- 时还要求 当前文档已经是目标文件（switchDocument 之后旧文档还会停留一小会儿）。 再多等两拍，确保正文首帧已经落到屏幕上。最多等 ~3s，超时也照常回调，
-    -- 绝不把书架永久留在栈里。
     function XRead:_whenReaderPainted(callback, tries, expected)
         tries = tonumber(tries) or 0
         local ok_ui, ReaderUI = Err.safe("misc", "quick.readerui.load", nil, require, "apps/reader/readerui")
@@ -88,11 +83,6 @@ function M.setup(env)
         end
         Timer.fire("local_books", 0.05, function() self:_whenReaderPainted(callback, tries + 1) end)
     end
-
-    -- 本地书（本地书架打开的书）关书 → 直接回「我的首页」（0.6.155）。 本地书没有阅读X工具栏（没有「首页」按钮），原来退出阅读器只能落回文件管理器 /
-    -- 本地书架，用户想直接回首页得再点几层。这里给该阅读器实例挂一个 onClose 前置： 只要这本是从本地书架打开的，就改走 closeBookToHome。
-    -- 注意：closeBookToHome 内部会调 ui:onHome / ui:onClose，用 _local_exit_busy 防止递归。
-
 
     -- 本地书（本地书架打开的书）关书 → 直接回「我的首页」（0.6.155）。 本地书没有阅读X工具栏（没有「首页」按钮），原来退出阅读器只能落回文件管理器 /
     -- 本地书架，用户想直接回首页得再点几层。这里给该阅读器实例挂一个 onClose 前置： 只要这本是从本地书架打开的，就改走 closeBookToHome。
@@ -148,10 +138,6 @@ function M.setup(env)
         end
         return nil
     end
-
-    -- - 把「我的书架」那本书的封面存到本地 EPUB 旁边（有缓存直接拷，没有就异步抓一次）。 存成文件而不是每次都去封面缓存里找：缓存按尺寸命名、还会被清，
-    -- 本地书是长期文件，封面得跟着它一起在。
-
 
     -- - 把「我的书架」那本书的封面存到本地 EPUB 旁边（有缓存直接拷，没有就异步抓一次）。 存成文件而不是每次都去封面缓存里找：缓存按尺寸命名、还会被清，
     -- 本地书是长期文件，封面得跟着它一起在。

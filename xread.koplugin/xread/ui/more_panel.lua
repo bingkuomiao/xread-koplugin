@@ -26,11 +26,21 @@ function XRead:showMoreListPanel(title, items, opts)
     -- 用 self._more_panel_view 时两个实例互相看不见对方弹的面板，叠两层后
     -- 点哪一行都只是关掉最上面那层、露出下面一模一样的一层，看起来「完全没反应」。
     local prev = SHARED.more_panel or self._more_panel_view
+    -- 0.7.48：同一张面板在屏时重复触发（连点/点击排队）直接复用，不再关掉重建。
+    local sig = tostring(title) .. "|" .. tostring(opts and opts.hint or "")
+    for _, it in ipairs(items or {}) do
+        sig = sig .. "|" .. tostring(it.label) .. "=" .. tostring(it.key or "")
+    end
+    if prev and SHARED.more_panel_sig == sig then
+        if Autotest.enabled() then Autotest.log("more_panel_reuse") end
+        Perf.finish("panel_build", "reused")
+        return
+    end
     if prev then
         Safe.safe(function() UIManager:close(prev) end)
-        -- 连点/卡顿排队时走到这里：把旧面板关掉再开，堆里永远只有一层
         if Autotest.enabled() then Autotest.log("more_panel_reuse") end
     end
+    SHARED.more_panel_sig = sig
     SHARED.more_panel, self._more_panel_view = nil, nil
     local VerticalGroup = require("ui/widget/verticalgroup")
     local HorizontalGroup = require("ui/widget/horizontalgroup")
