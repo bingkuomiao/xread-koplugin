@@ -132,6 +132,7 @@ function XRead:init()
     end)
     SHARED.catalog_cache_notify = function() self:_notifyCatalogCache() end
     self.meta_cache = MetaCache:new(BOOK_DIR .. "/meta")
+    self._scheduleIdle = ChapterCache.scheduleIdle
     self.meta_cache.on_order_dirty = function()
         if SHARED.scheduleSilentOrderSync then SHARED.scheduleSilentOrderSync(self) end
     end

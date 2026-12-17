@@ -4,7 +4,6 @@ local Context = require("xread.core.context")
 local MessageBox = require("xread.ui.message_box")
 local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
-local InputDialog = require("ui/widget/inputdialog")
 local Event = require("ui/event")
 local Screen = require("device").screen
 local logger = require("logger")
@@ -63,6 +62,7 @@ local function runSilentOrderSync(self)
     self._silent_order_running = true
     local path = Subproc.tmpPath("order", "json")
     local function finish(ok, data)
+        self._scheduleIdle("home.silent_order_apply", function()
         self._silent_order_running = false
         if ok and type(data) == "table" and type(data.books) == "table" and #data.books > 0 then
             self._silent_order_fails = 0
@@ -74,17 +74,18 @@ local function runSilentOrderSync(self)
             if meta:orderDirty() then self._silent_order_again = true end
             if self._silent_order_again then
                 self._silent_order_again = false
-                Repaint.debounce("home.silent_order", 0.4, function() runSilentOrderSync(self) end)
+                self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = 0.4 })
             end
             return
         end
         self._silent_order_fails = (self._silent_order_fails or 0) + 1
         if self._silent_order_again then
             self._silent_order_again = false
-            Repaint.debounce("home.silent_order", 0.4, function() runSilentOrderSync(self) end)
+            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = 0.4 })
         elseif self._silent_order_fails <= 3 then
-            Repaint.debounce("home.silent_order", 4 * (2 ^ (self._silent_order_fails - 1)), function() runSilentOrderSync(self) end)
+            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = 4 * (2 ^ (self._silent_order_fails - 1)) })
         end
+        end, { quiet = 1.5, max_wait = 300, step = 0.3, first = 0.1 })
     end
     local pid = Subproc.start{ path = path, log_tag = "home.order", child = function()
         local ok, res = Err.safe("misc", "home.order.run", nil, function() return client:reorderBooks(urls) end)
@@ -109,7 +110,7 @@ end
 local function scheduleSilentOrderSync(self, delay)
     if Subproc.in_child or Autotest.enabled() or not self.meta_cache then return end
     self._silent_order_fails = 0
-    Repaint.debounce("home.silent_order", tonumber(delay) or 1.2, function() runSilentOrderSync(self) end)
+    self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 600, step = 0.5, first = tonumber(delay) or 1.2 })
 end
 
 local function syncRemoteOrder(client, remote, local_books)

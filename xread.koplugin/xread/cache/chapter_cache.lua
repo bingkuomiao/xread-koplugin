@@ -13,6 +13,7 @@ local JC          = require("xread.data.json_cache")
 
 local ChapterCache = {}
 ChapterCache.__index = ChapterCache
+ChapterCache.scheduleIdle = Idle.schedule
 
 -- 0.6.116：缓存写入通知器。目录页样式要严格跟随缓存，缓存落盘后必须让 打开的目录页立即重算灰底，而不是等 1.5s 轮询（且轮询 idle 80 次后会停）。
 -- 用模块级单例回调（进程内唯一），由 XRead 在创建 chapter_cache 后注册。
