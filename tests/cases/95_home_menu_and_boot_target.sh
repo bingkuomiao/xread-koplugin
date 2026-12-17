@@ -24,9 +24,10 @@ assert "menu.menu_container = nil" in home, "已关闭菜单残留的 menu_conta
 
 # 现场2：启动首帧尚未稳定时不能一次 return 就永久放弃；首页已建也要能切到书架。
 assert "local function go(attempt)" in update, "启动加载页没有重试入口"
-assert "attempt < 5" in update, "启动加载页重试次数不足"
-assert 'Timer.after("menu.update.boot_retry", 1.5, function() go(attempt + 1) end)' in update, "启动加载页未安排重试（0.6.262 起走 Timer）"
+assert "local BOOT_RETRY_MAX = 60" in update and "attempt < BOOT_RETRY_MAX" in update, "启动加载页重试窗口不足（慢设备升级重启需等待首帧稳定）"
+assert 'Timer.after("menu.update.boot_retry", 1.0, function() go(attempt + 1) end)' in update, "启动加载页未安排重试（0.6.262 起走 Timer）"
 assert "top == self._home_view" in update and "top == self._shelf_view" in update, "未把自己的首页/书架视为根页"
+assert "top == nil" in update and "self.ui or Context.current(self)" in update, "启动首帧未入栈/自身 FileManager 判定不完整"
 assert "UIManager:close(self._home_view)" in update, "目标书架时未关闭已存在的首页"
 assert "self:openShelf()" in update, "目标书架未执行 openShelf"
 

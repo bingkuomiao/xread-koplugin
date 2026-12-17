@@ -215,6 +215,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         end
     end
 
+    local BOOT_RETRY_MAX = 60
+
     function XRead:applyBootTarget()
         if Autotest.enabled() then return end
         if self._boot_applied then return end
@@ -227,9 +229,15 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             if SHARED.open_path or self._opening_book then return end
             local top = UIManager:getTopmostVisibleWidget()
             local own_top = (top == self._home_view) or (top == self._shelf_view)
-            if top and top ~= Context.current(self) and not own_top then
-                if attempt < 5 then
-                    Timer.after("menu.update.boot_retry", 1.5, function() go(attempt + 1) end)
+            local base_ui = self.ui or Context.current(self)
+            -- 0.7.51：启动首帧可能还没入栈（top 为 nil），或慢设备上原生文件管理器
+            -- 要晚于旧 7.5s 窗口才稳定；等待到顶层是自身根页/FileManager 再进入目标页，
+            -- 避免首页被随后入栈的 FileManager 盖住，升级重启后停留在原生界面。
+            if not own_top and (top == nil or (top ~= base_ui and top ~= Context.current(self))) then
+                if attempt < BOOT_RETRY_MAX then
+                    Timer.after("menu.update.boot_retry", 1.0, function() go(attempt + 1) end)
+                else
+                    logger.warn("xread boot_target wait timeout", target, tostring(top))
                 end
                 return
             end
@@ -240,7 +248,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 end
                 self:openShelf()
             else
-                if self._home_view and not self._home_view._miu_closed then return end
+                if MiuiHome.is_shown() then return end
                 self:openHome()
             end
         end

@@ -28,6 +28,8 @@ grep -q 'home.shelf.fresh' "$PLUGIN_SRC/xread/feature/feature_home.lua" \
     && fail "同步仍在拉第二次 getBookshelf（应复用同步前快照）"
 grep -q 'mergeShelf(remote, local_books)' "$PLUGIN_SRC/xread/feature/feature_home.lua" \
     || fail "同步结束未用首份远端快照合并写回"
+grep -q 'client:reorderBooks(local_order)' "$PLUGIN_SRC/xread/feature/feature_home.lua" \
+    || fail "同步未把本地书架顺序推送到后端（多前端顺序一致）"
 grep -q 'auto_sync close' "$PLUGIN_SRC/xread/quick/close.lua" \
     || fail "关书未自动上报最后进度"
 

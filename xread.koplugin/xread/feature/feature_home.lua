@@ -34,6 +34,40 @@ local function norm_time(v)
 end
 local function now_ms() return os.time() * 1000 end
 
+--- 0.7.51：同步时把本地当前书架顺序（含「刚读置顶」）经 bookshelf/order 推给后端。
+-- 返回 (是否推送成功, 排序后的新远端书架)。只比较两端都存在的书，避免本地独有书干扰；
+-- 本地缺少远端新书时不做排序，交给合并以远端完整顺序为准。
+local function syncRemoteOrder(client, remote, local_books)
+    local remote_order, remote_set = {}, {}
+    for _, b in ipairs(remote or {}) do
+        local u = tostring(type(b) == "table" and (b.bookUrl or "") or "")
+        if u ~= "" and not remote_set[u] then
+            remote_set[u] = true
+            remote_order[#remote_order + 1] = u
+        end
+    end
+    local local_order, local_seen = {}, {}
+    for _, b in ipairs(local_books or {}) do
+        local u = tostring(type(b) == "table" and (b.bookUrl or "") or "")
+        if remote_set[u] and not local_seen[u] then
+            local_seen[u] = true
+            local_order[#local_order + 1] = u
+        end
+    end
+    if #local_order == 0 or #local_order ~= #remote_order then return false, nil end
+    local same = true
+    for i = 1, #remote_order do
+        if local_order[i] ~= remote_order[i] then same = false break end
+    end
+    if same then return false, nil end
+    local ok_ord, ord = Err.safe("misc", "home.sync.order", nil,
+        function() return client:reorderBooks(local_order) end)
+    if ok_ord and type(ord) == "table" and type(ord.books) == "table" and #ord.books > 0 then
+        return true, ord.books
+    end
+    return false, nil
+end
+
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -372,6 +406,8 @@ function M.setup(env)
             local ok_remote, remote = Err.safe("misc", "home.shelf.remote", nil,
                 function() return client:getBookshelf() end)
             if not ok_remote or type(remote) ~= "table" then return { ok = false, why = "remote" } end
+            local order_pushed, reordered_remote = syncRemoteOrder(client, remote, local_books)
+            if reordered_remote then remote = reordered_remote end
             local remote_index, remote_by_url = {}, {}
             for _, b in ipairs(remote) do
                 local u = tostring(b.bookUrl or "")
@@ -438,7 +474,7 @@ function M.setup(env)
                 end
             end
             return { ok = true, remote = remote, pushed = pushed, failed = failed,
-                skipped_old = skipped_old }
+                skipped_old = skipped_old, ordered = order_pushed }
         end
         local pid = Subproc.start{ path = path, log_tag = "home.sync", child = function()
             local ok, res = Err.safe("misc", "home.sync.run", nil, compute)

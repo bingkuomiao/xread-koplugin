@@ -217,20 +217,13 @@ function MetaCache:removeShelfBook(book_or_url)
     return #kept
 end
 
---- 0.6.190（Q3）：把后端书架并进本地书架，而不是整体覆盖。
--- 0.6.192：后端新增的书改为**插到最前**（用户要求：新书追加到开头）。
--- 为什么：putShelf 直接写后端列表会把本地两件事冲掉 ——
---   ① updateShelfProgress 刚把「刚读的书」移到第一位，刷新后顺序被打回后端顺序；
---   ② 本地记的 durChapterIndex/durChapterTime 比后端新（刚读到第 300 章、还没上报完），
---      刷新后进度被旧值覆盖，看起来像「刷新把进度弄丢了」。
+--- 0.7.51：书架顺序以服务端返回顺序为准（多前端一致）。
+-- 背景：0.6.190/0.6.192 为保住「刚读的书排第一」曾让本地顺序优先，结果 Web 端
+-- 与插件端书架长期顺序不一致；点击「更新/同步」后也无法对齐。
 -- 规则：
---   · 后端新增的书按后端顺序插到最前（刚在后端加入的书，用户希望一眼看到）；
---   · 本地顺序优先（其余仍存在的书按本地位置排，刚读的书继续在前）；
---   · 后端已不存在的书（别处删了）从本地移除；
---   · 进度字段取「时间较新」的那一份（本地更新就留本地）。
--- @param remote_books 后端返回的书架
--- @param local_books  本地书架（调用方已读到的即可，过期也能用）
--- @return 合并后的列表（调用方负责 putShelf 落盘）
+--   · 输出严格按 remote_books 的顺序；
+--   · 本地只贡献进度字段：本地进度较新时覆盖到对应远端条目；
+--   · 后端已不存在的本地书移除，后端新增书留在其服务端位置。
 function MetaCache:mergeShelf(remote_books, local_books)
     if type(remote_books) ~= "table" or #remote_books == 0 then
         return local_books
@@ -243,20 +236,19 @@ function MetaCache:mergeShelf(remote_books, local_books)
         local u = b.bookUrl or b.name
         return u and tostring(u) or nil
     end
-    -- 后端按 key 建索引（同一本书可能因源切换换了 bookUrl，用 name+author 兜底）
-    local remote_by_key, remote_by_name = {}, {}
-    for _i, b in ipairs(remote_books) do
-        local k = key(b)
-        if k then remote_by_key[k] = b end
-        local n = b.name and (tostring(b.name) .. "|" .. tostring(b.author or "")) or nil
-        if n then remote_by_name[n] = b end
+    local local_by_key, local_by_name = {}, {}
+    for _i, lb in ipairs(local_books_) do
+        local k = key(lb)
+        if k then local_by_key[k] = lb end
+        local n = lb.name and (tostring(lb.name) .. "|" .. tostring(lb.author or "")) or nil
+        if n then local_by_name[n] = lb end
     end
-    local function find_remote(b)
-        local k = key(b)
-        local hit = k and remote_by_key[k] or nil
+    local function find_local(rb)
+        local k = key(rb)
+        local hit = k and local_by_key[k] or nil
         if hit then return hit end
-        local n = b.name and (tostring(b.name) .. "|" .. tostring(b.author or "")) or nil
-        return n and remote_by_name[n] or nil
+        local n = rb.name and (tostring(rb.name) .. "|" .. tostring(rb.author or "")) or nil
+        return n and local_by_name[n] or nil
     end
     -- 进度取较新的一份
     local function merge_progress(local_b, remote_b)
@@ -277,42 +269,18 @@ function MetaCache:mergeShelf(remote_books, local_books)
         return remote_b
     end
 
-    -- 本地按 key / name 建索引，用来判断「后端这本书在不在本地」
-    local local_by_key, local_by_name = {}, {}
-    for _i, lb in ipairs(local_books_) do
-        local k = key(lb)
-        if k then local_by_key[k] = true end
-        local n = lb.name and (tostring(lb.name) .. "|" .. tostring(lb.author or "")) or nil
-        if n then local_by_name[n] = true end
-    end
-    local function known_locally(rb)
-        local k = key(rb)
-        if k and local_by_key[k] then return true end
-        local n = rb.name and (tostring(rb.name) .. "|" .. tostring(rb.author or "")) or nil
-        return n and local_by_name[n] or false
-    end
-
-    local out = {}
-    -- ① 后端新增（本地没有的）按后端顺序插到最前
-    local fresh_keys = {}
+    local out, seen = {}, {}
     for _i, rb in ipairs(remote_books) do
-        if not known_locally(rb) then
-            out[#out + 1] = rb
+        if type(rb) == "table" then
             local k = key(rb)
-            if k then fresh_keys[k] = true end
-        end
-    end
-    -- ② 其余按本地顺序（进度取较新）
-    for _i, lb in ipairs(local_books_) do
-        local rb = find_remote(lb)
-        if rb then
-            local k = key(rb)
-            -- 上面已经当「新书」放进去了就不再重复（key 换了但 name 命中的边界情况）
-            if not (k and fresh_keys[k]) then
-                out[#out + 1] = merge_progress(lb, rb)
+            if not (k and seen[k]) then
+                if k then seen[k] = true end
+                local lb = find_local(rb)
+                out[#out + 1] = lb and merge_progress(lb, rb) or rb
             end
         end
     end
+    if #out == 0 then return remote_books end
     return out
 end
 

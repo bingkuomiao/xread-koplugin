@@ -90,6 +90,7 @@ end
 
 local CardButton = InputContainer:extend{
     text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil,
+    corner = "both", corner_radius = 0,
 }
 local BTN_PRESS_FEEDBACK_DELAY = 0.18
 function CardButton:init()
@@ -103,7 +104,8 @@ function CardButton:init()
     }
     self._bg = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
-        background = C_BG,
+        -- 0.7.51：按钮常态不铺白底，避免盖住 Card 的圆角描边；按下时由 paintTo 按底部圆角绘制黑底。
+        background = nil,
         width = self.width, height = self.height,
         CenterContainer:new{
             dimen = Geom:new{ w = self.width, h = self.height }, self._tw,
@@ -115,12 +117,27 @@ function CardButton:init()
 end
 function CardButton:paintTo(bb, x, y)
     self._abs_x, self._abs_y = x, y
+    if self._pressed then
+        local w, h = self.dimen.w, self.dimen.h
+        local r = math.max(0, math.min(self.corner_radius or 0, math.floor(h / 2)))
+        if r > 0 and self.corner ~= "none" then
+            local paint_rounded = Blitbuffer.isColor8(C_FG) and bb.paintRoundedRect or bb.paintRoundedRectRGB32
+            paint_rounded(bb, x, y, w, h, C_FG, r)
+            bb:paintRect(x, y, w, h - r, C_FG)
+            if self.corner == "left" then
+                bb:paintRect(x + w - r, y + h - r, r, r, C_FG)
+            elseif self.corner == "right" then
+                bb:paintRect(x, y + h - r, r, r, C_FG)
+            end
+        else
+            bb:paintRect(x, y, w, h, C_FG)
+        end
+    end
     InputContainer.paintTo(self, bb, x, y)
 end
 function CardButton:setPressed(pressed)
     if self._pressed == pressed then return end
     self._pressed = pressed
-    self._bg.background = pressed and C_FG or C_BG
     self._tw.fgcolor = pressed and C_BG or C_FG
     local host = self.host
     if host then
@@ -338,11 +355,15 @@ function Card:_build()
                 or bw
             widths[i] = w
             row_w = row_w + w
+            local corner = (n_btn == 1) and "both"
+                or (i == 1 and "left" or (i == n_btn and "right" or "none"))
             local cb = CardButton:new{
                 text = btn.text,
                 width = w,
                 height = action_h,
                 bold = btn.bold == true or n_btn == 1,
+                corner = corner,
+                corner_radius = math.max(0, m.radius - m.border),
                 host = self,
                 callback = function()
                     if btn.callback then Safe.safe(btn.callback) end

@@ -428,7 +428,7 @@ function M.install(env)
         elseif flow == "shelf_merge_unit" then
             -- 0.6.190（Q3）/ 0.6.192：刷新书架时「合并不覆盖」的确定性单测。
             -- 构造：本地 [A(进度 300, 刚读), B]；后端 [C(新书), B(进度 3, 旧), A(进度 5, 旧)]
-            -- 期望：顺序 C,A,B（后端新书插最前、其余按本地顺序）；
+            -- 期望：顺序 C,B,A（严格按后端顺序）；
             --       A 的进度仍是 300（本地较新，不被后端旧值覆盖）。
             UIManager:scheduleIn(3, function()
                 pcall(function()
@@ -459,7 +459,7 @@ function M.install(env)
                     for _i, b in ipairs(merged or {}) do
                         if b.bookUrl == "u://a" then a_idx = tonumber(b.durChapterIndex) end
                     end
-                    local ok = (order == "C书,A书,B书") and (a_idx == 300)
+                    local ok = (order == "C书,B书,A书") and (a_idx == 300)
                     -- 0.6.192：再确认合并结果落盘后读回来顺序不变（刷新/同步都用这条路径写回）
                     local persisted = ""
                     pcall(function()
@@ -468,7 +468,7 @@ function M.install(env)
                             persisted = persisted .. (persisted == "" and "" or ",") .. tostring(b.name)
                         end
                     end)
-                    ok = ok and (persisted == "C书,A书,B书")
+                    ok = ok and (persisted == "C书,B书,A书")
                     mark(string.format("shelf_merge_unit order=%s a_idx=%s persisted=%s verdict=%s",
                         order, tostring(a_idx), persisted, ok and "PASS" or "FAIL"))
                     pcall(os.execute, "rm -rf " .. root)

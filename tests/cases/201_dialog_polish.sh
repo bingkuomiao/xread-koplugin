@@ -27,6 +27,8 @@ assert "Screen:scaleBySize(ACTION_H)" in dialog, "第三段未使用压低后的
 assert "bottom_fill" in dialog, "压低第三段后未回填正文区以保持弹窗总高度"
 assert "CenterContainer:new{" in dialog and "self._tw" in dialog, "按钮文字未做垂直水平居中"
 assert "math.floor(inner_w / 2)" not in dialog, "单按钮仍缩成半宽"
+assert "background = nil" in dialog and "paintRoundedRect" in dialog, "三段式弹窗按钮区仍铺满直角白底，未保留下方圆角"
+assert "corner_radius = math.max(0, m.radius - m.border)" in dialog, "按钮按下黑底未按卡片圆角裁剪"
 
 update = read("xread/menus/update.lua")
 seg = update[update.index("function XRead:checkForUpdateInteractive"):update.index("function XRead:confirmUpdate")]
