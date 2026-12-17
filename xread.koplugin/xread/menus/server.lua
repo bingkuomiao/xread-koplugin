@@ -256,10 +256,19 @@ function M.setup(env)
                     if not ok then return end
                     Trapper:wrap(function()
                         local ok_n, fail_n = 0, 0
-                        for _ui, url in ipairs(urls) do
-                            local b = by_url[url]
-                            local okd = Safe.safe(function() self.client:deleteBook(b) end)
-                            if okd then ok_n = ok_n + 1 else fail_n = fail_n + 1 end
+                        local batch_del = {}
+                        for _ui, url in ipairs(urls) do batch_del[#batch_del + 1] = by_url[url] end
+                        if #batch_del == 1 then
+                            local okd = Safe.safe(function() self.client:deleteBook(batch_del[1]) end)
+                            if okd then ok_n = 1 else fail_n = 1 end
+                        else
+                            local okd, deleted = Safe.safe(function() return self.client:deleteBooks(batch_del) end)
+                            if okd then
+                                ok_n = tonumber(deleted) or #batch_del
+                                fail_n = math.max(0, #batch_del - ok_n)
+                            else
+                                fail_n = #batch_del
+                            end
                         end
                         Trapper:clear()
                         if fail_n > 0 then self:showInfo(T(_("删除失败 %1 本"), fail_n)) end
@@ -317,12 +326,14 @@ function M.setup(env)
                         it.callback = function()
                             Trapper:wrap(function()
                                 local ok_n, fail_n = 0, 0
+                                local batch = {}
                                 for _ti, b in ipairs(targets) do
                                     local nb = util.tableDeepCopy(b) or b
                                     nb.group = gid
-                                    local okm = Safe.safe(function() self.client:saveBook(nb) end)
-                                    if okm then ok_n = ok_n + 1 else fail_n = fail_n + 1 end
+                                    batch[#batch + 1] = nb
                                 end
+                                local okm = Safe.safe(function() self.client:batchBooks(batch, "upsert") end)
+                                if okm then ok_n = #batch else fail_n = #batch end
                                 Trapper:clear()
                                 if fail_n > 0 then self:showInfo(T(_("移动失败 %1 本"), fail_n)) end
                             end)

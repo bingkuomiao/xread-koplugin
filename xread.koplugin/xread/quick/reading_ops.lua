@@ -285,11 +285,18 @@ function M.setup(env)
                 end
             end
             if not new_index then new_index = math.min(index, #new_chapters) end
-            -- 更新服务器书架里的书源（尽力而为，失败不影响本次阅读）
-            local ok_save, save_err = Err.safe("net", "quick.save_book", nil,
-                function() self.client:saveBook(found_book) end)
-            if not ok_save and Autotest.enabled() then
-                Autotest.logf("switch_source save_book_failed err=%s", tostring(save_err))
+            -- 更新服务器书架里的书源：走 setBookSource 原位替换，保留书架位置（尽力而为）
+            local old_url = tostring(book.bookUrl or "")
+            local new_url = tostring(found_book.bookUrl or "")
+            local src_url = tostring((found_source and found_source.bookSourceUrl) or found_book.origin or "")
+            local ok_save, replaced = Err.safe("net", "quick.save_book", nil,
+                function() return self.client:setBookSource(old_url, new_url, src_url) end)
+            if ok_save and self.meta_cache then
+                local nb = type(replaced) == "table" and replaced or found_book
+                Err.safe("misc", "quick.shelf_replace", nil,
+                    function() self.meta_cache:replaceShelfBook(old_url, nb) end)
+            elseif not ok_save and Autotest.enabled() then
+                Autotest.logf("switch_source save_book_failed err=%s", tostring(replaced))
             end
             -- 清旧游标，新书记录下次起点
             SHARED.source_cursor[book.bookUrl] = nil

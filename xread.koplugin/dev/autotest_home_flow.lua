@@ -1982,8 +1982,8 @@ function M.install(env)
                             local bw_abs, bh_abs = b.width or 0, b.height or 0
                             center_diff = math.abs((b._abs_x + bw_abs / 2) - Screen:getWidth() / 2)
                             bottom_inner_gap = (f.dimen.y + f.dimen.h) - (b._abs_y + bh_abs) - border
-                            local divider_bottom = f.dimen.y + border + box1.pad
-                                + box1._content_h + box1.div_h
+                            local divider_bottom = f.dimen.y + border
+                                + (box1._action_top or (box1.pad + box1._content_h)) + box1.div_h
                             top_gap = b._abs_y - divider_bottom
                             local tw_h = b._tw and b._tw:getSize().h or 0
                             local center_box = b._bg and b._bg[1]
@@ -1993,11 +1993,11 @@ function M.install(env)
                             end
                         end
                         mark(string.format(
-                            "dialog_polish single reuse=%s inner_w=%d card_w=%d btn_w=%d row_x=%d gap=%d pad=%d btn_h=%d action_h=%d center_diff=%d top_gap=%d bottom_gap=%d text_dy=%d",
+                            "dialog_polish single reuse=%s inner_w=%d card_w=%d btn_w=%d row_x=%d gap=%d pad=%d base_h=%d btn_h=%d action_h=%d center_diff=%d top_gap=%d bottom_gap=%d text_dy=%d",
                             tostring(live == box1), box1.inner_w or -1, box1.card_w or -1,
                             (box1._btn_widths and box1._btn_widths[1]) or -1,
                             box1._btn_row_x or -1, box1._action_gap or -1,
-                            box1.pad or -1, (b and b.dimen and b.dimen.h) or -1,
+                            box1.pad or -1, box1.btn_h or -1, (b and b.dimen and b.dimen.h) or -1,
                             box1._action_h or -1, center_diff, top_gap, bottom_inner_gap, text_dy))
                         box1:close()
                         UIManager:scheduleIn(0.6, function()
@@ -2019,8 +2019,8 @@ function M.install(env)
                                     local bw2 = b2.width or 0
                                     bottom2 = (f2.dimen.y + f2.dimen.h)
                                         - (b2._abs_y + (b2.height or 0)) - border2
-                                    top2 = b2._abs_y - (f2.dimen.y + border2 + box2.pad
-                                        + box2._content_h + box2.div_h)
+                                    top2 = b2._abs_y - (f2.dimen.y + border2
+                                        + (box2._action_top or (box2.pad + box2._content_h)) + box2.div_h)
                                     center2 = math.abs((b2._abs_x + bw2 / 2)
                                         - (f2.dimen.x + border2 + box2.card_w * 0.75))
                                 end
@@ -2056,6 +2056,56 @@ function M.install(env)
                         end)
                     end)
                 end)
+            end)
+        elseif flow == "shelf_sync_live" then
+            -- 0.7.49 手工连真实后端验收：revision 条件写/409 重试、进度 LWW stale 回写、批量进度。
+            UIManager:scheduleIn(3, function()
+                local Err = require("xread.core.err")
+                local c = self.client
+                local u = "https://example.invalid/xread-live-" .. tostring(os.time()) .. "-" .. tostring(math.random(1000, 9999))
+                local book
+                local ok_login = self:ensureLogin()
+                local ok, res = Err.safe("misc", "autotest.shelf_sync_live", nil, function()
+                    assert(ok_login, "need_login")
+                    local shelf = c:getBookshelf()
+                    local r0 = c.bookshelf_revision
+                    assert(r0 and r0 > 0, "no_initial_revision")
+                    local src = nil
+                    for _, b in ipairs(shelf) do
+                        if b.origin and b.origin ~= "" and not tostring(b.origin):find("example.invalid", 1, true) then
+                            src = b.origin; break
+                        end
+                    end
+                    assert(src, "no_existing_source")
+                    book = { name = "XREAD_LIVE_TEST", author = "tester", bookUrl = u,
+                        origin = src, tocUrl = u, coverUrl = "", intro = "", kind = "text", wordCount = "1" }
+                    c:batchBooks({ book }, "upsert")
+                    local r1 = c.bookshelf_revision
+                    assert(r1 >= r0 + 1, "batch_no_revision")
+                    -- 故意用旧版本触发 409，客户端应吸收冲突体 revision 并重试成功。
+                    c.bookshelf_revision = r0
+                    c:batchBooks({ book }, "upsert")
+                    local r2 = c.bookshelf_revision
+                    assert(r2 >= r1 + 1, "conflict_retry_failed")
+                    local now = os.time() * 1000
+                    local prog1 = c:saveBookProgress(book, 7, { clientUpdatedAt = now - 600000, clientId = "live-a" })
+                    assert(prog1.data and prog1.data.accepted == true, "progress_first_not_accepted")
+                    local stale = c:saveBookProgress(book, 1, { clientUpdatedAt = now - 700000, clientId = "live-b" })
+                    assert(stale.data and stale.data.accepted == false, "stale_not_rejected")
+                    assert(tonumber(book.durChapterIndex) == 7, "stale_not_written_back")
+                    local batch = c:saveProgressBatch({
+                        { bookUrl = u, index = 8, position = 2, clientUpdatedAt = now - 500000 },
+                    }, { clientId = "live-c" })
+                    local br = batch.results and batch.results[1]
+                    assert(br and br.accepted == true and br.progress.durChapterIndex == 8, "batch_progress_failed")
+                    return string.format("rev0=%s rev1=%s rev2=%s stale=%s batch_idx=%s",
+                        tostring(r0), tostring(r1), tostring(r2), tostring(stale.data.accepted),
+                        tostring(br.progress.durChapterIndex))
+                end)
+                Err.safe("misc", "autotest.shelf_sync_cleanup", nil, function() c:deleteBooks({ book }) end)
+                mark("shelf_sync_live " .. (ok and tostring(res) or ("ERR " .. tostring(res))))
+                mark("flow=shelf_sync_live done")
+                UIManager:quit()
             end)
         elseif flow == "test_conn_panel" then
             -- 0.7.19 回归：测试管理「测试」按钮的结论必须是具体原因（连接超时/被拒绝…），

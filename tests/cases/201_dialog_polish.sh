@@ -23,7 +23,8 @@ dialog = read("xread/ui/dialog_card.lua")
 assert "function Card:setContent(opts)" in dialog, "Card 缺少原地 setContent 接口"
 assert "box:setContent" in read("xread/menus/update.lua"), "检查更新未原地更新卡片"
 assert "local action_w = self.card_w" in dialog, "按钮未铺满卡片内宽（第三段整行）"
-assert "local action_h = self.btn_h + self.pad * 2" in dialog, "按钮高度未覆盖第三段完整高度"
+assert "Screen:scaleBySize(ACTION_H)" in dialog, "第三段未使用压低后的目标高度"
+assert "bottom_fill" in dialog, "压低第三段后未回填正文区以保持弹窗总高度"
 assert "CenterContainer:new{" in dialog and "self._tw" in dialog, "按钮文字未做垂直水平居中"
 assert "math.floor(inner_w / 2)" not in dialog, "单按钮仍缩成半宽"
 
@@ -68,6 +69,10 @@ if int(kv["top_gap"]) != 0 or int(kv["bottom_gap"]) != 0:
     print(f"FAIL single button not filling third segment: top={kv['top_gap']} bottom={kv['bottom_gap']}"); sys.exit(1)
 if int(kv["btn_h"]) != int(kv["action_h"]) or int(kv["action_h"]) <= 0:
     print(f"FAIL single button height: btn_h={kv['btn_h']} action_h={kv['action_h']}"); sys.exit(1)
+if int(kv["action_h"]) >= int(kv["base_h"]) + 2 * int(kv["pad"]):
+    print(f"FAIL action segment not lowered: action_h={kv['action_h']} base_h={kv['base_h']} pad={kv['pad']}"); sys.exit(1)
+if int(kv["action_h"]) != 100:
+    print(f"FAIL action segment height not 100px: action_h={kv['action_h']}"); sys.exit(1)
 if int(kv["text_dy"]) > 2:
     print(f"FAIL button text not vertically centered: text_dy={kv['text_dy']}"); sys.exit(1)
 

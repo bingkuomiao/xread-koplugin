@@ -87,7 +87,7 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     for _i, b in ipairs(d.books) do
         if tostring(b.bookUrl or "") == tostring(book_url or "") then
             b.durChapterIndex = zero or b.durChapterIndex
-            b.durChapterTime = tonumber(when_ts) or os.time()
+            b.durChapterTime = XUtil.normTime(when_ts or XUtil.nowMs())
             -- 0.7.19：把「标题口径章号」随进度一起落盘。dur_index 是 0-based，
             -- 换算与取数收在 ChapterNo.posFromDur（纯函数不抛错）；只写正数章号，
             -- 避免无编号书/异常目录把正确值冲成 0。
@@ -117,6 +117,46 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
         d.time = os.time()
         self._shelf_memo = nil
         return writeJson(self:shelfPath(), d)
+    end
+    return nil
+end
+
+--- 服务端进度胜出（stale_progress）时，用返回快照覆盖本地书架条目。
+function MetaCache:applyServerProgress(book_url, p)
+    if type(p) ~= "table" then return nil end
+    local d = readJson(self:shelfPath())
+    if not d or type(d.books) ~= "table" then return nil end
+    local want = tostring(book_url or "")
+    for i, b in ipairs(d.books) do
+        if tostring(b.bookUrl or b.name or "") == want then
+            if tonumber(p.durChapterIndex) then b.durChapterIndex = tonumber(p.durChapterIndex) end
+            if tonumber(p.durChapterPos) then b.durChapterPos = tonumber(p.durChapterPos) end
+            if tonumber(p.durChapterTime) then b.durChapterTime = XUtil.normTime(p.durChapterTime) end
+            if p.durChapterTitle then b.durChapterTitle = p.durChapterTitle end
+            if p.progressClientId then b.progressClientId = p.progressClientId end
+            if i > 1 then table.insert(d.books, 1, table.remove(d.books, i)) end
+            d.time = os.time()
+            self._shelf_memo = nil
+            return writeJson(self:shelfPath(), d)
+        end
+    end
+    return nil
+end
+
+function MetaCache:replaceShelfBook(old_url, nb)
+    if type(nb) ~= "table" then return nil end
+    local d = readJson(self:shelfPath())
+    if not d or type(d.books) ~= "table" then return nil end
+    local want = tostring(old_url or "")
+    for _i, b in ipairs(d.books) do
+        if tostring(b.bookUrl or "") == want then
+            for _, k in ipairs({ "bookUrl", "origin", "name", "author", "tocUrl", "coverUrl", "intro", "kind" }) do
+                if nb[k] ~= nil and nb[k] ~= "" then b[k] = nb[k] end
+            end
+            d.time = os.time()
+            self._shelf_memo = nil
+            return writeJson(self:shelfPath(), d)
+        end
     end
     return nil
 end
@@ -221,12 +261,13 @@ function MetaCache:mergeShelf(remote_books, local_books)
     -- 进度取较新的一份
     local function merge_progress(local_b, remote_b)
         local li = tonumber(local_b.durChapterIndex)
-        local lt = tonumber(local_b.durChapterTime) or 0
+        local lt = XUtil.normTime(local_b.durChapterTime)
         local ri = tonumber(remote_b.durChapterIndex)
-        local rt = tonumber(remote_b.durChapterTime) or 0
-        if li ~= nil and (ri == nil or lt > rt) then
+        local rt = XUtil.normTime(remote_b.durChapterTime)
+        if li ~= nil and (ri == nil or lt > rt or (lt == rt and li > ri)) then
             remote_b.durChapterIndex = li
-            remote_b.durChapterTime = local_b.durChapterTime
+            remote_b.durChapterTime = lt
+            remote_b.progressClientId = local_b.progressClientId or remote_b.progressClientId
             -- 0.7.19：本地进度较新时，标题口径章号一并带过去，否则刷新书架会把
             -- 刚落盘的章号字段冲掉（remote_b 是后端条目，没有这些字段）。
             remote_b.durChapterNo = local_b.durChapterNo
@@ -419,8 +460,8 @@ function MetaCache:pickRecent(books, last_url, opts)
                 if not best then
                     best = b
                 else
-                    local bt = tonumber(b.durChapterTime) or 0
-                    local ht = tonumber(best.durChapterTime) or 0
+                    local bt = XUtil.normTime(b.durChapterTime)
+                    local ht = XUtil.normTime(best.durChapterTime)
                     if bt > ht or (bt == ht
                         and (tonumber(b.durChapterIndex) or 0) > (tonumber(best.durChapterIndex) or 0)) then
                         best = b

@@ -18,17 +18,9 @@ local Perf = require("xread.core.perf")
 local ProgressToast = require("xread.ui.progress_toast")
 local Repaint = require("xread.xreadui.repaint")
 local Err = require("xread.core.err")
--- 0.6.256：本文件不再用裸 pcall，统一走 guard（Err.safe 的薄封装，语义与 pcall 一致：
--- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
 local guard = Err.scope("update", "update.guard").safe
--- 0.6.250：checkUpdateBest 不碰 self，下沉为文件级 local（前置声明，供前面的调用点用）
 local checkUpdateBest
 
--- 0.7.19：检查更新统一走「子进程 + 主线程轮询」，主线程零阻塞。
--- 旧交互检查在主线程同步列目录：后端不通时要冻 7~15s（用户体感「点检查更新没反应」），
--- 这期间连点的触摸事件会排队，等结果卡弹出来又被下一拍点击当「点卡片外」瞬间关掉。
--- 子进程与启动静默检查共用 _childUpdateCheck：结果写 JSON 文件，主线程每 0.15s 轮询。
--- 回调 on_done(ok, manifest, info, err_text)：ok=false 时 err_text 是给人看的原因原文。
 local function runUpdateCheckAsync(plugin, on_done, timeout_s)
     local function finish(...)
         local ok_cb, e = guard(on_done, ...)
@@ -61,7 +53,6 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
             return true
         end
     end
-    -- 极老环境没有 fork：退回本线程同步跑一次（至少能出结论，行为与旧版一致）
     local ok, manifest, info = guard(function()
         local updater = require("xread.core.updater"):new{ client = plugin.client }
         plugin.client:syncSettings(function(k, d) return plugin:getSetting(k, d) end)
@@ -72,14 +63,11 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
     elseif ok then
         finish(false, nil, nil, "本地和远端均没有检查可用的最新版本")
     else
-        -- guard 失败返回 (false, err_id, 原文)：原文在第三个返回值
         finish(false, nil, nil, tostring(info or manifest or ""))
     end
     return true
 end
 
--- 0.6.280：两个贴边面板（插件管理 / 关于本机）原来各自在函数体里 require
--- 同一批 widget，抄了两遍。这里提到模块级，一处加载两处共用。
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
@@ -101,11 +89,8 @@ function M.setup(env)
     local BOOT_TARGETS = {
         { key = "home",     label = _("我的首页"), desc = nil },
         { key = "shelf",    label = _("我的书架"), desc = nil },
-        -- 0.6.120：第三个选项名改为「原生界面」四个字（原来是「进入 KOReader　原生界面」）。
-        -- key 仍是 koreader，开机行为不变，只改显示文案。
         { key = "koreader", label = _("原生界面"), desc = nil },
     }
-    -- 0.6.262：796 行的装配体按职责拆成四块，M.setup 只保留入口与装配顺序。
     install_boot(XRead, env, BOOT_TARGETS)
     install_update_check(XRead, env)
     install_about(XRead, env)
@@ -123,8 +108,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
     end
 
     function XRead:showBootManage()
-        -- 0.6.228：插件管理与缓存/测试管理统一为同一套「贴边白底 + 分组卡片」版式。
-        -- 原来复用 showMoreListPanel 的一列大行，行高和字号与后两页明显两套观感。
         local sw, sh = Screen:getWidth(), Screen:getHeight()
         local W = sw
         local PM = PanelMetrics.new{ W = W, sh = sh }
@@ -165,7 +148,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             width = inner_w, alignment = "left",
         }
 
-        -- 0.7.29：亮度调节区域始终显示；有前光设备可调，无前光设备展示禁用态并提示。
         local light = Frontlight.state()
         local light_supported = light ~= nil
         local Toolbar = require("xread.xreadui.reader_toolbar")
@@ -216,7 +198,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             on_close = close_self,
         }
         if light_ctl and dialog then
-            -- 顶层 Overlay 才是窗口栈中的 widget；滑条拖动需要它来 setDirty。
             dialog._controls_ready = true
             dialog.closed = false
             dialog.panel_dimen = dialog.dimen or { x = 0, y = 0, w = W, h = sh }
@@ -243,27 +224,22 @@ install_boot = function(XRead, env, BOOT_TARGETS)
 
         local function go(attempt)
             attempt = tonumber(attempt) or 1
-            -- 已经进正文 / 用户已经点开了别的东西：不抢
             if SHARED.open_path or self._opening_book then return end
             local top = UIManager:getTopmostVisibleWidget()
-            -- 自己的首页/书架也算“根页”：目标是从首页切到书架时不能因为 top 不是 FM 就放弃
             local own_top = (top == self._home_view) or (top == self._shelf_view)
             if top and top ~= Context.current(self) and not own_top then
-                -- 启动首帧/升级后的原生页可能还没稳定；不要一次失败就永久放弃
                 if attempt < 5 then
                     Timer.after("menu.update.boot_retry", 1.5, function() go(attempt + 1) end)
                 end
                 return
             end
             if target == "shelf" then
-                -- 目标书架：即使首页已经被别的启动路径建出来，也要切过去
                 if self._home_view and not self._home_view._miu_closed then
                     UIManager:close(self._home_view)
                     self._home_view = nil
                 end
                 self:openShelf()
             else
-                -- 目标首页：已经在首页就不重复叠一层
                 if self._home_view and not self._home_view._miu_closed then return end
                 self:openHome()
             end
@@ -291,7 +267,6 @@ install_update_check = function(XRead, env)
         local info = self._update_info
         if not info or not info.newer then return end
         local via_local = tostring(info.via or "") == "local"
-        -- 一句话说清「有新版本 / 在哪」；更新说明不再塞进弹窗（点「去更新」看关于页）
         local text = via_local
             and T(_("插件目录里已备好新版本 %1，更新后自动重启。"),
                 tostring(info.remote_version or ""))
@@ -305,9 +280,6 @@ install_update_check = function(XRead, env)
             buttons = {
                 { text = _("稍后"), callback = function() end },
                 { text = _("更新"), bold = true,
-                  -- 直接进升级确认框，不再绕去「关于本机」让用户找「检查更新」。
-                  -- 必须先收掉这张 sticky 卡：否则 MessageBox.show 的 sticky 单实例
-                  -- 保护会把紧随其后的确认框整个吞掉。
                   callback = function()
                       if notice then guard(function() notice:close() end) end
                       if info.newer and self._update_manifest then
@@ -322,10 +294,8 @@ install_update_check = function(XRead, env)
 
     function XRead:quietUpdateCheck(delay)
         if os.getenv("XREAD_NO_UPDATER") == "1" then return end
-        -- 首页会反复重建，别每次都发一遍列目录请求：整个会话只查这一次
         if self._update_check_started then return end
         self._update_check_started = true
-        -- 延后到 45s：开机前 30s 是用户最可能连点的时候，别在这时候抢 UI 线程
         Timer.after("menu.update.quiet_check", delay or 45, function() self:_runUpdateCheck() end)
     end
 
@@ -350,7 +320,6 @@ install_update_check = function(XRead, env)
             self._update_notes = tostring(manifest.notes or "")
             logger.info("xread update available",
                 tostring(info.local_version), "->", tostring(info.remote_version))
-            -- 正在看书就先攒着，回首页再提示，避免糊在正文上
             if SHARED.open_path or self._opening_book then
                 self._update_pending_notice = true
             else
@@ -366,7 +335,6 @@ install_update_check = function(XRead, env)
         end
         local ok, res, res_err = guard(function()
             local client = self.client
-            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程；地址/账号跟设置同步
             client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
             local updater = require("xread.core.updater"):new{ client = client }
             local manifest, info = checkUpdateBest(updater)
@@ -375,7 +343,6 @@ install_update_check = function(XRead, env)
         if ok and type(res) == "table" then
             writeResult(res)
         else
-            -- guard 失败返回 (false, err_id, 原文)：要写回的是原文，不是 E 号
             writeResult({ ok = false, err = tostring(res_err or res) })
         end
     end
@@ -412,7 +379,6 @@ install_update_check = function(XRead, env)
 
     function XRead:_runUpdateCheck()
         Perf.begin("update_check")
-        -- 每次启动只查一次，不再排周期任务；想再查走「关于本机 → 检查更新」
         if not Subproc.available() then
             self:_runUpdateCheckSyncLegacy()
             return
@@ -449,11 +415,9 @@ end
 install_about = function(XRead, env)
     local readable_error = env.readable_error
     function XRead:showAboutPanel(edge_panel)
-        -- 连点「关于本机」会起多个任务，每个任务都建一份同名面板叠在栈里
         if self._about_panel_loading then return end
         self._about_panel_loading = true
         self._about_panel_edge = edge_panel == true
-        -- 兜底：任务异常时也要把标记放回去，否则「关于本机」以后都点不开
         Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end)
         local updater = require("xread.core.updater"):new{ client = self.client }
         local plugin_v = updater:getLocalVersion() or _("未知")
@@ -470,17 +434,11 @@ install_about = function(XRead, env)
                 fw = require("version"):getCurrentRevision()
             end)
         end
-        -- 面板立即弹出：后端版本先显示「检测中…」，不为一个网络请求把入口卡住。
-        -- （以前是先同步取版本再建面板，地址不通时要等 3~12s 才看到界面。）
         self._about_info = { plugin_v = plugin_v, server_v = nil, fw = fw or _("未知") }
         UIManager:nextTick(function()
             self._about_panel_loading = false
             self:_showAboutPanel()
         end)
-        -- 后台补后端版本：拿到后就地改那一行文字。
-        -- 注意不能走 _scheduleNetJob：它会在「有弹层时让路」，而「关于本机」面板
-        -- 本身就是弹层，于是版本请求永远排不上队，界面一直停在「检测中…」。
-        -- 也不因短暂冷却期就跳过：用户主动点开就是想看版本，给一次强制尝试。
         Timer.after("menu.update.about_fetch", 0.3, function() self:_fetchAboutServerVersion() end)
     end
 
@@ -488,7 +446,6 @@ install_about = function(XRead, env)
         if self._about_server_fetching then return end
         self._about_server_fetching = true
         local function setRowLabel(label)
-            -- 0.6.284：改字与刷新都由 info_panel 负责（面板已关时它是空操作）
             local panel = self._about_panel
             if panel and panel:set_value("server", label) then
                 guard(function() panel:repaint() end)
@@ -496,9 +453,6 @@ install_about = function(XRead, env)
         end
         setRowLabel(_("检测中…"))
         local reason
-        -- getVersionUpdate 需要 accessToken；首页有缓存时 openHome 会直接渲染不登录，
-        -- 此时 client 还没有 token。账号密码已配置的话先静默补一次登录，再取版本。
-        -- 地址也同步一次：设置里改过后 client.address 可能仍是旧值。
         guard(function()
             local addr = self:backendAddress()
             if addr ~= "" then self.client.address = addr end
@@ -513,16 +467,11 @@ install_about = function(XRead, env)
                     self._token_addr = self:backendAddress()
                     self._token_user = user
                 end)
-                -- 0.7.19：取原文（第三个返回值），只取第二个会让版本行显示成 E 号
                 if not ok_login then reason = tostring(login_err or login_err_id) end
             else
                 reason = _("未设置账号密码")
             end
         end
-        -- 0.6.180：这条接口在后端「更新缓存为空」时会同步去 GitHub 查最新版，外网不通
-        -- 时后端要等自己的 15s 超时才返回（实测 15.6s，返回体里 currentVersion 仍是有效的）。
-        -- 在主线程同步等 = 整机冻结 15 秒；给 2.5s/4s 超时 = 版本永远「未知」。
-        -- 所以放到子进程请求 + 轮询，UI 不冻结，超时给到 22s（后端 15s + 余量）。
         local slow_hint = function()
             if self._about_server_fetching then
                 setRowLabel(_("检测中，约 15 秒"))
@@ -565,9 +514,6 @@ install_about = function(XRead, env)
             if v then
                 label = tostring(v)
             else
-                -- 原因洗掉 URL/路径/行号，再压成短句：这一行是单行 TextWidget，
-                -- 整天把「连接超时（服务器无响应）」贴上去会被截成「连接超时（服…」。
-                -- 原文仍进日志。
                 local why_text = readable_error(tostring(why or reason or ""))
                 local low = why_text:lower()
                 if why_text == "" then
@@ -596,8 +542,6 @@ install_about = function(XRead, env)
     end
 
     function XRead:_showAboutPanel()
-        -- 0.6.284：版式交给 ui/info_panel（只读信息卡），这里只声明「几组、每行什么」。
-        -- 0.6.228：从「更多 → 关于本机」进入时贴边，KOReader 主菜单进入时居中。
         local info = self._about_info or {}
         local server_label
         if info.server_v then
@@ -639,7 +583,6 @@ install_about = function(XRead, env)
                     title = _("版本信息"),
                     rows = {
                         { label = _("插件版本"), value = plugin_v },
-                        -- 后端版本要先发一次请求：先显示「检测中…」，拿到后原地改字
                         { key = "server", label = _("后端版本"), value = server_label,
                             on_tap = function()
                                 close_and(function() self:showAboutPanel(edge) end)
@@ -667,13 +610,10 @@ install_about = function(XRead, env)
     end
 
     function checkUpdateBest(updater)
-        -- 两边都要查。原来远端目录一成功就直接返回（哪怕远端没有更高版本），
-        -- 插件目录里已经放好的本地升级包永远轮不到，启动时自然不提示。
         local ok_r, rmanifest, rinfo = guard(function() return updater:check() end)
         local ok_l, lmanifest, linfo = guard(function() return updater:checkLocal() end)
         local use_r = ok_r and rmanifest ~= nil and rinfo ~= nil and rinfo.newer == true
         local use_l = ok_l and lmanifest ~= nil and linfo ~= nil and linfo.newer == true
-        -- 两边都有新版：装版本更高的那个
         if use_r and use_l then
             if updater.versionNewer(linfo.remote_version, rinfo.remote_version) then
                 use_r = false
@@ -683,23 +623,13 @@ install_about = function(XRead, env)
         end
         if use_r then return rmanifest, rinfo end
         if use_l then return lmanifest, linfo end
-        -- 都没有更高版本：优先返回远端结果（「已是最新」的口径），其次本地
         if ok_r and rmanifest and rinfo then return rmanifest, rinfo end
         if ok_l and lmanifest and linfo then return lmanifest, linfo end
-        -- 两者都没有：把远端错误抛出去（本地无包时保持原报错语义）
-        -- 0.7.19：rinfo 在失败时才是「错误原文」（成功时才是 info 表）；旧写法只抛
-        -- rmanifest（E 号），外层 guard 拿到的原因就是「EX0001」，用户看不到
-        -- 「无法列出更新目录：网络错误」这类真正原因。
         if not ok_r then error(tostring(rinfo or rmanifest), 0) end
         return nil
     end
 end
 
---- 检查更新失败的正文（0.6.273 #4）
--- 后端 WebDAV 的 /plugin 目录没给当前账号读权限时，接口回 401/403，洗白后就是一句
--- 干巴巴的「后端返回 401」，或者干脆只剩错误号。用户不知道是自己的账号没权限、
--- 该怎么办。这里把「权限类」单独识别出来，写清楚原因和三条出路。
--- @return string 给对话框用的正文
 local function update_check_failure_text(reason)
     local text = tostring(reason or "")
     if text == "" then return _("连不上更新服务") end
@@ -720,7 +650,6 @@ install_apply = function(XRead, env)
     local now_ms = env.now_ms
     local readable_error = env.readable_error
     function XRead:checkForUpdateInteractive()
-        -- 单实例：连点「检查更新」会并发出多个子进程/多个结果卡。
         if self._update_checking then
             logger.info("xread update check ignored: already running")
             return
@@ -734,11 +663,8 @@ install_apply = function(XRead, env)
             self._update_checking = false
             Timer.cancel("menu.update.interactive_lock")
         end
-        -- 兜底：子进程异常/回调丢失时也要解锁，否则以后点「检查更新」毫无反应
         Timer.after("menu.update.interactive_lock", 40, done)
 
-        -- 0.7.39：过程与结果复用同一张卡片，原地 setContent 更新正文/按钮/备注，
-        -- 不再先关「正在检查」进度卡再弹结果卡（用户看到两次弹窗）。
         local box
         local function clear_box_ref()
             if self._update_check_box == box then self._update_check_box = nil end
@@ -765,7 +691,6 @@ install_apply = function(XRead, env)
                 record_notice(msg, note)
                 return box
             end
-            -- 检查途中用户已关闭过程卡：结果仍按原语义独立出示，避免结果丢失。
             box = MessageBox.show{
                 title = _("检查更新"),
                 msg = msg,
@@ -781,7 +706,6 @@ install_apply = function(XRead, env)
 
         local function fail_with(reason)
             reason = readable_error(tostring(reason or ""))
-            -- 「确实没有可用包」与「真异常」分开说（0.6.182 用户口径）
             if reason:find("没有检查可用的最新版本", 1, true) then
                 logger.warn("xread update check no package:", tostring(reason))
                 local ok_u, updater = guard(function()
@@ -793,11 +717,9 @@ install_apply = function(XRead, env)
                 return
             end
             logger.warn("xread update check failed:", tostring(reason))
-            -- 真正异常必须让用户看到原因，否则「点了没反应 / 静默失败」
             show_result(update_check_failure_text(reason))
         end
 
-        -- 子进程回调（主线程轮询触发）：ok=false 时 err_text 是人话原文
         local function on_result(ok, manifest, info, err_text)
             done()
             if not ok or not manifest or not info then
@@ -806,21 +728,16 @@ install_apply = function(XRead, env)
             end
             self._update_manifest = manifest
             self._update_info = info
-            -- 用户是主动点的「检查更新」，已经看到结果了，不再重复自动提示
             self._update_pending_notice = nil
             if not info.newer then
                 show_result(T(_("当前 %1 已是最新版本"), tostring(info.local_version)))
                 return
             end
             self._update_notified = info.remote_version
-            -- 确认框复用当前卡片原地刷新（已关闭时 confirmUpdate 会退回独立弹框）
             local reuse_box = box
             UIManager:nextTick(function() self:confirmUpdate(reuse_box) end)
         end
 
-        -- 0.7.19：点击后立刻给反馈。旧实现是主线程同步列目录（后端不通冻 7~15s），
-        -- 看着像「点了没反应」，期间排队的点击还会在结果卡弹出后被当成「点卡片外」关掉它。
-        -- 现在：先 2.5s 探活（失败立刻出原因卡）→ 子进程列目录 + 主线程轮询 → 原地结果。
         box = MessageBox.show{
             title = _("检查更新"),
             msg = _("正在检查更新…"),
@@ -841,8 +758,6 @@ install_apply = function(XRead, env)
             end,
         })
         if accepted == false then
-            -- 地址为空已在入口拦过；走到这里说明探活没起来（极端情况），
-            -- 若 on_fail 尚未给出原因，至少把卡片从「正在检查」切成明确失败态。
             if self._update_checking then
                 done()
                 show_result(_("检查更新不可用"))
@@ -856,27 +771,20 @@ install_apply = function(XRead, env)
         if not info.newer then
             return
         end
-        -- 已经有一个确认框在屏幕上：绝不再叠第二个
         local existing = self._update_confirm_box
         if existing then
             if UIManager:isWidgetShown(existing) then return end
             self._update_confirm_box = nil
         end
-        -- 收掉底层「关于本机」面板：确认框独占一屏，避免两层文字互相透出像残影
         if self._more_panel_view then
             local panel = self._more_panel_view
             self._more_panel_view = nil
-            -- 面板引用已提到 SHARED（FM/ReaderUI 两个实例共享）：这里也必须清，
-            -- 否则 SHARED.more_panel 残留一个已关闭的 dialog，下次开面板时
-            -- showMoreListPanel 会拿到失效引用、白关一次并误报 more_panel_reuse。
             if SHARED.more_panel == panel then SHARED.more_panel = nil end
             guard(function() Repaint.close(panel) end)   -- 0.6.132
             if Autotest.enabled() then
                 Autotest.log("confirm_closed_about_panel")
             end
-            -- 0.6.132：整屏 full 已由 Repaint.close(panel) 同 tick 排出，无需再补刷。
         end
-        -- 唯一确认框：一句话说明，更新 + 重启合并成一次询问
         local body = T(_("新版本 %1 已就绪。"), tostring(info.remote_version))
         local note = _("安装后自动重启，阅读进度不受影响。")
         local owner = self
@@ -898,7 +806,6 @@ install_apply = function(XRead, env)
         local can_reuse = existing_box and not existing_box._closed
             and UIManager:isWidgetShown(existing_box)
         if can_reuse then
-            -- 0.7.39：检查更新卡原地变为升级确认卡，不关旧卡再开新卡。
             box = existing_box
             box:setContent{
                 title = _("检查更新"),
@@ -913,7 +820,6 @@ install_apply = function(XRead, env)
                 msg = body,
                 note = note,
                 ok_text = _("升级"),
-                -- 更新前这一步关框后整屏重刷一次，清掉叠层残影
                 full_refresh = true,
                 callback = function(ok) finish(ok) end,
             }
@@ -924,10 +830,6 @@ install_apply = function(XRead, env)
         end
     end
 
-    -- 0.7.19：更新安装（下载/解包/逐文件替换）整体挪到子进程，主线程只轮询进度与结果。
-    -- 旧实现在 runQuiet 的协程里同步下载 + 解包（socket 不让出），大包下载期间 UI
-    -- 实际冻住、只有进度卡文字在变；现在与检查更新同款：子进程干重活，进度写临时
-    -- 文件（150ms 节流），主线程 Poll 读来刷新进度卡，最终结果写 JSON。
     local function childApplyUpdate(plugin, manifest, progress_path, result_path)
         local last_t = 0
         local function on_progress(done, total, path)
@@ -940,7 +842,6 @@ install_apply = function(XRead, env)
         end
         local ok, res, res_err = guard(function()
             local client = plugin.client
-            -- fork 拿到的是写时复制副本，禁掉写回只影响本进程；地址/账号跟设置同步
             client:syncSettings(function(k, d) return plugin:getSetting(k, d) end, { detach = true })
             local updater = require("xread.core.updater"):new{ client = client }
             local changed, skipped
@@ -955,7 +856,6 @@ install_apply = function(XRead, env)
         if ok and type(res) == "table" then
             payload = res
         else
-            -- guard 失败时第三个返回值才是人话原文
             payload = { ok = false, err = tostring(res_err or res) }
         end
         local ok_enc, text = guard(function() return json_update.encode(payload) end)
@@ -1015,9 +915,6 @@ install_apply = function(XRead, env)
             return
         end
         self._update_installing = true
-        -- 进度提示统一走整套居中卡片（ProgressToast：单实例、文字原地刷新、不闪），
-        -- 与下载/缓存/同步进度卡观感一致；不再用系统 Trapper:info 小横幅。
-        -- 0.6.224：更新不可取消；底部统一「知道了」，点击后静默继续。
         ProgressToast.show(manifest.local_file and _("正在安装本地更新包…") or _("正在下载更新包…"), {
             title = _("更新软件"),
             activity = _("更新中"),
@@ -1031,14 +928,11 @@ install_apply = function(XRead, env)
             self._update_info = nil
             logger.info("xread update installed:",
                 tostring(changed), "changed,", tostring(skipped), "skipped")
-            -- 0.6.95：精简括号内容，避免一行放不下换行。
-            -- 原「变更 %1 个文件，跳过 %2 个未变更」→「变更%1个，未变更%2个文件」。
             self:showInfo{
                 msg = T(_("更新完成（变更%1个，未变更%2个文件）"),
                     tostring(changed), tostring(skipped)),
                 note = _("正在重启 KOReader…"),
             }
-            -- 确认框已包含「会重启」，这里直接重启；真重启不了才提示手动重启
             Timer.after("menu.update.restart", 3, function()
                 local ok = guard(function() UIManager:restartKOReader() end)
                 if not ok then
@@ -1065,7 +959,6 @@ install_apply = function(XRead, env)
                 if ok then finish_ok(changed, skipped) else finish_fail(err) end
             end, 600)
         if started then return end
-        -- 极老环境没有 fork（或 fork 失败）：退回本线程同步安装，至少保证更新可用
         self:runQuiet(function()
             local updater = require("xread.core.updater"):new{ client = self.client }
             local last_t = 0

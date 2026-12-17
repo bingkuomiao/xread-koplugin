@@ -28,6 +28,11 @@ local M = {}
 -- autotest_home_flow 的局部作用域里，生产方法 _refreshHomeIfOpen 反而读到 nil，
 -- 保存地址/账号后一刷新就 “attempt to compare number with nil”。常量回到唯一使用者。
 local HOME_REBUILD_MIN_INTERVAL = 0.6
+local function norm_time(v)
+    v = tonumber(v) or 0
+    return (v > 0 and v < 1e12) and v * 1000 or v
+end
+local function now_ms() return os.time() * 1000 end
 
 function M.setup(env)
     local XRead = env.XRead
@@ -367,37 +372,65 @@ function M.setup(env)
             local ok_remote, remote = Err.safe("misc", "home.shelf.remote", nil,
                 function() return client:getBookshelf() end)
             if not ok_remote or type(remote) ~= "table" then return { ok = false, why = "remote" } end
-            local remote_index = {}
+            local remote_index, remote_by_url = {}, {}
             for _, b in ipairs(remote) do
-                remote_index[tostring(b.bookUrl or "")] = {
-                    index = tonumber(b.durChapterIndex) or 0, time = tonumber(b.durChapterTime) or 0 }
+                local u = tostring(b.bookUrl or "")
+                remote_by_url[u] = b
+                remote_index[u] = {
+                    index = tonumber(b.durChapterIndex) or 0, time = norm_time(b.durChapterTime) }
             end
             local failed, pushed, skipped_old = 0, 0, 0
-            local bumped = {}
             local total = #local_books
             for n, b in ipairs(local_books) do
                 local fh = io.open(ppath, "a")
                 if fh then fh:write(tostring(n), "/", tostring(total), "\n"); fh:close() end
                 local key = tostring(b.bookUrl or b.name or "")
                 local li = tonumber(b.durChapterIndex)
-                local lt = tonumber(b.durChapterTime) or 0
+                local lt = norm_time(b.durChapterTime)
                 local r = remote_index[key]
                 local ri = r and r.index
                 local rt = (r and r.time) or 0
+                -- 0.7.49 LWW：时间戳优先；无时间戳的旧数据才回退章节号比较。
                 local newer = li ~= nil and (ri == nil or li > ri)
+                if li ~= nil and r then
+                    if lt > 0 and rt > 0 then
+                        newer = (lt > rt) or (lt == rt and li > ri)
+                    elseif lt > 0 then
+                        newer = true
+                    end
+                end
                 if no_push then newer = false end
                 if newer and lt > 0 and rt > 0 and lt < rt then
                     newer = false
                     skipped_old = skipped_old + 1
                 end
                 if key ~= "" and newer then
-                    local ok = Safe.safe(function() return client:saveBookProgress(b, li) end)
-                    if ok then
+                    local ok, res = Err.safe("misc", "home.sync.push", nil,
+                        function() return client:saveBookProgress(b, li, { clientUpdatedAt = lt > 0 and lt or now_ms() }) end)
+                    local data = ok and type(res) == "table" and res.data or nil
+                    if ok and type(data) == "table" and data.accepted == false then
+                        -- 服务端进度更新：采用返回快照覆盖本地与本次合并基准，不重试。
+                        skipped_old = skipped_old + 1
+                        local p = data.progress
+                        if type(p) == "table" then
+                            if tonumber(p.durChapterIndex) then b.durChapterIndex = tonumber(p.durChapterIndex) end
+                            if tonumber(p.durChapterTime) then b.durChapterTime = norm_time(p.durChapterTime) end
+                            local rb = remote_by_url[key]
+                            if rb then
+                                rb.durChapterIndex = tonumber(p.durChapterIndex) or rb.durChapterIndex
+                                rb.durChapterPos = tonumber(p.durChapterPos) or rb.durChapterPos
+                                rb.durChapterTime = norm_time(p.durChapterTime or rb.durChapterTime)
+                                rb.durChapterTitle = p.durChapterTitle or rb.durChapterTitle
+                                rb.progressClientId = p.progressClientId or rb.progressClientId
+                            end
+                        end
+                    elseif ok then
                         pushed = pushed + 1
-                        if lt <= rt then
-                            local nt = math.max(os.time(), rt + 1)
-                            b.durChapterTime = nt
-                            bumped[key] = nt
+                        if type(data) == "table" and type(data.progress) == "table" then
+                            local p = data.progress
+                            if tonumber(p.durChapterTime) then b.durChapterTime = norm_time(p.durChapterTime) end
+                        elseif lt <= 0 then
+                            b.durChapterTime = now_ms()
                         end
                     else
                         failed = failed + 1
@@ -405,7 +438,7 @@ function M.setup(env)
                 end
             end
             return { ok = true, remote = remote, pushed = pushed, failed = failed,
-                skipped_old = skipped_old, bumped = bumped }
+                skipped_old = skipped_old }
         end
         local pid = Subproc.start{ path = path, log_tag = "home.sync", child = function()
             local ok, res = Err.safe("misc", "home.sync.run", nil, compute)
@@ -455,7 +488,6 @@ function M.setup(env)
         if self._sync_home_pending then return end
         local _sync_now = WallClock.now()
         if (_sync_now - (self._sync_home_at or 0)) < 2.0 then
-            logger.debug("[XRead][sync_home] dedupe")
             return
         end
         self._sync_home_at = _sync_now
@@ -515,7 +547,6 @@ function M.setup(env)
         -- 0.6.170（重入）：连点搜索不要叠两个输入框。
         local _search_now = WallClock.now()
         if (_search_now - (self._search_dialog_at or 0)) < 2.0 then
-            logger.debug("[XRead][search] dedupe dialog")
             return
         end
         self._search_dialog_at = _search_now
@@ -576,7 +607,7 @@ function M.setup(env)
                                     label = tostring(r.name or "?") .. "　" .. tostring(r.author or ""),
                                     callback = function()
                                         self:runQuiet(function()
-                                            local ok_save = Err.safe("misc", "home.book.save", nil, function() self.client:saveBook(r) end)
+                                            local ok_save = Err.safe("misc", "home.book.save", nil, function() self.client:batchBooks({ r }, "upsert") end)
                                             Err.safe("misc", "home.shelf.clear", nil, function() self.meta_cache:clearShelf() end)
                                             UIManager:nextTick(function()
                                                 if not ok_save then self:showInfo(_("加入书架失败")) end
@@ -594,7 +625,9 @@ function M.setup(env)
             }},
         }
         UIManager:show(d)
-        Err.safe("misc", "home.keyboard", nil, function() d:onShowKeyboard() end)
+        UIManager:nextTick(function()
+            Err.safe("misc", "home.keyboard", nil, function() d:onShowKeyboard() end)
+        end)
     end
     -- 首页中部功能按钮排（更新/搜索/同步/夜晚/设置）
     function XRead:buildHomeActions()

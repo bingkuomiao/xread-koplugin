@@ -145,4 +145,14 @@ function M.resolveReadableIndex(chapters, index, dir)
     return nil
 end
 
+function M.normTime(v)
+    v = tonumber(v) or 0
+    if v > 0 and v < 1e12 then v = v * 1000 end
+    return v
+end
+
+function M.nowMs()
+    return os.time() * 1000
+end
+
 return M
