@@ -30,6 +30,7 @@ local Timer = require("xread.core.timer")
 local Idle = require("xread.core.idle")
 
 local M = {}
+M.is_low_memory = Memory.is_low
 
 -- ---------- 偏移容器 ----------
 -- 把子控件画到 (x + x_off, y + y_off)。首页/书架是「绝对坐标堆叠」的布局，

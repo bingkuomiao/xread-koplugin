@@ -36,7 +36,9 @@ shelf_ui = read("xread/host/shelf_ui.lua")
 assert "local last_page = tonumber(page) or 1" in shelf_ui, "首屏页码基线缺失"
 assert "local changed = page_no ~= last_page" in shelf_ui, "首屏未判断页码是否变化"
 assert "if not changed then return end" in shelf_ui, "页码未变时仍会 updateItems 重建"
-assert "shelf_view:updateItems()" in shelf_ui, "翻页更新路径被误删"
+assert "shelf_view:updateItem(i, mb)" in shelf_ui, "翻页封面补刷应逐格更新"
+assert "shelf_view:updateItems()" not in shelf_ui, "翻页走整页重建会清掉页缓存"
+assert "_page_cache" in shelf and "shelf_page_flip" in shelf, "书架缺少翻页页缓存/计时"
 
 home = read("xread/home/home_screen.lua")
 assert 'Perf.mark("boot_net", "cold=1")' in home, "冷启动网络阶段缺少 boot_net 起点"

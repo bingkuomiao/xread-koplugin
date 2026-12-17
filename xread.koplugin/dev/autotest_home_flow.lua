@@ -986,6 +986,46 @@ function M.install(env)
                     pcall(function() Repaint.close(view) end)
                 end)
             end)
+        elseif flow == "shelf_page_cache_unit" then
+            UIManager:scheduleIn(5, function()
+                local books = {}
+                for i = 1, 35 do
+                    books[i] = { bookUrl = "cache://" .. tostring(i), title = "翻页缓存测试 " .. tostring(i), author = "作者" }
+                end
+                self._shelf_books = books
+                pcall(function() self:showMiuiShelfGrid(books, 1, {}) end)
+                UIManager:scheduleIn(2, function()
+                    local v = self._shelf_view
+                    if not v then
+                        mark("flow=shelf_page_cache_unit done verdict=FAIL reason=no_view")
+                        return
+                    end
+                    local t0 = os.clock()
+                    local ok1, err1 = pcall(function() v:_change_page(1) end)
+                    local first_ms = (os.clock() - t0) * 1000
+                    local page2, hit1 = v.page, v._last_page_cache_hit
+                    local layer2 = v[1]
+                    t0 = os.clock()
+                    pcall(function() v:_change_page(-1) end)
+                    local back_ms = (os.clock() - t0) * 1000
+                    local page1, hit2, layer_back = v.page, v._last_page_cache_hit, v[1]
+                    t0 = os.clock()
+                    pcall(function() v:_change_page(1) end)
+                    local again_ms = (os.clock() - t0) * 1000
+                    local hit3, layer_again = v._last_page_cache_hit, v[1]
+                    local count = 0
+                    for _ in pairs(v._page_cache or {}) do count = count + 1 end
+                    local limit = v:_page_cache_limit()
+                    local ok = ok1 and page2 == 2 and page1 == 1 and hit1 == false and hit2 == true
+                        and hit3 == true and layer_back ~= layer2 and layer_again == layer2
+                        and count <= limit
+                    mark(string.format(
+                        "flow=shelf_page_cache_unit done first_ms=%.1f back_ms=%.1f again_ms=%.1f hit1=%s hit2=%s hit3=%s page=%d/%d cache=%d limit=%d err=%s verdict=%s",
+                        first_ms, back_ms, again_ms, tostring(hit1), tostring(hit2), tostring(hit3),
+                        page1, page2, count, limit, tostring(err1), ok and "PASS" or "FAIL"))
+                    pcall(function() Repaint.close(v) end)
+                end)
+            end)
         elseif flow == "memory_info" then
             -- 内存档位与缓存策略快照（供 XREAD_MEM_TIER=low 的低内存路径验收）
             UIManager:scheduleIn(3, function()

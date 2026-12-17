@@ -108,13 +108,14 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             local layout = Layout.miui_shelf(#books)
             local paths = self:prepareCovers(books, first, last, layout, true)
             for i = first, last do
-                if miui_books[i] then
-                    miui_books[i].cover_path = paths[books[i]]
+                local mb = miui_books[i]
+                if mb and paths[books[i]] and mb.cover_path ~= paths[books[i]] then
+                    mb.cover_path = paths[books[i]]
+                    if shelf_view then shelf_view:updateItem(i, mb) end
                 end
             end
             SHARED.cover_paths = paths
             if shelf_view then
-                shelf_view:updateItems()
                 self:_queueMissingCovers(books, first, last, layout, miui_books, shelf_view)
             end
         end,
@@ -142,16 +143,14 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
     local first = (cur_page - 1) * perpage + 1
     local last = math.min(#books, first + perpage - 1)
     local paths = self:prepareCovers(books, first, last, layout, true)
-    local gained = false
     for i = first, last do
         local mb = miui_books[i]
         local p = paths[books[i]]
         if mb and p and mb.cover_path ~= p then
             mb.cover_path = p
-            gained = true
+            view:updateItem(i, mb)
         end
     end
-    if gained then view:updateItems() end
     self:_queueMissingCovers(books, first, last, layout, miui_books, view)
     -- 无封面书籍定时静默拉取（书架打开期间；封面写缓存，翻页/下次进书架生效）
     self:_startCoverRetryLoop(view, nil)
