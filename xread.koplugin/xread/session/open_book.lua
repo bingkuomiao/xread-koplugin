@@ -415,15 +415,15 @@ function XRead:openBook(book, opts)
     end
 
     local function proceed()
-        -- 登录仍可能同步阻塞（token 过期时登录 1~3s），单独包一层守卫；
-        -- 结束即返回，后面的云同步等待走异步回调，避免嵌套 Trapper。
-        local login_ok, login_done = false, false
-        self:runQuiet(function()
-            login_ok = self:ensureLogin()
-            if not login_ok then self:_cancelOpenBook() end
-            login_done = true
-        end)
-        if not (login_done and login_ok) then return end
+        -- 已缓存首章本地直开：登录可能阻塞 1~3s，云端进度由子进程独立鉴权；未缓存仍先登录。
+        if not cached_first then
+            local login_ok = false
+            self:runQuiet(function()
+                login_ok = self:ensureLogin()
+                if not login_ok then self:_cancelOpenBook() end
+            end)
+            if not login_ok then return end
+        end
         -- 进入同步：开书前主动拉一次云端进度，跟随其它设备读到的最新章。
         -- 失败/未开启时保持本地缓存位置，不影响开书。
         -- 0.7.13：显式指定了章节就不拉——那是用户刚点的目录/封面，不能被云端顶掉。
@@ -492,7 +492,7 @@ function XRead:openBook(book, opts)
     end
     if cached_first and chapters then
         -- 本地齐活：不探活、不等网络，直接开
-        if Autotest.enabled() then Autotest.log("openbook_quick") end
+        if Autotest.enabled() then Autotest.log("openbook_quick cached_skip_login=1") end
         -- 0.7.24（P0-b 路线乙）：本章已缓存时给云端进度判定挂一道「首帧前闸门」，
         -- 不再让 1.5s 的云端等待排在开书前面；详见 proceed 里的 gate 分支。
         if self:syncOnOpenEnabled() and not explicit and book and book.bookUrl then

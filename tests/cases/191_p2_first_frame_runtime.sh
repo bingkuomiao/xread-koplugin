@@ -75,6 +75,7 @@ sleep 2
 open_once
 assert_no_fatal
 check_sample "cached" true
+grep -qF 'openbook_quick cached_skip_login=1' "$EMU_LOG" || fail "cached: 未跳过主线程 ensureLogin"
 emu_stop
 
 case_finish

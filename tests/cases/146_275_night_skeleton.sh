@@ -21,7 +21,10 @@ feat = read("xread/feature/feature_home.lua")
 # 定位首页「夜晚」按钮回调
 i = feat.index('label = _("夜晚")')
 blk = feat[i:i + 1400]
-assert "Night.toggleNightMode(self)" in blk, "夜晚按钮没有切全局夜间模式"
+assert "Night.toggleNightMode(self, { defer_commit = true })" in blk, "夜晚按钮没有延迟统一重绘"
+night = read("xread/reader/reader_night.lua")
+assert "function M.toggleNightMode(self, opts)" in night, "夜间切换未支持延迟提交"
+assert "opts.defer_commit" in night, "夜间切换未按 defer_commit 跳过立即重绘"
 assert "_home_skip_skeleton = true" in blk, "切昼夜重建首页没有跳过骨架的标志"
 assert "UIManager:close(self._home_view)" not in blk, \
     "切昼夜仍在先关首页（会掉进骨架分支，闪一页正在恢复书架）"

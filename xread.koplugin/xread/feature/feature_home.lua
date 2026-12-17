@@ -793,15 +793,13 @@ function M.setup(env)
                 label = _("夜晚"),
                 callback = function()
                     -- 立即生效：走 KOReader 官方事件（全局反色+重绘），再重建首页让图标/文案同步切换
-                    Night.toggleNightMode(self)
+                    Night.toggleNightMode(self, { defer_commit = true })
                     -- 0.6.275（#3）：不再先关首页。原来先 close + 置 nil，进 showHome 时已没有首页实例，
                     self._home_skip_skeleton = true
                     local ok_build, err_build = Err.safe("main", "home.night.rebuild", nil,
                         function() self:showHome(self._home_shelf_page or 1) end)
                     self._home_skip_skeleton = nil
-                    if not ok_build then
-                        logger.warn("xread home rebuild after night toggle failed:", tostring(err_build))
-                    end
+                    if not ok_build then logger.warn("xread home rebuild after night toggle failed:", tostring(err_build)); Repaint.commit() end
                 end,
             },
             { icon_key = "settings", label = _("设置"), callback = function() self:showSettings() end },

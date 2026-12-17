@@ -154,7 +154,7 @@ function M.applyBookNightCss(self)
     M.applyReaderChromeNight(self)
 end
 
-function M.toggleNightMode(self)
+function M.toggleNightMode(self, opts)
     local target = not M.globalNightOn()
     -- 0.6.268（#2）：不再调用 DeviceListener:onToggleNightMode()。
     -- 它内部自己 UIManager:setDirty("all", "full")，我们随后还要再刷一次整屏，
@@ -177,7 +177,7 @@ function M.toggleNightMode(self)
     guard(function() UIManager:ToggleNightMode(target) end)
     -- 全局反色后，正文局部夜晚的源色要跟着重算一次。
     M.applyBookNightCss(self)
-    Repaint.commit()
+    if not (opts and opts.defer_commit) then Repaint.commit() end
     if Autotest.enabled() then
         Autotest.log("global_night=" .. tostring(M.globalNightOn())
             .. " book_night=" .. tostring(M.bookNightOn(self)))
