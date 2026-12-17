@@ -215,10 +215,12 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     local hard_end = math.min(#chapters, index + max_chapters * 4 - 1)
     local byte_last = index - 1
     local bytes = 0
+    local batch_texts = {}
     for i = index, hard_end do
         local ch_i = chapters[i]
         local text = self.chapter_cache:get(book, i, ch_i and ch_i.url)
         if not text then break end
+        batch_texts[i] = text
         bytes = bytes + #text + 64
         byte_last = i
         if bytes >= target_bytes then break end
@@ -239,7 +241,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         ph_skip = true
         SHARED._ph_skip_net = nil
     end
-    local cached_first = self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
+    local cached_first = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
     -- 0.6.138 全流程日志：本章正文从哪来（本地分片 / 后端 / 简介兜底 / 标题占位）
     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
     -- 0.6.139：漫画快速通道提到「正文缓存 / 简介兜底」之前。
@@ -411,7 +413,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     -- 网络取正文失败时 cached_first 是「简介/章节标题占位」，它**故意不写缓存**；
     -- 原来循环第一轮 get 就是 nil → 立刻 break → 只写出 <head><body>，正文为空，
     -- 打开后就是一屏黑/白。首章必须无条件落进 parts。
-    local first_text = self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
+    local first_text = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url); batch_texts[index] = nil
     if not first_text or first_text == "" then first_text = cached_first end
     if first_text and first_text ~= "" then
         -- 0.6.203：占位提示已经在 cached_first 里，这里不再拼一遍（原来标题 + 提示各来一次）
@@ -422,7 +424,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     end
     for i = index + 1, last do
         local ch_i = chapters[i]
-        local text = self.chapter_cache:get(book, i, ch_i and ch_i.url)
+        local text = batch_texts[i] or self.chapter_cache:get(book, i, ch_i and ch_i.url); batch_texts[i] = nil
         if not text then break end
         parts[#parts + 1] = chapterBlock(
             chapters[i] and chapters[i].title or ("第" .. i .. "章"), text)

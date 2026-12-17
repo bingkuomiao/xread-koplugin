@@ -19,6 +19,11 @@ export XREAD_AUTOTEST_BOOK="${TC133_BOOK:-长稳夹具书}"
 export XREAD_PERF=1
 export EMU_TIMEOUT="${EMU_TIMEOUT:-240}"
 
+# 0.7.57：批量扫描已读过的当前章/后续章必须在拼装阶段复用，避免缓存章重复整文件读盘。
+grep -q 'local batch_texts = {}' "$PLUGIN_SRC/xread/session/open_chapter.lua" || fail "缺少章节批量文本复用表"
+grep -F -q 'batch_texts[index] or self.chapter_cache:get' "$PLUGIN_SRC/xread/session/open_chapter.lua" || fail "当前章未复用批量扫描结果"
+grep -q 'batch_texts\[i\] or self.chapter_cache:get' "$PLUGIN_SRC/xread/session/open_chapter.lua" || fail "后续章未复用批量扫描结果"
+
 novel_src_start 7791
 seed_address "http://127.0.0.1:7791" "fixture" "fixture"
 
