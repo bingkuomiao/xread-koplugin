@@ -181,33 +181,26 @@ function M.setup(env)
         -- 右侧区域：上面时钟，下面本周阅读记录（每天打卡）
         local week_stats = {}
         seg("hero_stats")
-        -- 0.6.260：本周统计是一次完整统计扫描（实测 20–25ms），但它只在日期/进度
-        -- 变化时才会有可见差别，没必要每次重建首页都付费。60s 内复用上一次结果。
-        -- 0.6.289：getHomeStats 是整库扫描（实测 108ms，占首页构建三分之一）。
-        -- 改成「旧值先上屏 + 后台重算」：有旧值就绝不在首帧上等它，
-        -- 只有进程启动后第一次（连旧值都没有）才同步算一次。
+        -- 0.6.289：getHomeStats 整库扫描旧值先上屏+后台重算，进程首次才同步算；60s 内复用。
         local now_s = os.time()
         local fresh = _week_stats_cache and _week_stats_at and (now_s - _week_stats_at <= 60)
         if not fresh then
             _week_stats_at = now_s   -- 先盖时间戳，避免同一轮多次重建重复排队
             do
-                -- 冷启动也不例外：占位先上屏，扫描挪到上屏后 0.15s。
-                -- 首页统计卡只差几百毫秒才有数字，构建时间少 110ms。
+                -- 0.7.59：扫描改空闲调度（上屏后 0.8s 无操作才跑，最多等 5s），避开「刚出首页就点书」那一拍。
                 local stats_self = self
-                Timer.after(Timer.key_for(self, "home.week_stats"), 0.15, function()
+                self._scheduleIdle("home.week_stats", function()
                     Safe.safe(function()
                         _week_stats_cache = ReadingStats.getHomeStats()
                         -- 算完只原位替换「本地阅读」卡片，不重建整页
                         Safe.safe(function()
                             local hv = stats_self._home_view
-                            -- 0.6.289：统计是上屏后才算的，期间用户可能已经进了书架/翻开书。
-                            -- 首页已经收掉就别再往它身上刷脏区（否则是在已经 close 的控件上排队重绘）。
+                            -- 0.6.289：统计上屏后才算，期间可能已进书架/开书，首页收掉就别再刷脏区。
                             if hv and hv._miu_closed then return end
                             local stats = _week_stats_cache or {}
                             local patch_started = os.clock()
                             local method = "full"
-                            -- 0.7.43：updateDashboard 只替换单张统计卡并按脏区重绘；
-                            -- 旧路径 hv:update 会重建整页控件树（实测额外约 100ms），纯属浪费。
+                            -- 0.7.43：updateDashboard 单卡原位替换；旧 hv:update 重建整页约 +100ms。
                             if hv and type(hv.updateDashboard) == "function" then
                                 method = "dashboard"
                                 hv:updateDashboard({ local_stats = stats })
@@ -219,7 +212,7 @@ function M.setup(env)
                                 tostring(math.floor((os.clock() - patch_started) * 1000 + .5)))
                         end)
                     end)
-                end)
+                end, { quiet = 0.8, max_wait = 5, step = 0.25, first = 0.15 })
             end
         end
         week_stats = _week_stats_cache or {}

@@ -47,6 +47,7 @@ local function sameUrls(a, b)
     return true
 end
 
+local scheduleOrderIdle
 local function runSilentOrderSync(self)
     if Subproc.in_child or Autotest.enabled() then return end
     local meta, client = self.meta_cache, self.client
@@ -73,7 +74,7 @@ local function runSilentOrderSync(self)
             if meta:orderDirty() then self._silent_order_again = true end
             if self._silent_order_again then
                 self._silent_order_again = false
-                self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = 0.4 })
+                scheduleOrderIdle(self, 0.4)
             end
             return
         end
@@ -81,9 +82,9 @@ local function runSilentOrderSync(self)
         logger.warn("xread silent_order fail count=" .. tostring(self._silent_order_fails))
         if self._silent_order_again then
             self._silent_order_again = false
-            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = 0.4 })
+            scheduleOrderIdle(self, 0.4)
         elseif self._silent_order_fails <= 3 then
-            self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = 4 * (2 ^ (self._silent_order_fails - 1)) })
+            scheduleOrderIdle(self, 4 * (2 ^ (self._silent_order_fails - 1)))
         end
         end, { quiet = 1.5, max_wait = 10, step = 0.3, first = 0.1 })
     end
@@ -107,11 +108,14 @@ local function runSilentOrderSync(self)
         on_fail = function() finish(false, nil) end })
 end
 
+-- 0.7.59：静默排序的三处重排收口到同一空闲调度入口（quiet=2.0，max_wait=30 防饿死）
+scheduleOrderIdle = function(self, first) self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = tonumber(first) or 1.2 }) end
+
 local function scheduleSilentOrderSync(self, delay)
     if Subproc.in_child or Autotest.enabled() or not self.meta_cache then return end
     self._silent_order_fails = 0
     logger.info("xread silent_order schedule delay=" .. tostring(delay or 1.2))
-    self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = tonumber(delay) or 1.2 })
+    scheduleOrderIdle(self, delay)
 end
 
 local function syncRemoteOrder(client, remote, local_books)
