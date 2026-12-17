@@ -169,6 +169,7 @@ function M.setup(env)
         -- 0.6.196（A4）：手动同步也走子进程，避免弱网/后端慢时把正文冻住。
         local zero = math.max(0, (index or 1) - 1)
         local client = self.client
+        guard(function() self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time(), SHARED.chapters) end)
         local forked = self:_spawnNetTask(function()
             guard(function() client:saveBookProgress(book, zero) end)
         end)
