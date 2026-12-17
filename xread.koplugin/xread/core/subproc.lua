@@ -51,10 +51,10 @@ function M.writeAtomic(path, text)
     return os.rename(tmp, path) ~= nil
 end
 
---- 在子进程中启动 opts.child(path)；失败返回 nil, reason。
 function M.start(opts)
     if not M.available() then return nil, "unavailable" end
     local ok, pid = Err.safe("misc", "subproc.fork", nil, ffiutil.runInSubProcess, function()
+        M.in_child = true
         opts.child(opts.path)
     end, false)
     if not ok or type(pid) ~= "number" then
@@ -64,8 +64,6 @@ function M.start(opts)
     return pid
 end
 
---- 轮询子进程结果文件：出现 → on_result(text)；子进程退出 → on_fail(exit_reason)；
---- 超时 → kill + reap + on_fail(timeout_reason)；on_poll 返回 false 可提前停止。
 function M.watch(pid, opts)
     local interval = tonumber(opts.interval) or 0.15
     local timeout = tonumber(opts.timeout) or 25

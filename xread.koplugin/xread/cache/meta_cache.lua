@@ -8,8 +8,6 @@ local DataStorage = require("datastorage")
 local util        = require("util")
 local XUtil = require("xread.core.util")
 local Perf = require("xread.core.perf")
--- 0.7.19：进度落盘时把「标题口径章号」一起写进书架条目，供首页 hero 卡冷启动
--- （peekChapters 本会话未解码目录时为 nil）直接读，消除下标口径差 5 话的问题。
 local ChapterNo = require("xread.core.chapter_no")
 
 local MetaCache = {}
@@ -18,7 +16,6 @@ MetaCache.__index = MetaCache
 local hash = XUtil.hash
 local JC = require("xread.data.json_cache")
 
--- 文件落盘/新旧判断统一走 data/json_cache；本模块只保留书架/目录的业务语义。
 local fileMtime = JC.mtime
 local readJson = JC.read_json
 local writeJson = JC.write_json
@@ -29,8 +26,6 @@ local writeHdr = JC.write_hdr
 function MetaCache:new(root)
     local dir = root or (DataStorage:getDataDir() .. "/xread_books/meta")
     util.makePath(dir)
-    -- _shelf_memo 只存「当前书架」这一份（约几十 KB），不是无上限缓存；
-    -- 有了它，首页→书架→首页 的来回切换不再重复读盘+解 JSON。
     return setmetatable({ dir = dir, _shelf_memo = nil }, self)
 end
 
@@ -38,8 +33,6 @@ function MetaCache:shelfPath()
     return self.dir .. "/shelf.json"
 end
 
--- 读书架缓存。max_age 秒；返回 nil 表示未命中/过期。
--- 先查内存副本（mtime 未变就直接返回），变了才读盘。
 function MetaCache:getShelf(max_age)
     local path = self:shelfPath()
     local mt = fileMtime(path)
@@ -54,6 +47,8 @@ function MetaCache:getShelf(max_age)
             mtime = mt or 0,
             time = tonumber(d.time) or 0,
             books = d.books,
+            order_dirty = d.order_dirty == true,
+            order_dirty_at = tonumber(d.order_dirty_at) or 0,
         }
         self._shelf_memo = memo
     end
@@ -62,22 +57,48 @@ function MetaCache:getShelf(max_age)
     return memo.books
 end
 
-function MetaCache:putShelf(books)
+function MetaCache:putShelf(books, opts)
     if type(books) ~= "table" or #books == 0 then return nil end
+    local dirty = opts and opts.order_dirty
+    if dirty == nil then dirty = self:orderDirty() end
+    local d = { time = os.time(), books = books }
+    if dirty then d.order_dirty = true; d.order_dirty_at = self._shelf_memo and self._shelf_memo.order_dirty_at or os.time() end
     self._shelf_memo = nil
-    return writeJson(self:shelfPath(), { time = os.time(), books = books })
+    return writeJson(self:shelfPath(), d)
 end
 
--- 清掉书架缓存（下次读取走网络），用于「更新」按钮与进度同步后强制刷新
+function MetaCache:orderDirty()
+    self:getShelf(nil)
+    return self._shelf_memo ~= nil and self._shelf_memo.order_dirty == true
+end
+
+function MetaCache:markOrderDirty()
+    local d = readJson(self:shelfPath())
+    if not d or type(d.books) ~= "table" then return nil end
+    d.order_dirty = true
+    d.order_dirty_at = os.time()
+    self._shelf_memo = nil
+    return writeJson(self:shelfPath(), d)
+end
+
+function MetaCache:clearOrderDirty()
+    local d = readJson(self:shelfPath())
+    if not d then return nil end
+    d.order_dirty = nil
+    d.order_dirty_at = nil
+    self._shelf_memo = nil
+    return writeJson(self:shelfPath(), d)
+end
+
+function MetaCache:notifyOrderDirty()
+    if type(self.on_order_dirty) == "function" then Safe.safe(self.on_order_dirty) end
+end
+
 function MetaCache:clearShelf()
     self._shelf_memo = nil
     Safe.probe(os.remove, self:shelfPath())
 end
 
--- 开书/手动同步后把最新章进度写进缓存里的对应书条目，
--- 让首页「最近阅读」卡片实时反映刚读的书（不用等缓存过期）
--- when_ts：本次进度的时间戳（默认当前时间）。同步时用它和服务器端的
--- durChapterTime 比较，避免把几周前的旧本地进度推上去覆盖其它设备的新进度。
 function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     local d = readJson(self:shelfPath())
     if not d or type(d.books) ~= "table" then return nil end
@@ -88,9 +109,6 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
         if tostring(b.bookUrl or "") == tostring(book_url or "") then
             b.durChapterIndex = zero or b.durChapterIndex
             b.durChapterTime = XUtil.normTime(when_ts or XUtil.nowMs())
-            -- 0.7.19：把「标题口径章号」随进度一起落盘。dur_index 是 0-based，
-            -- 换算与取数收在 ChapterNo.posFromDur（纯函数不抛错）；只写正数章号，
-            -- 避免无编号书/异常目录把正确值冲成 0。
             if zero and type(chapters) == "table" and #chapters > 0 then
                 local no, tot = ChapterNo.posFromDur(chapters, zero,
                     tonumber(b.totalChapterNum) or 0)
@@ -106,22 +124,23 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
         end
     end
     if changed then
-        -- 0.6.119：刚打开/刚读的书排到书架第一位。
-        -- 首页与书架都直接用 getShelf() 的原始数组顺序渲染（不按 durChapterTime 排序），
-        -- 只改进度/时间不重排 → 真机表现为「读完退出，书架顺序没变，刚读的书不在第一」。
-        -- 这里把命中的书移到 d.books[1]，其余保持相对顺序。
+        local moved = false
         if hit_pos and hit_pos > 1 then
             local hit = table.remove(d.books, hit_pos)
             table.insert(d.books, 1, hit)
+            d.order_dirty = true
+            d.order_dirty_at = os.time()
+            moved = true
         end
         d.time = os.time()
         self._shelf_memo = nil
-        return writeJson(self:shelfPath(), d)
+        local ok = writeJson(self:shelfPath(), d)
+        if ok and moved then self:notifyOrderDirty() end
+        return ok
     end
     return nil
 end
 
---- 服务端进度胜出（stale_progress）时，用返回快照覆盖本地书架条目。
 function MetaCache:applyServerProgress(book_url, p)
     if type(p) ~= "table" then return nil end
     local d = readJson(self:shelfPath())
@@ -134,10 +153,17 @@ function MetaCache:applyServerProgress(book_url, p)
             if tonumber(p.durChapterTime) then b.durChapterTime = XUtil.normTime(p.durChapterTime) end
             if p.durChapterTitle then b.durChapterTitle = p.durChapterTitle end
             if p.progressClientId then b.progressClientId = p.progressClientId end
-            if i > 1 then table.insert(d.books, 1, table.remove(d.books, i)) end
+            local moved = i > 1
+            if moved then
+                table.insert(d.books, 1, table.remove(d.books, i))
+                d.order_dirty = true
+                d.order_dirty_at = os.time()
+            end
             d.time = os.time()
             self._shelf_memo = nil
-            return writeJson(self:shelfPath(), d)
+            local ok = writeJson(self:shelfPath(), d)
+            if ok and moved then self:notifyOrderDirty() end
+            return ok
         end
     end
     return nil
@@ -161,13 +187,6 @@ function MetaCache:replaceShelfBook(old_url, nb)
     return nil
 end
 
---- 从书架缓存里摘掉一本书（删除书籍后立刻调用）。
--- 只改缓存文件、不碰网络：列表在内存里少一行，界面重建后就不会再画出这本书。
--- 不依赖 putShelf 的原因：删除时若拉不到最新书架（离线/超时），
--- 旧缓存里的这本会一直留在首页和书架里，看起来像「删了没反应」。
--- @return 剩余书本数（没有缓存时返回 nil）
---- 把补到的简介写回本地书架缓存（不动顺序、不动进度）。
---- 首页/书架下次直接命中，不必再联网抓一次。
 function MetaCache:updateShelfIntro(book_url, intro)
     intro = tostring(intro or "")
     if intro == "" then return nil end
@@ -217,13 +236,6 @@ function MetaCache:removeShelfBook(book_or_url)
     return #kept
 end
 
---- 0.7.51：书架顺序以服务端返回顺序为准（多前端一致）。
--- 背景：0.6.190/0.6.192 为保住「刚读的书排第一」曾让本地顺序优先，结果 Web 端
--- 与插件端书架长期顺序不一致；点击「更新/同步」后也无法对齐。
--- 规则：
---   · 输出严格按 remote_books 的顺序；
---   · 本地只贡献进度字段：本地进度较新时覆盖到对应远端条目；
---   · 后端已不存在的本地书移除，后端新增书留在其服务端位置。
 function MetaCache:mergeShelf(remote_books, local_books)
     if type(remote_books) ~= "table" or #remote_books == 0 then
         return local_books
@@ -250,7 +262,6 @@ function MetaCache:mergeShelf(remote_books, local_books)
         local n = rb.name and (tostring(rb.name) .. "|" .. tostring(rb.author or "")) or nil
         return n and local_by_name[n] or nil
     end
-    -- 进度取较新的一份
     local function merge_progress(local_b, remote_b)
         local li = tonumber(local_b.durChapterIndex)
         local lt = XUtil.normTime(local_b.durChapterTime)
@@ -260,8 +271,6 @@ function MetaCache:mergeShelf(remote_books, local_books)
             remote_b.durChapterIndex = li
             remote_b.durChapterTime = lt
             remote_b.progressClientId = local_b.progressClientId or remote_b.progressClientId
-            -- 0.7.19：本地进度较新时，标题口径章号一并带过去，否则刷新书架会把
-            -- 刚落盘的章号字段冲掉（remote_b 是后端条目，没有这些字段）。
             remote_b.durChapterNo = local_b.durChapterNo
             remote_b.durChapterNoAt = local_b.durChapterNoAt
             remote_b.chapterTotalNo = local_b.chapterTotalNo
@@ -269,6 +278,25 @@ function MetaCache:mergeShelf(remote_books, local_books)
         return remote_b
     end
 
+    if self:orderDirty() then
+        local by_key, out, used = {}, {}, {}
+        for _i, rb in ipairs(remote_books) do
+            local k = key(rb)
+            if k and not by_key[k] then by_key[k] = rb end
+        end
+        for _i, lb in ipairs(local_books_) do
+            local k = key(lb)
+            local rb = k and by_key[k] or nil
+            if rb and not used[rb] then
+                used[rb] = true
+                out[#out + 1] = merge_progress(lb, rb)
+            end
+        end
+        for _i, rb in ipairs(remote_books) do
+            if type(rb) == "table" and not used[rb] then out[#out + 1] = rb end
+        end
+        if #out > 0 then return out end
+    end
     local out, seen = {}, {}
     for _i, rb in ipairs(remote_books) do
         if type(rb) == "table" then
@@ -284,15 +312,12 @@ function MetaCache:mergeShelf(remote_books, local_books)
     return out
 end
 
---- 冷启动预热：把书架缓存读进内存，首次进首页不再付读盘+解码成本
 function MetaCache:warm()
     Safe.safe(function() self:getShelf(nil) end)
 end
 
 function MetaCache:chaptersPath(book)
     local id = book.bookUrl or book.name or "book"
-    -- 0.6.151（D19）：目录缓存文件也升到 64 位指纹，与 chapter_cache/BOOK_DIR 同一口径。
-    -- 32 位撞了会把「A 书的目录」喂给 B 书 —— 表现是章名/章数全错，比缺缓存严重得多。
     local key = XUtil.hash64(id)
     local path = self.dir .. "/chapters_" .. key .. ".json"
     if not (self._path_seen and self._path_seen[path]) then
@@ -309,13 +334,10 @@ function MetaCache:chaptersPath(book)
     return path
 end
 
--- 读目录缓存。total 变化时（后端目录有更新）自动失效。
 function MetaCache:getChapters(book, max_age)
     Perf.begin("meta_chapters")
     local path = self:chaptersPath(book)
     local total = tonumber(book.totalChapterNum or 0)
-    -- 摘要先判「注定失效」：目录已更新或超龄时直接返回 nil，
-    -- 省掉这次注定要被丢掉的全量解码。
     local hdr = readHdr(path)
     if hdr then
         local stale = (total > 0 and hdr.total > 0 and total ~= hdr.total)
@@ -337,13 +359,11 @@ function MetaCache:getChapters(book, max_age)
     local cached_total = tonumber(d.total or 0)
     if total > 0 and cached_total > 0 and total ~= cached_total then return nil end
     if max_age and os.time() - (tonumber(d.time) or 0) > max_age then return nil end
-    -- 老缓存没有摘要文件：顺手补一份，下次走快路径
     if not hdr then writeHdr(path, d.time, cached_total, #d.chapters) end
     self:_memoChapters(path, d.chapters, cached_total)
     return d.chapters
 end
 
---- 只返回本会话已解过的目录，不读盘（首页「最新章节」用，0.6.289）。
 function MetaCache:peekChapters(book)
     local path = self:chaptersPath(book)
     local chapters = path and (self._chapters_memo or {})[path]
@@ -354,7 +374,6 @@ function MetaCache:peekChapters(book)
     return chapters
 end
 
---- 内存快照登记（与目录正文同寿命，随 putChapters/getChapters 更新）。
 function MetaCache:_memoChapters(path, chapters, total)
     self._chapters_memo = self._chapters_memo or {}
     self._chapters_memo_total = self._chapters_memo_total or {}
@@ -362,17 +381,12 @@ function MetaCache:_memoChapters(path, chapters, total)
     self._chapters_memo_total[path] = total
 end
 
---- 只判「目录缓存是否新鲜」，不返回章节内容、不解 JSON。
--- 首页/书架的预取只需要知道「要不要去后台补」，用它可以把
--- 每本书的判断成本从 tens of ms 降到一次 open+read 十几字节。
 function MetaCache:hasFreshChapters(book, max_age)
     local path = self:chaptersPath(book)
     local total = tonumber(book.totalChapterNum or 0)
-    -- 摘要和正文是两个文件：正文被删/写坏而摘要还在时不能当成命中
     if not fileMtime(path) then return false end
     local hdr = readHdr(path)
     if not hdr then
-        -- 没有摘要（老缓存/从没抓过）：解一次补齐摘要，之后走快路径
         local d = readJson(path)
         if not d or type(d.chapters) ~= "table" or #d.chapters == 0 then return false end
         hdr = { time = tonumber(d.time) or 0, total = tonumber(d.total) or 0, n = #d.chapters }
@@ -384,8 +398,6 @@ function MetaCache:hasFreshChapters(book, max_age)
     return true
 end
 
---- 删掉一本书的目录缓存（正文 + 摘要）。只删 JSON 会把摘要留在盘上，
--- 下次 hasFreshChapters 会误判成「还有新鲜目录」。
 function MetaCache:removeChapters(book)
     local path = self:chaptersPath(book)
     Safe.probe(os.remove, path)
@@ -408,15 +420,6 @@ function MetaCache:putChapters(book, chapters)
     return ok
 end
 
---- 最近阅读的唯一选取规则（0.6.278）。
---- 首页 hero、首页「刷新」、「目录预取目标」原来各写一遍同样的比较，只靠注释互相对齐；
---- 三份一旦漂移，就会出现「首页卡片那本」和「刷新后那本」不是同一本。
---- 规则：最后一次阅读时间（durChapterTime）大者优先；时间相同比章节号；
----   本会话/持久化的最后打开书（last_url）只要还在列表里，直接优先。
---- @param books 书架列表
---- @param last_url 最后打开书的 bookUrl，可空
---- @param opts.only_started 只看有进度的书（目录预取要的是「正在读的那本」）
---- @return book 或 nil
 function MetaCache:pickRecent(books, last_url, opts)
     if type(books) ~= "table" then return nil end
     opts = opts or {}

@@ -23,6 +23,9 @@ else
     echo "$line" | grep -q 'order=C书,B书,A书' || fail "合并后的顺序不对（期望严格跟随后端顺序 C,B,A）"
     echo "$line" | grep -q 'persisted=C书,B书,A书' || fail "合并结果落盘后读回来的顺序不对"
     echo "$line" | grep -q 'a_idx=300' || fail "本地较新的进度被后端旧值覆盖（期望 a_idx=300）"
+    echo "$line" | grep -q 'dirty_order=B书,A书,C书' || fail "order_dirty 时未保留本地顺序并追加远端新书"
+    echo "$line" | grep -q 'dirty_flag=true' || fail "putShelf 未保留 order_dirty 标记"
+    echo "$line" | grep -q 'clear_flag=false' || fail "clearOrderDirty 后标记未清除"
     echo "$line" | grep -q 'verdict=PASS' || fail "插件自判不是 PASS"
 fi
 

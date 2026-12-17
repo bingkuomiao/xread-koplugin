@@ -132,6 +132,9 @@ function XRead:init()
     end)
     SHARED.catalog_cache_notify = function() self:_notifyCatalogCache() end
     self.meta_cache = MetaCache:new(BOOK_DIR .. "/meta")
+    self.meta_cache.on_order_dirty = function()
+        if SHARED.scheduleSilentOrderSync then SHARED.scheduleSilentOrderSync(self) end
+    end
     local address = self:getSetting("address", "http://192.168.31.51:7777")
     if not SHARED.client then
         SHARED.client = Client:new(address)
@@ -185,6 +188,7 @@ function XRead:init()
     SHARED.fm = self
     guard(function() self:applyBootTarget() end)
     guard(function() self:warmup() end)
+    guard(function() SHARED.scheduleSilentOrderSync(self, 2.0) end)
     local autotest = os.getenv("XREAD_AUTOTEST")
     if autotest == "" then autotest = nil end
     if autotest then

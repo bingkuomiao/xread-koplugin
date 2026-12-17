@@ -37,6 +37,81 @@ local function now_ms() return os.time() * 1000 end
 --- 0.7.51：同步时把本地当前书架顺序（含「刚读置顶」）经 bookshelf/order 推给后端。
 -- 返回 (是否推送成功, 排序后的新远端书架)。只比较两端都存在的书，避免本地独有书干扰；
 -- 本地缺少远端新书时不做排序，交给合并以远端完整顺序为准。
+local function orderUrls(books)
+    local out = {}
+    for _i, b in ipairs(books or {}) do
+        local u = tostring(type(b) == "table" and (b.bookUrl or "") or "")
+        if u ~= "" then out[#out + 1] = u end
+    end
+    return out
+end
+
+local function sameUrls(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do if a[i] ~= b[i] then return false end end
+    return true
+end
+
+local function runSilentOrderSync(self)
+    if Subproc.in_child or Autotest.enabled() then return end
+    local meta, client = self.meta_cache, self.client
+    if not (meta and meta:orderDirty()) then self._silent_order_fails = 0 return end
+    if self._silent_order_running then self._silent_order_again = true return end
+    if not (client and client.accessToken) then return end
+    local urls = orderUrls(meta:getShelf(nil))
+    if #urls == 0 then meta:clearOrderDirty() return end
+    self._silent_order_running = true
+    local path = Subproc.tmpPath("order", "json")
+    local function finish(ok, data)
+        self._silent_order_running = false
+        if ok and type(data) == "table" and type(data.books) == "table" and #data.books > 0 then
+            self._silent_order_fails = 0
+            Safe.safe(function()
+                local current = meta:getShelf(nil) or {}
+                if sameUrls(orderUrls(current), urls) then meta:clearOrderDirty() end
+                meta:putShelf(meta:mergeShelf(data.books, current) or data.books)
+            end)
+            if meta:orderDirty() then self._silent_order_again = true end
+            if self._silent_order_again then
+                self._silent_order_again = false
+                Repaint.debounce("home.silent_order", 0.4, function() runSilentOrderSync(self) end)
+            end
+            return
+        end
+        self._silent_order_fails = (self._silent_order_fails or 0) + 1
+        if self._silent_order_again then
+            self._silent_order_again = false
+            Repaint.debounce("home.silent_order", 0.4, function() runSilentOrderSync(self) end)
+        elseif self._silent_order_fails <= 3 then
+            Repaint.debounce("home.silent_order", 4 * (2 ^ (self._silent_order_fails - 1)), function() runSilentOrderSync(self) end)
+        end
+    end
+    local pid = Subproc.start{ path = path, log_tag = "home.order", child = function()
+        local ok, res = Err.safe("misc", "home.order.run", nil, function() return client:reorderBooks(urls) end)
+        local ok_enc, text = Err.safe("misc", "home.order.enc", nil,
+            function() return Json.encode({ ok = ok, data = ok and res or nil }) end)
+        Subproc.writeAtomic(path, ok_enc and text or '{"ok":false}')
+    end }
+    if not pid then
+        local ok, res = Err.safe("misc", "home.order.run", nil, function() return client:reorderBooks(urls) end)
+        finish(ok, res)
+        return
+    end
+    Subproc.watch(pid, { path = path, interval = 0.2, first = 0.08, timeout = 18,
+        timeout_reason = "连接超时", exit_reason = "请求进程无响应",
+        on_result = function(text)
+            local okd, res = Err.safe("misc", "home.order.dec", nil, function() return Json.decode(text) end)
+            finish(okd and type(res) == "table" and res.ok == true, type(res) == "table" and res.data or nil)
+        end,
+        on_fail = function() finish(false, nil) end })
+end
+
+local function scheduleSilentOrderSync(self, delay)
+    if Subproc.in_child or Autotest.enabled() or not self.meta_cache then return end
+    self._silent_order_fails = 0
+    Repaint.debounce("home.silent_order", tonumber(delay) or 1.2, function() runSilentOrderSync(self) end)
+end
+
 local function syncRemoteOrder(client, remote, local_books)
     local remote_order, remote_set = {}, {}
     for _, b in ipairs(remote or {}) do
@@ -72,16 +147,13 @@ function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
 
-    -- ---------- 第二步：自绘首页（视觉层，数据来自 xread 书架） ----------
+    SHARED.scheduleSilentOrderSync = function(plugin, delay)
+        scheduleSilentOrderSync(plugin, delay)
+    end
 
     function XRead:openHome()
-        -- 0.6.170（R2）：回首页是阅读状态释放的兜底入口。
-        -- 正常关书会在 onCloseDocument 释放；某些返回路径不触发 CloseDocument，
-        -- 这里再兜一次，避免 3000 章目录跟着首页常驻。
+        SHARED.scheduleSilentOrderSync(self, 0.5)
         if not (Context.current(self) and Context.current(self).document) then
-            -- 0.6.193：这里已经确认没有活动文档，必须传 force。
-            -- 不带 force 时，只要 SHARED.open_path 还留着（正是「不触发 CloseDocument
-            -- 的返回路径」），释放会被拒绝，3000 章目录继续常驻 —— 兜底等于没兜。
             self:releaseReadingState("open_home", true)
         end
         -- 本地已有书架缓存直接渲染；首次无缓存才联网（先 2.5s 探活）。
@@ -97,7 +169,6 @@ function M.setup(env)
             end)
         end)
     end
-    -- 首页顶栏信息（昵称等）保存后，若首页正开着就立即重建（实时生效）
     local _auto_env = os.getenv("XREAD_AUTOTEST")
     local _flow_env = os.getenv("XREAD_AUTOTEST_FLOW")
     if (_auto_env and _auto_env ~= "") or (_flow_env and _flow_env ~= "") then
@@ -114,17 +185,14 @@ function M.setup(env)
     end
 
     function XRead:_rebuildHomeNow()
-        -- 0.7.11：阅读中绝不把首页重新 show 到顶层。真机日志（19:52:53 点封面）
         if self._opening_book or SHARED.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         self._home_rebuild_at = precise_now()
-        -- 关键：绝不在这里提前关旧首页。
         Err.safe("misc", "home.show", nil, function() self:showHome(self._home_shelf_page or 1) end)
     end
 
     function XRead:_refreshHomeIfOpen()
-        -- 0.7.11：同上，提前拦住，避免连「稍后重建」的 debounce 都排进队列。
         if self._opening_book or SHARED.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
@@ -141,7 +209,6 @@ function M.setup(env)
         Repaint.cancel("home.rebuild")
         self:_rebuildHomeNow()
     end
-    -- 最近阅读卡片右上角刷新：只更新 hero 一张卡，不重建整页、不打断心跳/封面循环。
     local function fetchShelfAsync(plugin, cb)
         local client = plugin.client
         local path = Subproc.tmpPath("shelf", "json")
@@ -557,6 +624,7 @@ function M.setup(env)
                     end
                     if type(remote) == "table" and #remote > 0 then
                         Safe.safe(function()
+                            self.meta_cache:clearOrderDirty()
                             local merged = self.meta_cache:mergeShelf(remote, local_books) or remote
                             self.meta_cache:putShelf(merged)
                         end)

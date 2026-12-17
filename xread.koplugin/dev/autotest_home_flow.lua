@@ -469,8 +469,28 @@ function M.install(env)
                         end
                     end)
                     ok = ok and (persisted == "C书,B书,A书")
-                    mark(string.format("shelf_merge_unit order=%s a_idx=%s persisted=%s verdict=%s",
-                        order, tostring(a_idx), persisted, ok and "PASS" or "FAIL"))
+                    mc:putShelf({ B_local, A_local })
+                    local mark_ok = mc:markOrderDirty()
+                    local merged2 = mc:mergeShelf({ C_remote, A_remote, B_remote }, mc:getShelf(nil))
+                    local dirty_order = ""
+                    for _i, b in ipairs(merged2 or {}) do
+                        dirty_order = dirty_order .. (dirty_order == "" and "" or ",") .. tostring(b.name)
+                    end
+                    local dirty_flag = false
+                    pcall(function()
+                        mc:putShelf(merged2)
+                        dirty_flag = mc:orderDirty() and true or false
+                    end)
+                    local clear_flag = true
+                    pcall(function()
+                        mc:clearOrderDirty()
+                        clear_flag = mc:orderDirty() and true or false
+                    end)
+                    ok = ok and mark_ok ~= nil and (dirty_order == "B书,A书,C书")
+                        and dirty_flag and not clear_flag
+                    mark(string.format("shelf_merge_unit order=%s a_idx=%s persisted=%s dirty_order=%s dirty_flag=%s clear_flag=%s verdict=%s",
+                        order, tostring(a_idx), persisted, dirty_order, tostring(dirty_flag),
+                        tostring(clear_flag), ok and "PASS" or "FAIL"))
                     pcall(os.execute, "rm -rf " .. root)
                 end)
             end)
