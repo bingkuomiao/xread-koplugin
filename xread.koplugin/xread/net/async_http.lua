@@ -22,13 +22,18 @@ local function childFetch(path, url, tt)
     local ok, err_id, err_text = Safe.safe(function()
         local Net = require("xread.net.api")
         local chunks = {}
-        local ok_req, code = Net.request({
+        local ok_req, code, _, req_err = Net.request({
             url = url,
             method = "GET",
             headers = { ["Accept"] = "application/json" },
             sink = ltn12.sink.table(chunks),
         }, tt)
-        if not ok_req then error(tostring(code), 0) end
+        if not ok_req then
+            -- 0.7.61：Net.request 失败时第二个返回值 code 为 nil，真正原因在第 4 个返回值；
+            -- 旧写法只取两个值，把 tostring(nil)="nil" 写进结果文件并抛出 EX0001。
+            Subproc.write(path, "ERR " .. tostring(req_err or "网络错误"):gsub("[\r\n]+", " "))
+            return
+        end
         Subproc.write(path, "OK\n" .. tostring(tonumber(code) or 0) .. "\n" .. table.concat(chunks))
     end)
     if not ok then
@@ -67,7 +72,7 @@ function Async.get(url, opts, callback)
         Safe.safe(function()
             local Net = require("xread.net.api")
             local chunks = {}
-            local okr, code = Net.request({
+            local okr, code, _, req_err = Net.request({
                 url = url, method = "GET",
                 headers = { ["Accept"] = "application/json" },
                 sink = ltn12.sink.table(chunks),
@@ -75,7 +80,7 @@ function Async.get(url, opts, callback)
             if okr then
                 ok_req, code_or_err, body = true, code, table.concat(chunks)
             else
-                ok_req, code_or_err = false, tostring(code)
+                ok_req, code_or_err = false, tostring(req_err or "网络错误")
             end
         end)
         if ok_req then

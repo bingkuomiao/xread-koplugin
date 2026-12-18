@@ -100,6 +100,8 @@ need(be, "Safe.safe(opts.on_fail, err_id)", "withBackend on_fail 传参契约被
 ah = read("xread/net/async_http.lua")
 need(ah, "local ok, err_id, err_text = Safe.safe(", "async_http childFetch 未取第三返回值")
 need(ah, 'tostring(err_text or err_id):gsub', "async_http 仍把 E 号写进结果文件")
+need(ah, "local ok_req, code, _, req_err = Net.request(", "async_http childFetch 未取 Net.request 第4返回值（失败原因）")
+need(ah, 'tostring(req_err or "网络错误")', "async_http 网络失败原因未写回结果文件")
 pf = read("xread/session/prefetch.lua")
 need(pf, "local ok, err_id, err_text = guard(", "openChapterPrefetched 失败未取原文")
 su = read("xread/host/shelf_ui.lua")
