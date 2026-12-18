@@ -64,10 +64,12 @@ function M.show(opts)
         if on_close then Safe.safe(on_close) end
         if still_shown(d) then
             Err.safe("ui", "modal.close_fallback", nil,
-                function() UIManager:close(d) end)
-            Err.safe("ui", "modal.close_repaint", nil,
-                function() Repaint.after() end)
+                function() UIManager:close(d, "ui") end)
         end
+        -- 0.7.68：关闭面板走 ui 局部刷新（不再 Repaint.after() 补整屏 full 黑闪）；
+        -- 若业务回调已自行用 ui 关闭，同 tick 的标脏会被 KOReader 合并成一次。
+        Err.safe("ui", "modal.close_repaint", nil,
+            function() Repaint.setDirty("all", "ui") end)
         closing = false
     end
 
@@ -154,12 +156,16 @@ function M.show(opts)
     -- 关键：show 前整屏基线刷一次，把底下正文/首页刷成干净一帧。
     -- 半透明遮罩会透出底图；若底图是 e-ink 局部刷新残留，透出来就是错位重影。
     -- baseline 由 Overlay 在 show 前执行，commit=false 让 UIManager:show 自己标脏。
+    -- 0.7.68：默认不再 show 前整屏 baseline full（那正是「点按钮先闪黑屏」的来源）；
+    -- 真需要整屏清底时显式传 full_baseline=true。show 用 ui 波形，遮罩 alpha=0.5
+    -- 会让 KOReader 连底层一起重画，不会透字。
     OverlayBase.show(d, {
         channel = "modal",
         replace = true,
         dismiss_cards = true,
-        baseline = opts.full_baseline ~= false,
+        baseline = opts.full_baseline == true,
         commit = false,
+        show_mode = opts.show_mode or "ui",
     })
     return d
 end

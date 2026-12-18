@@ -19,6 +19,32 @@ local guard = require("xread.feature.cache.guard")
 
 local M = {}
 
+-- 0.7.68：下载单飞锁。按 bookCacheStem(book) 记录正在进行的导出任务；同一本书在
+-- 导出完成/取消前再次点「下载」只重显已有进度卡，不再 fork 第二个子进程。
+-- 旧实现两次导出共用 <stem>.exportprog/.exportres 和同一个临时成品文件，互相
+-- os.remove/覆盖，最后两边都读不到结果而判「下载失败」。
+local active_exports = {}
+local task_seq = 0
+
+-- 读进度文件：done / total / state（文件缺失或损坏时返回 0,0,nil）
+local function readProgressFile(path)
+    local f = path and io.open(path, "r")
+    if not f then return 0, 0, nil end
+    local text = f:read("*a") or ""
+    f:close()
+    local done = tonumber(text:match("done=(%d+)")) or 0
+    local total = tonumber(text:match("total=(%d+)")) or 0
+    local state = text:match("state=(%w+)")
+    return done, total, state
+end
+
+local function progressText(done, total)
+    total = tonumber(total) or 0
+    done = tonumber(done) or 0
+    local pct = total > 0 and math.floor(done / total * 100) or 0
+    return T(_("正在下载 %1%（%2/%3）"), tostring(pct), tostring(done), tostring(total))
+end
+
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
@@ -26,12 +52,35 @@ function M.setup(env)
     local fileSize = env.fileSize
     local readable_error = env.readable_error
     local reapSubProcess = env.reapSubProcess
+    -- 同一本书已有导出在跑：只把现有进度卡重新显示出来（原轮询协程会继续
+    -- 通过 ProgressToast.update 刷新这张卡），绝不新起第二个导出进程。
+    local function reshowActiveExport(act)
+        local done, total = readProgressFile(act.prog_file)
+        if total <= 0 then total = tonumber(act.total) or 0 end
+        if (tonumber(act.total) or 0) > total then total = tonumber(act.total) end
+        if total > 0 and done > total then done = total end
+        ProgressToast.show(progressText(done, total), {
+            buttons = true, wait_button = true,
+            key = "download:" .. tostring(act.stem or ""),
+        })
+    end
     function XRead:downloadBookToDevice(book)
         -- 0.6.179：删掉 0.6.170 的 os.clock()「2 秒去重」——见 removeBookFlow 的说明，
         -- os.clock 是 CPU 时间，空闲时窗口被拉得极长，取消一次之后要等很久才能再点。
         -- 「连点只弹一个框」由 MessageBox 的单实例保证（已有卡在屏上时不重复弹）。
         if not book then
             self:showInfo(_("没有可下载的书"))
+            return
+        end
+        -- 0.7.68：正在导出中 → 不再弹确认框、不再起第二个进程，只重显进度卡。
+        local active_stem
+        guard(function() active_stem = bookCacheStem(book) end)
+        local active = active_stem and active_exports[active_stem]
+        if active then
+            if Autotest.enabled() then
+                Autotest.logf("download_dup_guard stem=%s", tostring(active_stem))
+            end
+            reshowActiveExport(active)
             return
         end
         -- 已经导出过：确认框改成「覆盖」。
@@ -60,6 +109,27 @@ function M.setup(env)
     end
 
     function XRead:_doDownloadBook(book)
+        -- 0.7.68：单飞锁（与 downloadBookToDevice 同一张表，防竞态重复进入）
+        local stem_lock
+        guard(function() stem_lock = bookCacheStem(book) end)
+        if not stem_lock then
+            self:showInfo(_("无法下载这本书"))
+            return
+        end
+        if active_exports[stem_lock] then
+            reshowActiveExport(active_exports[stem_lock])
+            return
+        end
+        task_seq = task_seq + 1
+        local task_id = string.format("%d_%d", os.time(), task_seq)
+        local export_entry = { stem = stem_lock, task_id = task_id, total = 0,
+            prog_file = nil, res_file = nil }
+        active_exports[stem_lock] = export_entry
+        local function release_export()
+            if active_exports[stem_lock] == export_entry then
+                active_exports[stem_lock] = nil
+            end
+        end
         -- 导出的网络 + 打包全部在 fork 出的子进程里做，主进程只轮询进度文件。
         -- 原实现逐章同步请求跑在 UI 线程（每章一个 12s 超时），几千章要跑很久，
         -- 期间界面完全无响应；失败章节还被写成「（本章获取失败）」后仍提示"下载完成"。
@@ -75,13 +145,18 @@ function M.setup(env)
             end)
             if not ok_chapters or type(chapters) ~= "table" or #chapters == 0 then
                 Trapper:clear()
+                release_export()
                 self:showInfo{ title = _("下载失败"), msg = _("无法获取目录") }
                 return
             end
             local total = #chapters
             local stem = bookCacheStem(book)
-            local prog_file = BOOK_DIR .. "/" .. stem .. ".exportprog"
-            local res_file = BOOK_DIR .. "/" .. stem .. ".exportres"
+            export_entry.total = total
+            -- 0.7.68：进度/结果文件名带任务号（task_id），只由本任务读写与清理：
+            -- 杜绝旧共享文件名被另一次导出删掉/覆盖，或读到上一次残留进度（首帧 31%）。
+            local prog_file = BOOK_DIR .. "/" .. stem .. ".exportprog." .. task_id
+            local res_file = BOOK_DIR .. "/" .. stem .. ".exportres." .. task_id
+            export_entry.prog_file, export_entry.res_file = prog_file, res_file
             guard(os.remove, prog_file)
             guard(os.remove, res_file)
             local client, cache = self.client, self.chapter_cache
@@ -130,6 +205,7 @@ function M.setup(env)
                 logger.warn("xread export fork failed:", tostring(pid))
                 Trapper:clear()
                 guard(os.remove, prog_file)
+                release_export()
                 self:showInfo{ title = _("下载失败"), msg = _("当前环境不支持后台任务") }
                 return
             end
@@ -139,15 +215,25 @@ function M.setup(env)
             -- 进度框：只建一次，文字原地刷新（见 xread/ui/progress_toast.lua 里的说明）。
             -- 原来是每轮 Trapper:info(nil) —— 它会新建一个空文字 InfoMessage，
             -- 真机上就是「进度框不停闪 + 反复出现空框」。
-            ProgressToast.show(ProgressToast.hint(T(_("正在下载 %1%（%2/%3）"),
-                "0", "0", tostring(total))), { buttons = true, wait_button = true })
+            -- 0.7.68：建卡前先读一次本任务的进度文件，把真实进度直接建进首帧卡里，
+            -- 不再先用「0/0」建卡再被同 tick 的 update 覆盖（首帧残影）。
+            local init_done = readProgressFile(prog_file)
+            if init_done > total then init_done = total end
+            if Autotest.enabled() then
+                Autotest.logf("download_start stem=%s task=%s init=%d/%d",
+                    tostring(stem), tostring(task_id), init_done, total)
+            end
+            ProgressToast.show(progressText(init_done, total), {
+                buttons = true, wait_button = true,
+                key = "download:" .. tostring(stem),
+            })
             -- 0.6.210：整段轮询包一层 pcall，异常时也必须 close 进度卡并回收子进程。
             -- 旧实现异常会穿透到 Trapper:wrap，进度卡没有 finally，会一直压在屏上，
             -- 表现为「导出/导入进度弹窗卡住不消失」。
             local progress_ok, progress_err = Err.safe(
                 "cache", "export.progress", { book = book.name }, function()
             local deadline = os.time() + math.max(180, total * 30)
-            local last_done, last_t = -1, 0
+            local last_done, last_t = init_done, 0
             local user_aborted = false
             local ui_dead = false
             while os.time() < deadline do
@@ -196,6 +282,7 @@ function M.setup(env)
                 -- 用户主动中止：子进程可能还在写，清掉进度文件，不要误报「下载失败」
                 guard(os.remove, prog_file)
                 guard(os.remove, res_file)
+                release_export()
                 MessageBox.toast(_("已取消下载"), 2)
                 return
             end
@@ -230,6 +317,7 @@ function M.setup(env)
             -- finally：无论正常结束、用户中止还是中途异常，进度卡都必须下屏。
             ProgressToast.close()
             Trapper:clear()
+            release_export()
             if not progress_ok then
                 Err.safe("cache", "export.reap", { book = book.name },
                     function() reapSubProcess(pid, true) end)

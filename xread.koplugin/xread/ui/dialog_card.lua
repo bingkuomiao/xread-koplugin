@@ -410,22 +410,44 @@ function Card:_build()
     self._card_frame = card
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local top_ratio = self.top_ratio or m.top_ratio
+    local cc_y = math.floor(-top_ratio * sh)
     self[1] = CenterContainer:new{
-        dimen = Geom:new{ x = 0, y = math.floor(-top_ratio * sh), w = sw, h = sh },
+        dimen = Geom:new{ x = 0, y = cc_y, w = sw, h = sh },
         card,
     }
     self._card_w = self.card_w
     self._card_h = body_root:getSize().h + m.border * 2
+    -- 0.7.68：记录卡片在屏上的绝对矩形，供局部刷新（_redrawAfterRebuild）使用，
+    -- 不再因为内容/高度变化整屏 full 黑闪。
+    local rw, rh = self.card_w, self._card_h
+    local rx = math.floor((sw - rw) / 2)
+    local ry = cc_y + math.floor((sh - rh) / 2)
+    self._card_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
 end
 
-function Card:_redrawAfterRebuild(old_h)
-    local mode = (self._card_h ~= old_h) and "full" or "ui"
-    UIManager:setDirty("all", mode)
+function Card:_redrawAfterRebuild(old_h, old_rect)
+    -- 0.7.68：只重绘卡片自身区域（旧尺寸 ∪ 新尺寸），一律 ui 波形；
+    -- 不再「高度一变就整屏 full」——那会让每次进度数字/文字刷新都闪一次黑屏。
+    local rect = self._card_rect and self._card_rect:copy() or nil
+    if old_rect then
+        rect = rect and old_rect:combine(rect) or old_rect:copy()
+    end
+    if rect then
+        local pad = 4
+        rect = Geom:new{
+            x = math.max(0, rect.x - pad), y = math.max(0, rect.y - pad),
+            w = rect.w + pad * 2, h = rect.h + pad * 2,
+        }
+    end
+    -- target="all"：底层一起重画缓冲，卡片变矮/变高时旧像素不会残留；
+    -- 第三参 region：e-ink 只刷新卡片所占区域。
+    Repaint.setDirty("all", "ui", rect)
 end
 
 function Card:setContent(opts)
     opts = opts or {}
     local old_h = self._card_h
+    local old_rect = self._card_rect
     if opts.title ~= nil then self.title = tostring(opts.title) end
     if opts.msg ~= nil then
         self.msg, self.text = opts.msg, nil
@@ -440,17 +462,18 @@ function Card:setContent(opts)
     if opts.show_close ~= nil then self.show_close = opts.show_close end
     self._button_pressed = false
     self:_build()
-    self:_redrawAfterRebuild(old_h)
+    self:_redrawAfterRebuild(old_h, old_rect)
     return self
 end
 
 function Card:setText(msg, note)
     local old_h = self._card_h
+    local old_rect = self._card_rect
     self.msg = msg
     self.note = note
     self.text = nil
     self:_build()
-    self:_redrawAfterRebuild(old_h)
+    self:_redrawAfterRebuild(old_h, old_rect)
     return self
 end
 
@@ -465,9 +488,10 @@ end
 function Card:hideButtons()
     if not self.buttons or #self.buttons == 0 then return end
     local old_h = self._card_h
+    local old_rect = self._card_rect
     self.buttons = nil
     self:_build()
-    self:_redrawAfterRebuild(old_h)
+    self:_redrawAfterRebuild(old_h, old_rect)
 end
 
 function Card:_tapAt(ges)
@@ -491,6 +515,8 @@ function Card:onTap(_arg, ges)
     return self:_tapAt(ges or _arg)
 end
 function Card:onClose()
+    -- 0.7.68：block_back（进度卡）禁用返回键收卡：任务仍在跑，只允许「取消 / 等待」。
+    if self.block_back then return true end
     self:close()
     return true
 end

@@ -159,6 +159,10 @@ function M.show(text, opts)
             title = infer_title(text, opts),
             msg = tostring(text or ""),
             show_close = false,
+            -- 0.7.68：进度卡不可点外关闭（也不可被返回键收起）：只有「取消 / 等待」
+            -- 能收卡，避免卡片被点掉后任务还在后台跑、用户又能再点下载起第二个导出。
+            dismissable = false,
+            block_back = true,
             buttons = buttons,
             on_close = function()
                 -- 与 message_box 同一模式：所有关闭路径（取消按钮 / ✕ / 返回键 /
@@ -168,9 +172,9 @@ function M.show(text, opts)
                 if live == toast then live = nil end
                 -- 任何关闭路径都把同步图标恢复为连接状态（与 M.close 双保险）。
                 if toast.activity then ActivityStatus.clear() end
-                -- 卡片关闭后整屏重画一次，避免进度框残影留在正文上（局部 ui 会留残影）。
-                -- 走 after()：若关闭后紧接着 show 新界面（commit），这次会被撤销。
-                Safe.safe(function() Repaint.after() end)
+                -- 0.7.68：不再在关闭后再补一次 Repaint.after() 整屏 full——卡关一次
+                -- 只应刷一次（旧实现 Repaint.close 一次 + 这里一次 = 闪两下）；
+                -- 关闭本身已由 Card:close → Repaint.close 的 ui 刷新完成。
             end,
         }
     end)
@@ -260,9 +264,7 @@ function M.close()
     if toast.activity then ActivityStatus.clear() end
     local card = toast.card
     if card then Safe.safe(function() card:close() end) end
-    -- Card:close 的 on_close 已触发整屏刷新；这里再兜一次（同 key debounce 覆盖，
-    -- 不会多刷），确保卡片已被关掉时残影也能清除。
-    Safe.safe(function() Repaint.after() end)
+    -- 0.7.68：去掉尾部 Repaint.after()（与 Card:close 的刷新重复，是关窗连闪两下的来源）。
 end
 
 --- 只关闭指定 key 的进度卡。用于短任务（切章）的收尾，避免新开的

@@ -406,14 +406,13 @@ function XRead:_showLegacyQuickPanel()
         end,
     }
     SHARED.panel = panel
-    -- 0.6.212：快捷面板迁 Overlay。baseline 整屏清底保证浮层下不残留正文；
-    -- commit=false 后自己按原来的整屏 full 落地，刷新策略不变。
+    -- 0.7.68：正文内快捷面板不再整屏 full（baseline + setDirty full 每次点按钮先黑闪）；
+    -- 走 Overlay 默认 ui 波形上屏，关闭也走 ui 局部刷新。
     Overlay.show(panel, {
         channel = "quick_panel",
-        baseline = true,
         commit = false,
+        show_mode = "ui",
     })
-    Repaint.setDirty(panel, "full")
 end
 
 -- ---------- 阅读点击分区：上 1/3 上一页、下 1/3 下一页、中间 1/3 调出配置菜单 ----------

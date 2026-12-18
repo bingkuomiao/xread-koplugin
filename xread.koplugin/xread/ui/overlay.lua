@@ -62,7 +62,7 @@ function M.close(widget, opts)
         Err.safe("ui", "overlay.close_fallback", nil,
             function() UIManager:close(widget) end)
         Err.safe("ui", "overlay.close_repaint", nil,
-            function() Repaint.after() end)
+            function() Repaint.setDirty("all", "ui") end)
     end
     return true
 end
@@ -105,7 +105,15 @@ function M.show(widget, opts)
         -- 于是弹窗永久留在屏上。这个问题在 0.6.210 的检查更新弹窗上必现。
         Safe.safe(function() require("xread.ui.dialog_card").dismissAll(widget, true) end)
     end
-    if opts.baseline then Repaint.commit() end
+    -- 0.7.68：非整页弹层不再默认整屏 full（e-ink 每次 full 都是一次黑闪）：
+    --   · baseline 仅显式要求时提交（整屏面板清底用）；
+    --   · 其余情况解冻上一步 defer 关窗，由下面的 ui 刷新接手「关旧+画新」；
+    --   · show 后默认只标脏（ui），不再 Repaint.commit() 全屏全刷。
+    if opts.baseline then
+        Repaint.commit()
+    else
+        Safe.safe(function() Repaint.resume_deferred() end)
+    end
     live_by_channel[channel] = widget
     -- 0.6.210：同一个 widget 被复用重开时，上一次 close 留下的 _closed 必须清掉。
     -- 否则 UIManager:show 后按钮/✕ 再走 Card:close() 会被 _closed 直接 return，
@@ -115,8 +123,14 @@ function M.show(widget, opts)
         Err.safe("ui", "overlay.retrack", nil,
             function() require("xread.ui.dialog_card").track(widget) end)
     end
+    if opts.show_mode == nil then opts.show_mode = "ui" end
     UIManager:show(widget, opts.show_mode, opts.show_dimen)
-    if opts.commit ~= false then Repaint.commit() end
+    if opts.commit == true then
+        Repaint.commit()
+    else
+        -- 全量重画各层缓冲（防止旧弹层残留），屏幕刷新走 ui 波形不黑闪
+        Safe.safe(function() Repaint.setDirty("all", "ui") end)
+    end
     if opts.geometry and widget.reportGeometry then
         Safe.safe(function() widget:reportGeometry(opts.geometry) end)
     end

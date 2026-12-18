@@ -359,8 +359,10 @@ function M.close(widget, mode)
         end
         mode = nil   -- 冻结不可用（拿不到 _repaint）：退回普通整屏 full
     end
-    if (mode or "full") == "full" then mode = M.full_mode() end
-    UIManager:close(widget, mode or "full")
+    -- 0.7.68：默认关闭不再整屏 full（e-ink 每次 full 都是 300~500ms 黑闪）；
+    -- 关闭弹层/面板改用 ui 波形一次性重画，仅显式传 "full" 时才整屏全刷。
+    if (mode or "ui") == "full" then mode = M.full_mode() end
+    UIManager:close(widget, mode or "ui")
     M.stats.full_close = (M.stats.full_close or 0) + 1
     perf("close full mode=%s", tostring(mode or "full"))
 end
@@ -428,6 +430,21 @@ function M.resume_render(gen)
     guard(function() UIManager._refresh_stack = {} end)
     UIManager:setDirty("all", M.full_mode())
     perf("resume_render gen=%s", tostring(gen))
+    return true
+end
+
+--- 0.7.68：解除「关旧 → 开新」的 defer 冻结，但不在这里排整屏 full。
+--- 调用方（Overlay.show / Modal.show）随后用 ui 波形一次性画新界面，
+--- 避免旧路径为了接手 defer 又黑闪一次。
+function M.resume_deferred()
+    local g = _freeze.defer_gen
+    if not g then return false end
+    _freeze.defer_gen = nil
+    if not (_freeze.active and _freeze.gen == g) then return false end
+    _freeze.active = false
+    if _freeze.orig_repaint then UIManager._repaint = _freeze.orig_repaint end
+    guard(function() UIManager._refresh_stack = {} end)
+    perf("resume_deferred gen=%s", tostring(g))
     return true
 end
 
