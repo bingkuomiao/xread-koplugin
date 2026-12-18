@@ -53,9 +53,9 @@ function M.show(self)
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_ratio = 0.46,
             faces = { group = face_group, row = face_row, value = face_value },
-            title = { color = Blitbuffer.COLOR_GRAY_6,
+            title = { color = Blitbuffer.COLOR_BLACK,
                 gap_top = Screen:scaleBySize(16), gap_bottom = Screen:scaleBySize(7) },
-            value = { color = Blitbuffer.COLOR_GRAY_6 },
+            value = { color = Blitbuffer.COLOR_BLACK },
         }
         local ctl_w = MB.ctl_w
         local groupTitle, card = MB.group_title, MB.card

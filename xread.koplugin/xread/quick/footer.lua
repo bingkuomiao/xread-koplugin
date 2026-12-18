@@ -42,6 +42,7 @@ function M.setup(env)
         if not footer then return end
         guard(function()
             footer.settings = orig
+            footer.reclaim_height = orig.reclaim_height == true
             if footer.set_mode_index then footer:set_mode_index() end
             -- 与 _applyReaderFooter 对称：settings 变了就要重建 mode_list / 重算 has_no_mode，
             -- 否则恢复后 mode_list 仍是 xread 定制态，原生书的底栏显示/切换会错乱
@@ -153,9 +154,12 @@ function M.setup(env)
             -- 阅读态的底栏容器压到紧凑高度，并去掉额外底边距； 只改本次阅读的副本，不写回全局 KOReader 设置。
             local before_ch = tonumber(s.container_height)
             local compact_ch = math.min(20, tonumber(before_ch) or 20)
+            -- 0.7.69：页脚离屏幕底边留出呼吸位（bottom_padding），正文底边距收小，
+            -- 正文末行更贴近页码；容器高度仍保持紧凑。
+            local FOOTER_BOTTOM_PAD = 8
             s.container_height = compact_ch
-            s.container_bottom_padding = 0
-            footer.bottom_padding = 0
+            s.container_bottom_padding = FOOTER_BOTTOM_PAD
+            footer.bottom_padding = Screen:scaleBySize(FOOTER_BOTTOM_PAD)
             footer.height = Screen:scaleBySize(compact_ch)
             if footer.text_container and footer.text_container.dimen then
                 footer.text_container.dimen.h = footer.height
@@ -190,7 +194,12 @@ function M.setup(env)
             footer:updateFooterContainer()
             -- 强制把底栏置为可见（切到 page_progress 模式），并触发可见性变化通知， 让 ReaderView 重新为底栏分配显示空间； 「正文设置 → 页面管理 →
             -- 页尾页码」关掉时改切 off 模式（footer_visible=false， 正文会把这一行的高度收回去）。
-            if self:getSetting("reader_footer", "1") == "0" then
+            local footer_visible = self:getSetting("reader_footer", "1") ~= "0"
+            -- 0.7.69：隐藏页尾时让页脚不占正文空间（使用完整屏高），显示时仍由
+            -- KOReader 按 footer:getHeight() 为正文预留页脚条高度。
+            footer.settings.reclaim_height = not footer_visible
+            footer.reclaim_height = not footer_visible
+            if not footer_visible then
                 if footer.mode_list and footer.mode_list.off ~= nil then
                     footer:applyFooterMode(footer.mode_list.off)
                 elseif footer.applyFooterMode then
@@ -209,35 +218,42 @@ function M.setup(env)
                 tostring(Context.current(self) and Context.current(self).view
                     and Context.current(self).view.visible_area
                     and Context.current(self).view.visible_area.h))
-            -- 0.6.224：正文末行到页码的空白 = 正文 b_page_margin + 页脚高度。 页脚已压到 20（容器 14 时不变），若正文底边距仍偏大，再把 b
-            -- 边距收一档。 只调本次 xread 文档的实例配置，不写回全局排版；每份文档只调一次。
+            -- 0.7.69：正文到页脚的间距与隐藏回收统一在这里计算。
+            -- 显示页脚：正文底边距只留 2（加上页脚条高度后，末行贴近页码）；
+            -- 隐藏页脚：reclaim_height=true 不再叠加 footer:getHeight()，正文底边距用 5，
+            -- 原页脚区域还给正文。
             local ui = Context.current(self)
             local doc = ui and ui.document
             if doc and doc.configurable then
                 local c = doc.configurable
                 local b = tonumber(c.b_page_margin)
+                local want_b = footer_visible and 2 or 5
                 xlog("info", "footer_margin_geom",
                     "b_page_margin=%s top=%s h=%s/%s footer_h=%s",
                     tostring(b), tostring(c.t_page_margin),
                     tostring(c.h_page_margins and c.h_page_margins[1]),
                     tostring(c.h_page_margins and c.h_page_margins[2]),
                     tostring(footer:getHeight()))
-                if b and b > 10 and self._xread_margin_doc ~= doc then
-                    self._xread_margin_doc = doc
+                local margins = {
+                    c.h_page_margins and c.h_page_margins[1] or 28,
+                    c.t_page_margin or 28,
+                    c.h_page_margins and c.h_page_margins[2] or 28,
+                    want_b,
+                }
+                local mkey = tostring(doc.file or "") .. "|" .. tostring(doc) .. "|"
+                    .. tostring(footer_visible and 1 or 0) .. "|" .. tostring(want_b)
+                    .. "|" .. tostring(margins[1]) .. ":" .. tostring(margins[2]) .. ":" .. tostring(margins[3])
+                if self._xread_margin_key ~= mkey then
+                    self._xread_margin_key = mkey
                     local old_b = b
-                    c.b_page_margin = 10
-                    local margins = {
-                        c.h_page_margins and c.h_page_margins[1] or 28,
-                        c.t_page_margin or 28,
-                        c.h_page_margins and c.h_page_margins[2] or 28,
-                        10,
-                    }
+                    c.b_page_margin = want_b
                     local ok_margin, err_margin = guard(function()
-                        self.ui:handleEvent(Event:new("SetPageMargins", margins))
+                        ui:handleEvent(Event:new("SetPageMargins", margins))
                     end)
                     xlog("info", "footer_margin",
-                        "b_page_margin=%s->10 ok=%s err=%s",
-                        tostring(old_b), tostring(ok_margin), tostring(err_margin))
+                        "b_page_margin=%s->%s visible=%s ok=%s err=%s",
+                        tostring(old_b), tostring(want_b), tostring(footer_visible),
+                        tostring(ok_margin), tostring(err_margin))
                 end
             end
             -- 0.6.128：移除了 0.6.123/0.6.124 的 1.3s 延迟兜底刷新与页尾门控。 页尾文字的刷新回归 KOReader 原生流程（翻页/渲染时自行

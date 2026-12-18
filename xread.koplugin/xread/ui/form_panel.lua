@@ -51,7 +51,7 @@ function M.metrics(max_w)
     }
 end
 
---- 字段行：左标签（灰）+ 右取值（黑），整行可点。
+--- 字段行：左标签（黑）+ 右取值（黑），整行可点。
 local function makeFieldRow(face_row)
     local FieldRow = InputContainer:extend{
         label = nil, value = nil, width = nil, height = nil, callback = nil,
@@ -61,7 +61,7 @@ local function makeFieldRow(face_row)
         local lw = Screen:scaleBySize(110)
         local label_w = TextWidget:new{
             text = self.label, face = face_row,
-            fgcolor = Blitbuffer.COLOR_GRAY,
+            fgcolor = Blitbuffer.COLOR_BLACK,
             max_width = lw,
         }
         local value_w = TextWidget:new{

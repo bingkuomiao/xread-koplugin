@@ -118,7 +118,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             faces = { group = face_group, row = face_row, value = face_value },
-            title = { color = Blitbuffer.COLOR_GRAY_5, gap_top = Screen:scaleBySize(14) },
+            title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
         }
         local cur = self:bootTarget()
         local dialog

@@ -186,7 +186,7 @@ function M.setup(env)
             local mark = TextWidget:new{
                 text = self.checked and _("☑") or _("☐"),
                 face = face_row, bold = true,
-                fgcolor = self.checked and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+                fgcolor = Blitbuffer.COLOR_BLACK,
                 max_width = mark_w,
             }
             local tw = TextWidget:new{
@@ -373,7 +373,7 @@ function M.setup(env)
         }
         local page_label = TextWidget:new{
             text = tostring(page) .. " / " .. tostring(page_count),
-            face = face_row, fgcolor = Blitbuffer.COLOR_GRAY,
+            face = face_row, fgcolor = Blitbuffer.COLOR_BLACK,
         }
         local back_btn = Button:new{
             text = _("返回"), width = Screen:scaleBySize(100), height = btn_h,

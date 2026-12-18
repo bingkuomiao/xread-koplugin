@@ -63,7 +63,7 @@ function M.setup(env)
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_w = label_w, ctl_w = ctl_w,
             faces = { group = face_group, row = face_row, value = face_value },
-            title = { color = Blitbuffer.COLOR_GRAY_5, gap_top = Screen:scaleBySize(14) },
+            title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
         }
         local groupTitle = MB.group_title
         local card, ctlRow = MB.card, MB.ctl_row
@@ -285,7 +285,7 @@ function M.setup(env)
             }
             local detail_tw = TextWidget:new{
                 text = detail_s, face = face_hint, max_width = content_w,
-                fgcolor = Blitbuffer.COLOR_GRAY_5,
+                fgcolor = Blitbuffer.COLOR_BLACK,
             }
             local ok_ls, ls = Safe.safe(function() return label_tw:getSize() end)
             local ok_ts, ts = Safe.safe(function() return total_tw:getSize() end)

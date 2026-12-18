@@ -84,7 +84,8 @@ function MenuBuilder.new(spec)
             text = text,
             face = faces.group,
             bold = true,
-            fgcolor = title.color or Blitbuffer.COLOR_GRAY_6,
+            -- 0.7.69：弹窗内非提示类文字统一纯黑（提示/说明小字仍由调用方用灰色）。
+            fgcolor = Blitbuffer.COLOR_BLACK,
             max_width = title.max_width or inner_w,
         }
         if (title.gap_bottom or 0) > 0 then
@@ -139,8 +140,7 @@ function MenuBuilder.new(spec)
             text = value_text, face = self.value_face or faces.value,
             bold = bold,
             max_width = ctl_w,
-            fgcolor = bold and Blitbuffer.COLOR_BLACK
-                or (value_style.color or Blitbuffer.COLOR_GRAY_6),
+            fgcolor = Blitbuffer.COLOR_BLACK,
         }
         self[1] = FrameContainer:new{
             bordersize = 0, padding = 0, margin = 0,

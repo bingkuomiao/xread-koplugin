@@ -390,9 +390,8 @@ function M.setup(env)
         }
 
         -- 状态行固定高度：文字变了也不会把整张卡片顶得上下跳
-        -- 0.6.137：用户要「灰色但别太浅」——0x55 的中深灰 + 加粗，
-        -- 既和上面的黑色行标签区分开，又不会像 0xAA 那样在墨水屏上发虚。
-        local HINT_FG = Blitbuffer.COLOR_GRAY_5
+        -- 0.7.69：弹窗内除提示类外一律黑色；状态/级别/路径均用纯黑加粗。
+        local HINT_FG = Blitbuffer.COLOR_BLACK
         -- 状态可能是「完整包路径 + 上传结果」多行；宽度固定，行数由实际文本决定。
         -- 0.6.271（#1）：导出成功后要重开面板才能「让后端日志文件那一行出现」，
         -- 所以上次的结论记在 self 上，重开时还原子原位，不退回「尚未测试」。
@@ -452,7 +451,7 @@ function M.setup(env)
         -- 不再标签独占一行、路径另起。
         local log_tw = TextBoxWidget:new{
             text = _("前端日志文件：") .. wrapPathText(log_full),
-            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY, width = inner_w,
+            face = face_hint, fgcolor = Blitbuffer.COLOR_BLACK, width = inner_w,
         }
         body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         body_rows[#body_rows + 1] = LeftContainer:new{
@@ -499,7 +498,7 @@ function M.setup(env)
             backend_tw = TextBoxWidget:new{
                 text = table.concat(wrapFixedLines(
                     _("后端日志文件：") .. backend_url, 2), "\n"),
-                face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY, width = inner_w,
+                face = face_hint, fgcolor = Blitbuffer.COLOR_BLACK, width = inner_w,
             }
             backend_box = LeftContainer:new{
                 dimen = Geom:new{ w = inner_w, h = hint_line_h * 2 }, backend_tw,

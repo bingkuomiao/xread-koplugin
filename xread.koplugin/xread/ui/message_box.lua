@@ -54,6 +54,7 @@ function M.show(opts)
             text = text,
             msg = msg,
             note = note,
+            left_align = opts.left_align == true,
             title = card_title,
             buttons = opts.buttons,
             status_line = opts.status_line,

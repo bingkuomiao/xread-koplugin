@@ -47,9 +47,10 @@ function M.show()
     Safe.safe(function() info = ActivityStatus.wifi_info() end)
     local head, note = M.texts(info)
     return MessageBox.show{
-        title = _("Wi-Fi 信息"),
+        title = _("我的网络"),
         msg = head,
         note = note,
+        left_align = true,
         buttons = { { text = _("知道了"), bold = true } },
     }
 end

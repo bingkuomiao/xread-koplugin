@@ -11,6 +11,7 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local LeftContainer = require("ui/widget/container/leftcontainer")
 local OverlapGroup = require("ui/widget/overlapgroup")
 local RightContainer = require("ui/widget/container/rightcontainer")
 local Screen = Device.screen
@@ -188,6 +189,7 @@ local Card = InputContainer:extend{
     on_tap = nil,
     sticky = false,
     full_refresh = false,
+    left_align = false,
     top_ratio = nil,
     _xread_owned = true,
     _xread_transient = true,
@@ -248,14 +250,22 @@ function Card:_build()
     end
     local header_h = header:getSize().h
 
-    local body = VerticalGroup:new{ align = "center" }
+    local body = VerticalGroup:new{ align = self.left_align and "left" or "center" }
     local function addLines(str, face, bold)
         local lines = CardText.wrapText(str, face, inner_w)
         for _i, line in ipairs(lines) do
-            body[#body + 1] = TextWidget:new{
+            local tw = TextWidget:new{
                 text = (line == "" and " " or line), face = face, bold = bold,
                 fgcolor = C_FG, max_width = inner_w,
             }
+            if self.left_align then
+                -- 0.7.69：Wi-Fi 信息等卡片内容按行左对齐（旧实现 Centered 居中排版）。
+                body[#body + 1] = LeftContainer:new{
+                    dimen = Geom:new{ w = inner_w, h = tw:getSize().h }, tw,
+                }
+            else
+                body[#body + 1] = tw
+            end
         end
     end
     local main_text = (self.msg and self.msg ~= "") and self.msg or self.text
@@ -303,7 +313,7 @@ function Card:_build()
         body_bottom = self.pad
     end
 
-    local content = VerticalGroup:new{ align = "center" }
+    local content = VerticalGroup:new{ align = self.left_align and "left" or "center" }
     if header_h > 0 then content[#content + 1] = header end
     if body_top > 0 then content[#content + 1] = VerticalSpan:new{ width = body_top } end
     if body_h > 0 then content[#content + 1] = body end

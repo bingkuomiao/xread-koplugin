@@ -328,7 +328,7 @@ local function buildQuickHeader(panel, L, cur, total)
     local counter = TextWidget:new{
         text = T(_("%1 / %2"), tostring(cur), tostring(total)),
         face = Font:getFace("cfont", scaled(12)),
-        fgcolor = Blitbuffer.COLOR_GRAY_6,
+        fgcolor = Blitbuffer.COLOR_BLACK,
     }
     local close_w = UICommon.closeButtonSize()
     local close_mark = UICommon.closeButtonAtEdge(function() panel:close() end, L.pad)
@@ -399,11 +399,11 @@ local function buildFontRow(panel, L)
         align = "center",
         a_badge,
         HorizontalSpan:new{ width = scaled(6) },
-        textBox("−", scaled(20), Blitbuffer.COLOR_GRAY_6, scaled(22), L.slider_h,
+        textBox("−", scaled(20), Blitbuffer.COLOR_BLACK, scaled(22), L.slider_h,
             function() panel:applyFontDelta(-2) end),
         HorizontalSpan:new{ width = scaled(10) },
         font_track,
-        textBox("+", scaled(20), Blitbuffer.COLOR_GRAY_6, scaled(22), L.slider_h,
+        textBox("+", scaled(20), Blitbuffer.COLOR_BLACK, scaled(22), L.slider_h,
             function() panel:applyFontDelta(2) end),
     }
 end
