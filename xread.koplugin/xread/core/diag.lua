@@ -6,7 +6,7 @@
 --   log/xread_debug.log 最近 2MB 诊断日志（含 .1 轮转文件尾部）
 --   meta/_meta.lua      插件元信息
 -- zip 用 store（不压缩），纯 Lua 实现，不依赖设备上有 zip 命令。
--- 清理：Diag.cleanup() 按文件名时间戳保留最近 KEEP_ZIPS 份（含旧版直接放在 <data>/ 根下的包）。
+-- 清理：Diag.cleanup() 按文件名时间戳保留 <data>/xread-diag/ 下最近 KEEP_ZIPS 份。
 --
 -- 上传：设置 diag_upload_url 指向 WebDAV 目录（如 …/reader3/webdav/plugin/），
 -- 可选 diag_upload_auth 填 Basic 认证串；上传失败不影响本地文件。
@@ -269,18 +269,13 @@ local function listDiagZips(dir)
     return out
 end
 
---- 清理历史诊断包：<data>/xread-diag/ 与旧版直接放在 <data>/ 根下的合并计数，
---- 文件名带时间戳（xread-diag-YYYYMMDD-HHMMSS.zip），按名倒序只保留最近 keep 份。
+--- 清理诊断包：仅 <data>/xread-diag/ 下的 xread-diag-YYYYMMDD-HHMMSS.zip，
+--- 按名倒序只保留最近 keep 份。
 --- @return 删除的文件数
 function Diag.cleanup(keep)
     keep = tonumber(keep) or KEEP_ZIPS
     if keep < 1 then keep = 1 end
-    local all = {}
-    for _i, e in ipairs(listDiagZips(Paths.diagDir())) do all[#all + 1] = e end
-    Safe.safe(function()
-        local data_dir = dep("datastorage"):getDataDir() or "."
-        for _i, e in ipairs(listDiagZips(data_dir)) do all[#all + 1] = e end
-    end)
+    local all = listDiagZips(Paths.diagDir())
     table.sort(all, function(a, b) return a.name > b.name end)
     local removed = 0
     for i = keep + 1, #all do

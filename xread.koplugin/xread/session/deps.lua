@@ -40,7 +40,6 @@ D.chapterHtmlHead = LocalUtil.chapterHtmlHead
 D.chapterBlock = LocalUtil.chapterBlock
 D.bookCacheStem = LocalUtil.bookCacheStem
 D.cleanupOldBatches = LocalUtil.cleanupOldBatches
-D.migrateLegacyBookFiles = LocalUtil.migrateLegacyBookFiles
 D.comicMarkPath = LocalUtil.comicMarkPath
 D.writeComicMark = LocalUtil.writeComicMark
 D.isComicBook = LocalUtil.isComicBook

@@ -115,10 +115,7 @@ function Updater.getPluginRoot()
     local source = debug.getinfo(1, "S").source or ""
     if source:sub(1, 1) == "@" then source = source:sub(2) end
     local module_dir = source:match("^(.*[/\\])") or ""
-    -- 0.7.0：本模块从 xread/ 根搬进 xread/core/，原来只剥一层 "xread/" 就露馅了
-    -- （算出来是 …/xread/core/，_meta.lua 读不到，本地版本恒 nil → 更新检查永远说"已是最新"）。
-    -- 改成剥掉 "xread/<层>/"，同时兼容仍留在根上的单层情况。
-    return (module_dir:gsub("xread[/\\][^/\\]+[/\\]$", ""):gsub("xread[/\\]$", ""))
+    return (module_dir:gsub("xread[/\\][^/\\]+[/\\]$", ""))
 end
 
 --- 本地插件版本（读 _meta.lua 文件）

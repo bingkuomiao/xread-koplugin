@@ -569,9 +569,6 @@ function M.setup(env)
         local path = comicPathOf(book, index)
         if not ComicCache.packOk(path) then return end
         if ComicCache.hasDone(path) then return end
-        -- 老包没有身份清单：历史上就是「能读就算好」，别为了补页把老用户
-        -- 几十个包全部重下一次（新版打包一定带清单，缺 .done 才说明没下全）
-        if not ComicCache.readMan(path) then return end
         local cur = tonumber(SHARED.index) or tonumber(SHARED.doc_first) or 0
         if cur == tonumber(index) then
             -- 还停在这一话：30s 后再看一次

@@ -123,30 +123,11 @@ function M.clearMan(path)
 end
 
 --- 包的身份是否还对得上当前目录里的这一章。
---- 老包没有 .man：按「未知身份」放行（否则老用户所有漫画都要重下一次），
---- 但不能因此当成 Good —— 调用方可以按 hasDone 决定要不要补页。
---- @return ok, why ("ok" / "legacy" / "book_mismatch" / "chapter_mismatch" / "no_pages")
+--- 没有 .man 身份清单的包一律视为未命中，交给调用方删掉重下。
+--- @return ok, why ("ok" / "no_man" / "book_mismatch" / "chapter_mismatch" / "no_pages")
 function M.identityOk(path, book_url, chapter_url)
     local man = M.readMan(path)
-    if not man then
-        -- 0.6.159（D26）：0.6.148 之前的老包没有身份清单，原来一律放行。 目录重排后这些包仍可能错图，而且没有任何「发现不一致」的抓手。
-        -- 这里用「包尾 EOCD 条目数 + 当前目录里的话号/URL」补一份弱身份清单 （src=legacy）：下次目录重排、话号对不上时就能被 chapter/ book 校验发现。
-        local pages = M.zipPages(path)
-        if pages > 0 then
-            Safe.safe(function()
-                M.writeMan(path, {
-                    book = tostring(book_url or ""),
-                    chapter = tostring(chapter_url or ""),
-                    pages = pages,
-                    total = pages,
-                    complete = M.hasDone(path) and true or false,
-                    src = "legacy",
-                })
-            end)
-            return true, "legacy"
-        end
-        return true, "legacy"
-    end
+    if not man then return false, "no_man" end
     if man.pages <= 0 then return false, "no_pages" end
     local want_book = tostring(book_url or "")
     if man.book and man.book ~= "" and man.book ~= want_book then

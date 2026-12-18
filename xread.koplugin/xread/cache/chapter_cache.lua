@@ -28,11 +28,6 @@ function ChapterCache.detachNotify() _onPut = nil end
 
 -- 分片首行的章节身份前缀。写成注释行，被误当正文读到时也不会显示出来 （get 里始终会剥掉这一行）。
 local HEAD = "--xread:ch="
-local function safeName(s)
-    s = tostring(s or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
-    if #s > 60 then s = s:sub(1, 60) end
-    return s
-end
 
 -- 简单 DJB2 散列，避免同名不同书互相覆盖
 local hash = XUtil.hash
@@ -55,18 +50,9 @@ function ChapterCache:dirFor(book)
     local id = tostring(book.bookUrl or book.name or "book")
     local cache = self._dir_cache
     if cache and cache[id] then return cache[id] end
-    -- 0.6.151（D19）：目录名只认 bookUrl 的 64 位指纹（不再拼书名）。 好处：① 指纹从 4G 空间扩到 16 位十六进制，撞库基本不可能；
-    --       ② 用户在书架里改名（后端 title 变了）不会换目录，旧分片继续可用， 不再出现「改名后整本重下 + 旧目录变孤儿占额度」。
+    -- 目录名只认 bookUrl 的 64 位指纹（不再拼书名）：改名不换目录，撞库风险可忽略。
     local key = XUtil.hash64(book.bookUrl or book.name)
     local dir = self.root .. "/" .. key
-    -- 一次性迁移旧命名（<书名>-<8位hash>）：目录在就直接 rename，缓存不丢。
-    if lfs.attributes(dir, "mode") ~= "directory" then
-        local legacy = self.root .. "/" .. safeName(book.name or book.bookUrl)
-            .. "-" .. hash(book.bookUrl or book.name)
-        if legacy ~= dir and lfs.attributes(legacy, "mode") == "directory" then
-            Safe.probe(os.rename, legacy, dir)
-        end
-    end
     if cache then
         local n = 0
         for _ in pairs(cache) do n = n + 1 end

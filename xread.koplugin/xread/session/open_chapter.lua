@@ -10,7 +10,7 @@ local guard = Safe.safe
 local Autotest, Plog, Perf, UIManager, _, T = D.Autotest, D.Plog, D.Perf, D.UIManager, D._, D.T
 local ffiutil, lfs, XUtil, Paths, ComicPlate, MiuiUtil = D.ffiutil, D.lfs, D.XUtil, D.Paths, D.ComicPlate, D.MiuiUtil
 local ProgressToast, SHARED, BG, pageChapterIndex, looksLikeComic, chapterHtmlHead = D.ProgressToast, D.SHARED, D.BG, D.pageChapterIndex, D.looksLikeComic, D.chapterHtmlHead
-local chapterBlock, bookCacheStem, cleanupOldBatches, migrateLegacyBookFiles, writeComicMark, isComic = D.chapterBlock, D.bookCacheStem, D.cleanupOldBatches, D.migrateLegacyBookFiles, D.writeComicMark, D.isComic
+local chapterBlock, bookCacheStem, cleanupOldBatches, writeComicMark, isComic = D.chapterBlock, D.bookCacheStem, D.cleanupOldBatches, D.writeComicMark, D.isComic
 local fileSize, hotReload, autotest_now = D.fileSize, D.hotReload, D.autotest_now
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
@@ -174,9 +174,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     -- 0.6.151（D20）：用户已经点进来了，在途的目录预取（最多 2 条、最长 30s）
     -- 继续跑只会和开书抢同一路网络；这里 terminate + waitpid 收掉。
     guard(function() self:_cancelBgDirPrefetch("open_book") end)
-    -- 0.6.151（D19）：旧命名（书名+32位hash）的 .html/.cbz/_.comic 迁到新主干，
-    -- 免得改名/升级后缓存全成孤儿，用户看着「缓存过却又要重下」。
-    if type(book) == "table" then Safe.safe(migrateLegacyBookFiles, book) end
     -- 0.6.138：换了书就必须清掉「上一本是不是漫画」的运行时标记。
     -- SHARED.comic_layout 是全局单例，小说读完接着开小说时若不清，
     -- pageChapterIndex 会拿漫画的页表去算小说的章节号（直接算错章）。

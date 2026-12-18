@@ -485,9 +485,8 @@ function M.setup(env)
             { key = "10", label = _("10 页") },
             { key = "20", label = _("20 页") },
         })
-        -- chapter_cache_ttl 只管「目录 JSON 的新鲜度」，跟章节正文缓存无关。
-        -- 名字容易让人以为能控制分片，这里单独成组并写明「前端目录缓存有效期」。
-        -- 0.6.159（D25）：键名 chapter_cache_ttl 更名为 catalog_ttl（旧键由 getSetting 惰性迁移）。
+        -- catalog_ttl 只管「目录 JSON 的新鲜度」，跟章节正文缓存无关。
+        -- 单独成组并写明「前端目录缓存有效期」，避免误解为控制分片。
         local ttl_row = segRow(_("前端目录缓存有效期"), "catalog_ttl", "1800", {
             { key = "600", label = _("10 分钟") },
             { key = "1800", label = _("30 分钟") },

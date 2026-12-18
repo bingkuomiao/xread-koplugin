@@ -11,7 +11,6 @@ local ChapterNo = require("xread.core.chapter_no")
 local MetaCache = {}
 MetaCache.__index = MetaCache
 
-local hash = XUtil.hash
 local JC = require("xread.data.json_cache")
 
 local fileMtime = JC.mtime
@@ -311,19 +310,7 @@ end
 function MetaCache:chaptersPath(book)
     local id = book.bookUrl or book.name or "book"
     local key = XUtil.hash64(id)
-    local path = self.dir .. "/chapters_" .. key .. ".json"
-    if not (self._path_seen and self._path_seen[path]) then
-        self._path_seen = self._path_seen or {}
-        self._path_seen[path] = true
-        local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
-        if ok_lfs and lfs and not lfs.attributes(path, "mode") then
-            local legacy = self.dir .. "/chapters_" .. hash(id) .. ".json"
-            if legacy ~= path and lfs.attributes(legacy, "mode") == "file" then
-                Safe.probe(os.rename, legacy, path)
-            end
-        end
-    end
-    return path
+    return self.dir .. "/chapters_" .. key .. ".json"
 end
 
 function MetaCache:getChapters(book, max_age)

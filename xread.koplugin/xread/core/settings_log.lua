@@ -1,6 +1,6 @@
 -- xread/core/settings_log.lua — 设置读写 + 诊断日志（0.6.206 从 main.lua 首批拆出）
 --
--- 两块耦合很紧：saveSetting 要把 log_level/debug_log 同步给日志分流器，
+-- 两块耦合很紧：saveSetting 要把 log_level 同步给日志分流器，
 -- 所以放在同一模块里，log_tap 不再是 main.lua 的局部状态。
 local logger = require("logger")
 local util = require("util")
@@ -27,21 +27,6 @@ local log_tap = {}
 
 function XRead:getSetting(key, default)
     local v = self.settings:readSetting(key)
-    if (v == nil or v == "") and key == "catalog_ttl" then
-        -- 0.6.159（D25）：旧键 chapter_cache_ttl 只管「目录 JSON 的新鲜度」，
-        -- 名字一直让人以为是正文缓存寿命。改名为 catalog_ttl，并在首次读取时搬家：
-        -- 读旧值 → 写新键 → 删旧键；只搬一次，之后照常读新键。
-        local old = self.settings:readSetting("chapter_cache_ttl")
-        if old ~= nil and old ~= "" then
-            guard(function()
-                self.settings:saveSetting("catalog_ttl", old)
-                self.settings:delSetting("chapter_cache_ttl")
-                self.settings:flush()
-            end)
-            guard(function() logger.info("xread migrate setting chapter_cache_ttl->catalog_ttl old=" .. tostring(old)) end)
-            v = old
-        end
-    end
     if v == nil or v == "" then return default end
     return v
 end
@@ -55,7 +40,7 @@ function XRead:saveSetting(key, value)
     self.settings:flush()
     -- 日志级别的读方是分流器共用的那一份 settings（FM / ReaderUI 各有一个实例，
     -- 各持一份 data）。改完顺手同步过去，否则另一个实例仍然按旧值决定写不写。
-    if key == "log_level" or key == "debug_log" then
+    if key == "log_level" then
         local shared = log_tap.settings
         if shared and shared ~= self.settings and shared.data then
             shared.data[key] = value
@@ -65,8 +50,8 @@ function XRead:saveSetting(key, value)
     -- 之前只记业务动作，缓存管理里点额度、预加载章节、目录有效期这些
     -- 纯配置项在 xread_debug.log 里查不到任何痕迹。密码类键不回显明文。
     guard(function()
-        if key == "log_level" or key == "debug_log" then
-            -- 这两项决定「写不写日志」，先按新级别同步再记，否则调到「警告」后
+        if key == "log_level" then
+            -- 这一项决定「写不写日志」，先按新级别同步再记，否则调到「警告」后
             -- 这条自身也会被过滤掉，看不到「改成了什么」。
             local shared = log_tap.settings
             if shared and shared.data then shared.data[key] = value end
@@ -88,7 +73,7 @@ end
 --   调试 = 警告 + 正常 + 调试（含翻章、目录点击这类流水，最啰嗦）
 --   正常 = 警告 + 正常（默认关注的诊断）
 --   警告 = 只记失败/降级（日志最小，专治「出事时只想看错误」）
--- 落盘到 <dataDir>/xread-diag/xread_debug.log（0.7.19 起；旧版在 xread_books/ 下）；
+-- 落盘到 <dataDir>/xread-diag/xread_debug.log；
 -- 关闭时 dlog 直接返回，零 IO。
 -- 级别只影响「写不写这一行」，不改任何业务行为。
 --
@@ -136,8 +121,6 @@ local function log_level_of(settings)
     local ok, lv = guard(function()
         local v = tostring(settings:readSetting("log_level") or "")
         if LOG_LEVEL_RANK[v] then return v end
-        -- 向后兼容 0.6.120~0.6.130 的开关：老配置 debug_log=1 视为「正常」
-        if tostring(settings:readSetting("debug_log") or "0") == "1" then return "normal" end
         return nil
     end)
     if ok then return lv end
@@ -238,23 +221,8 @@ function XRead:initLogTap()
     if log_tap.installed then return end
     log_tap.installed = true
     guard(function() util.makePath(BOOK_DIR) end)
-    -- 0.7.19：诊断目录（日志 + 诊断包）独立成 <data>/xread-diag/
+    -- 诊断目录（日志 + 诊断包）独立成 <data>/xread-diag/
     guard(function() util.makePath(DIAG_DIR) end)
-    -- 老版本日志在 xread_books/ 下：升级后首次启动搬过来，别让上一段现场丢掉
-    guard(function()
-        local cur = Paths.debugLogPath()
-        local legacy = BOOK_DIR .. "/xread_debug.log"
-        local f = io.open(cur, "r")
-        if f then f:close() return end
-        for _i, suffix in ipairs({ "", ".1" }) do
-            local op = legacy .. suffix
-            local of = io.open(op, "r")
-            if of then
-                of:close()
-                os.rename(op, cur .. suffix)
-            end
-        end
-    end)
     -- 启动顺手清旧诊断包（只保留最近几份），避免一年下来堆满数据目录
     guard(function()
         local ok_d, D = probe(require, "xread.core.diag")

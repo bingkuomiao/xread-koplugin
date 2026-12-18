@@ -108,8 +108,6 @@ function M.setup(env)
                 level = key
             end
             self:saveSetting("log_level", level or "")
-            -- 老读法（0.6.120~0.6.130 只有开关）同步写一份，降级回老版本也不丢状态
-            self:saveSetting("debug_log", level and "1" or "0")
             if level then
                 self:_logWrite("warn", "test", "===== 前端日志级别=%s =====", tostring(level))
             end

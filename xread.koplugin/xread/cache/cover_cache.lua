@@ -26,7 +26,6 @@ function CoverCache:new(cache_dir, base_url, client_getter)
         dir = cache_dir, base_url = base_url, client_getter = client_getter,
         cover_index = CoverIndex.new(cache_dir),
     }, self)
-    Safe.safe(o.migrateLegacy, o)     -- 清掉旧命名（纯 md5）的孤儿封面，只做一次
     return o
 end
 function CoverCache:keyFor(book, max_w, max_h)
@@ -144,8 +143,7 @@ function CoverCache:trim(max_mb, protect_prefix)
 end
 
 --- 删除某本书的全部封面缓存（所有尺寸变体）
--- 新文件名为 <指纹>-<md5>.png，按前缀扫一遍即可；
--- 老版本的纯 md5 文件名无法归属到具体书，在 migrateLegacy() 里一次性清掉。
+-- 文件名为 <指纹>-<md5>.png，按前缀扫一遍即可。
 function CoverCache:removeBook(book)
     if not book or not book.bookUrl then return 0 end
     local prefix = bookFingerprint(book) .. "-"
@@ -162,27 +160,6 @@ function CoverCache:removeBook(book)
     return #targets
 end
 
---- 一次性清理旧命名（纯 md5）的孤儿封面文件
--- 旧文件名不带书籍指纹，删书时永远清不掉，只会在磁盘上堆着。
--- schema3：v0.6.14 引入指纹命名时 storeFromData 仍按纯 md5 落盘，
--- 于是「写 key.png、找 指纹-key.png」，磁盘缓存一次都没命中过（每次开首页
--- 都重新下载全部封面）。升级后清掉那批只有 md5 的孤儿文件。
-function CoverCache:migrateLegacy()
-    local marker = self.dir .. "/.schema3"
-    if lfs.attributes(marker, "mode") then return end
-    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
-    if ok then
-        local targets = {}
-        for name in iter, obj do
-            if name:match("%.png$") and not name:match("^%x%x%x%x%x%x%x%x%-%x+%.png$") then
-                targets[#targets + 1] = self.dir .. "/" .. name
-            end
-        end
-        for _, p in ipairs(targets) do Safe.probe(os.remove, p) end
-        if #targets > 0 then self.cover_index:invalidate() end
-    end
-    JC.atomic_write(marker, "3\n")
-end
 local function fetch(url)
     local chunks = {}
     -- 封面走懒加载队列，一张卡太久会拖累翻页交互：单张 8s。

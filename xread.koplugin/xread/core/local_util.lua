@@ -28,8 +28,6 @@ local Paths = require("xread.core.paths")
 local M = {}
 local SHARED, BOOK_DIR
 local zhText
-local safeFileName = XUtil.safeFileName
-
 local function reapSubProcess(pid, kill_first)
     if not pid then return end
     if kill_first then Err.safe("misc", "main.subproc.kill", nil, ffiutil.terminateSubProcess, pid) end
@@ -353,13 +351,8 @@ local function chapterBlock(title, text)
         .. textToHtmlParas(text) .. '\n'
 end
 
-local safeFileName = XUtil.safeFileName
---- 本地整本缓存的文件名主干：bookUrl 的 64 位指纹
--- 0.6.151（D19）：原来拼「书名 + 32 位 DJB2」——
---   ① 32 位只有 4G 空间，书源多/书名长时有撞库风险（撞了就是读别人的正文）；
---   ② 书名一变（后端改名）主干就变，旧 .html/.cbz/.comic 全成孤儿，白占额度。
--- 现在只吃 bookUrl（无 bookUrl 才退回 origin/书名），16 位十六进制，
--- 改名不换文件。旧命名由 migrateLegacyBookFiles / removeBookCacheFiles 兜底清理。
+--- 本地整本缓存的文件名主干：bookUrl 的 64 位指纹（16 位十六进制）
+-- 只吃 bookUrl（无 bookUrl 才退回 origin/书名），改名不换文件。
 local function bookCacheStem(book)
     local url = tostring(book.bookUrl or book.origin or book.name or "")
     return XUtil.hash64(url)
@@ -392,61 +385,10 @@ local function cleanupOldBatches(book, keep_index)
     return removed, freed
 end
 
---- 0.6.151（D19）：把旧命名（<书名>_<8位hash>_N.ext 等）迁移到新主干。
--- 只有「新文件不存在 + 旧文件存在」才 rename，纯本地操作、无网络、按书跑一次。
--- 兼容三种旧写法：
---   <safe(name)>_<hash32>_<N>.cbz / .html          （0.6.139~0.6.150）
---   <safe(name)>_<N>.cbz / .html                    （0.6.138 及更早，无指纹）
-local function migrateLegacyBookFiles(book)
-    if type(book) ~= "table" then return end
-    local new_stem = bookCacheStem(book)
-    local name = tostring(book.name or "")
-    if name == "" then return end
-    local safe = safeFileName(name)
-    local url = tostring(book.bookUrl or book.origin or name)
-    local legacy_stems = { safe .. "_" .. XUtil.hash(url) .. "_", safe .. "_" }
-    local ok, iter, obj = Err.safe("misc", "main.dir.scan2", nil, lfs.dir, BOOK_DIR)
-    if not ok then return end
-    for fname in iter, obj do
-        fname = tostring(fname)
-        if fname:match("%.cbz$") or fname:match("%.html$") or fname:match("%.comic$") then
-            for _, pre in ipairs(legacy_stems) do
-                if #fname > #pre and fname:sub(1, #pre) == pre then
-                    local rest = fname:sub(#pre + 1)          -- <N>.cbz / <N>.html / _.comic
-                    -- 标记文件固定叫 <stem>_.comic，rest 本身已带前导下划线；包是 <stem>_<N>.*
-                    local target
-                    if fname:match("%.comic$") then
-                        target = BOOK_DIR .. "/" .. new_stem .. "_.comic"
-                    else
-                        target = BOOK_DIR .. "/" .. new_stem .. "_" .. rest
-                    end
-                    if lfs.attributes(target, "mode") == nil then
-                        Err.safe("misc", "main.file.rename", nil, os.rename, BOOK_DIR .. "/" .. fname, target)
-                    end
-                    -- 0.6.186（R11）：漫画包的边车（<包>.man 清单、<包>.done 完成标记）
-                    -- 必须跟着包一起改名，否则包在、标记不在 → 被判「没下全」整包重下。
-                    for _, ext in ipairs({ ".man", ".done" }) do
-                        local side_src = BOOK_DIR .. "/" .. fname .. ext
-                        local side_dst = target .. ext
-                        if lfs.attributes(side_src, "mode") == "file"
-                            and lfs.attributes(side_dst, "mode") == nil then
-                            Err.safe("misc", "main.file.rename2", nil, os.rename, side_src, side_dst)
-                        end
-                    end
-                    break
-                end
-            end
-        end
-    end
-end
 --- 删除某本书在 BOOK_DIR 下的整本缓存文件（.html / .cbz）
--- 删书时原来只清了章节分片和目录缓存，整本缓存的 html/cbz 会一直留在磁盘上。
--- 同时兼容旧命名（只有书名），避免历史文件变成永久孤儿。
+-- 删书时连同整本缓存及其边车一起清理，避免永久占用空间。
 local function removeBookCacheFiles(book)
-    local prefixes = {
-        bookCacheStem(book) .. "_",
-        safeFileName(book.name) .. "_",
-    }
+    local prefix = bookCacheStem(book) .. "_"
     local ok, iter, obj = Err.safe("misc", "main.dir.scan3", nil, lfs.dir, BOOK_DIR)
     if not ok then return 0 end
     local targets = {}
@@ -457,11 +399,8 @@ local function removeBookCacheFiles(book)
         if name:match("%.html$") or name:match("%.cbz$") or name:match("%.comic$")
             or name:match("%.part$") or name:match("%.part%.txt$") or name:match("%.done$")
             or name:match("%.man$") then
-            for _, p in ipairs(prefixes) do
-                if name:sub(1, #p) == p then
-                    targets[#targets + 1] = BOOK_DIR .. "/" .. name
-                    break
-                end
+            if name:sub(1, #prefix) == prefix then
+                targets[#targets + 1] = BOOK_DIR .. "/" .. name
             end
         end
     end
@@ -790,7 +729,6 @@ M.chapterHtmlHead = chapterHtmlHead
 M.chapterBlock = chapterBlock
 M.bookCacheStem = bookCacheStem
 M.cleanupOldBatches = cleanupOldBatches
-M.migrateLegacyBookFiles = migrateLegacyBookFiles
 M.removeBookCacheFiles = removeBookCacheFiles
 M.comicMarkPath = comicMarkPath
 M.writeComicMark = writeComicMark
