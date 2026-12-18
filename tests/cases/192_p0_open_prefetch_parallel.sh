@@ -19,7 +19,7 @@ export EMU_TIMEOUT="${EMU_TIMEOUT:-240}"
 
 novel_src_start 7791
 seed_address "http://127.0.0.1:7791" "fixture" "fixture"
-rm -rf /root/.config/koreader/xread_books/chapters
+rm -rf /root/.config/koreader/xread/books/chapters /root/.config/koreader/xread_books/chapters
 
 emu_start "opentime"
 emu_wait_mark "opentime: reader_shown=" 180

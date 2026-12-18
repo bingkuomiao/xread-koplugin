@@ -67,7 +67,7 @@ open_once() {
 }
 
 # ---- 阶段 1：未缓存 + 已缓存 各一次（先清章节缓存，保证 cached_first 可判定）----
-rm -rf /root/.config/koreader/xread_books/chapters
+rm -rf /root/.config/koreader/xread/books/chapters /root/.config/koreader/xread_books/chapters
 
 open_once
 assert_no_fatal

@@ -16,7 +16,7 @@ emu_wait_mark "diag_export path=" 180
 emu_settle 2
 assert_no_fatal
 
-zip=$(ls -t /root/.config/koreader/xread-diag/xread-diag-*.zip 2>/dev/null | head -1)
+zip=$(ls -t /root/.config/koreader/xread/diag/xread-diag-*.zip /root/.config/koreader/xread-diag/xread-diag-*.zip 2>/dev/null | head -1)
 [ -n "$zip" ] || fail "没有生成 xread-diag-*.zip"
 log "  zip=$zip ($(stat -c%s "$zip" 2>/dev/null || echo 0) bytes)"
 

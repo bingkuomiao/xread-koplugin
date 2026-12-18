@@ -25,7 +25,7 @@ emu_settle 10
 emu_shot
 assert_shot 20000
 # 正文已改为 HTML（.html）；最近在读可能是漫画（.cbz），三者都算开书成功
-assert_log_contains 'opening file .*/xread_books/.*\.(html|txt|cbz)' '书籍正文文件已打开'
+assert_log_contains 'opening file .*/xread(_books|/books)/.*\.(html|txt|cbz)' '书籍正文文件已打开'
 # 0.6.197 的四个 trace 节点要在真实开书链路里成立（而不只是单测里成立）
 assert_log_contains 'op=open.request' 'trace 起点已记录'
 assert_log_contains 'op=open.written' '正文写出节点已记录'
