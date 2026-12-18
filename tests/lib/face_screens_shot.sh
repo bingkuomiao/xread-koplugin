@@ -41,7 +41,7 @@ settle() {
     local prev="" same=0 t=0
     while [ "$t" -lt 14 ]; do
         sleep 2; t=$((t+2))
-        import -window root /tmp/.stable.png 2>/dev/null
+        timeout 15 import -window root /tmp/.stable.png 2>/dev/null
         local cur; cur=$(md5sum /tmp/.stable.png 2>/dev/null | cut -d' ' -f1)
         [ "$cur" = "$prev" ] && same=$((same+1)) || same=0
         prev="$cur"
@@ -57,7 +57,7 @@ run_one() {
     settle
     local wid; wid=$(xdotool search --class koreader 2>/dev/null | head -1)
     [ -n "$wid" ] && xdotool windowmove "$wid" 0 0 2>/dev/null && sleep 1
-    import -window root "$OUT/$name.png" 2>/dev/null
+    timeout 20 import -window root "$OUT/$name.png" 2>/dev/null
     echo "  shot $name: $(stat -c%s "$OUT/$name.png" 2>/dev/null || echo 0) B"
     pkill -9 -f '[k]oreader.sh' 2>/dev/null
     pkill -9 -f '[l]uajit' 2>/dev/null

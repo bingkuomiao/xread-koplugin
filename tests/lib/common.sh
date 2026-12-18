@@ -121,7 +121,7 @@ emu_settle() {
     start=$(date +%s)
     while [ "$elapsed" -lt "$min" ]; do
         sleep 1
-        import -window root "$tmp" 2>/dev/null
+        timeout 15 import -window root "$tmp" 2>/dev/null
         cur=$(md5sum "$tmp" 2>/dev/null | cut -d' ' -f1)
         [ "$cur" = "$prev" ] && same=$((same+1)) || same=0
         prev="$cur"
@@ -132,7 +132,7 @@ emu_settle() {
 }
 
 emu_shot() {
-    import -window root "$SHOT" 2>/dev/null
+    timeout 20 import -window root "$SHOT" 2>/dev/null
     log "  screenshot: $(stat -c %s "$SHOT" 2>/dev/null || echo 0) bytes"
 }
 
