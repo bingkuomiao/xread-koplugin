@@ -37,7 +37,6 @@ function M.state(self, ctx, book, i, chapters, is_comic)
         if good then return "cached" end
     end
     -- 已预加载（本地有正文分片）的章节统一高亮，供目录页区分。
-    -- 0.6.159（D23）：带章节 url 校身份；否则目录重排后同序号的旧分片会被当「已缓存」，
     -- 灰底虚报，点进去反而要重新抓。
     -- 代价：带 url 会 io.open 读一次首行，目录页逐行判断时是 N 次 open。
     -- 3000 章的长篇在 KPW3 上会把目录打开拖成秒级，所以只在「章数可控」时校身份；

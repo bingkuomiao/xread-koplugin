@@ -474,7 +474,6 @@ end
 
 function HomeWidget:init()
     self.key_events = self.key_events or {}
-    -- 0.6.155：左右方向键也能翻书架（无实体翻页键的设备/桌面上原来按了没反应）
     local function addKey(name, keys)
         local list = self.key_events[name] or {}
         for _i, k in ipairs(keys or {}) do
@@ -712,7 +711,6 @@ function HomeView.unpark(skip_dirty,opts)
         live_widget._miu_last_interaction_at=0
     end
     if live_widget._metrics_cache then live_widget:_register_top_swipe(live_widget._metrics_cache) end
-    -- 0.6.195：返回首页这条路径原来 rebuilt 就整屏 full；模拟器/桌面上会白闪一下，
     -- 鼠标指针在这几帧里看不见。非 e-ink 降到 ui（整屏照样重画，但不走全刷波形）。
     local mode = rebuilt and Repaint.full_mode() or "ui"
     if skip_dirty~=true then Repaint.setDirty(live_widget, mode)
@@ -860,7 +858,6 @@ function HomeView.show(opts, refresh_kind)
     widget._miu_resume_interaction_callback=opts.on_interaction
     widget._miu_resume_waiting_interaction=false
     live_widget = widget
-    -- 0.6.200：默认仍是 ui（0.6.195 的结论）；只有测试用 XREAD_REPAINT_MODE
     -- 强制时才按强制波形上屏，用来出三档对照基线。
     local force = os.getenv("XREAD_REPAINT_MODE")
     local show_mode = "ui"

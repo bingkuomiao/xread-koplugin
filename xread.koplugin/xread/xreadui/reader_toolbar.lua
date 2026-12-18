@@ -61,7 +61,6 @@ local function circle_icon_button(icon, width, height, enabled, align)
         background = Blitbuffer.COLOR_WHITE,
         color = enabled ~= false and Blitbuffer.COLOR_GRAY or (Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_GRAY),
     }, icon_box(icon, circle, circle, enabled, math.floor(circle * .60)))
-    -- 0.6.99：align="right" 时圆圈贴按钮框右边缘（字号行的末尾「+」，
     -- 让它的可见右边缘 = 上下图标行末格图标的可见右边缘）。默认仍居中。
     if align == "right" then
         return Ui.align(frame, width, height, "right", "center")
@@ -654,7 +653,6 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
         enabled = type(setting.callback) == "function",
         callback = function() self:_activate(setting.callback, setting.label or "设置") end,
     }
-    -- 0.6.99：字号行 label 可左对齐到 stepper 左边缘（配合 _typeset_row 的左右
     -- 内缩，「字号/行距」文字左边缘就与上下图标行的首格图标左边缘齐平）。
     -- 默认仍居中，其它调用点行为不变。
     local lalign = label_halign or "center"
@@ -682,7 +680,6 @@ end
 
 function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     typeset = type(typeset) == "table" and typeset or {}
-    -- 0.6.99 对齐修复：
     --   上一行「目录/缓存/下载/删除/书架」与下一行「夜晚/刷新/切换/设置」都是
     --   5 等分格、图标在格内居中，所以首格图标左边缘 = x + cell/2 - icon/2，
     --   末格图标右边缘 = x + width - (cell/2 - icon/2)。
@@ -1002,7 +999,6 @@ function Toolbar:init()
 end
 
 function Toolbar:onTapDismiss(_, ges)
-    -- 0.6.172：刚呼出的 0.6s 内不响应「点面板外收起」。
     -- 中部连点呼面板时，第一下把面板放进窗口栈，第二下（往往 <0.3s）会落到
     -- 本 widget 的 TapDismiss 上，把刚开的面板立刻关掉：真机手感就是
     -- 「点中部面板闪一下/要连点好几次才出来，不跟手」。
@@ -1094,7 +1090,6 @@ function M.show(opts,key)
     toolbar.cache_key=key
     toolbar.closed=false
     live_toolbar=toolbar
-    -- 0.6.172：面板是瞬态 UI，真机上 android/e-ink 局部刷新面积大（满宽 60% 高），
     -- 「ui」要等一次完整局部刷新才可见，手感就是慢半拍。默认先用 fast（A2）把内容
     -- 立刻砸到屏上，再在 0.5s 后用 ui 精修一次；清晰度最终一致，但首帧快得多。
     local rt = tostring((opts or {}).refresh or "fast")

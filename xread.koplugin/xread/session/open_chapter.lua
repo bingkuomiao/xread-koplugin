@@ -118,16 +118,13 @@ function XRead:_beginChapterSwitch(book, chapters, index)
 end
 
 function XRead:openAtChapter(book, chapters, index, after_open, land)
-    -- 0.6.170（重入）：同一本书同一章短时间内只开一次。
     -- 首页/书架双击、目录双击会重复走到这里，两次 switchDocument 会抢同一个 ReaderUI。
-    -- 0.6.186（O5）：窗口 1.5s → 0.6s。0.6.170 的 1.5s 会把「看完一章再点回上一章」
     -- 这类合法快速操作一并吞掉（用户点了没反应）；0.6s 仍能拦住真实双击。
     local _open_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
     local _open_now = wallClock()
     if self._open_chapter_key == _open_key
         and (_open_now - (self._open_chapter_at or 0)) < 0.6 then
         Plog.dlog("open_book", "dedupe chapter key=%s", _open_key)
-        -- 0.7.20（P2）：早退也要收口。0.6.170 起这条去重 return 排在 Perf.finish 之前，
         -- 双击时 open_book 的 begin 永远不闭合，诊断日志里只剩一次「超长开书」。
         Perf.finish("open_book", "reason=dedupe")
         Perf.finish("first_frame", "reason=dedupe")
@@ -171,10 +168,8 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     Perf.begin("open_at_chapter")
     Perf.mark("at_begin")
     Perf.finish("open_book")
-    -- 0.6.151（D20）：用户已经点进来了，在途的目录预取（最多 2 条、最长 30s）
     -- 继续跑只会和开书抢同一路网络；这里 terminate + waitpid 收掉。
     guard(function() self:_cancelBgDirPrefetch("open_book") end)
-    -- 0.6.138：换了书就必须清掉「上一本是不是漫画」的运行时标记。
     -- SHARED.comic_layout 是全局单例，小说读完接着开小说时若不清，
     -- pageChapterIndex 会拿漫画的页表去算小说的章节号（直接算错章）。
     local same_book = SHARED.book and book and
@@ -182,8 +177,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     if not same_book then
         SHARED.is_comic, SHARED.comic_layout = nil, nil
     end
-    -- 0.6.123：openAtChapter 不再改 index。目录/进度传入哪一章就打开哪一章。
-    -- 0.6.116 的 resolveReadableIndex 跳过是为避开取空弹窗，0.6.122 已用
     -- 「标题占位不弹窗」根治，跳过反而让卷标题跳到别的章。翻页桥/续章的跳过
     -- 仍在各自的调用方（feature_quick_actions）保留，不影响章内/跨章翻页。
     if os.getenv("XREAD_DIAG") == "1" then
@@ -197,14 +190,12 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             tostring(SHARED.txt_path)))
     end
     local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
-    -- 0.6.186（R12）：旧版本可能存过 0 / 负数 / 超大值（手改或旧 UI 遗留）。
     -- 这里统一夹到 1..200，和设置页「±」的上限一致；超界一次拼出超大 HTML 会卡死 UI。
     if max_chapters < 1 then max_chapters = 1 end
     if max_chapters > 200 then max_chapters = 200 end
     if tonumber(self:getSetting("max_chapters", "3")) ~= max_chapters then
         self:saveSetting("max_chapters", tostring(max_chapters))
     end
-    -- 0.6.165（Batch2）：批次不再只按章数切，按「目标字节」扫描本地已连续缓存的章节。
     -- 默认 400KB（可配置 150–800KB）；最多放到 max_chapters×4 章，避免一次拼出超大 HTML。
     local target_kb = tonumber(self:getSetting("batch_target_kb", "400")) or 400
     target_kb = math.max(150, math.min(800, target_kb))
@@ -230,18 +221,14 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     local bg_last = last
     -- 先取第一章原始 HTML：既能判断漫画，也能复用成正文（不重复请求）
     local raw, raw_ok = nil, false
-    -- 0.6.142：缓存分片带章节身份，读的时候把本章 url 一起传进去做校验
     local cur_ch = type(chapters) == "table" and chapters[index] or nil
-    -- 0.6.160（D29）：占位打开标记——只对本次 openAtChapter 生效，读完即清。
     local ph_skip = false
     if SHARED._ph_skip_net == index then
         ph_skip = true
         SHARED._ph_skip_net = nil
     end
     local cached_first = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
-    -- 0.6.138 全流程日志：本章正文从哪来（本地分片 / 后端 / 简介兜底 / 标题占位）
     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
-    -- 0.6.139：漫画快速通道提到「正文缓存 / 简介兜底」之前。
     -- 原来这里躲在 `if not cached_first` 里面，只要章节缓存里有一段文本（哪怕就是
     -- "[图 1]…" 的占位）就永远进不来 —— 漫画被当小说渲染，且有缓存就再也不自愈。
     -- 现在先问「这本书是不是漫画」：本地已有本话的包、或运行期/落盘的漫画标记，
@@ -261,9 +248,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             return self:downloadComicAndOpen(book, chapters, index, after_open)
         end
     end
-    -- 0.6.118 关键修复：序章/简介/作品相关这类「无正文聚合节点」在网络请求之前
     -- 就用 book 简介兜底，彻底避免目录点序章时 getBookContentRaw 取空 → 弹「没有获取到正文」。
-    -- 0.6.117 的兜底在联网之后，若另一条路径（预取完成回调）先一步渲染了正文，
     -- 第二次同步调用仍会弹窗（真机表现为「正文已显示却又弹窗」）。
     -- 判断口径：无 url 或标题为序章类；有 url 的正常第一章仍走网络，不受影响。
     local pre_intro_done = false
@@ -333,7 +318,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             self.chapter_cache:put(book, index, cached_first, cur_ch and cur_ch.url)
         end
     end
--- 0.6.117：目录首章常是「序章/简介/设定」聚合节点（无 url 或正文为空），resolveReadableIndex 不跳过它，openAtChapter(1) 取空 → 弹窗 → 翻不到序章页尾。
 -- 序章→第一章走 onEndOfBook 拿到的是有 url 的章，故一向正常。正解：这类非标准正文章正文为空时用 book 简介（首页 hero 同字段集 + intro_text 清洗）兜底并写缓存；
 -- 只对特殊章兜底，有 url 的正常章节取不到正文仍照旧报错，不掩盖真网络故障。
     if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
@@ -362,7 +346,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
                 -- 简介也为空（后端确实没带）：用章节标题做一屏占位，
                 -- 保证「第一章→序章」跨章翻页不弹「没有获取到正文」、能落到序章页尾。
                 -- 不写缓存，下次正文可取到时仍会走正常路径。
-                -- 0.6.203：占位正文不再写章节标题。chapterBlock 已经把标题画成 <h2>
                 -- （crengine 据此生成原生 TOC），正文再写一遍就是用户截图里的「双标题」。
                 cached_first = "　　（本章暂无内容）\n"
             end
@@ -373,8 +356,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         end
     end
     if not cached_first or cached_first == "" then
--- 0.6.122：这里不再弹窗、不再 return——凡取不到正文都用「章节标题（退化到书名）」占位继续开文档，换章绝不中断。
--- 0.6.119 的「标题关键词」判据枚举不全：无 url 卷节点、有 url 但正文为空的节点、参数快照丢 book 的二次调用都会漏，漏一个就弹窗 + return。
 -- 用户看到一屏占位标题（可翻页/再切章），远好过打断式弹窗；真实故障靠 dlog 落盘诊断（开关在「测试管理」）。
         local ch = type(chapters) == "table" and chapters[index] or nil
         local title = ch and tostring(ch.title or ch.name or "") or ""
@@ -382,7 +363,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             (type(ch.url) == "string" and ch.url ~= "")
             or (type(ch.chapterUrl) == "string" and ch.chapterUrl ~= ""))
         local fallback_title = title ~= "" and title or tostring(book.name or _("序章"))
-        -- 0.6.203：占位正文只放「怎么办」的提示，不再把标题写第二遍。
         -- 标题由 chapterBlock 的 <h2> 负责，正文里再写一遍就是「双标题」（截图 3）。
         -- 占位必须非空：否则 contig_end 不推进，读者会被赶回「正文获取失败」弹窗。
         cached_first = "　　（正文没取到，可能是书源失效；可在工具栏「切换」换源后点「刷新」重试）\n"
@@ -406,14 +386,12 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         chapterHtmlHead(book.name or ""),
     }
     local contig_end = index - 1
-    -- 0.6.171 修复「打开书黑屏」：
     -- 网络取正文失败时 cached_first 是「简介/章节标题占位」，它**故意不写缓存**；
     -- 原来循环第一轮 get 就是 nil → 立刻 break → 只写出 <head><body>，正文为空，
     -- 打开后就是一屏黑/白。首章必须无条件落进 parts。
     local first_text = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url); batch_texts[index] = nil
     if not first_text or first_text == "" then first_text = cached_first end
     if first_text and first_text ~= "" then
-        -- 0.6.203：占位提示已经在 cached_first 里，这里不再拼一遍（原来标题 + 提示各来一次）
         parts[#parts + 1] = chapterBlock(
             chapters[index] and chapters[index].title or ("第" .. index .. "章"),
             tostring(first_text))
@@ -455,20 +433,16 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     -- 中途某章没缓存上时上界比实际大，TOC 条目数就和 doc_count 对不上，
     -- 页码→章节换算会走进比例兜底，显示成完全不相干的章节。
     SHARED.doc_first, SHARED.doc_last = index, math.max(index, contig_end)
-    -- 0.6.176：记账必须带「这份账属于哪个文件」。页脚换算要靠它判断
     -- 「SHARED 的章范围是不是屏上这份文档的」，错位时不能再拿它钉章。
     SHARED.doc_path = path
-    -- 0.6.176：把「这次写出的文件里到底有几章」记一条正常级别日志。
     -- 之后后台补章会把文件追加变长，doc_first/doc_last 却要等 hotReload 才更新，
     -- 页脚对不上时，拿这条和 footer_page 的 first/last 一比就能看出记账过期。
     Plog.dlog("open_range", "file=%s first=%d last=%d bytes=%s",
         tostring(path and path:match("[^/\\]+$")), index, contig_end, tostring(wrote))
-    -- 0.6.105：file_last = 「磁盘文件里实际写入的最后一章」。
     -- 与 doc_last（当前已加载进阅读器的文档章数）分开：后台补章会把新章追加到文件，
     -- 但没有 hotReload 之前阅读器里的文档还是旧的，二者不能混用。
     SHARED.file_last = math.max(index, contig_end)
     SHARED.txt_path, SHARED.txt_size = path, fileSize(path)
-    -- 0.6.138 全流程日志：文档拼装结果（写进文件的章节范围 / 体积 / 正文来源）
     Plog.tlog("open.written", "path=%s src=%s chapters=%d..%d bytes=%d first_len=%d cost_ms=%d",
         tostring(path), tostring(content_src or "?"), index, math.max(index, contig_end),
         tonumber(SHARED.txt_size) or 0, #tostring(cached_first or ""),
@@ -479,7 +453,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         Autotest.log("opentime: html_written=" .. autotest_now())
     end
     -- 进度上报异步化：不让它阻塞文档打开（失败也不影响阅读）
-    -- 0.6.196（A4）：改到子进程。原来这里的 saveBookProgress 是同步 HTTP（超时 5s，
     -- token 过期时还会先登录一次），跑在 UI 线程上，弱网/后端慢时就是开书后 0.5s
     -- 突然卡一下。子进程失败静默，下次开书/退出会再报，语义不变。
     Timer.after(Timer.key_for(self, "open_chapter.sync_report"), 0.5, function()
@@ -543,10 +516,8 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     end
 -- 首页/书架留在窗口栈当底衬：ReaderUI 是 covers_fullscreen 的，盖上去不会被画出来；先关掉会露一帧文件管理器
 -- （真机表现为点书闪一下 xread_books 目录）；返回时直接复用，也不用重取书架。
--- 0.6.101：后台预缓存「上一章」正文到 chapter_cache（不写进当前 HTML、不动打开定位、不改「预加载章节数」配置），
 -- 正文点「上一章」时缓存命中直接拼进文档秒开；失败静默，下次开书再补。
     self:_precachePrevChapter(book, chapters, index)
-    -- 0.6.165（P-07）：旧批次 HTML + sidecar 回收放到下一帧，避免影响开书首屏。
     UIManager:nextTick(function()
         local n, freed = cleanupOldBatches(book, index)
         if n > 0 then
@@ -556,7 +527,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     end)
     -- 取消还在排队的封面下载：让开书前的网络/事件循环不被封面任务占着
     self._cover_generation = (self._cover_generation or 0) + 1
--- 0.6.149（D11）：跳章/续章必须落到「目标章第一页」。每章独立 html，crengine sidecar 记着该文件上次页码，
 -- 目录点第 300 章可能落在 300 文件的上次页码（实测 58/58），pageChapterIndex 再算出 304 章 —— 用户看到「跳章不准、错章」。
 -- 开书（恢复进度）不传 land，沿用 sidecar 续读页码；显式跳章才强制章首。0.6.229 起落点包装已上移到 openAtChapter 顶部（漫画快速通道共用），此处不重复。
     self:_openHtmlSeamless(path, after_open)

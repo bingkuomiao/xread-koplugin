@@ -123,7 +123,6 @@ function M.describe()
         M.cover_cache_left(), M.cover_cache_spent())
 end
 
--- 0.6.198：Lua 堆水位线（KB -> MB）。给 XRead:memGuard 用；这一步只测量、不回收。
 function M.lua_heap_mb()
     return collectgarbage("count") / 1024
 end

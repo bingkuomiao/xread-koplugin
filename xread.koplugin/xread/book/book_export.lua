@@ -1,7 +1,6 @@
 -- xread.koplugin/xread/book/book_export.lua 把后端书籍导出为 EPUB，写入 KOReader/Kindle 本地文档目录，供原生书架阅读。 
 -- Kindle 上 KOReader 与原生系统共用 /mnt/us/documents；其它平台用 KOReader
 -- 的 home_dir（filemanagerutil.getDefaultDir）兜底到数据目录。后端没有整本下载 接口，只有逐章 getBookContent，因此这里按目录逐章拉取后打包。 
--- 两个关键设计（v0.6.14 起）： 1) **每章一个 XHTML**，而不是把几千章拼成一个 content.html。
 --      单文件几 MB 时 crengine 打开极慢，Kindle 原生阅读器甚至会拒绝。 2) **失败章节统计**：超出阈值直接中止并报错，绝不把「（本章获取失败）」
 --      写进书里再告诉用户"下载完成"——那样用户得到的是一本残书。  ✅ Lua 5.1 通用。
 

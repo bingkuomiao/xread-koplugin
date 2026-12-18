@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/core/context.lua
--- 会话上下文（A2 第一批，0.6.198）。
 --
 -- 问题：插件在 FileManager 和 ReaderUI 里各有一个实例，两个实例都往 SHARED.ui 写
 -- 「当前 ui」，但 `self.ui` 又各自保留一份。doOpen 里要判断「谁是能 switchDocument 的
@@ -44,7 +43,6 @@ function M.ui()
     return S().ui
 end
 
---- A2（0.6.210）：统一读取入口。
 --- 生产代码不再各自读 owner.ui，而是先取当前登记的会话；只有尚未登记
 --- （插件刚 init、测试替身）时才退回实例自身的 ui。
 --- owner 只在兜底时使用，正常路径不会访问它，避免把已拆实例的旧 ui 当当前会话。

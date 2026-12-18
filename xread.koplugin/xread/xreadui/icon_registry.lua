@@ -152,7 +152,6 @@ function Registry.widget(value, size, opts)
     }
 end
 
--- 0.6.200：两档图标尺寸 + 状态取色。
 -- 图标是 SVG 光栅化成位图，任意尺寸都会发虚；统一吸到 24/32 两档，
 -- 与 Lucide 原始画布对齐（24 为默认线性图标基准，32 用于工具栏/空态）。
 Registry.SIZES = { sm = 24, md = 32 }

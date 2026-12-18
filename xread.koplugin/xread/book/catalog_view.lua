@@ -62,7 +62,6 @@ local Repaint = require("xread.xreadui.repaint")
 local CatalogView = FocusManager:extend{
     -- 0.7.64：插件自有窗口标记（退出时由 XRead:onExit 一并关闭）。
     _xread_owned = true,
-    -- 0.6.116：目录是整屏覆盖层。设 covers_fullscreen 让 UIManager 重绘时跳过它
     -- 下面的 ReaderUI（含底栏 footer），消除「点目录后底部残留章节名/页码」的残影。
     covers_fullscreen = true,
 
@@ -97,7 +96,6 @@ local CatalogView = FocusManager:extend{
 
 local scaled = UiKit.scaled
 
--- 透明无底黑字按钮（v0.6.43 按用户要求从黑底白字改回）。 KOReader 的 Button 即使 background=nil 也会给 frame 填白底，必须在 init
 -- 之后把 frame.background / color / bordersize 全部清掉才是真透明。 文字色默认黑，但 enableDisable 会把禁用态改成深灰；这里覆盖为始终黑字
 -- （禁用态只关回调，不改颜色），避免四个按钮里有两个看着发灰。
 local function flat_button(opts)
@@ -165,7 +163,6 @@ end
 -- 目录章节行：Kindle E-Ink 灰度递进三态（参考 toc-kit/styles/components.css）。 只写白天源色；夜间由系统整屏反色，正好得到设计稿的「反色」效果。
 --   · 普通：白底黑字，常规字重，章节号浅灰 · 已就绪 active/cached：中深灰底(0x66) + 反白字加粗——下载中与已缓存同色
 --   · 当前 / 选中：黑底反白字加粗 + 左侧指示条 + 「在读」标签——最强焦点 灰度递进：白(0xFF) → 中深灰(0x66) → 黑(0x00)。
--- 0.6.94：中间档从 0xCC 调深到 0x66。整屏反色后三档为 0x00 / 0x99 / 0xFF， 原来 0xCC 反色成 0x33 与纯黑底只差 0x33，夜间两档深色块挤在一起难分辨。
 local ChapterRow = InputContainer:extend{
     text = nil, width = nil, height = nil, gap = 0,
     chapter_index = nil,      -- 对应 chapters 的真实下标，供局部刷新查状态
@@ -843,7 +840,6 @@ function CatalogView:init()
 
     local btn_margin = scaled(7)
 
-    -- 0.6.126：从 28 提到 34，给字号 scaled(14) 的中文足够垂直余量， 消除 padding=0 之后仍残留的「底部一丝被切」。footer_h 同步 +6 保持对称。
     local nav_h = scaled(34)
 
     local half = math.floor(L.screen_w / 2)
@@ -856,7 +852,6 @@ function CatalogView:init()
 
             enabled = enabled, callback = callback,
 
-            -- 0.6.125：必须显式 padding=0。KOReader Button 默认 padding=Size.padding.button，
             -- 会把按钮实际高度撑成 nav_h + 2*padding(+border)，而底栏给这一行只留了 nav_h=scaled(28)，溢出的下半截被底栏边框裁掉——真机表现为「上一页/下一页」
             -- 只显示上半截字，而同一行没有 padding 的「24 / 36」(CenterContainer) 完整。
             -- 显式置 0 后按钮高度精确等于 nav_h，与底栏 VerticalSpan 预留高度对齐。

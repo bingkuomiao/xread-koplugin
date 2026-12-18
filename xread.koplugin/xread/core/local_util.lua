@@ -58,7 +58,6 @@ local function display_address(addr)
     return tostring(addr or "")
 end
 --- 插件版本：唯一来源是插件根目录的 _meta.lua
--- 原来这里硬编码 "0.6.10"，升级到 0.6.13 后关于页/更新提示仍显示旧版本，
 -- 两个版本号迟早会再次对不上，所以直接读 _meta.lua。
 local function readPluginVersion()
     local src = debug.getinfo(1, "S").source or ""
@@ -75,7 +74,6 @@ end
 local function normTitle(s)
     return (tostring(s or ""):gsub("%s+", ""))
 end
---- 0.6.146：crengine 会为 HTML 的 <title> 生成一条「空标题」TOC 条目（page 通常为 1）。
 --- 这条假条目会让「TOC 第几条 → 第几章」整体偏一章：
 ---   · 读「序章」时页尾/工具栏显示成「第 1 章」（真机反馈）；
 ---   · 读第 421 章（第四百二十章）时工具栏/目录落到第 422 章。
@@ -84,7 +82,6 @@ local function xreadTocEntries(ui)
     local tm = ui and ui.toc
     local raw = tm and tm.toc
     if type(raw) ~= "table" or #raw == 0 then return nil, nil end
-    -- 0.6.173：不再按 raw 表身份缓存。换章/重排后 KOReader 会原地改写同一张
     -- toc 表（条目还在、page 已经变了），缓存会把旧页码一直带下去，
     -- 表现就是「目录点第 151 章落到第 150 章」。每次重建只有几十条，开销可忽略。
     local list = {}
@@ -141,7 +138,6 @@ local function chapterByTocTitle(ui, pageno, chapters, first, count, guess)
     end
     return best
 end
---- 0.6.176：用「文档 TOC 首条标题」在全书章节表里定位当前文档的起始章。
 --- 页脚唯一可信的是「屏幕上的这份文档」：SHARED.doc_first 只描述插件最后写出的文件，
 --- switchDocument 失败/迟到时两者错位（真机日志：正文所在文档 11 章 66 页、
 --- 记账 first=477 last=477），整段页码→章节换算就全错了。
@@ -172,13 +168,11 @@ end
 --- 当前页 → 当前章节序号（1 基）。
 -- TOC 是「每章一个起始页」的升序数组（原生 h2 或正文扫描注入），
 -- 用二分找最后一个 page <= pageno 的条目；条目数与章节数对不上时按比例映射。
--- 0.6.137：比例映射只在极端情况兜底。换章瞬间原生 TOC 可能还是「上一份文档」的、
 -- 或条目数恰好和本章数相同，按页码算就会落到隔壁章（真机：实际 264 章，
 -- 工具栏/目录显示 263）。h2 就是章节标题，所以先用「当前页的 TOC 标题」反查同名章，
 -- 命中即为精确值，与 TOC 新不新鲜、条目数对不对都无关。
 -- @return number|nil
 local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
-    -- 0.6.138：漫画（CBZ）没有 TOC，页码→章节只能靠包内布局换算。
     -- 放在最前面，避免落到下面「无 TOC 且无文档范围 → return nil」的兜底：
     -- 一旦返回 nil，SHARED.index 不再更新，工具栏章节名/目录「在读」/页尾
     -- 章节名就会一直停在打开那一刻的那一话。
@@ -198,7 +192,6 @@ local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
     local total = type(chapters) == "table" and #chapters or 0
     local first = tonumber(doc_first) or 1
     local doc_count = (tonumber(doc_last) or 0) - first + 1
-    -- 0.6.176：先验「这份记账是不是屏上这份文档的」。
     -- ① 文件路径不符（switchDocument 未生效，屏上还是旧文档）；
     -- ② 记账 1 章，文档 TOC 却有 11 条（文件实际拼了 11 章）。
     -- 任一成立就把 doc_first/doc_last 当无效，改用 TOC 首条标题定位起始章，
@@ -240,7 +233,6 @@ local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
         -- 文档已经能翻到新章了，doc_last 却要等 hotReload 才更新 —— 这期间
         -- doc_count 偏小，按它推算就会停在老章上（真机：实际 264，工具栏/目录 263）。
         local span = doc_count
-        -- 0.6.169：TOC 条目少于文档章数时，不能把 span 夹到 #toc。
         -- 真实现场：文档拼了 2 章（doc_count=2），但原生 TOC 只解析出 1 条；
         -- 旧逻辑 span=min(2,1)=1，翻到第 2 章那一页仍算成第 1 章，页脚/页面标题
         -- 与正文 h2 对不上。条目少时改用页码比例映射，条目多时仍夹到 doc_count。
@@ -261,7 +253,6 @@ local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
             local pos = math.max(0, math.min(1, (pageno - 1) / math.max(1, pages)))
             guess = first + math.floor(pos * span)
         end
-        -- 0.6.137：h2 就是章节标题，所以用「当前页的 TOC 标题」在文档章范围内
         -- 反查同名章。命中即为精确值（同名章取离 guess 最近的），
         -- 与 TOC 的页码新不新鲜、条目数对不对都无关 —— 这一步兜住了上面两种推算。
         -- TOC 不完整时（条目少于文档章数）不能用「最近 TOC 标题」反查，
@@ -330,7 +321,6 @@ local function chapterHtmlHead(title)
         .. '</style></head><body>'
 end
 -- 正文纯文本 -> <p> 段落：折叠所有空白行，杜绝大片空白
--- 0.6.161（D33）：简繁转换从「每行一次」改成「整章一次」。
 -- 旧写法对每一行调 zhText（内含 pcall + 逐字查表），一章 500~1000 行就是上千次
 -- pcall/闭包开销；整章先转一次再切行，语义完全一致（转换只做字符映射，不动换行），
 --- 少掉的是每行的函数调用与 pcall。超长章节（>100KB）收益最明显。
@@ -358,7 +348,6 @@ local function bookCacheStem(book)
     return XUtil.hash64(url)
 end
 
---- 0.6.165（P-07）：只保留「当前批 ±1」的批次 HTML，其余连 sidecar 一起删。
 --- 旧实现每跨一批就新建一个 <stem>_<index>.html，从不回收；一本 432 章按每批
 --- 3 章外推约 19MB，且每个文件还会生成 sidecar。保留 ±1 是为了：
 ---   · 上一批：用户往回翻时仍能秒开；
@@ -393,9 +382,7 @@ local function removeBookCacheFiles(book)
     if not ok then return 0 end
     local targets = {}
     for name in iter, obj do
-        -- 0.6.139：漫画标记文件（<stem>_.comic）跟着整本缓存一起清，
         -- 否则删书/清缓存后这本书还带着「我是漫画」的旧结论。
-        -- 0.6.143：.cbz.part / .part.txt / .done 是漫画包边车文件，删书必须一起清
         if name:match("%.html$") or name:match("%.cbz$") or name:match("%.comic$")
             or name:match("%.part$") or name:match("%.part%.txt$") or name:match("%.done$")
             or name:match("%.man$") then
@@ -408,7 +395,6 @@ local function removeBookCacheFiles(book)
     return #targets
 end
 
--- ---------- 漫画判定（0.6.139） ----------
 -- 一本书「是不是漫画」原来只靠两条一次性判断：本次进程里有没有开过漫画
 -- （SHARED.is_comic），或者本次请求的 HTML 里数到 >= 2 张图。
 -- 于是预取线程先把章节转成 "[图 N]" 文本写进缓存之后，判定就再也没机会跑 ——
@@ -418,7 +404,6 @@ local function comicMarkPath(book)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_.comic"
 end
 
---- 0.6.148（D2）：判定收紧用的「去标签正文长度」。
 -- 老口径只数图片 URL（>= 2 张就算漫画），小说夹一张封面 + 一张插图就会被
 -- 永久钉成漫画；而当年的补救写法「去标签后 < 200 字」又把 <script>/<style>
 -- 的内容算进正文（漫画页 JS 动辄几千字），两头都错。
@@ -443,7 +428,6 @@ local function looksLikeComic(html, urls)
 end
 
 --- 记录「这本书是漫画」（子进程里也可以直接调，父子共享文件系统）
--- 0.6.148：标记里写入书籍指纹。同名不同书 / 改名后的旧标记不会再串到新书上。
 local function writeComicMark(book, hint)
     Err.safe("misc", "main.comic.mark.write", nil, function()
         util.makePath(BOOK_DIR)
@@ -474,7 +458,6 @@ local function readWhole(path)
 end
 
 --- 这本书是否已知是漫画：运行期标记优先，其次看落盘标记。
--- 0.6.148：落盘标记带书籍指纹，对不上就当没有（避免同名书串味）。
 local function isComicBook(book)
     if type(book) ~= "table" then return false end
     if SHARED.is_comic and SHARED.book then
@@ -549,12 +532,10 @@ local function drop_pending_repaint()
     end)
 end
 -- 热加载同一个文件（追加了新章节后用），要避免把它当成“退出书籍”而中断后台缓存
--- 0.6.193：新增 on_ok 回调（新文档 ReaderReady 后触发）并返回 pcall 结果。
 -- 末章 reload 的调用方靠 on_ok 判断「到底成功没有」，失败时回滚 doc_last/txt_size。
 local function hotReload(ui, path, on_ok)
     if not ui or not ui.document or ui.document.file ~= path then return false end
     SHARED.reloading = true
-    -- 0.6.172 关键修复：后台追加章节后 reloadDocument 会把阅读位置重置到第 1 页，
     -- 真机表现是「正读到第 62 章，底栏突然变回第 58 章 1/131」（正文/页尾错位）。
     -- 记录 reload 前的页码，重载完成后 GotoPage 回去，再强制重算页脚。
     local resume_page = 1
@@ -563,7 +544,6 @@ local function hotReload(ui, path, on_ok)
     end)
     if ok_page then resume_page = tonumber(page_val) or 1 end
     -- 加载期间屏蔽触摸，避免连点把这一下算到新文档上。
-    -- 0.6.165（Batch2）：1.0s → 0.4s。热重载实测 0.3~0.8s，1s 会让跨批后
     -- 第一下翻页稳定被吞；0.4s 覆盖绝大多数 ready 前窗口，又不会让点击「失灵」。
     if Device.input and Device.input.inhibitInputUntil then
         Device.input:inhibitInputUntil(0.4)

@@ -1,4 +1,3 @@
--- xread/net/backend.lua — 后端可用性守卫 / 登录态 / 登录（0.6.206 从 main.lua 首批拆出）
 local Safe = require("xread.core.err").scope("backend")
 local Repaint = require("xread.xreadui.repaint")
 local ProgressToast = require("xread.ui.progress_toast")
@@ -43,7 +42,6 @@ local function display_address(addr)
     s = s:gsub("^%a[%w+.-]*://", ""):gsub("/+$", "")
     return s ~= "" and s or _("未设置")
 end
--- 0.6.206 拆分后 main/feature_menus 仍需要这套缩写规则；导出唯一实现，避免再传成 nil。
 M.display_address = display_address
 --- 冷却期内返回上次失败原因，否则 nil
 function XRead:_backendDownReason()
@@ -171,7 +169,6 @@ function XRead:notifyBackendDown(reason, silent)
     end
 end
 --- 探活期间的等待提示。
--- v0.6.33：不再用系统 Notification 小横幅（一闪而过、字小、还抢不到焦点）， 改成同一套居中卡片；探活有结论后由 withBackend 主动收起（成功即进入内容，
 -- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。 文案按 Dialog Kit 分层：横线上方是主信息（服务器 IP:port），下方横线分隔出
 -- 状态行「连接中」——即「正在跟谁连 / 现在什么状态」一眼分清。
 function XRead:showConnectingToast(addr)
@@ -216,7 +213,6 @@ end
 --- 网络入口统一守卫：先探活，再执行 fn。
 -- @param fn     function() 探活通过后在主线程执行
 -- @param opts   { force=忽略冷却, timeout=探活秒数, connecting=显示「正在连接…」 }
--- v0.6.44：默认**不再**弹「正在连接」过程卡。用户明确要求这个过程提示只在 「测试连接」里出现；日常点更新/进书时一闪一闪的模态卡片既挡内容又没信息量。
 -- 连不上时仍然照旧弹失败卡片（那才是需要用户处理的信息）。 @return boolean 是否已受理（false = 直接失败并已提示）
 function XRead:withBackend(fn, opts)
     opts = opts or {}
@@ -291,7 +287,6 @@ function XRead:runQuiet(fn)
         end
     end)
 end
--- ---------- 登录态持久化（0.6.106） ---------- token / secureKey / userNS 连同「地址 + 账号」一起写进设置。
 -- 启动时只有地址和账号都相符才恢复：换后端地址或换账号，都不会拿旧 token 去打新服务器。 这样第二次启动省掉一次 net_login（实测 0.86~2.66s，后端波动时更久）。
 local AUTH_STATE_KEY = "auth_state"
 
@@ -387,7 +382,6 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
         or password ~= tostring(old_password or "")
         or address ~= tostring(old_address or "")
     if not changed then return end
-    -- 0.6.111：账号/地址切换窗口期标记。下面会清 token + 清书架缓存，而 saveAndClose 紧接着会刷新首页；若此时首页走「无缓存 → 探活 → 取书架失败」，会弹出误导性的
     -- 「首页加载失败 / 暂时取不到书架」，盖住真正的原因（账号密码错）。 置位期间 showHome 不再自行探活取书架；结论由 doLogin 给出（成功回填 / 失败提示账号密码）。
     self._auth_switching = true
     self.client.address = address
@@ -409,8 +403,6 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     local function doLogin()
         local ok, err_id, err_text = Safe.safe(function() self.client:login(username, password) end)
         if not ok then
-            -- 0.6.111：登录失败即解除切换标记，并给出明确的账号密码提示。 文案必须含「请检查用户名或密码」——用户改错账号保存时要能看懂是账号问题，
-            -- 而不是被「首页加载失败 / 暂时取不到书架」这种网络误导文案盖住。 0.6.139：提示精简。原来正文是「账号已保存，但重新登录失败，请检查用户名或密码」，
             -- note 又把服务器原话「登录失败: 密码错误」整行贴上去 —— 同一件事说三遍。 现在固定一句结论，note 只留服务器原话去掉「登录失败:」前缀，当原因用。
             -- 0.7.19：原因取第三个返回值（原文），只取第二个会让 note 变成 E 号
             local body, hint = readable_error_parts(tostring(err_text or err_id))
@@ -441,7 +433,6 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
                     -- 不会走无缓存的异步分支，也不会把窗口栈清空。
                     self:_refreshHomeIfOpen()
                 end
-                -- 0.6.111：无论回填成败都解除切换标记（失败也别让首页永远不探活）。
                 self._auth_switching = nil
             end)
         end)

@@ -18,7 +18,6 @@ function M.setup(env)
 
     function XRead:showSettings()
         -- 首页齿轮「设置」：地址管理 / 账号管理 / 翻页管理。
-        -- 0.6.144/0.6.145：缓存管理从这里移出，改到「更多 → 缓存管理」（在「关于本机」上面）。
         -- 版式用「分组卡片」：每组一个圆角白框、组内行之间一条细线、组与组之间留白。
         -- 原来所有行挤成一竖列，分组标题和下一行贴在一起，看着很挤。
         local VerticalGroup = require("ui/widget/verticalgroup")
@@ -84,9 +83,9 @@ function M.setup(env)
         end
 
         local function refreshDialog()
-            -- 0.6.133：替换式重开，保持 ui 局部刷（避免每改一项整屏黑闪）
-            if dialog then Repaint.close(dialog, "ui") end
-            UIManager:setDirty("all", "ui")
+            -- 0.7.70：替换式重开走大面板清底刷新（e-ink 用 no-merge partial，避免旧正文透出）
+            if dialog then Repaint.close(dialog) end
+            Repaint.setDirty("all", Repaint.panel_mode())
             self:showSettings()
         end
 
@@ -182,7 +181,6 @@ function M.setup(env)
         end
 
 
-        -- 0.6.184：手势管理（滑动操作）整块下线。左右横滑固定为「边缘起手 + 同向 1.5s
         -- 内连划两次」，不再提供「只认边缘滑动 / 关闭滑动」的可选项，设置页也不显示。
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("地址管理"))

@@ -53,8 +53,8 @@ function M.setup(env)
         end
 
         local function refreshDialog()
-            if dialog then Repaint.close(dialog, "ui") end
-            UIManager:setDirty("all", "ui")
+            if dialog then Repaint.close(dialog) end
+            Repaint.setDirty("all", Repaint.panel_mode())
             self:showCacheManage()
         end
 
@@ -266,11 +266,12 @@ function M.setup(env)
         local usage_updaters = {}
         local function refreshUsage()
             for _i, fn in ipairs(usage_updaters) do Safe.safe(fn) end
-            -- 只刷本面板：Modal 的 alpha 会让下层一起重画，遮罩只叠一次（见 modal.lua 0.6.203）
+            -- 只刷本面板：Modal 的 alpha 会让下层一起重画，遮罩只叠一次（见 modal.lua）
+            local panel_mode = Repaint.panel_mode()
             if dialog then
-                UIManager:setDirty(dialog, "ui")
+                Repaint.setDirty(dialog, panel_mode)
             else
-                UIManager:setDirty("all", "ui")
+                Repaint.setDirty("all", panel_mode)
             end
         end
         local function usageBlock(texts_fn)

@@ -1,4 +1,3 @@
--- xread/reader/reader_toolbar_ui.lua — 阅读工具栏 / 快捷面板 / 点击分区（0.6.206 从 main.lua 首批拆出）
 local Context = require("xread.core.context")
 local Plog = require("xread.core.plog")
 local ReaderToolbar = require("xread.xreadui.reader_toolbar")
@@ -15,7 +14,6 @@ local Perf = require("xread.core.perf")
 local SwipeGate = require("xread.core.swipe_gate")
 local WallClock = require("xread.core.wall_clock")
 local Paths = require("xread.core.paths")
-local Repaint = require("xread.xreadui.repaint")
 local ActivityStatus = require("xread.core.activity_status")
 local Overlay = require("xread.ui.overlay")
 local Night = require("xread.reader.reader_night")
@@ -52,7 +50,6 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         local ch = chapters[index]
         local t = ch and (ch.title or ch.name)
         if t and tostring(t) ~= "" then
-            -- 0.6.153：章号用目录同款阿拉伯数字（第四百二十章 → 第420章）
             local ok, label = guard(function() return CatalogView.chapterLabel(t) end)
             if ok and label and label ~= "" then return tostring(label) end
             return tostring(t)
@@ -95,7 +92,6 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     if nickname == "" then nickname = _("书友") end
     -- 0.6.278：文案走统一出口；未知（未探测）时沿用「已连接」的历史显示，不改观感。
     local health_text = ActivityStatus.statusText(self._health_ok ~= false)
-    -- 0.6.185：把「菜单栏实际会显示的章节名」落到日志里，供 TC-13 四项标题一致性用例比对。
     if Autotest.enabled() then
         Autotest.logf("title_probe toolbar=%s", tostring(chapterLabel()))
     end
@@ -120,7 +116,6 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             sync_callback = function() self:syncProgress() end,
             home_callback = go_home,
             more_callback = function() self:showMorePanel() end,
-            -- 0.6.153：点书名、点章节名不再弹窗（用户要求），目录统一从下方「目录」按钮进
             book_callback = nil,
             chapter_callback = nil,
             progress_callback = nil,
@@ -245,7 +240,6 @@ function XRead:showMiuiToolbar()
     if SHARED.panel then
         if SHARED.panel.closed then SHARED.panel = nil else return end
     end
-    -- 0.6.171：呼出面板只需要「当前页属于哪一章」，不必重排整块阅读器 chrome。
     -- 原调用 _refreshReaderChromeFromPage 会重建 header，还可能触发下一批预取（fork），
     -- 真机表现为点中部后要等一会儿才弹面板。这里只同步重算 index。
     guard(function()
@@ -257,7 +251,7 @@ function XRead:showMiuiToolbar()
         if ok_idx and idx and idx >= 1 then SHARED.index = idx end
     end)
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
-    local font_size = 25
+    local font_size = 23
     guard(function()
         local f = Context.current(self) and Context.current(self).font
         if f and f.configurable and f.configurable.font_size then
@@ -309,7 +303,6 @@ function XRead:showMiuiToolbar()
         end
     end
     SHARED.panel = panel
-    -- 0.6.179：用「本帧刚打开」代替 os.clock() 时间窗。os.clock 是 CPU 时间，
     -- 空闲时几乎不走，0.6s 会变成几十秒：面板开着时点中部长期收不起来。
     SHARED._panel_just_opened = true
     UIManager:nextTick(function() SHARED._panel_just_opened = nil end)
@@ -325,7 +318,6 @@ end
 -- 0.6.267：quick panel 缺装配只告警一次，避免每次点中部都刷一条
 local _qp_missing_warned = false
 function XRead:showQuickPanel()
-    -- 0.6.179：同一次抬手会在同一帧里补发一个 tap；只在这一帧内挡重复，
     -- 下一 tick 就解除。原来用 os.clock() 量 0.12s/0.6s——那是 CPU 时间，
     -- 界面空闲时窗口被拉长到几十秒，用户连点「中部」呼不出面板、面板也收不起。
     if SHARED._quick_panel_guard then return end
@@ -337,7 +329,6 @@ function XRead:showQuickPanel()
         self:showInfo(_("这本书不是从阅读X打开的"))
         return
     end
-    -- 0.6.169：中部连点呼出时，SHARED.panel 可能指向一个已关但没走完
     -- onCloseWidget 的旧面板（closed=false），旧逻辑会一直 return，表现为
     -- 「点中部没反应/卡住」。这里以 ReaderToolbar 的真实存活状态为准清理。
     if SHARED.panel then
@@ -345,8 +336,6 @@ function XRead:showQuickPanel()
         if SHARED.panel.closed or not live then
             SHARED.panel = nil
         else
-            -- 0.6.171：面板开着时再点中部就收起。
-            -- 0.6.179：只在「本帧刚打开」时忽略，避免第一下弹出、同一帧第二下又收起；
             -- 不再用 os.clock 的 0.6s 窗口（空闲时等价于永久忽略）。
             if SHARED._panel_just_opened then return end
             guard(function()
@@ -364,7 +353,7 @@ end
 
 function XRead:_showLegacyQuickPanel()
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
-    local font_size = 25
+    local font_size = 23
     guard(function()
         local f = Context.current(self) and Context.current(self).font
         if f and f.configurable and f.configurable.font_size then
@@ -436,7 +425,6 @@ local PAGE_MODES = {
             { x = 2/3, y = 0, w = 1/6, h = 1, act = 1 },
             { x = 5/6, y = 0, w = 1/6, h = 1, act = 1 },
         } },
-    -- 0.6.157：在上下分区基础上把「上分区」再切左右，只留一角回上一页
     top_left = { label = _("左上分区 · 点中间呼出工具栏"),
         desc = _("左上点上一页 · 其余点下一页"),
         zones = {
@@ -454,7 +442,6 @@ local PAGE_MODES = {
             { x = 0, y = 2/3, w = 1, h = 1/3, act = 1 },
         } },
 }
--- 设置页的翻页管理也要读这张表；0.6.206 拆出本模块后 main 仍按旧名字取，
 -- 实际拿到 nil，点首页设置直接 pairs(nil) 崩溃。导出唯一表，禁止再复制。
 M.PAGE_MODES = PAGE_MODES
 
@@ -478,7 +465,6 @@ function XRead:setupCenterTap()
         if ui:checkRegisterTouchZone(id) then overrides[#overrides + 1] = id end
     end
     -- 按翻页管理选中的方案注册分区（id 不变，重新注册即覆盖旧方案）
-    -- 0.6.157：四种方案统一拆 4 块，所以 id 固定 4 个，切方案不会残留旧分区
     local mode = PAGE_MODES[self:currentPageMode()] or PAGE_MODES.default
     local zone_ids = { "xread_tap_top_left", "xread_tap_top_right",
         "xread_tap_middle", "xread_tap_bottom" }
@@ -494,7 +480,6 @@ function XRead:setupCenterTap()
             },
         })
     end
-    -- 0.6.155：页尾条单独兜一层。
     -- 现象：本地书里在屏幕上多点几下，页尾页码会消失（正常翻页不会）。
     -- 成因是 KOReader 自带的「点页尾切换底栏模式」分区 readerfooter_tap：
     -- 点几次就切到 off 模式（view.footer_visible=false），插件定制的
@@ -509,18 +494,15 @@ function XRead:setupCenterTap()
             handler = function(ges) return self:onReaderFooterGuard(ges) end,
         },
     })
-    -- 0.6.156 / 0.6.157：左右滑动分工（只对本地书架 / 我的书架打开的书生效）
     --   · 右滑（east）= 打开目录弹出页
     --   · 左滑（west）= 关闭当前这本书
     -- 压在原生翻页滑动分区 paging_swipe 之上；不是这两类书返回 false，
     -- 照旧交给原生滑动翻页，不影响从文件管理器直接打开的普通书。
-    -- 0.6.162（D34）：左右滑动降误触。三种模式（设置 → 翻页管理 → 滑动操作）：
     --   edge   —— 默认。只认「从屏幕左/右边缘起手」的横滑，屏幕中间恢复原生翻页滑动；
     --             左边缘右滑 = 目录，右边缘左滑 = 关书。
     --   double —— 同样只认边缘，且必须 1.5s 内同向连划两次才执行（第一次只提示）。
     --   off    —— 不接管横滑，全部交回原生。
     -- 以前是全屏单次即可触发：正常翻页时手滑一下就可能关书/弹目录，误触风险高。
-    -- 0.6.191（用户要求）：固定为 edge —— 边缘起手、**划一次即执行**，
     -- 不再要求「同向 1.5s 内连划两次」。连划确认会让每次滑动先弹一句
     -- 「再划一次以确认」，用户反馈这会打断动作。
     local swipe_mode = "edge"
@@ -618,13 +600,9 @@ function XRead:openReaderToc()
     end
     return false
 end
--- 0.6.162：连划确认窗口必须用「墙钟」。os.clock() 返回进程 CPU 时间，
 -- 阅读器大部分时间在等待/绘制，CPU 时间几乎不走，用过它会让 1.5s 窗口变成几十秒。
--- 0.6.184：函数体搬到 xread/core/wall_clock.lua，main 顶部 `local wallClock = WallClock.now`
 -- 统一引用，避免各模块各写一份、也避免「定义在使用点之后」的可见性问题。
--- 左右滑动（0.6.156 / 0.6.157 引入，0.6.162 改成边缘/连划两次三档）。只认「本地书架 / 我的书架」打开的书：
 --   · 右滑 → 目录弹窗
---   · 左滑 → 关书：本地书回「我的首页」（同 0.6.155 的退出路径），我的书架的书回「我的书架」
 -- 其它书（从文件管理器直接打开的）返回 false，交给原生滑动翻页，不影响普通阅读。
 function XRead:onReaderSwipe(ges, edge)
     local dir = ges and ges.direction
@@ -637,7 +615,6 @@ function XRead:onReaderSwipe(ges, edge)
     local is_shelf = (SHARED.txt_path == file) or (SHARED.book ~= nil and file:find(BOOK_DIR, 1, true) ~= nil)
     if not (is_local or is_shelf) then return false end
     local from = is_local and "local" or "shelf"
-    -- 0.6.191（用户要求）：去掉连划确认，改为**划一次就执行**。
     -- 原来 mode="double"：第一次划动只弹「再划一次以确认」并把动作吞掉，
     -- 用户觉得这是「弹窗打断动作」。现在直接用 edge 语义（只认左右边缘竖条，
     -- 一次即执行）；连划确认的 toast 分支保留但不会走到（mode 不再是 double），

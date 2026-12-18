@@ -1,4 +1,3 @@
--- xread/core/diag.lua — 一键诊断包（0.6.205 / 日志-4）
 --
 -- 一次点击生成 xread-diag-<时间>.zip（0.7.19 起落在 <data>/xread-diag/ 目录，只留最近 3 份），内含：
 --   info.txt            版本、设备、屏幕、KOReader 版本、trace、时间

@@ -25,7 +25,6 @@ function M.setup(env)
               callback = function() self:showBootManage() end },
             -- 「升级管理」已从更多页移除：检查更新统一走「关于本机」，
             -- 升级只会在启动时静默查一次，之后都靠这里的「检查更新」手动触发。
-            -- 0.6.145：缓存管理放在「关于本机」上面（用户要求，它属于本机维护类）。
             { label = _("缓存管理"), icon = "cache", chevron = true,
               callback = function() self:showCacheManage() end },
             -- 0.6.222：测试管理从 KOReader 主菜单移到「更多」，紧贴「关于本机」之上。

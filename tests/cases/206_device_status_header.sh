@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-206 0.7.66 顶栏设备状态：Wi-Fi 纯图标 + 点击弹窗看信息 / 实际电量 / 默认字号 25
+# TC-206 0.7.66 顶栏设备状态：Wi-Fi 纯图标 + 点击弹窗看信息 / 实际电量 / 默认字号 23
 # 1) ActivityStatus 统一读电量（PowerDevice:getCapacity）与网络明细（wifi_info）；
 # 2) 首页 header 与正文顶栏的 Wi-Fi 都只画图标、点开走同一份 xread/ui/wifi_info 弹窗，
 #    不再把 SSID 铺在图标右边（那样昵称两侧间距会被网络名长短拉歪）；
-# 3) 正文默认字号 FONT_SIZE_DEFAULT = 25。
+# 3) 正文默认字号 FONT_SIZE_DEFAULT = 23。
 CASE_ID="206_device_status_header"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -28,7 +28,8 @@ assert "getCapacity" in status, "电量未走 PowerDevice:getCapacity"
 wifi = read("xread/ui/wifi_info.lua")
 assert "function M.show()" in wifi, "Wi-Fi 信息弹窗缺少 show"
 assert "function M.texts(" in wifi, "Wi-Fi 信息弹窗缺少可单测的文案组装"
-assert "MessageBox.show{" in wifi, "Wi-Fi 信息弹窗没有走统一提示卡"
+assert "function M.spec(" in wifi, "Wi-Fi 信息弹窗缺少 InfoPanel 分组描述"
+assert "InfoPanel.new(M.spec(info)):show()" in wifi, "Wi-Fi 信息弹窗没有走关于本机同款 InfoPanel"
 assert "ActivityStatus.wifi_info()" in wifi, "Wi-Fi 信息弹窗没有读 ActivityStatus.wifi_info"
 
 layout = read("xread/home/layout.lua")
@@ -55,7 +56,7 @@ assert toolbar.count('{icon = "wifi", icon_only = true, enabled = type(header.wi
     "正文 Wi-Fi 不是纯图标（有/无蓝牙两条分支都要改）"
 
 font = read("xread/feature/feature_font.lua")
-assert "local FONT_SIZE_DEFAULT = 25" in font, "默认正文字号不是 25"
+assert "local FONT_SIZE_DEFAULT = 23" in font, "默认正文字号不是 23"
 
 print("device_status_contracts=1")
 PY
@@ -104,6 +105,12 @@ local head, note = W.texts({ on = true, connected = true, ssid = "MyHomeWiFi", i
 print("card head=" .. tostring(head) .. " note=" .. tostring(note):gsub("\n", "|"))
 local hoff = W.texts({ on = false })
 print("cardoff=" .. tostring(hoff))
+local sp = W.spec({ on = true, connected = true, ssid = "MyHomeWiFi", iface = "wlan0",
+    ipv4 = "192.168.1.8", mac = "aa:bb:cc:dd:ee:ff" })
+print("spec=" .. tostring(sp.title) .. "/" .. tostring(sp.groups[1].title) .. "/" .. tostring(#sp.groups[1].rows))
+local spoff = W.spec({ on = false })
+print("specoff=" .. tostring(spoff.groups[1].rows[1].value) .. "/" .. tostring(spoff.groups[1].rows[2].value)
+    .. "/rows=" .. tostring(#spoff.groups[1].rows))
 LUA
 )
 echo "$unit_out"
@@ -115,5 +122,7 @@ echo "$unit_out" | grep -q 'nobatt=--%' || fail "电量缺失兜底错误：$uni
 echo "$unit_out" | grep -q 'card head=MyHomeWiFi note=状态：已连接|接口：wlan0|IP 地址：192.168.1.8|MAC 地址：aa:bb:cc:dd:ee:ff' \
     || fail "Wi-Fi 信息弹窗文案错误：$unit_out"
 echo "$unit_out" | grep -q 'cardoff=Wi-Fi 未开启' || fail "Wi-Fi 关闭时弹窗标题错误：$unit_out"
+echo "$unit_out" | grep -q 'spec=我的网络/网络信息/5' || fail "Wi-Fi 信息卡分组字段数量错误：$unit_out"
+echo "$unit_out" | grep -q 'specoff=未开启/已关闭/rows=2' || fail "Wi-Fi 关闭时信息卡兜底错误：$unit_out"
 
 case_finish

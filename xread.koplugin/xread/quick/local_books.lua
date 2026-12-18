@@ -27,7 +27,6 @@ function M.setup(env)
             if after_open then after_open() end
             return
         end
-        -- 0.6.155：记下「这本是本地书架打开的书」。本地书没有阅读X工具栏（没有「首页」 按钮），关书后原本落到文件管理器；记这个标记后，onReaderReady 会给阅读器挂一个
         -- 关书回调，退出时直接回「我的首页」。
         SHARED.local_reading = path
         local ReaderUI = require("apps/reader/readerui")
@@ -84,7 +83,6 @@ function M.setup(env)
         Timer.fire("local_books", 0.05, function() self:_whenReaderPainted(callback, tries + 1) end)
     end
 
-    -- 本地书（本地书架打开的书）关书 → 直接回「我的首页」（0.6.155）。 本地书没有阅读X工具栏（没有「首页」按钮），原来退出阅读器只能落回文件管理器 /
     -- 本地书架，用户想直接回首页得再点几层。这里给该阅读器实例挂一个 onClose 前置： 只要这本是从本地书架打开的，就改走 closeBookToHome。
     -- 注意：closeBookToHome 内部会调 ui:onHome / ui:onClose，用 _local_exit_busy 防止递归。
     function XRead:_installLocalExitHome()

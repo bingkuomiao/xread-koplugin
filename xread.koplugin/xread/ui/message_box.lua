@@ -34,14 +34,12 @@ function M.show(opts)
     local note = opts.note and tostring(opts.note) or nil
     local main_text = (msg and msg ~= "") and msg or text
     if main_text == "" and not (opts.title and opts.title ~= "") then return nil end
-    -- 0.6.96 样式统一：每张卡都要有标题（图3：标题左对齐 + 下方黑线）。
     -- 未传 title 的 confirm / show 调用统一补四字默认标题，覆盖所有路径。
     local card_title = opts.title
     if not card_title or card_title == "" then card_title = _("操作提示") end
     -- 后端不可达这类卡片必须等用户处理，后台失败提示不能把它冲掉。
     -- 只有「仍真正在屏幕上」的 sticky 卡才挡后续弹窗：卡片关闭后 live 若因
     -- 任何路径残留，isWidgetShown 为 false，不能让它把之后的 confirm 全吞掉
-    -- （v0.6.45-test 曾因此「检查更新/下载点了没反应」）。
     if live and live.sticky and UIManager:isWidgetShown(live) then return nil end
 
     -- 关键：渲染已委托给 dialog_card.Card，Card:close() 不知道本模块的 live。
@@ -112,12 +110,10 @@ function M.toast(text, timeout)
     local ok, box = Safe.safe(function()
         return DialogCard.Card:new{
             msg = text,
-            -- 0.6.96 样式统一：横幅也走「标题左对齐 + 下方黑线」同款结构。
             title = _("操作提示"),
             show_close = false,
             dismissable = false,
             top_ratio = -0.24,   -- 负值 = 卡片中心下移，落在屏幕偏下
-            -- 0.6.153：横幅底部加「知道了」区域（与模态卡同款按钮行）。
             -- 点这一行立即收起；原来的 timeout 自动消失照旧保留。
             -- 不传 callback：由 Card 的按钮包装统一走 self:close()，
             -- on_close 里清 toast_live，避免「先关一次再关一次」的双重关闭。
@@ -158,7 +154,6 @@ function M.close()
     local box = live
     if box then
         live = nil
-        -- 0.6.132：close 直接带 full，同 tick 与随后 show 的 commit 合并成一次。
         Overlay.close(box, { channel = "message" })
     end
 end
@@ -180,7 +175,6 @@ function M.confirm(opts)
         msg = opts.msg,
         note = opts.note,
         timeout = nil,
-        -- 0.6.98：普通确认框点「弹窗外」=取消（用户要求：取消走 ✕ 或弹窗外）；
         -- sticky 卡（连不上服务器等必须处理的）仍不可点外取消。
         -- 点「弹窗内」的非按钮区域一律无反应，由 Card:onTap 的坐标判断兜底。
         dismissable = opts.sticky ~= true,
@@ -198,7 +192,6 @@ function M.confirm(opts)
         },
         on_close = function()
             finish(false)
-            -- 0.6.179：调用方自己的 on_close 必须转发。
             -- 原来这里只 finish，opts.on_close 被静默丢弃，于是调用方挂在
             -- on_close 上的「解除防重入」永远不执行（长按删除点忽略后无法再弹窗）。
             if opts.on_close then Safe.safe(opts.on_close) end

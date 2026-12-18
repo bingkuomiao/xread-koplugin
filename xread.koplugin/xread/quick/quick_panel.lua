@@ -57,7 +57,7 @@ local QuickPanel = InputContainer:extend{
 
     cache_hint = "",
 
-    font_size = 18,
+    font_size = 23,
 
     on_catalog = nil,
 
@@ -469,7 +469,7 @@ function QuickPanel:init()
     local chapters = self.chapters or {}
     local total = #chapters
     local cur = math.max(1, math.min(self.index or 1, math.max(1, total)))
-    self.font_size = self.font_size or 18
+    self.font_size = self.font_size or 23
 
     local header = buildQuickHeader(self, L, cur, total)
     local row_chapter = buildChapterRow(self, L, cur, total)

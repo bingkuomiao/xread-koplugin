@@ -282,7 +282,6 @@ function M.frame(width, height, options, content)
 end
 
 -- ---------- 三态按钮 ----------
--- 0.6.201：按下 / 禁用 / 加载三态从「只有数据层」落到真实控件。
 -- 以前的 text_button 只有白底 + 回调，页码到头（callback=nil）看起来仍是可点的；
 -- 加载态也没有任何反馈。这里用 tokens + states 直接画，三态可区分。
 local TextWidget = require("ui/widget/textwidget")

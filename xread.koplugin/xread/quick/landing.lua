@@ -88,7 +88,6 @@ function M.setup(env)
             end
 
             -- 往后翻：一律交回 KOReader 原生。章内一页页翻；到本批末尾原生发 EndOfBook，由 XRead:onEndOfBook 续开下一批。绝不再预判边界换章——
-            -- 那会把章内翻页全吞掉（0.6.113 bug）。
             if diff > 0 then
                 return orig(self_pager, diff, no_page_turn, ...)
             end
@@ -144,7 +143,6 @@ function M.setup(env)
                 end
             end
 
-            -- 已到本文档最前面（KOReader 此时不发任何事件）→ 换全书上一章 0.6.116：目录里夹着 isVolume 卷标题（无正文），往前必须跳过它，
             -- 否则落到卷节点取空正文 → 弹「没有获取到正文」（序章/第一章边界复现）。
             local first = tonumber(SHARED.doc_first) or 1
             local proposed = first - 1
@@ -161,7 +159,6 @@ function M.setup(env)
                 Autotest.logf("chapter_turn bridge prev from=%s to=%s",
                     tostring(first), tostring(target))
             end
-            -- 落点：上一章最后一页，接上阅读点（0.6.112）。 0.6.229：落点由 openAtChapter 的 land="end" 统一处理（漫画快速通道也能走到）。
             UIManager:nextTick(function()
                 owner:runQuiet(function()
                     owner:openAtChapter(SHARED.book, SHARED.chapters, target, nil, "end")
@@ -235,14 +232,12 @@ function M.setup(env)
         end)
     end
 
-    -- 0.6.112：换章落点——跳到「index 章」（新文档的第一章）的最后一页。 openAtChapter 拼的 HTML 从 index 章开始，文档中第 1 个章节块就是它；
     -- 若拼进了后续章节，TOC 第 2 条的起始页 -1 即为本章最后一页；只有一章时用总页数。 在新文档 after_open 回调里调用，必要时延后到下一 tick 让 TOC/布局稳定。
     function XRead:_landingAtChapterEnd(index)
         -- settled：只在「拿真实目标（漫画布局或 TOC）」落过一次之后才为真。 为了等小说 TOC 建好，本函数会延后重试几次；如果不设这个闸，重试会在 2.6s
         -- 时把用户已经翻走的页码硬拽回落点（实测 117：用户 +1 到 13，又被拉回 12）。
         local settled = false
         local function jump()
-            -- 0.6.115 关键修复：after_open = function() owner:_landingAtChapterEnd(target) end 里的 owner
             -- 是「触发换章」的旧插件实例，它的 Context.current(self) 仍指向旧 ReaderUI； switchDocument 新建的 ReaderUI
             -- 只记在模块级 SHARED.ui（onReaderReady 里刷新）。 若用旧 ui 取到旧文档，SHARED.txt_path(新章) ~= doc.file(旧章)
             -- 会直接 return， GotoPage 从未发出 → 落到新文档第一页。这就是「跳章后往前翻落到上一章首页」的根因。
@@ -251,7 +246,6 @@ function M.setup(env)
             local doc = ui and ui.document
             if not doc or (SHARED.txt_path and SHARED.txt_path ~= doc.file) then return end
             local target_page = nil
-            -- 0.6.138：漫画包优先——目标话在包内的最后一页。 CBZ 没有 TOC，靠布局才能算出「这一话的末页」；一话一包时它就是包的末页，
             -- 历史的多话一包同样适用（别再用整包 pages，那会落到后面几话的末页上）。
             local from_real = false
             local cl = SHARED.comic_layout
@@ -310,7 +304,6 @@ function M.setup(env)
         end
     end
 
-    -- 0.6.149：换章落点——保证阅读位置落在「index 章」（新文档的第一章）的页范围内。 为什么必须有：crengine 会给每个 html 建 sidecar，记住上次读到的页码。
     -- 目录点第 300 章时新文档若是以前读过（或恰好继承了大页码），会落在该文件 的旧页码上（实测 300 文件落到 58/58），pageChapterIndex 顺着页码算出 304
     -- 章， 表现为「点第 300 章却显示 304 章 / 错章正文」。开书恢复进度同理：后端只记章号， sidecar 却可能停在本批的后面几章（实测开书应落 421，实际落到 422）。
     -- force=true：显式跳章/续章，一律落章首；force=false：开书恢复，页码在章内就保留， 越界（落到后面的章）才纠正回章首。
@@ -349,7 +342,6 @@ function M.setup(env)
             if force or pageno < target_page or pageno > range_end then
                 guard(function() ui:handleEvent(Event:new("GotoPage", target_page)) end)
                 guard(function() self:_refreshReaderChromeFromPage() end)
-                -- 0.6.171：落点后强制重算页脚章节名，避免页尾停上一章
                 guard(function() Footer.refreshChapterSoon(self, index) end)
             end
         end

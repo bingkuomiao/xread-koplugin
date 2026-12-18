@@ -33,17 +33,21 @@ def code(s):
 # ---------- 1) 刷新收敛 ----------
 modal = read("xread/xreadui/modal.lua")
 assert "baseline = opts.full_baseline == true" in modal, "Modal 仍默认 show 前整屏 baseline full"
-assert "show_mode = opts.show_mode or \"ui\"" in modal, "Modal 未默认 ui 上屏"
+assert "local panel_mode = opts.show_mode or Repaint.panel_mode()" in modal, "Modal 未按 panel_mode 上屏"
+assert "d._xread_refresh_mode = panel_mode" in modal, "Modal 未记录面板刷新模式"
+assert "show_mode = panel_mode" in modal, "Modal 未用 panel_mode 上屏"
 assert "Repaint.after(" not in code(modal), "Modal 关闭仍在补 Repaint.after 整屏 full"
 
 overlay = read("xread/ui/overlay.lua")
 assert "if opts.commit ~= false then Repaint.commit() end" not in overlay, "Overlay show 后仍默认整屏 full commit"
 assert "Repaint.resume_deferred()" in overlay, "Overlay 未解冻 defer 关闭（会由 watchdog 补整屏 full）"
 assert 'if opts.show_mode == nil then opts.show_mode = "ui" end' in overlay, "Overlay 未默认 ui 上屏"
-assert 'Repaint.setDirty("all", "ui")' in overlay, "Overlay show 后未走 ui 刷新"
+assert 'Repaint.setDirty("all", opts.repaint_mode or "ui")' in overlay, "Overlay show 后未走可配置刷新"
 
 repaint = read("xread/xreadui/repaint.lua")
-assert 'UIManager:close(widget, mode or "ui")' in repaint, "Repaint.close 默认仍为整屏 full"
+assert "function M.panel_mode()" in repaint, "Repaint 缺少 panel_mode"
+assert "UIManager:close(widget, close_mode)" in repaint, "Repaint.close 未走可配置刷新模式"
+assert "widget._xread_refresh_mode" in repaint, "Repaint.close 未沿用面板记录模式"
 assert "function M.resume_deferred()" in repaint, "Repaint 缺少 resume_deferred"
 
 toast = read("xread/ui/progress_toast.lua")

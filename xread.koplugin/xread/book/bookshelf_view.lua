@@ -1,4 +1,3 @@
--- xread/book/bookshelf_view.lua — 插件书架页的构建（0.6.206 从 feature_home 抽出） 
 -- 首页「我的书架」翻页后进入的整页书架：取数据（可选缓存）→ 过滤 → 分页 → 预取目录/封面 → 交给自绘书架视图（0.6.279 起不再有旧版回退）。
 -- 只负责构建与展示，数据契约仍走 xread.net.client / meta_cache。
 local Perf = require("xread.core.perf")
@@ -59,7 +58,6 @@ function M.setup(env)
         Perf.mark("shelf_filtered")
         if #books == 0 then self:showInfo(_("书架中没有小说或漫画")); return end
         if not cached_books then
-            -- 0.6.190（Q3）：后端书架不整体覆盖，先和本地并：
             -- 保住「刚读的书排第一」、保住本地比后端新的进度；后端已删的书才会掉。
             local local_books = self.meta_cache:getShelf(nil)
             books = self.meta_cache:mergeShelf(books, local_books) or books
@@ -97,9 +95,7 @@ function M.setup(env)
         end)
     end
     function XRead:openShelf()
-        -- 0.6.170（R2）：回书架同样释放已关闭书籍的目录表；仍在阅读时不动。
         if not (self.ui and self.ui.document) then
-            -- 0.6.193：已确认无活动文档，force 释放；否则残留的 SHARED.open_path 会把兜底挡掉
             Err.safe("misc", "shelf.release_state", nil, self.releaseReadingState, self, "open_shelf", true)
         end
         -- 书架会盖在首页上面（返回时能瞬间回家）：先停首页心跳，
@@ -120,7 +116,6 @@ function M.setup(env)
             return
         end
         -- 本地没有可用书架缓存：这是唯一必须等网络的路径， 先探活（2.5s、不冻结 UI），地址不通时直接提示，不再卡到 socket 超时。
-        -- 0.6.170（重入）：连点「书架」时两次 withBackend 会排两条探活+全量请求。 0.6.184：窗口改用墙钟（os.clock 是 CPU 时间，会把 2s 拉成几分钟）
         local _shelf_now = wallClock()
         if (_shelf_now - (self._shelf_net_at or 0)) < 2.0 then
             Plog.dlog("open_shelf", "dedupe network")
@@ -152,7 +147,6 @@ function M.setup(env)
             if not fetch then return end
             fetch(self, function(ok, books)
                 if ok and type(books) == "table" and #books > 0 then
-                    -- 0.6.190（Q3）：静默刷新也只合并、不覆盖，避免把本地顺序/较新进度冲掉。
                     local local_books = self.meta_cache:getShelf(nil)
                     books = self.meta_cache:mergeShelf(books, local_books) or books
                     self.meta_cache:putShelf(books)

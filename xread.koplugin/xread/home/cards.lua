@@ -306,8 +306,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local progress_line = U.trim(tostring(book.progress_line or ""))
 
     local info_h = body_h
-    -- 行距回到紧凑档：0.6.36 把行距放到 0.26 行高后，五行详情加书名会一路
-    -- 顶到封面下边缘以外（用户反馈「间距又过大」）。字号保留比 0.6.35 略大一档，
     -- 行距收回 0.12，信息块整体落在封面高度范围内。
     -- line_h / header_h / title_y / cover_top 已在封面计算前定好（封面要与书名对齐）。
     local meta_gap = math.max(1, math.floor(line_h * .12))
@@ -340,7 +338,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         local eyebrow_face = Tokens.tf(mini and "hero.eyebrow_mini" or "hero.eyebrow")
         local text_avail = math.max(1, label_w - mark_w - gap)
         local eyebrow_row = HorizontalGroup:new{align = "center"}
-        -- 0.6.102：竖线指示条与「最近阅读」文字的下边缘对齐。
         -- 旧实现把竖线放进 CenterContainer 做几何居中：块高 label_h*.62（≈11.8dp）
         -- 在 label_h（≈19dp）里居中后，底部落到 ~0.8*label_h；而文字按字体 baseline
         -- 排版，墨迹底只到 ~0.5*label_h，两者下边缘差出一大截（真机约 13px）。
@@ -1135,7 +1132,6 @@ local function category_tabs(tabs, width, height, on_more)
 end
 
 local function empty_section(width, height, text, callback)
-    -- 0.6.200：书架为空时给一个带图标/标题/下一步的空态；空间不够则退回单行文案。
     local ok_empty, Empty = guard(require, "xread.xreadui.empty_state")
     if ok_empty and Empty and height and height >= UiScale.dp(180, 160, 240) then
         local widget = Empty.build("shelf", { width = width, height = height })

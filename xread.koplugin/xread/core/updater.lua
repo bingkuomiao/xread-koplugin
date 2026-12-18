@@ -35,7 +35,6 @@ local function probe(fn, ...) return Err.probe("updater", "updater.probe", fn, .
 
 local Updater = {}
 
--- 0.6.207：双通道。stable 只装无后缀版本；beta 允许 -beta/-rc/-alpha/-test/-dev。
 -- 由插件初始化时从设置同步（见 XRead:init），避免每个 new{} 调用点都要传。
 Updater.defaultChannel = "stable"
 
@@ -82,7 +81,6 @@ end
 --- 从包名解析版本（含 -test 等后缀）：
 ---   xread.koplugin_v0.7.1-test_20261125-100000.zip -> 0.7.1-test
 ---   xread.koplugin_v0.7.1-test_20261125-100000.tar.gz -> 0.7.1-test
----   xread.koplugin-0.6.0.zip -> 0.6.0；取不到返回 nil（该包不参与挑选）。
 local function parseVersionFromName(name)
     if type(name) ~= "string" then return nil end
     return name:match("[vV](%d+%.%d+%.%d+[%w%-]*)[_%.]")
@@ -330,7 +328,6 @@ end
 -- 旧实现把路径当绝对路径处理（从 "" 开始拼 "/"、且第一段不创建）：
 -- 一旦 plugin_root 是相对路径（KOReader 以相对路径启动时就是这样），
 -- 它会去 mkdir "/plugins/..."，父目录不存在必然失败，表现为整包更新报
--- 「无法写入」——v0.6.29→0.6.31 新增 xread/feature/ 目录时正是这样炸的。
 -- 交给 KOReader 的 util.makePath：它自己区分绝对/相对，从最近的已存在祖先逐级 mkdir。
 local function ensureDir(path)
     if not path or path == "" then return true end

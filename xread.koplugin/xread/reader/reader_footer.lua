@@ -16,7 +16,6 @@ local M = {}
 
 local guard = Err.scope("ui", "footer.guard").safe
 
--- 0.6.129：页尾刷新的统一出口。
 --
 -- 背景（「页尾页码先于正文出现」的机制）：
 --   KOReader 的 footer:updateFooterText(true) 在 force_repaint 分支里做的是
@@ -33,7 +32,6 @@ local guard = Err.scope("ui", "footer.guard").safe
 -- 因此所有页尾刷新都走这里：
 --   · 换文档窗口内（SHARED.footer_gate）一律降级为 false：只更新文本与布局，
 --     不单独刷；文本由随后的整屏刷（settle 0.35s / 1.1s）带出来。
---   · 非换文档窗口按调用方要求 force，行为与 0.6.128 一致。
 -- 返回值：本次是否真的执行了「强制重绘页尾」。
 function M.footerUpdate(self, force)
     local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
@@ -43,7 +41,6 @@ function M.footerUpdate(self, force)
     return ok and force and true or false
 end
 
--- 0.6.171：跳章/续章后页脚章节名仍是上一章，翻一页才恢复。
 -- 根因：换文档落点后 footer.pageno 与新 TOC 不是同一帧就绪，
 -- 落点又常常还是第 1 页（和旧文档页码相同）→ 原生 onPageUpdate 不触发，
 -- 页脚文本没有重算，就保留了旧文档那一章的标题。
@@ -69,14 +66,11 @@ function M.refreshChapterNow(self, idx)
             if footer.progress_bar then footer.progress_bar.last = pc end
         end
     end)
-    -- 0.6.178 清理：删掉 0.6.171/172 的「落点钉章」（_footer_idx_hold / _landing_file）。
     -- 那套补丁是给「页脚拿不到正确页码→章节」打的止血针：同一文件同一页 2s 内
-    -- 强制把页脚锁在跳章目标。0.6.176 起页脚已经按「屏上文档的 TOC」算章节、
     -- 页码以 doc:getCurrentPage() 为准，钉章只会掩盖真实错误（用户实测：
     -- 正文 488、页尾 486 被锁死不动，正是这层保护在生效）。这里彻底移除。
     guard(function() footer:updateFooterText(true) end)
     guard(function() Repaint.setDirty(footer, "ui") end)
-    -- 0.6.176：落点重算也落一条（调试级别），和 footer_title/footer_page 串起来看，
     -- 能分清「落点那几拍重算没跑」还是「跑了但算错」。
     guard(function()
         local dname = doc and doc.file and doc.file:match("[^/\\]+$") or "-"
@@ -99,7 +93,6 @@ function M.refreshChapterNow(self, idx)
 end
 
 function M.refreshChapterSoon(self, index)
-    -- 0.6.178 清理：0.6.173 的「0 / 0.35 / 1.1 / 2.2 四拍」收敛成两拍。
     -- 多拍是为了等 TOC 稳定，但也在反复重写页脚、制造刷新抖动；
     -- 页脚章节名已由「屏上文档 TOC」直接算出，落点第 1 页有 doc_first 兜底，
     -- 章内总页数在 TOC 建好后由下一次翻页/1.2s 补拍自然收敛，两拍足够。

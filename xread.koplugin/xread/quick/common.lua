@@ -9,7 +9,6 @@ local M = {}
 -- 0.6.230：把散落的裸 pcall 收成可回查错误号的守卫（立即执行，语义与 pcall 一致）
 local guard = Err.scope("ui", "quick.guard").safe
 
--- 0.6.177：文件末尾的 ReaderFooter 生成器是模块级闭包（没有 self）， 需要写诊断日志时统一走这里，用 SHARED.plugin 找到当前插件实例。
 -- 实例没就绪（ReaderUI 初始化早期）就静默跳过，绝不在页脚生成里抛错。
 local function xlog(level, tag, fmt, ...)
     local plugin = require("xread.core.shared").plugin

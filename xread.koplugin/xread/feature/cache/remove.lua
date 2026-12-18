@@ -17,7 +17,6 @@ function M.setup(env)
     local SHARED = env.SHARED
     local removeBookCacheFiles = env.removeBookCacheFiles
     function XRead:_confirmRemoveBook(book)
-        -- 0.6.179：防重入看「确认框还在屏上」，而不是 os.clock 去重（CPU 时间在空闲界面几乎不走，
         -- 点过「忽略」后长按会被误判连点而静默 return）。不依赖关闭回调，框一消失即恢复。
         local prev = self._remove_confirm_box
         if prev and UIManager:isWidgetShown(prev) then return end
@@ -27,7 +26,6 @@ function M.setup(env)
             msg = T(_("移除「%1」？"), book.name or ""),
             note = _("服务器书架与本地缓存都会删除，无法撤销。"),
             ok_text = _("移除"),
-            -- 0.6.169：长按封面在「抬起」时还会再发一次 tap，默认 confirm 可被
             -- 点外部关闭，对话框会自己消失。这里锁成只能点按钮关闭。
             dismissable = false,
             sticky = true,
@@ -66,7 +64,6 @@ function M.setup(env)
                         local fresh
                         local ok_fresh, res = guard(function() return self.client:getBookshelf() end)
                         if ok_fresh and type(res) == "table" and #res > 0 then
-                            -- 0.6.192：merge 而不是覆盖，保住本地顺序（removeShelfBook 已摘掉这本书）
                             local local_books = self.meta_cache:getShelf(nil)
                             fresh = self.meta_cache:mergeShelf(res, local_books) or res
                             guard(function() self.meta_cache:putShelf(fresh) end)

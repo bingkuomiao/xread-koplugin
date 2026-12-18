@@ -1,4 +1,3 @@
--- xread/core/settings_log.lua — 设置读写 + 诊断日志（0.6.206 从 main.lua 首批拆出）
 --
 -- 两块耦合很紧：saveSetting 要把 log_level 同步给日志分流器，
 -- 所以放在同一模块里，log_tap 不再是 main.lua 的局部状态。
@@ -46,7 +45,6 @@ function XRead:saveSetting(key, value)
             shared.data[key] = value
         end
     end
-    -- 0.6.153：每个设置项落一条「键/旧值/新值」日志。
     -- 之前只记业务动作，缓存管理里点额度、预加载章节、目录有效期这些
     -- 纯配置项在 xread_debug.log 里查不到任何痕迹。密码类键不回显明文。
     guard(function()
@@ -68,7 +66,6 @@ function XRead:saveSetting(key, value)
     end)
 end
 
--- ---------- 调试日志（0.6.120；0.6.131 改成三档级别）----------
 -- 「测试管理 → 前端日志级别」：调试 / 正常 / 警告，三个都不选 = 关闭。
 --   调试 = 警告 + 正常 + 调试（含翻章、目录点击这类流水，最啰嗦）
 --   正常 = 警告 + 正常（默认关注的诊断）
@@ -77,7 +74,6 @@ end
 -- 关闭时 dlog 直接返回，零 IO。
 -- 级别只影响「写不写这一行」，不改任何业务行为。
 --
--- 0.6.136：插件里 90 多处诊断日志走的是 KOReader 的 logger.*（只 io.write 到启动
 -- 终端，任何情况下都不落 xread_debug.log）——用户按「调试」抓日志，文件里只有
 -- dlog* 那寥寥几行，其余全在终端里，等于抓不到。这里给全局 logger 装一个分流器：
 -- 以 xread / [XRead] 开头的行，除照常进控制台外，再按当前级别追加落盘。
@@ -88,7 +84,6 @@ local LOG_LEVEL_RANK = { debug = 3, normal = 2, warn = 1 }
 local LOG_TAP_PREFIX = { "xread", "[XRead]", "[XRead]" }
 -- log_tap 已在「设置读写」前声明（saveSetting 要同步级别）
 
--- 0.6.205：清除诊断日志（含 .1 轮转）。
 -- 返回释放的字节数；只删文件、不立刻重建，避免「清了又写一行」看起来没清干净。
 function XRead:clearDebugLog()
     local freed = 0
@@ -228,7 +223,6 @@ function XRead:initLogTap()
         local ok_d, D = probe(require, "xread.core.diag")
         if ok_d and D and D.cleanup then D.cleanup() end
     end)
-    -- 0.6.176：每次启动先写一行「会话头」：版本 + 数据目录。
     -- 用户只把 xread_debug.log 发过来，也能确认是哪一版、日志是否完整。
     guard(function()
         local ver = "?"
@@ -272,7 +266,6 @@ function XRead:initLogTap()
         end
         log_append(string.format("%s %s", os.date("[%m-%d %H:%M:%S]"), body), body)
     end
-    -- 0.6.138：把验收锚点接进诊断日志。119 处 Autotest.log/logf 覆盖了
     -- 开书、目录、正文抓取、后台补章、跳章、跨章、缓存、书架刷新这些流程，
     -- 但它们以前只在 XREAD_AUTOTEST 下 print，用户在「调试」级别抓到的
     -- 日志里一条流程都没有。sink 按「调试」级别落盘（高频流水，正常级别太吵），
@@ -324,7 +317,6 @@ function XRead:_logWrite(need, tag, fmt, ...)
     log_append(text)
 end
 
--- ---------- 结构化诊断：一次开书一个 trace_id（0.6.196） ----------
 -- 目标：一条 `trace=<id> op=<op> book=<slug> chap=<n> k=v` 的行就能把
 -- open.request → open.written → open.show / sync.submit 串起来，grep 一个 id 即可。
 -- 所有字段固定顺序，脚本可直接 split；不改变原有 dlog(tag, ...) 的调用语义。

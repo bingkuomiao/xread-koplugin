@@ -23,7 +23,6 @@ function M.setup(env)
     local chapterBlock = env.chapterBlock
     local fileSize = env.fileSize
     local hotReload = env.hotReload
-    -- 0.6.148（D2）：漫画标记的唯一判定实现（main.lua）
 
     function XRead:paraIndentEnabled()
         return tostring(self:getSetting("para_indent", "1") or "1") ~= "0"
@@ -95,11 +94,11 @@ function M.setup(env)
     -- ---------- 打开书籍时的引擎加载进度条 ----------
     -- KOReader 核心在加载/渲染超过 2 秒时画一条进度条，位置固定在屏幕左上角。
     -- 开书慢时（首次只有一章、要等后端与 crengine）它会长时间挂在首页上，
-    -- 观感像残影/故障。这里给两种落点：居中显示（默认）/ 隐藏。
+    -- 观感像残影/故障。这里给两种落点：居中显示 / 隐藏（0.7.70 起默认隐藏）。
     -- 实现见 xread/reader/engine_progress.lua（替换 ReaderRolling.showEngineProgress）。
     function XRead:openProgressMode()
-        local v = tostring(self:getSetting("open_progress", "center") or "center")
-        if v ~= "hide" then v = "center" end
+        local v = tostring(self:getSetting("open_progress", "hide") or "hide")
+        if v ~= "center" then v = "hide" end
         return v
     end
 
@@ -116,10 +115,8 @@ function M.setup(env)
             return
         end
         local zero = math.max(0, idx - 1)
-        -- 0.6.138 全流程日志：退出同步（异步执行，所以这里只记「已提交」）
         Plog.dlog("sync_exit", "submit chapter=%d zero=%d book=%s",
             idx, zero, tostring(book.name))
-        -- 0.6.137：这一句原来是同步 HTTP（超时 5s，token 过期时还会先登录一次），
         -- 而它跑在 onCloseDocument 里 —— 关书时 UI 线程直接冻住，用户看到的就是
         -- 「退出后点阅读X/插件管理半天没反应」。改到子进程：失败静默，
         -- 下次开书/退出会再报一次进度，语义不变。
@@ -148,7 +145,6 @@ function M.setup(env)
     end
     -- 简繁切换：切完要把当前正文文件按新模式重拼一遍再热重载，
     -- 否则已经在看的这一章还是旧字形（下一章才会生效）。
-    -- 0.6.153：拆成「只存设置」和「重拼+热重载」两步——面板里点简繁时只存设置，
     -- 等面板关掉后再重载正文，否则热重载会把还开着的面板顶掉（用户看到弹窗自动消失）。
     function XRead:saveZhConvertSetting(mode)
         mode = (mode == "s" or mode == "t") and mode or "none"
@@ -163,7 +159,6 @@ function M.setup(env)
         local book, chapters, index = SHARED.book, SHARED.chapters, SHARED.index
         if not (ui and ui.document and book and chapters and index) then return end
         if SHARED.txt_path ~= ui.document.file then return end   -- 不是从阅读X打开的书
-        -- 0.6.148（D18）：漫画文档是 .cbz 包，绝不能拿正文 HTML 去覆盖它
         if tostring(SHARED.txt_path or ""):sub(-4) == ".cbz" then
             self:showInfo(_("漫画不支持简繁转换"))
             return
@@ -203,7 +198,6 @@ function M.setup(env)
 
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
 
-    -- 0.6.209：设置面板拆到 book_settings_panel.lua（本文件保留行为方法）
     require("xread.book.book_settings_panel").setup(env)
 end
 

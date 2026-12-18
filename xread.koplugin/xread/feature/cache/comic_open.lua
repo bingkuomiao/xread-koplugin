@@ -494,7 +494,6 @@ function XRead:_prefetchComicChapters(book, chapters, from_index, count)
                     else
                         ComicCache.clearDone(path)
                     end
-                    -- 0.6.148（D3）：身份清单（章节 url 打包时就知道）
                     ComicCache.writeMan(path, {
                         book = book.bookUrl or book.name,
                         chapter = ch and (ch.url or ch.chapterUrl) or "",
@@ -559,7 +558,6 @@ function M.setup(env)
         return del, freed
     end
 
-    --- 0.6.148（D3）：残缺包补页。预算截断/个别图失败会留下「能读但少页」的包（有 .cbz 无 .done）；
     --- archiver 不能往已写 zip 追加，故补页 = 后台整包重建，成功再写 .done，失败保持可读。
     --- 只在用户翻到别话（或离开）后才动手，避免读到一半文件被换掉。
     function XRead:_comicExtendIfNeeded(book, chapters, index, attempt)
@@ -626,7 +624,6 @@ function M.setup(env)
         local budget = tonumber(self:getSetting("comic_open_budget", "30")) or 30
         -- 首屏页数上限（0 = 整话全下）。一话 60 页时只等前 N 页就能进书，
         -- 剩下的页在后台补，读完 N 页之前基本已经补齐（见 _comicExtendIfNeeded）。
-        -- 0.6.161（D31）：默认从「整话」改成 20 页。
         -- 一话 40~60 张图时整话下完才出画面，就是首开慢的主因；
         -- 20 页足够先看两屏，剩余页由 _comicExtendIfNeeded 后台补齐（不影响阅读）。
         local pages_limit = tonumber(self:getSetting("comic_pages_limit", "20")) or 20
@@ -681,7 +678,6 @@ function M.setup(env)
             SHARED.book, SHARED.chapters, SHARED.index = book, chapters, start_index
             SHARED.is_comic = true
             SHARED.comic_layout = layout
-            -- 0.6.139：把「这本书是漫画」落盘，下次开书（含重启后）不必再数图片，
             -- 也不会因为章节缓存里有 "[图 N]" 占位文本而被打回文本分支。
             markComicBook(book)
             -- 0.7.10 方案B：开书落点记本地话号，供全局回收保护这本书的窗口。
@@ -745,7 +741,6 @@ function M.setup(env)
                 end
                 trim_queue(SHARED, SHARED._comic_job, math.max(0, batch), start_index, ranges)
             end
-            -- 0.6.148（D3）：本话如果不是完整包（预算截断/部分图失败），
             -- 在用户读到别的话之后后台整包重建补齐。这就是原代码注释里
             -- 提到、却从来没有实现过的 _comicExtendIfNeeded。
             self:_comicExtendIfNeeded(book, chapters, start_index, 0)
@@ -764,7 +759,6 @@ function M.setup(env)
                 end)
                 return
             end
-            -- 0.6.138：换文档必须走冻结重绘那条路（_openHtmlSeamless）。
             -- 原来直接 switchDocument 时旧阅读器一关，底衬（书架/首页）会被画出来
             -- —— 真机反馈的「翻页过程还是闪现我的书架页面」。
             self:_openHtmlSeamless(path, after_open)
@@ -775,7 +769,6 @@ function M.setup(env)
         end
 
         if ComicCache.packOk(path) then
-            -- 0.6.148（D3/D1）：包名只带「话号」，目录重排后可能指向另一话。
             -- 命中前核对身份清单，对不上就当未命中，删了重下（宁可多下一次，不可错图）。
             local cur_ch = chapters[start_index]
             local ok_id, why = ComicCache.identityOk(path, book.bookUrl or book.name,
@@ -828,7 +821,6 @@ function M.setup(env)
         -- 只下当前这一话：一话一包，点书到出画面从「N 话图」缩短到「一话图」
         local opts = { path = path, first = start_index, last = start_index,
             budget = budget, pages_limit = pages_limit }
-        -- 0.6.160（D28）：兜底两档。quick=true 只抓首屏若干页 + 12s 预算，拿到一页就开，余下交
         -- _comicExtendIfNeeded 后台重建（主线程冻结上限从 30s/90s 压到 ~12s）；
         -- quick=false 是 fork 起不来时的整包同步兜底。
         local function fallbackSync(quick)
@@ -940,7 +932,6 @@ function M.setup(env)
                 return true
             end)
         end
-        -- 0.6.158：这一话已经在后台预取 worker 里排队/下载时，不再单独 fork 一个进程。
         -- 两个子进程同时写同一个 .part/.cbz，会出现图错、IO 打满，真机表现为
         -- 「连续翻页多了越来越卡，其他按钮都没反应」。交给 worker 产出，这里只等包出现。
         local pref_key = tostring(book.bookUrl or book.name or "")
@@ -1000,7 +991,6 @@ function M.setup(env)
             waitToast()
             return
         end
-        -- 0.6.203r2：同一话已经有 fork 在写，就加入等待，绝不起第二个。
         -- 触发场景：下载 15~30s 期间用户再点一次这本书（或「正在取第 N 话」时又点）。
         -- 两条 fork 写同一个 .part，会互相删对方文件，最终 rename 失败 → 整话白下。
         do
@@ -1038,7 +1028,6 @@ function M.setup(env)
                 end
             end
         end
-        -- 0.6.150（D7）：首话下包也放子进程，主线程只轮询落盘。
         -- 0.6.223：fork/轮询统一收敛到 startAsyncPack，避免与「预取等待超时」两套逻辑漂移。
         startAsyncPack(opts, false)
     end

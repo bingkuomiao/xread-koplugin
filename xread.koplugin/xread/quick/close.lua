@@ -61,7 +61,6 @@ function M.setup(env)
         self._comic_open_ctx = nil
         -- 0.6.233：离开阅读器时加载牌必须一起收，不能把白牌留到首页/书架。
         guard(function() ComicPlate.close("release") end)
-        -- 0.6.193：换章标志也要一起清。关书时若正好有一次换章在跑，onCloseDocument 不会走 _endChapterTurn，只能等 8s 兜底；这 8s
         -- 内重开书会继续被当成「换章中」。 递增 _chapter_turning_gen 同时让兜底定时器失效。
         if SHARED._chapter_turning then
             SHARED._chapter_turning_gen = (tonumber(SHARED._chapter_turning_gen) or 0) + 1
@@ -86,7 +85,6 @@ function M.setup(env)
     function XRead:onCloseDocument()
         -- 热加载（追加新章节后刷新同一个文件）不算退出书籍
         if SHARED.reloading then return end
-        -- 0.6.155：关文档就停掉页尾守护的看门狗，避免阅读器已拆掉还在空转
         self:_stopFooterGuard()
         -- 结算本次阅读会话（阅读记录），跳章切换文档时也会走这里，之后由 onReaderReady 重新计时
         if SHARED.read_start and SHARED.book then
@@ -123,7 +121,6 @@ function M.setup(env)
         end
         local closing_comic = SHARED.is_comic and true or false
         if SHARED.txt_path == path then
-            -- 0.6.138 全流程日志：关书（跳章也会走这里，用 switching 区分）
             Plog.dlog("close_book", "file=%s chapter=%s/%s switching=%s read=%ss",
                 tostring(path:match("[^/\\]+$") or path), tostring(SHARED.index),
                 tostring(SHARED.chapters and #SHARED.chapters),
@@ -131,27 +128,22 @@ function M.setup(env)
                 tostring(SHARED.read_start and (os.time() - SHARED.read_start) or 0))
             -- 退出同步：关书时把当前章上传到云端。放在清空 SHARED.index 之前， 失败静默（后端刚判定不可达时直接跳过，不让关书卡在网络超时上）。
             self:_uploadProgressOnExit()
-            -- 0.6.119：退出时把刚读的书置顶书架缓存。openAtChapter 里的 0.5s 定时 上报可能因换章/快速退出被打断，这里在真正退出（非跳章）时再兜一次，
             -- 保证返回书架/首页时刚打开的书排在第一位。
             -- 0.6.276：进度写入收口到 _commitReadProgress（回首页/回书架都会先调一次），
             -- 这里再兜一次，任何关闭路径都不会把旧章节留在缓存里。
             if not SHARED.doc_switching then self:_commitReadProgress() end
             SHARED.txt_path = nil
             SHARED.txt_size = nil
-            -- 0.6.138：退出书籍（非跳章）时清掉漫画标记与页表， 否则回书架后再开小说，pageChapterIndex 会拿漫画的页表算章节号。 0.6.139：换章窗口里不清
             -- —— 换话时旧文档先关，而新文档的 onReaderReady 会按 .cbz 后缀自己复原；清掉反而让新话丢掉漫画状态。
             if not SHARED.doc_switching then
                 SHARED.is_comic, SHARED.comic_layout = nil, nil
             end
             restoreEndPopup()
             if BG.job and BG.job.path == path then stopBg("closed book") end
-            -- 0.6.116：真正退出书籍（非跳章/非热加载）时清除本书本地分片缓存， 这样目录页不再残留「已缓存」灰底，缓存样式严格跟随当前是否缓存。
             -- 跳章（doc_switching=true）也走 onCloseDocument，必须排除，否则会把刚 预缓存的章节清掉，导致来回翻章反复联网。
-            -- 0.6.142：关书不再整本删缓存。 原来的做法让「第二次打开秒开」在跨会话时永远不成立：每次开书都要 重下当前章 + 后续几章 + 上一章。现在只做三件事： 1)
             -- 记下本书最近使用时间（额度回收按它排序）； 2) 裁掉「上次读到位置 ±window」以外的旧分片，占用有上限； 3) 排一次空闲额度回收（正在看书就跳过，回书架才跑）。
             -- 目录灰底的语义也随之变成「本机已有这一章」，不再靠删缓存对齐样式。
             if not SHARED.doc_switching and SHARED.book then
-                -- 0.6.150（D8）：真正离开这本书（回书架/开别的书）时先停漫画预取队列： · terminate 正在下包的子进程并 waitpid 回收（原来只
                 -- isSubProcessDone 轮询、从不收尾，切话多了就留一堆僵尸）； · 顺手删掉 .part 残片，避免被下次的 junk 清理当成半成品。
                 -- 跳章/换话（doc_switching）不清：同一条队列要继续给新话打前站。
                 guard(function() self:_cancelComicPrefetch("close_book") end)
@@ -167,7 +159,6 @@ function M.setup(env)
                         end)
                     end
                     guard(function()
-                        -- 0.6.187（R10）：容量上限之外再带一个 TTL（默认 30 天，0=关闭）
                         local ttl_days = tonumber(self:getSetting("chapter_ttl_days", 30)) or 30
                         local ttl_sec = ttl_days > 0 and (ttl_days * 86400) or 0
                         cc:gcSoon(tonumber(self:getSetting("chapter_cache_mb", 64)) or 64, nil, ttl_sec)
@@ -177,7 +168,6 @@ function M.setup(env)
                     if cov and cov.trim then
                         guard(function() cov:trim(32) end)
                     end
-                    -- 0.6.143：漫画包按「留最近几话 + 总额」回收，只删包不动 _.comic
                     -- 0.7.10：当前话号由 trimComicCache 内聚写入本地话号文件（开书落点/关书
                     -- /预取落盘三处共用同一入口），这里不再单独写，避免多处口径漂移。
                     if SHARED.is_comic then
@@ -188,7 +178,6 @@ function M.setup(env)
                 end
             end
         end
-        -- 0.6.170（R1）：漫画关书释放 KOReader 全局 DocCache。 CBZ 每页都是一张位图，DocCache 会把它缓存到全局 LRU 里；关书后 插件自己的
         -- xread_books 清了，但 DocCache 仍攥着几十 MB。只在真正退出 漫画（非换话）时清，避免把刚打开的新一话缓存也清掉。
         if closing_comic and not SHARED.doc_switching then
             local cleared = guard(function()
@@ -198,14 +187,11 @@ function M.setup(env)
             end)
             Plog.dlog("close_book", "doccache_clear ok=%s", tostring(cleared))
         end
-        -- 0.6.170（R2）：关书完成后再释放目录表；跳章窗口保留给新文档。
         if not SHARED.doc_switching then
             self:releaseReadingState("close_book", true)
         end
     end
-    -- 0.6.158：末尾等待提示。用 toast（自动消失）而不是 showInfo 弹窗， 等待本身不该打断阅读；2.5s 内不重复弹，连点也只出现一次。
 
-    -- 0.6.158：末尾等待提示。用 toast（自动消失）而不是 showInfo 弹窗， 等待本身不该打断阅读；2.5s 内不重复弹，连点也只出现一次。
     function XRead:_endBookWaitToast()
         local now = os.time()
         if (self._end_wait_toast_at or 0) >= now then return end
@@ -224,7 +210,6 @@ function M.setup(env)
         -- 读到末尾前再兜一次：任何路径把 end_document_action 恢复成别的值时， KOReader 会在最后一页执行原生结束动作（打开文件管理器/下一本），
         -- 真机表现就是连续翻页突然闪回书架。
         disableEndPopup()
-        -- 0.6.161（D32）：上一次热重载还没结束时，末尾连点只当「等待」。 旧写法会再排一次 hotReload：同一份文件被连续解析两遍，
         -- 真机表现就是「读完最后一页卡住、按钮没反应」。
         if SHARED.reloading then
             Plog.dlog("end_of_book", "wait_reloading")
@@ -232,7 +217,6 @@ function M.setup(env)
         end
         local size = fileSize(path)
         logger.dbg("xread EndOfBook", path, "size", tostring(size), "loaded", tostring(SHARED.txt_size))
-        -- 0.6.168：本批读完一律「按批增量加载」——直接开下一批新文档， 不再把后台追加变大的同一份 HTML 整体 reloadDocument。 旧路径实测
         -- 762ms（crengine 重解析整份文档 + 重排版）；按批开新文档 在 perf_boundary 里只有 38.4ms，且文档始终只装一批，内存更稳。
         if SHARED._chapter_turning then
             Plog.dlog("end_of_book", "wait_turning reason=%s file=%s",
@@ -241,7 +225,6 @@ function M.setup(env)
             self:_endBookWaitToast()
             return true
         end
-        -- 0.6.158：末尾等待提示。用 toast（自动消失）而不是 showInfo 弹窗， 等待本身不该打断阅读；2.5s 内不重复弹，连点也只出现一次。
         -- 0.6.236：续章必须从「屏上文档真正读到的最后一章」往后开，不能只看 doc_last （本地 TXT 一次拼多章，doc_last
         -- 只记起点时下一批会重开本文件里已有的章）。
         local last_ch = math.max(tonumber(SHARED.doc_last) or 0, tonumber(SHARED.index) or 0)
@@ -249,12 +232,10 @@ function M.setup(env)
         Plog.dlog("end_of_book", "doc_last=%s total=%s comic=%s size=%s",
             tostring(SHARED.doc_last), tostring(total_ch),
             tostring(SHARED.is_comic or false), tostring(size))
-        -- 0.6.116：往后续章也要跳过 isVolume 卷标题（无正文）， 否则序章读完 → 落到「第一卷 紫霞宗」卷节点 → 取空正文弹「没有获取到正文」。
         local next_readable = (total_ch > 0 and last_ch < total_ch)
             and XUtil.resolveReadableIndex(SHARED.chapters, last_ch + 1, 1) or nil
         if next_readable then
             local target = next_readable
-            -- 0.6.158：同一个目标章已经排过队就不再排第二次。
             local pend_path = SHARED._end_turn_path
             local pend_target = tonumber(SHARED._end_turn_target)
             local pend_at = tonumber(SHARED._end_turn_at) or 0
@@ -281,18 +262,15 @@ function M.setup(env)
                 last_ch, target, tonumber(size) or 0)
             UIManager:nextTick(function()
                 self:runQuiet(function()
-                    -- 0.6.168：按批增量加载：开下一批新文档，落点=下一章第一页。
                     self:_openChapterPrefetched(SHARED.book, SHARED.chapters, target, nil, "start")
                 end)
             end)
             return true
         end
-        -- 没有下一章了：文件被后台追加过时怎么处理。 0.6.188（R6/O8）：旧写法无条件拿同一份文件整体 reloadDocument，实测 762ms （crengine
         -- 要重解析全文 + 重排版），而且它先把 doc_last 推到 file_last 再重载， 重载一旦被打断（连点/换书/触摸抑制窗口），账本就超前，后面换算必然越界。
         -- 现在改成三级： ① 尾部章节在目录里可寻址 → 走和正常续章同一条「按批增量」路径（实测 38ms 级） ② 不可寻址但文件确实变长 → 才整份热重载，且失败回滚账本 ③
         -- 文件没变长 / 没有新增章 → 什么都不做（避免无意义重解析）
         if SHARED.txt_size and size > SHARED.txt_size + 512 then
-            -- 0.6.193：txt_size 不再在进入分支前就提交。旧写法先写 size，reload 失败后
             -- 不恢复，下一次末章判断 size > txt_size + 512 恒为假，尾部章节永远不重试。
             local prev_txt_size = SHARED.txt_size
             local doc_end = tonumber(SHARED.doc_last) or 0
@@ -320,7 +298,6 @@ function M.setup(env)
             end
             if plan == "reload" then
                 -- ② 尾部不可寻址（目录比文件短/目录已过期）：整份重载是唯一能补全末章的办法。
-                -- 0.6.193：账本（doc_last/txt_size）改为「成功才提交、失败必回滚」。 旧写法先提交再判 doc_now.file==path ——
                 -- reload 的本来就是同一个 path， 失败时旧文档还挂着，判断恒真，回滚永远不执行；txt_size 也早就被改掉。
                 local prev_doc = SHARED.doc_last
                 SHARED.doc_last = file_end
@@ -525,7 +502,6 @@ function M.setup(env)
                     tostring(skeleton_layer), close_mode, tostring(direct == true))
                 Autotest.flush()
             end
-            -- 0.6.111：保留 FM 兜底。只有首页确实同步建成、且当前在栈里时才抬到最上； 异步 Skeleton 路径不抬任何东西，等 showHome 自己用新首页替换。
             if home_ready then
                 -- onHome/onClose 之后 KOReader 可能把文件管理器放到栈顶，盖住首页。 优先把首页「抬」到 FM 之上（HomeView.raise
                 -- 只重排窗口栈 + ui 刷新）。 原来无条件 close(FM)：FM 是全屏 widget，拆除时 KOReader 会排一次整屏 full， 在
@@ -557,7 +533,6 @@ function M.setup(env)
                     tostring(fm_top))
                 Autotest.flush()
             end
-            -- 0.6.198：关书是回收的最佳时机（文档已拆、缓存仍占堆）
             guard(function() self:memGuard("close") end)
             -- 工具栏「首页」直返：面板已以 repaint=false 关闭，首页也已在 ReaderUI 还盖着时建好；这里只做一次整屏提交，避免中间露出正文帧。
             if direct then

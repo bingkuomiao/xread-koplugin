@@ -346,8 +346,14 @@ function GridShelfWidget:_build(keep_page)
     Perf.flush("shelf_card_image")
 
     Perf.begin("shelf_build_footer")
+    -- 0.7.70：第 1 页左箭头在有「回首页」回调时也要可点，点击走 _prev -> _go_home；
+    -- 修复前 Pager.footer 未传 opts，can_prev 只看 page > 1，第一页左键永远是灰的。
+    local can_prev = self.page > 1
+        or type(self.opts and self.opts.on_swipe_back) == "function"
     local footer = Pager.footer(sw - margin * 2, footer_h, self.page, self.pages,
-        function(delta) if delta < 0 then self:_prev() else self:_next() end end)
+        function(delta) if delta < 0 then self:_prev() else self:_next() end end,
+        { can_prev = can_prev })
+    self._footer = footer
     self:_add(layers, margin, sh - margin - footer_h, footer)
     Perf.finish("shelf_build_footer")
     local previous = self[1]

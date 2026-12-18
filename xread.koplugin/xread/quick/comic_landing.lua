@@ -27,7 +27,6 @@ function M.setup(env)
                     and footer.ui and footer.ui.document
                     and footer.ui.document.file == SHARED.txt_path
                 if is_xread then
-                    -- 0.6.128：门控已移除，页码由 ReaderFooter 原生绘制。 0.6.173：以文档自身为准。换章那一瞬
                     -- footer.pageno/pages 可能还是 上一份文档的缓存值（真机就是「跳 174 后右下角 1 / 73」——73 是旧
                     -- 文档的页数，新文档其实只有 6 页/章）。
                     local doc = footer.ui and footer.ui.document
@@ -35,7 +34,6 @@ function M.setup(env)
                         or footer.pageno or 1
                     local pages = (doc and doc.getPageCount and doc:getPageCount())
                         or footer.pages or 1
-                    -- 0.6.176：页码诊断（调试级别，进 xread_debug.log）。 src 标明这次用的是哪条分支，配合 first/last/doc/dpath
                     -- 一眼看出 「记账是否属于屏上这份文档」——「1 / 66」「1 / 7」这类问题都从这里定位。
                     local toc
                     local function logpick(src, out)
@@ -56,7 +54,6 @@ function M.setup(env)
                         end
                         return out
                     end
-                    -- 0.6.138：漫画包没有 TOC，显示「本话内第几页 / 本话共几页」，
                     -- 而不是整包页码（一包 5 话时后者会显示成 137/300 这种，对不上任何一话）。
                     local cl = SHARED.comic_layout
                     if type(cl) == "table" and #cl > 0 then
@@ -73,13 +70,11 @@ function M.setup(env)
                         end
                     end
                     local tm = footer.ui and footer.ui.toc
-                    -- 0.6.175：toc 是懒加载的（resetToc 只置 nil，fillToc 用到才建）。
                     -- 换文档后不主动 fill，就会一直读到上一份文档留下的旧表。
                     if tm and not tm.toc and tm.fillToc then
                         guard(function() tm:fillToc() end)
                     end
                     toc = tm and tm.toc
-                    -- 0.6.173：目录刚建好的一两秒里，所有条目 page 都还是 1（页码未算）， 二分命中会落到最后一条，next_start 取不到 →
                     -- 用「文档总页数」兜底， 真机表现为跳章后右下图示成「1 / 73」，翻一页才变回「1 / 6」。
                     -- 这里先把条目整理成「有效页码序列」：过滤空标题、要求页码单调递增； 不满足就退回同一份文档上一次算好的快照（TOC 中途被清空时也能顶住）。
                     local entries, valid = {}, false
@@ -97,14 +92,12 @@ function M.setup(env)
                         for i = 2, #entries do
                             if entries[i] <= entries[i - 1] then valid = false break end
                         end
-                        -- 0.6.175：用「首条标题 == doc_first 那一章的标题」判断目录是否过期。 0.6.176 删除该判断：运行时
                         -- chapters[N] 的标题与 N 并不严格对应 （chapters[151] 实测是「第150章」、chapters[401]
                         -- 是「第410章」）， 这条校验会把**有效**的目录判成过期，整段走回退 → 页码冻结。 目录是否可用只看它自身：条目标题非空、页码从 1
                         -- 起单调递增、 末条页码不超过文档总页数（换文档后旧表页码会越界，仍能拦住）。
                         if valid and entries[#entries] > pages then valid = false end
                     end
                     local doc_file = footer.ui and footer.ui.document and footer.ui.document.file
-                    -- 0.6.176：章数记账（doc_first..doc_last）只在「文件对得上」时可信。 switchDocument
                     -- 失败时屏上还是上一份文档（真机：11 章 66 页， 记账却只有 1 章），按它估章页数会算出「1 / 7」这种恒定值。
                     local doc_span
                     if not (doc_file and SHARED.doc_path and doc_file ~= SHARED.doc_path) then
@@ -178,22 +171,17 @@ function M.setup(env)
             -- 底栏左侧章节名：跳章 / 换文档后 toc 可能还没重建， getTocTitleByPage 返回空串 → 底栏只剩右边页码（用户反馈的「只有右边没有左边」）。
             -- xread 的书用章节表兜底，保证左边永远有可读的章节名。
             ReaderFooter.textGeneratorMap.book_chapter = function(footer)
-                -- 0.6.128：门控已移除，左侧章节名由 ReaderFooter 原生绘制。
                 local is_xread = SHARED.txt_path and footer.ui and footer.ui.document
                     and footer.ui.document.file == SHARED.txt_path
                 local title
                 if is_xread then
-                    -- 0.6.170（R4）：xread 书优先用章节表标题（与工具栏同一来源）。 原生 getTocTitleByPage 读的是正文 h2
-                    -- 原文；源站标题繁简/异体字 与 API 标题不一致时，会出现页脚繁体、工具栏简体的错位。 0.6.178：移除 0.6.171/172
                     -- 的落点钉章（hold），理由见 _refreshFooterChapterNow 顶部注释：它会掩盖真实错章。
                     local tm = footer.ui and footer.ui.toc
                     if tm and not tm.toc and tm.fillToc then
                         guard(function() tm:fillToc() end)
                     end
                     local idx, idx_src
-                    -- 0.6.175：文档第 1 页必然是 doc_first 那一章（HTML 从它开始拼）。 换文档瞬间 toc
                     -- 可能还是上一份的，pageChapterIndex 会算成旧章， 直接按 doc_first 定章最稳（真机就是「正文第175章、页尾第174章」）。
-                    -- 0.6.176：只有「记账确实属于屏上这份文档」时才敢这么钉， 否则会把页脚永久锁在落点章（正文往后翻、页尾不动）。
                     -- 0.6.236：页码以文档为准（footer.pageno 会滞后一页甚至停在上一份文档， 那一页正好又命中「第 1 页 = doc_first」→
                     -- 页脚锁在上一章，正文却已到下一章）。
                     local dpg = (footer.ui and footer.ui.document
@@ -211,8 +199,6 @@ function M.setup(env)
                     end
                     local ch = (SHARED.chapters and SHARED.chapters[idx]) or {}
                     title = ch.title or ch.name
-                    -- 0.6.176：页脚诊断（调试级别）。左侧章名/右侧页码对不上时，这一行 足以定位根因：记账过期(first/last 与 doc 不符)、TOC
-                    -- 未建好(toc=0)、 页码滞后(pageno 与 doc 差一)。0.6.178 起不再有 hold 分支。
                     local toc_title, doc_name, toc_n = "", "-", 0
                     guard(function()
                         local ui = footer.ui

@@ -21,7 +21,6 @@ local M = {}
 local _timers = {}
 local _paints = {}
 
--- v0.6.133：重绘冻结状态。声明放在文件最前面，因为 M.commit()/M.close() 都要用
 -- （Lua 的 local 只对声明之后的代码可见，写成函数定义之后再声明就成了另一个空表）。
 -- 语义：active 期间 UIManager._repaint 直接 return（缓冲不画、屏不刷）；
 --       gen 是代次，只有最后一代有权解除；defer_gen 记录「等待下一个人接手」的那一代。
@@ -92,15 +91,11 @@ local function perf(fmt, ...)
     probe(function() logger.dbg("[XRead][Perf] " .. msg) end)
 end
 
--- 0.6.195：非 e-ink（模拟器 / 普通 LCD）上把整屏 full 降成 ui。
 -- full 在 SDL 上是一次整窗重画：WSLg/桌面下会白闪，鼠标指针在那几帧里看不见指到哪
--- （用户 0.6.193 反馈的现象）。e-ink 上 full 是清残影必需的物理全刷，不能降。
 -- 只在「整屏」语义上降级；局部区域请求本来就是 ui/partial。
 local _full_mode_cache
 function M.full_mode()
     if _full_mode_cache then return _full_mode_cache end
-    -- 0.6.200：三档波形的验收基线需要能强制模式（只在测试环境里设）。
-    -- 生产不设这个变量，行为与 0.6.195 完全一致。
     local forced = os.getenv("XREAD_REPAINT_MODE")
     if forced == "full" or forced == "ui" or forced == "partial" or forced == "fast" then
         _full_mode_cache = forced
@@ -117,7 +112,22 @@ function M.full_mode()
     return _full_mode_cache
 end
 
---- 统一标脏出口（v0.6.204）。
+--- 0.7.70：大块白色模态面板（设置/更多/信息卡）的刷新模式。
+--- PW3 等 REAGL 墨水屏上，GC16_FAST 局部刷新在「大片白底覆盖旧正文」时擦不干净，
+--- 真机会看到旧正文黑字从弹窗里透出来（IMG_4271）。改用 KOReader 内部的
+--- "[partial]"（no-merge partial）：Kindle 驱动会把 REAGL 局部更新升成
+--- UPDATE_MODE_FULL，整块区域清底而无整屏黑闪；非墨水屏/LCD 仍用 ui。
+function M.panel_mode()
+    local forced = os.getenv("XREAD_REPAINT_MODE")
+    if forced == "ui" or forced == "full" then return forced end
+    local ok, eink = guard(function()
+        local Device = require("device")
+        return Device and Device.hasEinkScreen and Device:hasEinkScreen() == true
+    end)
+    if ok and eink then return "[partial]" end
+    return "ui"
+end
+
 -- 以前 8 处业务代码直接写 UIManager:setDirty(x, "full")，绕过了 full_mode()：
 -- 在模拟器/LCD 上仍按 e-ink 语义整窗重画（白闪、指针消失），而首页那批已经
 -- 走 full_mode() 的地方不会。这里收成一个入口，业务侧只允许调本函数。
@@ -139,7 +149,6 @@ function M.setDirty(target, mode, region)
     UIManager:setDirty(target, mode, region)
 end
 
--- 0.6.195：非 e-ink 上把 KOReader 自己的 "fast" 波形也降成 "ui"。
 -- 回首页时 ReaderUI 关闭 → KOReader 会新起一个 FileManager 实例并 show(fast)；
 -- 在 SDL 上 fast 仍是一次整窗重画（日志 Enqueued full），就是回首页那一下白闪、
 -- 鼠标指针看不见。e-ink 上 fast 是 A2 局部波形，必须保留，所以只改非 e-ink。
@@ -254,7 +263,6 @@ function M.full_later(key, delay, target)
 end
 
 ----------------------------------------------------------------------
--- 统一整屏刷入口（v0.6.82 收敛 full 次数）。
 --
 -- 背景：一次「关闭浮层 → 紧接着 show 新卡」在 KPW3 上是两次物理全刷（各
 -- 300~500ms 黑闪）：关闭侧为清残影刷一次，show 侧为清底防透字又刷一次。
@@ -267,7 +275,6 @@ end
 --                     延迟一小段合并；期间若来了 M.commit() 或新的 after(同 key)，
 --                     这次就撤销——避免「关 A→开 B」刷两次。
 --
--- 注意：A 类绝不能降级为延迟/局部刷，否则 0.6.81 修的「正文透字」会复发。
 ----------------------------------------------------------------------
 local SURFACE_KEY = "surface.after"
 local surface_gen = 0   -- 代次：commit 后递增，使挂起的 after 回调自动失效
@@ -282,9 +289,7 @@ local DEFER_WINDOW = 0.25
 function M.commit()
     surface_gen = surface_gen + 1
     M.cancel(SURFACE_KEY)
-    -- 0.6.133：若上一步是「关旧浮层，等下一 tick 再开新面板」（Repaint.close(w,"defer")），
     -- 这里就是那个「接手的人」：解除冻结时的一次整屏 full 同时覆盖「关掉旧面板」和
-    -- 「画上新面板」，不再像 0.6.132 那样关一次 full、开再一次 full（相隔 ~52ms 两次黑闪）。
     if _freeze.defer_gen then
         local g = _freeze.defer_gen
         _freeze.defer_gen = nil
@@ -310,7 +315,6 @@ function M.after(delay)
     end)
 end
 
---- 0.6.132：关闭「全屏 / 半透明覆盖层」的统一出口。
 --
 -- 依据 KOReader v2026.07.1 的 uimanager.lua：
 --   UIManager:close(w) 不传 refreshtype 时会调用 _refresh(nil)，而 _refresh
@@ -335,9 +339,7 @@ function M.close(widget, mode)
     if not widget then return end
     surface_gen = surface_gen + 1
     M.cancel(SURFACE_KEY)
-    -- 0.6.133：跨 tick「关旧 → 开新」的 defer 模式。
     --
-    -- 0.6.132 的代价：行点击是「先 dismiss() 再 nextTick(动作)」，两次整屏 full 相隔
     -- ~52ms（实测），真机上就是连闪两下黑。同一 tick 内的关启 KOReader 自己会合并，
     -- 跨 tick 的合并不了，只能把「关」这一侧的刷推迟到「开」那一侧。
     --
@@ -361,17 +363,19 @@ function M.close(widget, mode)
     end
     -- 0.7.68：默认关闭不再整屏 full（e-ink 每次 full 都是 300~500ms 黑闪）；
     -- 关闭弹层/面板改用 ui 波形一次性重画，仅显式传 "full" 时才整屏全刷。
+    -- 0.7.70：大面板在墨水屏上默认用 "[partial]" 清底（见 panel_mode）；调用方未显式
+    -- 传 mode 时跟随 widget 上屏时记录的刷新模式，避免只清上屏、关窗仍走 ui。
+    if not mode then mode = widget._xread_refresh_mode end
     if (mode or "ui") == "full" then mode = M.full_mode() end
-    UIManager:close(widget, mode or "ui")
+    local close_mode = mode or "ui"
+    UIManager:close(widget, close_mode)
     M.stats.full_close = (M.stats.full_close or 0) + 1
-    perf("close full mode=%s", tostring(mode or "full"))
+    perf("close mode=%s", tostring(close_mode))
 end
 
 ----------------------------------------------------------------------
--- v0.6.133：真正的「冻结重绘」。
 --
 -- 用途：换文档（switchDocument）期间让屏幕保持旧正文，避免「闪首页 / 闪白屏」。
--- 0.6.113 起这段逻辑一直指望 KOReader 官方的 UIManager:setSuspendRepaints()，
 -- 但该方法只在较新版本的 KOReader 里才有（v2026.07.1 完全没有），pcall 把
 -- 「调用不存在的方法」静默吞掉后 owned_freeze 恒为 false —— 冻结与随后的
 -- settle 全刷在这些设备上是彻头彻尾的死代码。
@@ -454,9 +458,7 @@ function M.is_render_suspended()
 end
 
 ----------------------------------------------------------------------
--- v0.6.133：按需补刷（换章 settle）。
 --
--- 冻结恢复后正文可能还在 crengine 里补渲染，0.6.122 用「0.35s / 1.1s 各补一次
 -- 整屏 full」兜底。但冻结真正生效以后，这两次补刷在快设备上是纯浪费：
 -- 实测 resume 帧、0.35s 帧、1.1s 帧三者 MD5 完全相同 —— 每换一章白白多黑闪两次。
 --

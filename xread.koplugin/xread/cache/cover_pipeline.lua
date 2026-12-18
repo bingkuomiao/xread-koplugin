@@ -1,4 +1,3 @@
--- xread/cache/cover_pipeline.lua — 封面预取/异步抓取/重试（0.6.206 从 main.lua 首批拆出）
 local Safe = require("xread.core.err").scope("coverpipeline")
 local logger = require("logger")
 local ffiutil = require("ffi/util")
@@ -209,7 +208,6 @@ function XRead:_startCoverRetryLoop(view, on_cover)
                 fetched = true
                 books = BookFilter.filterReadable(books)
                 self._shelf_books = books
-                -- 0.6.192：封面循环每 10 轮也会拉一次元数据，这里同样只能合并，
                 -- 否则会把「刚读的书在最前」的本地顺序 + 较新进度冲掉。
                 Safe.safe(function()
                     local local_books = self.meta_cache:getShelf(nil)

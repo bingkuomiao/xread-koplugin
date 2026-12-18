@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/core/swipe_gate.lua
--- 左右滑动的执行闸门（0.6.162 / D34）。
 -- 纯函数，不依赖 UI/设置实例，方便单测：
 --   mode = "edge"（只认边缘，默认） / "double"（同向 1.2s 内连划两次） / "off"
 --   last = 上一次待确认手势 { dir = "east"|"west", at = os.clock() }

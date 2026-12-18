@@ -88,7 +88,6 @@ function M.setup(env)
     end
 
 function XRead:showReaderCatalog(page, order)
-    -- 0.6.170（重入）：用户连点「目录」时，第二次不要再关掉刚建好的目录重建。
     -- 翻页/缓存回调会带 page/order 参数，那些重建必须允许。
     if page == nil and order == nil and self._catalog_view
         and not self._catalog_view._miu_closed then
@@ -107,7 +106,6 @@ function XRead:showReaderCatalog(page, order)
         self:showInfo(_("请从书架打开书籍"))
         return
     end
-    -- 0.6.137：同上——目录的「在读」高亮取自 SHARED.index，
     -- 翻页后立刻点目录时防抖还没跑，会把「在读」标在上一章。先同步重算一次。
     guard(function()
         if self._refreshReaderChromeFromPage then self:_refreshReaderChromeFromPage() end
@@ -152,20 +150,15 @@ function XRead:queueCatalogJump(view, book, chapters, i)
 end
 
 function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
-    -- 0.6.170：目录重入保护。双击同一章时第一下已经收掉目录并开始换文档，
     -- 第二下会再排一次 _openChapterPrefetched（两次 switchDocument 抢同一个 ReaderUI）。
     local _jump_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(i)
     local _jump_now = wallClock()
-    -- 0.6.186（O5）：与 openAtChapter 同步收窗 1.5s → 0.8s（只拦真实双击）
     if self._catalog_jump_key == _jump_key
         and (_jump_now - (self._catalog_jump_at or 0)) < 0.8 then
         Plog.dlog("catalog_tap", "dedupe i=%s", tostring(i))
         return
     end
     self._catalog_jump_key, self._catalog_jump_at = _jump_key, _jump_now
-    -- 0.6.123：目录点哪就开哪，不再偷偷跳过卷标题。
-    -- 0.6.116 曾在这里用 resolveReadableIndex 把卷标题（isVolume）跳到下一章，
-    -- 根因是当时取空正文会弹窗；0.6.122 已改成「取不到正文用标题占位、绝不弹窗」，
     -- 跳过逻辑失去意义反而违背用户意图——点「第一卷 紫霞宗」却跳到第一章正文。
     -- 现在卷标题本身也是一章：有正文就显示正文，无正文就显示标题占位，绝不改落点。
     if os.getenv("XREAD_DIAG") == "1" then
@@ -176,7 +169,6 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
     Plog.dlogd("catalog_tap", "i=%s total=%s title=%s cur=%s",
         tostring(i), tostring(chapters and #chapters),
         tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.index))
-    -- 0.6.138：点「已经在当前文档里」的章节不再重载文档，直接定位到该章起始页。
     -- 真机反馈：在当前章第一页打开目录、双击当前章，屏幕会黑一下并重新加载一遍
     -- （漫画更明显：要重新解析整个 CBZ）。同一份文档里跳章本来只是 GotoPage 的事。
     do
@@ -193,7 +185,6 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
             if type(cl) == "table" and #cl > 0 then
                 page = select(1, ComicLayout.rangeOf(cl, i))
             else
-                -- 0.6.173：这里过去直接拿原生 toc[i-df+1]。
                 -- 原生 toc 第一条是 HTML <title> 生成的无内容条目，真实章节从第二条起，
                 -- 于是「点目录第151章」会定位到第150章的起始页（用户实测）。
                 -- 用过滤空标题后的条目表，下标才与章节号对齐。
@@ -217,7 +208,6 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
         end
     end
     if self._switch_overlay and self._switch_overlay ~= view then
-        -- 0.6.133：这里关的是「另一个插件实例遗留的等待浮层」（FM / ReaderUI 各一份），
         -- 纯关闭且紧接着就要进入换章冻结。裸 close 会被兜底成整屏 partial，
         -- 把底下的旧正文先画出来一帧再冻结 —— 用户看到的就是「闪一下再跳章」。
         guard(function() Overlay.close(self._switch_overlay, { channel = "catalog" }) end)
@@ -231,7 +221,6 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
             guard(function() Overlay.close(view, { channel = "catalog" }) end)   -- 0.6.212：统一关闭 + full
         end
     end)
--- 0.6.117：目录点未缓存章节也走子进程预取 + 非阻塞等待，浮层盖着底衬，正文就绪后 openAtChapter 切换，失败由浮层兜底计时器收掉。
 -- 0.6.229（缺陷）：此处原来不带 land。漫画一话一包，换包后 doc sidecar 记着上次页码，「目录点第 8 话」落到 3/17（日志实测无 comic_land arm）。
 -- 跳章语义就是「从头看这一话」，漫画必须显式章首；小说按章拼 HTML、首帧即章首，不加 land 以免多余 GotoPage。
     local _land = isComic(book) and "start" or nil
@@ -251,7 +240,6 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, o
         back_label = opts and opts.back_label,
         reopen = reopen,
         on_back = function(view)
-            -- 0.6.131：书架/离线入口——先整屏 full 刷干净再建书架。
             -- 原来 forceRePaint() 在队列为空时会被兜底成「整屏 partial」，
             -- 目录的按钮线条会半透明地留在正文上，再被书架盖掉。
             self._catalog_view = nil

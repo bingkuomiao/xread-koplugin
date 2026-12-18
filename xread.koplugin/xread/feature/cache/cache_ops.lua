@@ -25,7 +25,6 @@ function M.setup(env)
     local readable_error = env.readable_error
     local reapSubProcess = env.reapSubProcess
     function XRead:removeBookFlow(book)
-        -- 0.6.179：删掉 os.clock「2 秒去重」（CPU 时间口径让窗口长达数分钟，会吞掉用户长按）；
         -- 防重入改看确认框是否开着（见 _confirmRemoveBook），框一关就恢复。
         if book then
             if Autotest.enabled() then
@@ -117,7 +116,6 @@ function M.setup(env)
         -- 整本缓存是一条 SSE 长连接，几千章要跑几分钟。原来在 UI 线程同步跑，
         -- 这段时间界面完全无响应、无进度、不可取消，用户只能强杀 KOReader。
         -- 改成：子进程消费 SSE 并写进度文件，主进程轮询显示进度（网络不再占 UI 线程）。
-        -- 0.6.138 全流程日志：整本缓存到服务器（起点）
         Plog.dlog("cache_book", "begin book=%s count=%d", tostring(book and book.name), wanted)
         Trapper:wrap(function()
             local opts = {

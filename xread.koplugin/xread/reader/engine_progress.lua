@@ -16,7 +16,6 @@
 -- 只在 direct-paint 阶段生效：加载完成（percent == nil）后不补刷，
 -- 与核心一致，交给随后阅读器的整屏刷新覆盖，避免额外闪一次。
 --
--- 说明：沿用核心的「首次延迟 + 500ms 节流」。0.6.196 起首次延迟按屏幕分档：
 -- 非 e-ink 0.3s（点了就有反馈，快开不会闪），e-ink 仍 2s（避免整屏刷新闪动）。
 -- 只改变出现时机与落点，不改核心的绘制逻辑。XREAD_OPEN_PROGRESS_INITIAL / _UPDATE 仅自动验收使用。
 
@@ -38,7 +37,7 @@ M.update_delay = .5
 
 local INSTALLED = false
 local ORIGINAL
-local mode = "center"    -- center | hide | native
+local mode = "hide"      -- hide | center | native（0.7.70 起默认隐藏）
 
 local widget             -- 复用的进度条
 local label              -- 复用的「正在打开…」文字
@@ -176,7 +175,6 @@ end
 
 --- 装补丁（幂等）。真正的「替换 ReaderRolling.showEngineProgress」只在这里做一次。
 local function ensure_installed()
-    -- 0.6.196：出现阈值按屏幕分档。e-ink 上整屏刷新本身要几百毫秒，
     -- 300ms 就弹进度条会「闪一下」，维持核心的 2s；LCD/桌面下 300ms 已经能感觉到等待，
     -- 提前到 0.3s 更符合「点了就有反馈」，也不会因为快开（<300ms）而闪。
     if not INSTALLED and M.initial_delay == 2 then
@@ -208,7 +206,7 @@ end
 -- 还是默认居中，核心原生的左上角进度条都照旧画出来，开关等于摆设。
 function M.set_mode(next_mode)
     local v = tostring(next_mode or "")
-    if v ~= "center" and v ~= "hide" and v ~= "native" then v = "center" end
+    if v ~= "center" and v ~= "hide" and v ~= "native" then v = "hide" end
     if mode ~= v then
         mode = v
         reset()

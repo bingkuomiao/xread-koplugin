@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/xreadui/empty_state.lua
--- 空状态（0.6.200/0.6.201）。
 --
 -- spec：icon / title / hint 收敛成一份，页面只负责摆放：
 --   shelf    书架 0 本
@@ -7,7 +6,6 @@
 --   stats    没有阅读记录
 --   cache    暂无缓存
 --   timeline 没有阅读足迹
--- 0.6.201 起支持全屏空态页（M.dialog），供搜索无结果这类「页面级」场景使用。
 
 local CenterContainer = require("ui/widget/container/centercontainer")
 local VerticalGroup = require("ui/widget/verticalgroup")

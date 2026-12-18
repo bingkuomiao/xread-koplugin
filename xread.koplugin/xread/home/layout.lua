@@ -177,7 +177,6 @@ function M._build_header(self, children, m)
     end,self.opts.on_battery,2)
     add("time",measured(time_string,label_face,true)+inside*2,function(w)
         time_cell=Ui.text(time_string,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
-        -- 0.6.179：时间块每分钟单独标脏重绘。原来直接返回 TextBoxWidget，它只覆写
         -- 自己那块 bb；一旦底下被弹层遮罩压过，重绘后这块就和周围不是同一个白。
         -- 套一层无边框白底 frame，保证每次重绘都把整格刷成与顶栏一致的纸白。
         return fixed_frame(w, m.header_h, {

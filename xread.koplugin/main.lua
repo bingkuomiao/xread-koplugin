@@ -9,15 +9,13 @@ local Perf = require("xread.core.perf")
 local DataStorage  = require("datastorage")
 local LuaSettings  = require("luasettings")
 local UIManager    = require("ui/uimanager")
-local Poll         = require("xread.core.poll")
-local Overlay      = require("xread.ui.overlay")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local ConfirmBox   = require("ui/widget/confirmbox")
 local Trapper      = require("ui/trapper")
 local Event        = require("ui/event")
-local Screen       = require("device").screen
+local Device       = require("device")
+local Screen       = Device.screen
 local util         = require("util")
-local XUtil = require("xread.core.util")
 local lfs          = require("libs/libkoreader-lfs")
 local logger       = require("logger")
 local _            = require("gettext")
@@ -32,14 +30,11 @@ local WallClock = require("xread.core.wall_clock")
 local wallClock = WallClock.now
 local MetaCache = require("xread.cache.meta_cache")
 local Repaint = require("xread.xreadui.repaint")
-local ComicPlate = require("xread.reader.comic_plate")
-local MiuiUtil = require("xread.xreadui.util")
 local HeroInfo = require("xread.xreadui.hero_info")
 local BookExport = require("xread.book.book_export")
 local BackendProbe = require("xread.net.backend_probe")
 local ProgressToast = require("xread.ui.progress_toast")
 local EngineProgress = require("xread.reader.engine_progress")
-local ComicLayout = require("xread.reader.comic_layout")
 local ActivityStatus = require("xread.core.activity_status")
 local MessageBox = require("xread.ui.message_box")
 local XRead = WidgetContainer:extend{
@@ -48,6 +43,32 @@ local XRead = WidgetContainer:extend{
     version = LocalUtil.readPluginVersion(),
 }
 local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/xread.lua"
+-- 0.7.70：Kindle 原生合盖熄屏/锁屏。KOReader 已接通霍尔传感器（合盖休眠/开盖唤醒），
+-- 但全新设备未写过 kindle_hall_effect_sensor_enabled 时传感器可能保持关闭。这里仅在
+-- 用户从未设置过时默认开启；原生菜单已有选择（Disable cover events）原样尊重。
+local function ensureKindleCoverEvents()
+    local powerd = Device and Device.powerd
+    if not powerd or type(powerd.hasHallSensor) ~= "function" or not powerd:hasHallSensor() then
+        return false
+    end
+    local settings = G_reader_settings
+    if settings and type(settings.has) == "function"
+        and settings:has("kindle_hall_effect_sensor_enabled") then
+        local on = settings:readSetting("kindle_hall_effect_sensor_enabled") == true
+        Plog.dlog("kindle_cover", "hall sensor kept=%s", tostring(on))
+        return on
+    end
+    local ok = false
+    Safe.safe(function()
+        if type(powerd.onToggleHallSensor) == "function" then
+            powerd:onToggleHallSensor(true)
+            ok = true
+        end
+    end)
+    Plog.dlog("kindle_cover", "hall sensor auto_enabled=%s", tostring(ok))
+    if Autotest.enabled() then Autotest.logf("kindle_cover hall_enabled=%s", tostring(ok)) end
+    return ok
+end
 -- 0.7.62：首启把旧三处数据整体搬进 <data>/xread/，必须在任何模块取 Paths.bookDir()
 -- 之前跑（LocalUtil.init、各 cache:new 都在下面），否则会先按旧路径建出空目录。
 -- 迁移逻辑内联在此（不放 core/paths）：paths 是纯叶子契约，不得 require 项目内部模块或裸 pcall。
@@ -154,6 +175,8 @@ function XRead:init()
     guard(function() self:initLogTap() end)
     guard(function() Perf.stall_watch() end)
     Perf.mark("boot_settings")
+    -- 0.7.70：Kindle 原生合盖熄屏/锁屏（默认启用霍尔传感器，已有用户选择不覆盖）
+    guard(function() ensureKindleCoverEvents() end)
     local U = require("xread.core.updater")
     local local_v = U:new{}:getLocalVersion()
     if local_v and U.channelOf(local_v) == "beta" then
@@ -164,7 +187,7 @@ function XRead:init()
     end
     Perf.mark("boot_channel")
     guard(function()
-        EngineProgress.set_mode(self.openProgressMode and self:openProgressMode() or "center")
+        EngineProgress.set_mode(self.openProgressMode and self:openProgressMode() or "hide")
         if Autotest.enabled() then
             Autotest.log("open_progress mode=" .. tostring(EngineProgress.get_mode())
                 .. " installed=" .. tostring(EngineProgress.installed()))

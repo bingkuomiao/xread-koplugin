@@ -1,4 +1,3 @@
--- xread/ui/more_panel.lua — 首页 ≡ / 设置入口的「更多面板」（0.6.206 从 main.lua 首批拆出）
 local Safe = require("xread.core.err").scope("morepanel")
 local Perf = require("xread.core.perf")
 local logger = require("logger")
@@ -71,13 +70,11 @@ function XRead:showMoreListPanel(title, items, opts)
     local face_title = Font:getFace("cfont", 22)
     -- 0.6.232：更多页行文字加粗加大一档（与插件管理页观感对齐，18 -> 20 + bold）
     local face_row = Font:getFace("cfont", 20)
-    -- 0.6.184：长文本行（固件版本这类带 commit 的串）用一档小字，避免被单行截断成「…」
     local face_row_small = Font:getFace("cfont", 14)
     local face_hint = Font:getFace("smallinfofont", 13)
     local dialog  -- forward
     -- 统一关闭路径（✕ / 点空白 / 返回键 / 行点击）：清引用 + full 刷。
     -- 收敛到一处，既避免 four-copy 漂移，也保证 autotest 的 more_panel_reuse 语义。
-    -- 0.6.133：新增 defer 形参给「行点击」用 —— 见下面行回调的说明。
     local function dismiss(defer)
         if self._more_panel_view == dialog then self._more_panel_view = nil end
         if SHARED.more_panel == dialog then SHARED.more_panel = nil end
@@ -194,9 +191,7 @@ function XRead:showMoreListPanel(title, items, opts)
                     -- dismiss 统一做「关面板 + 清引用 + 整屏重绘」：这个面板是整屏的
                     -- （居中卡片 + 压暗遮罩），不整屏重绘底下会留旧卡片/底图残影
                     -- （「系统管理」打开 KOReader 菜单时最明显）。
-                    -- 0.6.133：这里用 defer —— 关闭本身不刷屏，把这一次整屏 full 让给
                     -- 下一 tick 打开的新界面（Modal.show / MessageBox / KOReader 菜单都会
-                    -- 调 Repaint.commit）。0.6.132 是「关一次 full + 开一次 full」，
                     -- 实测间隔 52ms，真机上连闪两下；改成 defer 后只闪一次。
                     -- 若该行动作压根不刷屏（纯后台任务），0.25s 后 watchdog 自己解冻，
                     -- 仍然是 1 次 full，只是晚一点点 —— 不会出现「面板关不掉」。
@@ -295,7 +290,6 @@ function XRead:showMoreListPanel(title, items, opts)
     -- 点空白或按返回键直接关闭（无草稿要保存）。外壳统一走 Modal 工厂：
     -- 单实例互斥 + show 前整屏基线刷（修正文重影）+ 半透明遮罩，都在工厂里。
     local Modal = require("xread.xreadui.modal")
-    -- 0.6.191：按用户要求，「更多」面板恢复居中（0.6.190 的右上角方案回退）。
     -- 0.6.224：只有显式 half_screen 的「更多」走顶部上半屏，其余面板仍默认居中。
     local align = flush and "top" or (opts and opts.align or nil)
     dialog = Modal.show{

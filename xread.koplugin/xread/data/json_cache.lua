@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/data/json_cache.lua
--- 缓存落盘基类（0.6.210 / P4）。
 --
 -- 四套缓存（chapter / meta / comic / cover）各自的「存什么」不同：
 --   chapter 是分片 TXT，meta 是 JSON，comic 是 CBZ + 清单，cover 是图片；

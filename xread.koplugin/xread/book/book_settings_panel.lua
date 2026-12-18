@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/book/book_settings_panel.lua
--- 阅读设置面板（0.6.209 从 feature_book_settings.lua 拆出；外壳/几何/分段选择
 -- 复用 xread/ui/menu_builder.lua，避免与「设置」「缓存管理」重复同一套装配）。
 local Safe = require("xread.core.err").scope("booksettingspanel")
 local Context = require("xread.core.context")
@@ -34,8 +33,8 @@ function M.show(self)
         local zh_pending = false
 
         local function refreshDialog()
-            if dialog then Repaint.close(dialog, "ui") end
-            Repaint.setDirty("all", "ui")
+            if dialog then Repaint.close(dialog) end
+            Repaint.setDirty("all", Repaint.panel_mode())
             self:showBookSettingsPanel()
         end
 
@@ -68,7 +67,7 @@ function M.show(self)
                     label = (it.current and "● " or "○ ") .. tostring(it.label),
                     callback = function()
                         it.on_pick()
-                        Repaint.setDirty("all", "ui")
+                        Repaint.setDirty("all", Repaint.panel_mode())
                         self:showBookSettingsPanel()   -- 重建面板回显新值
                     end,
                 }
@@ -114,7 +113,6 @@ function M.show(self)
                 local f = Context.current(self) and Context.current(self).font
                 v = f and f.configurable and tonumber(f.configurable.font_size)
             end)
-            -- 0.6.139：兜底值改用插件持有的偏号（默认 20），不再是写死的 22
             return tostring(v or self:fontSizePref())
         end
         local font_face_row = row(_("字体"),
@@ -154,7 +152,7 @@ function M.show(self)
         local font_size_row = row(_("字号"), currentFontSize() .. "px", function()
             local items = {}
             local cur = tonumber(currentFontSize()) or self:fontSizePref()
-            for _i, s in ipairs({16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38}) do
+            for _i, s in ipairs({16, 18, 20, 22, 23, 24, 26, 28, 30, 32, 34, 36, 38}) do
                 items[#items + 1] = {
                     label = tostring(s),
                     current = s == cur,
@@ -164,7 +162,6 @@ function M.show(self)
                             if fo then
                                 fo.configurable.font_size = s
                                 Context.current(self).document:setFontSize(Screen:scaleBySize(s))
-                                -- 0.6.139：记进插件设置，新章节打开时按这个号数对齐
                                 -- （每章是独立 html，只改当前文档的话翻回老章会变回去）
                                 self:rememberFontSize(s)
                                 local Event = require("ui/event")
@@ -187,7 +184,6 @@ function M.show(self)
             { key = "t", label = _("繁体") },
         }
         local zh_row = ctlRow(_("简繁转换"), segmented(ZH_OPTIONS, self:zhMode(), function(key, setActive)
-            -- 0.6.153：只存设置 + 原地刷新选中态，面板不关；
             -- 正文本章的重拼与热重载改到关面板时做（见 closePanel 的 zh_pending）
             if key == self:zhMode() then return end
             self:saveZhConvertSetting(key)
@@ -195,7 +191,6 @@ function M.show(self)
             if setActive then setActive(key) end
         end))
 
-        -- ---------- 漫画误判的逃生门（0.6.148 / D2） ---------- 判定已经收紧成「图片占主体才判漫画」，但历史标记是永久落盘的：
         -- 被误判成漫画的小说，正文永远不显示。这里给一行「按小说打开」， 清掉标记后重开本书即走文本通道。
         local comic_rows = {}
         do
@@ -221,7 +216,6 @@ function M.show(self)
             self:saveSetting("sync_on_exit", self:syncOnExitEnabled() and "0" or "1")
         end)
 
-        -- ---------- 打开管理（0.6.136 已搬到「测试管理」弹窗） ---------- 开书进度条落点属于「诊断/试验性」开关，和日志级别放在一起更顺手，
         -- 正文设置里只保留页面 / 字体 / 同步三组，不再单开一组。
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("页面管理"))

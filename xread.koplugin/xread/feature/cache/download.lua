@@ -65,7 +65,6 @@ function M.setup(env)
         })
     end
     function XRead:downloadBookToDevice(book)
-        -- 0.6.179：删掉 0.6.170 的 os.clock()「2 秒去重」——见 removeBookFlow 的说明，
         -- os.clock 是 CPU 时间，空闲时窗口被拉得极长，取消一次之后要等很久才能再点。
         -- 「连点只弹一个框」由 MessageBox 的单实例保证（已有卡在屏上时不重复弹）。
         if not book then
@@ -227,7 +226,6 @@ function M.setup(env)
                 buttons = true, wait_button = true,
                 key = "download:" .. tostring(stem),
             })
-            -- 0.6.210：整段轮询包一层 pcall，异常时也必须 close 进度卡并回收子进程。
             -- 旧实现异常会穿透到 Trapper:wrap，进度卡没有 finally，会一直压在屏上，
             -- 表现为「导出/导入进度弹窗卡住不消失」。
             local progress_ok, progress_err = Err.safe(

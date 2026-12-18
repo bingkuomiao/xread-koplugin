@@ -88,13 +88,10 @@ function M.setup(env)
             return
         end
         local ok, err = guard(function()
-            -- 0.6.133：把页尾门控下沉到 footer 实例本身。
             --
-            -- 0.6.129~0.6.132 只在插件自己的 `_footerUpdate` 出口把 force 降级， 但 readerfooter.lua
             -- 内部还有好几条「绕过插件、直接调 updateFooterText / onUpdateFooter」的路径： · ReaderFooter:onReaderReady
             -- -> rescheduleFooterAutoRefreshIfNeeded 的定时器 -> onUpdateFooter(shouldBeRepainted())  ←
             -- 首开/换章时返回 true · refreshFooter() / 任何 UpdateFooterPage 事件 它们照样走 force_repaint 分支「只重绘页尾
-            -- + 立即局部刷」。模拟器时序 （0.6.133 实测）：开章时正文 paintTo 在 t+0.462，而页尾强刷在 t+0.450 —— 也就是每次开章仍残留 1
             -- 次「页码先于正文」。
             --
             -- 包在实例方法上，谁调用都逃不掉门控：窗口内 force 一律降级为 false （文本照常重算，交给正文那一帧一起画）。KOReader 在 onReaderReady
@@ -256,7 +253,6 @@ function M.setup(env)
                         tostring(ok_margin), tostring(err_margin))
                 end
             end
-            -- 0.6.128：移除了 0.6.123/0.6.124 的 1.3s 延迟兜底刷新与页尾门控。 页尾文字的刷新回归 KOReader 原生流程（翻页/渲染时自行
             -- updateFooterText）， 不再人为延迟，避免「页码先于正文」或「正文先出、页码后出」的时序错位。 注意：这里**不再**
             -- G_reader_settings:saveSetting("footer", s) + flush()。 那两行会把定制永久写进用户全局配置，影响之后打开的所有原生书。
         end)
@@ -267,7 +263,6 @@ function M.setup(env)
         Night.applyReaderChromeNight(self)
     end
 
-    -- ---------- 页尾页码守护（0.6.155） ---------- 现象：本地书架打开的书，在屏幕上多点几下，页尾页码有时会消失（正常翻页不会）。 成因：KOReader
     -- 自带「点页尾切换底栏模式」的分区（readerfooter_tap），点几次就把 footer 切到
     -- off（view.footer_visible=false），插件定制的「章节名+页码」也没了； 用户自己也不确定是不是误触。两道保险：main.lua 的
     -- xread_footer_guard 分区吞掉 页尾条上的点击；这里再挂一个低频看门狗，任何路径把底栏切走都按设置挂回来。
@@ -304,7 +299,6 @@ function M.setup(env)
 
     -- 看门狗：1.5s 一次，只在「底栏被切走」时才真的重建，正常阅读零开销。 gen 计数让换书/关书后旧定时器自己退出。
     function XRead:_startFooterGuard()
-        -- 0.6.170：P-09 A/B 开关。XREAD_FOOTER_GUARD=0 时不挂看门狗， 用来验证「页脚繁简统一后，去掉守卫是否还会复发」。 0.6.186：A/B
         -- 时必须能从日志确认守卫真的没挂，否则「PASS」可能是开关没生效。
         local guard_off = os.getenv("XREAD_FOOTER_GUARD") == "0"
         if Autotest.enabled() then
@@ -350,7 +344,6 @@ function M.setup(env)
         local doc = ui and ui.document
         if not (doc and ui.toc) then return end
         if not (doc.file and SHARED.txt_path == doc.file) then return end
-        -- 0.6.138：漫画包（CBZ）没有文本层，逐页 getTextFromXPointer 只会白跑
         -- （几百页 × 每帧 25 页的扫描会拖慢首屏和翻页），目录直接用 comic_layout。
         if SHARED.is_comic then return end
         -- 原生 TOC 已有内容（HTML h2）：直接用，不注入
@@ -425,7 +418,6 @@ function M.setup(env)
         end
         Timer.after("quick.toc_scan", 1.5, function() scan(1) end)
     end
-    -- 0.6.170（R2）：真正离开阅读器后释放整本目录与当前书引用。 回首页/书架时只保留 SHARED.books（书架数据），不保留 3000 章的 Lua 表。 必须等
     -- open_path / ui.document 都已清空再调用，避免换章窗口误伤。
 end
 

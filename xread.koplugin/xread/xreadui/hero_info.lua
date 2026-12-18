@@ -135,7 +135,6 @@ function M.build(self, hero_book, cover_paths)
             end
         end)
     end
-    -- 0.6.101：章节号统一阿拉伯数字。后端 latestChapterTitle 可能是
     --「第一百二十一章」这类中文数字，比阿拉伯数字宽一倍会挤占详情行。
     latest_title = MiuiUtil.arabicChapterNo(latest_title)
     sp("latest")
@@ -143,7 +142,6 @@ function M.build(self, hero_book, cover_paths)
     -- 阅读进度行（用户指定）：从「阅读至 N% · 今天 22:37」改成
     -- 「已读 · 第 107 章 · 今天 22:37」——章节号比百分比更有信息量，
     -- 百分比仍由卡片底部进度条表达。
-    -- 0.6.101：「最近」改为「已读」，与「已读 N/M 章」口径一致。
     if read_time > 0 then
         local hour = os.date("%H:%M", read_time)
         local today = os.date("%Y%m%d")

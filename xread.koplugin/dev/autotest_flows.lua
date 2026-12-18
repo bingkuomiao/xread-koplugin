@@ -98,10 +98,12 @@ function M.run(ctx)
                 }
                 local ok_prev = (v and v:_prev()) and true or false
                 local ok_next = (v and v:_next()) and true or false
+                local left_btn = v and v._footer and v._footer[1]
+                local footer_prev = left_btn and type(left_btn.callback) == "function" and true or false
                 autotest_mark(string.format(
-                    "shelf_footer prev=%s next=%s backs=%d pages=%s",
+                    "shelf_footer prev=%s next=%s backs=%d pages=%s footer_prev=%s",
                     tostring(ok_prev), tostring(ok_next), backs,
-                    tostring(v and v.pages)))
+                    tostring(v and v.pages), tostring(footer_prev)))
                 autotest_mark("flow=shelf_footer_cycle done")
             end)
         elseif flow == "intro_clean_unit" then

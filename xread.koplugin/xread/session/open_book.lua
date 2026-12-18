@@ -223,7 +223,6 @@ function XRead:openBook(book, opts)
     -- 不是「云端说什么就是什么」：云端只在比本地更靠后时接管，回退重读一律以本机为准。
     local explicit = tonumber(opts and opts.index)
     if explicit and explicit < 1 then explicit = nil end
-    -- 0.6.170：点书重入保护。首页/书架封面连续点两下时，第二下会再走一遍
     -- 探活、云同步和开章预取，和第一下抢同一路网络，真机表现为「点书后更久没反应」。
     -- 8s 兜底复位已按代次隔离，这里只丢弃同一次开书窗口内的重复点击。
     if self._opening_book then
@@ -250,7 +249,6 @@ function XRead:openBook(book, opts)
     -- 第一本的定时器会把第二本的守卫提前解除，导致后台任务插队抢网络。
     self._open_generation = (self._open_generation or 0) + 1
     local open_gen = self._open_generation
-    -- 0.6.203r2：守卫要跟着「在途的漫画下载」走。漫画首开必须等一话的图
     -- （实测 10~36s），原来固定 8s 就放开，用户看不到反馈再点一次，就会起第二个
     -- fork 写同一个 .part → rename 冲突 → 这一话整包白下（真机日志已复现）。
     -- 这里每 2s 复查一次，最多 80s 硬上限，子进程一收就立刻放开。
@@ -289,7 +287,6 @@ function XRead:openBook(book, opts)
     if start < 1 then start = 1 end
     if chapters and start > #chapters then start = #chapters end
     -- 这一章正文是否已在本地：决定「点了就能开」还是「必须联网取」
-    -- 0.6.142：改用带 url 的 get 判定（不再只看文件在不在）——
     -- 序号命中的可能是目录刷新前的旧章，那种「已缓存」会让开书直接开错章。
     local _first_ch = type(chapters) == "table" and chapters[start] or nil
     local cached_first = self.chapter_cache:get(book, start, _first_ch and _first_ch.url) ~= nil
@@ -317,7 +314,6 @@ function XRead:openBook(book, opts)
             Autotest.logf("open_book comic_plate_tap index=%d", start)
         end
     end
-    -- 0.6.138 全流程日志：点书这一刻的起点（目录来源 / 是否已缓存本章 / 起读章）
     Plog.dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
         tostring(book and book.name), start, tostring(chapters and #chapters or 0),
         tostring(cached_first), tostring(using_stale))
@@ -325,7 +321,6 @@ function XRead:openBook(book, opts)
         self._open_e2e.cached_first = cached_first and true or false
         self._open_e2e.comic = isComic(book) and true or false
     end
-    -- 0.6.116 开书加速：无本地缓存时，fork 子进程并行抓当前章正文（与探活同跑），
     -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
     if not cached_first and chapters and not isComic(book) then
         -- 0.7.24（P0-a）：正文预取不再被 sync_on_open 挡掉（旧写法传 explicit ~= nil，
@@ -343,7 +338,6 @@ function XRead:openBook(book, opts)
     -- 云同步结论落定后的开书主体（cloud 为 1 基章节号或 nil）
     local function continueOpen(cloud, apply_cloud)
         if apply_cloud then
-            -- 0.6.138 全流程日志：开书云同步（读到哪一章以云端为准与否）
             -- use=true 只表示「云端更靠后、要接管」，不再用 cloud ~= start 判断
             local newer = cloud ~= nil and cloud > start
             Plog.dlog("sync_open", "cloud=%s local=%d use=%s why=%s",
@@ -398,7 +392,6 @@ function XRead:openBook(book, opts)
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
                 Autotest.log("opentime: chapters_ready=" .. autotest_now())
             end
-            -- 0.6.117：无缓存的当前章不再在 UI 线程同步抓（12-15s 卡 UI）。
             -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
             self:_openChapterPrefetched(book, list, st)
         end
@@ -538,7 +531,6 @@ function XRead:_closeSwitchOverlay()
     local overlay = self._switch_overlay
     if overlay then
         self._switch_overlay = nil
-        -- 0.6.133：等待浮层是整屏压暗层，裸 close 会被 KOReader 兜底成整屏 partial，
         -- 灰底残留要等下一次 full 才消失。统一走 Repaint.close（close 自带 full）。
         guard(function() Repaint.close(overlay) end)
     end

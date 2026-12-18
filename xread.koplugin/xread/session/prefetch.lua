@@ -47,7 +47,6 @@ function XRead:_prefetchRecentChapters(books, visible)
 end
 
 function XRead:_precachePrevChapter(book, chapters, index)
-    -- 0.6.116：往前跳过 isVolume 卷标题（无正文），预热真正可读的上一章
     local prev = XUtil.resolveReadableIndex(chapters, index - 1, -1)
     if not prev or prev < 1 or type(chapters) ~= "table" or not chapters[prev] then return end
     local cache = self.chapter_cache
@@ -260,13 +259,11 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
     end
     local b, ch = book, chapters[index]
     local key = tostring(b.bookUrl or b.name or "") .. "#" .. tostring(index)
--- 0.6.149（D12）：在途任务从「单槽」改成按 book#index 的小表（上限 3 条）。单槽时跳章 A→B 会直接覆盖 A，但 A 的 poll 闭包与子进程还在跑，
 -- 回收与判断对不上号，B 想复用槽又只能看 key 猜。现在按 key 取、按 key 清，超限时显式把最旧那条 terminate + 异步 waitpid，不留僵尸。
     local tasks = SHARED._prefetch_tasks
     if not tasks then tasks = {}; SHARED._prefetch_tasks = tasks end
     local cur = tasks[key]
     if cur and not cur.done then return end
--- 0.6.139：子进程里必须先判「是不是漫画」再决定写不写文本缓存。漫画 HTML 转出来是「[图 N]」，一旦落盘
 -- openAtChapter 就认为「本章已有正文」→ 跳过数图片 → 漫画被当小说渲染成一屏 [图 N] 且清缓存前一直坏（真机「有时有图、有时一直没图」就是这竞态）。
 -- 现在数到 ≥2 张图就只写漫画标记文件，绝不碰文本缓存。
     local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
@@ -322,7 +319,6 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
 end
 
 function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
-    -- 0.6.170（重入）：同一本同一章 2s 内只允许起一次预取/打开流程，
     -- 防止目录双击、续章回调重复排队两个轮询/子进程。
     local _pf_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
     local _pf_now = wallClock()
@@ -332,7 +328,6 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
         return
     end
     self._prefetch_chapter_key, self._prefetch_chapter_at = _pf_key, _pf_now
-    -- 0.6.118：doOpen 绝不能再套 runQuiet（Trapper:wrap）。
     -- 调用方 openBook 的 proceed 本身已在 runQuiet 里；异步 poll 回调执行时外层
     -- Trapper 上下文已结束，再 wrap 一层会让 openAtChapter 静默失败（真机表现为
     -- 「点一次书进不去，多点几次缓存命中走同步路径才行」）。这里用轻量 pcall 兜底即可。
@@ -354,17 +349,14 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
         doOpen()
         return
     end
-    -- 0.6.138：漫画的「正文」不是文本，章节缓存里永远不会有它。
     -- 继续走「子进程预取文本 + 轮询等缓存」只会白下一次 HTML 并多等几百毫秒，
     -- 直接进 openAtChapter 的漫画快速通道（本地有包就秒开，没有就只下这一话）。
-    -- 0.6.139：判定改用 isComic（运行期标记 + 落盘标记），重启后同样有效。
     if isComic(book) then
         Plog.dlogd("open_chapter", "index=%d hit=comic", index)
         doOpen()
         return
     end
     -- 未缓存：启动/复用子进程预取
-    -- 0.6.138：force=true —— 目标章已经由调用方敲定（不是「开书时可能被云同步改写」），
     -- 之前这里在开启「开书云同步」时拿不到预取任务，直接落到 doOpen 里同步抓正文，
     -- 于是每次跨批翻页 / 跳章都要卡一个 5~15s 的网络等待。
     self:_prefetchCurrentContent(book, chapters, index, true)
@@ -384,7 +376,6 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
     local tries = 0
     local _hit_url = (_hit_ch and (_hit_ch.url or _hit_ch.chapterUrl)) or nil
     Poll.every(0.2, function()
-        -- 0.6.159（D23）：轮询命中也带章节 url，与 has/get 同口径。
         -- 旧写法只看「同序号文件够大」，目录重排后旧分片会被当命中 → 提前 doOpen，
         -- 进去 get() 又不认，退回同步抓取，跳章卡顿以更隐蔽的形式回来。
         if self.chapter_cache:has(book, index, _hit_url) then
@@ -397,7 +388,6 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
             doOpen()
             return false
         end
-        -- 0.6.139：子进程发现这是漫画只会写标记、不会写正文缓存 —— 干等 18s 毫无意义，
         -- 一看到标记就改走漫画通道（下载本话图片并打开 cbz）。
         if isComic(book) then
             clearTask()
@@ -405,10 +395,8 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
             doOpen()
             return false
         end
-        -- 0.6.118：子进程已结束（done 或进程退出）即收敛，不再干等缓存；
         -- 正文为空的序章会在 openAtChapter 里走简介兜底。
         local alive = task.pid and not ffiutil.isSubProcessDone(task.pid, false)
-        -- 0.6.160（D29）：等待上限 18s → 6s。
         -- 本地分片正常 1~2s 内落盘；超过 6s 基本就是弱网/后端慢，
         -- 再干等只会让「点书没反应」继续。到点先开占位页，正文落盘后自动补。
         if task.done or not alive or tries > 30 then   -- 6s 兜底
@@ -417,7 +405,6 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
             Plog.dlogw("open_chapter", "index=%d hit=none reason=%s wait=%.1fs", index,
                 task.done and "prefetch_empty" or (not alive and "proc_exit" or "timeout"), tries * 0.2)
             if timed_out_alive and task.pid then
-                -- 0.6.160（D29）：等满 6s 但子进程还在抓（弱网/后端慢），旧写法是
                 -- terminate 掉再在 UI 线程同步重抓 —— 等于把已经下了一半的活扔掉、
                 -- 再冻一次 10~15s。现在改成：不杀，先开「标题占位页」让界面立刻回来，
                 -- 正文一落盘就自动重开本章（_watchPlaceholderFill）。
@@ -432,7 +419,6 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
                 guard(function() reapSubProcessAsync(task.pid, 1) end)
                 Plog.dlogw("open_chapter", "timeout_kill pid=%s index=%d", tostring(task.pid), index)
             end
--- 0.6.164（P-03）：proc_exit / 无产出分支不再在 UI 线程同步 getBookContentRaw。旧写法会走到 openAtChapter 同步兜底
 -- （15s + retry，最坏约 30s），子进程刚异常退出时再冻一次，真机就是「点书后彻底没反应」。
 -- 现在与超时分支一致：先开标题占位页让界面可用，正文落盘后由 _watchPlaceholderFill 自动重开，并重启一次后台预取给失败路径补救。
             SHARED._ph_skip_net = index

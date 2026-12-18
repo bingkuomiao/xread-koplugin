@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/xreadui/tokens.lua
--- 设计 token（0.6.200，美观整改第一批）。
 --
 -- 背景：字号（15/17/22/26）、圆角（5/6/7/9/12）、间距（4/8/12）散落在各模块里，
 -- 同一类元素在不同页面取值不同；窄屏（600×800）与 1072×1448 共用一套比例缩放，
@@ -51,13 +50,10 @@ M.font = {
     hero = 32,
 }
 
--- ---------- 排版角色表（0.6.202） ----------
--- 背景：0.6.201 之前 face("cfont", n, max, min) 的三元组散落在各视图里，
 -- 66 处调用里有 48 组不同数值，同一类元素在不同页面取值不同（如列表标题 10.8 /
 -- 11.0 / 11.5 / 11.6 / 11.8），改一处字号要翻五个文件。
 --
 -- 这里把每个调用点收敛成一个具名角色：(字体, 名义字号, 上限, 下限)。
--- 数值刻意与 0.6.201 的原调用逐一相等，所以替换是纯搬移、不改观感；
 -- 34_font_roles 用「角色→像素字号」基线（3 种屏幕 × 3 档显示模式）守住这一点。
 -- 以后要调字号：只改这里，再跑 34 看差异清单，不用再逐屏找字面量。
 M.type = {
@@ -225,7 +221,6 @@ local function to_bb(hex)
         if ok and color then return color end
     end
     -- 老固件（本项目模拟器就是）只有 8bit 灰度：直接给灰度值，别退化成黑白。
-    -- 0.6.201 修：之前 0xBDBDBD 这类浅灰会被二值化成白，空态提示直接看不见。
     if Blitbuffer.Color8 then return Blitbuffer.Color8(math.floor(lum)) end
     return lum < 128 and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
 end

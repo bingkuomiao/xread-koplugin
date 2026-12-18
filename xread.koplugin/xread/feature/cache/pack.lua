@@ -214,7 +214,6 @@ local function comicPathOf(book, chapter)
     return BC.BOOK_DIR .. "/" .. BC.bookCacheStem(book) .. "_" .. tostring(chapter) .. ".cbz"
 end
 
---- 0.6.139/0.6.148（D2）：漫画标记落盘（跨重启记「是不是漫画」，否则章节缓存里的
 --- "[图 1]…" 占位文本会让下次打开永远走文本分支）。统一走 main.lua 的 writeComicMark
 --- （带书籍指纹），两边各写一份靠命名约定同步的旧写法容易写串。
 local function markComicBook(book)
@@ -235,11 +234,9 @@ end
 local function packComicRange(self, book, chapters, opts)
     local Archiver = require("ffi/archiver")
     local path = opts.path
-    -- 0.6.143：绝不直接写最终路径。写到 <path>.part，全部写完再 rename，
     -- 中途异常/被杀只会留下 .part（下次 junk 清理），不会留下「半个包被当成好包」。
     local tmp = path .. ".part"
     guard(os.remove, tmp)
-    -- 0.6.150（D7）：预算只覆盖「图片阶段」。原来从进函数就计时，
     -- 后端抓这一话 HTML 的 10~15s 全算进预算里，慢后端会出现
     -- 「一张图都没下就 budget_stop」，用户看到空白漫画。
     -- 现在 deadline 在拿到第一份 HTML 之后才起算。
@@ -257,7 +254,6 @@ local function packComicRange(self, book, chapters, opts)
     arc:setZipCompression("store")   -- 图片已压缩，无需再 deflate
     local ffiutil = get_ffiutil()
     local total_img, total_ch = 0, 0
-    -- 0.6.148（D3）：本话「应该有几张图」——清单里用它判断包是否下全
     local first_expect = 0
     -- 是否有截断（超时预算 / 页数上限 / 有图下载失败）：只有全下齐才算「完整」
     local truncated = false
@@ -379,7 +375,6 @@ local function packComicRange(self, book, chapters, opts)
     else
         ComicCache.markDone(path, total_img)
     end
-    -- 0.6.148（D3）：写身份清单，打开前用它挡「目录重排后的错图」
     local ch0 = chapters[opts.first]
     ComicCache.writeMan(path, {
         book = book.bookUrl or book.name,
@@ -397,7 +392,6 @@ local function packComicRange(self, book, chapters, opts)
     return total_img, total_ch, nil, not truncated
 end
 
---- 0.6.150（D8）：漫画预取「一本书一条队列 + 单 worker」。旧实现两处硬伤：停止条件用
 --- SHARED.open_path（换话时 onCloseDocument 清掉，队列死掉，下一话退回同步下载）；每次打开
 --- 新起队列，切话时旧队列子进程无人回收成僵尸。现在 job 绑 bookKey，切话只追加范围，
 --- 真离开/删书/换书才 cancel（terminate + 非阻塞 waitpid + 清 .part 残片）。

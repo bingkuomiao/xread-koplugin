@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/home/home_ticker.lua
--- 首页时钟/连接状态心跳（0.6.209 从 feature_home.lua 拆出）。
 local Safe = require("xread.core.err").scope("hometicker")
 local Timer = require("xread.core.timer")
 local _ = require("gettext")
@@ -22,7 +21,6 @@ function M.setup(env)
         -- 0.7.65：设备状态（实际电量）上一拍的值；变化才重绘顶栏。
         -- 0.7.66：Wi-Fi 已改成纯图标（信息走弹窗），心跳不再需要跟 SSID 长短重排顶栏。
         local last_battery = tostring(view.opts and view.opts.battery_text or "")
-        -- 0.6.134：固定 60s 间隔会让显示最多滞后 59 秒（用户观感就是「慢一分钟」）。
         -- 对齐到下一个整分钟再触发，分钟一到就换字。
         local function next_tick_delay()
             local sec = os.time() % 60
@@ -34,7 +32,6 @@ function M.setup(env)
                 self._home_timer = nil
                 return   -- 首页实例已替换/已关闭：心跳彻底停止（唯一终止条件）
             end
-            -- 0.6.134：原来把 open_path 也写成终止条件，于是「启动那一刻书还开着」
             -- 会让 ticker 在第一拍就自杀、且没有任何自愈路径 —— 首页时钟从此永久停摆
             -- （用户只能靠重建首页才恢复）。书开着说明首页被阅读器盖住，此时不刷屏即可，
             -- 但心跳必须保留：等真的回到首页，下一拍就能自动恢复走字。
@@ -53,7 +50,6 @@ function M.setup(env)
                 local date_str = HomeDate.format()
                 local minute_changed = now_str ~= last_minute
                 local date_changed = date_str ~= last_date
-                -- 0.6.179：弹层（关于本机/设置/更多/提示卡）打开时，不局部重刷这两个
                 -- 时间区域。弹层会把首页压成灰色遮罩，而这两个区域每分钟都会被单独
                 -- 标脏重绘 —— 重绘出来的白底与周围被压暗的底色不一致，用户看到的就是
                 -- 「时间区域颜色和其他区域不一样」（顶部 15:05 和右侧大钟各一块灰）。
@@ -66,7 +62,6 @@ function M.setup(env)
                         last_minute = now_str
                         view:updateHeader{ time_text = now_str }
                     end
-                    -- 0.6.134：首页大钟原来被 date_changed 门控 —— 日期一天才变一次，
                     -- 于是卡片时钟只在进首页后的首 tick 更新一次，之后整天卡住，而顶部
                     -- 时间照常走（用户看到「顶部 08:20 / 卡片 08:17」）。分钟变化必须同时
                     -- 驱动大钟。两个条件合并成一次 updateDashboard，让 region 自然合并、
@@ -143,7 +138,6 @@ function M.setup(env)
         end
     end
 
-    -- 0.6.206：整页书架构建拆到独立模块
 
 end
 

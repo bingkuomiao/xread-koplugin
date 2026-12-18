@@ -172,8 +172,7 @@ function M.setup(env)
         local dialog  -- forward
 
         local function refresh(new_page)
-            -- 0.6.133：翻页 = 换一屏条目，旧卡片的行线会被新卡片盖住；用 ui 局部刷
-            if dialog then Repaint.close(dialog, "ui") end
+            if dialog then Repaint.close(dialog) end
             self:_showShelfManageDialog(books, selected, new_page or page)
         end
         local BookRow = InputContainer:extend{
@@ -273,7 +272,6 @@ function M.setup(env)
                         Trapper:clear()
                         if fail_n > 0 then self:showInfo(T(_("删除失败 %1 本"), fail_n)) end
                         -- 本地书架缓存同步清掉：否则退回首页还是旧列表（删了还在）
-                        -- 0.6.192：先把删前的本地顺序存下来，回填时用 mergeShelf 保住
                         -- 「刚读的书在最前」的排序（被删的书后端不再返回，merge 会自然剔除）。
                         local local_before = nil
                         Safe.safe(function() local_before = self.meta_cache:getShelf(nil) end)
@@ -379,7 +377,6 @@ function M.setup(env)
             text = _("返回"), width = Screen:scaleBySize(100), height = btn_h,
             text_font_size = 15, bordersize = 1, radius = 6,
             callback = function()
-                -- 0.6.133：「返回」是纯关闭（后面不再 show 新卡片），裸 close 会被
                 -- 兜底成整屏 partial，卡片细边框以灰影留在正文上。必须给 full。
                 if dialog then Repaint.close(dialog) end
             end,
@@ -512,7 +509,6 @@ function M.setup(env)
         if changed then
             self.client.address = addr
             self.client.accessToken = nil   -- 换地址后需重登
-            -- 0.6.106：清掉持久化的登录态，否则下次启动会拿旧地址/旧账号的 token
             Safe.safe(function() self:_clearAuthState() end)
             if self.cover_cache then self.cover_cache.base_url = addr end
         end

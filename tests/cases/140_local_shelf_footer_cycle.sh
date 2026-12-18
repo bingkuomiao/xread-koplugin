@@ -15,7 +15,7 @@ emu_wait_mark "flow=shelf_footer_cycle" 260
 emu_settle 2
 assert_no_fatal
 
-line=$(grep -o 'shelf_footer prev=[^ ]* next=[^ ]* backs=[0-9]* pages=[0-9]*' "$EMU_LOG" | tail -1)
+line=$(grep -o 'shelf_footer prev=[^ ]* next=[^ ]* backs=[0-9]* pages=[0-9]* footer_prev=[^ ]*' "$EMU_LOG" | tail -1)
 log "  $line"
 
 if [ -z "$line" ]; then
@@ -32,6 +32,10 @@ esac
 case "$line" in
     *"backs=1"*) ;;
     *) fail "on_swipe_back 未被打到 1 次（0.6.276：仅第 1 页左键回首页；实际：$line）" ;;
+esac
+case "$line" in
+    *"footer_prev=true"*) ;;
+    *) fail "0.7.70：第 1 页左箭头按钮仍被禁用（没有回调）：$line" ;;
 esac
 
 case_finish

@@ -710,7 +710,6 @@ function ReadingStats:paintTo(bb, x, y)
     local L = self.L
     self.dimen.x = x
     self.dimen.y = y
-    -- 0.6.156：整屏页不再压暗背景——卡片本身盖满屏幕，直接铺白底
     if self._card then self._card:paintTo(bb, x + L.left, y + L.top) end
 end
 function ReadingStats:onTap(_arg, ges)

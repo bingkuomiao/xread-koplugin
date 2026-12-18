@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/home/home_screen.lua
--- 首页首屏构建（0.6.209 从 feature_home.lua 拆出）。
 local Safe = require("xread.core.err").scope("homescreen")
 local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
@@ -72,7 +71,6 @@ function M.setup(env)
                         local shelf = SHARED.shelf_view
                         if shelf and not shelf._miu_closed then return end
                         if not self.client.accessToken then return end
-                        -- 0.6.137：刷新结果只写缓存，改到子进程跑，避免后端慢时冻结首页;
                         -- 子进程写完缓存文件，下次 getShelf 按 mtime 自动取到新数据。
                         local client, meta = self.client, self.meta_cache
                         local forked = self:_spawnNetTask(function()

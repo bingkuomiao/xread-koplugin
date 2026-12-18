@@ -13,7 +13,6 @@ function M.setup(env)
         env.XRead, env.now_ms, env.display_address
 
     -- ---------- 测试管理：服务端连通性 + 前端日志级别 ----------
-    -- 0.6.131：按用户要求改成「我的首页 → 设置 → 缓存管理」那套版式——
     -- 白底圆角分组卡片、行内「左侧粗体标签 + 右侧分段按钮」，选中黑底白字。
     -- 交互也与设置页一致：点一次生效，再点一次取消（取消 = 回到默认/关闭）。
     -- 原来这里是「更多面板」式的一列长条，和设置页是两套观感。
@@ -183,7 +182,6 @@ function M.setup(env)
 
         local test_row = ctlRow(_("后端连通测试"), test_btn)
         local level_row = ctlRow(_("前端日志级别"), seg_group)
-        -- ---------- 引擎加载进度（0.6.139 起只保留「隐藏」） ----------
         -- 进度条默认就是屏幕居中的，没有「居中还选什么」的问题，所以不再是
         -- 「居中 / 隐藏」两态分段按钮，而是一个开关：关 = 按默认居中画，开 = 隐藏。
         -- 用户能决定的只有「要不要藏起来」这一件事。
@@ -207,7 +205,6 @@ function M.setup(env)
             callback = function() setOpenProgress(open_current == "hide" and "center" or "hide", true) end,
         }
         local open_row = ctlRow(_("引擎加载进度"), open_btn)
-        -- ---------- 一键诊断包（0.6.205 / 日志-4；0.7.19 改异步） ----------
         -- 日志+设置快照+版本设备信息打成 zip；配置了 diag_upload_url 时顺带 PUT 到 WebDAV。
         -- 0.7.19：打包（最多 3MB 日志 CRC32）+ 上传（30s 超时 PUT）整体挪进子进程，
         -- 主线程只轮询结果文件。旧实现同步跑：无网时点「导出」整机冻十几到几十秒，
@@ -363,7 +360,6 @@ function M.setup(env)
             text = _("导出"), width = math.min(ctl_w, Screen:scaleBySize(120)),
             height = seg_h, active = false, callback = exportDiag,
         }
-        -- ---------- 前端日志文件（0.6.208：打包/导出 + 清除 合并为一行） ----------
         -- 导出 = 原来的「诊断包（日志+设置）」；清除 = 删除本地 xread_debug.log。
         local log_btn
         local function clearLog()

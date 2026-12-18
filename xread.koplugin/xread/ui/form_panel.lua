@@ -161,9 +161,9 @@ function M.show(opts)
     end
 
     local function refreshDialog()
-        -- 0.6.133 起就有的口径：替换式重开走 ui 局部刷，避免改一项整屏黑闪
-        if dialog then Repaint.close(dialog, "ui") end
-        Repaint.setDirty("all", "ui")
+        -- 0.7.70：替换式重开走大面板清底刷新（e-ink 用 no-merge partial，避免旧正文透出）
+        if dialog then Repaint.close(dialog) end
+        Repaint.setDirty("all", Repaint.panel_mode())
         if opts.reopen then opts.reopen() end
     end
 

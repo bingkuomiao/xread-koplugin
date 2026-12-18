@@ -223,7 +223,6 @@ function M.update(text, delay, force_paint)
     local toast = live
     if toast and toast.card and text ~= nil then
         Safe.safe(function() toast.card:setText(tostring(text), nil) end)
-        -- 0.6.210：第一帧文字必须强制上屏。调用方常在 update 后马上进入
         -- UI 线程阻塞的 saveBookProgress / 子进程收尾；只标脏会让屏幕停在
         -- show 时的「0/…」，看起来数字一直不动。后续帧由调用方按需传 force。
         if force_paint or toast.first_text then

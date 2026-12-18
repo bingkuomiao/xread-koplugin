@@ -225,7 +225,6 @@ function M.watchdog(threshold_ms)
     -- KOReader 启动画面 + FileManager 首帧这段时间事件循环根本没转，
     -- 首个 tick 会把「开机耗时」当成一次卡顿误报（实测误报 2.5~5s）。
     local last = nil
-    -- 0.6.195：区分「真卡顿」和「空转窗口」。
     -- 自动翻页/滚动用例在两次操作之间会主动等 1–3s，Xvfb 下外部抓屏也会让 SDL 停一下；
     -- 这类空档里插件既没有在跑的采样段（M.current == "-"），也没有任何 setDirty 计数变化。
     -- 之前一律记成 stall，性能报告就把这些空窗算成「主线程被占住」。现在只有

@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/cache/chapter_cache.lua 每章正文的本地分片缓存：<data>/xread/books/chapters/<书名-hash>/00037.txt
--- 作用：第二次打开同一本书时可以直接拼 TXT 秒开，不必再等网络。  0.6.142（KPW3 500MB 内存口径）： * 关书不再整本删除，改为「记最近使用 + 裁窗口 + 额度回收」；
 --   * 分片首行写章节身份（url 的 hash），读时校验，目录刷新后不会错章秒开； * 全程只落盘、单章粒度读写，不引入内存缓存层；
 --     清理动作都是小步执行，绝不在关书这一帧里遍历几千个文件。
 
@@ -16,7 +15,6 @@ local ChapterCache = {}
 ChapterCache.__index = ChapterCache
 ChapterCache.scheduleIdle = Idle.schedule
 
--- 0.6.116：缓存写入通知器。目录页样式要严格跟随缓存，缓存落盘后必须让 打开的目录页立即重算灰底，而不是等 1.5s 轮询（且轮询 idle 80 次后会停）。
 -- 用模块级单例回调（进程内唯一），由 XRead 在创建 chapter_cache 后注册。
 local _onPut = nil
 function ChapterCache.setOnPut(fn) _onPut = fn end
@@ -70,14 +68,12 @@ function ChapterCache:pathFor(book, index)
 end
 
 --- 判断一章是否「本机已有可用分片」
--- 0.6.148（D10）：has 以前只判存在，于是「写坏的半截文件」在目录页是灰底、 开书时 _openChapterPrefetched 也直接 doOpen，进去才发现要重新联网。
 -- 现在 has 与 get 的口径统一：体积必须过 MIN_BYTES；给了 url 再校验首行身份。 目录页逐章判断的老路径不传 url，仍然是「一次 stat + 一次 size」，不加 open。
 function ChapterCache:has(book, index, url)
     local path = self:pathFor(book, index)
     -- 一次 lfs.attributes 同时拿 mode 和 size（目录页要判 3000 次，别 stat 两遍）
     local attr = lfs.attributes(path)
     if not attr then
-        -- 0.6.151（D14）：拿不到 attributes 就当没有，不再 io.open 兜底。 兜底的代价是「每一章未命中都要 open 一次」，目录页 3000 章时
         -- 就是 3000 次无效 open（注释写着"只 stat"，实际并没有）。 lfs 不可用属于环境故障，此时任何缓存判断都不可信，直接当未命中。
         return false
     end
@@ -128,7 +124,6 @@ function ChapterCache:get(book, index, url)
         body = nl and data:sub(nl + 1) or ""
     end
     if body == "" then return nil end
-    -- 0.6.139：「[图 1][图 2]…」是漫画被误当文本的产物，不是正文。 命中这类脏缓存就地删除，让调用方重新走网络并重新判漫画 （老用户机器上已经躺着的坏缓存靠这里自愈，不需要手动清缓存）。
     if XUtil.is_comic_placeholder(body) then
         Safe.probe(os.remove, path)
         return nil
@@ -139,7 +134,6 @@ end
 -- - 原子写入：先写 .tmp 再 rename 覆盖 原实现直接写目标文件：写一半被杀/断电，就会留下半截正文， 而缓存没有校验机制，下次会把这半截当成整章读进来，且永远不会自愈。
 function ChapterCache:put(book, index, text, url)
     if not text or text == "" or #text < MIN_BYTES then return nil end
-    -- 0.6.139：漫画的「正文」是一串 [图 N] 占位，绝不能进文本缓存 —— 写进去就等于把这本书钉死成「小说」，之后每次打开都跳过漫画判定。
     if XUtil.is_comic_placeholder(text) then
         return nil
     end
@@ -227,7 +221,6 @@ function ChapterCache:trimBook(book, around, window)
             if idx then
                 list[#list + 1] = { key = tonumber(idx), path = dir .. "/" .. name }
             elseif name:match("%.txt%..+%.tmp$") then
-                -- 0.6.148：中断留下的写临时文件（00037.txt.xxxx-1.tmp）顺手清掉
                 Safe.probe(os.remove, dir .. "/" .. name)
             end
         end
@@ -286,13 +279,11 @@ function ChapterCache:gcSoon(limit_mb, keep_dir, ttl_sec)
     Idle.schedule("chapter_cache.gc", function()
         local ok_shared = Safe.probe(require, "xread.core.shared")
         local SHARED = ok_shared and require("xread.core.shared") or nil
-        -- 0.6.159（D27）：不再「阅读中一律跳过」，改为只跳过当前书。
         local guard = keep_dir
         if not guard and SHARED and SHARED.open_path and SHARED.book then
             Safe.safe(function() guard = self_cc:dirFor(SHARED.book) end)
         end
         Safe.safe(function() self_cc:gc(limit_mb, guard) end)
-        -- 0.6.187（R10）：容量回收之后再做一次按时间的回收（默认 30 天）。
         Safe.safe(function() self_cc:gcByAge(ttl_sec, guard) end)
         self_cc._gc_scheduled = false
     end, { quiet = 2, max_wait = 30 })

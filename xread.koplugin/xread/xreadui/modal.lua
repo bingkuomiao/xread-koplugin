@@ -44,7 +44,6 @@ function M.show(opts)
 
     -- 单实例：先关掉在屏的旧浮层（只 close widget；旧的 on_close 语义由它自己的
     -- 关闭路径负责，这里不重复触发业务回调，避免 saveDraft 被调用两次）。
-    -- 0.6.133：走 Repaint.close（自带 full），与下面 Repaint.commit() 同 tick 合并成 1 次。
     -- 单实例替换与卡片互斥由 Overlay 统一：同 channel 的旧浮层只 close，
     -- 不触发它的业务 on_close（避免 saveDraft 被调用两次）。
     live = nil
@@ -54,7 +53,6 @@ function M.show(opts)
     local on_close = opts.on_close
     local d
     local closing = false
-    -- 0.6.210 统一关闭路径：点空白 / 返回键 / 没有 on_close 的调用方，都必须真的下屏。
     -- 旧实现只 pcall(on_close)，若调用方忘了 UIManager:close(dialog)，浮层会留在栈上，
     -- 表现为「点外面没反应、面板卡住」。这里先跑业务回调，再兜底查一次真实栈状态。
     local function request_close()
@@ -62,28 +60,27 @@ function M.show(opts)
         closing = true
         if live == d then live = nil end
         if on_close then Safe.safe(on_close) end
+        local clean_mode = (d and d._xread_refresh_mode) or Repaint.panel_mode()
         if still_shown(d) then
             Err.safe("ui", "modal.close_fallback", nil,
-                function() UIManager:close(d, "ui") end)
+                function() UIManager:close(d, clean_mode) end)
         end
-        -- 0.7.68：关闭面板走 ui 局部刷新（不再 Repaint.after() 补整屏 full 黑闪）；
-        -- 若业务回调已自行用 ui 关闭，同 tick 的标脏会被 KOReader 合并成一次。
+        -- 0.7.68：关闭面板不再整屏 full 黑闪；0.7.70：大面板改用清底模式（e-ink 为
+        -- no-merge partial），与上屏同模式，避免关窗后旧正文残影留在面板区域。
         Err.safe("ui", "modal.close_repaint", nil,
-            function() Repaint.setDirty("all", "ui") end)
+            function() Repaint.setDirty("all", clean_mode) end)
         closing = false
     end
 
     -- 必须用实例（:new）入窗：直接 show 类不会跑 init，
     -- _ordered_touch_zones 为 nil，任何手势广播都会 ipairs(nil) 崩溃。
     local Overlay = InputContainer:extend{}
-    -- 0.6.190：align="top_right" 时卡片贴屏幕右上角（与上边、右边各自留 margin）。
     -- 0.6.224：align="top" 时卡片顶部对齐、水平居中，供「更多」这类上半屏面板使用；
     -- 默认仍是居中（其余面板不改观感）。
     local align = opts.align
     local edge_margin = tonumber(opts.margin) or Device.screen:scaleBySize(12)
     function Overlay:init()
         self.dimen = dimen
-        -- 0.6.203：声明自己是「半透明顶层」，否则遮罩每重画一次就更黑一层。
         -- 根因：遮罩走 UICommon.dimBackdrop，是在**当前缓冲**上原地压暗（darkenRect），
         -- 不是往上覆盖一层新像素；而 UIManager:setDirty(dialog, "ui") 默认只把该 widget
         -- 自身标脏（uimanager.lua 里「普通 widget」那条分支），下面一层不会被重画 ——
@@ -146,6 +143,10 @@ function M.show(opts)
 
     d = Overlay:new{}
     d._xread_owned = true
+    -- 0.7.70：记录本次大面板的清底刷新模式，Repaint.close/关闭回调会沿用，
+    -- 也供 Overlay.close 的兜底标脏保持一致。
+    local panel_mode = opts.show_mode or Repaint.panel_mode()
+    d._xread_refresh_mode = panel_mode
     live = d
     d._request_close = request_close   -- autotest / 兜底外部关闭用
 
@@ -165,7 +166,10 @@ function M.show(opts)
         dismiss_cards = true,
         baseline = opts.full_baseline == true,
         commit = false,
-        show_mode = opts.show_mode or "ui",
+        -- 0.7.70：PW3 等 REAGL 墨水屏改用 "[partial]"（驱动升成区域全清）避免
+        -- GC16_FAST 在原生正文上留下旧黑字透出；非墨水屏仍为 ui。
+        show_mode = panel_mode,
+        repaint_mode = panel_mode,
     })
     return d
 end

@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/feature/feature_font.lua
--- 正文字号偏好（0.6.139 起由插件自己持有，0.6.198 从 main.lua 拆出，A1 第一批）。
 --
 -- 为什么插件要自己记字号：书按「每批一章/几章」拼成独立 html，KOReader 的 cre 字号
 -- 是**按文档**存在各自 sidecar（cre_font_size）里的。于是在正文设置里把 22 改成 20
@@ -16,8 +15,8 @@ local UIManager = require("ui/uimanager")
 
 local M = {}
 
--- 0.7.65：默认正文字号由 18 调整为 25（用户要求；已有 font_size 设置的用户不受影响）。
-local FONT_SIZE_DEFAULT = 25
+-- 0.7.70：默认正文字号由 25 调整为 23（用户要求；已有 font_size 设置的用户不受影响）。
+local FONT_SIZE_DEFAULT = 23
 
 function M.setup(env)
     local XRead = env.XRead
@@ -42,7 +41,6 @@ function M.setup(env)
     end
 
     --- 把插件记住的字号应用到当前文档（不等价于 KOReader 原生菜单里的改字号）
-    --- 0.6.206：打开新章节时，document 就绪不一定等于排版完成。以前在
     --- onReaderReady 里立刻 setFontSize，若文档还在 reflow，这次设置会被随后的
     --- 首次排版覆盖（真机表现：偶尔某章字号没对齐，往前翻才恢复）。这里先等
     --- 页面数 > 0（reflow 有结果）再应用；最多重试 ~3s，避免死循环。

@@ -19,8 +19,6 @@ function M.catalog()
     local scaled = uk().scaled
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local header_h = 0   -- 顶部“目录”标题行已去掉，章节列表占满内容区
-    -- 0.6.126：底栏从 44 提到 50，与 nav_h 同步加高，保持上下留白 7/9 对称。
-    -- 0.6.125 只把按钮 padding 置 0，按钮高度回落到 nav_h=28；字号 scaled(14) 的
     -- 中文在电纸书 cfont 下字高接近 28 这个临界值，底部仍被切一丝。加高 6px 后
     -- 字号14有充足垂直余量，彻底消除「上一页/下一页」底部残留的半截笔画。
     local footer_h = scaled(50)
@@ -76,7 +74,6 @@ end
 function M.stats(top_count)
     local scaled = uk().scaled
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    -- 0.6.156：阅读记录改成整屏覆盖式（原来是 86% 宽的居中卡片，四周留白、
     -- 背景还要压暗一层，读起来像弹窗而不是一页）。
     local card_w = sw
     local pad = scaled(24)

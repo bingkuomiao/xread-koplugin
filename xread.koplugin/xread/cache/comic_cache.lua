@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/cache/comic_cache.lua 漫画包（<stem>_<话号>.cbz）的完整性判定与额度回收。 
--- 0.6.143（KPW3 500MB 内存口径）解决两件事： 1）残包：.cbz 原来是「直接写最终路径」，中途异常/预算截断会留下半个 zip，
 --      而所有调用方只判断「文件 > 1024 字节」——半个包也算完整，打开就是 空白页或者只剩前几张图，且再也不会重下。现在写 .part、成功再 rename，
 --      并用「体积下限 + zip 中央目录结束符(EOCD) 且条目数>0」判定有效性。 2）无额度：一话一包，每话几十 MB，翻一本漫画能吃掉几百 MB。现在按
 --      「留最近 keep 话 + 总额 mb MB」回收，只删包，不动 _.comic 标记。 
@@ -13,7 +12,6 @@ local M = {}
 
 M.MIN_BYTES = 1024
 
---- 0.6.152（D21）：这个路径是不是漫画包。
 --- 后台「缓存更多」在往 SHARED.txt_path 追加章节 HTML，漫画书那个路径就是 .cbz，
 --- 追加进去等于把 zip 写废。调用方漏判漫画时，用它做最后一道闸。
 function M.pathIsComicPack(path)
@@ -87,7 +85,6 @@ function M.hasDone(path)
     return lfs.attributes(path .. ".done", "mode") == "file"
 end
 
--- ---------- 0.6.148（D3）：包的身份清单 ---------- 包名是 <stem>_<话号>.cbz，「话号」只是目录里的位置。目录一旦重排/换源/插卷，
 -- 同一话号就指向另一话了 —— 而漫画包是跨会话保留的，错图会一直错下去。 这里给每个包配一份 <path>.man，记下「这本书的哪一章、应该有几页、是否下全」：
 --   命中前校验书籍/章节指纹，对不上直接丢弃重下（不再错图）； 页数不足（complete=0）当成「能读但缺页」，交给 _comicExtendIfNeeded 后台补。
 function M.manPath(path)

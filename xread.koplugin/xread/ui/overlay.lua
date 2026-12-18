@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/ui/overlay.lua
--- 弹层生命周期的唯一底座（0.6.210 / P5）。
 --
 -- 六套浮层（提示卡、进度卡、模态面板、更多面板、目录、快捷面板）渲染内容各不相同，
 -- 但「上屏」这一步逐字重复：单实例替换、与卡片注册表互斥、show 前清底、show 后
@@ -50,19 +49,19 @@ function M.close(widget, opts)
         Safe.safe(function() require("xread.ui.dialog_card").untrack(widget) end)
     end
     widget._closed = true
+    local close_mode = widget._xread_refresh_mode or "ui"
     if opts.repaint == false then
         Safe.safe(function() UIManager:close(widget) end)
     else
-        Safe.safe(function() Repaint.close(widget) end)
+        Safe.safe(function() Repaint.close(widget, close_mode) end)
     end
-    -- 0.6.210 兜底：Repaint.close 只是「合并刷新 + 关窗」，若 KOReader 侧抛错或
     -- 没把 widget 真正摘栈，_closed 已经置 true，后续按钮再走 close 会被直接 return。
     -- 这里统一查一次真实栈状态，仍在屏就强制摘掉，保证任何通道的弹层都能下屏。
     if still_shown(widget) then
         Err.safe("ui", "overlay.close_fallback", nil,
             function() UIManager:close(widget) end)
         Err.safe("ui", "overlay.close_repaint", nil,
-            function() Repaint.setDirty("all", "ui") end)
+            function() Repaint.setDirty("all", close_mode) end)
     end
     return true
 end
@@ -85,6 +84,7 @@ end
 ---   geometry      传给 widget:reportGeometry 的标签（可选）
 ---   paint_sticky  是否给 sticky 卡补一次延迟整屏刷
 ---   show_mode     传给 UIManager:show 的刷新模式（可选，工具栏用 "fast"）
+---   repaint_mode  show 后整屏标脏的模式（可选，默认 "ui"；大面板传 "[partial]"）
 ---   show_dimen    传给 UIManager:show 的区域（可选，工具栏用 panel_dimen）
 function M.show(widget, opts)
     opts = opts or {}
@@ -102,7 +102,6 @@ function M.show(widget, opts)
         -- 关键：新 widget 在 Card:init 时已经进注册表，若这里不把它作为 keep，
         -- dismissAll 会立刻把它自己 close 掉（_closed=true）。随后仍然 show，
         -- 得到一张「已关闭」的卡：按钮/✕ 再调 close() 会被 _closed 直接 return，
-        -- 于是弹窗永久留在屏上。这个问题在 0.6.210 的检查更新弹窗上必现。
         Safe.safe(function() require("xread.ui.dialog_card").dismissAll(widget, true) end)
     end
     -- 0.7.68：非整页弹层不再默认整屏 full（e-ink 每次 full 都是一次黑闪）：
@@ -115,7 +114,6 @@ function M.show(widget, opts)
         Safe.safe(function() Repaint.resume_deferred() end)
     end
     live_by_channel[channel] = widget
-    -- 0.6.210：同一个 widget 被复用重开时，上一次 close 留下的 _closed 必须清掉。
     -- 否则 UIManager:show 后按钮/✕ 再走 Card:close() 会被 _closed 直接 return，
     -- 表现就是「刚弹出来就关不掉」。真正已关闭的旧卡不会走到这里（调用方会新建）。
     if widget._closed then
@@ -128,8 +126,8 @@ function M.show(widget, opts)
     if opts.commit == true then
         Repaint.commit()
     else
-        -- 全量重画各层缓冲（防止旧弹层残留），屏幕刷新走 ui 波形不黑闪
-        Safe.safe(function() Repaint.setDirty("all", "ui") end)
+        -- 全量重画各层缓冲（防止旧弹层残留）；模式跟随调用方（默认 ui，大面板可传 "[partial]"）
+        Safe.safe(function() Repaint.setDirty("all", opts.repaint_mode or "ui") end)
     end
     if opts.geometry and widget.reportGeometry then
         Safe.safe(function() widget:reportGeometry(opts.geometry) end)

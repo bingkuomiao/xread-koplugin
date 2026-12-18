@@ -1,4 +1,3 @@
--- xread/core/err.lua — 统一异常包装与可回查错误号（0.6.205 / A3）
 --
 -- 目标：每一次“吞掉”的异常都留一个 E<模块><序号>，日志里能 grep 到，
 -- 用户报障时报这个号就能定位到具体一行 + traceback，而不是只有一个“操作失败”。
@@ -156,7 +155,6 @@ function Err.safe(mod, op, ctx, fn, ...)
 end
 
 --- safe_text(mod, op, ctx, fn, ...)：同 Err.safe，但失败时把「原始错误文本」一并交回。
---- 业务层要把失败原因原样回显给用户时用它（例如「包内版本 0.6.199 不高于本地 0.6.259，跳过」）：
 --- err_id 只用于日志和用户报障，绝不能当消息抛到界面上。
 --- @return true, ...（成功） | false, 原始文本, err_id（失败）
 function Err.safe_text(mod, op, ctx, fn, ...)

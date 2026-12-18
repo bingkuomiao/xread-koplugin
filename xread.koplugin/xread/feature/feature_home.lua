@@ -15,7 +15,6 @@ local Repaint = require("xread.xreadui.repaint")
 local ProgressToast = require("xread.ui.progress_toast")
 local ActivityStatus = require("xread.core.activity_status")
 local Err = require("xread.core.err")
--- 0.6.184：防重入窗口统一走墙钟（os.clock 是 CPU 时间，会把 2s 拉成几分钟）
 local WallClock = require("xread.core.wall_clock")
 local Night = require("xread.reader.reader_night")
 local Subproc = require("xread.core.subproc")
@@ -421,7 +420,6 @@ function M.setup(env)
                 if shown then
                     self._last_home_menu = menu
                     if Autotest.enabled() then Autotest.log("header_title menu_ok") end
-                    -- 0.6.191：菜单关掉后补一次整屏 full（见 _watchMenuCloseRepaint 说明）。
                     Err.safe("misc", "home.menu.watch", nil, function() self:_watchMenuCloseRepaint(menu) end)
                     -- 菜单画出来之后再进一层，落到「阅读X」的六条功能项上。
                     UIManager:nextTick(function()
@@ -437,7 +435,6 @@ function M.setup(env)
         if Autotest.enabled() then Autotest.log("header_title fallback notice") end
         MessageBox.toast(_("系统菜单暂时打不开，请稍后再试"), 3)
     end
-    --- 0.6.191：KOReader 菜单关掉之后补一次整屏 full，清 e-ink 残影。
     function XRead:_watchMenuCloseRepaint(menu)
         self._menu_watch_gen = (self._menu_watch_gen or 0) + 1
         local gen = self._menu_watch_gen
@@ -453,7 +450,6 @@ function M.setup(env)
                 return
             end
             local ok, Repaint = Err.safe("misc", "home.repaint.load", nil, require, "xread.xreadui.repaint")
-            -- 0.6.193：这里原来无条件走整屏 full。真机（e-ink）确实需要 full 清残影，
             local mode = "full"
             Safe.safe(function()
                 local Device = require("device")
@@ -654,7 +650,6 @@ function M.setup(env)
     end
     -- 搜书并加入书架：按书名搜启用书源，结果点一下即 saveBook
     function XRead:searchAndAddBook()
-        -- 0.6.170（重入）：连点搜索不要叠两个输入框。
         local _search_now = WallClock.now()
         if (_search_now - (self._search_dialog_at or 0)) < 2.0 then
             return
@@ -693,7 +688,6 @@ function M.setup(env)
                         end
                         UIManager:nextTick(function()
                             if not found or #found == 0 then
-                                -- 0.6.201：搜索无结果改成带图标的空态页，而不是一闪而过的 toast。
                                 local ok_e, Empty = Err.safe("misc", "home.empty.load", nil, require, "xread.xreadui.empty_state")
                                 if ok_e and Empty then
                                     local dialog
@@ -810,7 +804,6 @@ function M.setup(env)
         }
     end
 
-    -- 0.6.209：首页首屏/心跳拆到独立模块
     require("xread.home.home_screen").setup(env)
     require("xread.home.home_ticker").setup(env)
     require("xread.book.bookshelf_view").setup{ XRead = XRead }

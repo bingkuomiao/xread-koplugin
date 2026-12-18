@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/ui/menu_builder.lua
--- 设置类弹窗的版式零件（v0.6.204）。
 --
 -- 背景：feature_book_settings 与 feature_menus 各自复制了一套「分组标题 / 分隔线 /
 -- 卡片 / 标签+取值行 / 标签+自定义控件行」。8 行滑窗检测出 76 个共同窗口，分布在
@@ -210,7 +209,6 @@ function MenuBuilder.new(spec)
     return B
 end
 
---- 面板几何与字号（0.6.209 从 feature_book_settings / feature_menus 上收）。
 -- 返回 sw/sh/W/pad/inner_w/hpad/content_w/row_h 与五档 face；
 -- 版式零件仍由调用方按 label_ratio / title / value 组合。
 function MenuBuilder.layout()
@@ -344,7 +342,6 @@ function MenuBuilder.card_panel(opts)
     }
 end
 
---- 三段/多段选择控件（0.6.209 从 feature_book_settings 上收）。
 -- opts: options={{key,label}}, current, on_pick(key,setActive), ctl_w, row_h
 -- opts.target() 返回本次局部刷新目标，默认 "all"。
 -- Button 的粗体与边框在 init 时定死、改不了，所以自绘一个同样式的按钮。
