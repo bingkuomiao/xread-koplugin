@@ -375,6 +375,7 @@ end
 
 local Toolbar = InputContainer:extend{
     name = "xread_reader_toolbar",
+    _xread_owned = true,
     _xread_transient = true,
     _xread_modal_surface = true,
     -- Full-screen gesture capture, partial opaque ink frame.

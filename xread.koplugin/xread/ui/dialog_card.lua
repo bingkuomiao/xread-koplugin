@@ -189,6 +189,7 @@ local Card = InputContainer:extend{
     sticky = false,
     full_refresh = false,
     top_ratio = nil,
+    _xread_owned = true,
     _xread_transient = true,
     _xread_modal_surface = true,
 }

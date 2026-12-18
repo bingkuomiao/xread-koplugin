@@ -34,7 +34,7 @@ local WATCHDOG_SECS = 40
 -- 裸 pcall 收成可回查错误号的守卫（lint 棘轮不允许新增裸 pcall）。
 local guard = Err.scope("ui", "comic_plate.op").safe
 
-local Plate = InputContainer:extend{}
+local Plate = InputContainer:extend{ _xread_owned = true }
 
 function Plate:init()
     self.dimen = Screen:getSize()

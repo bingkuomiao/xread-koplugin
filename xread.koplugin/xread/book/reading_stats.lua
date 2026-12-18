@@ -68,7 +68,7 @@ local function openLog()
     if ok and s then return s end
     return nil
 end
-local ReadingStats = InputContainer:extend{}
+local ReadingStats = InputContainer:extend{ _xread_owned = true }
 local scaled = UiKit.scaled
 
 local clamp = require("xread.ui.metrics").clamp

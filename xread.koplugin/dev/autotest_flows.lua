@@ -40,7 +40,14 @@ function M.run(ctx)
         local autotest_mark = function(tag)
             Autotest.log("" .. tag)
         end
-        if flow == "panel" then
+        if flow == "exit_release" then
+            -- 0.7.64：阅读器内菜单「退出」。首页停靠在 ReaderUI 下方（_miu_input_suspended），
+            -- 退出时插件自有窗口同样要释放，否则 ReaderUI 关掉后首页兜住窗口栈、进程不退。
+            UIManager:scheduleIn(6, function()
+                Autotest.log("flow=exit_release_reader broadcast")
+                UIManager:broadcastEvent(Event:new("Exit"))
+            end)
+        elseif flow == "panel" then
             UIManager:scheduleIn(4, function()
                 self:showQuickPanel()
                 autotest_mark("flow=panel done")

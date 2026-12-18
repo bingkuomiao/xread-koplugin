@@ -20,6 +20,9 @@ local Events = require("xread.home.events")
 
 local HomeWidget = InputContainer:extend{
     name = "xread_home",
+    -- 0.7.64：插件自有窗口标记。KOReader 退出（Exit 事件）时由 XRead:onExit 按此标记
+    -- 把插件压在 UIManager 窗口栈上的页面一并关掉，否则窗口栈不为空，退出会被兜住。
+    _xread_owned = true,
     covers_fullscreen = true,
     stop_events_propagation = true,
     opts = nil,

@@ -110,6 +110,7 @@ function Canvas:paintTo(bb, x, y)
 end
 
 local Dialog = InputContainer:extend{
+    _xread_owned = true,
     width = 1, height = 1,
     on_close = nil,
     body = nil,

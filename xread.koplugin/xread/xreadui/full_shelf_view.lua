@@ -126,6 +126,7 @@ local function book_card(book, width, height, on_select, on_hold, opts)
 end
 
 local GridShelfWidget = InputContainer:extend{    name = "xread_full_shelf",
+    _xread_owned = true,
     _xread_transient = true,
     covers_fullscreen = true,
     stop_events_propagation = true,   -- 空白点击不落到下层 FileManager，防止误开 KOReader 菜单

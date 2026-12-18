@@ -104,6 +104,35 @@ function XRead:hookMenuOrder()
     end
 end
 
+--- 0.7.64：KOReader 退出时把插件压在窗口栈上的自有页面一并关掉。
+-- KOReader 的「退出」菜单走 broadcastEvent(Event:new("Exit")) → DeviceListener:onExit →
+-- menu:exitOrRestart()，它只关 FileManager / ReaderUI，之后靠「窗口栈为空」让
+-- UIManager 在下一轮 handleInput 自己 quit。插件的首页（xread_home）等全屏页是额外
+-- 压在栈上的窗口，不跟着关就会一直兜住窗口栈 —— 表现就是「点退出没反应，还停在
+-- 插件页面」。Exit 事件会广播给 UI 的模块（插件实例就是模块），这里只关带插件标记
+-- 的窗口，FileManager / ReaderUI 仍由 KOReader 自己关。
+function XRead:onExit()
+    local owned = {}
+    Safe.safe(function()
+        for _, win in ipairs(UIManager._window_stack or {}) do
+            local w = win and win.widget
+            if w then
+                local name = w.name
+                local mine = w._xread_owned == true or w._xread_modal_surface == true
+                    or w._xread_transient == true or w._xread_home_occluder == true
+                    or (type(name) == "string" and name:sub(1, 5) == "xread")
+                if mine then owned[#owned + 1] = w end
+            end
+        end
+    end)
+    for i = #owned, 1, -1 do
+        local w = owned[i]
+        Safe.safe(function()
+            if UIManager:isWidgetShown(w) then UIManager:close(w) end
+        end)
+    end
+end
+
 require("xread.core.plugin_host").mount_core{
     XRead = XRead,
     SHARED = SHARED,

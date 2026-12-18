@@ -74,7 +74,7 @@ methods = 0
 for rel in mods:
     t = (root / rel).read_text(encoding='utf-8')
     methods += len(re.findall(r'function XRead:[A-Za-z_]', t))
-check(methods <= 205, f'XRead: 方法数 {methods} 超过棘轮 205（0.7.24 P0-a 开书预取解耦 +1 → 205：新增 _cancelPrefetchCurrent，云端改章时按 book#index 取消旧目标章在途预取并回收子进程；只做取消原任务，不含新业务能力；下一次改动必须 ≤205，只许降不许涨。0.6.281 实测：0.6.257 的 199 → 201，增量含 0.6.276 的 _commitReadProgress；本用例自 0.6.259 全量后首跑，属期间累积。0.7.14 →204：连接状态三个入口——pushConnStatus（唯一写入口，收掉首页心跳/正文工具栏/测试连接三处各写各的）、refreshConnStatus（改完地址/账号主动探一次，seq 丢弃过期结论）、flushConnStatus（页面关掉时补推，顶栏未确认连通才真探）。三件都在收口「状态更新不及时」，不含新业务能力；下一次改动必须 ≤204，只许降不许涨）')
+check(methods <= 206, f'XRead: 方法数 {methods} 超过棘轮 206（0.7.24 P0-a 开书预取解耦 +1 → 205：新增 _cancelPrefetchCurrent，云端改章时按 book#index 取消旧目标章在途预取并回收子进程；只做取消原任务，不含新业务能力；下一次改动必须 ≤205，只许降不许涨。0.6.281 实测：0.6.257 的 199 → 201，增量含 0.6.276 的 _commitReadProgress；本用例自 0.6.259 全量后首跑，属期间累积。0.7.14 →204：连接状态三个入口——pushConnStatus（唯一写入口，收掉首页心跳/正文工具栏/测试连接三处各写各的）、refreshConnStatus（改完地址/账号主动探一次，seq 丢弃过期结论）、flushConnStatus（页面关掉时补推，顶栏未确认连通才真探）。三件都在收口「状态更新不及时」，不含新业务能力；下一次改动必须 ≤204，只许降不许涨。0.7.64 退出释放 +1 → 206：新增 XRead:onExit 监听 KOReader Exit 广播并关闭插件自有窗口（首页/书架页/目录页等），否则插件页面兜住窗口栈导致「点退出没反应」；只做退出清理，不含新业务能力；下一次改动必须 ≤206，只许降不许涨）')
 # 0.6.246：不依赖 self 的 6 个方法已下沉，不得再以 XRead: 方法形式出现
 demoted = ('listExportedBooks', '_beginChapterTurn', '_endChapterTurn', '_toMiuiBooks',
            'endOfBookTailPlan', 'checkUpdateBest', 'debugLogPath', 'clearComicCache',

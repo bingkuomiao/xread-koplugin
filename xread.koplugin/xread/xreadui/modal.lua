@@ -143,6 +143,7 @@ function M.show(opts)
     end
 
     d = Overlay:new{}
+    d._xread_owned = true
     live = d
     d._request_close = request_close   -- autotest / 兜底外部关闭用
 

@@ -30,6 +30,7 @@ local function px(n)
 end
 
 local Skeleton = InputContainer:extend{
+    _xread_owned = true,
     _closed = false,
     skeleton_text = "正在恢复书架…",
 }

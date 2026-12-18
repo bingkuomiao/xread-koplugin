@@ -60,6 +60,8 @@ local T             = require("ffi/util").template
 local UiKit = require("xread.xreadui.ui_kit")
 local Repaint = require("xread.xreadui.repaint")
 local CatalogView = FocusManager:extend{
+    -- 0.7.64：插件自有窗口标记（退出时由 XRead:onExit 一并关闭）。
+    _xread_owned = true,
     -- 0.6.116：目录是整屏覆盖层。设 covers_fullscreen 让 UIManager 重绘时跳过它
     -- 下面的 ReaderUI（含底栏 footer），消除「点目录后底部残留章节名/页码」的残影。
     covers_fullscreen = true,

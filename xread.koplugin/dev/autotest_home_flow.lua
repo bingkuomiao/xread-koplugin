@@ -34,7 +34,15 @@ function M.install(env)
     function XRead:_runHomeAutotestFlow(flow)
         flow = tostring(flow or "")
         local function mark(tag) Autotest.log("" .. tag) end
-        if flow == "display_size" then
+        if flow == "exit_release" then
+            -- 0.7.64：模拟 KOReader 菜单「退出」的 Exit 广播。修好后插件自有窗口
+            -- （首页/书架页等）应一并关掉，窗口栈清空 → UIManager 自己退出；
+            -- 旧版首页兜住窗口栈，进程不退出、屏幕仍停在插件页。
+            UIManager:scheduleIn(4, function()
+                mark("flow=exit_release broadcast")
+                UIManager:broadcastEvent(Event:new("Exit"))
+            end)
+        elseif flow == "display_size" then
             -- 三档界面字号依次重建首页：验证 compact/standard/large 都不溢出、不崩。
             -- 这是 UiScale 唯一会改变全局几何的开关，改动布局常量时必须跑一遍。
             UIManager:scheduleIn(4, function()
