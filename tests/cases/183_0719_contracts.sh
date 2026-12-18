@@ -44,6 +44,10 @@ need(body, "self:withBackend(", "检查更新未走后端探活守卫")
 need(body, "runUpdateCheckAsync(self, on_result, 25)", "检查更新未用子进程/超时包装")
 need(body, "box:setContent{", "检查更新结果卡未原地刷新")
 need(body, "self:confirmUpdate(reuse_box)", "升级确认未复用检查更新卡片")
+# 0.7.67：检查中卡片即为三段式（带「取消」按钮），取消后晚到结果/失败不再另弹新窗
+need(body, 'text = _("取消")', "检查中弹窗缺三段式「取消」按钮")
+need(body, "if cancelled then return", "取消后晚到结果未静默丢弃")
+need(body, 'note = _("正在连接更新服务，请稍候。")', "检查中弹窗缺少与结果卡同构的说明行")
 need(up, "error(tostring(rinfo or rmanifest), 0)", "checkUpdateBest 失败仍只抛 E 号")
 need(up, "writeResult({ ok = false, err = tostring(res_err or res) })", "子进程失败未写人话原因")
 

@@ -675,7 +675,11 @@ install_apply = function(XRead, env)
         Timer.after("menu.update.interactive_lock", 40, done)
 
         local box
+        -- 0.7.67：检查中卡片自带「取消」三段式按钮；用户取消/关掉后，晚到的结果
+        -- 与失败原因都静默丢弃，不再另弹新窗（避免又回到「关一个、弹一个」观感）。
+        local cancelled = false
         local function clear_box_ref()
+            cancelled = true
             if self._update_check_box == box then self._update_check_box = nil end
             if self._update_confirm_box == box then self._update_confirm_box = nil end
         end
@@ -690,6 +694,7 @@ install_apply = function(XRead, env)
             end
         end
         local function show_result(msg, note, buttons)
+            if cancelled then return nil end
             if box_alive() then
                 box:setContent{
                     title = _("检查更新"),
@@ -714,6 +719,7 @@ install_apply = function(XRead, env)
         end
 
         local function fail_with(reason)
+            if cancelled then return end
             reason = readable_error(tostring(reason or ""))
             if reason:find("没有检查可用的最新版本", 1, true) then
                 logger.warn("xread update check no package:", tostring(reason))
@@ -731,6 +737,7 @@ install_apply = function(XRead, env)
 
         local function on_result(ok, manifest, info, err_text)
             done()
+            if cancelled then return end
             if not ok or not manifest or not info then
                 fail_with(err_text)
                 return
@@ -744,13 +751,20 @@ install_apply = function(XRead, env)
             end
             self._update_notified = info.remote_version
             local reuse_box = box
-            UIManager:nextTick(function() self:confirmUpdate(reuse_box) end)
+            UIManager:nextTick(function()
+                if cancelled then return end
+                self:confirmUpdate(reuse_box)
+            end)
         end
 
         box = MessageBox.show{
             title = _("检查更新"),
             msg = _("正在检查更新…"),
+            note = _("正在连接更新服务，请稍候。"),
             dismissable = true,
+            buttons = {
+                { text = _("取消"), callback = function() cancelled = true end },
+            },
             on_close = clear_box_ref,
         }
         self._update_check_box = box
