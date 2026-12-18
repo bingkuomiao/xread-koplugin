@@ -197,4 +197,95 @@ function M.get()
     return current
 end
 
+-- ---------- 顶栏设备状态（0.7.65）：Wi-Fi 名称 / 实际电量 ----------
+-- 首页 header 与正文顶栏共用这一份读数：
+--   * Wi-Fi：KOReader NetworkMgr:getCurrentNetwork()（Kindle 上读 lipc
+--     com.lab126.wifid 的 currentEssid，返回 { ssid = "..." }）；
+--   * 电量：PowerDevice:getCapacity()（Kindle 上读 com.lab126.powerd battLevel，
+--     或对应 sysfs；KOReader 内部已做 60s 缓存）。
+-- 拿不到硬件/接口时给可读兜底（未连接 / --%），静默失败，绝不把异常抛到界面。
+local BATTERY_PATHS = {
+    "/sys/class/power_supply/max77796-battery/capacity",
+    "/sys/class/power_supply/bd71827_bat/capacity",
+    "/sys/class/power_supply/bd7181x_bat/capacity",
+    "/sys/devices/system/yoshi_battery/yoshi_battery0/battery_capacity",
+    "/sys/devices/system/wario_battery/wario_battery0/battery_capacity",
+    "/sys/devices/system/luigi_battery/luigi_battery0/battery_capacity",
+}
+
+local function read_battery_sysfs()
+    for _, path in ipairs(BATTERY_PATHS) do
+        local f = io.open(path, "r")
+        if f then
+            local v = tonumber((f:read("*l") or ""):match("%d+"))
+            f:close()
+            if v then return v end
+        end
+    end
+    return nil
+end
+
+local function clip_utf8(text, max_chars)
+    local s = tostring(text or ""):gsub("[\r\n]+", " ")
+    local count, i, len = 0, 1, #s
+    while i <= len do
+        local b = s:byte(i) or 0
+        local size = b < 0x80 and 1 or (b < 0xE0 and 2 or (b < 0xF0 and 3 or 4))
+        count = count + 1
+        if count > max_chars then return s:sub(1, i - 1) .. "…" end
+        i = i + size
+    end
+    return s
+end
+
+--- 电池电量文案："NN%"；读不到时 "--%"。
+function M.battery_text()
+    local level
+    Safe.probe(function()
+        local Device = require("device")
+        if Device and Device.hasBattery and Device:hasBattery() then
+            local powerd = Device.getPowerDevice and Device:getPowerDevice() or nil
+            if powerd and powerd.getCapacity then level = powerd:getCapacity() end
+        end
+    end)
+    level = tonumber(level)
+    if not level or level ~= level or level < 0 or level > 100 then
+        Safe.probe(function() level = tonumber(read_battery_sysfs()) end)
+    end
+    if not level or level ~= level then return "--%" end
+    local pct = math.floor(level + 0.5)
+    if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+    return tostring(pct) .. "%"
+end
+
+--- Wi-Fi 状态文案：优先当前连接 SSID，其次「已连接」/「未连接」。
+function M.wifi_status()
+    local text, connected = _("未连接"), false
+    Safe.probe(function()
+        local NetworkMgr = require("ui/network/manager")
+        local on = NetworkMgr.isWifiOn and NetworkMgr:isWifiOn() or false
+        if not on then return end
+        local nw = NetworkMgr.getCurrentNetwork and NetworkMgr:getCurrentNetwork() or nil
+        local ssid = type(nw) == "table" and nw.ssid or nil
+        if type(ssid) == "string" and ssid ~= "" then
+            text, connected = clip_utf8(ssid, 14), true
+            return
+        end
+        if NetworkMgr.isConnected and NetworkMgr:isConnected() then
+            text, connected = _("已连接"), true
+        end
+    end)
+    return text, connected
+end
+
+--- 顶栏一次取全：{ wifi_text, wifi_connected, battery_text }。
+function M.device_status()
+    local wifi_text, wifi_connected = M.wifi_status()
+    return {
+        wifi_text = wifi_text,
+        wifi_connected = wifi_connected,
+        battery_text = M.battery_text(),
+    }
+end
+
 return M

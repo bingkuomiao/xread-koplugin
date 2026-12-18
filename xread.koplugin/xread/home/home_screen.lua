@@ -230,10 +230,14 @@ function M.setup(env)
         -- 同步状态通道的联通标志：此后若有后台操作，「已断开/连接中」会优先于「×中」显示。
         Safe.safe(function() ActivityStatus.setQuiet(sync_text, sync_ready) end)
         local now_time = os.date("%H:%M")
+        -- 0.7.65：顶栏 Wi-Fi 名称与电池实际电量（首页与正文共用 ActivityStatus 读数）。
+        local dev_status = ActivityStatus.device_status()
         local opts = {
             title = _("阅读X"),
             account_name = nickname,
             sync_text = sync_text,
+            wifi_text = dev_status.wifi_text,
+            battery_text = dev_status.battery_text,
             -- 顶部时间由 header 直接渲染；补上初值，重建时不再出现「--:-- → 真实时间」的闪变。
             time_text = now_time,
             hero = hero,

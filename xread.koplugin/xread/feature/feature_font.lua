@@ -16,7 +16,8 @@ local UIManager = require("ui/uimanager")
 
 local M = {}
 
-local FONT_SIZE_DEFAULT = 18
+-- 0.7.65：默认正文字号由 18 调整为 25（用户要求；已有 font_size 设置的用户不受影响）。
+local FONT_SIZE_DEFAULT = 25
 
 function M.setup(env)
     local XRead = env.XRead

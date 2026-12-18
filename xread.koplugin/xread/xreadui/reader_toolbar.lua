@@ -477,7 +477,7 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
         entries = {
             {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, content_align = "left", weight = 1.0},
             {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
-            {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", bold = true, weight = 1.1},
+            {icon = "wifi", label = header.wifi_label or "", enabled = true, bold = true, weight = 1.1},
             {icon = "bluetooth", label = header.bluetooth_label or "蓝牙", enabled = type(header.bluetooth_callback) == "function", bold = true, weight = 1.0},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
@@ -505,7 +505,7 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
         entries = {
             {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, content_align = "left", weight = 1.0},
             {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
-            {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", bold = true, weight = 1.1},
+            {icon = "wifi", label = header.wifi_label or "", enabled = true, bold = true, weight = 1.1},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
             {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
@@ -942,7 +942,8 @@ function Toolbar:updateFromOptions(opts)
     UIManager:nextTick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end)
     self.pending_action=nil
     local header=type(opts.header)=="table" and opts.header or {}
-    -- Wi-Fi 只画图标（与首页 header 一致），没有文字可刷新
+    -- 0.7.65：Wi-Fi 显示当前连接名称（与首页 header 一致），打开面板时按读数重画
+    set_ref(self._text_refs.wifi,header.wifi_label or "",self._text_formatters.wifi)
     set_ref(self._text_refs.bluetooth,header.bluetooth_label or "蓝牙",self._text_formatters.bluetooth)
     set_ref(self._text_refs.sync,header.sync_label or "同步",self._text_formatters.sync)
     set_ref(self._text_refs.time,header.time_label or "")

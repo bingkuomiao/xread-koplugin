@@ -16,6 +16,10 @@ local function listExportedBooks()
         local files = {}
         local ok_lfs, lfs = Err.safe("misc", "quick.lfs.load", nil, require, "libs/libkoreader-lfs")
         if ok_lfs and lfs and lfs.dir then
+            -- 0.7.65：导出目录还没创建（首次使用/从未导出）是正常状态，直接当作空书架，
+            -- 不再让 lfs.dir 抛异常刷一条 [ERR] + traceback（日志里 EX0003 quick.lfs.dir）。
+            local ok_attr, attr = Err.probe("misc", "quick.lfs.attr", lfs.attributes, dir)
+            if not ok_attr or not attr then return dir, {} end
             local ok_dir, iter, dobj = Err.safe("misc", "quick.lfs.dir", nil, lfs.dir, dir)
             if ok_dir and iter then
                 for name in iter, dobj do

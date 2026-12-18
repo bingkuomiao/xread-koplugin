@@ -96,12 +96,17 @@ function M._build_header(self, children, m)
     local account=tostring(self.opts.account_name or "")
     if account=="" then account="未登录" end
     local battery=tostring(self.opts.battery_text or "--%")
+    local wifi_text=tostring(self.opts.wifi_text or "")
     local sync=tostring(self.opts.sync_text or "已连接")
     -- 0.7.4：昵称宽度口径与正文顶栏共用 U.nickname_cell_width（最宽 32%，超长截断）。
     -- 原来的 22%/32% 分档其实等价于「min(自然宽, 32%)」，一并收掉，两页只剩一处规则。
     local account_natural=measured(account,label_face,true)+inside*2
     local account_width=U.nickname_cell_width(account_natural,header_w)
     local battery_width=math.max(min_hit,icon_size+HeaderSpec.icon_gap()+measured("100%",label_face,true)+inside*2)
+    -- 0.7.65：Wi-Fi 显示当前连接 SSID（与正文顶栏同一口径）。宽度封顶 24% 行宽，
+    -- 避免长 SSID 把昵称/同步/电量挤出顶栏；超出部分按像素截断加省略号。
+    local wifi_text_width=wifi_text~="" and math.min(measured(wifi_text,label_face,true),math.floor(header_w*.24)) or 0
+    local wifi_width=wifi_text~="" and (icon_size+HeaderSpec.icon_gap()+wifi_text_width+inside*2) or min_hit
     local sync_width=math.min(math.floor(header_w*.19),icon_size+HeaderSpec.icon_gap()+measured(sync,label_face,true)+inside*2)
     local time_string=tostring(self.opts.time_text or "--:--")
     local time_cell
@@ -150,8 +155,15 @@ function M._build_header(self, children, m)
     end,self.opts.on_account,4)
     -- Wi-Fi 图标只是状态展示：不再回退到 on_quick_panel，避免误触跳到书架。
     -- 仍保留 on_wifi，方便其他首页形态需要时显式提供自己的动作。
-    add("wifi",min_hit,function(w)
-        return Ui.icon(self.opts.wifi_icon or "wifi",w,m.header_h,icon_size,{icon_key=self.opts.wifi_icon or "wifi"})
+    add("wifi",wifi_width,function(w)
+        local icon_key=self.opts.wifi_icon or "wifi"
+        if wifi_text=="" then
+            return Ui.icon(icon_key,w,m.header_h,icon_size,{icon_key=icon_key})
+        end
+        local icon_w=icon_size+HeaderSpec.icon_gap()
+        return HorizontalGroup:new{align="center",
+            Ui.icon(icon_key,icon_size,m.header_h,icon_size,{icon_key=icon_key}),
+            Ui.text(wifi_text,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="left"})}
     end,self.opts.on_wifi,0)
     add("bluetooth",min_hit,function(w)
         return Ui.icon("bluetooth",w,m.header_h,icon_size,{icon_key="bluetooth"})

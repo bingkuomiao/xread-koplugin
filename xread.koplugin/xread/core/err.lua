@@ -61,6 +61,11 @@ local function is_net_failure(text)
         or s:match("HTTP %u+ 失败") ~= nil
         or s:find("超时", 1, true) ~= nil
         or s:find("连接被拒", 1, true) ~= nil
+        -- 0.7.65：api.map_socket_err 的中文文案补齐（诊断日志里 backendprobe 的
+        -- 「主机不可达」之前没命中，每次探活都刷十几行 traceback，把真错误淹没）。
+        or s:find("主机不可达", 1, true) ~= nil
+        or s:find("无法解析主机名", 1, true) ~= nil
+        or s:find("端口不通", 1, true) ~= nil
 end
 
 function Err.newId(mod)

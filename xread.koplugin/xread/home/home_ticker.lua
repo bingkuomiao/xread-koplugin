@@ -19,6 +19,9 @@ function M.setup(env)
         local rounds = 0
         local overlay_retry = 0   -- 被遮罩挡住的探活最多重试 6 次（约 30s），之后回正常节奏
         local last_minute, last_date
+        -- 0.7.65：设备状态（Wi-Fi 名称 / 电量）上一拍的值；变化才重绘顶栏。
+        local last_battery = tostring(view.opts and view.opts.battery_text or "")
+        local last_wifi = tostring(view.opts and view.opts.wifi_text or "")
         -- 0.6.134：固定 60s 间隔会让显示最多滞后 59 秒（用户观感就是「慢一分钟」）。
         -- 对齐到下一个整分钟再触发，分钟一到就换字。
         local function next_tick_delay()
@@ -74,8 +77,20 @@ function M.setup(env)
                             clock_text = minute_changed and now_str or nil,
                             date_text = date_changed and date_str or nil,
                         }
-                        self._home_time_deferred = nil
                     end
+                    -- 0.7.65：电池电量 / 当前 Wi-Fi 名称随整分钟心跳一起刷新。
+                    local dev_status = ActivityStatus.device_status()
+                    local patch = {}
+                    if dev_status.battery_text ~= last_battery then
+                        last_battery = dev_status.battery_text
+                        patch.battery_text = dev_status.battery_text
+                    end
+                    if dev_status.wifi_text ~= last_wifi then
+                        last_wifi = dev_status.wifi_text
+                        patch.wifi_text = dev_status.wifi_text
+                    end
+                    if next(patch) then view:updateHeader(patch) end
+                    self._home_time_deferred = nil
                 end
             end)
             -- 后端探活：正常情况下每 4 轮（约 4 分钟）一次——首页只是显示

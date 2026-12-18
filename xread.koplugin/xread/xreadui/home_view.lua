@@ -210,6 +210,18 @@ function HomeWidget:updateHeader(fields)
             return self:update(self.opts,"header")
         end
     end
+    -- 0.7.65：Wi-Fi 名称变化会改变顶栏该格宽度（SSID 长短不同），不能只 setText，
+    -- 直接只重建 header（不动书架内容）。同步把电池新值带进 opts，重建时一并生效。
+    if fields.wifi_text~=nil then
+        local wifi_value=tostring(fields.wifi_text or "")
+        if wifi_value~=tostring(self.opts.wifi_text or "") then
+            self.opts.wifi_text=wifi_value
+            if fields.battery_text~=nil then self.opts.battery_text=tostring(fields.battery_text or "") end
+            if self.opts.header_visible~=false and not (self.opts.header_items and self.opts.header_items.wifi==false) then
+                return self:update(self.opts,"header")
+            end
+        end
+    end
     local refs=type(self._header_text_refs)=="table" and self._header_text_refs or {}
     local dimens=type(self._header_field_dimens)=="table" and self._header_field_dimens or {}
     local mapping={
@@ -218,7 +230,6 @@ function HomeWidget:updateHeader(fields)
         battery_text={ref="battery",default="--%"},
         time_text={ref="time",default="--:--"},
     }
-    if fields.wifi_text~=nil then self.opts.wifi_text=fields.wifi_text end
     if fields.bluetooth_text~=nil then self.opts.bluetooth_text=fields.bluetooth_text end
     local changed_region
     local changed=false

@@ -2324,7 +2324,7 @@ function M.install(env)
                 end)
             end)
         elseif flow == "font_default_unit" then
-            -- 验收：全新安装没有 font_size 设置时，正文字号默认必须是 18。
+            -- 验收：全新安装没有 font_size 设置时，正文字号默认必须是 25。
             UIManager:scheduleIn(3, function()
                 local FF = require("xread.feature.feature_font")
                 local fake = {}

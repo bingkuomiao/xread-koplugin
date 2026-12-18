@@ -79,14 +79,10 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         -- 和其它档位不同类的文案（用户反馈菜单里应显示为 100%）。
         return tostring(v) .. "%"
     end
-    local battery_label = ""
-    guard(function()
-        if Device:hasBattery() then
-            local powerd = Device:getPowerDevice()
-            local level = powerd and powerd:getCapacity()
-            if level then battery_label = tostring(math.max(0, math.min(100, math.floor(level + 0.5)))) .. "%" end
-        end
-    end)
+    -- 0.7.65：电池实际电量 + 当前 Wi-Fi 名称，与首页顶栏共用 ActivityStatus 读数。
+    local dev_status = ActivityStatus.device_status()
+    local battery_label = dev_status.battery_text or "--%"
+    local wifi_label = dev_status.wifi_text or _("未连接")
     -- 昵称跟在「首页」按钮后单独占一格：拼进 home_label 时昵称一长就折行，
     -- 看着像「首页」和昵称挤在一起。第二行标题位显示书名，左下格显示当前章节名。
     local nickname = tostring(self:getSetting("nickname", "") or "")
@@ -110,6 +106,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             title = name,
             time_label = os.date("%H:%M"),
             battery_label = battery_label,
+            wifi_label = wifi_label,
             chapter_label = chapterLabel(),
             location_label = CatalogView.posLabel(chapters, index, total, SHARED.is_comic),
             progress_label = tostring(percent) .. "%",
@@ -255,7 +252,7 @@ function XRead:showMiuiToolbar()
         if ok_idx and idx and idx >= 1 then SHARED.index = idx end
     end)
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
-    local font_size = 18
+    local font_size = 25
     guard(function()
         local f = Context.current(self) and Context.current(self).font
         if f and f.configurable and f.configurable.font_size then
@@ -362,7 +359,7 @@ end
 
 function XRead:_showLegacyQuickPanel()
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
-    local font_size = 18
+    local font_size = 25
     guard(function()
         local f = Context.current(self) and Context.current(self).font
         if f and f.configurable and f.configurable.font_size then
