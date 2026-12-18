@@ -5,7 +5,7 @@
 # 3) 探活子进程写人话原因（第三返回值），测试按钮不再只剩 EX 码；
 # 4) 诊断导出/上传子进程化（UI 线程不阻塞）；
 # 5) 离线点书有目录缓存时开目录页（offline_catalog）；
-# 6) 诊断日志/诊断包统一进 <data>/xread-diag，启动清理只留 3 份 + 2MB 轮转。
+# 6) 诊断日志/诊断包统一进运行产物根下 diag 子目录（0.7.19 <data>/xread-diag → 0.7.62 <data>/xread/diag），启动清理只留 3 份 + 2MB 轮转。
 CASE_ID="183_0719_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -79,7 +79,7 @@ need(cat, "cover_path = self.cover_cache:bestPathFor(book, layout.cover_w, layou
 
 # ---- 6 诊断目录收拢 + 清理 + 轮转 ----
 pth = read("xread/core/paths.lua")
-need(pth, '"/xread-diag"', "diagDir 未指向 xread-diag")
+need(pth, 'M.root() .. "/diag"', "diagDir 未指向 xread/diag（0.7.62 运行产物统一根下）")
 need(pth, "function M.diagDir()", "缺少 Paths.diagDir")
 dg = read("xread/core/diag.lua")
 need(dg, "KEEP_ZIPS = 3", "诊断包保留数不是 3")
