@@ -3,6 +3,7 @@
 
 local Safe = require("xread.core.err").scope("metacache")
 local DataStorage = require("datastorage")
+local Paths       = require("xread.core.paths")
 local util        = require("util")
 local XUtil = require("xread.core.util")
 local Perf = require("xread.core.perf")
@@ -20,7 +21,7 @@ local hdrPath = JC.hdr_path
 local readHdr = JC.read_hdr
 local writeHdr = JC.write_hdr
 function MetaCache:new(root)
-    local dir = root or (DataStorage:getDataDir() .. "/xread_books/meta")
+    local dir = root or (Paths.bookDir() .. "/meta")
     util.makePath(dir)
     return setmetatable({ dir = dir, _shelf_memo = nil }, self)
 end

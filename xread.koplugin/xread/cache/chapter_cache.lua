@@ -1,10 +1,11 @@
--- xread.koplugin/xread/cache/chapter_cache.lua 每章正文的本地分片缓存：<data>/xread_books/chapters/<书名-hash>/00037.txt
+-- xread.koplugin/xread/cache/chapter_cache.lua 每章正文的本地分片缓存：<data>/xread/books/chapters/<书名-hash>/00037.txt
 -- 作用：第二次打开同一本书时可以直接拼 TXT 秒开，不必再等网络。  0.6.142（KPW3 500MB 内存口径）： * 关书不再整本删除，改为「记最近使用 + 裁窗口 + 额度回收」；
 --   * 分片首行写章节身份（url 的 hash），读时校验，目录刷新后不会错章秒开； * 全程只落盘、单章粒度读写，不引入内存缓存层；
 --     清理动作都是小步执行，绝不在关书这一帧里遍历几千个文件。
 
 local Safe = require("xread.core.err").scope("chaptercache")
 local DataStorage = require("datastorage")
+local Paths       = require("xread.core.paths")
 local util        = require("util")
 local XUtil = require("xread.core.util")
 local Idle = require("xread.core.idle")
@@ -40,7 +41,7 @@ local MIN_BYTES = 32
 
 local uniqSuffix = JC.uniq_suffix
 function ChapterCache:new(root)
-    local dir = root or (DataStorage:getDataDir() .. "/xread_books/chapters")
+    local dir = root or (Paths.bookDir() .. "/chapters")
     util.makePath(dir)
     return setmetatable({ root = dir, _dir_cache = {}, _gc_scheduled = false }, self)
 end

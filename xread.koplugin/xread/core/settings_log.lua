@@ -221,7 +221,7 @@ function XRead:initLogTap()
     if log_tap.installed then return end
     log_tap.installed = true
     guard(function() util.makePath(BOOK_DIR) end)
-    -- 诊断目录（日志 + 诊断包）独立成 <data>/xread-diag/
+    -- 诊断目录（日志 + 诊断包）在 <data>/xread/diag/（0.7.62 起与其他运行产物同根）
     guard(function() util.makePath(DIAG_DIR) end)
     -- 启动顺手清旧诊断包（只保留最近几份），避免一年下来堆满数据目录
     guard(function()

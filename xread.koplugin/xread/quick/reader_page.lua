@@ -19,6 +19,15 @@ local guard = Common.guard
 local prefetchPageNo = Common.prefetchPageNo
 local Turn = require("xread.quick.turn")
 local Timer = require("xread.core.timer")
+local Paths = require("xread.core.paths")
+
+-- 0.7.62：运行产物迁到 <data>/xread/books/ 后，正文文件路径随之改变。
+-- 同时认旧路径，兼容迁移前已打开、会话中途还没重开的文档。
+local function isOurDoc(f)
+    if not f then return false end
+    return f:find(Paths.bookDir() .. "/", 1, true) ~= nil
+        or f:find("/xread_books/", 1, true) ~= nil
+end
 
 local M = {}
 
@@ -292,7 +301,7 @@ function M.setup(env)
         guard(function()
             local f = doc and doc.file
             if f and (not SHARED.txt_path or SHARED.txt_path == f)
-                and f:find("/xread_books/", 1, true) then
+                and isOurDoc(f) then
                 self:applyFontSizePref()
             end
         end)
@@ -301,7 +310,7 @@ function M.setup(env)
         -- xread_books 下的 .cbz」直接复原，不再依赖历史时机。
         guard(function()
             local f = doc and doc.file
-            if f and f:lower():sub(-4) == ".cbz" and f:find("/xread_books/", 1, true) then
+            if f and f:lower():sub(-4) == ".cbz" and isOurDoc(f) then
                 local CL = require("xread.reader.comic_layout")
                 SHARED.is_comic = true
                 local layout = CL.build(f)

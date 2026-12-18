@@ -48,7 +48,28 @@ local XRead = WidgetContainer:extend{
     version = LocalUtil.readPluginVersion(),
 }
 local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/xread.lua"
-local BOOK_DIR = DataStorage:getDataDir() .. "/xread_books"
+-- 0.7.62：首启把旧三处数据整体搬进 <data>/xread/，必须在任何模块取 Paths.bookDir()
+-- 之前跑（LocalUtil.init、各 cache:new 都在下面），否则会先按旧路径建出空目录。
+-- 迁移逻辑内联在此（不放 core/paths）：paths 是纯叶子契约，不得 require 项目内部模块或裸 pcall。
+do
+    local data_dir = DataStorage:getDataDir()
+    local guard = Err.scope("main", "main.migrateDirs").safe
+    guard(function() util.makePath(Paths.root()) end)
+    local moves = {
+        { data_dir .. "/xread_books", Paths.bookDir() },
+        { data_dir .. "/xread-diag", Paths.diagDir() },
+        { data_dir .. "/xread_update", Paths.updateDir() },
+    }
+    for _, pair in ipairs(moves) do
+        local old, new = pair[1], pair[2]
+        guard(function()
+            if lfs.attributes(old, "mode") ~= "directory" then return end
+            if lfs.attributes(new, "mode") then return end
+            os.rename(old, new)
+        end)
+    end
+end
+local BOOK_DIR = Paths.bookDir()
 Paths.set(BOOK_DIR)
 local SHARED = require("xread.core.shared")
 local Context = require("xread.core.context")

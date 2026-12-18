@@ -14,6 +14,7 @@ local Geom            = require("ui/geometry")
 local Font            = require("ui/font")
 local Device          = require("device")
 local DataStorage     = require("datastorage")
+local Paths           = require("xread.core.paths")
 local BookFilter      = require("xread.book.book_filter")
 local LuaSettings     = require("luasettings")
 local lfs             = require("libs/libkoreader-lfs")
@@ -39,7 +40,7 @@ local UiKit = require("xread.xreadui.ui_kit")
 local function stemName(stem)
     local found
     Safe.safe(function()
-        local p = DataStorage:getDataDir() .. "/xread_books/" .. stem .. ".name"
+        local p = Paths.bookDir() .. "/" .. stem .. ".name"
         if lfs.attributes(p, "mode") ~= "file" then return end
         local f = io.open(p, "r")
         if not f then return end
@@ -60,7 +61,7 @@ local function normalizeTitle(s)
     return s
 end
 local function logPath()
-    return DataStorage:getDataDir() .. "/xread_books/reading_log.lua"
+    return Paths.bookDir() .. "/reading_log.lua"
 end
 local function openLog()
     local ok, s = Safe.safe(function() return LuaSettings:open(logPath()) end)

@@ -138,8 +138,18 @@ end
 --   value_placeholder（默认「(未设置)」）
 function M.show(opts)
     local draft = opts.draft
-    local initial = {}
-    for _, f in ipairs(opts.fields or {}) do initial[f.key] = draft[f.key] end
+    -- 0.7.61：基线快照必须跟着共享 draft 走，不能每次 show 重拍。
+    -- 字段编辑后 refreshDialog() 会用同一份 draft（self._account_draft /
+    -- self._server_draft）重开面板；若每次都从「改后的 draft」重拍 initial，
+    -- draftChanged() 永远返回 false，on_save 永不触发 —— 地址/账号填了不保存。
+    -- 基线只在 draft 首次创建时拍一次，重开复用；调用方关页时会把 draft 置 nil，
+    -- 下次打开是全新 draft，自然拿到新基线。
+    local initial = rawget(draft, "_form_initial")
+    if not initial then
+        initial = {}
+        for _, f in ipairs(opts.fields or {}) do initial[f.key] = draft[f.key] end
+        rawset(draft, "_form_initial", initial)
+    end
     local m = M.metrics(opts.width)
     local FieldRow = makeFieldRow(m.face_row)
     local placeholder = opts.value_placeholder or _("(未设置)")

@@ -25,6 +25,7 @@ local lfs = require("libs/libkoreader-lfs")
 local XUtil = require("xread.core.util")
 local logger = require("logger")
 local DataStorage = require("datastorage")
+local Paths = require("xread.core.paths")
 local Err = require("xread.core.err")
 local guard = Err.scope("updater", "updater.guard").safe
 -- 装包/换包失败要原样回显原因（「不高于本地」「与包内版本不符」），
@@ -359,13 +360,12 @@ local function localMd5(path)
     return nil
 end
 
---- 更新包落盘目录：<数据目录>/xread_update/
+--- 更新包落盘目录：<data>/xread/update/（0.7.62 起随运行产物统一）
 --- 压缩包与「同名解压目录」同级存放，每次更新的包可单独辨认，不再互相覆盖
-local UPDATE_PKG_DIRNAME = "xread_update"
 local KEEP_PACKAGES = 3          -- 只保留最近 N 次更新的包与解压目录
 
 local function updatePkgRoot()
-    return DataStorage:getDataDir() .. "/" .. UPDATE_PKG_DIRNAME
+    return Paths.updateDir()
 end
 
 --- 从包名（可能是 URL 或路径）取出安全的文件基名，去掉压缩包扩展名
