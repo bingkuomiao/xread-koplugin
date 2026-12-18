@@ -17,6 +17,7 @@ local home_generation = 0
 local Cards = require("xread.home.cards")
 local Layout = require("xread.home.layout")
 local Events = require("xread.home.events")
+local U = require("xread.xreadui.util")
 
 local HomeWidget = InputContainer:extend{
     name = "xread_home",
@@ -210,18 +211,8 @@ function HomeWidget:updateHeader(fields)
             return self:update(self.opts,"header")
         end
     end
-    -- 0.7.65：Wi-Fi 名称变化会改变顶栏该格宽度（SSID 长短不同），不能只 setText，
-    -- 直接只重建 header（不动书架内容）。同步把电池新值带进 opts，重建时一并生效。
-    if fields.wifi_text~=nil then
-        local wifi_value=tostring(fields.wifi_text or "")
-        if wifi_value~=tostring(self.opts.wifi_text or "") then
-            self.opts.wifi_text=wifi_value
-            if fields.battery_text~=nil then self.opts.battery_text=tostring(fields.battery_text or "") end
-            if self.opts.header_visible~=false and not (self.opts.header_items and self.opts.header_items.wifi==false) then
-                return self:update(self.opts,"header")
-            end
-        end
-    end
+    -- 0.7.66：Wi-Fi 只剩纯图标，SSID 不再进顶栏，所以也没有「SSID 变长要重排」的
+    -- 特例分支了（原来这里要整块重建 header）。旧调用方仍带 wifi_text 时忽略即可。
     local refs=type(self._header_text_refs)=="table" and self._header_text_refs or {}
     local dimens=type(self._header_field_dimens)=="table" and self._header_field_dimens or {}
     local mapping={
@@ -238,6 +229,9 @@ function HomeWidget:updateHeader(fields)
         if fields[key]~=nil then
             local value=tostring(fields[key] or "")
             local display=value~="" and value or spec.default
+            -- 0.7.66：昵称格固定三个中文字符宽，增量改文字时也要先截断，
+            -- 否则 setText 会把长昵称画成「昵称…」，与整块重建的结果不一致。
+            if spec.ref=="account" then display=U.nickname_header_text(display) end
             if tostring(self.opts[key] or "")~=value then
                 self.opts[key]=value
                 changed=true

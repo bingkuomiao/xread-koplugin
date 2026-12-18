@@ -22,6 +22,9 @@ local Night = require("xread.reader.reader_night")
 -- 0.6.270（诊断包 EX0017/EX0019）：下面 guard 里的 pageChapterIndex 在本文件里
 -- 从未定义，guard(nil, ...) 每次都抛 "not a function"，工具栏拿不到当前话。
 local LocalUtil = require("xread.core.local_util")
+local MU = require("xread.xreadui.util")
+-- 0.7.66：顶栏昵称截断 / Wi-Fi 信息弹窗，与首页共用同一份实现
+local WifiInfo = require("xread.ui.wifi_info")
 local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
 local guard = Err.scope("toolbar", "toolbar.guard").safe
@@ -82,11 +85,13 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     -- 0.7.65：电池实际电量 + 当前 Wi-Fi 名称，与首页顶栏共用 ActivityStatus 读数。
     local dev_status = ActivityStatus.device_status()
     local battery_label = dev_status.battery_text or "--%"
-    local wifi_label = dev_status.wifi_text or _("未连接")
     -- 昵称跟在「首页」按钮后单独占一格：拼进 home_label 时昵称一长就折行，
     -- 看着像「首页」和昵称挤在一起。第二行标题位显示书名，左下格显示当前章节名。
+    -- 0.7.66：昵称最多三个中文字符（与首页 header 同一份截断规则）。
     local nickname = tostring(self:getSetting("nickname", "") or "")
     if nickname == "" then nickname = tostring(self:getSetting("username", "") or "") end
+    if nickname == "" then nickname = _("书友") end
+    nickname = MU.nickname_header_text(nickname)
     if nickname == "" then nickname = _("书友") end
     -- 0.6.278：文案走统一出口；未知（未探测）时沿用「已连接」的历史显示，不改观感。
     local health_text = ActivityStatus.statusText(self._health_ok ~= false)
@@ -106,11 +111,11 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             title = name,
             time_label = os.date("%H:%M"),
             battery_label = battery_label,
-            wifi_label = wifi_label,
             chapter_label = chapterLabel(),
             location_label = CatalogView.posLabel(chapters, index, total, SHARED.is_comic),
             progress_label = tostring(percent) .. "%",
-            wifi_callback = nil,
+            -- 0.7.66：点 Wi-Fi 图标 → 网络信息弹窗（与首页 header 同一份实现）
+            wifi_callback = function() WifiInfo.show() end,
             sync_label = health_text,
             sync_callback = function() self:syncProgress() end,
             home_callback = go_home,

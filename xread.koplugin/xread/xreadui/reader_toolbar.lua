@@ -261,8 +261,12 @@ local function status_intrinsic_width(entry, height, area_width)
     if entry.min_width then cell = math.max(cell, entry.min_width) end
     -- 0.7.4：昵称跟首页顶栏同一口径（最宽占内容区 32%，单行），
     -- 不再按 62% 折算成「两行高度」——那样 3 个汉字也会被挤成两行。
+    -- 0.7.66：宽度改成固定量「三个中文字符」的样本串，昵称长短不再影响这一格，
+    -- 两页昵称列宽与左右间距因此完全一致。
     if entry.nickname then
-        cell = U.nickname_cell_width(cell, area_width or cell)
+        local sample = text_pixel_width(U.NICKNAME_HEADER_SAMPLE, face, entry.bold ~= false or entry.alert == true)
+            + header_inner_pad() * 2
+        cell = U.nickname_cell_width(sample, area_width or sample)
     end
     return cell
 end
@@ -283,6 +287,9 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
     -- 看着像「首页」和昵称挤在一起。这里先按可用宽度截断，再补省略号。
     local function format_label(value)
         local raw = tostring(value or ""):gsub("[\r\n]+", " ")
+        -- 0.7.66：昵称格固定三个中文字符宽，文字先按三字截断再单行排，
+        -- 与首页 header 同一份截断规则（长昵称不会在正文里被画成「昵…」）。
+        if entry.nickname then raw = U.nickname_header_text(raw) end
         if entry.multiline then return fit_two_lines(raw, text_w, label_face, bold) end
         return fit_line(raw, text_w, label_face, bold, true)
     end
@@ -475,9 +482,10 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
     -- 「更多」只画 ⋯ 图标（icon_only），与首页 header 一致。
     if has_bluetooth then
         entries = {
-            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, content_align = "left", weight = 1.0},
+            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
             {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
-            {icon = "wifi", label = header.wifi_label or "", enabled = true, bold = true, weight = 1.1},
+            -- 0.7.66：Wi-Fi 只画图标（信息点开看弹窗），与首页 header 完全一致
+            {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", weight = 1.1},
             {icon = "bluetooth", label = header.bluetooth_label or "蓝牙", enabled = type(header.bluetooth_callback) == "function", bold = true, weight = 1.0},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
@@ -503,9 +511,10 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
         ref_keys = {"home","nickname","wifi","bluetooth","sync","battery","time","more"}
     else
         entries = {
-            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, content_align = "left", weight = 1.0},
+            {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
             {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
-            {icon = "wifi", label = header.wifi_label or "", enabled = true, bold = true, weight = 1.1},
+            -- 0.7.66：Wi-Fi 只画图标（信息点开看弹窗），与首页 header 完全一致
+            {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", weight = 1.1},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
             {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
             {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
@@ -536,7 +545,8 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
         items[i] = {key = tostring(i), ref = i, width = status_intrinsic_width(entry, height, width)}
     end
     -- 首格（「首页」按钮）撑到与首页品牌格「阅读X」同宽；几何走 HeaderSpec.brand_width，
-    -- 两页后面的格子才会落在同一列。
+    -- 两页后面的格子才会落在同一列。0.7.66：格内内容也居中（与首页「阅读X」的居中一致），
+    -- 否则宽格里「首页」贴左，昵称左侧的空白就比右侧大一截。
     if count > 1 then
         local brand_w = HeaderSpec.brand_width(height, HeaderSpec.title_face())
         if brand_w > items[1].width then items[1].width = brand_w end
@@ -942,8 +952,7 @@ function Toolbar:updateFromOptions(opts)
     UIManager:nextTick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end)
     self.pending_action=nil
     local header=type(opts.header)=="table" and opts.header or {}
-    -- 0.7.65：Wi-Fi 显示当前连接名称（与首页 header 一致），打开面板时按读数重画
-    set_ref(self._text_refs.wifi,header.wifi_label or "",self._text_formatters.wifi)
+    -- 0.7.66：Wi-Fi 改为纯图标（信息在弹窗里），这里不再刷 Wi-Fi 文案。
     set_ref(self._text_refs.bluetooth,header.bluetooth_label or "蓝牙",self._text_formatters.bluetooth)
     set_ref(self._text_refs.sync,header.sync_label or "同步",self._text_formatters.sync)
     set_ref(self._text_refs.time,header.time_label or "")

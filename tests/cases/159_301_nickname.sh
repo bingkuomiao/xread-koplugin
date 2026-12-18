@@ -19,10 +19,14 @@ assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 301), f"版本号低于 0
 
 util = read("xread/xreadui/util.lua")
 assert 'require("gettext")' in util, "util.lua 没有引入 gettext，限制文案会取到 nil"
-assert "NICKNAME_MAX_WIDTH = 20" in util, "缺少 20 单位上限常量"
+assert "NICKNAME_MAX_WIDTH = 6" in util, "缺少 6 单位（3 汉字）上限常量"
 assert "function U.display_width" in util, "缺少 display_width 宽度判据"
 assert "function U.nickname_width_ok" in util, "缺少 nickname_width_ok"
 assert "function U.nickname_limit_text" in util, "缺少 nickname_limit_text 提示文案"
+# 0.7.66：顶栏昵称固定三个中文字符（3 汉字 = 6 单位）
+assert "NICKNAME_HEADER_CHARS = 3" in util, "缺少顶栏昵称 3 字常量"
+assert "function U.nickname_header_text" in util, "缺少顶栏昵称截断函数"
+assert 'U.NICKNAME_HEADER_SAMPLE = "阅阅阅"' in util, "顶栏昵称占位样本不是三个汉字"
 
 form = read("xread/ui/form_panel.lua")
 assert "if opts.validate and not opts.validate(v) then" in form, \
@@ -52,6 +56,9 @@ assert 'nickname_label or "", enabled = true, text_align = "center", bold = true
 assert "status_intrinsic_width(entry, height, width)" in toolbar, \
     "状态行没有把整行宽传给宽度计算，昵称宽度上限无从判断"
 assert "if entry.nickname then" in toolbar, "状态行没有对昵称套用共用宽度口径"
+# 0.7.66：正文昵称与首页同一份截断与占位口径（固定三字宽）
+assert "U.NICKNAME_HEADER_SAMPLE" in toolbar, "正文昵称格宽没有按三字样本量"
+assert "U.nickname_header_text(raw)" in toolbar, "正文昵称没有按三字截断"
 
 layout = read("xread/home/layout.lua")
 assert "U.nickname_cell_width(account_natural,header_w)" in layout, \
@@ -59,6 +66,9 @@ assert "U.nickname_cell_width(account_natural,header_w)" in layout, \
 assert "and .32 or .22" not in layout, "首页昵称宽度仍在用本地的 22%/32% 分档"
 assert "account_natural" in layout, "首页没有取昵称自然宽度"
 assert "Ui.text(account,w,m.header_h" in layout, "首页昵称不是单行 TextWidget（会折行）"
+# 0.7.66：首页昵称先按三个中文字符截断，格宽按三字样本量（不随昵称长短变化）
+assert "U.nickname_header_text(account)" in layout, "首页昵称没有按三字截断"
+assert "U.NICKNAME_HEADER_SAMPLE" in layout, "首页昵称格宽没有按三字样本量"
 
 assert "U.NICKNAME_HEADER_FACE" in util and "U.NICKNAME_HEADER_RATIO" in util, \
     "util 缺少顶栏昵称共用规格常量"
@@ -113,14 +123,20 @@ local function eq(got, want, name)
     if got ~= want then print("UNIT FAIL " .. name .. " got=" .. tostring(got) .. " want=" .. tostring(want)); os.exit(1) end
     print("UNIT OK " .. name)
 end
-eq(U.display_width("十个汉字十个汉字嗨呀"), 20, "10cjk=20")
-eq(U.display_width("abcdefghijklmnopqrst"), 20, "20ascii=20")
-eq(U.nickname_width_ok("十个汉字十个汉字嗨呀"), true, "10cjk_ok")
-eq(U.nickname_width_ok("十个汉字十个汉字嗨呀啊"), false, "11cjk_reject")
-eq(U.nickname_width_ok("abcdefghijklmnopqrst"), true, "20ascii_ok")
-eq(U.nickname_width_ok("abcdefghijklmnopqrstu"), false, "21ascii_reject")
-eq(U.nickname_width_ok("abc十个汉字"), true, "mixed_ok")
+eq(U.display_width("三个汉"), 6, "3cjk=6")
+eq(U.display_width("abcdef"), 6, "6ascii=6")
+eq(U.nickname_width_ok("三个汉"), true, "3cjk_ok")
+eq(U.nickname_width_ok("四个汉字"), false, "4cjk_reject")
+eq(U.nickname_width_ok("abcdef"), true, "6ascii_ok")
+eq(U.nickname_width_ok("abcdefg"), false, "7ascii_reject")
+eq(U.nickname_width_ok("ab汉字"), true, "mixed_ok")
 eq(U.display_width("\239\191\189"), 2, "replacement_char_wide")
+-- 0.7.66：顶栏昵称截断到三个中文字符（英文/数字按 6 个算），不补省略号
+eq(U.nickname_header_text("三个汉"), "三个汉", "nick_keep_3cjk")
+eq(U.nickname_header_text("四个汉字"), "四个汉", "nick_trim_cjk")
+eq(U.nickname_header_text("abcdefgh"), "abcdef", "nick_trim_ascii")
+eq(U.nickname_header_text("ab汉字cd"), "ab汉字", "nick_trim_mixed")
+eq(U.nickname_header_text("  "), "", "nick_blank_empty")
 -- 0.7.4：顶栏昵称格宽度 = min(自然宽, 内容区 32%)，短昵称不占满、超长才封顶
 eq(U.nickname_cell_width(100, 1000), 100, "nick_short_natural")
 eq(U.nickname_cell_width(400, 1000), 320, "nick_cap_32pct")

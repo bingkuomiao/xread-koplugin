@@ -288,4 +288,35 @@ function M.device_status()
     }
 end
 
+--- 本机网络明细（0.7.66）：{ on, connected, ssid, iface, ipv4, mac }。
+--- 给顶栏 Wi-Fi 图标的弹窗用：SSID 走 NetworkMgr（Kindle 读 lipc），
+--- 接口/IP/MAC 走 KOReader 的 ffi/netinfo；任一步读不到都静默留空，绝不抛异常。
+function M.wifi_info()
+    local info = { on = false, connected = false, ssid = "", iface = "", ipv4 = "", mac = "" }
+    Safe.probe(function()
+        local NetworkMgr = require("ui/network/manager")
+        info.on = NetworkMgr.isWifiOn and NetworkMgr:isWifiOn() or false
+        info.connected = NetworkMgr.isConnected and NetworkMgr:isConnected() or false
+        local nw = NetworkMgr.getCurrentNetwork and NetworkMgr:getCurrentNetwork() or nil
+        if type(nw) == "table" and type(nw.ssid) == "string" then info.ssid = nw.ssid end
+    end)
+    Safe.probe(function()
+        local NetInfo = require("ffi/netinfo")
+        local ni = NetInfo:new()
+        Safe.safe(function()
+            for _, iface in ipairs(ni:retrieve() or {}) do
+                if iface.wireless then
+                    info.iface = tostring(iface.name or "")
+                    info.ipv4 = tostring(iface.ipv4 or "")
+                    info.mac = tostring(iface.mac or "")
+                    if info.ssid == "" and type(iface.ssid) == "string" then info.ssid = iface.ssid end
+                    break
+                end
+            end
+        end)
+        Safe.safe(function() ni:free() end)
+    end)
+    return info
+end
+
 return M
