@@ -21,7 +21,7 @@ assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 274), f"版本号低于 0
 
 # ---- #1 书架几何同源 ----
 lay = read("xread/ui/layout.lua")
-assert "function M.miui_shelf(num_books)" in lay, "缺少 MiuiShelf 布局入口"
+assert "function M.miui_shelf(num_books, mode)" in lay, "缺少 MiuiShelf 布局入口"
 assert "page_size = columns * rows" in lay, "miui_shelf 没有给出每页张数"
 assert "cover_w = cover_w, cover_h = cover_h" in lay, "miui_shelf 没给封面尺寸"
 
@@ -29,18 +29,18 @@ assert "cover_w = cover_w, cover_h = cover_h" in lay, "miui_shelf 没给封面�
 assert not (root / "xread/shelf_grid.lua").exists(), "旧版书架文件仍在包里"
 
 fsv = read("xread/xreadui/full_shelf_view.lua")
-assert "local L = Layout.miui_shelf(#(self.opts.books or {}))" in fsv, \
+assert "local L = Layout.miui_shelf(#(self.opts.books or {}), self.opts.layout_mode)" in fsv, \
     "书架视图没有用统一几何"
 assert "function GridShelfWidget:updateItem(index, book)" in fsv, "缺少单卡刷新 updateItem"
 assert "self._cards[slot + 1] = {" in fsv, "没有记录每格坐标，单卡刷新无法定位"
 
 bsv = read("xread/book/bookshelf_view.lua")
-assert "Layout.miui_shelf(#books)" in bsv, "书架页切页仍按旧布局算（rows=3）"
+assert "Layout.miui_shelf(#books, self:shelfLayoutMode())" in bsv, "书架页切页没有跟随布局设置"
 
 # 0.6.286：书架九宫格与目录已搬进 xread/host/，页范围计算跟着走
 main = read("main.lua")
 hostui = read("xread/host/shelf_ui.lua") + read("xread/host/catalog.lua")
-assert hostui.count("Layout.miui_shelf(#books)") >= 2, "书架/目录的页范围仍用旧布局"
+assert hostui.count("Layout.miui_shelf(#books, shelf_mode)") >= 2, "书架/目录的页范围没有跟随布局模式"
 assert "local perpage = tonumber(view.perpage) or layout.page_size" in hostui, \
     "首屏封面队列没有按视图实际 perpage 取范围"
 
@@ -52,7 +52,7 @@ cp = read("xread/cache/cover_pipeline.lua")
 assert cp.count("bestPathFor(") >= 3, "封面链路还有地方只查精确尺寸"
 assert "view:updateItem(item.i, miui_books[item.i])" in cp, \
     "补到一张封面仍整页重建（就是「反复加载」的观感来源）"
-assert "Layout.miui_shelf(#books)" in cp, "后台封面重试循环仍按旧布局算尺寸"
+assert "Layout.miui_shelf(#books, self:shelfLayoutMode())" in cp, "后台封面重试循环没有跟随布局设置"
 
 # ---- #2 目录脏区几何 ----
 cat = read("xread/book/catalog_view.lua")

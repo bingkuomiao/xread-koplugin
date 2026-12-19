@@ -223,9 +223,10 @@ function XRead:_startCoverRetryLoop(view, on_cover)
             return
         end
         -- 2) 缺本地封面缓存的书逐张下载（间隔 1s 错峰）
-        -- 0.6.274：尺寸按满屏书架（4×4）算，查缓存走 bestPathFor，尺寸对不上也算有图，
+        -- 0.6.274：尺寸按满屏书架算，查缓存走 bestPathFor，尺寸对不上也算有图，
         -- 否则每轮都会把「明明已经缓存过」的封面重下一遍。
-        local layout = Layout.miui_shelf(#books)
+        -- 0.7.82：跟随插件设置的书架布局（4x4 / 3x3）取封面尺寸。
+        local layout = Layout.miui_shelf(#books, self:shelfLayoutMode())
         local queue = {}
         for _, b in ipairs(books) do
             if not self.cover_cache:bestPathFor(b, layout.cover_w, layout.cover_h)

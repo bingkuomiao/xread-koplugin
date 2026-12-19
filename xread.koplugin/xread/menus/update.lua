@@ -130,6 +130,11 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
         }
         local cur = self:bootTarget()
+        local SHELF_LAYOUT_OPTIONS = {
+            { key = "4x4", label = _("4x4布局"), desc = _("每页 4 行 4 列") },
+            { key = "3x3", label = _("3x3布局"), desc = _("每页 3 行 3 列") },
+        }
+        local shelf_cur = self:shelfLayoutMode()
         local dialog
         local close_self = function() Repaint.close(dialog) end
         local rows = VerticalGroup:new{ align = "left" }
@@ -153,6 +158,32 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = _("开机后自动进入的界面，下次开机生效。"),
+            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
+            width = inner_w, alignment = "left",
+        }
+
+        -- 0.7.82：「我的书架」整页行列布局，4x4 或 3x3，选中后立即生效。
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
+        rows[#rows + 1] = MB.group_title(_("书架布局"))
+        local layout_items = {}
+        for _i, opt in ipairs(SHELF_LAYOUT_OPTIONS) do
+            local key = opt.key
+            local active = key == shelf_cur
+            layout_items[#layout_items + 1] = MB.row(
+                (active and "● " or "○ ") .. opt.label,
+                active and _("当前") or opt.desc,
+                function()
+                    if key == shelf_cur then return end
+                    self:saveSetting("shelf_layout", key)
+                    Repaint.close(dialog)
+                    UIManager:nextTick(function() self:showBootManage() end)
+                end,
+                { value_bold = active })
+        end
+        rows[#rows + 1] = MB.card(layout_items)
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = TextBoxWidget:new{
+            text = _("控制「我的书架」整页每页显示的行列数，立即生效。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
@@ -252,7 +283,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             if type(light_ctl.bind) == "function" then light_ctl:bind(dialog) end
         end
         if Autotest.enabled() then
-            Autotest.logf("boot_manage_open current=%s", tostring(cur))
+            Autotest.logf("boot_manage_open current=%s shelf_layout=%s",
+                tostring(cur), tostring(shelf_cur))
             if light then
                 Autotest.logf("boot_manage_light_state supported=1 min=%s max=%s value=%s",
                     tostring(light.min), tostring(light.max), tostring(light.value))

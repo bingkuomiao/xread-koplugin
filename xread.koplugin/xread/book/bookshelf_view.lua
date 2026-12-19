@@ -66,10 +66,11 @@ function M.setup(env)
         Plog.dlog("shelf_refresh", "ok src=%s books=%d page=%d", src, #books, page)
         Perf.mark("shelf_merged", "books=" .. tostring(#books))
         self._shelf_books = books
-        -- 0.6.274：页范围/页数必须按真机视图（4 行 × 4 列 = 16 本）算。
+        -- 0.6.274：页范围/页数必须按真机视图的同一套几何算。
         -- 旧代码拿 rows=3 的旧书架布局（每页 12 本）切页，导致每页最后一行 4 本
         -- 永远不在封面队列里，退首页再回书架就只剩占位块。
-        local layout = Layout.miui_shelf(#books)
+        -- 0.7.82：按插件管理里选中的书架布局（4x4 / 3x3）切页。
+        local layout = Layout.miui_shelf(#books, self:shelfLayoutMode())
         local page_count = math.max(1, math.ceil(#books / layout.page_size))
         if want_last then page = page_count end
         if page < 1 then page = 1 end

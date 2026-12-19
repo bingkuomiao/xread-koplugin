@@ -66,6 +66,13 @@ function XRead:saveSetting(key, value)
     end)
 end
 
+-- 0.7.82：书架整页布局，4x4（默认，每页 16 本）/ 3x3（每页 9 本）。
+function XRead:shelfLayoutMode()
+    local v = tostring(self:getSetting("shelf_layout", "4x4") or "4x4")
+    if v == "3x3" then return "3x3" end
+    return "4x4"
+end
+
 -- 「测试管理 → 前端日志级别」：调试 / 正常 / 警告，三个都不选 = 关闭。
 --   调试 = 警告 + 正常 + 调试（含翻章、目录点击这类流水，最啰嗦）
 --   正常 = 警告 + 正常（默认关注的诊断）

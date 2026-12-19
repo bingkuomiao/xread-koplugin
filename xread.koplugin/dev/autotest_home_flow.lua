@@ -590,6 +590,76 @@ function M.install(env)
                 self:showBootManage()
                 mark("flow=boot_manage_light done")
             end)
+        elseif flow == "shelf_layout_switch" then
+            -- 0.7.82：插件管理书架布局 4x4 / 3x3。切到 3x3 后书架每页 3 行 3 列（9 本），
+            -- 切回 4x4 后每页 4 行 4 列（16 本）；页面数按各自每页张数重算。
+            UIManager:scheduleIn(6, function()
+                local old_mode = self:shelfLayoutMode()
+                local books = {}
+                for i = 1, 20 do
+                    books[i] = {
+                        bookUrl = "layout://" .. tostring(i),
+                        name = "布局测试" .. tostring(i), title = "布局测试" .. tostring(i),
+                        author = "测试", totalChapterNum = 100, durChapterIndex = 10,
+                    }
+                end
+                local BookMap = require("xread.xreadui.book_map")
+                local miui_books = BookMap.toShelfBooks(books, {})
+                local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shelf_layout.png"
+                local function shot(tag)
+                    local f = base:gsub("%.png$", "_" .. tag .. ".png")
+                    pcall(function() Screen.bb:writePNG(f) end)
+                    Autotest.log("shot=" .. f)
+                end
+                local L4 = Layout.miui_shelf(#books, "4x4")
+                local L3 = Layout.miui_shelf(#books, "3x3")
+                Autotest.logf("shelf_layout_unit 4x4 rows=%d cols=%d page_size=%d card=%dx%d",
+                    L4.rows, L4.columns, L4.page_size, L4.card_w, L4.card_h)
+                Autotest.logf("shelf_layout_unit 3x3 rows=%d cols=%d page_size=%d card=%dx%d",
+                    L3.rows, L3.columns, L3.page_size, L3.card_w, L3.card_h)
+                local seen = {}
+                local function open_mode(mode, next_fn)
+                    self:saveSetting("shelf_layout", mode)
+                    local got = self:shelfLayoutMode()
+                    local ok, view = pcall(function()
+                        return MiuiShelf.show{
+                            books = miui_books, title = _("我的书架"), page = 1,
+                            layout_mode = got,
+                            on_back = function(v) pcall(function() Repaint.close(v) end) end,
+                        }
+                    end)
+                    if not ok or not view then
+                        Autotest.log("shelf_layout_switch open_failed mode=" .. mode)
+                        UIManager:quit()
+                        return
+                    end
+                    UIManager:scheduleIn(2.5, function()
+                        local per = tonumber(view.perpage) or 0
+                        local pages = tonumber(view.pages) or 0
+                        seen[mode] = { got = got, perpage = per, pages = pages }
+                        Autotest.logf("shelf_layout_view mode=%s got=%s perpage=%d pages=%d",
+                            mode, tostring(got), per, pages)
+                        shot(mode)
+                        pcall(function() UIManager:close(view) end)
+                        UIManager:scheduleIn(1.2, function() next_fn() end)
+                    end)
+                end
+                open_mode("3x3", function()
+                    open_mode("4x4", function()
+                        self:saveSetting("shelf_layout", old_mode)
+                        local s3, s4 = seen["3x3"] or {}, seen["4x4"] or {}
+                        local pass = (L3.rows == 3 and L3.columns == 3 and L3.page_size == 9)
+                            and (L4.rows == 4 and L4.columns == 4 and L4.page_size == 16)
+                            and s3.got == "3x3" and s3.perpage == 9 and s3.pages == 3
+                            and s4.got == "4x4" and s4.perpage == 16 and s4.pages == 2
+                        Autotest.logf("flow=shelf_layout_switch done 3x3=%s/%s/%s 4x4=%s/%s/%s verdict=%s",
+                            tostring(s3.got), tostring(s3.perpage), tostring(s3.pages),
+                            tostring(s4.got), tostring(s4.perpage), tostring(s4.pages),
+                            pass and "PASS" or "FAIL")
+                        UIManager:quit()
+                    end)
+                end)
+            end)
         elseif flow == "more_panel_view" then
             -- 0.7.30：更多面板图标验收截图。
             UIManager:scheduleIn(4, function()

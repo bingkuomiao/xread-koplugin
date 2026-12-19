@@ -38,6 +38,8 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
         self._shelf_view = nil
     end
     local miui_books = BookMap.toShelfBooks(books, cover_paths)
+    -- 0.7.82：书架布局在插件管理里可选 4x4 / 3x3，视图、分页、封面队列共用同一模式。
+    local shelf_mode = self:shelfLayoutMode()
     Perf.mark("shelf_view_books")
     -- 0.6.227：MiuiShelf 在 onShow 里会发一次 on_page_changed，页码没变。
     -- 旧回调无条件 updateItems()，导致首屏 16 张卡完整重建第二次（实测 +42ms）。
@@ -82,6 +84,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
         title = _("我的书架"),
         -- 标题「共 N 本」沿用首页同款 toc-kit 样式（0.6.279：旧版书架已删）
         page = page,
+        layout_mode = shelf_mode,
         on_select = function(mbook)
             self:openBook(mbook._xread_book)
         end,
@@ -105,7 +108,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
                 Autotest.flush()
             end
             -- miui 内部已按新页重建；这里补下新页封面再刷新
-            local layout = Layout.miui_shelf(#books)
+            local layout = Layout.miui_shelf(#books, shelf_mode)
             local paths = self:prepareCovers(books, first, last, layout, true)
             for i = first, last do
                 local mb = miui_books[i]
@@ -137,7 +140,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
     -- 首屏未缓存的封面走后台补，不阻塞书架显示。
     -- 0.6.274：页范围以视图实际的 perpage / page 为准（视图可能把传入页夹到末页），
     -- 别再按另一套 layout 猜，否则每页最后一行永远补不到封面。
-    local layout = Layout.miui_shelf(#books)
+    local layout = Layout.miui_shelf(#books, shelf_mode)
     local cur_page = tonumber(view.page) or tonumber(page) or 1
     local perpage = tonumber(view.perpage) or layout.page_size
     local first = (cur_page - 1) * perpage + 1

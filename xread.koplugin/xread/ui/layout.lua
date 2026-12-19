@@ -156,22 +156,29 @@ function M.shelf(num_books)
     }
 end
 
---- miui_shelf(num_books)：满屏书架（MiuiShelf）卡片的真实几何。
+--- 0.7.82：书架布局选项：4x4（默认，每页 16 本）/ 3x3（每页 9 本）。
+-- 返回列数、行数；缺省或非法值一律回落 4x4。
+local SHELF_GRID_N = { ["4x4"] = 4, ["3x3"] = 3 }
+function M.shelf_grid(mode)
+    local n = SHELF_GRID_N[tostring(mode or "")] or 4
+    return n, n
+end
+
+--- miui_shelf(num_books, mode)：满屏书架（MiuiShelf）卡片的真实几何。
 -- 0.6.274：书架页原来用 M.shelf（rows=3 → 每页 12 本）去算「本页哪几本、封面多大」，
 -- 真机视图却是 4 行 × 4 列 = 16 张，两边对不上：每页最后一行 4 本永远进不了封面队列，
 -- 封面缓存键（尺寸）也和视图不符，退首页再回来就整行掉回占位块。
 -- 现在这里与 miui/full_shelf_view 的 _build 共用同一份算法（那边也改调本函数）。
-function M.miui_shelf(num_books)
+-- 0.7.82：mode 由插件设置 shelf_layout 决定，4x4 或 3x3，行数与列数同步切换。
+function M.miui_shelf(num_books, mode)
     local UiScale = require("xread.xreadui.ui_scale")
-    local Tokens = require("xread.xreadui.tokens")
     local m = UiScale.metrics()
     local sw, sh = m.sw, m.sh
     local margin = math.max(UiScale.dp(9, 8, 17), math.floor(math.min(sw, sh) * .012))
     local header_h = UiScale.dp(54, 48, 74)
     local footer_h = UiScale.dp(56, 50, 74)
     local gap = UiScale.dp(6, 5, 10)
-    local rows = m.portrait and 4 or 3
-    local columns = math.max(1, Tokens.grid(sw, sh).cols)
+    local columns, rows = M.shelf_grid(mode)
     local grid_y = margin + header_h + UiScale.line("thin") + gap + UiScale.dp(12, 10, 18)
     local grid_h = math.max(1, sh - grid_y - footer_h - margin)
     local col_gap = UiScale.dp(4, 3, 7)

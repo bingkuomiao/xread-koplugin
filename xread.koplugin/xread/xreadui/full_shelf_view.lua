@@ -133,7 +133,7 @@ local GridShelfWidget = InputContainer:extend{    name = "xread_full_shelf",
     opts = nil,
     page = 1,
     pages = 1,
-    perpage = 12,
+    perpage = 16,
     _closed = false,
     _miu_closed = false,
 }
@@ -240,7 +240,7 @@ function GridShelfWidget:_build(keep_page)
     local keep_cards = keep_page and self._cards or nil
     if not keep_page then self:_clear_page_cache() end
     Perf.begin("shelf_build_header")
-    local L = Layout.miui_shelf(#(self.opts.books or {}))
+    local L = Layout.miui_shelf(#(self.opts.books or {}), self.opts.layout_mode)
     local sw, sh = L.screen_w, L.screen_h
     self._last_screen_w, self._last_screen_h = sw, sh
     self._last_rotation = Screen.getRotationMode and Screen:getRotationMode() or nil
@@ -321,8 +321,8 @@ function GridShelfWidget:_build(keep_page)
     local col_gap, row_gap = L.col_gap, L.row_gap
     local card_w, card_h = L.card_w, L.card_h
     if Autotest.enabled() then
-        Autotest.logf("full_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off",
-            rows, columns, card_w, card_h)
+        Autotest.logf("full_shelf_geom rows=%d cols=%d card=%dx%d progress_badge=off mode=%s",
+            rows, columns, card_w, card_h, tostring(self.opts.layout_mode or "4x4"))
         Autotest.flush()
     end
     local first = (self.page - 1) * self.perpage + 1
