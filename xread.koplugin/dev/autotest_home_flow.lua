@@ -660,6 +660,76 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "battery_icon_levels" then
+            -- 0.7.83：顶栏电池图标按电量分档（100%=3条，66%=2条，33%=1条，0%=0条），
+            -- 并验证 updateHeader 电量跨档时图标即时切换。
+            UIManager:scheduleIn(6, function()
+                local orig = ActivityStatus.device_status
+                local levels = { "100%", "66%", "33%", "0%" }
+                local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_battery.png"
+                local results = {}
+                local idx = 0
+                local function shot(tag)
+                    local f = base:gsub("%.png$", "_" .. tag .. ".png")
+                    pcall(function() Screen.bb:writePNG(f) end)
+                    Autotest.log("shot=" .. f)
+                end
+                local function rebuild(pct)
+                    ActivityStatus.device_status = function()
+                        return { wifi_text = "已连接", wifi_connected = true, battery_text = pct }
+                    end
+                    if self._home_view then
+                        pcall(function() UIManager:close(self._home_view) end)
+                        self._home_view = nil
+                    end
+                    pcall(function() self:showHome(1) end)
+                end
+                local function finish()
+                    ActivityStatus.device_status = orig
+                    local pass = #results == #levels
+                    for _, it in ipairs(results) do
+                        if it.got ~= it.want then pass = false end
+                    end
+                    local parts = {}
+                    for _, it in ipairs(results) do
+                        parts[#parts + 1] = it.pct .. "=" .. tostring(it.got)
+                    end
+                    Autotest.logf("flow=battery_icon_levels done %s verdict=%s",
+                        table.concat(parts, ","), pass and "PASS" or "FAIL")
+                    UIManager:quit()
+                end
+                local step
+                step = function()
+                    idx = idx + 1
+                    local pct = levels[idx]
+                    if not pct then finish() return end
+                    rebuild(pct)
+                    UIManager:scheduleIn(2.2, function()
+                        local view = self._home_view
+                        local want = require("xread.xreadui.icon_registry").batteryKey(pct)
+                        local got = view and view._header_battery_icon_key
+                        results[#results + 1] = { pct = pct, got = got, want = want }
+                        Autotest.logf("battery_icon_level pct=%s got=%s want=%s",
+                            pct, tostring(got), tostring(want))
+                        shot(pct:gsub("%%", ""))
+                        if idx == 1 and view then
+                            view:updateHeader{ battery_text = "66%" }
+                            UIManager:scheduleIn(0.8, function()
+                                local key2 = view and view._header_battery_icon_key
+                                Autotest.logf("battery_icon_update from=100%% to=66%% got=%s want=battery-2",
+                                    tostring(key2))
+                                if key2 ~= "battery-2" then
+                                    results[#results + 1] = { pct = "update66", got = key2, want = "battery-2" }
+                                end
+                                UIManager:scheduleIn(0.6, step)
+                            end)
+                        else
+                            UIManager:scheduleIn(1.2, step)
+                        end
+                    end)
+                end
+                step()
+            end)
         elseif flow == "more_panel_view" then
             -- 0.7.30：更多面板图标验收截图。
             UIManager:scheduleIn(4, function()

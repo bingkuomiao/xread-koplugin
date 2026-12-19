@@ -87,6 +87,29 @@ function Registry.path(value)
     return icon_root .. key .. ".svg"
 end
 
+-- 0.7.83：电池图标按实际电量分 4 档（三格竖线）。
+-- 33% / 66% / 100% 分别对应 1 / 2 / 3 条竖线；0% 为只有外框的 0 档；
+-- 未知（"--%" 或非数字）返回 nil，用原 battery.svg（三格）兜底。
+function Registry.batteryLevel(value)
+    local pct
+    if type(value) == "number" then pct = value end
+    if type(value) == "string" then
+        pct = tonumber(value:match("(%d+%.?%d*)%%")) or tonumber(value)
+    end
+    if not pct or pct ~= pct then return nil end
+    if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+    if pct <= 0 then return 0 end
+    if pct <= 33 then return 1 end
+    if pct <= 66 then return 2 end
+    return 3
+end
+
+function Registry.batteryKey(value)
+    local level = Registry.batteryLevel(value)
+    if not level then return "battery" end
+    return "battery-" .. tostring(level)
+end
+
 -- 0.6.302：非 SVG 资源（如后端品牌 logo 的 PNG）按文件名直接取，存在才返回路径。
 function Registry.asset(name)
     name = tostring(name or "")

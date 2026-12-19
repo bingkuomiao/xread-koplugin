@@ -8,6 +8,8 @@
 --
 -- 增量：本地同名 + 同大小 且（远端无 md5 或本地 md5 一致）则跳过；
 --       远端同名 .md5 sidecar 存在时用它做下载后强校验。
+-- 0.7.83：严格镜像——列目录成功后，本地 wallpaper 目录里不在远端图片清单中的
+--       旧图片/文件/子目录一律删除，保持本机与后端 WebDAV /wallpaper 完全一致。
 -- raw 模式（本地测试）：XREAD_WALLPAPER_URL 指向列表根，列目录读 <root>wallpaper_list.json，
 --       下载 <root><文件名>；未设置走 webdav。
 local ltn12 = require("ltn12")
@@ -53,6 +55,25 @@ local function mkdirAll(p)
     if parent and parent ~= p then mkdirAll(parent) end
     lfs.mkdir(p)
     return lfs.attributes(p, "mode") == "directory"
+end
+
+--- 递归删除文件或目录（用于镜像清理；返回 true 表示目标已不存在）
+local function removePath(p)
+    local mode = lfs.attributes(p, "mode")
+    if not mode then return true end
+    if mode == "directory" then
+        local names = {}
+        local ok = pcall(function()
+            for name in lfs.dir(p) do
+                if name ~= "." and name ~= ".." then names[#names + 1] = name end
+            end
+        end)
+        if not ok then return false end
+        for _, name in ipairs(names) do
+            removePath(p .. "/" .. name)
+        end
+    end
+    return os.remove(p) and true or (lfs.attributes(p, "mode") == nil)
 end
 
 --- 下载到二进制字符串（不抛错，返回 nil, err）
@@ -162,7 +183,8 @@ function M:sync(opts)
     opts = opts or {}
     local on_progress = opts.on_progress
     local timeout = tonumber(opts.timeout) or 30
-    local result = { ok = false, downloaded = 0, skipped = 0, failed = 0, names = {} }
+    local result = { ok = false, downloaded = 0, skipped = 0, failed = 0,
+        removed = 0, names = {}, removed_names = {} }
 
     local ok_list, body, err = guard(function()
         return self:fetchVia(function() return self:listUrl(os.time()) end, 6)
@@ -271,6 +293,31 @@ function M:sync(opts)
             guard(on_progress, i, total, name)
         end
     end
+
+    -- 0.7.83：镜像清理。仅在成功拿到远端清单后执行：本地目录中所有不在远端
+    -- 图片清单里的条目（旧壁纸、其他文件、子目录、残留临时文件）都自动删除，
+    -- 保证「本地文件夹内容 = 后端 WebDAV /wallpaper 图片清单」。
+    local keep = {}
+    for _, item in ipairs(list) do keep[item.name] = true end
+    guard(function()
+        local names = {}
+        for name in lfs.dir(dir) do
+            if name ~= "." and name ~= ".." and not keep[name] then
+                names[#names + 1] = name
+            end
+        end
+        table.sort(names)
+        for _, name in ipairs(names) do
+            local path = dir .. "/" .. name
+            if removePath(path) then
+                result.removed = result.removed + 1
+                result.removed_names[#result.removed_names + 1] = name
+                logger.info("[XRead][wallpaper] removed extra", name)
+            else
+                logger.warn("[XRead][wallpaper] remove extra failed", name)
+            end
+        end
+    end)
 
     result.ok = true
     result.total = total

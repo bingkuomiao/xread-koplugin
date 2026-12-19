@@ -16,6 +16,7 @@ local Screen = Device.screen
 local home_generation = 0
 local Cards = require("xread.home.cards")
 local Layout = require("xread.home.layout")
+local IconRegistry = require("xread.xreadui.icon_registry")
 local Events = require("xread.home.events")
 local U = require("xread.xreadui.util")
 
@@ -236,6 +237,7 @@ function HomeWidget:updateHeader(fields)
     local changed_region
     local changed=false
     local fallback=false
+    local battery_icon_changed=false
     for key,spec in pairs(mapping) do
         if fields[key]~=nil then
             local value=tostring(fields[key] or "")
@@ -244,6 +246,12 @@ function HomeWidget:updateHeader(fields)
             -- 否则 setText 会把长昵称画成「昵称…」，与整块重建的结果不一致。
             if spec.ref=="account" then display=U.nickname_header_text(display) end
             if tostring(self.opts[key] or "")~=value then
+                -- 0.7.83：电量跨档（33/66/100 三格）时图标要换 SVG，整条 header 局部重建。
+                if spec.ref=="battery"
+                        and IconRegistry.batteryKey(self.opts[key] or self.opts.battery_text)
+                            ~= IconRegistry.batteryKey(value) then
+                    battery_icon_changed=true
+                end
                 self.opts[key]=value
                 changed=true
                 local ref=refs[spec.ref]
@@ -261,6 +269,10 @@ function HomeWidget:updateHeader(fields)
         end
     end
     if not changed then return true end
+    if battery_icon_changed and self.opts.header_visible~=false
+            and not (type(self.opts.header_items)=="table" and self.opts.header_items.battery==false) then
+        return self:update(self.opts,"header")
+    end
     if fallback and self.opts.header_visible~=false then return self:update(self.opts,"header") end
     if not changed_region then return true end
     local safety=UiScale.dp(3,2,5)

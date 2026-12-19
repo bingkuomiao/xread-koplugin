@@ -99,6 +99,7 @@ function M._build_header(self, children, m)
     account=U.nickname_header_text(account)
     if account=="" then account="书友" end
     local battery=tostring(self.opts.battery_text or "--%")
+    local battery_icon_key=IconRegistry.batteryKey(battery)
     local sync=tostring(self.opts.sync_text or "已连接")
     -- 0.7.66：昵称格宽度固定按「三个中文字符」的样本串量，不再随昵称长短伸缩；
     -- 首页与正文顶栏量同一个样本串，两页昵称列宽与左右间距才完全一致。
@@ -173,7 +174,7 @@ function M._build_header(self, children, m)
     add("battery",battery_width,function(w)
         local icon_w=icon_size+HeaderSpec.icon_gap()
         battery_cell=Ui.text(battery,math.max(1,w-icon_w),m.header_h,label_face,{bold=true,alignment="center"})
-        return HorizontalGroup:new{align="center",Ui.icon("battery",icon_size,m.header_h,icon_size),battery_cell}
+        return HorizontalGroup:new{align="center",Ui.icon(battery_icon_key,icon_size,m.header_h,icon_size),battery_cell}
     end,self.opts.on_battery,2)
     add("time",measured(time_string,label_face,true)+inside*2,function(w)
         time_cell=Ui.text(time_string,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
@@ -209,6 +210,7 @@ function M._build_header(self, children, m)
         battery=battery_cell and battery_cell[1] or nil,
         time=time_cell and time_cell[1] or nil,
     }
+    self._header_battery_icon_key=battery_icon_key
     self:_add(children,header_x,m.margin,header)
     self:_add(children,m.margin,m.margin+m.header_h,LineWidget:new{
         background=Blitbuffer.COLOR_GRAY,dimen=Geom:new{w=m.content_w,h=m.line or UiScale.line("thin")},

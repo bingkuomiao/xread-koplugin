@@ -263,7 +263,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
         rows[#rows + 1] = TextBoxWidget:new{
-            text = _("把壁纸图片放到服务器 WebDAV 的 wallpaper 目录，点右侧「同步」按钮拉取到本机。"),
+            text = _("把壁纸图片放到服务器 WebDAV 的 wallpaper 目录，点右侧「同步」按钮拉取到本机，并自动删除本机多余文件以保持与后端一致。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
@@ -344,9 +344,9 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             ProgressToast.close()
             Trapper:clear()
             if ok then
-                local msg = T(_("同步完成：新增 %1 张，跳过 %2 张（已是最新），失败 %3 张。"),
+                local msg = T(_("同步完成：新增 %1 张，跳过 %2 张，删除多余 %3 个，失败 %4 张。"),
                     tostring(result.downloaded or 0), tostring(result.skipped or 0),
-                    tostring(result.failed or 0))
+                    tostring(result.removed or 0), tostring(result.failed or 0))
                 self:showInfo{ msg = msg }
             else
                 self:showInfo{ title = _("同步失败"), msg = tostring(result.err or "未知错误") }

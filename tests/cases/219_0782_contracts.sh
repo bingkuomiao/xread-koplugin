@@ -3,7 +3,7 @@
 # ① 插件管理页包含书架布局分组、4x4布局、3x3布局、shelf_layout 持久化。
 # ② miui_shelf 按模式产出 4x4（16 本/页）/ 3x3（9 本/页），书架、封面队列与视图同源。
 # ③ 模拟器实跑：3x3 下 20 本→3 页、每页 9；4x4 下 20 本→2 页、每页 16。
-# ④ 版本号推进到 0.7.82。
+# ④ 版本号推进到 0.7.83。
 CASE_ID="219_0782_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -18,7 +18,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.82"' in meta, "版本号未推进到 0.7.82"
+assert 'version = "0.7.83"' in meta, "版本号未推进到 0.7.83"
 
 settings = read("xread/core/settings_log.lua")
 assert "function XRead:shelfLayoutMode()" in settings, "缺少 shelfLayoutMode 设置读取入口"

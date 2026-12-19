@@ -24,6 +24,7 @@ local Prims = require("xread.xreadui.ui_primitives")
 local Ui = require("xread.xreadui.ui_components")
 local UiScale = require("xread.xreadui.ui_scale")
 local HeaderSpec = require("xread.xreadui.header_spec")
+local IconRegistry = require("xread.xreadui.icon_registry")
 local HeaderLayout = require("xread.xreadui.home_header_layout")
 local U = require("xread.xreadui.util")
 local Repaint = require("xread.xreadui.repaint")
@@ -334,9 +335,17 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
         owner._text_refs[ref_key] = label_widget
         owner._text_formatters[ref_key] = format_label
     end
+    local icon_widget = entry.icon and icon_box(entry.icon, icon_w, height, enabled, Skin.dp(20, 17, 26)) or nil
+    if owner and entry.icon_ref_key and icon_widget then
+        owner._icon_refs = owner._icon_refs or {}
+        owner._icon_refs[entry.icon_ref_key] = {
+            widget = icon_widget, size = Skin.dp(20, 17, 26),
+            enabled = enabled, key = entry.icon,
+        }
+    end
     local content = HorizontalGroup:new{
         align = "center",
-        entry.icon and icon_box(entry.icon, icon_w, height, enabled, Skin.dp(20, 17, 26)) or HorizontalSpan:new{width = 0},
+        icon_widget or HorizontalSpan:new{width = 0},
         entry.icon and HorizontalSpan:new{width = gap} or HorizontalSpan:new{width = 0},
         label_box,
     }
@@ -487,7 +496,8 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
             {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", weight = 1.1},
             {icon = "bluetooth", label = header.bluetooth_label or "蓝牙", enabled = type(header.bluetooth_callback) == "function", bold = true, weight = 1.0},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
-            {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
+            {icon = IconRegistry.batteryKey(header.battery_label or ""), icon_ref_key = "battery",
+                label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
             {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
             {icon = "menu", icon_only = true, enabled = type(header.more_callback) == "function", weight = 0.62},
         }
@@ -515,7 +525,8 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
             -- 0.7.66：Wi-Fi 只画图标（信息点开看弹窗），与首页 header 完全一致
             {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", weight = 1.1},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
-            {icon = "battery", label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
+            {icon = IconRegistry.batteryKey(header.battery_label or ""), icon_ref_key = "battery",
+                label = header.battery_label or "", enabled = true, bold = true, weight = 1.05},
             {label = header.time_label or "", enabled = true, text_align = "center", bold = true, weight = 0.9},
             {icon = "menu", icon_only = true, enabled = type(header.more_callback) == "function", weight = 0.62},
         }
@@ -954,6 +965,22 @@ function Toolbar:updateFromOptions(opts)
     set_ref(self._text_refs.sync,header.sync_label or "同步",self._text_formatters.sync)
     set_ref(self._text_refs.time,header.time_label or "")
     set_ref(self._text_refs.battery,header.battery_label or "")
+    -- 0.7.83：电量跨档时原地替换电池 SVG（三格 -> 两格 -> 一格）。
+    local icon_changed=false
+    local icon_refs=type(self._icon_refs)=="table" and self._icon_refs or {}
+    local battery_ref=icon_refs.battery
+    if battery_ref and battery_ref.widget then
+        local key=IconRegistry.batteryKey(header.battery_label or "")
+        if key~=battery_ref.key then
+            if Ui.set_icon(battery_ref.widget,key,battery_ref.size,{
+                face=Tokens.tf("toolbar.title"),
+                fgcolor=battery_ref.enabled~=false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+            }) then
+                battery_ref.key=key
+                icon_changed=true
+            end
+        end
+    end
     set_ref(self._text_refs.home,header.home_label or "首页")
     set_ref(self._text_refs.nickname,header.nickname_label or "",self._text_formatters.nickname)
     set_ref(self._text_refs.more,header.more_label or "更多")
@@ -977,6 +1004,9 @@ function Toolbar:updateFromOptions(opts)
             self._sliders.warmth.value_widget:setText(tostring(math.floor(self._sliders.warmth.value+.5)))
         end
     end
+    if icon_changed and self.panel_dimen then
+        UIManager:setDirty(self,function() return "ui",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3)) end)
+    end
     return true
 end
 
@@ -986,6 +1016,7 @@ function Toolbar:init()
     self._controls_ready=false
     self._text_refs={}
     self._text_formatters={}
+    self._icon_refs={}
     self._sliders={}
     self._layout_signature=self:_signature(self.opts)
     self:_build_content()

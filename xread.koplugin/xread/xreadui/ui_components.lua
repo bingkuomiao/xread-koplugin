@@ -102,4 +102,20 @@ function Ui.icon(value, width, height, size, opts)
     return Ui.align(child, width, height, opts.halign or "center", opts.valign or "center")
 end
 
+-- 0.7.83：原地替换已挂载图标（电量变化刷新电池档位用，不重建整条顶栏）。
+function Ui.set_icon(align_widget, value, size, opts)
+    if type(align_widget) ~= "table" then return false end
+    opts = opts or {}
+    local child = IconRegistry.widget(opts.icon_key or value, size, {
+        path = opts.icon_path,
+        face = opts.face,
+        bold = opts.bold,
+        fgcolor = opts.fgcolor,
+        fallback_text = opts.fallback_text,
+    })
+    if not child then return false end
+    align_widget[1] = child
+    return true
+end
+
 return Ui
