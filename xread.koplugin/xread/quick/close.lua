@@ -441,8 +441,29 @@ function M.setup(env)
         end)
     end
     -- 返回我的首页：与 closeBookToShelf 同思路——先把首页盖到最上层，再关书， 避免关书露出文件管理器闪现。供正文工具栏顶部「首页」按钮使用。
-
-    -- 返回我的首页：与 closeBookToShelf 同思路——先把首页盖到最上层，再关书， 避免关书露出文件管理器闪现。供正文工具栏顶部「首页」按钮使用。
+    -- 0.7.87：KOReader 的 Screensaver:setup() 只认 ReaderUI.instance 或
+    -- FileManager.instance。用 onClose 直接关 ReaderUI 后两者都为 nil，回首页再
+    -- 休眠就会「Screensaver called without UI instance, skipped」：屏幕变暗但
+    -- 不显示屏保、触摸也失效。所以关书后必须在首页下方补回一个常驻 FileManager
+    -- 实例（不置顶、不触发额外绘制），并把首页抬回它上方。
+    local function ensureFileManagerBase(ui, file)
+        local FM
+        guard(function() FM = require("apps/filemanager/filemanager") end)
+        if not FM then return nil, false, "no_module" end
+        if FM.instance then
+            return FM.instance, UIManager:isWidgetShown(FM.instance) and true or false, "reused"
+        end
+        local action = "showFileManager"
+        if ui and type(ui.showFileManager) == "function" then
+            guard(function() ui:showFileManager(file) end)
+        else
+            action = "showFiles"
+            guard(function() FM:showFiles(file) end)
+        end
+        return FM.instance,
+            (FM.instance and UIManager:isWidgetShown(FM.instance)) and true or false,
+            action
+    end
     function XRead:closeBookToHome(direct)
         -- 0.6.267（问题归档 #2）：从「我的书架」页开的书，向前翻页/返回时应当一步回到
         -- 书架，而不是「先落到首页、几秒后再切书架」（日志 home_return_after top_home=true
@@ -486,7 +507,9 @@ function M.setup(env)
             -- 只要插件已经有全屏层（首页），就用 onClose 关 ReaderUI， 不走 onHome：onHome 会
             -- showFileManager，把原生文件管理器插到插件页上面。 onClose 只拆阅读器，下面的插件全屏层原样保留，下一次重绘直接画它。
             local close_mode = "onHome"
+            local doc_file = nil
             if ui and ui.document then
+                doc_file = ui.document.file
                 if (home_ready or skeleton_layer) and ui.onClose then
                     close_mode = "onClose"
                     ui:onClose()
@@ -503,6 +526,16 @@ function M.setup(env)
                 Autotest.flush()
             end
             if home_ready then
+                -- 0.7.87：onClose 之后补齐底座 FileManager 实例（见 ensureFileManagerBase 注释）。
+                local fm_base, fm_shown, fm_action = ensureFileManagerBase(ui, doc_file)
+                local reader_live = false
+                guard(function()
+                    local ReaderUI = require("apps/reader/readerui")
+                    reader_live = ReaderUI and ReaderUI.instance ~= nil or false
+                end)
+                Plog.dlog("home_return", "base_ui fm=%s fm_shown=%s action=%s reader=%s",
+                    tostring(fm_base ~= nil), tostring(fm_shown == true),
+                    tostring(fm_action or "?"), tostring(reader_live))
                 -- onHome/onClose 之后 KOReader 可能把文件管理器放到栈顶，盖住首页。 优先把首页「抬」到 FM 之上（HomeView.raise
                 -- 只重排窗口栈 + ui 刷新）。 原来无条件 close(FM)：FM 是全屏 widget，拆除时 KOReader 会排一次整屏 full， 在
                 -- SDL/桌面上就是回首页那一下白闪，鼠标指针在这几帧里看不见。

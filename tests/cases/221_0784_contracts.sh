@@ -3,7 +3,7 @@
 # ① 首页「我的书架」预览跟随 4x4 / 3x3 布局：4x4 为 4 列×2 行（最多 8 本），3x3 为 3 列×1 行（最多 3 本）。
 # ② 插件管理「屏保壁纸」同步按钮改用测试管理页同款 SegButton（cfont 15、120×seg_h、MB.ctl_row）。
 # ③ 恢复书架加载页只保留标题与提示，去掉下方占位卡/竖线。
-# ④ 版本号推进到 0.7.86。
+# ④ 版本号推进到 0.7.87。
 CASE_ID="221_0784_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.86"' in meta, "版本号未推进到 0.7.86"
+assert 'version = "0.7.87"' in meta, "版本号未推进到 0.7.87"
 
 home = read("xread/home/home_screen.lua")
 assert "Layout.shelf_grid(self:shelfLayoutMode())" in home, "首页未读取书架布局模式"

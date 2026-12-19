@@ -2,7 +2,7 @@
 # TC-222 0.7.86：
 # ① 3x3 布局时首页书架预览为 3 列×1 行，每页最多 3 本；4x4 保持 4 列×2 行最多 8 本。
 # ② 首页分页、列数、行数均同步传给布局层与分页计算。
-# ③ 版本号推进到 0.7.86。
+# ③ 版本号推进到 0.7.87。
 CASE_ID="222_0785_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.86"' in meta, "版本号未推进到 0.7.86"
+assert 'version = "0.7.87"' in meta, "版本号未推进到 0.7.87"
 
 home = read("xread/home/home_screen.lua")
 assert "local shelf_home_rows = (shelf_cols == 3) and 1 or 2" in home, "3x3 首页行数未固定为 1 行"

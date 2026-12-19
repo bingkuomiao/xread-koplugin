@@ -964,6 +964,71 @@ function M.run(ctx)
                 self:closeBookToHome(true)
                 autotest_mark("flow=home_btn done")
             end)
+        elseif flow == "night_global_base" then
+            -- 0.7.87：① 首页「夜晚」全局生效并压过旧书级覆盖，正文按钮只改当前书；
+            -- ② closeBookToHome 后 FileManager.instance 常驻首页下方，Screensaver 能拿到 UI。
+            UIManager:scheduleIn(8, function()
+                -- 归位 global=false，并给当前书留下 epoch 匹配的显式书级 false
+                if Night.globalNightOn() then Night.toggleNightMode(self) end
+                Night.toggleBookNightMode(self)
+                Night.toggleBookNightMode(self)
+                local pre_global, pre_book = Night.globalNightOn(), Night.bookNightOn(self)
+                local saved_book = SHARED and SHARED.book
+                self:closeBookToHome(true)
+                UIManager:scheduleIn(3, function()
+                    local FM, ReaderUI, Home = nil, nil, nil
+                    pcall(function() FM = require("apps/filemanager/filemanager") end)
+                    pcall(function() ReaderUI = require("apps/reader/readerui") end)
+                    pcall(function() Home = require("xread.xreadui.home_view") end)
+                    local fm_inst = FM and FM.instance or nil
+                    local fm_shown = fm_inst and UIManager:isWidgetShown(fm_inst) and true or false
+                    local reader_nil = not (ReaderUI and ReaderUI.instance)
+                    local home_shown = Home and Home.is_shown and Home.is_shown() or false
+                    local ss_ui = nil
+                    pcall(function()
+                        local SS = require("ui/screensaver")
+                        SS:setup()
+                        ss_ui = SS.ui
+                    end)
+                    local ss_ok = ss_ui ~= nil and ss_ui == fm_inst
+                    autotest_mark(string.format(
+                        "flow=night_global_base home fm=%s fm_shown=%s reader_nil=%s home=%s screensaver_ui=%s pre=%s/%s",
+                        tostring(fm_inst ~= nil), tostring(fm_shown), tostring(reader_nil),
+                        tostring(home_shown), tostring(ss_ok),
+                        tostring(pre_global), tostring(pre_book)))
+                    local home_night = nil
+                    for idx_home, entry in ipairs(self:buildHomeActions()) do
+                        if tostring(entry.label) == tostring(_("夜晚")) then
+                            home_night = entry.callback
+                            break
+                        end
+                    end
+                    if home_night then home_night() end
+                    local global_after_home = Night.globalNightOn()
+                    autotest_mark("flow=night_global_base toggled global=" .. tostring(global_after_home))
+                    UIManager:scheduleIn(2, function()
+                        if saved_book then
+                            pcall(function() self:openBook(saved_book) end)
+                        end
+                        UIManager:scheduleIn(12, function()
+                            local g0 = Night.globalNightOn()
+                            local b0 = Night.bookNightOn(self)
+                            Night.toggleBookNightMode(self)
+                            local g1 = Night.globalNightOn()
+                            local b1 = Night.bookNightOn(self)
+                            local home_ok = (global_after_home == true) and (g0 == true and b0 == true)
+                            local local_ok = (b1 == false and g1 == true and g1 == g0)
+                            local base_ok = (fm_inst ~= nil) and fm_shown and reader_nil and home_shown and ss_ok
+                            local verdict = (pre_global == false and pre_book == false
+                                and base_ok and home_ok and local_ok)
+                            autotest_mark(string.format(
+                                "flow=night_global_base done verdict=%s base=%s home_scope=%s local_scope=%s g=%s b0=%s b1=%s",
+                                verdict and "PASS" or "FAIL", tostring(base_ok), tostring(home_ok),
+                                tostring(local_ok), tostring(g0), tostring(b0), tostring(b1)))
+                        end)
+                    end)
+                end)
+            end)
         elseif flow == "update_spam" then
             -- 验收：连点「检查更新」不应叠出多个确认框
             UIManager:scheduleIn(4, function()

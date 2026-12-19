@@ -20,6 +20,19 @@ local guard = Err.scope("ui", "night.guard").safe
 -- 读不到，回落全局 —— 夜里切一章变回白天。补一份按书索引的插件级存档。
 local BOOK_NIGHT_MAP = "xread_book_night_map"
 local BOOK_NIGHT_MAX = 50
+-- 0.7.87：首页「夜晚」是全局开关，必须在切换后压过所有既有书级覆盖。
+-- 每次全局切换递增 epoch，书级覆盖只在自己记录时的 epoch 仍等于当前值时生效；
+-- 这样不用逐本翻找并清理历史 doc_settings 边车也能让已读书籍全部跟随全局。
+local GLOBAL_NIGHT_EPOCH = "xread_global_night_epoch"
+
+local function globalEpoch()
+    local n = 0
+    guard(function()
+        local v = G_reader_settings and G_reader_settings:readSetting(GLOBAL_NIGHT_EPOCH)
+        if type(v) == "number" and v >= 0 then n = v end
+    end)
+    return n
+end
 
 local function nightKey(self)
     local b = SHARED and SHARED.book
@@ -32,13 +45,17 @@ local function nightKey(self)
 end
 
 local function mapGet(key)
-    if not key then return nil end
+    if not key then return nil, nil end
     local tbl
     guard(function() tbl = G_reader_settings:readSetting(BOOK_NIGHT_MAP) end)
-    if type(tbl) ~= "table" then return nil end
+    if type(tbl) ~= "table" then return nil, nil end
     local v = tbl[key]
-    if type(v) == "boolean" then return v end
-    return nil
+    if type(v) == "boolean" then return v, 0 end
+    if type(v) == "table" and type(v.on) == "boolean" then
+        local e = type(v.epoch) == "number" and v.epoch or 0
+        return v.on, e
+    end
+    return nil, nil
 end
 
 local function mapSet(key, on)
@@ -46,7 +63,7 @@ local function mapSet(key, on)
     guard(function()
         local tbl = G_reader_settings:readSetting(BOOK_NIGHT_MAP)
         if type(tbl) ~= "table" then tbl = {} end
-        tbl[key] = on and true or false
+        tbl[key] = { on = on and true or false, epoch = globalEpoch() }
         -- 只留最近 BOOK_NIGHT_MAX 本，避免设置文件无限长大
         local keys = {}
         for k in pairs(tbl) do keys[#keys + 1] = k end
@@ -67,15 +84,25 @@ function M.globalNightOn()
     return on
 end
 
---- 当前这本书是否处于「视觉夜晚」：没单独设过时跟随全局。
+--- 当前这本书是否处于「视觉夜晚」：没单独设过（或设置早于最近一次全局切换）时跟随全局。
 function M.bookNightOn(self)
     local ui = Context.current(self)
-    if not ui then return false end
+    if not ui then return M.globalNightOn() end
+    local epoch_now = globalEpoch()
     local ds = ui.doc_settings
-    local v = nil
-    if ds then guard(function() v = ds:readSetting("xread_book_night") end) end
-    if type(v) ~= "boolean" then v = mapGet(nightKey(self)) end
-    if type(v) == "boolean" then return v end
+    local v, e = nil, nil
+    if ds then
+        guard(function()
+            v = ds:readSetting("xread_book_night")
+            e = ds:readSetting("xread_book_night_epoch")
+        end)
+    end
+    if type(v) == "boolean" then
+        if type(e) ~= "number" then e = 0 end
+        if e == epoch_now then return v end
+    end
+    local mv, me = mapGet(nightKey(self))
+    if type(mv) == "boolean" and me == epoch_now then return mv end
     return M.globalNightOn()
 end
 
@@ -171,7 +198,14 @@ function M.toggleNightMode(self, opts)
         end
     end)
     guard(function()
-        if G_reader_settings then G_reader_settings:saveSetting("night_mode", target) end
+        if G_reader_settings then
+            G_reader_settings:saveSetting("night_mode", target)
+            -- 全局切换：epoch 前进一代并清空插件级书级地图，所有书（含边车里
+            -- 还存着旧覆盖的）统一跟随本次全局明暗。
+            G_reader_settings:saveSetting(GLOBAL_NIGHT_EPOCH, globalEpoch() + 1)
+            G_reader_settings:saveSetting(BOOK_NIGHT_MAP, {})
+            G_reader_settings:flush()
+        end
     end)
     -- 广播给其它监听者（前置光等），但它们不能再触发一次整屏刷新
     guard(function() UIManager:ToggleNightMode(target) end)
@@ -180,7 +214,8 @@ function M.toggleNightMode(self, opts)
     if not (opts and opts.defer_commit) then Repaint.commit() end
     if Autotest.enabled() then
         Autotest.log("global_night=" .. tostring(M.globalNightOn())
-            .. " book_night=" .. tostring(M.bookNightOn(self)))
+            .. " book_night=" .. tostring(M.bookNightOn(self))
+            .. " epoch=" .. tostring(globalEpoch()))
     end
 end
 
@@ -189,8 +224,10 @@ function M.toggleBookNightMode(self)
     local ui = Context.current(self)
     if not (ui and ui.doc_settings) then return end
     local on = not M.bookNightOn(self)
+    local epoch_now = globalEpoch()
     guard(function()
         ui.doc_settings:saveSetting("xread_book_night", on)
+        ui.doc_settings:saveSetting("xread_book_night_epoch", epoch_now)
         ui.doc_settings:flush()
     end)
     mapSet(nightKey(self), on)
@@ -198,7 +235,8 @@ function M.toggleBookNightMode(self)
     Repaint.commit()
     if Autotest.enabled() then
         Autotest.log("book_night=" .. tostring(on)
-            .. " global_night=" .. tostring(M.globalNightOn()))
+            .. " global_night=" .. tostring(M.globalNightOn())
+            .. " epoch=" .. tostring(epoch_now))
     end
 end
 

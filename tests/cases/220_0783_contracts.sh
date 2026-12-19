@@ -5,7 +5,7 @@
 # ② 顶栏电池图标按实际电量分 4 档（3/2/1/0 条竖线，对应 >66% / 34~66% / 1~33% / 0%），
 #    首页与正文顶栏同源；电量跨档时首页 header 与正文工具栏原地换图标。
 # ③ 模拟器实跑：100% / 66% / 33% / 0% 首页电池图标档位正确，updateHeader 100→66 即时切档。
-# ④ 版本号推进到 0.7.86。
+# ④ 版本号推进到 0.7.87。
 CASE_ID="220_0783_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -20,7 +20,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.86"' in meta, "版本号未推进到 0.7.86"
+assert 'version = "0.7.87"' in meta, "版本号未推进到 0.7.87"
 
 # 1) 壁纸同步严格镜像
 sync = read("xread/core/wallpaper_sync.lua")
