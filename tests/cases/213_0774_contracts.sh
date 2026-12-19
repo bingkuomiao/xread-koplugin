@@ -4,8 +4,9 @@
 #    0.7.66 用 MessageBox(DialogCard) 的 ✕ 会 close；0.7.70 改走 InfoPanel(Modal) 后，
 #    ✕ 是 CloseButton，其 onTap 调回调后 return true 吞掉 tap，Modal 全屏 onTap
 #    (request_close) 收不到；wifi spec 无 on_close，面板滞留吞掉所有点击 → 卡死只能重启。
-#    修复：InfoPanel 的 on_close 回调在业务回调后，若 widget 仍在屏则兜底 Repaint.close。
-# ② 版本号推进到 0.7.74。
+#    0.7.79 起统一为 FormPanel 式业务自关：InfoPanel 把 dialog 传给 on_close(dialog)，
+#    业务层自行 Repaint.close(dialog)；组件层不再兜底。Modal 层通用兜底保留。
+# ② 版本号推进到 0.7.79。
 CASE_ID="213_0774_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -26,21 +27,23 @@ uc = read("xread/ui/ui_common.lua")
 cbtn = uc[uc.index("function CloseButton:onTap()"):]
 assert "self.callback()" in cbtn and "return true" in cbtn, "CloseButton 未吞掉 tap（根因前提变化）"
 
-# 修复：on_close 回调在业务回调后兜底真正关闭 widget
+# 0.7.79：关闭方式统一为业务自关，组件层不再兜底
 show = info[info.index("function InfoPanel:show()"):info.index("function InfoPanel:row(")]
 assert "self.dialog = nil" in show, "on_close 未清 dialog 引用"
-assert "if on_close then on_close() end" in show, "业务 on_close 未调用"
-assert "UIManager:isWidgetShown(dialog)" in show, "InfoPanel 未检查 dialog 是否仍在屏"
-assert "Repaint.close(dialog)" in show, "InfoPanel 的 on_close 未兜底关闭面板"
-assert show.index("if on_close then on_close() end") < show.index("UIManager:isWidgetShown(dialog)"), \
-    "兜底关闭必须在业务回调之后（业务已关则跳过，不重复 close）"
+assert "if on_close then on_close(dialog) end" in show, "业务 on_close 未以 dialog 为参数调用"
+assert "UIManager:isWidgetShown(dialog)" not in show, "InfoPanel 组件层仍残留兜底"
+assert "if on_close then on_close() end" not in show, "旧无参 on_close 调用未移除"
+
+wifi = read("xread/ui/wifi_info.lua")
+assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, \
+    "我的网络未按业务自关模式传 on_close"
 
 # 回归：原地改字仍用 panel_mode + 区域（本轮连闪修复不被回退）
 assert "Repaint.setDirty(d, Repaint.panel_mode(), rect)" in info, "InfoPanel 原地改字回归了整屏 ui"
 
 # 版本号
 meta = read("_meta.lua")
-assert 'version = "0.7.76"' in meta, "版本号未推进到 0.7.76"
+assert 'version = "0.7.79"' in meta, "版本号未推进到 0.7.79"
 
 # 语法
 lj = "/opt/koreader/lib/koreader/luajit"

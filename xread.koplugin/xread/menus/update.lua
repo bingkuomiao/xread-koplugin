@@ -74,6 +74,10 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
+local RightContainer = require("ui/widget/container/rightcontainer")
+local LeftContainer = require("ui/widget/container/leftcontainer")
+local Button = require("ui/widget/button")
+local Geom = require("ui/geometry")
 local Blitbuffer = require("ffi/blitbuffer")
 local MenuBuilder = require("xread.ui.menu_builder")
 local PanelMetrics = require("xread.ui.panel_metrics")
@@ -115,8 +119,13 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             PM.pad, PM.inner_w, PM.hpad, PM.content_w, PM.row_h
         local face_title, face_group, face_row, face_value, face_hint =
             PM.face_title, PM.face_group, PM.face_row, PM.face_value, PM.face_hint
+        -- 0.7.77：label_w/ctl_w 供屏保壁纸那行复用「左标签 + 右按钮」的
+        -- ctl_row 版式（与测试管理页「前端日志文件」行同款）。
+        local label_w = math.floor(content_w * 0.50)
+        local ctl_w = math.max(1, content_w - label_w)
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
+            label_w = label_w, ctl_w = ctl_w,
             faces = { group = face_group, row = face_row, value = face_value },
             title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
         }
@@ -124,7 +133,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local dialog
         local close_self = function() Repaint.close(dialog) end
         local rows = VerticalGroup:new{ align = "left" }
-        rows[#rows + 1] = MB.group_title(_("开机默认界面"))
+        rows[#rows + 1] = MB.group_title(_("开机界面"))
         local items = {}
         for _i, t in ipairs(BOOT_TARGETS) do
             local key = t.key
@@ -189,19 +198,39 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             }
         end
 
-        -- 0.7.76：屏保壁纸同步入口。把后端 WebDAV /wallpaper 目录的壁纸拉到本机
-        -- <data>/xread/wallpaper/。先关面板再触发，避免弹层叠加导致闪屏。
+        -- 0.7.77：屏保壁纸行改为「左：后端壁纸文件 / 右：同步按钮」版式，
+        -- 与测试管理页「前端日志文件」行同款（MB.ctl_row）。右侧「同步」按钮
+        -- 把后端 WebDAV /wallpaper 目录的壁纸拉到本机 <data>/xread/wallpaper/。
+        -- 0.7.79：按反馈去掉标签里「（本机 N 张）」括号内容，只留「后端壁纸文件」。
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
         rows[#rows + 1] = MB.group_title(_("屏保壁纸"))
-        rows[#rows + 1] = MB.card({
-            MB.row(_("从服务器同步壁纸"), _(""), function()
+        local wall_label = _("后端壁纸文件")
+        local wall_btn = Button:new{
+            text = _("同步"), text_font_face = "cfont",
+            text_font_size = 20, text_font_bold = true,
+            bordersize = 1, radius = 6,
+            width = math.min(ctl_w, Screen:scaleBySize(120)),
+            height = math.max(row_h - Screen:scaleBySize(14), Screen:scaleBySize(28)),
+            callback = function()
                 Repaint.close(dialog)
                 UIManager:nextTick(function() self:syncWallpapers() end)
-            end),
+            end,
+        }
+        rows[#rows + 1] = MB.card({
+            HorizontalGroup:new{ align = "center",
+                HorizontalSpan:new{ width = hpad },
+                LeftContainer:new{ dimen = Geom:new{ w = label_w, h = row_h },
+                    TextWidget:new{
+                        text = wall_label, face = face_row, bold = true,
+                        max_width = label_w, fgcolor = Blitbuffer.COLOR_BLACK,
+                    } },
+                RightContainer:new{ dimen = Geom:new{ w = ctl_w, h = row_h }, wall_btn },
+                HorizontalSpan:new{ width = hpad },
+            },
         })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
         rows[#rows + 1] = TextBoxWidget:new{
-            text = _("把壁纸图片放到服务器 WebDAV 的 wallpaper 目录，点上方按钮同步到本机。"),
+            text = _("把壁纸图片放到服务器 WebDAV 的 wallpaper 目录，点右侧「同步」按钮拉取到本机。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }

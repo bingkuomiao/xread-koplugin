@@ -2,8 +2,8 @@
 # TC-215 0.7.76 契约：从后端 WebDAV /wallpaper 同步屏保壁纸 + 插件管理页手动入口
 # ① 壁纸同步模块 wallpaper_sync.lua：列 /wallpaper / 下 /wallpaper/<name>，图片筛选、
 #    增量跳过、二进制写盘、md5 校验、带重登；落盘到 <data>/xread/wallpaper/。
-# ② 插件管理页 showBootManage 有「从服务器同步壁纸」按钮，先关面板再触发 syncWallpapers。
-# ③ 版本号推进到 0.7.76。
+# ② 插件管理页 showBootManage 有「后端壁纸文件」行与「同步」按钮，先关面板再触发 syncWallpapers。
+# ③ 版本号推进到 0.7.79。
 CASE_ID="215_0776_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -44,7 +44,9 @@ for ui in ("ui/uimanager", "ui/widget/", "xread.ui."):
 assert "function XRead:showBootManage()" in update, "showBootManage 不存在"
 boot = update[update.index("function XRead:showBootManage()"):]
 boot = boot[:boot.index("\n    end")] if "\n    end" in boot else boot
-assert "从服务器同步壁纸" in boot, "插件管理页缺少壁纸同步按钮"
+assert 'local wall_label = _("后端壁纸文件")' in boot, "插件管理页缺少「后端壁纸文件」标签"
+assert 'text = _("同步")' in boot and "Button:new" in boot, "插件管理页缺少右侧「同步」按钮"
+assert "本机 %d 张" not in boot, "壁纸标签仍残留括号数量内容"
 assert "self:syncWallpapers()" in boot, "按钮未触发 syncWallpapers"
 assert "Repaint.close(dialog)" in boot and "UIManager:nextTick" in boot, "未先关面板再触发（弹层叠加风险）"
 # 同步流程：子进程 + 进度 + 结果提示
@@ -55,7 +57,7 @@ assert "ProgressToast.show" in flow and "finish(" in flow, "缺少进度/结果�
 assert "xread.core.wallpaper_sync" in flow, "流程未调用同步模块"
 
 # 3) 版本号
-assert 'version = "0.7.76"' in meta, "版本号未推进到 0.7.76"
+assert 'version = "0.7.79"' in meta, "版本号未推进到 0.7.79"
 
 print("0776_contracts=1")
 PY

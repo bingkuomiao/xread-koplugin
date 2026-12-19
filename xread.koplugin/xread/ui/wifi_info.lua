@@ -6,6 +6,7 @@
 -- 0.7.71：去掉小标题「网络信息」，网络名称取值加粗，左标签统一四字（连接状态/网络接口/网络地址/物理地址）。
 local _ = require("gettext")
 local Safe = require("xread.core.err").scope("wifiinfo")
+local Repaint = require("xread.xreadui.repaint")
 
 local M = {}
 
@@ -75,6 +76,12 @@ function M.spec(info)
             { rows = rows },
         },
         hints = hints,
+        -- 0.7.79：与地址管理/账号管理（FormPanel 的 saveAndClose）统一关闭方式——
+        -- 业务层自己关闭面板。InfoPanel 会把 dialog 作为参数传给本回调，这里直接
+        -- Repaint.close(d)，不再依赖 InfoPanel 组件层的兜底。
+        on_close = function(d)
+            if d then Repaint.close(d) end
+        end,
     }
 end
 

@@ -16,7 +16,6 @@
 
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
-local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
@@ -101,7 +100,15 @@ function InfoPanel:show()
     end
 
     local on_close = spec.on_close
-    local dialog = MB.card_panel{
+    -- 0.7.79：关闭方式统一到 FormPanel（地址管理/账号管理）那套——业务层自己
+    -- 关闭面板，InfoPanel 组件层不再兜底。为此把 dialog 作为参数传给业务回调
+    -- on_close(dialog)，业务不必捕获 dialog 引用，从根本上规避 0.7.74 那套
+    -- 「闭包捕获 nil」的坑。
+    -- 三条关闭路径都保留：点 ✕ 走 CloseButton 的 callback（即本回调）；点空白/返回键
+    -- 走 Modal 的 request_close（其内部有 still_shown 兜底）；两条路径都经过业务
+    -- on_close 自关。caller 必须传 on_close（唯一调用方「我的网络」已在 spec 里传）。
+    local dialog
+    dialog = MB.card_panel{
         title = spec.title, rows = rows,
         inner_w = PM.inner_w, pad = PM.pad, sh = sh, W = W,
         face_title = PM.face_title, edge = spec.edge == true,
@@ -109,16 +116,7 @@ function InfoPanel:show()
         gap_bottom = 0,
         on_close = function()
             self.dialog = nil
-            if on_close then on_close() end
-            -- 0.7.74：兜底真正关闭面板。✕ 是 panel_header 里的 CloseButton，
-            -- 它的 onTap 调本回调后 return true 吞掉 tap，Modal 的全屏 onTap
-            -- （request_close）收不到。若业务 on_close 没自己 close（如「我的网络」
-            -- 没传 on_close），面板就留在屏上吞掉所有后续点击 → 卡死只能重启。
-            -- 业务已关（如「关于本机」的 close_self）时 isWidgetShown 为 false，跳过，
-            -- 不重复 close。
-            if dialog and UIManager:isWidgetShown(dialog) then
-                Repaint.close(dialog)
-            end
+            if on_close then on_close(dialog) end
         end,
     }
     self.dialog = dialog

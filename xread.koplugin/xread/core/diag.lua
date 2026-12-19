@@ -3,6 +3,8 @@
 --   info.txt            版本、设备、屏幕、KOReader 版本、trace、时间
 --   settings/xread.lua  设置快照（token/password 已脱敏）
 --   log/xread_debug.log 最近 2MB 诊断日志（含 .1 轮转文件尾部）
+--   log/crash.log       KOReader 自身崩溃日志副本（0.7.78：从安装目录复制到
+--                       <data>/xread/diag/crash.log 后一并入包；找不到写占位说明）
 --   meta/_meta.lua      插件元信息
 -- zip 用 store（不压缩），纯 Lua 实现，不依赖设备上有 zip 命令。
 -- 清理：Diag.cleanup() 按文件名时间戳保留 <data>/xread-diag/ 下最近 KEEP_ZIPS 份。
@@ -22,6 +24,7 @@ local logger = require("logger")
 
 local MAX_LOG = 2 * 1024 * 1024
 local MAX_LOG1 = 1024 * 1024
+local MAX_CRASH = 2 * 1024 * 1024  -- 0.7.78：crash.log 副本上限，避免把超大文件塞进包
 local KEEP_ZIPS = 3
 
 -- 依赖惰性加载：单测可直接 require 本模块测 zip，不必拉起整个 KOReader 栈。
@@ -163,6 +166,87 @@ local function pluginRoot(plugin)
     return p
 end
 
+-- ---------------- KOReader crash.log 副本（0.7.78） ----------------
+-- KOReader 的 crash.log 由启动脚本把 stdout/stderr 重定向生成，落在 KOReader
+-- 安装目录（Kindle: koreader/；Kobo: .adds/koreader/；Cervantes: /mnt/private/koreader）。
+-- 诊断导出跑在子进程里，DataStorage:getDataDir() 会退化成 "."（见 info.txt），
+-- 因此不能只靠 DataStorage：优先从 pluginRoot 上溯推导，再逐层兜底。
+local function koreaderDirFromPlugin(root)
+    if type(root) ~= "string" or root == "" or root == "." then return nil end
+    local r = root:gsub("/+$", "")
+    -- <koreader>/plugins/xread.koplugin -> <koreader>
+    local base = r:match("^(.*)/plugins/[^/]+$")
+    if base and base ~= "" then return base end
+    -- 兜底：上溯两级
+    local up = r:match("^(.*)/[^/]+/[^/]+$")
+    if up and up ~= "" then return up end
+    return nil
+end
+
+local function crashLogCandidates(plugin)
+    local list = {}
+    local function add(dir)
+        if type(dir) == "string" and dir ~= "" and dir ~= "." then
+            list[#list + 1] = dir .. "/crash.log"
+        end
+    end
+    -- 1) 从插件根上溯（子进程里最可靠：plugin.path 是绝对路径）
+    local kr = koreaderDirFromPlugin(pluginRoot(plugin))
+    if kr then add(kr) end
+    -- 2) DataStorage dataDir（主进程可靠）
+    Safe.safe(function()
+        local ds = dep("datastorage")
+        if ds and ds.getDataDir then add(ds:getDataDir()) end
+    end)
+    -- 3) Paths.root() 的上一级即 <data>，crash.log 就在 <data>/crash.log
+    Safe.safe(function()
+        local parent = Paths.root():gsub("/+$", ""):match("^(.*)/[^/]+$")
+        if parent and parent ~= "" then add(parent) end
+    end)
+    -- 4) cwd（子进程常以 KOReader 根目录为工作目录）
+    list[#list + 1] = "crash.log"
+    return list
+end
+
+local function crashLogSource(plugin)
+    for _, p in ipairs(crashLogCandidates(plugin)) do
+        local f = io.open(p, "rb")
+        if f then
+            local size = f:seek("end")
+            f:close()
+            if size and size > 0 then return p, size end
+        end
+    end
+    return nil
+end
+
+--- 把 KOReader 的 crash.log 复制一份到诊断日志文件夹 <data>/xread/diag/crash.log。
+--- 只保留尾部 MAX_CRASH（崩溃信息在末尾），不影响原文件。
+--- @return dest_path, size 或 nil, err
+function Diag.copyCrashLog(plugin)
+    local src, size = crashLogSource(plugin)
+    if not src then return nil, "no crash.log" end
+    local dir = Paths.diagDir()
+    Safe.safe(function() require("util").makePath(dir) end)
+    local dst = dir .. "/crash.log"
+    if src == dst then return dst, size end  -- 源即目标，已是副本
+    local fin = io.open(src, "rb")
+    if not fin then return nil, "open source failed" end
+    if size > MAX_CRASH then fin:seek("set", size - MAX_CRASH) end
+    local fout = io.open(dst, "wb")
+    if not fout then fin:close(); return nil, "open dest failed" end
+    local total = 0
+    while true do
+        local chunk = fin:read(64 * 1024)
+        if not chunk or chunk == "" then break end
+        fout:write(chunk)
+        total = total + #chunk
+    end
+    fout:close()
+    fin:close()
+    return dst, total
+end
+
 local SECRET_PATTERNS = {
     { '(%["?token"?%]%s*=%s*")[^"]*"', '%1***"' },
     { '(%["?password"?%]%s*=%s*")[^"]*"', '%1***"' },
@@ -233,6 +317,12 @@ function Diag.export(plugin)
     local log_path = Paths.debugLogPath()
     local root = pluginRoot(plugin)
     local log1 = readTail(log_path .. ".1", MAX_LOG1)
+    -- 0.7.78：导出前先把 KOReader 的 crash.log 复制一份到诊断日志文件夹，
+    -- 再把副本内容纳入包。native 层崩溃时 xread_debug.log 来不及写，crash.log
+    -- 是唯一线索；找不到就写占位说明，不影响导出。
+    local crash_copy, crash_size = Diag.copyCrashLog(plugin)
+    local crash_data
+    if crash_copy then crash_data = readHead(crash_copy, MAX_CRASH) end
     local entries = {
         { "info.txt", Diag.buildInfo(plugin) },
         { "settings/xread.lua", settingsText() },
@@ -241,7 +331,13 @@ function Diag.export(plugin)
         -- 0.6.223：设备上通常没有轮转文件。写占位说明，而不是 0 字节条目，
         -- 否则收包的人无法区分「文件存在但内容丢了」和「本来就没有轮转日志」。
         { "log/xread_debug.log.1", log1 or "(no rotated log)\n" },
+        -- 0.7.78：KOReader crash.log 副本（找不到原文件时写占位）
+        { "log/crash.log", crash_data or "(no KOReader crash.log found)\n" },
     }
+    Safe.safe(function()
+        logger.info("xread diag crash.log " .. (crash_copy or "not found") ..
+            (crash_size and (" size=" .. tostring(crash_size)) or ""))
+    end)
     local ok, err = zipStore(out, entries)
     if not ok then return nil, err end
     Safe.safe(function() logger.info("xread diag export " .. out) end)

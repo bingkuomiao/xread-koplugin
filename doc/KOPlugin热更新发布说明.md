@@ -2,6 +2,8 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-19
 >
+> **v0.7.79 最新代码（2026-12-19 15:28 包，已同步仓库）**：① 0.7.78 诊断导出把 KOReader 安装目录的 `crash.log` 复制到 `<data>/xread/diag/crash.log` 并以 `log/crash.log` 入包（多候选路径探测、只留尾部 2MB、找不到写占位说明）；② 0.7.77/0.7.79 插件管理页屏保壁纸行改为左「后端壁纸文件」（无括号数量）+ 右「同步」按钮；③ 0.7.79 网络弹窗关闭方式统一为业务自关：`InfoPanel` 传 `on_close(dialog)`、`wifi_info` 自行 `Repaint.close(d)`，移除组件层兜底；契约新增 `216_0779_contracts.sh` 并把 211-215 版本/行为断言同步到 0.7.79。
+>
 > **v0.7.76 已出包（待上传 NAS）**：把后端 WebDAV `/wallpaper` 目录的屏保壁纸同步到本机 `<data>/xread/wallpaper/`，手动按钮入口放在「插件管理」页。新增 `xread/core/wallpaper_sync.lua`（复用 updater 的 getWebdavFileList/getWebdavFile 通道，带 accessToken 与 401/403 自动重登；图片扩展名筛选；增量跳过同名同大小且 md5 一致者；md5 sidecar 强校验；文件名清洗防路径穿越；二进制以 `wb` 写盘）。`xread/menus/update.lua` 的 `showBootManage` 加「从服务器同步壁纸」行，先关面板再 `UIManager:nextTick` 触发 `syncWallpapers`；同步走子进程 + ProgressToast 进度 + showInfo 结果提示，与更新安装同构。契约 `215_0776_contracts.sh`（并把 211-214 版本断言同步到 0.7.76）。本机用 lupa Lua 运行时 mock WebDAV 真跑验证：图片筛选/二进制写盘/md5 覆盖/路径穿越清洗/增量跳过全部通过。
 >
 > **v0.7.75 已出包（2026-12-19 13:55，待上传 NAS）**：`xread.koplugin_v0.7.75_20261219-1355.tar.gz`（597300 B，md5 `08e2f45eb0cca5b23009f7af9260a395`） / `.zip`（722140 B，md5 `428841e37671a76a03b64e0b5873ed15`），240 文件，REPRODUCIBLE，`filelist.json` 已指向 0.7.75 tar.gz；沙箱不可达内网 NAS，上传与旧包清理需在本地执行（见发布目录 `upload.sh`）。变更：① 统一目录 `<data>/xread/` 下新增 `wallpaper/` 子目录用于存放屏保壁纸——`core/paths.lua` 新增单一出口 `M.wallpaperDir()`（= `<data>/xread/wallpaper`，单例缓存，沿用 diag/update 模式），`main.lua` 启动迁移块用 `util.makePath(Paths.wallpaperDir())` 确保该目录存在（只建不覆盖）；② 版本号推进到 0.7.75。契约 `214_0775_contracts.sh`（同时把 211/212/213 的版本断言同步到 0.7.75）。
