@@ -138,8 +138,9 @@ function M.setup(env)
             return
         end
         self._shelf_books = books
-        -- 首页书架分页：每页 8 本，真正翻页（下一页仍是填满书籍的常规书架网格）
-        local per_page = 8
+        -- 0.7.84：首页书架预览跟随插件管理的 4x4 / 3x3 布局（首页固定两行预览）。
+        local shelf_cols = Layout.shelf_grid(self:shelfLayoutMode())
+        local per_page = shelf_cols * 2
         local total_pages = math.max(1, math.ceil(#books / per_page))
         page = tonumber(page) or self._home_shelf_page or 1
         if page < 1 then page = 1 end
@@ -240,6 +241,7 @@ function M.setup(env)
             time_text = now_time,
             hero = hero,
             shelf_books = miui_books,
+            shelf_columns = shelf_cols,
             shelf_title = _("我的书架"),
             -- 标题「共 N 本」用真实总藏书数，不随首页预览分页变化（与书架页一致）
             shelf_total = #books,

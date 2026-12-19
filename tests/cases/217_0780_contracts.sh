@@ -25,11 +25,11 @@ assert 'Repaint.close(dialog, "defer")' not in close_and, "关于本机仍用 de
 assert "Repaint.close(dialog)" in close_and, "关于本机未走正常 Repaint.close(dialog)"
 
 boot = up[up.index("function XRead:showBootManage()"):]
-btn = boot[boot.index("local wall_btn = Button:new"):boot.index("callback = function()")]
-assert "text_font_size = 17" in btn and "text_font_size = 20" not in btn, "同步按钮字号未与左侧标签(17)一致"
-assert "text_font_bold = true" in btn, "同步按钮字重未与左侧标签一致"
-assert "scaleBySize(120)" not in btn, "同步按钮宽度仍为旧的大尺寸 120"
-assert "scaleBySize(88)" in btn, "同步按钮未收紧宽度"
+btn = boot[boot.index("local wall_btn = SegButton:new"):boot.index("row = MB.ctl_row" if "row = MB.ctl_row" in boot else "rows[#rows + 1] = MB.card({ MB.ctl_row")]
+assert 'height = seg_h' in btn, "同步按钮高度未对齐测试管理页 SegButton"
+assert "scaleBySize(120)" in btn, "同步按钮宽度未对齐测试管理页 SegButton(120)"
+assert "SettingRows.segButton(Font:getFace(\"cfont\", 15))" in boot, "同步按钮字体未对齐测试管理页(cfont 15)"
+assert "MB.ctl_row(wall_label, wall_btn)" in boot, "同步按钮行未复用测试管理页 MB.ctl_row"
 
 chk = up[up.index("function XRead:checkForUpdateInteractive()"):up.index("function XRead:confirmUpdate")]
 assert "box:setContent{" in chk, "检查更新结果未原地复用同一张卡片"
@@ -50,7 +50,7 @@ assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'Repaint.
     "Overlay 接手 defer 后局部卡片未补整屏脏区（旧面板残留）"
 
 meta = read("_meta.lua")
-assert 'version = "0.7.83"' in meta, "版本号未推进到 0.7.83"
+assert 'version = "0.7.84"' in meta, "版本号未推进到 0.7.84"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/ui/dialog_card.lua",

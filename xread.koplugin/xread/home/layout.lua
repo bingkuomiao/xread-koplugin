@@ -219,8 +219,10 @@ end
 
 
 function M._grid_geometry(self, m, width, available_h, count, force_rows)
-    local columns = 4
-    -- 首页封面维持 4×2（用户明确要求不变）；末页留空格，不放大剩余封面。
+    -- 0.7.84：列数跟随「书架布局」设置（4x4 → 4 列，3x3 → 3 列）；首页固定最多两行。
+    local columns = tonumber(self.opts and self.opts.shelf_columns) or 4
+    if columns ~= 3 and columns ~= 4 then columns = 4 end
+    -- 末页留空格，不放大剩余封面。
     local rows = force_rows or 2
     rows = math.max(1, math.min(rows, 2))
     local col_gap = math.max(UiScale.dp(2, 2, 4), math.floor(m.gap * .55))

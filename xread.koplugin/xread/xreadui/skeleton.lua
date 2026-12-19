@@ -7,13 +7,12 @@
 --
 -- 约束：
 --   · 不依赖首页数据、封面、网络；require 后即可 show；
---   · 全屏白底 + 标题 + 三块占位卡，e-ink 上就是一次正常 full；
+--   · 全屏白底 + 品牌标题 + 加载提示（0.7.84 起无占位卡/竖线），一次正常 full；
 --   · 只吞点击，不提供任何业务动作（避免骨架期间误触）。
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
-local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
@@ -51,26 +50,11 @@ function Skeleton:init()
         face = Font:getFace("cfont", 18),
         fgcolor = Blitbuffer.COLOR_DARK_GRAY,
     }
-    local cards = VerticalGroup:new{ align = "center" }
-    for _i = 1, 3 do
-        cards[#cards + 1] = FrameContainer:new{
-            bordersize = px(1),
-            color = Blitbuffer.COLOR_LIGHT_GRAY,
-            background = Blitbuffer.COLOR_WHITE,
-            padding = 0,
-            margin = 0,
-            dimen = Geom:new{ x = 0, y = 0, w = math.floor(Screen:getWidth() * 0.82), h = px(92) },
-            VerticalSpan:new{ width = px(14) },
-        }
-    end
-
+    -- 0.7.84：只保留品牌标题与加载提示，去掉下方占位卡/竖线，避免 e-ink 残留。
     local group = VerticalGroup:new{ align = "center" }
-    group[#group + 1] = VerticalSpan:new{ width = px(90) }
     group[#group + 1] = title
     group[#group + 1] = VerticalSpan:new{ width = px(10) }
     group[#group + 1] = hint
-    group[#group + 1] = VerticalSpan:new{ width = px(48) }
-    group[#group + 1] = cards
 
     self[1] = CenterContainer:new{
         dimen = self.dimen,
@@ -96,10 +80,7 @@ end
 --- 显示骨架屏。调用方负责在首页数据就绪后 close。
 function M.show(text)
     local widget = Skeleton:new{ skeleton_text = text or "正在恢复书架…" }
-    -- 0.7.74：必须用 "full" 整屏基线刷新。骨架屏是首屏白底 + 三个占位框，
-    -- 0.7.74 曾改成 panel_mode()（e-ink = "[partial]" no-merge），实测在 PW3 上
-    -- 局部刷新只画出文字、三个占位框只剩一条竖线，残影/绘制不完整；且骨架屏
-    -- 只在首次进入/关书回首页各出现一次，整屏 full 的开销可接受。回退到 full。
+    -- 0.7.84：骨架页只保留标题与提示，仍用 full 整屏刷新避免 e-ink 残留。
     UIManager:show(widget, "full")
     return widget
 end

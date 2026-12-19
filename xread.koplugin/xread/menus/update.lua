@@ -74,12 +74,10 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
-local RightContainer = require("ui/widget/container/rightcontainer")
-local LeftContainer = require("ui/widget/container/leftcontainer")
-local Button = require("ui/widget/button")
-local Geom = require("ui/geometry")
 local Blitbuffer = require("ffi/blitbuffer")
 local MenuBuilder = require("xread.ui.menu_builder")
+local SettingRows = require("xread.ui.setting_rows")
+local Font = require("ui/font")
 local PanelMetrics = require("xread.ui.panel_metrics")
 local Frontlight = require("xread.core.frontlight")
 local Screen = Device.screen
@@ -129,6 +127,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             faces = { group = face_group, row = face_row, value = face_value },
             title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
         }
+        local SegButton = SettingRows.segButton(Font:getFace("cfont", 15))
+        local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
         local cur = self:bootTarget()
         local SHELF_LAYOUT_OPTIONS = {
             { key = "4x4", label = _("4x4布局"), desc = _("每页 4 行 4 列") },
@@ -236,31 +236,17 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
         rows[#rows + 1] = MB.group_title(_("屏保壁纸"))
         local wall_label = _("后端壁纸文件")
-        -- 0.7.80：按钮文字与左侧标签同字号同字重（face_row = cfont 17 bold），
-        -- 外框从 120×44 缩到紧凑的 88×32 左右，不再压住左侧标签。
-        local wall_btn = Button:new{
-            text = _("同步"), text_font_face = "cfont",
-            text_font_size = 17, text_font_bold = true,
-            bordersize = 1, radius = 6,
-            width = math.min(ctl_w, Screen:scaleBySize(88)),
-            height = math.max(Screen:scaleBySize(30), row_h - Screen:scaleBySize(20)),
+        -- 0.7.84：与测试管理页同款 SegButton（cfont 15、圆角 6 黑边白底 120×seg_h），
+        -- 经 MB.ctl_row 排成左标签右按钮。
+        local wall_btn = SegButton:new{
+            text = _("同步"), width = math.min(ctl_w, Screen:scaleBySize(120)),
+            height = seg_h, active = false,
             callback = function()
                 Repaint.close(dialog)
                 UIManager:nextTick(function() self:syncWallpapers() end)
             end,
         }
-        rows[#rows + 1] = MB.card({
-            HorizontalGroup:new{ align = "center",
-                HorizontalSpan:new{ width = hpad },
-                LeftContainer:new{ dimen = Geom:new{ w = label_w, h = row_h },
-                    TextWidget:new{
-                        text = wall_label, face = face_row, bold = true,
-                        max_width = label_w, fgcolor = Blitbuffer.COLOR_BLACK,
-                    } },
-                RightContainer:new{ dimen = Geom:new{ w = ctl_w, h = row_h }, wall_btn },
-                HorizontalSpan:new{ width = hpad },
-            },
-        })
+        rows[#rows + 1] = MB.card({ MB.ctl_row(wall_label, wall_btn) })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = _("把壁纸图片放到服务器 WebDAV 的 wallpaper 目录，点右侧「同步」按钮拉取到本机，并自动删除本机多余文件以保持与后端一致。"),

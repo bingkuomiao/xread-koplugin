@@ -660,6 +660,65 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "home_layout_follow" then
+            -- 0.7.84：首页书架预览跟随 4x4 / 3x3 布局（固定两行：4 列=8 本，3 列=6 本）。
+            UIManager:scheduleIn(6, function()
+                local old_mode = self:shelfLayoutMode()
+                local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_home_layout.png"
+                local seen = {}
+                local function shot(tag)
+                    local f = base:gsub("%.png$", "_" .. tag .. ".png")
+                    pcall(function() Screen.bb:writePNG(f) end)
+                    Autotest.log("shot=" .. f)
+                end
+                local function open_mode(mode, next_fn)
+                    self:saveSetting("shelf_layout", mode)
+                    if self._home_view then
+                        pcall(function() UIManager:close(self._home_view) end)
+                        self._home_view = nil
+                    end
+                    self._home_skip_skeleton = true
+                    pcall(function() self:showHome(1) end)
+                    self._home_skip_skeleton = nil
+                    UIManager:scheduleIn(2.2, function()
+                        local view = self._home_view
+                        local cols = view and view.opts and tonumber(view.opts.shelf_columns) or 0
+                        local n = view and view.opts and #(view.opts.shelf_books or {}) or 0
+                        seen[mode] = { cols = cols, n = n }
+                        Autotest.logf("home_layout_mode mode=%s cols=%d books=%d",
+                            mode, cols, n)
+                        shot(mode)
+                        if next_fn then next_fn() end
+                    end)
+                end
+                open_mode("3x3", function()
+                    open_mode("4x4", function()
+                        self:saveSetting("shelf_layout", old_mode)
+                        local m3, m4 = seen["3x3"] or {}, seen["4x4"] or {}
+                        local pass = m3.cols == 3 and m4.cols == 4
+                            and m3.n > 0 and m3.n <= 6 and m4.n > 0 and m4.n <= 8
+                        Autotest.logf("flow=home_layout_follow done 3x3=%s/%s 4x4=%s/%s verdict=%s",
+                            tostring(m3.cols), tostring(m3.n), tostring(m4.cols), tostring(m4.n),
+                            pass and "PASS" or "FAIL")
+                        UIManager:quit()
+                    end)
+                end)
+            end)
+        elseif flow == "skeleton_view" then
+            -- 0.7.84：恢复书架加载页只显示标题与提示，无下方占位竖线。
+            UIManager:scheduleIn(4, function()
+                local Skeleton = require("xread.xreadui.skeleton")
+                local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_skeleton.png"
+                local skel = Skeleton.show()
+                UIManager:scheduleIn(1.2, function()
+                    pcall(function() Screen.bb:writePNG(base) end)
+                    Autotest.log("shot=" .. base)
+                    if skel then pcall(function() skel:close() end) end
+                    local pass = type(skel) == "table"
+                    Autotest.logf("flow=skeleton_view done verdict=%s", pass and "PASS" or "FAIL")
+                    UIManager:quit()
+                end)
+            end)
         elseif flow == "battery_icon_levels" then
             -- 0.7.83：顶栏电池图标按电量分档（100%=3条，66%=2条，33%=1条，0%=0条），
             -- 并验证 updateHeader 电量跨档时图标即时切换。
