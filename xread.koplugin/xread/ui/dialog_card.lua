@@ -465,6 +465,10 @@ function Card:_redrawAfterRebuild(old_h, old_rect, mode)
     -- target="all"：底层一起重画缓冲，卡片变矮/变高时旧像素不会残留；
     -- 第三参 region：e-ink 只刷新卡片所占区域。
     Repaint.setDirty("all", mode or "ui", rect)
+    -- 0.7.80：重建后卡片高度可能变化；关闭时 Repaint.close 读的是
+    -- _xread_refresh_region，必须同步为最新卡片矩形，否则关窗只擦旧尺寸区域，
+    -- 新卡片多出的上下边缘会留在屏上（升级弹窗/检查更新残影）。
+    self._xread_refresh_region = self._card_rect
 end
 
 function Card:setContent(opts)

@@ -2,6 +2,8 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-19
 >
+> **v0.7.80 最新代码（2026-12-19 真机反馈修复）**：① 修复从「关于本机」点「检查更新」时关于面板与检查更新卡两层错位、关闭后旧面板残影必现——「关于本机」改走与地址管理/账号管理/我的网络相同的 `Modal.on_close → Repaint.close(dialog)` 全量关闭，去掉 `defer`；② 检查更新全流程（正在检查 → 无更新/失败结果 → 有新版本确认）统一复用同一张 MessageBox/Card，只 `setContent` 改中间内容，取消另起 `MessageBox.confirm`；③ `Card:_redrawAfterRebuild` 同步 `_xread_refresh_region = _card_rect`，修复 `setContent` 高度变化后关窗只擦旧矩形造成的边缘残影；`Overlay.show` 在 `resume_deferred()` 接手时补整屏脏区兜底；④ 插件管理「同步」按钮文字改为与左侧标签一致（cfont 17 bold），外框缩至 88×约 30px；契约新增 `217_0780_contracts.sh`。
+>
 > **v0.7.79 最新代码（2026-12-19 15:28 包，已同步仓库）**：① 0.7.78 诊断导出把 KOReader 安装目录的 `crash.log` 复制到 `<data>/xread/diag/crash.log` 并以 `log/crash.log` 入包（多候选路径探测、只留尾部 2MB、找不到写占位说明）；② 0.7.77/0.7.79 插件管理页屏保壁纸行改为左「后端壁纸文件」（无括号数量）+ 右「同步」按钮；③ 0.7.79 网络弹窗关闭方式统一为业务自关：`InfoPanel` 传 `on_close(dialog)`、`wifi_info` 自行 `Repaint.close(d)`，移除组件层兜底；契约新增 `216_0779_contracts.sh` 并把 211-215 版本/行为断言同步到 0.7.79。
 >
 > **v0.7.76 已出包（待上传 NAS）**：把后端 WebDAV `/wallpaper` 目录的屏保壁纸同步到本机 `<data>/xread/wallpaper/`，手动按钮入口放在「插件管理」页。新增 `xread/core/wallpaper_sync.lua`（复用 updater 的 getWebdavFileList/getWebdavFile 通道，带 accessToken 与 401/403 自动重登；图片扩展名筛选；增量跳过同名同大小且 md5 一致者；md5 sidecar 强校验；文件名清洗防路径穿越；二进制以 `wb` 写盘）。`xread/menus/update.lua` 的 `showBootManage` 加「从服务器同步壁纸」行，先关面板再 `UIManager:nextTick` 触发 `syncWallpapers`；同步走子进程 + ProgressToast 进度 + showInfo 结果提示，与更新安装同构。契约 `215_0776_contracts.sh`（并把 211-214 版本断言同步到 0.7.76）。本机用 lupa Lua 运行时 mock WebDAV 真跑验证：图片筛选/二进制写盘/md5 覆盖/路径穿越清洗/增量跳过全部通过。

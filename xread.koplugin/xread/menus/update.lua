@@ -205,12 +205,14 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
         rows[#rows + 1] = MB.group_title(_("屏保壁纸"))
         local wall_label = _("后端壁纸文件")
+        -- 0.7.80：按钮文字与左侧标签同字号同字重（face_row = cfont 17 bold），
+        -- 外框从 120×44 缩到紧凑的 88×32 左右，不再压住左侧标签。
         local wall_btn = Button:new{
             text = _("同步"), text_font_face = "cfont",
-            text_font_size = 20, text_font_bold = true,
+            text_font_size = 17, text_font_bold = true,
             bordersize = 1, radius = 6,
-            width = math.min(ctl_w, Screen:scaleBySize(120)),
-            height = math.max(row_h - Screen:scaleBySize(14), Screen:scaleBySize(28)),
+            width = math.min(ctl_w, Screen:scaleBySize(88)),
+            height = math.max(Screen:scaleBySize(30), row_h - Screen:scaleBySize(20)),
             callback = function()
                 Repaint.close(dialog)
                 UIManager:nextTick(function() self:syncWallpapers() end)
@@ -750,9 +752,12 @@ install_about = function(XRead, env)
             if self._more_panel_view == dialog then self._more_panel_view = nil end
             self._about_server_row = nil
             self._about_panel = nil
-            -- 关闭后下一 tick 一定会开新面板（重新载入关于本机 / 检查更新弹窗）：
-            -- 用 defer 冻结，让新面板 show 时解冻并只刷一次，避免「关一次+开一次」连闪。
-            Repaint.close(dialog, "defer")
+            -- 0.7.80：关闭「关于本机」必须走与地址/账号/我的网络相同的
+            -- Modal.on_close → Repaint.close(dialog) 全量关闭路径，不能 defer。
+            -- defer 会冻结上屏且不标脏整屏；下一 tick 的检查更新卡片走 MessageBox
+            -- 的局部区域刷新，只画中间白卡，旧关于面板会留在屏上形成两层错位弹窗，
+            -- 关掉卡片后旧面板残影也不会被清掉（0.7.80 真机截图）。
+            Repaint.close(dialog)
             UIManager:nextTick(fn)
         end
 
@@ -971,6 +976,13 @@ install_apply = function(XRead, env)
             if UIManager:isWidgetShown(existing) then return end
             self._update_confirm_box = nil
         end
+        -- 0.7.80：检查更新的「正在检查→结果/无更新→发现新版本确认」必须复用
+        -- 同一张 MessageBox(Card)，只 setContent 改中间内容；找不到旧卡时也走
+        -- 同一条 MessageBox.show（不再另起一个 MessageBox.confirm 实例）。
+        local candidate = existing_box
+        if not (candidate and not candidate._closed and UIManager:isWidgetShown(candidate)) then
+            candidate = self._update_check_box
+        end
         if self._more_panel_view then
             local panel = self._more_panel_view
             self._more_panel_view = nil
@@ -998,10 +1010,10 @@ install_apply = function(XRead, env)
                 callback = function() finish(true) end,
             },
         }
-        local can_reuse = existing_box and not existing_box._closed
-            and UIManager:isWidgetShown(existing_box)
+        local can_reuse = candidate and not candidate._closed
+            and UIManager:isWidgetShown(candidate)
         if can_reuse then
-            box = existing_box
+            box = candidate
             box:setContent{
                 title = _("检查更新"),
                 msg = body,
@@ -1010,14 +1022,19 @@ install_apply = function(XRead, env)
             }
             self._update_check_box = box
         else
-            box = MessageBox.confirm{
+            box = MessageBox.show{
                 title = _("检查更新"),
                 msg = body,
                 note = note,
-                ok_text = _("升级"),
-                full_refresh = true,
-                callback = function(ok) finish(ok) end,
+                dismissable = true,
+                buttons = buttons,
+                on_close = function()
+                    if owner._update_confirm_box == box then owner._update_confirm_box = nil end
+                    if owner._update_check_box == box then owner._update_check_box = nil end
+                    finish(false)
+                end,
             }
+            self._update_check_box = box
         end
         self._update_confirm_box = box
         if Autotest.enabled() then

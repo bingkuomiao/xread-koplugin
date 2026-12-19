@@ -106,7 +106,7 @@ function InfoPanel:show()
     -- 「闭包捕获 nil」的坑。
     -- 三条关闭路径都保留：点 ✕ 走 CloseButton 的 callback（即本回调）；点空白/返回键
     -- 走 Modal 的 request_close（其内部有 still_shown 兜底）；两条路径都经过业务
-    -- on_close 自关。caller 必须传 on_close（唯一调用方「我的网络」已在 spec 里传）。
+    -- on_close 自关。caller 必须传 on_close（「关于本机」「我的网络」都在 spec 里传）。
     local dialog
     dialog = MB.card_panel{
         title = spec.title, rows = rows,

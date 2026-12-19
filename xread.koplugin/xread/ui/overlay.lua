@@ -109,10 +109,11 @@ function M.show(widget, opts)
     --   · baseline 仅显式要求时提交（整屏面板清底用）；
     --   · 其余情况解冻上一步 defer 关窗，由下面的 ui 刷新接手「关旧+画新」；
     --   · show 后默认只标脏（ui），不再 Repaint.commit() 全屏全刷。
+    local resumed_deferred = false
     if opts.baseline then
         Repaint.commit()
     else
-        Safe.safe(function() Repaint.resume_deferred() end)
+        Safe.safe(function() resumed_deferred = Repaint.resume_deferred() == true end)
     end
     live_by_channel[channel] = widget
     -- 否则 UIManager:show 后按钮/✕ 再走 Card:close() 会被 _closed 直接 return，
@@ -138,6 +139,11 @@ function M.show(widget, opts)
     -- 旧实现固定 setDirty("all", repaint_mode or "ui")：会把工具栏 fast 首帧直接
     -- 升级成整屏 ui 刷新（点正文中部整屏一闪），也会让大面板同 tick 叠一次整屏。
     UIManager:show(widget, opts.show_mode, show_dimen)
+    -- 0.7.80：如果刚从 defer 关闭解冻，旧面板的像素还留在缓冲/屏幕上；
+    -- 这张卡只标了自身局部区域，必须整屏补一次脏，否则旧面板残影会留在四周。
+    if resumed_deferred and show_dimen ~= nil then
+        Safe.safe(function() Repaint.setDirty("all", "full") end)
+    end
     if opts.commit == true then
         Repaint.commit()
     end

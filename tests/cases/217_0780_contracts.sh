@@ -1,0 +1,66 @@
+#!/bin/bash
+# TC-217 0.7.80 契约：关于本机关闭统一、检查更新单弹窗无残影、壁纸同步按钮字号
+# ① 关于本机切检查更新不再用 defer，走与地址/账号/我的网络一致的 Repaint.close(dialog)。
+# ② 检查更新全流程复用同一 MessageBox/Card；confirmUpdate 不再另起 MessageBox.confirm。
+# ③ Card setContent 重建后同步 _xread_refresh_region；Overlay 接手 defer 时补整屏脏。
+# ④ 插件管理「同步」按钮字号 17（与左侧标签 cfont 17 bold 一致）且尺寸收紧。
+# ⑤ 版本号推进到 0.7.80。
+CASE_ID="217_0780_contracts"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-217 0.7.80 关于本机关闭与检查更新残影修复契约"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+
+def read(rel):
+    return (root / rel).read_text(encoding="utf-8")
+
+up = read("xread/menus/update.lua")
+about = up[up.index("function XRead:_showAboutPanel()"):up.index("function checkUpdateBest")]
+close_and = about[about.index("local function close_and(fn)"):about.index("local Panel = require")]
+assert 'Repaint.close(dialog, "defer")' not in close_and, "关于本机仍用 defer 关闭（会产生两层弹窗/残影）"
+assert "Repaint.close(dialog)" in close_and, "关于本机未走正常 Repaint.close(dialog)"
+
+boot = up[up.index("function XRead:showBootManage()"):]
+btn = boot[boot.index("local wall_btn = Button:new"):boot.index("callback = function()")]
+assert "text_font_size = 17" in btn and "text_font_size = 20" not in btn, "同步按钮字号未与左侧标签(17)一致"
+assert "text_font_bold = true" in btn, "同步按钮字重未与左侧标签一致"
+assert "scaleBySize(120)" not in btn, "同步按钮宽度仍为旧的大尺寸 120"
+assert "scaleBySize(88)" in btn, "同步按钮未收紧宽度"
+
+chk = up[up.index("function XRead:checkForUpdateInteractive()"):up.index("function XRead:confirmUpdate")]
+assert "box:setContent{" in chk, "检查更新结果未原地复用同一张卡片"
+conf = up[up.index("function XRead:confirmUpdate"):up.index("local function childApplyUpdate")]
+assert "MessageBox.confirm{" not in up, "检查更新仍可能另起 MessageBox.confirm 第二张弹窗"
+assert "box:setContent{" in conf, "升级确认未复用检查更新卡片"
+assert "MessageBox.show{" in conf, "升级确认兜底未统一走 MessageBox.show"
+assert "candidate = self._update_check_box" in conf, "未接管仍在屏的检查更新卡片"
+
+card = read("xread/ui/dialog_card.lua")
+rebuild = card[card.index("function Card:_redrawAfterRebuild"):card.index("function Card:setContent")]
+assert "self._xread_refresh_region = self._card_rect" in rebuild, \
+    "setContent 重建后未同步关闭刷新区域（关窗残留根因）"
+
+overlay = read("xread/ui/overlay.lua")
+assert "resumed_deferred = Repaint.resume_deferred() == true" in overlay, "Overlay 未记录 defer 接手状态"
+assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'Repaint.setDirty("all", "full")' in overlay, \
+    "Overlay 接手 defer 后局部卡片未补整屏脏区（旧面板残留）"
+
+meta = read("_meta.lua")
+assert 'version = "0.7.80"' in meta, "版本号未推进到 0.7.80"
+
+lj = "/opt/koreader/lib/koreader/luajit"
+for rel in ("xread/menus/update.lua", "xread/ui/dialog_card.lua",
+            "xread/ui/overlay.lua", "xread/ui/info_panel.lua", "_meta.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
+
+print("0780_contracts=1")
+PY
+[ "$?" -eq 0 ] || fail "0.7.80 契约未通过"
+
+case_finish
