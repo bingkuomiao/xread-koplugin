@@ -759,6 +759,20 @@ function M.install(env)
                     UIManager:quit()
                 end)
             end)
+        elseif flow == "autosleep_probe" then
+            -- 0.7.88：启动后确认休眠控制器已接管（原生 AutoSuspend 或兜底定时器）。
+            UIManager:scheduleIn(4, function()
+                local AutoSleep = require("xread.core.autosleep")
+                local st = AutoSleep.debug_state()
+                Autotest.logf(
+                    "flow=autosleep_probe mode=%s native=%s native_enabled=%s timer=%s cover_supported=%s cover_enabled=%s",
+                    tostring(st.mode), tostring(st.native_count), tostring(st.native_enabled),
+                    tostring(st.timer_armed), tostring(st.cover_supported), tostring(st.cover_enabled))
+                local pass = (st.mode == "native" or st.mode == "fallback")
+                    and AutoSleep.timeout_seconds("10") == 600
+                Autotest.logf("flow=autosleep_probe done verdict=%s", pass and "PASS" or "FAIL")
+                UIManager:quit()
+            end)
         elseif flow == "battery_icon_levels" then
             -- 0.7.83：顶栏电池图标按电量分档（100%=3条，66%=2条，33%=1条，0%=0条），
             -- 并验证 updateHeader 电量跨档时图标即时切换。

@@ -50,7 +50,7 @@ assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'Repaint.
     "Overlay 接手 defer 后局部卡片未补整屏脏区（旧面板残留）"
 
 meta = read("_meta.lua")
-assert 'version = "0.7.87"' in meta, "版本号未推进到 0.7.87"
+assert 'version = "0.7.88"' in meta, "版本号未推进到 0.7.88"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/ui/dialog_card.lua",

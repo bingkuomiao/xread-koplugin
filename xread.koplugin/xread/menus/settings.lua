@@ -6,6 +6,7 @@ local Screen = require("device").screen
 local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
+local AutoSleep = require("xread.core.autosleep")
 local Repaint = require("xread.xreadui.repaint")
 local MenuBuilder = require("xread.ui.menu_builder")
 local MU = require("xread.xreadui.util")
@@ -181,6 +182,41 @@ function M.setup(env)
         end
 
 
+        -- ---------- 休眠管理（0.7.88） ----------
+        local IDLE_OPTIONS = { 0, 5, 10, 15, 30 }
+        local function idle_text(minutes)
+            if minutes <= 0 then return _("关闭") end
+            return string.format(_("%d 分钟"), minutes)
+        end
+        local cur_idle = AutoSleep.get_idle_minutes(self)
+        local idle_row = row(_("自动休眠"), idle_text(cur_idle), function()
+            local idx
+            for i, v in ipairs(IDLE_OPTIONS) do
+                if v == cur_idle then idx = i; break end
+            end
+            local next_idle
+            if idx then
+                next_idle = IDLE_OPTIONS[(idx % #IDLE_OPTIONS) + 1]
+            else
+                next_idle = IDLE_OPTIONS[1]
+                for _, v in ipairs(IDLE_OPTIONS) do
+                    if v > cur_idle then next_idle = v; break end
+                end
+            end
+            AutoSleep.set_idle_minutes(self, next_idle)
+            refreshDialog()
+        end, { arrow = true })
+        local cover_supported = AutoSleep.cover_supported()
+        local cover_on = AutoSleep.cover_enabled()
+        local cover_row = row(_("合盖休眠"),
+            cover_supported and (cover_on and _("开启") or _("关闭")) or _("本机不支持"),
+            function()
+                if not cover_supported then return end
+                AutoSleep.set_cover_enabled(self, not cover_on)
+                refreshDialog()
+            end,
+            { arrow = cover_supported })
+
         -- 内连划两次」，不再提供「只认边缘滑动 / 关闭滑动」的可选项，设置页也不显示。
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("地址管理"))
@@ -189,6 +225,8 @@ function M.setup(env)
         rows[#rows + 1] = card({ nickname_row, username_row, password_row })
         rows[#rows + 1] = groupTitle(_("翻页管理"))
         rows[#rows + 1] = card(page_rows)
+        rows[#rows + 1] = groupTitle(_("休眠管理"))
+        rows[#rows + 1] = card({ idle_row, cover_row })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }
         rows[#rows + 1] = TextWidget:new{
             text = _("点空白处或按返回键关闭并保存；地址/端口立即生效。"),

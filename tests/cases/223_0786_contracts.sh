@@ -2,7 +2,7 @@
 # TC-223 0.7.86：
 # ① 插件管理切换书架布局后立即原地重建首页，无需翻页才生效。
 # ② hero 卡片封面基准固定沿用旧 4列×2行 几何，不随 3x3 首页预览放大。
-# ③ 版本号推进到 0.7.87。
+# ③ 版本号推进到 0.7.88。
 CASE_ID="223_0786_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.87"' in meta, "版本号未推进到 0.7.87"
+assert 'version = "0.7.88"' in meta, "版本号未推进到 0.7.88"
 
 upd = read("xread/menus/update.lua")
 assert "function XRead:refreshHomeForShelfLayout()" in upd, "缺少首页布局即时刷新方法"
@@ -36,7 +36,7 @@ for rel in ("xread/home/layout.lua", "xread/menus/update.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0786_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.87 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.88 静态契约未通过"
 
 export XREAD_SHOT_PATH="$EMU_LOG_DIR/223_home_layout_immediate.png"
 emu_start "home" "home_layout_immediate"

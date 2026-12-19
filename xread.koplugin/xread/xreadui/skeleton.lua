@@ -9,12 +9,16 @@
 --   · 不依赖首页数据、封面、网络；require 后即可 show；
 --   · 全屏白底 + 品牌标题 + 加载提示（0.7.84 起无占位卡/竖线），一次正常 full；
 --   · 只吞点击，不提供任何业务动作（避免骨架期间误触）。
+local Safe = require("xread.core.err").scope("skeleton")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
+local HorizontalSpan = require("ui/widget/horizontalspan")
+local IconRegistry = require("xread.xreadui.icon_registry")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Screen = Device.screen
 local TextWidget = require("ui/widget/textwidget")
@@ -40,11 +44,56 @@ function Skeleton:init()
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
     }
 
-    local title = TextWidget:new{
-        text = "阅读X",
-        face = Font:getFace("cfont", 30),
-        fgcolor = Blitbuffer.COLOR_BLACK,
-    }
+    -- 0.7.88：标题末尾的 X 改用首页左上角同款品牌字标 brand-x.png；
+    -- 「阅读」保持标题字体，logo 高度按「阅」字实测与行高对齐（与首页 HeaderSpec 同思路，
+    -- 但骨架首屏不额外引入首页布局依赖）。
+    local title_face = Font:getFace("cfont", 30)
+    local title
+    local logo_path = IconRegistry.asset("brand-x.png")
+    if logo_path then
+        local label = TextWidget:new{
+            text = "阅读",
+            face = title_face,
+            bold = true,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        local label_size = label:getSize() or {}
+        local glyph = TextWidget:new{
+            text = "阅",
+            face = title_face,
+            bold = true,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        local glyph_size = glyph:getSize() or {}
+        if type(glyph.free) == "function" then Safe.safe(glyph.free, glyph) end
+        local logo_size = math.max(px(12), math.floor(math.min(
+            (glyph_size.w or px(30)) * 1.06,
+            (label_size.h or px(36)) * 0.95)))
+        local mark = IconRegistry.widget("brand-x", logo_size, {
+            path = logo_path,
+            face = title_face,
+            bold = true,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+            fallback_text = "X",
+        })
+        if mark then
+            title = HorizontalGroup:new{
+                align = "center",
+                label,
+                HorizontalSpan:new{ width = math.max(2, math.floor(px(2))) },
+                mark,
+            }
+        elseif type(label.free) == "function" then
+            Safe.safe(label.free, label)
+        end
+    end
+    if not title then
+        title = TextWidget:new{
+            text = "阅读X",
+            face = title_face,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+    end
     local hint = TextWidget:new{
         text = self.skeleton_text,
         face = Font:getFace("cfont", 18),

@@ -1,12 +1,12 @@
 #!/bin/bash
-# TC-224 0.7.87：
+# TC-224 0.7.88：
 # ① 首页「夜晚」按钮全局生效并压过既有书级覆盖；正文内「夜晚」只改当前书。
 # ② 从正文返回首页后补回常驻 FileManager.instance，屏保入口能拿到 UI（不再 skipped）。
-# ③ 版本号推进到 0.7.87。
+# ③ 版本号推进到 0.7.88。
 CASE_ID="224_0787_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-224 0.7.87 首页夜晚全局生效 + 回首页补回屏保底座"
+case_begin "TC-224 0.7.88 首页夜晚全局生效 + 回首页补回屏保底座"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import sys
@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.87"' in meta, "版本号未推进到 0.7.87"
+assert 'version = "0.7.88"' in meta, "版本号未推进到 0.7.88"
 
 night = read("xread/reader/reader_night.lua")
 assert "GLOBAL_NIGHT_EPOCH" in night, "缺少全局夜晚 epoch"
@@ -30,7 +30,7 @@ assert 'base_ui fm=%s fm_shown=%s action=%s reader=%s' in close, "缺少底座�
 assert "close_mode = \"onClose\"" in close, "仍应保持 onClose 直返不闪原生书架"
 print("0787_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.87 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.88 静态契约未通过"
 
 emu_start "open" "night_global_base"
 emu_wait_mark "flow=night_global_base done" 200

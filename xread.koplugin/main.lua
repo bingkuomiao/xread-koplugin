@@ -232,6 +232,7 @@ function XRead:init()
         restoreEndPopup()
     end
     SHARED.fm = self
+    guard(function() require("xread.core.autosleep").setup(self) end)
     guard(function() self:applyBootTarget() end)
     guard(function() self:warmup() end)
     guard(function() SHARED.scheduleSilentOrderSync(self, 2.0) end)

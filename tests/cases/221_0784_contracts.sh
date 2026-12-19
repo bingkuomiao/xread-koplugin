@@ -3,7 +3,7 @@
 # ① 首页「我的书架」预览跟随 4x4 / 3x3 布局：4x4 为 4 列×2 行（最多 8 本），3x3 为 3 列×1 行（最多 3 本）。
 # ② 插件管理「屏保壁纸」同步按钮改用测试管理页同款 SegButton（cfont 15、120×seg_h、MB.ctl_row）。
 # ③ 恢复书架加载页只保留标题与提示，去掉下方占位卡/竖线。
-# ④ 版本号推进到 0.7.87。
+# ④ 版本号推进到 0.7.88。
 CASE_ID="221_0784_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.87"' in meta, "版本号未推进到 0.7.87"
+assert 'version = "0.7.88"' in meta, "版本号未推进到 0.7.88"
 
 home = read("xread/home/home_screen.lua")
 assert "Layout.shelf_grid(self:shelfLayoutMode())" in home, "首页未读取书架布局模式"
@@ -36,7 +36,10 @@ assert "local wall_btn = Button:new{" not in upd, "同步按钮仍保留旧 Butt
 
 skel = read("xread/xreadui/skeleton.lua")
 assert "FrameContainer" not in skel and "cards" not in skel, "加载页仍残留占位卡/竖线实现"
-assert 'text = "阅读X"' in skel and "self.skeleton_text" in skel, "加载页标题或提示缺失"
+assert 'IconRegistry.asset("brand-x.png")' in skel, "加载页品牌 X 未使用首页同款 brand-x.png"
+assert 'IconRegistry.widget("brand-x"' in skel and 'fallback_text = "X"' in skel, "加载页品牌 logo 未装配或缺少 X 兜底"
+assert 'text = "阅读"' in skel and "self.skeleton_text" in skel, "加载页标题或提示缺失"
+assert "HorizontalGroup:new{" in skel, "加载页标题未组合文字与 logo"
 assert 'UIManager:show(widget, "full")' in skel, "加载页刷新模式被改动"
 
 lj = "/opt/koreader/lib/koreader/luajit"
