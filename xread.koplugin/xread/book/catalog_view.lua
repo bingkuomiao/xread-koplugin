@@ -778,6 +778,7 @@ function CatalogView:init()
     end
 
     local grid = VerticalGroup:new{ align = "left" }
+    self._grid = grid
     local selected = self.selected_index
     local pos = first
     while pos <= last do
@@ -816,6 +817,9 @@ function CatalogView:init()
     -- 真正从顶部起排。
     local list_body_h = math.max(1, L.body_h - L.right_header_h - 1)
     local grid_filler = math.max(0, list_body_h - #chapter_rows * L.row_h)
+    local grid_filler_span = VerticalSpan:new{ width = grid_filler }
+    self._grid_filler = grid_filler_span
+    self._list_body_h = list_body_h
     -- 章节区底色比格子深一档：格子之间露出来的那条就是缝。
     local right = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
@@ -831,7 +835,7 @@ function CatalogView:init()
             CenterContainer:new{
                 dimen = Geom:new{ w = L.right_w, h = list_body_h },
                 VerticalGroup:new{ align = "left", grid,
-                    VerticalSpan:new{ width = grid_filler } },
+                    grid_filler_span },
             },
         },
     }
@@ -877,21 +881,27 @@ function CatalogView:init()
 
         function() self:onPageChanged(self.page + 1) end)
 
+    local page_info_text = TextWidget:new{
+
+        text = T(_("%1 / %2"), tostring(self.page), tostring(page_count)),
+
+        face = Font:getFace("cfont", scaled(14)),
+
+        bold = true,
+
+        fgcolor = Blitbuffer.COLOR_BLACK,
+
+    }
+
+    self._page_info_text = page_info_text
+
+    self._order_btn = order_btn
+
     local page_info = CenterContainer:new{
 
         dimen = Geom:new{ w = info_w, h = nav_h },
 
-        TextWidget:new{
-
-            text = T(_("%1 / %2"), tostring(self.page), tostring(page_count)),
-
-            face = Font:getFace("cfont", scaled(14)),
-
-            bold = true,
-
-            fgcolor = Blitbuffer.COLOR_BLACK,
-
-        },
+        page_info_text,
 
     }
 
@@ -1067,6 +1077,111 @@ function CatalogView:_refreshCacheRows()
     return true
 end
 
+-- 0.7.89：页面/倒序切换原地更新右侧列表与底栏页码，不再关闭重开整页。
+-- 左栏封面/书名/作者/已读、右上标题条与中缝保持原控件和原像素，只把右侧列表区域
+-- 按一整块标脏（e-ink 区域 full 刷），彻底避免翻目录页时整屏重建黑闪/残影。
+function CatalogView:_fillPageRows()
+    local chapters = self.chapters or {}
+    local L = self._layout
+    local page_size = self._page_size or (L and L.page_size) or 12
+    local page_count = math.max(1, math.ceil(#chapters / page_size))
+    local page = math.max(1, math.min(tonumber(self.page) or 1, page_count))
+    self.page, self.page_count = page, page_count
+    local order = (self.order == "desc") and "desc" or "asc"
+    self.order = order
+    local first = (page - 1) * page_size + 1
+    local last = math.min(#chapters, first + page_size - 1)
+    local chapter_rows = {}
+    local chapter_count = #chapters
+    local dur = tonumber(self.dur_index) or 0
+    local selected = self.selected_index
+    local grid = self._grid
+    if not (grid and L) then return false end
+    for i = #grid, 1, -1 do grid[i] = nil end
+    local function bookIndex(pos)
+        if order == "desc" then return chapter_count - pos + 1 end
+        return pos
+    end
+    local pos = first
+    while pos <= last do
+        local bi = bookIndex(pos)
+        local ch = chapters[bi] or {}
+        local label = CatalogView.chapterLabel(ch.title)
+        if label == "" then label = T(_("第 %1 章"), tostring(bi)) end
+        local cache_state = self._cache_states and self._cache_states[bi] or nil
+        local row = ChapterRow:new{
+            text = label,
+            width = L.cell_w,
+            height = L.row_h,
+            gap = L.gap,
+            chapter_index = bi,
+            is_current = (bi - 1 == dur),
+            is_selected = (selected ~= nil and bi == selected),
+            cache_state = cache_state,
+            callback = function()
+                self.selected_index = bi
+                if self.on_select then self.on_select(bi) end
+            end,
+        }
+        grid[#grid + 1] = row
+        chapter_rows[#chapter_rows + 1] = row
+        pos = pos + 1
+    end
+    if self._grid_filler then
+        self._grid_filler.width = math.max(0, (self._list_body_h or 1) - #chapter_rows * L.row_h)
+    end
+    self._chapter_rows = chapter_rows
+    if self._focus_rows then
+        self._focus_rows[2] = chapter_rows
+        self.layout = self._focus_rows
+    end
+    if self._page_info_text then
+        self._page_info_text:setText(T(_("%1 / %2"), tostring(page), tostring(page_count)))
+    end
+    if self._page_buttons then
+        local prev_btn, next_btn = self._page_buttons[1], self._page_buttons[2]
+        if prev_btn and prev_btn.enableDisable then prev_btn:enableDisable(page > 1) end
+        if next_btn and next_btn.enableDisable then next_btn:enableDisable(page < page_count) end
+    end
+    if self._order_btn and type(self._order_btn.setText) == "function" then
+        local label = (order == "desc") and _("正序") or _("倒序")
+        if self._order_btn.text ~= label then self._order_btn:setText(label) end
+    end
+    return true
+end
+
+function CatalogView:setPage(new_page, new_order)
+    if self._closed then return false end
+    local L = self._layout
+    if not (L and self._grid) then return false end
+    local chapters = self.chapters or {}
+    local page_size = self._page_size or L.page_size or 12
+    local page_count = math.max(1, math.ceil(#chapters / page_size))
+    local page = math.max(1, math.min(tonumber(new_page) or self.page or 1, page_count))
+    local order = (new_order == "desc") and "desc" or "asc"
+    if page == self.page and order == self.order and self._chapter_rows and #self._chapter_rows > 0 then
+        return true
+    end
+    self.page, self.order = page, order
+    if self.cache_fn then
+        self._cache_sig = self:_cacheSignature()
+    end
+    self._cache_idle = 0
+    if not self:_fillPageRows() then return false end
+    local list_top = L.header_h + L.right_header_h + 1
+    local list_region = Geom:new{
+        x = L.left_w + L.divider, y = list_top,
+        w = L.right_w, h = math.max(1, L.body_h - L.right_header_h - 1),
+    }
+    Repaint.setDirty(self, function() return "full", list_region end)
+    local footer_region = Geom:new{
+        x = 0, y = L.header_h + L.body_h,
+        w = L.screen_w, h = L.footer_h,
+    }
+    Repaint.setDirty(self, "ui", footer_region)
+    return true
+end
+
 function CatalogView:_scheduleCacheTick()
 
     self._cache_tick_key = self._cache_tick_key or ("catalog.cache_tick." .. tostring(self))
@@ -1141,7 +1256,9 @@ end
 
 function CatalogView:onPageChanged(new_page)
 
-    if self.on_page_changed then self.on_page_changed(new_page) end
+    local ok = self:setPage(new_page, self.order)
+
+    if not ok and self.on_page_changed then self.on_page_changed(new_page) end
 
     return true
 

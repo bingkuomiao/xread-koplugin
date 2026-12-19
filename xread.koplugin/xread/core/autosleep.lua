@@ -349,11 +349,57 @@ function M.tick()
     schedule_in(math.max(1, timeout - elapsed))
 end
 
+M.RESUME_PROBE_KEY = "autosleep.resume_probe"
+
 function M.onSuspend()
     runtime.suspended = true
     runtime.timer_armed = false
     Timer.cancel(M.TIMER_KEY)
+    Timer.cancel(M.RESUME_PROBE_KEY)
     Plog.dlog("autosleep", "event=suspend mode=%s", tostring(runtime.mode))
+end
+
+local resume_reconnect
+local function schedule_resume_retry(attempt)
+    if runtime.suspended or (tonumber(attempt) or 1) >= 2 then return end
+    Timer.after(M.RESUME_PROBE_KEY, 2.5, function()
+        if runtime.suspended then return end
+        Safe.safe(function() resume_reconnect((tonumber(attempt) or 1) + 1) end)
+    end)
+end
+
+resume_reconnect = function(attempt)
+    local plugin = runtime.plugin
+    if not plugin then return false end
+    attempt = tonumber(attempt) or 1
+    Timer.cancel(M.RESUME_PROBE_KEY)
+    local ok_clear = Err.safe("misc", "autosleep.resume", nil, function()
+        if type(plugin.clearBackendDown) == "function" then plugin:clearBackendDown() end
+    end)
+    if not ok_clear then return false end
+    local ok = Err.safe("misc", "autosleep.resume", nil, function()
+        if type(plugin.refreshConnStatus) == "function" then
+            plugin:refreshConnStatus("resume" .. (attempt > 1 and ("_retry" .. tostring(attempt)) or ""),
+                function(ready)
+                    if ready ~= true then schedule_resume_retry(attempt) end
+                end)
+        elseif type(plugin.pushConnStatus) == "function" then
+            plugin:pushConnStatus(nil)
+            local probe = require("xread.net.backend_probe")
+            local addr = type(plugin.backendAddress) == "function" and plugin:backendAddress() or ""
+            if addr ~= "" then
+                probe.check(addr, 2.5, function(ready)
+                    if type(plugin.pushConnStatus) == "function" then
+                        plugin:pushConnStatus(ready == true)
+                    end
+                    if ready ~= true then schedule_resume_retry(attempt) end
+                end)
+            else
+                plugin:pushConnStatus(false)
+            end
+        end
+    end)
+    return ok == true
 end
 
 function M.onResume()
@@ -364,6 +410,10 @@ function M.onResume()
         local timeout = current_timeout_seconds()
         if timeout > 0 then schedule_in(timeout) end
     end
+    -- 0.7.89：醒来立刻解除旧的失败冷却并主动探活后端；先亮「连接中」，探活结论
+    -- 回来立刻刷新首页 header / 正文工具栏的连接状态，不等下次定时心跳。
+    -- 若 Wi-Fi 还在异步恢复导致首次探活失败，2.5s 后自动补探一次。
+    Safe.safe(function() resume_reconnect(1) end)
 end
 
 --- 插件入口：在 XRead:init 里调用。可被 FM / ReaderUI 两个实例重复调用。

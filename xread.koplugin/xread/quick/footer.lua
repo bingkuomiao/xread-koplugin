@@ -123,13 +123,56 @@ function M.setup(env)
             if footer.updateFooterText ~= footer._xread_gated then
                 local orig_update = footer.updateFooterText
                 if type(orig_update) == "function" then
+                    local function split_footer_text(text)
+                        local i = tostring(text or ""):find("    ", 1, true)
+                        if not i then return nil end
+                        local s = tostring(text or "")
+                        local prefix, tail = s:sub(1, i - 1), s:sub(i):gsub("^ +", "")
+                        if prefix == "" or tail == "" then return nil end
+                        return prefix, tail
+                    end
                     local gated = function(self_footer, force, full)
                         -- 两个参数都要降级：force 走「只画页尾 + 局部刷」，full 走 「整屏 ui 刷 ReaderUI」，两者都是「页尾抢先落地」的形态。
                         -- 门控窗口内一律只重算文本，等正文那一帧一起画。
                         if SHARED.footer_gate then
                             if force then force = false end
                             if full then full = false end
+                            self_footer._xread_last_footer_region = nil
+                            return orig_update(self_footer, force, full)
                         end
+                        -- 0.7.89：章内翻页只改右侧页码时，先只更新文本/布局，再只刷右端页码小区域；
+                        -- 章节名（前缀）变了、首次布局或页尾不可见时仍回退原生整条页尾刷新。
+                        if force and not full and self_footer.view and self_footer.view.footer_visible
+                                and not self_footer.visibility_change
+                                and self_footer.footer_text and type(self_footer.genFooterText) == "function" then
+                            -- 用本包装层上次真正刷过的文本作基线；footer.footer_text.text 可能
+                            -- 已被原生 onPageUpdate(false) 提前更新，不能当旧文本比较。
+                            local prev_text = tostring(self_footer._xread_wrapper_painted or "")
+                            local ok_call = guard(function() orig_update(self_footer, false, false) end)
+                            if ok_call then
+                                local new_text = tostring(self_footer.footer_text.text or "")
+                                local pp, pt = split_footer_text(prev_text)
+                                local np, nt = split_footer_text(new_text)
+                                local region
+                                if pp and np and pp == np and pt ~= nt then
+                                    region = Footer.footerPartialRegion(self_footer, pt, nt)
+                                end
+                                self_footer._xread_wrapper_painted = new_text
+                                self_footer._xread_last_footer_region = region
+                                if Footer.repaintFooter(self_footer, region) then
+                                    if region then
+                                        Plog.dlogd("footer_partial",
+                                            "region=%sx%s+%s+%s page=%s",
+                                            tostring(region.w), tostring(region.h),
+                                            tostring(region.x), tostring(region.y),
+                                            tostring(nt))
+                                    end
+                                    return
+                                end
+                                self_footer._xread_last_footer_region = nil
+                            end
+                        end
+                        self_footer._xread_last_footer_region = nil
                         return orig_update(self_footer, force, full)
                     end
                     footer._xread_gated = gated

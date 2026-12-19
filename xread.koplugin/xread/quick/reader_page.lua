@@ -105,18 +105,34 @@ function M.setup(env)
                 if pageno and footer.pageno ~= pageno then footer.pageno = pageno end
                 local text = footer:genFooterText()
                 if type(text) == "string" and text ~= SHARED._footer_painted_text then
+                    -- 0.7.89：prev 必须取「上一次真正上屏的文本」；footer.footer_text.text 可能
+                    -- 已被 KOReader 原生 onPageUpdate(false) 提前写成新文本，拿它比较会永远相等
+                    -- 从而丢掉局部刷判定。
+                    local prev_text = tostring(SHARED._footer_painted_text or "")
                     SHARED._footer_painted_text = text
-                    footer:updateFooterText(true)
-                    -- 只刷页尾条区域：setDirty(footer,"ui") 不带 region 会整屏 ui
-                    -- 刷新，夜晚模式下每次翻页都整屏闪一下。
-                    local fregion
-                    guard(function()
-                        fregion = footer.footer_content and footer.footer_content.dimen
-                            or footer.dimen
-                    end)
-                    UIManager:setDirty(footer, "ui", fregion)
-                    Plog.dlogd("footer_paint", "repaint=1 pageno=%s pages=%s text=%s",
-                        tostring(footer.pageno), tostring(footer.pages), tostring(text))
+                    -- 先无重绘更新文本/布局，再按前后文本差异只标脏右端页码小区域；
+                    -- 章节名变了才回退整条页尾区域（不整屏）。
+                    footer:updateFooterText(false)
+                    local new_text = footer.footer_text and tostring(footer.footer_text.text or "") or text
+                    local region = Footer.partialRegionForTextChange(footer, prev_text, new_text)
+                    local painted = Footer.repaintFooter(footer, region)
+                    if not painted then
+                        local fregion
+                        guard(function()
+                            fregion = (footer.footer_content and footer.footer_content.dimen)
+                                or footer.dimen
+                        end)
+                        UIManager:setDirty(footer, "ui", fregion)
+                    end
+                    if region then
+                        Plog.dlogd("footer_partial",
+                            "region=%sx%s+%s+%s page=%s",
+                            tostring(region.w), tostring(region.h),
+                            tostring(region.x), tostring(region.y), tostring(new_text))
+                    end
+                    Plog.dlogd("footer_paint", "repaint=1 pageno=%s pages=%s partial=%s text=%s",
+                        tostring(footer.pageno), tostring(footer.pages),
+                        tostring(region and "1" or "0"), tostring(text))
                 end
             end)
         else

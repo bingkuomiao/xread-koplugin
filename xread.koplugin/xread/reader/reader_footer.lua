@@ -11,6 +11,7 @@ local Repaint = require("xread.xreadui.repaint")
 local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
+local Geom = require("ui/geometry")
 
 local M = {}
 
@@ -28,6 +29,85 @@ local function footer_region(footer)
         if not r and footer then r = footer.dimen end
     end)
     return r
+end
+
+M.footerRegion = footer_region
+
+-- 0.7.89：只计算右侧页码的脏区。文本整体是一个 TextWidget，但物理刷新只需要
+-- 右端页码所在的小矩形；左端章节名/弹性空格不进入脏区，避免整条页尾闪烁。
+local function footer_text_width(footer, text)
+    local w = 0
+    guard(function()
+        local TextWidget = require("ui/widget/textwidget")
+        local tw = TextWidget:new{
+            text = tostring(text or ""),
+            face = footer.footer_text_face,
+            bold = footer.settings and footer.settings.text_font_bold == true,
+        }
+        w = tw:getSize().w
+        tw:free()
+    end)
+    return w
+end
+
+local function footer_partial_region(footer, ...)
+    local r = footer_region(footer)
+    if not (r and r.w and r.w > 0 and r.h and r.h > 0) then return nil end
+    local max_w = 0
+    for i = 1, select("#", ...) do
+        local w = footer_text_width(footer, select(i, ...))
+        if w > max_w then max_w = w end
+    end
+    if max_w <= 0 then return nil end
+    local pad, margin = 0, 0
+    guard(function()
+        local Screen = require("device").screen
+        pad = Screen:scaleBySize(6)
+        margin = tonumber(footer.horizontal_margin) or 0
+    end)
+    local width = math.min(r.w, max_w + pad * 2 + margin)
+    if width <= 0 then return nil end
+    return Geom:new{
+        x = math.max(r.x or 0, (r.x or 0) + r.w - width),
+        y = r.y or 0, w = math.max(1, width), h = r.h,
+    }
+end
+
+M.footerPartialRegion = footer_partial_region
+
+--- 重绘页尾（整条或单个局部脏区）。先 widgetRepaint 让 footer_content.dimen 稳定，
+--- 再由调用方给出的 region 决定物理刷新范围；返回 true 表示已成功上屏标脏。
+function M.repaintFooter(footer, region)
+    if not footer then return false end
+    local ok = guard(function()
+        UIManager:widgetRepaint(footer, 0, 0)
+        Repaint.setDirty(footer, "ui", region or footer_region(footer))
+    end)
+    return ok == true
+end
+
+--- 最近一次页尾刷新的局部区域（nil 表示整条/未记录）。
+function M.lastRegion(footer)
+    return footer and footer._xread_last_footer_region or nil
+end
+
+--- 比较更新前后的页尾文本：只有右侧页码尾段变化（章节名等前缀不变）才返回
+--- 右端页码脏区；章节变化/解析不到填充空格返回 nil，由调用方整条页尾刷。
+function M.partialRegionForTextChange(footer, old_text, new_text)
+    local function split(text)
+        local s = tostring(text or "")
+        local i = s:find("    ", 1, true)
+        if not i then return nil end
+        local prefix, tail = s:sub(1, i - 1), s:sub(i):gsub("^ +", "")
+        if prefix == "" or tail == "" then return nil end
+        return prefix, tail
+    end
+    local op, ot = split(old_text)
+    local np, nt = split(new_text)
+    if op and np and op == np and ot ~= nt then
+        return footer_partial_region(footer, ot, nt)
+    end
+    return nil
 end
 
 --

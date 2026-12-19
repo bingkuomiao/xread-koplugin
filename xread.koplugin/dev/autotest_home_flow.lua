@@ -1202,6 +1202,63 @@ function M.install(env)
                     perpage, L.page_size, pages, want_pages, cards, last_index,
                     tostring(upd_first and upd_last), tostring(upd_off), pass and "PASS" or "FAIL"))
             end)
+        elseif flow == "catalog_page_inplace_unit" then
+            -- 0.7.89：目录翻页/倒序切换必须原地更新右侧列表，不重建整页（不再经 reopen）。
+            UIManager:scheduleIn(3, function()
+                local CatalogView = require("xread.book.catalog_view")
+                local Repaint = require("xread.xreadui.repaint")
+                local chs = {}
+                for i = 1, 30 do chs[i] = { title = "第" .. i .. "章 原地翻页测试", url = "u" .. i } end
+                local cache_state = { [1] = "cached" }
+                local reopened = false
+                local v = CatalogView:new{
+                    book = { name = "原地翻页书", author = "作者" },
+                    chapters = chs, dur_index = 1, page = 1, order = "asc", back_label = "返回",
+                    cache_fn = function(i) return cache_state[i] end,
+                    on_select = function() end, on_back = function() end,
+                    on_order_toggle = function() end,
+                    on_page_changed = function() reopened = true end,
+                }
+                local L = v._layout or {}
+                local page_size = v._page_size or L.page_size or 12
+                local pages = math.max(1, math.ceil(#chs / page_size))
+                local old_grid, old_info, old_order_btn = v._grid, v._page_info_text, v._order_btn
+                local list_call, footer_call
+                local orig = Repaint.setDirty
+                Repaint.setDirty = function(target, mode, region)
+                    if type(mode) == "function" then
+                        local m, r = mode()
+                        if r and r.w == L.right_w and not list_call then list_call = { m = m, r = r }
+                        elseif r and r.w == L.screen_w then footer_call = { m = mode, r = r } end
+                    else
+                        local r = region
+                        if r and r.w == L.screen_w then footer_call = { m = mode, r = r } end
+                    end
+                    return orig(target, mode, region)
+                end
+                local ok_turn = pcall(function() return v:onPageChanged(2) end)
+                local first_after_turn = v._chapter_rows and v._chapter_rows[1] and v._chapter_rows[1].chapter_index
+                local ok_order = pcall(function() return v:setPage(1, "desc") end)
+                local first_after_desc = v._chapter_rows and v._chapter_rows[1] and v._chapter_rows[1].chapter_index
+                Repaint.setDirty = orig
+                local pass = ok_turn and ok_order and not reopened
+                    and v._grid == old_grid
+                    and old_info == v._page_info_text
+                    and old_order_btn == v._order_btn
+                    and first_after_turn == page_size + 1
+                    and first_after_desc == #chs
+                    and v.page == 1 and v.order == "desc"
+                    and v._order_btn and v._order_btn.text == "正序"
+                    and list_call ~= nil and list_call.m == "full"
+                    and list_call.r.x == L.left_w + L.divider
+                    and list_call.r.h == L.body_h - L.right_header_h - 1
+                    and footer_call ~= nil
+                mark(string.format(
+                    "flow=catalog_page_inplace_unit done reused=%s first=%s desc_first=%s reopened=%s list=%s footer=%s pages=%d verdict=%s",
+                    tostring(v._grid == old_grid), tostring(first_after_turn), tostring(first_after_desc),
+                    tostring(reopened), tostring(list_call ~= nil), tostring(footer_call ~= nil), pages,
+                    pass and "PASS" or "FAIL"))
+            end)
         elseif flow == "catalog_row_dirty_unit" then
             -- 0.6.274（#2）：目录行三态局部刷新的脏区必须正好盖住变化的那一行。
             -- 旧实现按 (行高 + gap) 递推 y，行号越大偏得越多（第 8 行已经偏 7*gap≈35px），

@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.88"' in meta, "版本号未推进到 0.7.88"
+assert 'version = "0.7.89"' in meta, "版本号未推进到 0.7.89"
 
 home = read("xread/home/home_screen.lua")
 assert "Layout.shelf_grid(self:shelfLayoutMode())" in home, "首页未读取书架布局模式"

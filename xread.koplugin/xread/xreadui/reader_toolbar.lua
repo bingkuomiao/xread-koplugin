@@ -926,9 +926,11 @@ function Toolbar:_signature(opts)
 end
 
 local function set_ref(ref,value,formatter)
-    if not (ref and type(ref.setText)=="function") then return end
+    if not (ref and type(ref.setText)=="function") then return false end
     local text=type(formatter)=="function" and formatter(value) or tostring(value or "")
+    if tostring(ref.text or "")==text then return false end
     ref:setText(text)
+    return true
 end
 
 function Toolbar:refreshFrontlightState()
@@ -960,11 +962,13 @@ function Toolbar:updateFromOptions(opts)
     UIManager:nextTick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end)
     self.pending_action=nil
     local header=type(opts.header)=="table" and opts.header or {}
+    -- 0.7.89：setText 只改内容不自动标脏；记录实际变化的文本，统一走面板局部刷新。
+    local text_changed=false
     -- 0.7.66：Wi-Fi 改为纯图标（信息在弹窗里），这里不再刷 Wi-Fi 文案。
-    set_ref(self._text_refs.bluetooth,header.bluetooth_label or "蓝牙",self._text_formatters.bluetooth)
-    set_ref(self._text_refs.sync,header.sync_label or "同步",self._text_formatters.sync)
-    set_ref(self._text_refs.time,header.time_label or "")
-    set_ref(self._text_refs.battery,header.battery_label or "")
+    text_changed=set_ref(self._text_refs.bluetooth,header.bluetooth_label or "蓝牙",self._text_formatters.bluetooth) or text_changed
+    text_changed=set_ref(self._text_refs.sync,header.sync_label or "同步",self._text_formatters.sync) or text_changed
+    text_changed=set_ref(self._text_refs.time,header.time_label or "") or text_changed
+    text_changed=set_ref(self._text_refs.battery,header.battery_label or "") or text_changed
     -- 0.7.83：电量跨档时原地替换电池 SVG（三格 -> 两格 -> 一格）。
     local icon_changed=false
     local icon_refs=type(self._icon_refs)=="table" and self._icon_refs or {}
@@ -981,17 +985,17 @@ function Toolbar:updateFromOptions(opts)
             end
         end
     end
-    set_ref(self._text_refs.home,header.home_label or "首页")
-    set_ref(self._text_refs.nickname,header.nickname_label or "",self._text_formatters.nickname)
-    set_ref(self._text_refs.more,header.more_label or "更多")
-    set_ref(self._text_refs.title,header.title or "正在阅读")
-    set_ref(self._text_refs.chapter,header.chapter_label or "☰ 目录")
-    set_ref(self._text_refs.location,header.location_label or "当前阅读位置")
+    text_changed=set_ref(self._text_refs.home,header.home_label or "首页") or text_changed
+    text_changed=set_ref(self._text_refs.nickname,header.nickname_label or "",self._text_formatters.nickname) or text_changed
+    text_changed=set_ref(self._text_refs.more,header.more_label or "更多") or text_changed
+    text_changed=set_ref(self._text_refs.title,header.title or "正在阅读") or text_changed
+    text_changed=set_ref(self._text_refs.chapter,header.chapter_label or "☰ 目录") or text_changed
+    text_changed=set_ref(self._text_refs.location,header.location_label or "当前阅读位置") or text_changed
     local progress=tostring(header.progress_label or "")
-    set_ref(self._text_refs.progress,progress)
+    text_changed=set_ref(self._text_refs.progress,progress) or text_changed
     local typeset=type(opts.typeset)=="table" and opts.typeset or {}
-    set_ref(self._text_refs.font_value,typeset.font and typeset.font.value or "")
-    set_ref(self._text_refs.spacing_value,typeset.spacing and typeset.spacing.value or "")
+    text_changed=set_ref(self._text_refs.font_value,typeset.font and typeset.font.value or "") or text_changed
+    text_changed=set_ref(self._text_refs.spacing_value,typeset.spacing and typeset.spacing.value or "") or text_changed
     if self._sliders.frontlight and opts.frontlight then
         self._sliders.frontlight.value=tonumber(opts.frontlight.value) or self._sliders.frontlight.value
         if self._sliders.frontlight.value_widget then
@@ -1004,7 +1008,7 @@ function Toolbar:updateFromOptions(opts)
             self._sliders.warmth.value_widget:setText(tostring(math.floor(self._sliders.warmth.value+.5)))
         end
     end
-    if icon_changed and self.panel_dimen then
+    if (icon_changed or text_changed) and self.panel_dimen then
         UIManager:setDirty(self,function() return "ui",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3)) end)
     end
     return true

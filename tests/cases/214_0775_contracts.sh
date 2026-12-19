@@ -32,7 +32,7 @@ assert "Paths.wallpaperDir()" in main, "main.lua 启动时未引用壁纸目录"
 assert "util.makePath(Paths.wallpaperDir())" in main, "main.lua 未 makePath 创建壁纸目录"
 
 # 3) 版本号
-assert 'version = "0.7.88"' in meta, "版本号未推进到 0.7.88"
+assert 'version = "0.7.89"' in meta, "版本号未推进到 0.7.89"
 
 print("0775_contracts=1")
 PY

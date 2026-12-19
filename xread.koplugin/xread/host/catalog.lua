@@ -69,10 +69,10 @@ function M.setup(env)
             end,
             on_back = function() cfg.on_back(view) end,
             on_order_toggle = function(next_order)
-                cfg.reopen(1, next_order)
+                if not view:setPage(1, next_order) then cfg.reopen(1, next_order) end
             end,
             on_page_changed = function(new_page)
-                cfg.reopen(new_page, cfg.order)
+                if not view:setPage(new_page, view.order) then cfg.reopen(new_page, cfg.order) end
             end,
             cache_fn = function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end,
             on_cache_changed = function(p)
