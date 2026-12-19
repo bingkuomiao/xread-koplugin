@@ -126,6 +126,73 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "about_check_update" then
+            -- 0.7.81 回归：关于本机 → 检查更新 → 关闭结果卡；截图比较关闭前后
+            -- 卡片区域，防止刷新矩形漏掉左右边框导致关闭后竖线残影。
+            UIManager:scheduleIn(6, function()
+                local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_about_update.png"
+                local function shot(tag)
+                    local f = base:gsub("%.png$", "_" .. tag .. ".png")
+                    pcall(function() Screen.bb:writePNG(f) end)
+                    Autotest.log("shot=" .. f)
+                    return f
+                end
+                shot("base")
+                self:showAboutPanel()
+                UIManager:scheduleIn(1.5, function()
+                    local panel = self._about_panel
+                    local groups = panel and panel.spec and panel.spec.groups
+                    local row = groups and groups[2] and groups[2].rows and groups[2].rows[1]
+                    if not (row and type(row.on_tap) == "function") then
+                        Autotest.log("about_check_update tap_missing")
+                        UIManager:quit()
+                        return
+                    end
+                    row.on_tap()
+                    local tries = 0
+                    local function ready_box()
+                        local box = self._update_check_box
+                        if not (box and not box._closed and UIManager:isWidgetShown(box)) then
+                            return nil
+                        end
+                        if self._update_confirm_box == box
+                                or (self._last_notice_text and tostring(self._last_notice_text) ~= "") then
+                            return box
+                        end
+                        return nil
+                    end
+                    local function wait_card()
+                        tries = tries + 1
+                        local box = ready_box()
+                        if box then
+                            UIManager:scheduleIn(0.6, function()
+                                local b = ready_box()
+                                if not b then
+                                    Autotest.log("about_check_update box_gone")
+                                    UIManager:quit()
+                                    return
+                                end
+                                shot("card")
+                                Autotest.log("about_check_update rect="
+                                    .. tostring(b._card_rect and b._card_rect.w) .. "x"
+                                    .. tostring(b._card_rect and b._card_rect.h))
+                                b:close()
+                                UIManager:scheduleIn(1.0, function()
+                                    shot("after")
+                                    Autotest.log("flow=about_check_update done")
+                                    UIManager:quit()
+                                end)
+                            end)
+                        elseif tries < 40 then
+                            UIManager:scheduleIn(0.5, wait_card)
+                        else
+                            Autotest.log("about_check_update timeout")
+                            UIManager:quit()
+                        end
+                    end
+                    UIManager:scheduleIn(1.0, wait_card)
+                end)
+            end)
         elseif flow == "about" then
             -- 0.6.179 回归：首页直接开「关于本机」，看后端版本与固件版本行。
             UIManager:scheduleIn(6, function()

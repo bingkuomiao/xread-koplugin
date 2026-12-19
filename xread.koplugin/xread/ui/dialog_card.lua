@@ -428,17 +428,23 @@ function Card:_build()
         dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh },
         card,
     }
-    self._card_w = self.card_w
-    self._card_h = body_root:getSize().h + m.border * 2
+    -- 0.7.81：_card_rect 必须取 FrameContainer 的真实外框（含左右/上下 bordersize）。
+    -- 旧实现用 self.card_w（不含左右边框），关闭时刷新区域比实际卡片窄 2*border，
+    -- 两侧边框像素留在屏上形成残影；内容重建后高度以真实外框为准。
+    local ok_frame, frame_size = Safe.safe(function() return self._card_frame:getSize() end)
+    local rw = (ok_frame and frame_size and tonumber(frame_size.w)) or (self.card_w + m.border * 2)
+    local rh = (ok_frame and frame_size and tonumber(frame_size.h)) or (body_root:getSize().h + m.border * 2)
+    rw = math.max(1, math.floor(rw))
+    rh = math.max(1, math.floor(rh))
+    self._card_w, self._card_h = rw, rh
     -- 0.7.68：记录卡片在屏上的绝对矩形，供局部刷新（_redrawAfterRebuild）使用，
     -- 不再因为内容/高度变化整屏 full 黑闪。
     -- 0.7.73：必须按 paintTo 的真实落点（无 top_ratio 偏移）记；否则刷新区域整体上移
     -- 约 58px，卡片底部旧按钮/旧边框会留在屏上（升级弹窗「取消」残影）。
-    local rw, rh = self.card_w, self._card_h
     local rx = math.floor((sw - rw) / 2)
     local ry = math.floor((sh - rh) / 2)
     self._card_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
-    -- 上屏/关窗/重建的刷新区域都对齐到卡片本身（Overlay 与 Repaint.close 读取）。
+    -- 上屏/关窗/重建的刷新区域都对齐到卡片真实外框（Overlay 与 Repaint.close 读取）。
     self._xread_refresh_region = self._card_rect
 end
 
