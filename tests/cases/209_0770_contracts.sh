@@ -5,7 +5,7 @@
 # ③ 测试管理「引擎加载进度」默认隐藏；
 # ④ 模态大面板在 PWM/REAGL 墨水屏用 no-merge partial 清底，修复设置弹窗透出正文；
 # ⑤ 「我的书架 / 本地书架」第 1 页左箭头可点并回首页；
-# ⑥ Kindle 原生合盖息屏/锁屏默认启用霍尔传感器（尊重已有用户选择）。
+# ⑥ 0.7.73 起完全回退 Kindle 锁屏/霍尔传感器支持（0.7.70 自动开启与 0.7.72 补丁一并移除）。
 CASE_ID="209_0770_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -85,14 +85,11 @@ assert "self._footer = footer" in fsv, "未记录 footer 供验收"
 flows = read("dev/autotest_flows.lua")
 assert "footer_prev=" in flows and "left_btn.callback" in flows, "shelf_footer_cycle 未校验左箭头回调"
 
-# ⑥ 0.7.72 撤销 0.7.70 霍尔传感器自动启用：启动一次性关闭，避免 PW3 休眠后触摸失效
-assert "ensureKindleCoverEvents" in main, "main.lua 缺少合盖传感器初始化"
-assert "hasHallSensor" in main, "未判断霍尔传感器"
-assert "kindle_hall_effect_sensor_enabled" in main, "未检查原生霍尔传感器设置"
-assert "powerd:onToggleHallSensor(false)" in main, "未关闭自动启用的霍尔传感器"
-assert "kindle_cover_safe_072" in main, "缺少 0.7.72 一次性回退标记"
-assert "guard(function() ensureKindleCoverEvents(self.settings) end)" in main, "启动时未调用合盖传感器初始化"
-assert "powerd:onToggleHallSensor(true)" not in main, "仍默认启用霍尔传感器"
+# ⑥ 0.7.73 完全回退 Kindle 锁屏/霍尔传感器支持：插件不得再触碰原生传感器开关
+for token in ("ensureKindleCoverEvents", "hasHallSensor", "kindle_hall_effect_sensor_enabled",
+              "onToggleHallSensor", "kindle_cover_safe_072", "kindle_cover",
+              "feature_kindle_cover"):
+    assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
 
 # 依赖边棘轮（58）与生产行数棘轮（78）
 assert "xread.feature.feature_kindle_cover" not in main, "不应新增 feature_kindle_cover 依赖边"

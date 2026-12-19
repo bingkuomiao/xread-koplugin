@@ -58,7 +58,7 @@ function M.setup(env)
 
         local function paint()
             if dialog and not dialog._closed then
-                UIManager:setDirty(dialog, "ui")
+                Repaint.setDirty(dialog, Repaint.panel_mode())
             end
         end
         local function setText(tw, text)

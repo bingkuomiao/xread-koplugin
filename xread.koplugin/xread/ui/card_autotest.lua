@@ -16,14 +16,15 @@ function M.buttonCenter(card, i)
     local m = card._m
     local n = card._n_btn or 0
     if not card._btn_widgets or i < 1 or i > n then return nil end
-    -- 首帧画完之后按钮 widget 的 dimen 就是屏幕绝对坐标，直接用它。 手算公式假设「卡片垂直居中 + top_ratio 偏移」，但 Card 的 CenterContainer
-    -- 只贡献高度、x/y 会被 Widget:paintTo 重写成 (0,0)，偏移实际不生效； 内容行数不同的卡片（进度卡）因此偏了 169px，点击全落空。
+    -- 首帧画完之后按钮 widget 的 dimen 就是屏幕绝对坐标，直接用它。手算公式与 Card 的
+    -- 真实落点保持一致：CenterContainer 只按 w/h 居中，dimen.x/y 不参与 paintTo，
+    -- top_ratio 偏移实际不生效（否则内容行数不同的卡片会偏 58px，点击全落空）。
     local wd = card._btn_widgets[i] and card._btn_widgets[i].dimen
     if wd and wd.x and wd.y and wd.w and wd.h and wd.w > 0 and wd.y > 0 then
         return math.floor(wd.x + wd.w / 2), math.floor(wd.y + wd.h / 2)
     end
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local card_top = math.floor(-m.top_ratio * sh + (sh - card._card_h) / 2)
+    local card_top = math.floor((sh - card._card_h) / 2)
     -- 0.7.48：单/双按钮都铺满第三段（边框内侧整宽），按钮行从卡片内左边缘起排。
     local row_x = card._btn_row_x or 0
     local widths = card._btn_widths
@@ -62,7 +63,7 @@ function M.reportGeometry(card, prefix)
             local bx, by = M.buttonCenter(card, i)
             Autotest.logf("box_geom n_btn=%d card=%dx%d top=%d btn%d=%d,%d",
                 n, card.card_w, card._card_h,
-                math.floor(-card._m.top_ratio * Screen:getHeight() + (Screen:getHeight() - card._card_h) / 2),
+                math.floor((Screen:getHeight() - card._card_h) / 2),
                 i, bx, by)
         end
     end

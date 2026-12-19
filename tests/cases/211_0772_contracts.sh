@@ -2,7 +2,7 @@
 # TC-211 0.7.72 真机反馈契约
 # ① 升级/设置弹窗结构重建（setContent/hideButtons）用 panel_mode 清底；高频 setText 保持 ui；
 # ② 弹窗上屏/关闭沿用 Card 的 panel_mode；
-# ③ 启动一次性关闭 0.7.70 自动开启的 Kindle 霍尔传感器（已迁移后尊重用户手动开启）。
+# ③ 0.7.73 起 Kindle 锁屏/霍尔传感器支持已完全回退，插件不再引用相关开关。
 CASE_ID="211_0772_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -24,7 +24,7 @@ assert "Repaint.panel_mode()" in set_content, "setContent 未用 panel_mode 清�
 hide_btn = card[card.index("function Card:hideButtons"):card.index("function Card:_tapAt")]
 assert "Repaint.panel_mode()" in hide_btn, "hideButtons 未用 panel_mode 清底"
 set_text = card[card.index("function Card:setText"):card.index("function Card:buttonCenter")]
-assert 'self:_redrawAfterRebuild(old_h, old_rect, "ui")' in set_text, "setText 未保持 ui 高频刷新"
+assert 'Repaint.panel_mode()' in set_text and '"ui"' in set_text, "setText 未按高度变化切换清底模式"
 
 mb = read("xread/ui/message_box.lua")
 assert "show_mode = box._xread_refresh_mode" in mb, "MessageBox 上屏未沿用 Card 模式"
@@ -35,13 +35,12 @@ assert "show_mode = card._xread_refresh_mode" in pt, "ProgressToast 上屏未沿
 assert "repaint_mode = card._xread_refresh_mode" in pt, "ProgressToast 清底未沿用 Card 模式"
 
 main = read("main.lua")
-assert "ensureKindleCoverEvents(self.settings)" in main, "未把插件设置传入霍尔回退"
-assert "powerd:onToggleHallSensor(false)" in main, "未关闭霍尔传感器"
-assert "powerd:onToggleHallSensor(true)" not in main, "仍自动开启霍尔传感器"
-assert "kindle_cover_safe_072" in main and "hall sensor disabled_for_safety" in main, "缺少一次性回退标记/诊断日志"
+for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sensor_enabled",
+              "onToggleHallSensor", "hasHallSensor"):
+    assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
 
 meta = read("_meta.lua")
-assert 'version = "0.7.72"' in meta, "版本号未推进到 0.7.72"
+assert 'version = "0.7.73"' in meta, "版本号未推进到 0.7.73"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/ui/dialog_card.lua", "xread/ui/message_box.lua",

@@ -13,8 +13,6 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local ConfirmBox   = require("ui/widget/confirmbox")
 local Trapper      = require("ui/trapper")
 local Event        = require("ui/event")
-local Device       = require("device")
-local Screen       = Device.screen
 local util         = require("util")
 local lfs          = require("libs/libkoreader-lfs")
 local logger       = require("logger")
@@ -43,50 +41,6 @@ local XRead = WidgetContainer:extend{
     version = LocalUtil.readPluginVersion(),
 }
 local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/xread.lua"
--- 0.7.72：撤销 0.7.70 的「霍尔传感器默认开启」。PW3 上强制打开合盖传感器后，
--- 静置/合盖休眠再唤醒会偶发屏幕完全无响应（触摸被挂在输入抑制态，电源键和合盖都救不回）。
--- 启动时只做一次安全回退：把 0.7.70 自动开启过的传感器关掉；之后尊重用户在 KOReader
--- 原生菜单「Disable cover events」里的选择，不再每次启动覆盖。
-local function ensureKindleCoverEvents(plugin_settings)
-    local powerd = Device and Device.powerd
-    if not powerd or type(powerd.hasHallSensor) ~= "function" or not powerd:hasHallSensor() then
-        return false
-    end
-    local migrated = false
-    Safe.safe(function()
-        migrated = plugin_settings and plugin_settings:readSetting("kindle_cover_safe_072") == true
-    end)
-    if migrated then
-        local on = false
-        Safe.safe(function()
-            on = G_reader_settings:readSetting("kindle_hall_effect_sensor_enabled") == true
-        end)
-        Plog.dlog("kindle_cover", "hall sensor kept=%s", tostring(on))
-        return on
-    end
-    local was_on = false
-    Safe.safe(function()
-        was_on = G_reader_settings:readSetting("kindle_hall_effect_sensor_enabled") == true
-    end)
-    local ok = false
-    Safe.safe(function()
-        if type(powerd.onToggleHallSensor) == "function" then
-            powerd:onToggleHallSensor(false)
-            ok = true
-        end
-    end)
-    Safe.safe(function()
-        if plugin_settings then
-            plugin_settings:saveSetting("kindle_cover_safe_072", true)
-            if plugin_settings.flush then plugin_settings:flush() end
-        end
-    end)
-    Plog.dlog("kindle_cover", "hall sensor disabled_for_safety=%s was_on=%s", tostring(ok), tostring(was_on))
-    if Autotest.enabled() then
-        Autotest.logf("kindle_cover hall_disabled=%s was_on=%s", tostring(ok), tostring(was_on))
-    end
-    return false
-end
 -- 0.7.62：首启把旧三处数据整体搬进 <data>/xread/，必须在任何模块取 Paths.bookDir()
 -- 之前跑（LocalUtil.init、各 cache:new 都在下面），否则会先按旧路径建出空目录。
 -- 迁移逻辑内联在此（不放 core/paths）：paths 是纯叶子契约，不得 require 项目内部模块或裸 pcall。
@@ -193,8 +147,6 @@ function XRead:init()
     guard(function() self:initLogTap() end)
     guard(function() Perf.stall_watch() end)
     Perf.mark("boot_settings")
-    -- 0.7.72：一次性关闭 0.7.70 自动开启的 Kindle 霍尔传感器（防休眠后触摸失效）
-    guard(function() ensureKindleCoverEvents(self.settings) end)
     local U = require("xread.core.updater")
     local local_v = U:new{}:getLocalVersion()
     if local_v and U.channelOf(local_v) == "beta" then

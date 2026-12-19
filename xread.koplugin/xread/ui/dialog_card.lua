@@ -422,19 +422,21 @@ function Card:_build()
     }
     self._card_frame = card
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local top_ratio = self.top_ratio or m.top_ratio
-    local cc_y = math.floor(-top_ratio * sh)
+    -- KOReader 的 CenterContainer:paintTo 只使用 dimen.w/h 居中，不会消费 dimen.x/y；
+    -- 所以卡片实际落点是整屏居中，旧实现把 -top_ratio*sh 算进 _card_rect 与实际错位。
     self[1] = CenterContainer:new{
-        dimen = Geom:new{ x = 0, y = cc_y, w = sw, h = sh },
+        dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh },
         card,
     }
     self._card_w = self.card_w
     self._card_h = body_root:getSize().h + m.border * 2
     -- 0.7.68：记录卡片在屏上的绝对矩形，供局部刷新（_redrawAfterRebuild）使用，
     -- 不再因为内容/高度变化整屏 full 黑闪。
+    -- 0.7.73：必须按 paintTo 的真实落点（无 top_ratio 偏移）记；否则刷新区域整体上移
+    -- 约 58px，卡片底部旧按钮/旧边框会留在屏上（升级弹窗「取消」残影）。
     local rw, rh = self.card_w, self._card_h
     local rx = math.floor((sw - rw) / 2)
-    local ry = cc_y + math.floor((sh - rh) / 2)
+    local ry = math.floor((sh - rh) / 2)
     self._card_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
 end
 
@@ -448,9 +450,14 @@ function Card:_redrawAfterRebuild(old_h, old_rect, mode)
     end
     if rect then
         local pad = 4
+        local sw, sh = Screen:getWidth(), Screen:getHeight()
+        local x = math.max(0, rect.x - pad)
+        local y = math.max(0, rect.y - pad)
+        local x2 = math.min(sw, rect.x + rect.w + pad)
+        local y2 = math.min(sh, rect.y + rect.h + pad)
         rect = Geom:new{
-            x = math.max(0, rect.x - pad), y = math.max(0, rect.y - pad),
-            w = rect.w + pad * 2, h = rect.h + pad * 2,
+            x = x, y = y,
+            w = math.max(1, x2 - x), h = math.max(1, y2 - y),
         }
     end
     -- target="all"：底层一起重画缓冲，卡片变矮/变高时旧像素不会残留；
@@ -487,8 +494,10 @@ function Card:setText(msg, note)
     self.note = note
     self.text = nil
     self:_build()
-    -- 进度数字高频刷新，保持 ui；只有结构变化（换标题/按钮）才清底。
-    self:_redrawAfterRebuild(old_h, old_rect, "ui")
+    -- 进度数字高频刷新保持 ui 省刷新；若换行/换说明导致卡片高度变化，仍按面板清底，
+    -- 避免缩小/长高后的旧文字留在底部（与 setContent/hideButtons 同一套残影风险）。
+    local mode = (self._card_h ~= old_h) and Repaint.panel_mode() or "ui"
+    self:_redrawAfterRebuild(old_h, old_rect, mode)
     return self
 end
 

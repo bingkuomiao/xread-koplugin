@@ -398,7 +398,7 @@ function MenuBuilder.segmented(opts)
             items[i]:setActive(items[i].key == key)
         end
         local target = opts.target and opts.target() or "all"
-        Repaint.setDirty(target, "ui")
+        Repaint.setDirty(target, Repaint.panel_mode())
     end
     for i, opt in ipairs(options) do
         local item = SegItem:new{

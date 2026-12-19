@@ -84,7 +84,7 @@ function M.setup(env)
                     value_widget:setText(tostring(v))
                     value_widget:getSize()
                 end)
-                UIManager:setDirty(dialog or "all", "ui")
+                Repaint.setDirty(dialog or "all", Repaint.panel_mode())
             else
                 refreshDialog()
             end
@@ -435,7 +435,7 @@ function M.setup(env)
                         w_widget:setText(tostring(v) .. (suffix or ""))
                         w_widget:getSize()
                     end)
-                    UIManager:setDirty(dialog or "all", "ui")
+                    Repaint.setDirty(dialog or "all", Repaint.panel_mode())
                 else
                     refreshDialog()
                 end

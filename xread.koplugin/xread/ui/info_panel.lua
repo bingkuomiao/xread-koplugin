@@ -133,10 +133,10 @@ function InfoPanel:set_value(key, text)
     return true
 end
 
---- 改字后局部刷一次（只刷面板自身，不整屏黑闪）。
+--- 改字后刷一次面板（只标脏面板；e-ink 用面板清底模式避免旧字残影）。
 function InfoPanel:repaint()
     local d = self.dialog
-    if d and not d._miu_closed then Repaint.setDirty(d, "ui") end
+    if d and not d._miu_closed then Repaint.setDirty(d, Repaint.panel_mode()) end
 end
 
 --- 关闭面板（幂等）。
