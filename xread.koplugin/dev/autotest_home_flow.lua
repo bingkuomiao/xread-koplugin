@@ -683,10 +683,11 @@ function M.install(env)
                     UIManager:scheduleIn(2.2, function()
                         local view = self._home_view
                         local cols = view and view.opts and tonumber(view.opts.shelf_columns) or 0
+                        local rows = view and view.opts and tonumber(view.opts.shelf_home_rows) or 0
                         local n = view and view.opts and #(view.opts.shelf_books or {}) or 0
-                        seen[mode] = { cols = cols, n = n }
-                        Autotest.logf("home_layout_mode mode=%s cols=%d books=%d",
-                            mode, cols, n)
+                        seen[mode] = { cols = cols, rows = rows, n = n }
+                        Autotest.logf("home_layout_mode mode=%s cols=%d rows=%d books=%d",
+                            mode, cols, rows, n)
                         shot(mode)
                         if next_fn then next_fn() end
                     end)
@@ -695,10 +696,11 @@ function M.install(env)
                     open_mode("4x4", function()
                         self:saveSetting("shelf_layout", old_mode)
                         local m3, m4 = seen["3x3"] or {}, seen["4x4"] or {}
-                        local pass = m3.cols == 3 and m4.cols == 4
-                            and m3.n > 0 and m3.n <= 6 and m4.n > 0 and m4.n <= 8
-                        Autotest.logf("flow=home_layout_follow done 3x3=%s/%s 4x4=%s/%s verdict=%s",
-                            tostring(m3.cols), tostring(m3.n), tostring(m4.cols), tostring(m4.n),
+                        local pass = m3.cols == 3 and m3.rows == 1 and m3.n == 3
+                            and m4.cols == 4 and m4.rows == 2 and m4.n > 0 and m4.n <= 8
+                        Autotest.logf("flow=home_layout_follow done 3x3=%sx%s/%s 4x4=%sx%s/%s verdict=%s",
+                            tostring(m3.cols), tostring(m3.rows), tostring(m3.n),
+                            tostring(m4.cols), tostring(m4.rows), tostring(m4.n),
                             pass and "PASS" or "FAIL")
                         UIManager:quit()
                     end)

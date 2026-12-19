@@ -138,9 +138,10 @@ function M.setup(env)
             return
         end
         self._shelf_books = books
-        -- 0.7.84：首页书架预览跟随插件管理的 4x4 / 3x3 布局（首页固定两行预览）。
+        -- 0.7.85：首页预览跟随书架布局：4x4 用 4 列×2 行（最多 8 本），3x3 用 3 列×1 行（最多 3 本）。
         local shelf_cols = Layout.shelf_grid(self:shelfLayoutMode())
-        local per_page = shelf_cols * 2
+        local shelf_home_rows = (shelf_cols == 3) and 1 or 2
+        local per_page = shelf_cols * shelf_home_rows
         local total_pages = math.max(1, math.ceil(#books / per_page))
         page = tonumber(page) or self._home_shelf_page or 1
         if page < 1 then page = 1 end
@@ -242,6 +243,7 @@ function M.setup(env)
             hero = hero,
             shelf_books = miui_books,
             shelf_columns = shelf_cols,
+            shelf_home_rows = shelf_home_rows,
             shelf_title = _("我的书架"),
             -- 标题「共 N 本」用真实总藏书数，不随首页预览分页变化（与书架页一致）
             shelf_total = #books,

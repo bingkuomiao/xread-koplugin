@@ -222,8 +222,9 @@ function M._grid_geometry(self, m, width, available_h, count, force_rows)
     -- 0.7.84：列数跟随「书架布局」设置（4x4 → 4 列，3x3 → 3 列）；首页固定最多两行。
     local columns = tonumber(self.opts and self.opts.shelf_columns) or 4
     if columns ~= 3 and columns ~= 4 then columns = 4 end
+    -- 0.7.85：3x3 布局首页预览为 3 列×1 行；4x4 保持 4 列×2 行。
     -- 末页留空格，不放大剩余封面。
-    local rows = force_rows or 2
+    local rows = force_rows or tonumber(self.opts and self.opts.shelf_home_rows) or 2
     rows = math.max(1, math.min(rows, 2))
     local col_gap = math.max(UiScale.dp(2, 2, 4), math.floor(m.gap * .55))
     local row_gap = math.max(UiScale.dp(3, 2, 5), math.floor(m.gap * .65))
@@ -526,7 +527,7 @@ if build_static then
     if section_h > 0 then shelf_sy = shelf_sy + section_pad_y + section_h + section_pad_y + math.max(6, math.floor(gap * .70)) end
     local shelf_footer_h = math.max(34, math.min(44, math.floor(available_h * .10)))
     local shelf_grid_h = math.max(1, bottom - shelf_sy - shelf_footer_h)
-    local _, _, _, _, shelf_card_w, shelf_card_h = self:_grid_geometry(m, shelf_w, shelf_grid_h, #books, 2)
+    local _, _, _, _, shelf_card_w, shelf_card_h = self:_grid_geometry(m, shelf_w, shelf_grid_h, #books, self.opts.shelf_home_rows or 2)
     local shelf_cover_w, shelf_cover_h = Cards.shelf_cover_target_size(shelf_card_w, shelf_card_h, 1.0)
     if self.opts.hero then
         self:_add(children, x, y, Cards.hero_card(self.opts.hero, hero_w, available_h, self.opts.hero.on_tap, compact, self.opts.on_hold_book, shelf_cover_w, shelf_cover_h,self.opts.show_shelf_covers~=false))
@@ -554,7 +555,7 @@ if build_section then
     local footer_h = math.max(34, math.min(UiScale.dp(56, 50, 74), math.floor(available_h * .16)))
     local grid_h = math.max(1, bottom - sy - footer_h)
     if #books > 0 then
-        self:_render_grid(children, m, shelf_x, sy, shelf_w, grid_h, books, self.opts.on_open_book, self.opts.on_hold_book, 2)
+        self:_render_grid(children, m, shelf_x, sy, shelf_w, grid_h, books, self.opts.on_open_book, self.opts.on_hold_book, self.opts.shelf_home_rows or 2)
     else
         self:_add(children, shelf_x, sy, Cards.empty_section(shelf_w, grid_h, self.opts.empty_text or "暂时没有内容", self.opts.on_shelf_all))
     end
@@ -606,7 +607,7 @@ if y + hero_h < bottom then
         if section_h > 0 and shelf_y + section_h < bottom then shelf_y = shelf_y + section_h + math.max(4, math.floor(gap * .55)) end
         local shelf_footer_h = math.max(36, math.min(48, math.floor(m.body_h * .045)))
         local shelf_grid_h = math.max(1, bottom - shelf_y - shelf_footer_h)
-        local _, _, _, _, shelf_card_w, shelf_card_h = self:_grid_geometry(m, w, shelf_grid_h, #books, 2)
+        local _, _, _, _, shelf_card_w, shelf_card_h = self:_grid_geometry(m, w, shelf_grid_h, #books, self.opts.shelf_home_rows or 2)
         local shelf_cover_w, shelf_cover_h = Cards.shelf_cover_target_size(shelf_card_w, shelf_card_h, 1.0)
         if self.opts.hero then
             if dashboard_visible then
@@ -704,7 +705,7 @@ local footer_h = math.max(36, math.min(UiScale.dp(56, 50, 74), math.floor(m.body
 local grid_h = math.max(1, bottom - y - footer_h)
 if #books > 0 then
     local sp = Perf.seg("home_build")
-    self:_render_grid(children, m, x, y, w, grid_h, books, self.opts.on_open_book, self.opts.on_hold_book, 2)
+    self:_render_grid(children, m, x, y, w, grid_h, books, self.opts.on_open_book, self.opts.on_hold_book, self.opts.shelf_home_rows or 2)
     sp("grid")
 else
     self:_add(children, x, y, Cards.empty_section(w, grid_h, self.opts.empty_text or "暂时没有内容", self.opts.on_shelf_all))
