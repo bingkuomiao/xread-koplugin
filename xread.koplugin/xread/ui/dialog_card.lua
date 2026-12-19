@@ -204,6 +204,9 @@ function Card:init()
 
     local m = M.metrics()
     self._m = m
+    -- 0.7.72：弹窗卡片统一按面板清底模式记录；setContent/hideButtons 重建时用
+    -- [partial] 擦净旧按钮/旧文案，关闭时 Repaint.close 也沿用同一模式。
+    self._xread_refresh_mode = Repaint.panel_mode()
     self.card_w = m.card_w
     self.pad = m.pad
     self.inner_w = m.card_w - m.pad * 2
@@ -435,9 +438,10 @@ function Card:_build()
     self._card_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
 end
 
-function Card:_redrawAfterRebuild(old_h, old_rect)
-    -- 0.7.68：只重绘卡片自身区域（旧尺寸 ∪ 新尺寸），一律 ui 波形；
-    -- 不再「高度一变就整屏 full」——那会让每次进度数字/文字刷新都闪一次黑屏。
+function Card:_redrawAfterRebuild(old_h, old_rect, mode)
+    -- 0.7.68：只重绘卡片自身区域（旧尺寸 ∪ 新尺寸），避免整屏 full 黑闪。
+    -- 0.7.72：结构性重建（setContent / hideButtons）传 panel_mode，PW3 上清掉旧按钮
+    -- 残影；高频进度文字刷新（setText）仍走 ui，避免每轮进度都触发重清底。
     local rect = self._card_rect and self._card_rect:copy() or nil
     if old_rect then
         rect = rect and old_rect:combine(rect) or old_rect:copy()
@@ -451,7 +455,7 @@ function Card:_redrawAfterRebuild(old_h, old_rect)
     end
     -- target="all"：底层一起重画缓冲，卡片变矮/变高时旧像素不会残留；
     -- 第三参 region：e-ink 只刷新卡片所占区域。
-    Repaint.setDirty("all", "ui", rect)
+    Repaint.setDirty("all", mode or "ui", rect)
 end
 
 function Card:setContent(opts)
@@ -472,7 +476,7 @@ function Card:setContent(opts)
     if opts.show_close ~= nil then self.show_close = opts.show_close end
     self._button_pressed = false
     self:_build()
-    self:_redrawAfterRebuild(old_h, old_rect)
+    self:_redrawAfterRebuild(old_h, old_rect, Repaint.panel_mode())
     return self
 end
 
@@ -483,7 +487,8 @@ function Card:setText(msg, note)
     self.note = note
     self.text = nil
     self:_build()
-    self:_redrawAfterRebuild(old_h, old_rect)
+    -- 进度数字高频刷新，保持 ui；只有结构变化（换标题/按钮）才清底。
+    self:_redrawAfterRebuild(old_h, old_rect, "ui")
     return self
 end
 
@@ -501,7 +506,7 @@ function Card:hideButtons()
     local old_rect = self._card_rect
     self.buttons = nil
     self:_build()
-    self:_redrawAfterRebuild(old_h, old_rect)
+    self:_redrawAfterRebuild(old_h, old_rect, Repaint.panel_mode())
 end
 
 function Card:_tapAt(ges)

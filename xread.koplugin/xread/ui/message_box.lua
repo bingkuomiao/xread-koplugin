@@ -85,6 +85,8 @@ function M.show(opts)
         dismiss_cards = true,
         geometry = "msgbox",
         paint_sticky = true,
+        show_mode = box._xread_refresh_mode,
+        repaint_mode = box._xread_refresh_mode,
     })
 
     local timeout = tonumber(opts.timeout)
@@ -131,7 +133,11 @@ function M.toast(text, timeout)
     end
     toast_live = box
     -- toast 独占 channel，不顶掉正在操作的模态卡；仍需 show 后同帧清底。
-    Overlay.show(box, { channel = "toast", replace = true })
+    Overlay.show(box, {
+        channel = "toast", replace = true,
+        show_mode = box._xread_refresh_mode,
+        repaint_mode = box._xread_refresh_mode,
+    })
     local t = tonumber(timeout) or 2.2
     if t > 0 then
         Timer.fire("message_box", t, function()

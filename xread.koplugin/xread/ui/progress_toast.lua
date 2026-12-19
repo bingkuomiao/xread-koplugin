@@ -197,7 +197,11 @@ function M.show(text, opts)
     end
     -- 与提示卡同理：进度卡叠在正文上时 show 后先整屏清底，否则正文透字
     -- （截图确认框透字，进度卡是同一底座，同样会中招）。Overlay 负责这一步。
-    Overlay.show(card, { channel = "progress", replace = true, dismiss_cards = true })
+    Overlay.show(card, {
+        channel = "progress", replace = true, dismiss_cards = true,
+        show_mode = card._xread_refresh_mode,
+        repaint_mode = card._xread_refresh_mode,
+    })
 
     if Autotest.enabled() then
         Autotest.logf("progress_card buttons=%s ack=%s only_cancel=%s wait_button=%s",

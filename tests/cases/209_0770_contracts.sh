@@ -85,13 +85,14 @@ assert "self._footer = footer" in fsv, "未记录 footer 供验收"
 flows = read("dev/autotest_flows.lua")
 assert "footer_prev=" in flows and "left_btn.callback" in flows, "shelf_footer_cycle 未校验左箭头回调"
 
-# ⑥ Kindle 原生合盖息屏默认启用霍尔传感器（内联 main.lua 以不新增依赖边）
-assert "ensureKindleCoverEvents" in main, "main.lua 缺少合盖息屏初始化"
+# ⑥ 0.7.72 撤销 0.7.70 霍尔传感器自动启用：启动一次性关闭，避免 PW3 休眠后触摸失效
+assert "ensureKindleCoverEvents" in main, "main.lua 缺少合盖传感器初始化"
 assert "hasHallSensor" in main, "未判断霍尔传感器"
 assert "kindle_hall_effect_sensor_enabled" in main, "未检查原生霍尔传感器设置"
-assert "settings:has(" in main, "未区分用户已有选择"
-assert "powerd:onToggleHallSensor(true)" in main, "未默认启用霍尔传感器"
-assert "guard(function() ensureKindleCoverEvents() end)" in main, "启动时未调用合盖息屏初始化"
+assert "powerd:onToggleHallSensor(false)" in main, "未关闭自动启用的霍尔传感器"
+assert "kindle_cover_safe_072" in main, "缺少 0.7.72 一次性回退标记"
+assert "guard(function() ensureKindleCoverEvents(self.settings) end)" in main, "启动时未调用合盖传感器初始化"
+assert "powerd:onToggleHallSensor(true)" not in main, "仍默认启用霍尔传感器"
 
 # 依赖边棘轮（58）与生产行数棘轮（78）
 assert "xread.feature.feature_kindle_cover" not in main, "不应新增 feature_kindle_cover 依赖边"

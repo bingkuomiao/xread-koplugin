@@ -58,8 +58,8 @@ assert "Repaint.after(" not in code(toast), "ProgressToast 关窗仍补 Repaint.
 card = read("xread/ui/dialog_card.lua")
 redraw = card[card.index("function Card:_redrawAfterRebuild"):card.index("function Card:setContent")]
 assert '"full"' not in redraw, "Card 重建仍会用整屏 full"
-assert 'Repaint.setDirty("all", "ui", rect)' in code(redraw), "Card 重建未按卡片区域 ui 刷新"
-assert 'Repaint.setDirty("all", "ui", rect)' in redraw, "Card 重建未按卡片区域 ui 刷新"
+assert 'Repaint.setDirty("all", mode or "ui", rect)' in code(redraw), "Card 重建未按卡片区域可配置刷新"
+assert 'Repaint.setDirty("all", mode or "ui", rect)' in redraw, "Card 重建未按卡片区域可配置刷新"
 assert "self._card_rect" in card, "Card 未记录卡片矩形"
 assert "old_rect = self._card_rect" in card, "setText/setContent 未带旧矩形（变矮残影）"
 assert "if self.block_back then return true end" in card, "Card:onClose 未拦截进度卡返回键"
