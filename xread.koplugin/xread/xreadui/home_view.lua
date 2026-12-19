@@ -133,7 +133,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
     else
         -- 未分区的整页更新（例如 showHome 原地刷新）也走 ui 区域刷新；
         -- 不再无条件整屏 full（e-ink 每次 full 都是一次黑闪）。
-        UIManager:setDirty(self, "ui", self.dimen)
+        Repaint.setDirty(self, "ui", self.dimen)
         return
     end
     if previous_region and region then region = previous_region:combine(region)
@@ -176,7 +176,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
             UIManager:setDirty(self,function() return "ui",region end)
         end
     else
-        UIManager:setDirty(self, "ui", self.dimen or nil)
+        Repaint.setDirty(self, "ui", self.dimen or nil)
     end
 end
 
@@ -737,7 +737,9 @@ function HomeView.unpark(skip_dirty,opts)
     end
     if live_widget._metrics_cache then live_widget:_register_top_swipe(live_widget._metrics_cache) end
     -- 鼠标指针在这几帧里看不见。非 e-ink 降到 ui（整屏照样重画，但不走全刷波形）。
-    local mode = rebuilt and Repaint.full_mode() or "ui"
+    -- 0.7.90：e-ink 回首页走非闪整屏（[partial]），不再 full 反相黑屏；
+    -- 模拟器仍 ui（强制 XREAD_REPAINT_MODE 时沿用强制值）。
+    local mode = Repaint.transition_mode()
     if skip_dirty~=true then Repaint.setDirty(live_widget, mode)
     elseif rebuilt then Repaint.setDirty(live_widget, mode) end
     Cards.guard(function() logger.info("[XRead][HomePaint] mode=" .. mode .. " rebuilt=" .. tostring(rebuilt)) end)
@@ -787,7 +789,7 @@ function HomeView.resume(opts)
     if live_widget._metrics_cache then live_widget:_register_top_swipe(live_widget._metrics_cache) end
     -- Resume never reorders UIManager._window_stack. If the long-sleep visual
     -- geometry is stale, rebuild this existing widget in place and repaint it.
-    Repaint.setDirty(live_widget, rebuilt and Repaint.full_mode() or "ui")
+    Repaint.setDirty(live_widget, Repaint.transition_mode())
     return true
 end
 

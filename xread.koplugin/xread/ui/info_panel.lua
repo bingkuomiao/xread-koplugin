@@ -14,6 +14,7 @@
 --
 -- 不碰业务：什么时候取数据、取不到显示什么，都由调用方决定。
 
+local Err = require("xread.core.err")
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
 local _ = require("gettext")
@@ -141,7 +142,7 @@ function InfoPanel:set_value(key, text)
     local vw = w.value_widget
     local prev = nil
     if type(vw.getText) == "function" then
-        local ok, t = pcall(vw.getText, vw)
+        local ok, t = Err.safe("ui", "info_panel.getText", nil, function() return vw:getText() end)
         if ok then prev = t end
     end
     if prev == nil then prev = vw.text end

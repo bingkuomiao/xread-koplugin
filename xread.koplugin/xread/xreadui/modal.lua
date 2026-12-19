@@ -51,6 +51,9 @@ function M.show(opts)
     local sw, sh = Device.screen:getWidth(), Device.screen:getHeight()
     local dimen = Geom:new{ w = sw, h = sh }
     local on_close = opts.on_close
+    -- 0.7.90：贴边上/半屏白面板（更多等）可不压暗全屏：避免整屏遮罩重画造成
+    -- 「先黑后白」。不压暗时只刷新面板自身矩形，面板外保持原页面不动。
+    local dim_backdrop = opts.dim_backdrop ~= false
     local d
     local closing = false
     -- 旧实现只 pcall(on_close)，若调用方忘了 UIManager:close(dialog)，浮层会留在栈上，
@@ -61,15 +64,18 @@ function M.show(opts)
         if live == d then live = nil end
         if on_close then Safe.safe(on_close) end
         local clean_mode = (d and d._xread_refresh_mode) or Repaint.panel_mode()
+        -- 0.7.90：不压暗的模式只恢复了面板自身矩形，关闭时也必须只刷该矩形；
+        -- 压暗模式 region=nil 仍整屏恢复底图。
+        local clean_region = d and d._xread_refresh_region or nil
         if still_shown(d) then
             d._xread_last_close_mode = clean_mode
             Err.safe("ui", "modal.close_fallback", nil,
-                function() UIManager:close(d, clean_mode) end)
+                function() UIManager:close(d, clean_mode, clean_region) end)
         elseif not (d and d._xread_last_close_mode) then
             -- 业务关闭路径（Repaint.close(dialog)）已经带模式排过一次整屏刷新，
             -- 这里只给「被外部裸 close 摘栈」兜底，避免同一次关闭再补刷一遍。
             Err.safe("ui", "modal.close_repaint", nil,
-                function() Repaint.setDirty("all", clean_mode) end)
+                function() Repaint.setDirty("all", clean_mode, clean_region) end)
         end
         closing = false
     end
@@ -91,7 +97,11 @@ function M.show(opts)
         -- requires having an up to date background against which to blend」）：顶层 widget
         -- 的 alpha 落在 (0,1) 之间时，setDirty 会把它下面的 widget 一并标脏，底层先按原样
         -- 重画、再叠一次遮罩，于是幂等。这个 0.5 不参与任何绘制计算，只是给 UIManager 的标记。
-        self.alpha = 0.5
+        if dim_backdrop then
+            self.alpha = 0.5
+        else
+            self.alpha = nil
+        end
         self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = dimen } } }
         if Device:hasKeys() then
             self.key_events = { Close = { { Device.input.group.Back } } }
@@ -112,7 +122,7 @@ function M.show(opts)
         return true
     end
     function Overlay:paintTo(bb, x, y)
-        UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h)
+        if dim_backdrop then UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h) end
         if align == "top" then
             local fsize = frame:getSize()
             local fw, fh = fsize.w, fsize.h
@@ -191,6 +201,8 @@ function M.show(opts)
         -- GC16_FAST 在原生正文上留下旧黑字透出；非墨水屏仍为 ui。
         show_mode = panel_mode,
         repaint_mode = panel_mode,
+        -- 0.7.90：不压暗面板只标脏面板矩形，整屏不参与刷新。
+        show_dimen = (not dim_backdrop) and d._xread_panel_rect or nil,
     })
     return d
 end

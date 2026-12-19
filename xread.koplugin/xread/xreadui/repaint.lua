@@ -128,6 +128,28 @@ function M.panel_mode()
     return "ui"
 end
 
+--- 0.7.90：整页切换（开书 / 回首页 / 换文档 settle）专用的非闪整屏模式。
+--- 真机 Kindle 上 "full" 是 GC16 + UPDATE_MODE_FULL 的物理黑白反相闪：
+--- 首页进正文、正文回首页都会先闪一帧全屏反色（IMG_4350 / IMG_4373），
+--- 夜间模式下则表现为先白后黑。这里改用 "[partial]"：
+---   · day：Kindle 驱动走 REAGL(partial) 整屏局部波形，不产生 GC16 全刷反相；
+---   · night：驱动把 partial 映射到 GL16_INV（night_is_reagl=false 时 update_mode 仍为 PARTIAL），
+---     同样不触发 GC16 full 反相；
+---   · "[partial]" 不参与 UIManager 的 partial→full 计数晋升，不会第 N 次切换又随机闪黑；
+---   · 非墨水屏模拟器仍用 ui（与 full_mode 的降级口径一致）。
+function M.transition_mode()
+    local forced = os.getenv("XREAD_REPAINT_MODE")
+    if forced == "full" or forced == "ui" or forced == "partial" or forced == "[partial]" or forced == "fast" then
+        return forced
+    end
+    local ok, eink = guard(function()
+        local Device = require("device")
+        return Device and Device.hasEinkScreen and Device:hasEinkScreen() == true
+    end)
+    if ok and eink then return "[partial]" end
+    return "ui"
+end
+
 -- 以前 8 处业务代码直接写 UIManager:setDirty(x, "full")，绕过了 full_mode()：
 -- 在模拟器/LCD 上仍按 e-ink 语义整窗重画（白闪、指针消失），而首页那批已经
 -- 走 full_mode() 的地方不会。这里收成一个入口，业务侧只允许调本函数。
@@ -444,8 +466,10 @@ function M.resume_render(gen)
     -- 丢弃冻结期间积压的刷新请求：它们指向的区域/内容都已过期，
     -- 恢复后统一整屏重画一次，避免先闪一堆旧区域再补全。
     guard(function() UIManager._refresh_stack = {} end)
-    UIManager:setDirty("all", M.full_mode())
-    perf("resume_render gen=%s", tostring(gen))
+    -- 0.7.90：首帧/返回首页整屏用非闪切换模式，不再用物理全刷 GC16（真机黑屏反相来源）。
+    local mode = M.transition_mode()
+    M.setDirty("all", mode)
+    perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode))
     return true
 end
 
@@ -517,7 +541,7 @@ function M.screen_fingerprint()
     return res, why
 end
 
---- 画面确实变化时才补一次整屏 full。
+--- 画面确实变化时才补一次整屏非闪重绘（0.7.90 起走 transition_mode，不再整屏 full 黑闪）。
 -- @param key string 逻辑任务名（同 key 覆盖）
 -- @param delay number 秒
 -- @param baseline number|nil 检查点；传 nil 表示沿用上次的检查点
@@ -543,14 +567,14 @@ function M.full_if_changed(key, delay, baseline)
         if h == nil or st.base == nil then
             -- 指纹不可用：保持旧行为（宁可多刷一次也不留残影）
             if h ~= nil then st.base = h end
-            UIManager:setDirty("all", M.full_mode())
+            M.setDirty("all", M.transition_mode())
             st.fired = st.fired + 1
             return
         end
         if h ~= st.base then
             st.base = h
             st.fired = st.fired + 1
-            UIManager:setDirty("all", M.full_mode())
+            M.setDirty("all", M.transition_mode())
             perf("settle fire key=%s", key)
         else
             st.skipped = st.skipped + 1

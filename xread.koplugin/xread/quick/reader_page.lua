@@ -122,7 +122,7 @@ function M.setup(env)
                             fregion = (footer.footer_content and footer.footer_content.dimen)
                                 or footer.dimen
                         end)
-                        UIManager:setDirty(footer, "ui", fregion)
+                        Repaint.setDirty(footer, "ui", fregion)
                     end
                     if region then
                         Plog.dlogd("footer_partial",

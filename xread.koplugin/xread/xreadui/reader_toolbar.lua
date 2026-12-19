@@ -470,7 +470,7 @@ function Toolbar:_inline(action, label, value_widget, suffix)
     if result ~= false and value_widget and type(value_widget.setText) == "function" and result ~= nil then
         value_widget:setText(tostring(result) .. tostring(suffix or ""))
     end
-    UIManager:setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
+    Repaint.setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
     return true
 end
 
@@ -947,7 +947,7 @@ function Toolbar:refreshFrontlightState()
         end
     end
     if changed and self.panel_dimen then
-        UIManager:setDirty(self,function() return "ui",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3)) end)
+        Repaint.setDirty(self,function() return "ui",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3)) end)
     end
     return changed
 end
@@ -1009,7 +1009,7 @@ function Toolbar:updateFromOptions(opts)
         end
     end
     if (icon_changed or text_changed) and self.panel_dimen then
-        UIManager:setDirty(self,function() return "ui",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3)) end)
+        Repaint.setDirty(self,function() return "ui",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3)) end)
     end
     return true
 end
@@ -1059,7 +1059,7 @@ function Toolbar:onShow()
     UIManager:nextTick(function()
         if not self.closed and live_toolbar==self then self._controls_ready=true end
     end)
-    UIManager:setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
+    Repaint.setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
 end
 function Toolbar:onCloseWidget()
     local region = self.panel_dimen and Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) or nil

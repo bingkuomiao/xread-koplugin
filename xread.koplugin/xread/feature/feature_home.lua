@@ -450,17 +450,14 @@ function M.setup(env)
                 return
             end
             local ok, Repaint = Err.safe("misc", "home.repaint.load", nil, require, "xread.xreadui.repaint")
-            local mode = "full"
-            Safe.safe(function()
-                local Device = require("device")
-                if Device and Device.hasEinkScreen and not Device:hasEinkScreen() then
-                    mode = "ui"
-                end
-            end)
-            if mode == "full" then
-                if ok and Repaint and Repaint.commit then Repaint.commit() end
+            local mode = "ui"
+            if ok and Repaint and Repaint.transition_mode then
+                Safe.safe(function() mode = Repaint.transition_mode() end)
+            end
+            if mode == "full" and ok and Repaint and Repaint.commit then
+                Repaint.commit()
             else
-                Err.safe("misc", "home.ui.dirty", nil, function() UIManager:setDirty("all", "ui") end)
+                Err.safe("misc", "home.ui.dirty", nil, function() Repaint.setDirty("all", mode) end)
             end
             if Autotest.enabled() then Autotest.log("menu_close_repaint mode=" .. mode) end
         end

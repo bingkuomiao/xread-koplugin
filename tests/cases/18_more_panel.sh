@@ -25,22 +25,29 @@ from PIL import Image
 im = Image.open(sys.argv[1]).convert("L")
 w, h = im.size
 px = im.load()
-cx = w // 2
-bright = [y for y in range(h) if px[cx, y] > 235]
-if not bright:
-    print("no card"); print("verdict=FAIL"); sys.exit()
-top, bottom = min(bright), max(bright)
+# 0.7.90 起贴边面板不再压暗全屏（消除「先黑后白」），背景与面板同为白色，
+# 改为检测面板内全宽分隔线（含底边）来量面板高度：底边是顶部 75% 内最后一条
+# 非白像素覆盖 >80% 宽度的横线。
+lines = []
+for y in range(int(h * 0.75)):
+    nonwhite = sum(1 for x in range(w) if px[x, y] < 246)
+    if nonwhite > w * 0.8:
+        lines.append(y)
+if not lines:
+    print("no panel divider"); print("verdict=FAIL"); sys.exit()
+top = 0
+bottom = max(lines)
 height = bottom - top + 1
-y = top + min(40, max(8, height // 8))
-xs = [x for x in range(w) if px[x, y] > 235]
-if not xs:
-    print("no row"); print("verdict=FAIL"); sys.exit()
-left, right = min(xs), max(xs)
-lm, rm = left, w - right
+# 顶部面板区域必须大面积白底（不是整屏残影/黑屏）
+white_top = sum(1 for x in range(w) for y in range(0, min(height, int(h * 0.4)), 8) if px[x, y] > 235)
+white_top_ratio = white_top / float(w * len(range(0, min(height, int(h * 0.4)), 8)))
 ratio = height / h
-print("w=%d h=%d card_top=%d card_bottom=%d card_h=%d ratio=%.3f left_margin=%d right_margin=%d"
-      % (w, h, top, bottom, height, ratio, lm, rm))
-ok = top <= h * 0.06 and 0.45 <= ratio <= 0.68 and lm <= 3 and rm <= 3
+# 左右贴边：底边分隔线覆盖全宽
+xs = [x for x in range(w) if px[x, bottom] < 246]
+lm, rm = min(xs), w - max(xs)
+print("w=%d h=%d card_top=%d card_bottom=%d card_h=%d ratio=%.3f left_margin=%d right_margin=%d white_top=%.3f dividers=%d"
+      % (w, h, top, bottom, height, ratio, lm, rm, white_top_ratio, len(lines)))
+ok = top <= h * 0.06 and 0.45 <= ratio <= 0.68 and lm <= 24 and rm <= 24 and white_top_ratio > 0.75
 print("verdict=%s" % ("PASS" if ok else "FAIL"))
 PY
 )

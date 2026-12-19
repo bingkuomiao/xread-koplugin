@@ -297,6 +297,9 @@ function XRead:showMoreListPanel(title, items, opts)
         on_close = dismiss,
         align = align,
         margin = edge_margin,
+        -- 0.7.90：贴边/半屏面板（更多、设置等）不压暗全屏，只刷新白色面板自身区域。
+        -- 原来 alpha 遮罩会让整屏重画：点击更多时先整屏压暗（黑）再出现白面板。
+        dim_backdrop = not flush,
     }
     dialog._owner = self
     self._more_panel_view = dialog

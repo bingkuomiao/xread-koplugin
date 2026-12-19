@@ -15,6 +15,7 @@ local Safe = require("xread.core.err").scope("overlay")
 local UIManager = require("ui/uimanager")
 local Repaint = require("xread.xreadui.repaint")
 local Err = require("xread.core.err")
+local Geom = require("ui/geometry")
 
 local M = {}
 
@@ -90,8 +91,10 @@ end
 function M.show(widget, opts)
     opts = opts or {}
     local channel = opts.channel or "default"
+    local old_region = nil
     if opts.replace ~= false then
         local old = live_by_channel[channel]
+        old_region = old and old._xread_refresh_region or nil
         live_by_channel[channel] = nil
         -- 旧实例的业务 on_close 由它自己的关闭路径负责；这里只关 widget，
         -- 避免同一份「保存草稿 / 清引用」被执行两次。
@@ -142,7 +145,20 @@ function M.show(widget, opts)
     -- 0.7.80：如果刚从 defer 关闭解冻，旧面板的像素还留在缓冲/屏幕上；
     -- 这张卡只标了自身局部区域，必须整屏补一次脏，否则旧面板残影会留在四周。
     if resumed_deferred and show_dimen ~= nil then
-        Safe.safe(function() Repaint.setDirty("all", "full") end)
+        -- 0.7.90：defer 解冻后仍需补刷旧面板/新面板覆盖的足迹，但不再用整屏 full
+        -- （那是切换更多/设置时的黑闪）。局部面板走旧∪新矩形 + 非闪模式；压暗全屏
+        -- 面板 show_dimen 为 nil 不会走到这里。
+        local restore = show_dimen
+        if old_region then
+            local x = math.min(old_region.x or 0, show_dimen.x or 0)
+            local y = math.min(old_region.y or 0, show_dimen.y or 0)
+            local right = math.max((old_region.x or 0) + (old_region.w or 0),
+                (show_dimen.x or 0) + (show_dimen.w or 0))
+            local bottom = math.max((old_region.y or 0) + (old_region.h or 0),
+                (show_dimen.y or 0) + (show_dimen.h or 0))
+            restore = Geom:new{ x = x, y = y, w = right - x, h = bottom - y }
+        end
+        Safe.safe(function() Repaint.setDirty("all", Repaint.transition_mode(), restore) end)
     end
     if opts.commit == true then
         Repaint.commit()

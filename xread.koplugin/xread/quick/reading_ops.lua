@@ -45,7 +45,9 @@ function M.setup(env)
         self._reading_stats_view = view
         -- 从工具栏/面板关闭后的延迟「恢复旧区域」已过期：阅读记录整页覆盖全屏，
         -- 不能再让 120ms 后的 dialog.restore 在其上补刷一块旧面板区域（连闪第二下）。
-        local okDt, DialogTransition = pcall(require, "xread.xreadui.dialog_transition")
+        local okDt, DialogTransition = Err.safe("misc", "quick.reading_ops.dt", nil, function()
+            return require("xread.xreadui.dialog_transition")
+        end)
         if okDt and DialogTransition and DialogTransition.cancel_pending then
             DialogTransition.cancel_pending()
         end

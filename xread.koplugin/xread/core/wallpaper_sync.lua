@@ -63,7 +63,7 @@ local function removePath(p)
     if not mode then return true end
     if mode == "directory" then
         local names = {}
-        local ok = pcall(function()
+        local ok = Err.safe("wallpaper", "remove.list", nil, function()
             for name in lfs.dir(p) do
                 if name ~= "." and name ~= ".." then names[#names + 1] = name end
             end

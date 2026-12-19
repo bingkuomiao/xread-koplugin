@@ -1,0 +1,127 @@
+#!/bin/bash
+# TC-227 0.7.90：页面切换/更多面板消除整屏黑白闪
+# ① Repaint.transition_mode：e-ink -> "[partial]"（不触发 GC16 full 反相），非 e-ink -> ui；
+# ② 开书 resume_render / 换文档 settle / 回首页 unpark,resume 均走 transition_mode，不再 full_mode；
+# ③ 更多/设置等贴边白面板 dim_backdrop=false：不压暗全屏、只刷新面板矩形，关闭也按该矩形恢复；
+# ④ Modal/Overlay 不再在 deferred 恢复时 setDirty("all","full")；
+# ⑤ 版本号推进到 0.7.90。
+CASE_ID="227_0790_contracts"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-227 0.7.90 页面切换/更多面板无黑闪契约"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+def read(rel): return (root / rel).read_text(encoding="utf-8")
+
+meta = read("_meta.lua")
+assert 'version = "0.7.90"' in meta, "版本号未推进到 0.7.90"
+
+rp = read("xread/xreadui/repaint.lua")
+for token in (
+    "function M.transition_mode()",
+    'if ok and eink then return "[partial]" end',
+    'return "ui"',
+    'M.setDirty("all", mode)',
+    'M.setDirty("all", M.transition_mode())',
+    'perf("resume_render gen=%s mode=%s"',
+):
+    assert token in rp, "repaint 缺少非闪切换契约: %s" % token
+def func_body(text, header):
+    i = text.index(header)
+    j = text.find("\nfunction ", i + len(header))
+    return text[i:j if j > 0 else len(text)]
+resume_body = func_body(rp, "function M.resume_render")
+assert "M.full_mode()" not in resume_body, "resume_render 仍在使用整屏 full_mode"
+settle_body = func_body(rp, "function M.full_if_changed")
+assert "M.full_mode()" not in settle_body, "full_if_changed settle 仍在使用整屏 full_mode"
+assert rp.count('M.setDirty("all", M.transition_mode())') >= 2, "resume/settle 未全部切到 transition_mode"
+
+hv = read("xread/xreadui/home_view.lua")
+assert "local mode = Repaint.transition_mode()" in hv, "HomeView.unpark 未走 transition_mode"
+assert "Repaint.setDirty(live_widget, Repaint.transition_mode())" in hv, "HomeView.resume 未走 transition_mode"
+assert "rebuilt and Repaint.full_mode()" not in hv, "HomeView 仍按 rebuilt 整屏 full"
+
+mp = read("xread/xreadui/modal.lua")
+for token in (
+    "local dim_backdrop = opts.dim_backdrop ~= false",
+    "if dim_backdrop then",
+    "if dim_backdrop then UICommon.dimBackdrop(bb, x, y, self.dimen.w, self.dimen.h) end",
+    "local clean_region = d and d._xread_refresh_region or nil",
+    "UIManager:close(d, clean_mode, clean_region)",
+    "Repaint.setDirty(\"all\", clean_mode, clean_region)",
+    "show_dimen = (not dim_backdrop) and d._xread_panel_rect or nil",
+):
+    assert token in mp, "modal 缺少无遮罩/区域刷新契约: %s" % token
+
+ov = read("xread/ui/overlay.lua")
+assert 'Repaint.setDirty("all", "full")' not in ov, "overlay 解冻恢复仍是整屏 full"
+assert 'Repaint.setDirty("all", Repaint.transition_mode(), restore)' in ov, "overlay 解冻恢复未走局部非闪模式"
+assert "old_region = old and old._xread_refresh_region or nil" in ov, "overlay 未记录旧面板区域"
+
+mpan = read("xread/ui/more_panel.lua")
+assert "dim_backdrop = not flush" in mpan, "更多/贴边面板未关闭全屏压暗"
+
+fh = read("xread/feature/feature_home.lua")
+assert 'local mode = "full"' not in fh, "菜单关闭补刷仍固定 full"
+assert "Repaint.transition_mode" in fh, "菜单关闭补刷未走 transition_mode"
+
+lj = "/opt/koreader/lib/koreader/luajit"
+for rel in ("xread/xreadui/repaint.lua", "xread/xreadui/home_view.lua", "xread/xreadui/modal.lua",
+            "xread/ui/overlay.lua", "xread/ui/more_panel.lua", "xread/feature/feature_home.lua",
+            "xread/core/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/ui/info_panel.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
+print("0790_contracts=1")
+PY
+[ "$?" -eq 0 ] || fail "0.7.90 静态契约未通过"
+
+# 纯 Lua 单测：真机 e-ink 模式选择为 [partial]；模拟器为非 e-ink 仍 ui。
+LUA_TEST="/tmp/xread_0790_transition_test.lua"
+cat > "$LUA_TEST" <<'LUA'
+local plugin_root = assert(arg[1])
+local fake_eink = false
+package.preload["ui/uimanager"] = function() return { setDirty = function() end, _repaint = function() end } end
+package.preload["xread.core.timer"] = function() return { after = function() return "t" end, cancel = function() end } end
+package.preload["logger"] = function() return { info = function() end, dbg = function() end, warn = function() end } end
+package.preload["ui/geometry"] = function() return { new = function(self, t) return t end } end
+package.preload["xread.xreadui.modal_geometry"] = function() return {} end
+local function errsafe(m, op, ctx, fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, a = pcall(fn, ...)
+    if ok then return a end
+    return false
+end
+local function scoped_safe(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, a = pcall(fn, ...)
+    if ok then return true, a end
+    return false
+end
+package.preload["xread.core.err"] = function()
+    return {
+        scope = function() return { safe = scoped_safe, probe = function(fn, ...) return pcall(fn, ...) end } end,
+        probe = function(m, o, fn, ...) return pcall(fn, ...) end,
+        safe = errsafe,
+    }
+end
+package.preload["device"] = function()
+    return { hasEinkScreen = function() return fake_eink end }
+end
+package.path = plugin_root .. "/?.lua;" .. package.path
+local R = dofile(plugin_root .. "/xread/xreadui/repaint.lua")
+assert(type(R.transition_mode) == "function", "缺少 Repaint.transition_mode")
+fake_eink = false
+assert(R.transition_mode() == "ui", "非墨水屏应保持 ui，实际=" .. tostring(R.transition_mode()))
+fake_eink = true
+assert(R.transition_mode() == "[partial]", "墨水屏应返回 [partial]，实际=" .. tostring(R.transition_mode()))
+assert(R.transition_mode() ~= "full", "墨水屏切换模式不得返回 full")
+print("transition_unit=1")
+LUA
+/opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "页面切换非闪模式纯 Lua 单测未通过"
+[ -f "$LUA_TEST" ] && rm -f "$LUA_TEST"
+
+case_finish
