@@ -107,7 +107,7 @@ local hoff = W.texts({ on = false })
 print("cardoff=" .. tostring(hoff))
 local sp = W.spec({ on = true, connected = true, ssid = "MyHomeWiFi", iface = "wlan0",
     ipv4 = "192.168.1.8", mac = "aa:bb:cc:dd:ee:ff" })
-print("spec=" .. tostring(sp.title) .. "/" .. tostring(sp.groups[1].title) .. "/" .. tostring(#sp.groups[1].rows))
+print("spec=" .. tostring(sp.title) .. "/" .. tostring(sp.groups[1].title or "") .. "/" .. tostring(#sp.groups[1].rows))
 local spoff = W.spec({ on = false })
 print("specoff=" .. tostring(spoff.groups[1].rows[1].value) .. "/" .. tostring(spoff.groups[1].rows[2].value)
     .. "/rows=" .. tostring(#spoff.groups[1].rows))
@@ -119,10 +119,10 @@ echo "$unit_out" | grep -q 'info on=true connected=true ssid=MyHomeWiFi' || fail
 echo "$unit_out" | grep -q 'offwifi=未连接' || fail "Wi-Fi 关闭文案错误：$unit_out"
 echo "$unit_out" | grep -q 'offinfo on=false ssid=\[\]' || fail "Wi-Fi 关闭明细错误：$unit_out"
 echo "$unit_out" | grep -q 'nobatt=--%' || fail "电量缺失兜底错误：$unit_out"
-echo "$unit_out" | grep -q 'card head=MyHomeWiFi note=状态：已连接|接口：wlan0|IP 地址：192.168.1.8|MAC 地址：aa:bb:cc:dd:ee:ff' \
+echo "$unit_out" | grep -q 'card head=MyHomeWiFi note=连接状态：已连接|网络接口：wlan0|网络地址：192.168.1.8|物理地址：aa:bb:cc:dd:ee:ff' \
     || fail "Wi-Fi 信息弹窗文案错误：$unit_out"
 echo "$unit_out" | grep -q 'cardoff=Wi-Fi 未开启' || fail "Wi-Fi 关闭时弹窗标题错误：$unit_out"
-echo "$unit_out" | grep -q 'spec=我的网络/网络信息/5' || fail "Wi-Fi 信息卡分组字段数量错误：$unit_out"
+echo "$unit_out" | grep -q 'spec=我的网络//5' || fail "Wi-Fi 信息卡分组字段数量错误：$unit_out"
 echo "$unit_out" | grep -q 'specoff=未开启/已关闭/rows=2' || fail "Wi-Fi 关闭时信息卡兜底错误：$unit_out"
 
 case_finish

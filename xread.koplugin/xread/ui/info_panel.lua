@@ -73,6 +73,9 @@ function InfoPanel:show()
     for _i, group in ipairs(spec.groups or {}) do
         if group.title and group.title ~= "" then
             rows[#rows + 1] = MB.group_title(group.title)
+        else
+            -- 0.7.71：无分组标题时补一小段标题与卡片间的呼吸位，避免分割线贴着卡片顶边。
+            rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
         end
         local card_rows = {}
         for _j, r in ipairs(group.rows or {}) do

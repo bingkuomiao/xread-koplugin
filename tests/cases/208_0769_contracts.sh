@@ -24,7 +24,7 @@ assert '_("我的网络")' in wifi, "Wi-Fi 弹窗标题不是「我的网络」"
 assert '"Wi-Fi 信息"' not in wifi, "Wi-Fi 弹窗仍残留旧标题"
 assert "require(\"xread.ui.info_panel\")" in wifi and "InfoPanel.new(M.spec(info)):show()" in wifi, \
     "Wi-Fi 弹窗未走 InfoPanel 分组卡片"
-assert 'title = _("网络信息")' in wifi, "Wi-Fi 弹窗缺少网络信息分组标题"
+assert 'title = _("网络信息")' not in wifi, "0.7.71 起 Wi-Fi 弹窗不应再有网络信息分组标题"
 mb = read("xread/ui/message_box.lua")
 assert "left_align = opts.left_align == true" in mb, "MessageBox 未透传 left_align"
 card = read("xread/ui/dialog_card.lua")

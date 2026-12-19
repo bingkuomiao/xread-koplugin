@@ -2,13 +2,13 @@
 
 > 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-19
 >
-> **当前线上版本 v0.7.70**：`xread.koplugin_v0.7.70_20261219-0135.tar.gz`（593363 B，md5 `6255b776a6a6fdf9c9591a0b6f504137`）
-> 配套 `zip`（717811 B，md5 `21fdcb9e9da140814e951230f03e1c73`）与 `filelist.json`（292 B，md5 `93c1e6a700a69843ea2db8e1af259246`）已同步；0.7.70 已发布到 `http://192.168.31.51:7777/reader3/webdav/plugin/`，四件 + filelist 全部 PUT 201、回拉 md5/字节数逐项一致；飞书 koplugin 文件夹已归档并回拉校验一致（tar `Hfc0b9RIbojPDLx9TbwcjUgM6kf`、tar.md5 `AKiYbVVYYoyZzMxDRlncCVh56le`、zip `PCZJbkvbvoHrAgxm8o1cGYJA6Gb`、zip.md5 `O8yXbK60LoInxSxbUBKcoNBK6nd`）。
-> 0.7.70 变更（真机 PW3 六项反馈）：①Wi-Fi 信息弹窗改用「关于本机」同款 `InfoPanel` 分组卡片（网络信息：网络名称/状态/接口/IP 地址/MAC 地址 + 灰色提示）；②默认正文字号 25→23，字号预设加入 23；③测试管理「引擎加载进度」默认改为隐藏（`open_progress` 默认 `hide`，已显式保存 `center` 的用户保持不变）；④修复正文「设置」等模态弹窗在 PW3 上显示不全/旧正文黑字透出：大面板上屏、重建与关闭统一改用清底刷新模式 `[partial]`（REAGL 区域全清、无整屏黑闪），覆盖设置/书内设置/缓存/服务/表单面板；⑤「我的书架」「本地书架」第 1 页底部左箭头现在可点并回「我的首页」；⑥接入 Kindle 原生合盖熄屏/锁屏：启动时若用户从未设置过 `kindle_hall_effect_sensor_enabled` 则默认开启霍尔传感器，已有用户选择（原生菜单「Disable cover events」）原样保留。
+> **当前线上版本 v0.7.71**：`xread.koplugin_v0.7.71_20261219-0848.tar.gz`（593526 B，md5 `f6e5316f588cf7168a72323ced16d9a3`）
+> 配套 `zip`（718015 B，md5 `5ff38c7f6b6015717f2b739ff9af46f1`）与 `filelist.json`（292 B，md5 `a7d7c6c4bf8aadd9b3b01ffbef9738be`）已同步；0.7.71 已发布到 `http://192.168.31.51:7777/reader3/webdav/plugin/`，四件 + filelist 全部 PUT 201、回拉 md5/字节数逐项一致；飞书 koplugin 文件夹已归档并回拉校验一致（tar `GTK3bYhyJokNPexkwzWcbOjF6Og`、tar.md5 `KWM1bqhCwoGKkSxV3zScNWWv6Zd`、zip `FeaNbLYceo5NGDxwtgwcW0Bs6Of`、zip.md5 `OuqFbluDzoYZamxNi2ZcbGjE60c`、filelist `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
+> 0.7.71 变更（真机 0.7.70 反馈细化）：「我的网络」弹窗去掉小标题「网络信息」并在信息卡顶部增加 12dp 留白，网络名称显示值加黑加粗，左侧标签统一为四个汉字（网络名称/连接状态/网络接口/网络地址/物理地址）。
 > **发布后端：`http://192.168.31.51:7777`**（0.7.66 起；本机 `127.0.0.1:7777` 已不监听，历史 0.7.19~0.7.20 用的是本机 7777）。WebDAV 根是 `/reader3/webdav/`（**没有用户名段**），发布目录即 `PUT /reader3/webdav/plugin/<包名>`；集合的 `GET` 返回 405，列目录用 `PROPFIND` + `Depth: 1`（返回的 href 以 `/plugin/` 开头）。Web 控制台入口 `…/#/`，`#/` 是前端路由，配置地址时不要带。
 > 上传路径务必带结尾斜杠，否则会落在 dav 根生成 `pluginxread…` 这类垃圾文件（0.7.14 踩过一次，已删净）。`192.168.31.51:7777` 上同名覆盖 `PUT` 返回 500，必须先 `DELETE` 再 `PUT`（0.7.67 实测：DELETE 200/404 → PUT 201）；`filelist.json` 同样先 DELETE 再 PUT。tar/zip 都是新文件名，不受影响。
-> 保留 3 个版本：**0.7.70 / 0.7.69 / 0.7.68**，每个版本只留 1 组四件（0.7.70 上线后已按 KEEP=3 删除 0.7.67 四件）；目录里另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
-> **回退到 v0.7.69**：`xread.koplugin_v0.7.69_20261218-2315.tar.gz`（613618 B，md5 `2c1b1348c89d1803ca5a1da1ac35b8ad`）；再退一档用 `xread.koplugin_v0.7.68_20261218-2218.tar.gz`（613259 B，md5 `8e5740ff0c20e62414f78976a1d14cd0`）。
+> 保留 3 个版本：**0.7.71 / 0.7.70 / 0.7.69**，每个版本只留 1 组四件（0.7.71 上线后已按 KEEP=3 删除 0.7.68 四件）；目录里另有 0.6.2xx 历史归档，未清理（列目录按语义版本挑最新，留着不影响）。
+> **回退到 v0.7.70**：`xread.koplugin_v0.7.70_20261219-0135.tar.gz`（593363 B，md5 `6255b776a6a6fdf9c9591a0b6f504137`）；再退一档用 `xread.koplugin_v0.7.69_20261218-2315.tar.gz`（613618 B，md5 `2c1b1348c89d1803ca5a1da1ac35b8ad`）。
 > 下文各版本章节保留为历史记录；发布流程以「二、发布流程」与 `xread.koplugin/tools/release.sh` 为准。
 > 出包规范：**一次出两个包**——`tar.gz` 为发布版（进 `filelist.json`，插件自动更新只装它）、`zip` 为测试版（同源码同 stamp，不进 filelist，手动下载装本地包验灰度）；两包各自带 `.md5`，内部连打两次验 `REPRODUCIBLE`。`dev/`（autotest 注入）不进任何包。
 > 目标：**把规范命名的包放进服务端 plugin 目录，真机「关于本机 → 检查更新」即自动挑最新版本安装；手动放包与 `tools/release.sh` 出包完全等价。没有 manifest 清单，目录里的包本身就是唯一事实来源。**

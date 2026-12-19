@@ -28,8 +28,7 @@ assert "function M.show()" in wifi, "缺少 show"
 assert 'require("xread.ui.info_panel")' in wifi, "未引用 info_panel"
 assert "InfoPanel.new(M.spec(info)):show()" in wifi, "show 未走 InfoPanel"
 assert 'title = _("我的网络")' in wifi, "弹窗标题不是「我的网络」"
-assert 'title = _("网络信息")' in wifi, "缺少「网络信息」分组标题"
-for label in ("网络名称", "状态", "接口", "IP 地址", "MAC 地址"):
+for label in ("网络名称", "连接状态", "网络接口", "网络地址", "物理地址"):
     assert '_("%s")' % label in wifi, "缺少 Wi-Fi 字段：%s" % label
 assert "MessageBox.show{" not in wifi, "仍走旧的 MessageBox 单段文案"
 
