@@ -367,6 +367,10 @@ end
 function ReadingStats.getHomeStats() return getHomeStats() end
 function ReadingStats:init()
     Perf.begin("stats_init")
+    -- 0.7.71：全屏白页：墨水屏用清底模式（[partial]）显示/关闭，避免整屏 full 黑闪；
+    -- 同时声明为首页遮挡页，首页后台统计刷新不会在阅读记录页上再闪一块局部更新。
+    self._xread_refresh_mode = Repaint.panel_mode()
+    self._xread_home_occluder = true
     -- 默认展示「周」：日视图对大部分人只有今天一根柱子，周视图才能看出这周读了多少
     self.tab = "Week"
     self.data = loadData()
@@ -475,24 +479,23 @@ end
 function ReadingStats:rebuild()
     self.tabs_frame[1] = self:buildTabs()
     self.content_frame[1] = self:buildContent()
-    -- 切 tab 时面板已在屏、半透明遮罩与底下正文都没变，只有卡片内部内容换了。
-    -- 卡片是固定尺寸（L.card_w × L.card_h 不随 tab 变化）、不透明白底，居中于
-    -- L.left/L.top。因此只需对「卡片区域」做一次 full 区域刷：既清掉旧 tab 内容
-    -- 的 e-ink 残影，又不必整屏 full 黑闪（首次 show 的整屏基线刷在
-    -- showReadingStats 里已做）。同 key 交给 Repaint.paint 合并，快速连切只刷一次。
+    -- 切 tab 时整页白底与标题/关闭按钮不变，只有页签行和内容区换了。卡片实际铺满
+    -- 屏幕（Layout.stats 的 card_w=sw、card_h=sh），旧代码用 full 刷「卡片区域」
+    -- 等于每次切 tab 都整屏 full 黑闪。这里只刷页签+内容区，并用 panel_mode
+    -- （墨水屏 [partial] 清底 / LCD ui），既清残影又不走整屏 full。
     local L = self.L
-    if L and L.left and L.top and L.card_w and L.card_h then
+    if L and L.left and L.top and L.inner_w and L.header_h then
         local safety = 4
-        local card_rect = {
-            x = math.max(0, L.left - safety),
-            y = math.max(0, L.top - safety),
-            w = L.card_w + 2 * safety,
-            h = L.card_h + 2 * safety,
+        local top = (L.top or 0) + scaled(8) + L.header_h
+        local region = {
+            x = math.max(0, (L.left or 0) + L.pad - safety),
+            y = math.max(0, top - safety),
+            w = math.min(self.dimen.w, L.inner_w + 2 * safety),
+            h = math.min(self.dimen.h, L.tabs_h + L.content_h + 2 * safety),
         }
-        Repaint.paint("reading_stats.tab", "full", card_rect)
+        Repaint.paint("reading_stats.tab", Repaint.panel_mode(), region)
     else
-        -- 布局信息缺失时退回整屏刷，保证内容一定被刷干净。
-        Repaint.commit()
+        Repaint.setDirty(self, Repaint.panel_mode())
     end
 end
 function ReadingStats:buildContent()
@@ -725,6 +728,9 @@ function ReadingStats:onClose()
     return true
 end
 function ReadingStats:close()
-    Repaint.close(self)   -- 0.6.132：close 自带整屏 full
+    if self._closed then return end
+    self._closed = true
+    Repaint.cancel_paint("reading_stats.tab")
+    Repaint.close(self)
 end
 return ReadingStats

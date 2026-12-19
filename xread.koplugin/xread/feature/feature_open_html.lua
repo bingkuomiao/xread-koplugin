@@ -88,8 +88,9 @@ function M.open(ctx, self, path, after_open)
             owned_freeze = false
             -- 已换成 Repaint.suspend_render/resume_render 的自带实现。
             local resumed = false
+            -- resume_render 内部已解除冻结并排唯一一次整屏 full（新文档首帧），
+            -- 不再追加第二次 full（同 tick 重复标脏）。
             guard(function() resumed = Repaint.resume_render(freeze_gen) end)
-            guard(function() Repaint.setDirty(nil, "full") end)
             -- 0.7.20（P2）：这一帧就是用户看到的首帧。挂在「上屏完成」而不是 setDirty，
             -- 否则量的还是「发起刷」，和 reader_open 是同一个盲区。
             guard(function()
@@ -117,9 +118,11 @@ function M.open(ctx, self, path, after_open)
             -- 在快设备上是纯浪费（实测三帧 MD5 完全一致，每换章多黑闪两次）。
             -- 改成比对缓冲指纹：画面没变就不刷，慢设备上迟到的重绘仍会被清掉。
             UIManager:nextTick(function()
-                local base = Repaint.screen_fingerprint()
-                Repaint.full_if_changed("reader.switch.settle1", 0.35, base)
-                Repaint.full_if_changed("reader.switch.settle2", 1.1, base)
+                -- 两拍 settle 共享同一检查点：0.35s 补刷后推进 base，1.1s 若画面
+                -- 没再变化就跳过（旧实现两拍各自对比初始帧，常连刷两次 full）。
+                local watch = { base = Repaint.screen_fingerprint(), skipped = 0, fired = 0 }
+                Repaint.full_if_changed("reader.switch.settle1", 0.35, watch)
+                Repaint.full_if_changed("reader.switch.settle2", 1.1, watch)
             end)
         end
         -- 让「新页码」第一次出现在屏幕上时，一定与正文的整屏刷同一帧。

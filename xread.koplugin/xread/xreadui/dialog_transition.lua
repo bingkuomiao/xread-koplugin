@@ -63,8 +63,10 @@ function M.after_close(region, action, label)
             end
             -- New UI may be larger or smaller; its own show() dirties its
             -- complete frame. Repaint the OLD footprint on the current stack
-            -- even if the action opened another dialog (and changed token).
+            -- unless the action navigated to a full-screen page (which calls
+            -- cancel_pending(): its own full/clean refresh already covers old).
             UIManager:nextTick(function()
+                if token ~= M.generation then return end
                 M.restore(Geometry.union(old, current_modal_frame()))
             end)
         end)

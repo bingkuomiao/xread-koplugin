@@ -80,9 +80,11 @@ function M.setup(env)
             end,
         }
         self._catalog_view = view
-        -- 0.6.212：目录页迁 Overlay（通道单实例 + 关闭兜底）；刷新仍保持整屏 full。
-        Overlay.show(view, { channel = "catalog", commit = false })
-        Repaint.setDirty(view, "full")
+        -- 0.6.212：目录页迁 Overlay（通道单实例 + 关闭兜底）。
+        -- 0.7.71：大面板清底模式上屏/关闭（墨水屏 [partial]）；去掉追加的整屏 full，
+        -- 否则同 tick 合并升级成整屏 full 黑闪（每次点「目录」先黑一下）。
+        local mode = Repaint.panel_mode()
+        Overlay.show(view, { channel = "catalog", commit = false, show_mode = mode, repaint_mode = mode })
         Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
         return view
     end

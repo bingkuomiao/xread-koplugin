@@ -16,6 +16,7 @@
 
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
+local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
@@ -109,6 +110,15 @@ function InfoPanel:show()
         on_close = function()
             self.dialog = nil
             if on_close then on_close() end
+            -- 0.7.74：兜底真正关闭面板。✕ 是 panel_header 里的 CloseButton，
+            -- 它的 onTap 调本回调后 return true 吞掉 tap，Modal 的全屏 onTap
+            -- （request_close）收不到。若业务 on_close 没自己 close（如「我的网络」
+            -- 没传 on_close），面板就留在屏上吞掉所有后续点击 → 卡死只能重启。
+            -- 业务已关（如「关于本机」的 close_self）时 isWidgetShown 为 false，跳过，
+            -- 不重复 close。
+            if dialog and UIManager:isWidgetShown(dialog) then
+                Repaint.close(dialog)
+            end
         end,
     }
     self.dialog = dialog
@@ -128,15 +138,31 @@ end
 -- 面板已关闭 / key 不存在 / 行已销毁时返回 false，调用方不必再判空。
 function InfoPanel:set_value(key, text)
     local w = self.rows[key]
-    if not w or not w.value_widget or w._miu_closed then return false end
-    w.value_widget:setText(tostring(text or ""))
-    return true
+    if not w or not w.value_widget or w._miu_closed then return false, false end
+    local next_text = tostring(text or "")
+    local vw = w.value_widget
+    local prev = nil
+    if type(vw.getText) == "function" then
+        local ok, t = pcall(vw.getText, vw)
+        if ok then prev = t end
+    end
+    if prev == nil then prev = vw.text end
+    if prev ~= nil and tostring(prev) == next_text then
+        return true, false
+    end
+    vw:setText(next_text)
+    return true, true
 end
 
---- 改字后刷一次面板（只标脏面板；e-ink 用面板清底模式避免旧字残影）。
+--- 改字后局部刷一次：只刷面板 frame 区域、用面板清底模式（不整屏 ui 连闪，
+--- 又能在 e-ink 上清掉旧字残影）。
 function InfoPanel:repaint()
     local d = self.dialog
-    if d and not d._miu_closed then Repaint.setDirty(d, Repaint.panel_mode()) end
+    if not d or d._miu_closed then return end
+    local rect = d._xread_panel_rect
+    -- 面板 alpha=0.5 会让 UIManager 重画底层缓冲，但 refreshregion 只覆盖面板，
+    -- 物理刷新仅限这一块；面板外不会跟着闪，e-ink 用 [partial] 清残影。
+    Repaint.setDirty(d, Repaint.panel_mode(), rect)
 end
 
 --- 关闭面板（幂等）。

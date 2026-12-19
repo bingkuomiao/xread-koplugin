@@ -62,13 +62,15 @@ function M.show(opts)
         if on_close then Safe.safe(on_close) end
         local clean_mode = (d and d._xread_refresh_mode) or Repaint.panel_mode()
         if still_shown(d) then
+            d._xread_last_close_mode = clean_mode
             Err.safe("ui", "modal.close_fallback", nil,
                 function() UIManager:close(d, clean_mode) end)
+        elseif not (d and d._xread_last_close_mode) then
+            -- 业务关闭路径（Repaint.close(dialog)）已经带模式排过一次整屏刷新，
+            -- 这里只给「被外部裸 close 摘栈」兜底，避免同一次关闭再补刷一遍。
+            Err.safe("ui", "modal.close_repaint", nil,
+                function() Repaint.setDirty("all", clean_mode) end)
         end
-        -- 0.7.68：关闭面板不再整屏 full 黑闪；0.7.70：大面板改用清底模式（e-ink 为
-        -- no-merge partial），与上屏同模式，避免关窗后旧正文残影留在面板区域。
-        Err.safe("ui", "modal.close_repaint", nil,
-            function() Repaint.setDirty("all", clean_mode) end)
         closing = false
     end
 
@@ -147,6 +149,25 @@ function M.show(opts)
     -- 也供 Overlay.close 的兜底标脏保持一致。
     local panel_mode = opts.show_mode or Repaint.panel_mode()
     d._xread_refresh_mode = panel_mode
+    -- 0.7.71：记录面板 frame 在屏上的区域，供「检测中…/版本号回填」这类
+    -- 面板内文字更新只刷面板区域（不整屏 ui 连闪）。按 Overlay:paintTo 的
+    -- 定位规则（顶部贴边 / 右上 / 居中）算出真实屏幕矩形。
+    do
+        local ok_size, fsize = Safe.safe(function() return frame:getSize() end)
+        local fw = ok_size and fsize and tonumber(fsize.w) or sw
+        local fh = ok_size and fsize and tonumber(fsize.h) or math.floor(sh * 0.5)
+        local px, py = math.floor((sw - fw) / 2), math.floor((sh - fh) / 2)
+        if align == "top" then
+            py = edge_margin
+            if fh > sh - edge_margin then py = 0 end
+        elseif align == "top_right" and fh + edge_margin * 2 <= sh then
+            px = sw - fw - edge_margin
+            py = edge_margin
+        end
+        if px < 0 then px = 0 end
+        if py < 0 then py = 0 end
+        d._xread_panel_rect = Geom:new{ x = px, y = py, w = fw, h = fh }
+    end
     live = d
     d._request_close = request_close   -- autotest / 兜底外部关闭用
 

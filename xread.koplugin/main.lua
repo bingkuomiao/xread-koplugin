@@ -61,6 +61,8 @@ do
             os.rename(old, new)
         end)
     end
+    -- 0.7.75：屏保壁纸目录 <data>/xread/wallpaper/，启动时确保存在（只建不覆盖）。
+    guard(function() util.makePath(Paths.wallpaperDir()) end)
 end
 local BOOK_DIR = Paths.bookDir()
 Paths.set(BOOK_DIR)

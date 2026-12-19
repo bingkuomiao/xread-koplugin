@@ -93,6 +93,15 @@ local function foreground_over_home(home)
     return false
 end
 
+local function set_region_dirty(self, region)
+    if foreground_over_home(self) then
+        self._miu_occluded_stale = true
+        return false
+    end
+    UIManager:setDirty(self, function() return "ui", region end)
+    return true
+end
+
 function HomeWidget:_mark_dirty(kind, previous_region)
     if foreground_over_home(self) then
         -- Keep just one coalesced retry. The live Home layer may continue
@@ -121,7 +130,9 @@ function HomeWidget:_mark_dirty(kind, previous_region)
     elseif kind == "content" then region = self.content_dimen
     elseif kind == "page" then region = self.dimen
     else
-        Repaint.setDirty(self, Repaint.full_mode())
+        -- 未分区的整页更新（例如 showHome 原地刷新）也走 ui 区域刷新；
+        -- 不再无条件整屏 full（e-ink 每次 full 都是一次黑闪）。
+        UIManager:setDirty(self, "ui", self.dimen)
         return
     end
     if previous_region and region then region = previous_region:combine(region)
@@ -164,7 +175,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
             UIManager:setDirty(self,function() return "ui",region end)
         end
     else
-        Repaint.setDirty(self, Repaint.full_mode())
+        UIManager:setDirty(self, "ui", self.dimen or nil)
     end
 end
 
@@ -258,7 +269,7 @@ function HomeWidget:updateHeader(fields)
     local right=math.min(Screen:getWidth(),(changed_region.x or 0)+(changed_region.w or 1)+safety)
     local bottom=math.min(Screen:getHeight(),(changed_region.y or 0)+(changed_region.h or 1)+safety)
     local region=Geom:new{x=x,y=y,w=math.max(1,right-x),h=math.max(1,bottom-y)}
-    UIManager:setDirty(self,function() return "ui",region end)
+    set_region_dirty(self, region)
     return true
 end
 
@@ -331,7 +342,9 @@ function HomeWidget:updateDashboard(fields)
     local right=math.min(Screen:getWidth(),(changed_region.x or 0)+(changed_region.w or 1)+safety)
     local bottom=math.min(Screen:getHeight(),(changed_region.y or 0)+(changed_region.h or 1)+safety)
     local region=Geom:new{x=x,y=y,w=math.max(1,right-x),h=math.max(1,bottom-y)}
-    UIManager:setDirty(self,function() return "ui",region end)
+    -- 被全屏页/模态盖住时不刷这块区域：首页控件已更新，遮挡层关闭时
+    -- UIManager 会重画下层首页；现在刷会落在遮挡页面上闪一下。
+    set_region_dirty(self, region)
     return true
 end
 
@@ -467,7 +480,7 @@ function HomeWidget:updateBook(book_id)
     local right=math.min(Screen:getWidth(),slot.x+slot.w+safety)
     local bottom=math.min(Screen:getHeight(),slot.y+slot.h+safety)
     local region=Geom:new{x=x,y=y,w=math.max(1,right-x),h=math.max(1,bottom-y)}
-    UIManager:setDirty(self,function() return "ui",region end)
+    set_region_dirty(self, region)
     logger.info("[XRead][HomeBook] updated", "book=",key,"w=",tostring(slot.w),"h=",tostring(slot.h))
     return true
 end

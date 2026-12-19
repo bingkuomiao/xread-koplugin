@@ -32,14 +32,28 @@ function M.setup(env)
 
 
     function XRead:showReadingStats()
+        local existing = self._reading_stats_view
+        if existing and not existing._closed and UIManager:isWidgetShown(existing) then
+            return
+        end
         local ok, view = Err.safe("misc", "quick.reading_stats", nil, function() return ReadingStats:new{} end)
         if not ok then
             logger.warn("xread reading stats failed:", tostring(view))
             self:showInfo(_("阅读记录打开失败"))
             return
         end
-        UIManager:show(view)
-        Repaint.commit()
+        self._reading_stats_view = view
+        -- 从工具栏/面板关闭后的延迟「恢复旧区域」已过期：阅读记录整页覆盖全屏，
+        -- 不能再让 120ms 后的 dialog.restore 在其上补刷一块旧面板区域（连闪第二下）。
+        local okDt, DialogTransition = pcall(require, "xread.xreadui.dialog_transition")
+        if okDt and DialogTransition and DialogTransition.cancel_pending then
+            DialogTransition.cancel_pending()
+        end
+        Repaint.cancel_paint("dialog.restore")
+        -- 全屏页用清底模式上屏一次；不再追加 Repaint.commit() 整屏 full 黑闪。
+        UIManager:show(view, view._xread_refresh_mode or Repaint.panel_mode())
+        if Autotest.enabled() then Autotest.log("reading_stats_open=1") end
+        return view
     end
     -- 正文局部夜晚：只改文档样式，不动 Screen 反色，所以菜单和弹出页不受影响。 复用 applyParaIndent 的样式表入口，避免覆盖用户已有的 style tweaks。
     -- 书内「夜晚」只改正文颜色（不整屏反色），而页脚是 ReaderFooter 自己画的 白色 FrameContainer，于是出现「正文黑、页脚白」这种半截反色。

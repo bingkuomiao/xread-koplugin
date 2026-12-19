@@ -39,7 +39,9 @@ assert "-m.top_ratio * sh" not in at and "-m.top_ratio * Screen:getHeight()" not
 assert "math.floor((sh - card._card_h) / 2)" in at, "card_autotest 未按真实居中落点计算"
 
 info = read("xread/ui/info_panel.lua")
-assert 'Repaint.setDirty(d, "ui")' not in info and "Repaint.setDirty(d, Repaint.panel_mode())" in info, \
+assert 'Repaint.setDirty(d, "ui")' not in info and \
+    ("Repaint.setDirty(d, Repaint.panel_mode())" in info or \
+     "Repaint.setDirty(d, Repaint.panel_mode(), rect)" in info), \
     "InfoPanel 原地改字未使用 panel_mode"
 
 mbld = read("xread/ui/menu_builder.lua")
@@ -70,7 +72,7 @@ for rel in ("xread/ui/dialog_card.lua", "xread/ui/card_autotest.lua", "xread/ui/
         assert token not in txt, "%s 残留 Kindle 锁屏/霍尔标识: %s" % (rel, token)
 
 meta = read("_meta.lua")
-assert 'version = "0.7.73"' in meta, "版本号未推进到 0.7.73"
+assert 'version = "0.7.76"' in meta, "版本号未推进到 0.7.76"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/ui/dialog_card.lua", "xread/ui/card_autotest.lua",

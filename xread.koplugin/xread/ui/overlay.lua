@@ -50,10 +50,11 @@ function M.close(widget, opts)
     end
     widget._closed = true
     local close_mode = widget._xread_refresh_mode or "ui"
+    local close_region = widget._xread_refresh_region
     if opts.repaint == false then
         Safe.safe(function() UIManager:close(widget) end)
     else
-        Safe.safe(function() Repaint.close(widget, close_mode) end)
+        Safe.safe(function() Repaint.close(widget, close_mode, close_region) end)
     end
     -- 没把 widget 真正摘栈，_closed 已经置 true，后续按钮再走 close 会被直接 return。
     -- 这里统一查一次真实栈状态，仍在屏就强制摘掉，保证任何通道的弹层都能下屏。
@@ -61,7 +62,7 @@ function M.close(widget, opts)
         Err.safe("ui", "overlay.close_fallback", nil,
             function() UIManager:close(widget) end)
         Err.safe("ui", "overlay.close_repaint", nil,
-            function() Repaint.setDirty("all", close_mode) end)
+            function() Repaint.setDirty("all", close_mode, close_region) end)
     end
     return true
 end
@@ -95,7 +96,7 @@ function M.show(widget, opts)
         -- 旧实例的业务 on_close 由它自己的关闭路径负责；这里只关 widget，
         -- 避免同一份「保存草稿 / 清引用」被执行两次。
         if old and still_shown(old) then
-            Safe.safe(function() Repaint.close(old) end)
+            Safe.safe(function() Repaint.close(old, old._xread_refresh_mode, old._xread_refresh_region) end)
         end
     end
     if opts.dismiss_cards then
@@ -121,19 +122,32 @@ function M.show(widget, opts)
         Err.safe("ui", "overlay.retrack", nil,
             function() require("xread.ui.dialog_card").track(widget) end)
     end
-    if opts.show_mode == nil then opts.show_mode = "ui" end
-    UIManager:show(widget, opts.show_mode, opts.show_dimen)
+    if opts.show_mode == nil then opts.show_mode = opts.repaint_mode or "ui" end
+    -- 卡片（MessageBox/ProgressToast）只画中间一块白卡，不带整屏遮罩：
+    -- 没显式传区域时直接用卡片矩形，上屏/关窗都只刷新卡片那块，不整屏闪。
+    local show_dimen = opts.show_dimen
+    if show_dimen == nil and widget._card_rect then
+        show_dimen = widget._card_rect
+    end
+    -- 记录本次上屏的区域：关闭时只恢复该区域（工具栏面板/小卡片），
+    -- 不把一次局部弹层关掉变成整屏 ui 刷新。
+    if show_dimen ~= nil then widget._xread_refresh_region = show_dimen end
+    if opts.repaint_mode ~= nil then widget._xread_refresh_mode = opts.repaint_mode end
+    -- UIManager:show 自己会 setDirty(widget, show_mode, show_dimen)；对 alpha 遮罩
+    -- 还会把下层一起标脏（重画缓冲），因此不需要再额外 setDirty("all") 整屏刷一次。
+    -- 旧实现固定 setDirty("all", repaint_mode or "ui")：会把工具栏 fast 首帧直接
+    -- 升级成整屏 ui 刷新（点正文中部整屏一闪），也会让大面板同 tick 叠一次整屏。
+    UIManager:show(widget, opts.show_mode, show_dimen)
     if opts.commit == true then
         Repaint.commit()
-    else
-        -- 全量重画各层缓冲（防止旧弹层残留）；模式跟随调用方（默认 ui，大面板可传 "[partial]"）
-        Safe.safe(function() Repaint.setDirty("all", opts.repaint_mode or "ui") end)
     end
     if opts.geometry and widget.reportGeometry then
         Safe.safe(function() widget:reportGeometry(opts.geometry) end)
     end
     if opts.paint_sticky and widget.sticky then
-        Repaint.paint("overlay." .. channel, "full")
+        -- 只补刷卡片自身区域（整屏 full 会把每次提示/确认弹窗变成一次黑闪）。
+        local rect = widget._card_rect
+        Repaint.paint("overlay." .. channel, "ui", rect)
     end
     return widget
 end

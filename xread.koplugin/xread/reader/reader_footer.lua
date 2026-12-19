@@ -16,6 +16,20 @@ local M = {}
 
 local guard = Err.scope("ui", "footer.guard").safe
 
+-- 页脚刷新区域（只含页尾条），传给 setDirty 的 refreshregion：
+-- 旧调用 Repaint.setDirty(footer, "ui") 不带区域 ⇒ KOReader 按整屏刷新，
+-- 每次页码/章节文字变化都整屏 ui 一闪（夜晚切换后翻页最明显）。
+local function footer_region(footer)
+    local r
+    guard(function()
+        if footer and footer.footer_content then
+            r = footer.footer_content.dimen
+        end
+        if not r and footer then r = footer.dimen end
+    end)
+    return r
+end
+
 --
 -- 背景（「页尾页码先于正文出现」的机制）：
 --   KOReader 的 footer:updateFooterText(true) 在 force_repaint 分支里做的是
@@ -70,7 +84,7 @@ function M.refreshChapterNow(self, idx)
     -- 页码以 doc:getCurrentPage() 为准，钉章只会掩盖真实错误（用户实测：
     -- 正文 488、页尾 486 被锁死不动，正是这层保护在生效）。这里彻底移除。
     guard(function() footer:updateFooterText(true) end)
-    guard(function() Repaint.setDirty(footer, "ui") end)
+    guard(function() Repaint.setDirty(footer, "ui", footer_region(footer)) end)
     -- 能分清「落点那几拍重算没跑」还是「跑了但算错」。
     guard(function()
         local dname = doc and doc.file and doc.file:match("[^/\\]+$") or "-"
@@ -158,9 +172,9 @@ function M.forceComicFooterPaint(self, reason)
     end
     if sig then self._comic_footer_paint_sig = sig end
     guard(function() footer:updateFooterText(true) end)
-    -- updateFooterText(true) 内部会 widgetRepaint + setDirty；再补一次 footer 区域，
-    -- 防止 footer_content.dimen 尚未建立时那一帧被 UIManager 丢掉。
-    guard(function() Repaint.setDirty(footer, "ui") end)
+    -- updateFooterText(true) 内部会 widgetRepaint + setDirty；再补一次 footer 区域
+    -- （只含页尾条，不整屏），防止 footer_content.dimen 尚未建立时那一帧被丢掉。
+    guard(function() Repaint.setDirty(footer, "ui", footer_region(footer)) end)
     Plog.dlog("footer_paint", "force reason=%s pageno=%s pages=%s doc=%s",
         tostring(reason), tostring(footer.pageno), tostring(footer.pages),
         tostring(doc.file and doc.file:match("[^/\\]+$") or "-"))

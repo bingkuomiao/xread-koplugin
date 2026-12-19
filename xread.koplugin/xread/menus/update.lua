@@ -189,6 +189,23 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             }
         end
 
+        -- 0.7.76：屏保壁纸同步入口。把后端 WebDAV /wallpaper 目录的壁纸拉到本机
+        -- <data>/xread/wallpaper/。先关面板再触发，避免弹层叠加导致闪屏。
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
+        rows[#rows + 1] = MB.group_title(_("屏保壁纸"))
+        rows[#rows + 1] = MB.card({
+            MB.row(_("从服务器同步壁纸"), _(""), function()
+                Repaint.close(dialog)
+                UIManager:nextTick(function() self:syncWallpapers() end)
+            end),
+        })
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = TextBoxWidget:new{
+            text = _("把壁纸图片放到服务器 WebDAV 的 wallpaper 目录，点上方按钮同步到本机。"),
+            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
+            width = inner_w, alignment = "left",
+        }
+
         dialog = MB.card_panel{
             title = _("插件管理"), rows = rows,
             inner_w = inner_w, pad = pad, sh = sh, W = W,
@@ -213,6 +230,122 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             end
             Autotest.flush()
         end
+    end
+
+    -- 0.7.76：同步屏保壁纸（手动按钮入口，见 showBootManage）。
+    -- 后端 WebDAV /wallpaper → 本机 <data>/xread/wallpaper/。
+    -- 下载在子进程做；结果文件只回传纯文本摘要，壁纸二进制不经过它。
+    local function wallpaperResultPath()
+        local dir = os.getenv("TMPDIR")
+        if not dir or dir == "" then dir = "/tmp" end
+        return string.format("%s/xread_wallpaper_sync_%d.json", dir, os.time())
+    end
+
+    local function childSyncWallpapers(plugin, progress_path, result_path)
+        local function on_progress(done, total, name)
+            local n = tostring(name or ""):match("[^/\\]+$") or tostring(name or "")
+            Subproc.writeAtomic(progress_path,
+                tostring(done) .. "\t" .. tostring(total) .. "\t" .. n)
+        end
+        local ok, res, res_err = guard(function()
+            local client = plugin.client
+            if client and client.syncSettings then
+                client:syncSettings(function(k, d) return plugin:getSetting(k, d) end,
+                    { detach = true })
+            end
+            local Sync = require("xread.core.wallpaper_sync"):new{ client = client }
+            return Sync:sync{ on_progress = on_progress, timeout = 30 }
+        end)
+        local payload
+        if ok and type(res) == "table" then
+            payload = res
+        else
+            payload = { ok = false, err = tostring(res_err or res or "同步失败") }
+        end
+        local ok_enc, text = guard(function() return json_update.encode(payload) end)
+        Subproc.writeAtomic(result_path, (ok_enc and type(text) == "string")
+            and text or '{"ok":false,"err":"结果编码失败"}')
+    end
+
+    function XRead:syncWallpapers()
+        if self._wallpaper_syncing then
+            logger.info("xread wallpaper sync ignored: already running")
+            return
+        end
+        self._wallpaper_syncing = true
+        ProgressToast.show(_("正在同步屏保壁纸…"), {
+            title = _("屏保壁纸"), activity = _("同步中"), ack = true,
+        })
+        local function finish(ok, result)
+            self._wallpaper_syncing = false
+            ProgressToast.close()
+            Trapper:clear()
+            if ok then
+                local msg = T(_("同步完成：新增 %1 张，跳过 %2 张（已是最新），失败 %3 张。"),
+                    tostring(result.downloaded or 0), tostring(result.skipped or 0),
+                    tostring(result.failed or 0))
+                self:showInfo{ msg = msg }
+            else
+                self:showInfo{ title = _("同步失败"), msg = tostring(result.err or "未知错误") }
+            end
+        end
+        local function on_progress(pct, done, cnt, name)
+            ProgressToast.update(T(_("正在同步壁纸 %1%（%2/%3） %4"),
+                tostring(pct), tostring(done), tostring(cnt), tostring(name or "")))
+        end
+
+        if Subproc.available() then
+            local result_path = wallpaperResultPath()
+            local progress_path = result_path .. ".progress"
+            local pid = Subproc.start{
+                path = result_path, log_tag = "wallpaper_sync",
+                child = function() childSyncWallpapers(self, progress_path, result_path) end,
+            }
+            if pid then
+                local last_paint = 0
+                Subproc.watch(pid, {
+                    path = result_path, interval = .15, first = .1, timeout = 300,
+                    exit_reason = "同步进程异常退出", timeout_reason = "同步超时",
+                    on_poll = function()
+                        local text = Subproc.read(progress_path)
+                        if not text then return true end
+                        local done_n, total_n, name = text:match("^(%d+)\t(%d+)\t(.-)\r?\n?$")
+                        local t = (env.now_ms or os.time)()
+                        if done_n and t - last_paint >= 150 then
+                            last_paint = t
+                            local d, cnt = tonumber(done_n) or 0, tonumber(total_n) or 0
+                            on_progress(cnt > 0 and math.floor(d * 100 / cnt) or 0, d, cnt, name)
+                        end
+                        return true
+                    end,
+                    on_result = function(text)
+                        guard(os.remove, progress_path)
+                        local ok_dec, data = guard(function() return json_update.decode(text) end)
+                        if ok_dec and type(data) == "table" and data.ok then
+                            finish(true, data)
+                        else
+                            local why = ok_dec and type(data) == "table" and data.err or nil
+                            finish(false, { err = (why and why ~= "") and tostring(why) or "同步结果无法解析" })
+                        end
+                    end,
+                    on_fail = function(reason)
+                        guard(os.remove, progress_path)
+                        finish(false, { err = reason })
+                    end,
+                })
+                return
+            end
+        end
+        -- 退化：无子进程能力时同步跑（可能短暂阻塞，但保证有结论）
+        self:runQuiet(function()
+            local client = self.client
+            if client and client.syncSettings then
+                client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
+            end
+            local Sync = require("xread.core.wallpaper_sync"):new{ client = client }
+            local res = Sync:sync{ timeout = 20 }
+            if res.ok then finish(true, res) else finish(false, res) end
+        end)
     end
 
     local BOOT_RETRY_MAX = 200
@@ -425,6 +558,12 @@ install_about = function(XRead, env)
     local readable_error = env.readable_error
     function XRead:showAboutPanel(edge_panel)
         if self._about_panel_loading then return end
+        -- 关于本机已经在屏：直接回显，不重复建面板（避免旧面板/新面板交接闪一下）。
+        if self._about_panel and self._about_panel.dialog
+                and not self._about_panel.dialog._miu_closed
+                and UIManager:isWidgetShown(self._about_panel.dialog) then
+            return
+        end
         self._about_panel_loading = true
         self._about_panel_edge = edge_panel == true
         Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end)
@@ -456,7 +595,9 @@ install_about = function(XRead, env)
         self._about_server_fetching = true
         local function setRowLabel(label)
             local panel = self._about_panel
-            if panel and panel:set_value("server", label) then
+            if not panel then return end
+            local ok, changed = panel:set_value("server", label)
+            if ok and changed then
                 guard(function() panel:repaint() end)
             end
         end
@@ -580,7 +721,9 @@ install_about = function(XRead, env)
             if self._more_panel_view == dialog then self._more_panel_view = nil end
             self._about_server_row = nil
             self._about_panel = nil
-            Repaint.close(dialog)
+            -- 关闭后下一 tick 一定会开新面板（重新载入关于本机 / 检查更新弹窗）：
+            -- 用 defer 冻结，让新面板 show 时解冻并只刷一次，避免「关一次+开一次」连闪。
+            Repaint.close(dialog, "defer")
             UIManager:nextTick(fn)
         end
 

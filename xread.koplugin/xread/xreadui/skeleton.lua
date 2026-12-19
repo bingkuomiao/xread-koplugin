@@ -96,6 +96,10 @@ end
 --- 显示骨架屏。调用方负责在首页数据就绪后 close。
 function M.show(text)
     local widget = Skeleton:new{ skeleton_text = text or "正在恢复书架…" }
+    -- 0.7.74：必须用 "full" 整屏基线刷新。骨架屏是首屏白底 + 三个占位框，
+    -- 0.7.74 曾改成 panel_mode()（e-ink = "[partial]" no-merge），实测在 PW3 上
+    -- 局部刷新只画出文字、三个占位框只剩一条竖线，残影/绘制不完整；且骨架屏
+    -- 只在首次进入/关书回首页各出现一次，整屏 full 的开销可接受。回退到 full。
     UIManager:show(widget, "full")
     return widget
 end

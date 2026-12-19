@@ -163,6 +163,9 @@ function M.show(text, opts)
             -- 能收卡，避免卡片被点掉后任务还在后台跑、用户又能再点下载起第二个导出。
             dismissable = false,
             block_back = true,
+            -- sticky：其它弹层（确认框/面板）show 时 dismiss_cards 会保留 sticky 卡，
+            -- 下载/同步进行中不会被误关掉（旧实现卡被关但后台任务照跑，像"进度消失"）。
+            sticky = true,
             buttons = buttons,
             on_close = function()
                 -- 与 message_box 同一模式：所有关闭路径（取消按钮 / ✕ / 返回键 /

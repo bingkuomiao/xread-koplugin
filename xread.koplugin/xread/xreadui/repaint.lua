@@ -213,10 +213,15 @@ end
 -- @param mode string "ui" | "full"
 -- @param rect table|nil nil 表示整屏
 -- @param window number|nil 合并窗口（秒）
+local _PAINT_RANK = { ui = 1, partial = 2, ["[partial]"] = 3, full = 4 }
+local function paint_rank(mode)
+    return _PAINT_RANK[mode] or 1
+end
+
 function M.paint(key, mode, rect, window)
     key = tostring(key or "")
     if key == "" then return end
-    if mode ~= "full" and mode ~= "ui" then mode = "ui" end
+    if type(mode) ~= "string" or not _PAINT_RANK[mode] then mode = "ui" end
     M.stats.paint_requests = M.stats.paint_requests + 1
     if mode == "full" then M.stats.full_requests = M.stats.full_requests + 1 end
 
@@ -242,8 +247,8 @@ function M.paint(key, mode, rect, window)
         return
     end
 
-    if mode == "full" and pending.mode ~= "full" then
-        pending.mode = "full"
+    if paint_rank(mode) > paint_rank(pending.mode) then
+        pending.mode = mode
     end
     pending.rect = Geometry.union(pending.rect, rect)
     pending.merged = pending.merged + 1
@@ -335,7 +340,7 @@ end
 -- 同时递增 surface_gen 并撤销挂起的 after，避免 0.12s 后再多刷一次 full。
 -- 「关 A -> 立刻开 B」时 B 的 Modal.show/Repaint.commit 也在同一 tick 排 full，
 -- KOReader 的 _refresh 会对相交区域做合并（full 优先），仍是 1 次全刷。
-function M.close(widget, mode)
+function M.close(widget, mode, region)
     if not widget then return end
     surface_gen = surface_gen + 1
     M.cancel(SURFACE_KEY)
@@ -354,6 +359,7 @@ function M.close(widget, mode)
         local gen = M.suspend_render(DEFER_WINDOW)
         if gen then
             _freeze.defer_gen = gen
+            widget._xread_last_close_mode = "defer"
             UIManager:close(widget)
             M.stats.full_close_defer = (M.stats.full_close_defer or 0) + 1
             perf("close defer gen=%s", tostring(gen))
@@ -366,11 +372,17 @@ function M.close(widget, mode)
     -- 0.7.70：大面板在墨水屏上默认用 "[partial]" 清底（见 panel_mode）；调用方未显式
     -- 传 mode 时跟随 widget 上屏时记录的刷新模式，避免只清上屏、关窗仍走 ui。
     if not mode then mode = widget._xread_refresh_mode end
-    if (mode or "ui") == "full" then mode = M.full_mode() end
+    local requested_full = (mode == "full")
+    if requested_full then mode = M.full_mode() end
     local close_mode = mode or "ui"
-    UIManager:close(widget, close_mode)
-    M.stats.full_close = (M.stats.full_close or 0) + 1
-    perf("close mode=%s", tostring(close_mode))
+    if region == nil then region = widget._xread_refresh_region end
+    widget._xread_last_close_mode = close_mode
+    UIManager:close(widget, close_mode, region)
+    if close_mode == "full" then
+        M.stats.full_close = (M.stats.full_close or 0) + 1
+    end
+    perf("close mode=%s region=%s", tostring(close_mode),
+        region and "region" or "fullscreen")
 end
 
 ----------------------------------------------------------------------
@@ -512,16 +524,25 @@ end
 function M.full_if_changed(key, delay, baseline)
     key = tostring(key or "")
     if key == "" then return end
-    local st = _watch[key]
-    if not st or baseline ~= nil then
-        st = { base = baseline, skipped = 0, fired = 0 }
+    local st
+    if type(baseline) == "table" then
+        -- 共享检查点：多个 settle 拍（0.35s / 1.1s）看同一份 base，
+        -- 前一次补刷后推进 base，后一拍画面没再变就不再重复 full。
+        st = baseline
         _watch[key] = st
+    else
+        st = _watch[key]
+        if not st or baseline ~= nil then
+            st = { base = baseline, skipped = 0, fired = 0 }
+            _watch[key] = st
+        end
     end
     M.debounce(key, delay, function()
         if _watch[key] ~= st then return end
         local h = M.screen_fingerprint()
         if h == nil or st.base == nil then
             -- 指纹不可用：保持旧行为（宁可多刷一次也不留残影）
+            if h ~= nil then st.base = h end
             UIManager:setDirty("all", M.full_mode())
             st.fired = st.fired + 1
             return
@@ -552,6 +573,16 @@ function M.cancel(key)
     entry.cancelled = true
     Timer.cancel("repaint.db." .. key)
     _timers[key] = nil
+    return true
+end
+
+--- 撤销一个尚未发出的 paint 合并任务（例如全屏页面打开后，旧的局部恢复已过期）。
+function M.cancel_paint(key)
+    key = tostring(key or "")
+    local pending = _paints[key]
+    if not pending then return false end
+    _paints[key] = nil
+    Timer.cancel("repaint.paint." .. key)
     return true
 end
 

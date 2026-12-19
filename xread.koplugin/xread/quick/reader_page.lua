@@ -107,7 +107,14 @@ function M.setup(env)
                 if type(text) == "string" and text ~= SHARED._footer_painted_text then
                     SHARED._footer_painted_text = text
                     footer:updateFooterText(true)
-                    UIManager:setDirty(footer, "ui")
+                    -- 只刷页尾条区域：setDirty(footer,"ui") 不带 region 会整屏 ui
+                    -- 刷新，夜晚模式下每次翻页都整屏闪一下。
+                    local fregion
+                    guard(function()
+                        fregion = footer.footer_content and footer.footer_content.dimen
+                            or footer.dimen
+                    end)
+                    UIManager:setDirty(footer, "ui", fregion)
                     Plog.dlogd("footer_paint", "repaint=1 pageno=%s pages=%s text=%s",
                         tostring(footer.pageno), tostring(footer.pages), tostring(text))
                 end

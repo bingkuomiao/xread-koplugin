@@ -200,7 +200,8 @@ function GridShelfWidget:_change_page(delta)
         self:_build(old_page)
     end
     self._last_page_cache_hit = cached ~= nil
-    UIManager:setDirty(self, "ui")
+    -- 整页换页：用清底模式（墨水屏 [partial]）清整页残影，不再用整屏 full 黑闪。
+    Repaint.setDirty(self, self._xread_refresh_mode or "ui")
     self:_notify_page()
     Perf.finish("shelf_page_flip", "page=" .. tostring(next_page) .. " cache_hit=" .. tostring(cached ~= nil))
     return true
@@ -394,7 +395,7 @@ end
 function GridShelfWidget:updateItems()
     if self._miu_closed then return false end
     self:_build()
-    UIManager:setDirty(self, "ui")
+    Repaint.setDirty(self, self._xread_refresh_mode or "ui")
     return true
 end
 
@@ -431,7 +432,8 @@ function GridShelfWidget:onShelfNext() return self:_next() end
 function GridShelfWidget:onShelfPrevious() return self:_prev() end
 function GridShelfWidget:onBack() return self:_back() end
 function GridShelfWidget:onShow()
-    Repaint.setDirty(self, "full")
+    -- show 已按清底模式排了一次整屏刷新；这里不再追加 full（会把上屏刷新
+    -- 合并升级成整屏 full 黑闪）。
     self:_notify_page()
     if self.opts and self.opts.on_rendered then
         Timer.after(Timer.key_for(self, "on_rendered"), 0, function() Safe.safe(self.opts.on_rendered, self) end)
@@ -482,7 +484,9 @@ function GridShelfWidget:onRotation() return self:_schedule_dimension_refresh() 
 local FullShelfView = {}
 function FullShelfView.show(opts)
     local view = GridShelfWidget:new{opts = opts or {}}
-    UIManager:show(view)
+    local mode = Repaint.panel_mode()
+    view._xread_refresh_mode = mode
+    UIManager:show(view, mode)
     return view
 end
 

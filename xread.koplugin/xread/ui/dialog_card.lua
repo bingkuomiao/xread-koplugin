@@ -438,6 +438,8 @@ function Card:_build()
     local rx = math.floor((sw - rw) / 2)
     local ry = math.floor((sh - rh) / 2)
     self._card_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
+    -- 上屏/关窗/重建的刷新区域都对齐到卡片本身（Overlay 与 Repaint.close 读取）。
+    self._xread_refresh_region = self._card_rect
 end
 
 function Card:_redrawAfterRebuild(old_h, old_rect, mode)
@@ -547,14 +549,16 @@ end
 function Card:close()
     if self._closed then
         if UIManager:isWidgetShown(self) then
-            UIManager:close(self, Repaint.full_mode())
+            UIManager:close(self, "ui", self._xread_refresh_region)
         end
         return
     end
     self._closed = true
     M.untrack(self)
     if self.on_close then Safe.safe(self.on_close) end
-    Safe.safe(function() Repaint.close(self) end)   -- 0.6.132：close 自带整屏 full
+    -- Repaint.close 会取 widget._xread_refresh_region（卡片矩形）与 ui 波形：
+    -- 只恢复卡片覆盖的那块，不再整屏 ui 刷新。
+    Safe.safe(function() Repaint.close(self) end)
 end
 
 M.Card = Card
