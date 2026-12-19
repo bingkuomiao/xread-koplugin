@@ -1,13 +1,13 @@
 #!/bin/bash
-# TC-221 0.7.85：
+# TC-221 0.7.86：
 # ① 首页「我的书架」预览跟随 4x4 / 3x3 布局：4x4 为 4 列×2 行（最多 8 本），3x3 为 3 列×1 行（最多 3 本）。
 # ② 插件管理「屏保壁纸」同步按钮改用测试管理页同款 SegButton（cfont 15、120×seg_h、MB.ctl_row）。
 # ③ 恢复书架加载页只保留标题与提示，去掉下方占位卡/竖线。
-# ④ 版本号推进到 0.7.85。
+# ④ 版本号推进到 0.7.86。
 CASE_ID="221_0784_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-221 0.7.85 首页布局跟随/同步按钮同款/加载页去竖线"
+case_begin "TC-221 0.7.86 首页布局跟随/同步按钮同款/加载页去竖线"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.85"' in meta, "版本号未推进到 0.7.85"
+assert 'version = "0.7.86"' in meta, "版本号未推进到 0.7.86"
 
 home = read("xread/home/home_screen.lua")
 assert "Layout.shelf_grid(self:shelfLayoutMode())" in home, "首页未读取书架布局模式"
@@ -48,7 +48,7 @@ for rel in ("xread/home/home_screen.lua", "xread/home/layout.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0784_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.85 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.86 静态契约未通过"
 
 # 模拟器实跑：首页 3x3 / 4x4 布局跟随
 export XREAD_SHOT_PATH="$EMU_LOG_DIR/221_home_layout.png"

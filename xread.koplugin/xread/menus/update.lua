@@ -109,6 +109,16 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         return "home"
     end
 
+    -- 0.7.86：切换书架布局后立即重建当前首页，避免要翻页/重进首页才生效。
+    function XRead:refreshHomeForShelfLayout()
+        local hv = self._home_view
+        if not hv or hv._miu_closed then return false end
+        local ok = guard(function()
+            self:showHome(self._home_shelf_page or 1)
+        end)
+        return ok == true
+    end
+
     function XRead:showBootManage()
         local sw, sh = Screen:getWidth(), Screen:getHeight()
         local W = sw
@@ -176,7 +186,10 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                     if key == shelf_cur then return end
                     self:saveSetting("shelf_layout", key)
                     Repaint.close(dialog)
-                    UIManager:nextTick(function() self:showBootManage() end)
+                    UIManager:nextTick(function()
+                        self:refreshHomeForShelfLayout()
+                        self:showBootManage()
+                    end)
                 end,
                 { value_bold = active })
         end

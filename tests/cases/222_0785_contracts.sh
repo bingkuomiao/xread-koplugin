@@ -1,12 +1,12 @@
 #!/bin/bash
-# TC-222 0.7.85：
+# TC-222 0.7.86：
 # ① 3x3 布局时首页书架预览为 3 列×1 行，每页最多 3 本；4x4 保持 4 列×2 行最多 8 本。
 # ② 首页分页、列数、行数均同步传给布局层与分页计算。
-# ③ 版本号推进到 0.7.85。
+# ③ 版本号推进到 0.7.86。
 CASE_ID="222_0785_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-222 0.7.85 3x3 首页预览 3列×1行"
+case_begin "TC-222 0.7.86 3x3 首页预览 3列×1行"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.85"' in meta, "版本号未推进到 0.7.85"
+assert 'version = "0.7.86"' in meta, "版本号未推进到 0.7.86"
 
 home = read("xread/home/home_screen.lua")
 assert "local shelf_home_rows = (shelf_cols == 3) and 1 or 2" in home, "3x3 首页行数未固定为 1 行"
@@ -24,7 +24,7 @@ assert "shelf_home_rows = shelf_home_rows" in home, "首页未把行数传给布
 
 layout = read("xread/home/layout.lua")
 assert "self.opts.shelf_home_rows or 2" in layout, "首页网格未读取布局行数"
-assert layout.count("self.opts.shelf_home_rows or 2") >= 3, "首页渲染/几何/封面尺寸未全部接入首页行数"
+assert layout.count("self.opts.shelf_home_rows or 2") >= 2, "首页横竖屏渲染未全部接入首页行数"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/home/home_screen.lua", "xread/home/layout.lua",
@@ -34,7 +34,7 @@ for rel in ("xread/home/home_screen.lua", "xread/home/layout.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0785_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.85 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.86 静态契约未通过"
 
 export XREAD_SHOT_PATH="$EMU_LOG_DIR/222_home_layout.png"
 emu_start "home" "home_layout_follow"

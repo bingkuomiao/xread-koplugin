@@ -1,15 +1,15 @@
 #!/bin/bash
-# TC-220 0.7.85：
+# TC-220 0.7.86：
 # ① 插件管理「同步」按钮严格镜像：下载后删除本地 wallpaper 目录中不在远端图片
 #    清单里的旧图片/文件/子目录，结果回传 removed 数量并在完成提示中展示。
 # ② 顶栏电池图标按实际电量分 4 档（3/2/1/0 条竖线，对应 >66% / 34~66% / 1~33% / 0%），
 #    首页与正文顶栏同源；电量跨档时首页 header 与正文工具栏原地换图标。
 # ③ 模拟器实跑：100% / 66% / 33% / 0% 首页电池图标档位正确，updateHeader 100→66 即时切档。
-# ④ 版本号推进到 0.7.85。
+# ④ 版本号推进到 0.7.86。
 CASE_ID="220_0783_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-220 0.7.85 壁纸严格镜像与电池分档图标回归"
+case_begin "TC-220 0.7.86 壁纸严格镜像与电池分档图标回归"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import re, subprocess, sys
@@ -20,7 +20,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.85"' in meta, "版本号未推进到 0.7.85"
+assert 'version = "0.7.86"' in meta, "版本号未推进到 0.7.86"
 
 # 1) 壁纸同步严格镜像
 sync = read("xread/core/wallpaper_sync.lua")
@@ -79,7 +79,7 @@ for rel in ("xread/core/wallpaper_sync.lua", "xread/menus/update.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0783_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.85 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.86 静态契约未通过"
 
 # 运行时单测：壁纸严格镜像清理 + 电池档位映射 + Ui.set_icon
 TMPDIR_WP=$(mktemp -d /tmp/xread_wp_mirror_XXXXXX)

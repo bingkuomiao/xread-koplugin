@@ -706,6 +706,44 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "home_layout_immediate" then
+            -- 0.7.86：插件管理切换布局后无需翻页，首页预览立即重建生效。
+            UIManager:scheduleIn(6, function()
+                local old_mode = self:shelfLayoutMode()
+                local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_home_layout_now.png"
+                local function shot(tag)
+                    local f = base:gsub("%.png$", "_" .. tag .. ".png")
+                    pcall(function() Screen.bb:writePNG(f) end)
+                    Autotest.log("shot=" .. f)
+                end
+                local function snap()
+                    local v = self._home_view
+                    local o = v and v.opts or {}
+                    return tonumber(o.shelf_columns) or 0, tonumber(o.shelf_home_rows) or 0,
+                        #(o.shelf_books or {})
+                end
+                self:saveSetting("shelf_layout", "4x4")
+                self:refreshHomeForShelfLayout()
+                UIManager:scheduleIn(1.6, function()
+                    local c4, r4, n4 = snap()
+                    Autotest.logf("home_layout_immediate mode=4x4 cols=%d rows=%d books=%d", c4, r4, n4)
+                    shot("4x4")
+                    self:saveSetting("shelf_layout", "3x3")
+                    local refreshed = self:refreshHomeForShelfLayout()
+                    UIManager:scheduleIn(1.6, function()
+                        local c3, r3, n3 = snap()
+                        Autotest.logf("home_layout_immediate mode=3x3 refreshed=%s cols=%d rows=%d books=%d",
+                            tostring(refreshed), c3, r3, n3)
+                        shot("3x3")
+                        self:saveSetting("shelf_layout", old_mode)
+                        local pass = refreshed and c4 == 4 and r4 == 2 and n4 > 0 and n4 <= 8
+                            and c3 == 3 and r3 == 1 and n3 == 3
+                        Autotest.logf("flow=home_layout_immediate done verdict=%s",
+                            pass and "PASS" or "FAIL")
+                        UIManager:quit()
+                    end)
+                end)
+            end)
         elseif flow == "skeleton_view" then
             -- 0.7.84：恢复书架加载页只显示标题与提示，无下方占位竖线。
             UIManager:scheduleIn(4, function()
