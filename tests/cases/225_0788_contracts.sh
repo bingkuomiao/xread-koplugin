@@ -4,8 +4,8 @@
 # ② 自动休眠：优先复用 KOReader 内置 AutoSuspend（保持 Kindle t1 复位）；缺失时由 xread 兜底定时器接管。
 # ③ 盒盖休眠：首次升级到 0.7.88 默认开启 Kindle 霍尔传感器（覆盖 0.7.72 遗留的 false），之后尊重用户关闭；
 #    兜底触发前必须有 ReaderUI/FileManager 底座，避免重演「无 Screensaver UI → 唤醒后输入一直抑制」。
-# ④ 首页设置页新增「休眠管理」（自动休眠 / 合盖休眠）。
-# ⑤ 版本号推进到 0.7.88。
+# ④ 休眠管理（自动休眠 / 合盖休眠）0.7.91 起在插件管理页，不再放首页设置页。
+# ⑤ 版本号推进到 0.7.91。
 CASE_ID="225_0788_contracts"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.90"' in meta, "版本号未推进到 0.7.90"
+assert 'version = "0.7.91"' in meta, "版本号未推进到 0.7.91"
 
 skel = read("xread/xreadui/skeleton.lua")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"
@@ -32,7 +32,7 @@ for token in (
     "function M.setup(plugin)",
     "function M.suspend_now",
     "function M.ensure_cover_events",
-    "M.DEFAULT_IDLE_MINUTES = 10",
+    "M.DEFAULT_IDLE_MINUTES = 15",
     "kindle_hall_effect_sensor_enabled",
     "onToggleHallSensor",
     "hasHallSensor",
@@ -54,8 +54,10 @@ for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "o
     assert token not in main, "main.lua 不应重新内联霍尔代码: %s" % token
 
 settings = read("xread/menus/settings.lua")
+assert "休眠管理" not in settings and "AutoSleep" not in settings, "首页设置页仍残留休眠管理"
+update = read("xread/menus/update.lua")
 for token in ("休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idle_minutes", "AutoSleep.set_cover_enabled"):
-    assert token in settings, "设置页缺少休眠管理项: %s" % token
+    assert token in update, "插件管理页缺少休眠管理项: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/xreadui/skeleton.lua", "xread/core/autosleep.lua",
@@ -135,7 +137,9 @@ package.preload["apps/reader/readerui"] = function() return Reader end
 package.path = plugin_root .. "/?.lua;" .. package.path
 local AS = dofile(plugin_root .. "/xread/core/autosleep.lua")
 
-assert(AS.timeout_seconds(nil) == 600, "默认空闲阈值不是 10 分钟")
+assert(AS.timeout_seconds(nil) == 900, "默认空闲阈值不是 15 分钟")
+assert(AS.timeout_seconds(10) == 900, "旧 10 分钟设置未归一为 15 分钟")
+assert(AS.normalize_minutes(10) == 15 and AS.normalize_minutes(1) == 1, "分钟归一错误")
 assert(AS.timeout_seconds("5") == 300, "分钟转秒错误")
 assert(AS.timeout_seconds(0) == 0 and AS.timeout_seconds(-3) == 0, "关闭阈值语义错误")
 assert(AS.due(600, 600) == true and AS.due(599, 600) == false, "到期判定错误")
@@ -199,7 +203,7 @@ assert(timer_tasks["autosleep.idle"] ~= nil, "无 UI 拒绝后未安排重试")
 
 -- 有内置 AutoSuspend 时复用其计时，不再排第二套兜底定时器；设置页可同步改其阈值。
 local native = {
-    auto_suspend_timeout_seconds = 600,
+    auto_suspend_timeout_seconds = 900,
     last_action_time = 0,
     unsched = 0, unsched_k = 0, started = 0, started_k = 0,
 }
@@ -213,7 +217,7 @@ plugin._settings.auto_sleep_minutes = nil
 AS.reload(plugin)
 assert(AS.debug_state().mode == "native", "存在启用中的 AutoSuspend 时未复用原生")
 assert(timer_tasks["autosleep.idle"] == nil, "原生模式仍排了兜底定时器")
-assert(AS.get_idle_minutes(plugin) == 10, "设置页未读到原生 10 分钟阈值")
+assert(AS.get_idle_minutes(plugin) == 15, "设置页未读到原生 15 分钟阈值")
 AS.set_idle_minutes(plugin, 15)
 assert(native.auto_suspend_timeout_seconds == 900, "设置页改阈值未同步到原生 AutoSuspend")
 assert(gsettings.data["auto_suspend_timeout_seconds"] == 900, "设置页改阈值未持久化")

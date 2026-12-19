@@ -26,7 +26,7 @@ old_hint = "优先从服务端检查更新；不可用或无新版时"
 assert old_hint not in update, "关于本机仍残留旧提示文案"
 assert 'title = _("插件管理")' in update, "改名后的插件管理页标题不对"
 assert 'MB.group_title(_("亮度调节"))' in update, "插件管理页缺少「亮度调节」区域"
-assert "enabled = light_supported" in update and "当前设备不支持亮度调节。" in update, "无前光设备未展示亮度调节禁用态"
+assert "enabled = light_supported" in update and "本机不支持亮度调节。" in update, "无前光设备未展示亮度调节禁用态"
 assert "Frontlight.state()" in update and "Toolbar.buildLightControl" in update, "亮度调节未接入前光探测/控件"
 assert "require(\"xread.core.frontlight\")" in update, "update 未接入 frontlight 模块"
 

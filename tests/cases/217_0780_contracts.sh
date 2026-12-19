@@ -46,11 +46,12 @@ assert "self._xread_refresh_region = self._card_rect" in rebuild, \
 
 overlay = read("xread/ui/overlay.lua")
 assert "resumed_deferred = Repaint.resume_deferred() == true" in overlay, "Overlay 未记录 defer 接手状态"
-assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'Repaint.setDirty("all", "full")' in overlay, \
-    "Overlay 接手 defer 后局部卡片未补整屏脏区（旧面板残留）"
+assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_region' in overlay \
+    and 'Repaint.transition_mode()' in overlay, \
+    "Overlay 接手 defer 后未按旧∪新面板矩形 + transition_mode 刷新（0.7.90 防整屏反相）"
 
 meta = read("_meta.lua")
-assert 'version = "0.7.90"' in meta, "版本号未推进到 0.7.90"
+assert 'version = "0.7.91"' in meta, "版本号未推进到 0.7.91"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/ui/dialog_card.lua",

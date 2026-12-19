@@ -80,6 +80,7 @@ local SettingRows = require("xread.ui.setting_rows")
 local Font = require("ui/font")
 local PanelMetrics = require("xread.ui.panel_metrics")
 local Frontlight = require("xread.core.frontlight")
+local AutoSleep = require("xread.core.autosleep")
 local Screen = Device.screen
 
 local M = {}
@@ -125,6 +126,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local PM = PanelMetrics.new{ W = W, sh = sh }
         local pad, inner_w, hpad, content_w, row_h =
             PM.pad, PM.inner_w, PM.hpad, PM.content_w, PM.row_h
+        -- 0.7.91：新增休眠管理后内容变多，压缩本页行高与分组间距以保持整屏显示不滚动。
+        row_h = math.min(row_h, Screen:scaleBySize(36))
         local face_title, face_group, face_row, face_value, face_hint =
             PM.face_title, PM.face_group, PM.face_row, PM.face_value, PM.face_hint
         -- 0.7.77：label_w/ctl_w 供屏保壁纸那行复用「左标签 + 右按钮」的
@@ -135,7 +138,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_w = label_w, ctl_w = ctl_w,
             faces = { group = face_group, row = face_row, value = face_value },
-            title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
+            title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(8) },
         }
         local SegButton = SettingRows.segButton(Font:getFace("cfont", 15))
         local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
@@ -147,6 +150,11 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local shelf_cur = self:shelfLayoutMode()
         local dialog
         local close_self = function() Repaint.close(dialog) end
+        local function refreshBootManage()
+            if dialog then Repaint.close(dialog) end
+            Repaint.setDirty("all", Repaint.panel_mode())
+            self:showBootManage()
+        end
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = MB.group_title(_("开机界面"))
         local items = {}
@@ -165,15 +173,15 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 { value_bold = active })
         end
         rows[#rows + 1] = MB.card(items)
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
         rows[#rows + 1] = TextBoxWidget:new{
-            text = _("开机后自动进入的界面，下次开机生效。"),
+            text = _("下次开机生效。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
 
         -- 0.7.82：「我的书架」整页行列布局，4x4 或 3x3，选中后立即生效。
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
         rows[#rows + 1] = MB.group_title(_("书架布局"))
         local layout_items = {}
         for _i, opt in ipairs(SHELF_LAYOUT_OPTIONS) do
@@ -194,12 +202,50 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 { value_bold = active })
         end
         rows[#rows + 1] = MB.card(layout_items)
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
         rows[#rows + 1] = TextBoxWidget:new{
-            text = _("控制「我的书架」整页每页显示的行列数，立即生效。"),
+            text = _("我的书架与本地书架同时生效。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
+
+        -- 0.7.91：休眠管理从首页设置页移到插件管理（自动休眠去掉 10 分钟、新增 1 分钟）。
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = MB.group_title(_("休眠管理"))
+        local IDLE_OPTIONS = { 0, 1, 5, 15, 30 }
+        local function idle_text(minutes)
+            if minutes <= 0 then return _("关闭") end
+            return string.format(_("%d 分钟"), minutes)
+        end
+        local cur_idle = AutoSleep.get_idle_minutes(self)
+        local idle_row = MB.row(_("自动休眠"), idle_text(cur_idle), function()
+            local idx
+            for i, v in ipairs(IDLE_OPTIONS) do
+                if v == cur_idle then idx = i; break end
+            end
+            local next_idle
+            if idx then
+                next_idle = IDLE_OPTIONS[(idx % #IDLE_OPTIONS) + 1]
+            else
+                next_idle = IDLE_OPTIONS[1]
+                for _, v in ipairs(IDLE_OPTIONS) do
+                    if v > cur_idle then next_idle = v; break end
+                end
+            end
+            AutoSleep.set_idle_minutes(self, next_idle)
+            refreshBootManage()
+        end, { value_bold = true, arrow = true })
+        local cover_supported = AutoSleep.cover_supported()
+        local cover_on = AutoSleep.cover_enabled()
+        local cover_row = MB.row(_("合盖休眠"),
+            cover_supported and (cover_on and _("开启") or _("关闭")) or _("本机不支持"),
+            function()
+                if not cover_supported then return end
+                AutoSleep.set_cover_enabled(self, not cover_on)
+                refreshBootManage()
+            end,
+            { value_bold = cover_supported, arrow = cover_supported })
+        rows[#rows + 1] = MB.card({ idle_row, cover_row })
 
         local light = Frontlight.state()
         local light_supported = light ~= nil
@@ -223,7 +269,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 return actual
             end,
         }
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
         rows[#rows + 1] = MB.group_title(_("亮度调节"))
         rows[#rows + 1] = MB.card({
             HorizontalGroup:new{
@@ -234,9 +280,9 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             },
         })
         if not light then
-            rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+            rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
             rows[#rows + 1] = TextBoxWidget:new{
-                text = _("当前设备不支持亮度调节。"),
+                text = _("本机不支持亮度调节。"),
                 face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
                 width = inner_w, alignment = "left",
             }
@@ -246,7 +292,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         -- 与测试管理页「前端日志文件」行同款（MB.ctl_row）。右侧「同步」按钮
         -- 把后端 WebDAV /wallpaper 目录的壁纸拉到本机 <data>/xread/wallpaper/。
         -- 0.7.79：按反馈去掉标签里「（本机 N 张）」括号内容，只留「后端壁纸文件」。
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(16) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
         rows[#rows + 1] = MB.group_title(_("屏保壁纸"))
         local wall_label = _("后端壁纸文件")
         -- 0.7.84：与测试管理页同款 SegButton（cfont 15、圆角 6 黑边白底 120×seg_h），
@@ -260,13 +306,18 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             end,
         }
         rows[#rows + 1] = MB.card({ MB.ctl_row(wall_label, wall_btn) })
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
         rows[#rows + 1] = TextBoxWidget:new{
-            text = _("把壁纸图片放到服务器 WebDAV 的 wallpaper 目录，点右侧「同步」按钮拉取到本机，并自动删除本机多余文件以保持与后端一致。"),
+            text = _("从服务器 wallpaper 目录同步，并删除本机多余文件。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
 
+        if Autotest.enabled() then
+            local ok_rows_h, rows_h = guard(function() return rows:getSize().h end)
+            Autotest.logf("boot_manage_layout rows_h=%s screen_h=%s",
+                tostring(ok_rows_h and rows_h or -1), tostring(sh))
+        end
         dialog = MB.card_panel{
             title = _("插件管理"), rows = rows,
             inner_w = inner_w, pad = pad, sh = sh, W = W,

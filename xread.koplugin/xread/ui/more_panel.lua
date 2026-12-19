@@ -12,6 +12,21 @@ local _ = require("gettext")
 
 local M = {}
 
+-- 0.7.91：判断缓存的面板引用是否仍在 UIManager 真实窗口栈上。
+-- 若面板被 Page/ReaderUI 切换或系统回收静默关掉、却没走 dismiss()，引用仍在、
+-- 面板其实已不在屏，此时旧去重逻辑会一直「复用」而不新建，表现为点更多完全没反应。
+local function panel_alive(w)
+    if not w or w._miu_closed then return false end
+    local ok, shown = Safe.probe(function() return UIManager:isWidgetShown(w) end)
+    if ok and shown ~= nil then return shown == true end
+    local stack = UIManager._window_stack or {}
+    for i = #stack, 1, -1 do
+        if stack[i] and stack[i].widget == w then return true end
+    end
+    return false
+end
+M.panel_alive = panel_alive
+
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -25,6 +40,14 @@ function XRead:showMoreListPanel(title, items, opts)
     -- 用 self._more_panel_view 时两个实例互相看不见对方弹的面板，叠两层后
     -- 点哪一行都只是关掉最上面那层、露出下面一模一样的一层，看起来「完全没反应」。
     local prev = SHARED.more_panel or self._more_panel_view
+    -- 0.7.91：旧实现只看 SHARED.more_panel 非空 + 签名相同就直接复用。
+    -- 先按 UIManager 真实窗口栈确认 survived，失效引用立刻清掉再正常新建。
+    if prev and not panel_alive(prev) then
+        if SHARED.more_panel == prev then SHARED.more_panel = nil end
+        if self._more_panel_view == prev then self._more_panel_view = nil end
+        SHARED.more_panel_sig = nil
+        prev = nil
+    end
     -- 0.7.48：同一张面板在屏时重复触发（连点/点击排队）直接复用，不再关掉重建。
     local sig = tostring(title) .. "|" .. tostring(opts and opts.hint or "")
     for _, it in ipairs(items or {}) do
@@ -78,6 +101,7 @@ function XRead:showMoreListPanel(title, items, opts)
     local function dismiss(defer)
         if self._more_panel_view == dialog then self._more_panel_view = nil end
         if SHARED.more_panel == dialog then SHARED.more_panel = nil end
+        SHARED.more_panel_sig = nil
         if defer then
             Repaint.close(dialog, "defer")
         else

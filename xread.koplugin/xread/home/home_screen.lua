@@ -25,6 +25,9 @@ function M.setup(env)
     local SHARED = env.SHARED
 
     function XRead:showHome(page)
+        if type(self.hideKindleStatusBar) == "function" then
+            Err.safe("main", "home.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
+        end
         -- 0.6.212：首次进入首页且无首页实例时先给一帧骨架屏，下一拍再同步构建；翻页/刷新/返回已有首页走原路径。
         if not self._home_view and not self._home_skip_skeleton
             and not self._home_skeleton_pending then

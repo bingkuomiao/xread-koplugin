@@ -62,8 +62,8 @@ modal = read("xread/xreadui/modal.lua")
 assert "local panel_mode = opts.show_mode or Repaint.panel_mode()" in modal, "Modal 未取 panel_mode"
 assert "d._xread_refresh_mode = panel_mode" in modal, "Modal 未记录面板刷新模式"
 assert "show_mode = panel_mode" in modal and "repaint_mode = panel_mode" in modal, "Modal 未用 panel_mode 上屏/标脏"
-assert "UIManager:close(d, clean_mode)" in modal, "Modal 兜底关闭未用清底模式"
-assert 'Repaint.setDirty("all", clean_mode)' in modal, "Modal 关闭标脏未用清底模式"
+assert "UIManager:close(d, clean_mode" in modal, "Modal 兜底关闭未用清底模式"
+assert 'Repaint.setDirty("all", clean_mode' in modal, "Modal 关闭标脏未用清底模式"
 overlay = read("xread/ui/overlay.lua")
 assert "widget._xread_refresh_mode" in overlay, "Overlay.close 未沿用面板模式"
 assert 'opts.repaint_mode or "ui"' in overlay, "Overlay.show 未接受 repaint_mode"

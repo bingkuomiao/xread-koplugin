@@ -769,7 +769,8 @@ function M.install(env)
                     tostring(st.mode), tostring(st.native_count), tostring(st.native_enabled),
                     tostring(st.timer_armed), tostring(st.cover_supported), tostring(st.cover_enabled))
                 local pass = (st.mode == "native" or st.mode == "fallback")
-                    and AutoSleep.timeout_seconds("10") == 600
+                    and AutoSleep.timeout_seconds("1") == 60
+                    and AutoSleep.timeout_seconds("10") == 900
                 Autotest.logf("flow=autosleep_probe done verdict=%s", pass and "PASS" or "FAIL")
                 UIManager:quit()
             end)

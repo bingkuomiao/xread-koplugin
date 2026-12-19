@@ -174,6 +174,9 @@ function M.setup(env)
 
     -- 「本地阅读」：本机导出的书（正文「下载」导出的 EPUB）用书架同款网格页展示， 标题就叫「本地阅读」。以前是一个竖排列表弹窗，跟书架风格不统一。
     function XRead:showLocalBooks()
+        if type(self.hideKindleStatusBar) == "function" then
+            Err.safe("misc", "quick.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
+        end
         local _dir, files = LocalIndex.listExportedBooks()
         if self._local_view then
             Err.safe("misc", "quick.view.close", nil, function() UIManager:close(self._local_view) end)
@@ -230,6 +233,7 @@ function M.setup(env)
             books = miui_books,
             title = _("本地书架"),
             page = 1,
+            layout_mode = self:shelfLayoutMode(),
             show_actions = true,
             -- 本地书架只要封面：去掉「已下载 ✓」角标和等比缩放留下的空白行。
             plain_covers = true,

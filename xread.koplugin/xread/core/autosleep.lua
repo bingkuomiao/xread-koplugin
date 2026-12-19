@@ -21,8 +21,8 @@ local Safe = Err.scope("autosleep")
 
 local M = {}
 
-M.DEFAULT_IDLE_MINUTES = 10
-M.DEFAULT_IDLE_SECONDS = 600
+M.DEFAULT_IDLE_MINUTES = 15
+M.DEFAULT_IDLE_SECONDS = 900
 M.MAX_IDLE_MINUTES = 24 * 60
 M.TIMER_KEY = "autosleep.idle"
 M.DETECT_KEY = "autosleep.detect"
@@ -50,10 +50,17 @@ local function setting_value(plugin, key)
     return nil
 end
 
---- 分钟 → 秒。nil/非法值按默认 10 分钟；<=0 表示关闭。
-function M.timeout_seconds(value)
+--- 0.7.91：选项固定为 0/1/5/15/30；旧版 10 分钟档已移除，读到时按 15 分钟归一。
+function M.normalize_minutes(value)
     local minutes = tonumber(value)
-    if minutes == nil or minutes ~= minutes then minutes = M.DEFAULT_IDLE_MINUTES end
+    if minutes == nil or minutes ~= minutes then return M.DEFAULT_IDLE_MINUTES end
+    if minutes == 10 then return 15 end
+    return minutes
+end
+
+--- 分钟 → 秒。nil/非法值按默认 15 分钟；<=0 表示关闭。
+function M.timeout_seconds(value)
+    local minutes = M.normalize_minutes(value)
     if minutes <= 0 then return 0 end
     if minutes > M.MAX_IDLE_MINUTES then minutes = M.MAX_IDLE_MINUTES end
     return math.floor(minutes * 60 + 0.5)
@@ -72,6 +79,26 @@ local function powerd()
     local ok2, p2 = Safe.probe(function() return Device.powerd end)
     if ok2 and type(p2) == "table" then return p2 end
     return nil
+end
+
+--- 0.7.91：隐藏 Kindle 原生状态栏（左上时间 / 右上 Wi-Fi）。KOReader 在部分固件
+--- 或唤醒后，系统状态栏服务会重新画到插件全屏页顶部；这里用官方 lipc 接口硬关
+--- pillow / 隐藏 default_status_bar，并停掉独立的 statusbar upstart 任务。
+local hide_bar_last = 0
+function M.hide_kindle_statusbar(force)
+    if not (Device and Device.isKindle == true) then return false end
+    local now = os.time()
+    if not force and hide_bar_last > 0 and now - hide_bar_last < 5 then return true end
+    hide_bar_last = now
+    local cmd = table.concat({
+        "lipc-set-prop com.lab126.pillow disableEnablePillow disable >/dev/null 2>&1",
+        "lipc-set-prop com.lab126.pillow interrogatePillow '{\"pillowId\": \"default_status_bar\", \"function\": \"nativeBridge.hideMe();\"}' >/dev/null 2>&1",
+        "if [ -f /etc/upstart/statusbar.conf ]; then stop statusbar >/dev/null 2>&1; fi",
+        "true",
+    }, "; ")
+    local ok = Safe.probe(function() os.execute(cmd) end)
+    Plog.dlog("autosleep", "kindle_bar_hide ok=%s", tostring(ok))
+    return ok
 end
 
 local function screensaver_ui_present()
@@ -182,7 +209,7 @@ function M.get_idle_minutes(plugin)
     local v = setting_value(plugin, "auto_sleep_minutes")
     if v ~= nil and v ~= "" then
         local n = tonumber(v)
-        if n then return math.max(0, math.floor(n + 0.5)) end
+        if n then return math.max(0, math.floor(M.normalize_minutes(n) + 0.5)) end
     end
     local natives = collect_native()
     if #natives > 0 then
@@ -191,7 +218,7 @@ function M.get_idle_minutes(plugin)
             local sec = tonumber(p.auto_suspend_timeout_seconds)
             if sec and sec > 0 and (not best or sec < best) then best = sec end
         end
-        if best then return math.floor(best / 60 + 0.5) end
+        if best then return math.floor(M.normalize_minutes(best / 60) + 0.5) end
         return 0
     end
     return M.DEFAULT_IDLE_MINUTES
@@ -228,7 +255,7 @@ end
 
 --- 设置页/外部入口：调整空闲休眠分钟数（0 = 关闭）。
 function M.set_idle_minutes(plugin, minutes)
-    minutes = tonumber(minutes) or M.DEFAULT_IDLE_MINUTES
+    minutes = M.normalize_minutes(tonumber(minutes) or M.DEFAULT_IDLE_MINUTES)
     if minutes < 0 then minutes = 0 end
     if minutes > M.MAX_IDLE_MINUTES then minutes = M.MAX_IDLE_MINUTES end
     minutes = math.floor(minutes + 0.5)
@@ -250,7 +277,7 @@ function M.set_idle_minutes(plugin, minutes)
     return seconds
 end
 
---- 首次升级到 0.7.88：若内置空闲休眠被关闭则恢复默认 10 分钟；已开启则原样保留。
+--- 首次升级到 0.7.88：若内置空闲休眠被关闭则恢复默认 15 分钟；已开启则原样保留。
 local function defaults_once(plugin)
     if setting_value(plugin, "idle_sleep_default_0788") == true then return end
     local natives = collect_native()
@@ -405,6 +432,8 @@ end
 function M.onResume()
     runtime.suspended = false
     runtime.last_input = clock()
+    -- 唤醒后 Kindle 系统状态栏会抢画顶部；先关掉再让本页刷新覆盖残影。
+    Safe.safe(function() M.hide_kindle_statusbar(true) end)
     Plog.dlog("autosleep", "event=resume mode=%s", tostring(runtime.mode))
     if runtime.mode == "fallback" then
         local timeout = current_timeout_seconds()
@@ -426,7 +455,11 @@ function M.setup(plugin)
         if type(plugin.onResume) ~= "function" then
             plugin.onResume = function() M.onResume() end
         end
+        if type(plugin.hideKindleStatusBar) ~= "function" then
+            plugin.hideKindleStatusBar = function(force) return M.hide_kindle_statusbar(force) end
+        end
     end
+    Safe.safe(function() M.hide_kindle_statusbar(true) end)
     if not runtime.cover_checked then
         runtime.cover_checked = true
         Safe.safe(function() M.ensure_cover_events(plugin) end)

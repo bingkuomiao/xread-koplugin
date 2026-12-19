@@ -20,7 +20,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.90"' in meta, "版本号未推进到 0.7.90"
+assert 'version = "0.7.91"' in meta, "版本号未推进到 0.7.91"
 
 # 1) 壁纸同步严格镜像
 sync = read("xread/core/wallpaper_sync.lua")
@@ -35,7 +35,7 @@ assert "removePath(p .. \"/\" .. name)" in sync, "子目录未递归清理"
 update = read("xread/menus/update.lua")
 assert "删除多余 %3 个" in update, "同步完成提示未包含删除数量"
 assert "tostring(result.removed or 0)" in update, "完成提示未读取 removed"
-assert "自动删除本机多余文件以保持与后端一致" in update, "插件管理页说明未同步严格镜像语义"
+assert "并删除本机多余文件" in update, "插件管理页说明未同步严格镜像语义"
 
 # 2) 电池分档图标资源
 for level in range(4):

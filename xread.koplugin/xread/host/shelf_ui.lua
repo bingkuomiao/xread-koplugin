@@ -31,6 +31,9 @@ function M.setup(env)
     local XRead = env.XRead
 
 function XRead:showMiuiShelfGrid(books, page, cover_paths)
+    if type(self.hideKindleStatusBar) == "function" then
+        guard(function() self:hideKindleStatusBar(false) end)
+    end
     Perf.mark("shelf_view_begin")
     SHARED.cover_paths = cover_paths
     if self._shelf_view then
