@@ -162,6 +162,7 @@ function KeyButton:free()
 end
 function KeyButton:paintTo(bb, x, y)
     self._abs_x, self._abs_y = x, y
+    self.dimen.x, self.dimen.y = x, y
     if self.log_name and not self._pos_logged then
         Safe.safe(function()
             if Autotest and Autotest.enabled and Autotest.enabled() then

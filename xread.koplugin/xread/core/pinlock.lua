@@ -535,8 +535,9 @@ function M.on_suspend()
         Plog.dlog("pinlock", "suspend skip enabled=0")
         return false
     end
-    if runtime.screen and runtime.flow and runtime.flow.kind == "config" then
-        close_screen(true)
+    if runtime.screen then
+        local kind = runtime.flow and runtime.flow.kind or ""
+        close_screen(kind == "config")
     end
     release_bg()
     runtime.locked = true

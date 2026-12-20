@@ -1,0 +1,84 @@
+#!/bin/bash
+# TC-238 0.7.101：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
+CASE_ID="239_07101_pinlock_fix"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-239 0.7.101 PIN 锁屏点击命中与休眠唤醒重建锁屏"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+def read(rel): return (root / rel).read_text(encoding="utf-8")
+
+meta = read("_meta.lua")
+assert 'version = "0.7.101"' in meta, "版本号未推进到 0.7.101"
+
+screen = read("xread/ui/pinlock_screen.lua")
+for token in (
+    "WallpaperBg", "self.wallpaper_bg", "bb:blitFrom", "self.bg_bb",
+    'title = tostring(self.title or _("输入密码"))', "input_placeholder",
+    "IconWidget", 'self.kind == "backspace"', "icon_kind", "icon_w", "icon_h",
+    "KeyButton:_set_pressed", "bb:paintRoundedRect", "self.text_color",
+    "refresh_region", "_changed_region", "opts.placeholder", "input_line",
+    "self.backspace_btn", "self.enter_btn", "_finish_press",
+):
+    assert token in screen, "pinlock_screen.lua 缺少新界面契约: %s" % token
+assert "digit_btn(" not in screen, "旧版大矩形按键模板仍在"
+assert "GestureRange:new{ ges = \"tap\", range = self.dimen }" in screen, "按键命中区未绑定动态 dimen"
+assert "self.dimen.x, self.dimen.y = x, y" in screen, "KeyButton 排版后未更新 dimen 坐标，点击命中区仍在左上角"
+assert 'Repaint.setDirty(self, Repaint.panel_mode())\n' not in screen, \
+    "输入刷新仍存在整屏 setDirty，会每输一位闪屏"
+
+pin = read("xread/core/pinlock.lua")
+for token in (
+    "capture_bg()", "Screen.bb:copy()", "release_bg()", "bg_bb = runtime.bg_bb",
+    "input_display(flow)", 'placeholder = runtime.input == ""',
+    'title = _("输入密码"), prompt = _("输入密码")', "has_bg = runtime.bg_bb ~= nil",
+    "if not already then capture_bg() end", "close_screen(kind == \"config\")",
+):
+    assert token in pin, "pinlock.lua 缺少屏保快照背景/占位符契约: %s" % token
+assert "close_screen(kind == \"config\")" in pin, "on_suspend 未关闭已显示的锁屏"
+
+lj = "/opt/koreader/lib/koreader/luajit"
+for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
+            "xread/core/local_util.lua", "xread/core/updater.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
+print("07100_pinlock_ui_static=1")
+PY
+[ "$?" -eq 0 ] || fail "0.7.101 PIN 锁屏 UI 静态契约未通过"
+
+/opt/koreader/lib/koreader/luajit "$TESTS_DIR/lib/pinlock_unit_test.lua" "$PLUGIN_SRC"
+[ "$?" -eq 0 ] || fail "PIN 锁屏纯 Lua 单测未通过"
+
+export XREAD_SHOT_PATH="$EMU_LOG_DIR/239_pinlock_fix.png"
+emu_start "home" "pinlock_ui"
+emu_wait_mark "flow=pinlock_ui done" 180
+emu_settle 1
+assert_no_fatal
+
+python3 - "$EMU_LOG" <<'PY'
+import re, sys
+log = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+m = re.findall(r"pinlock_ui checks=(\d+) passed=(\d+) verdict=(\w+)", log)
+if not m:
+    print("FAIL missing pinlock_ui verdict")
+    sys.exit(1)
+checks, passed, verdict = m[-1]
+print("pinlock_ui:", m[-1])
+if int(checks) < 25 or checks != passed or verdict not in ("true", "PASS"):
+    for line in log.splitlines():
+        if "pinlock" in line:
+            print("  ", line.strip())
+    print("FAIL pinlock_ui assertions failed")
+    sys.exit(1)
+print("verdict=OK")
+PY
+[ "$?" -eq 0 ] || fail "PIN 锁屏 UI 模拟器运行验收未通过"
+SHOT="$XREAD_SHOT_PATH"
+assert_shot 10000 || fail "PIN 锁屏改版页截图无效"
+emu_stop
+
+case_finish

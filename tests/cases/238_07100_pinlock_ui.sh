@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-238 0.7.100：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
+# TC-238 0.7.101：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
 CASE_ID="238_07100_pinlock_ui"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-238 0.7.100 PIN 锁屏 UI 极简键盘与局部刷新"
+case_begin "TC-238 0.7.101 PIN 锁屏 UI 极简键盘与局部刷新"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.100"' in meta, "版本号未推进到 0.7.100"
+assert 'version = "0.7.101"' in meta, "版本号未推进到 0.7.101"
 
 screen = read("xread/ui/pinlock_screen.lua")
 for token in (
@@ -33,7 +33,7 @@ for token in (
     "capture_bg()", "Screen.bb:copy()", "release_bg()", "bg_bb = runtime.bg_bb",
     "input_display(flow)", 'placeholder = runtime.input == ""',
     'title = _("输入密码"), prompt = _("输入密码")', "has_bg = runtime.bg_bb ~= nil",
-    "if not already then capture_bg() end",
+    "if not already then capture_bg() end", "close_screen(kind == \"config\")",
 ):
     assert token in pin, "pinlock.lua 缺少屏保快照背景/占位符契约: %s" % token
 
@@ -45,7 +45,7 @@ for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07100_pinlock_ui_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.100 PIN 锁屏 UI 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.101 PIN 锁屏 UI 静态契约未通过"
 
 /opt/koreader/lib/koreader/luajit "$TESTS_DIR/lib/pinlock_unit_test.lua" "$PLUGIN_SRC"
 [ "$?" -eq 0 ] || fail "PIN 锁屏纯 Lua 单测未通过"
@@ -65,7 +65,7 @@ if not m:
     sys.exit(1)
 checks, passed, verdict = m[-1]
 print("pinlock_ui:", m[-1])
-if int(checks) < 20 or checks != passed or verdict not in ("true", "PASS"):
+if int(checks) < 25 or checks != passed or verdict not in ("true", "PASS"):
     for line in log.splitlines():
         if "pinlock" in line:
             print("  ", line.strip())

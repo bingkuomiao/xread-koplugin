@@ -3453,6 +3453,35 @@ function M.install(env)
                     local probe = ProbeWidget:new{ name = "pinlock_probe_popup" }
                     UIManager:show(probe)
                     check("popup_blocked", not UIManager:isWidgetShown(probe))
+                    local Event = require("ui/event")
+                    local Geom = require("ui/geometry")
+                    UIManager:_repaint()
+                    local kb_hit = top and top.backspace_btn
+                    check("key_dimen_positioned", kb_hit and (kb_hit.dimen.x or 0) > 0
+                        and (kb_hit.dimen.y or 0) > 0)
+                    top.on_key("1")
+                    local kd = kb_hit and kb_hit.dimen
+                    if kd and kd.w and kd.w > 0 then
+                        UIManager:sendEvent(Event:new("Gesture", { ges = "tap",
+                            pos = Geom:new{ x = kd.x + math.floor(kd.w / 2),
+                                y = kd.y + math.floor(kd.h / 2) } }))
+                    end
+                    check("tap_hits_key", kb_hit and kb_hit._pressed == true)
+                    if kb_hit and top then
+                        top:cancel_release(kb_hit)
+                        kb_hit:_finish_press()
+                    end
+                    check("tap_runs_callback", top and top.input_placeholder == true)
+                    top.on_key("1")
+                    self.onSuspend()
+                    check("sleep_closes_lock", not UIManager:isWidgetShown(top)
+                        and PinLock.debug_state().lock_shown == false)
+                    self.onResume()
+                    local top2 = UIManager._window_stack[#UIManager._window_stack].widget
+                    check("sleep_wake_rebuilds_lock", top2 and top2 ~= top
+                        and top2.name == "xread_pinlock" and top2.bg_bb ~= nil
+                        and PinLock.debug_state().lock_shown == true)
+                    top = top2
                     local shot = os.getenv("XREAD_SHOT_PATH")
                     if shot and shot ~= "" then
                         pcall(function()
