@@ -49,8 +49,10 @@ function M.footer(width, height, page, pages, on_page, opts)
     local middle_w = math.max(1, width - arrow_w * 2)
     on_page = on_page or function() end
     local function arrow(glyph, enabled, delta)
-        return Prims.button(glyph, arrow_w, height, enabled and function() on_page(delta) end or nil, {
+        -- 0.7.108：回调常驻、用 state 控制可用性，目录原地翻页后可动态启用/禁用箭头。
+        return Prims.button(glyph, arrow_w, height, function() on_page(delta) end, {
             kind = "ghost",
+            state = enabled and "normal" or "disabled",
             bordersize = 0,
             face = UiScale.iconFace("cfont", 18, 25),
             mode = opts.mode,

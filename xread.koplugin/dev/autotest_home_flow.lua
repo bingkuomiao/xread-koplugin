@@ -1251,7 +1251,12 @@ function M.install(env)
                     and v._order_btn and v._order_btn.text == "正序"
                     and list_call ~= nil and list_call.m == Repaint.catalog_mode()
                     and list_call.r.x == L.left_w + L.divider
-                    and list_call.r.h == L.body_h - L.right_header_h - 1
+                    and list_call.r.y == L.header_h + L.right_header_h + 1 + (v._list_top_gap or 0)
+                    and list_call.r.h == L.body_h - L.right_header_h - 1 - (v._list_top_gap or 0)
+                    and v._page_info_text and v._page_buttons and #v._page_buttons == 2
+                    and v._page_info_text.text == "1 / " .. tostring(pages)
+                    and v._page_buttons[1].state == "disabled"
+                    and v._page_buttons[2].state == "normal"
                     and footer_call ~= nil and footer_call.r.x >= L.left_w + L.divider
                     and footer_call.r.w <= L.right_w and footer_call.r.h < L.footer_h
                 mark(string.format(

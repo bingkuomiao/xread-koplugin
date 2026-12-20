@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-242 0.7.107：目录翻页仅刷新右侧章节列表与底栏页码框，不刷左侧书籍信息栏/整条底栏。
+# TC-242 0.7.108：目录翻页仅刷新右侧章节列表与底栏页码框，不刷左侧书籍信息栏/整条底栏。
 CASE_ID="242_07104_catalog_footer_region"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-242 0.7.107 目录翻页局部刷新范围（左侧不刷）"
+case_begin "TC-242 0.7.108 目录翻页局部刷新范围（左侧不刷）"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,18 +12,23 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.107"' in meta, "版本号未推进到 0.7.107"
+assert 'version = "0.7.108"' in meta, "版本号未推进到 0.7.108"
 
 cv = read("xread/book/catalog_view.lua")
 for token in (
-    "local group_w = nav_w * 2 + info_w + nav_gap * 2",
+    'local Pager = require("xread.xreadui.pager")',
+    "Pager.footer(L.screen_w, L.footer_h, self.page, page_count,",
     "self._footer_info_region = Geom:new{",
+    "self._footer_arrow_regions = {",
     "if self.page ~= old_page and self._footer_info_region then",
     'Repaint.setDirty(self, "ui", self._footer_info_region)',
+    "local list_top_gap = scaled(4)",
     "local list_region = Geom:new{",
     "x = L.left_w + L.divider, y = list_top,",
 ):
     assert token in cv, "catalog_view 缺少目录局部刷新契约: %s" % token
+assert '"(上一页)"' not in cv and '"(下一页)"' not in cv, "目录底栏仍保留旧文字按钮"
+assert 'self._page_info_text = footer_bar[2] and footer_bar[2][1]' in cv, "页码未复用 Pager 文本控件"
 assert "w = L.screen_w, h = L.footer_h" not in cv, "目录底栏仍在整条/整屏宽度刷新"
 assert 'Repaint.setDirty(self, "ui", footer_region)' not in cv, "目录翻页仍刷新整条底栏"
 assert "function CatalogView:setPage(new_page, new_order)" in cv
@@ -35,7 +40,7 @@ for rel in ("xread/book/catalog_view.lua", "dev/autotest_home_flow.lua"):
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07104_catalog_footer_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.107 目录局部刷新静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.108 目录局部刷新静态契约未通过"
 
 emu_start "home" "catalog_page_inplace_unit"
 emu_wait_mark "flow=catalog_page_inplace_unit done" 120

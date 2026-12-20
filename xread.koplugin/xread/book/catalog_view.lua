@@ -34,6 +34,7 @@ local _             = require("gettext")
 local T             = require("ffi/util").template
 local UiKit = require("xread.xreadui.ui_kit")
 local Repaint = require("xread.xreadui.repaint")
+local Pager = require("xread.xreadui.pager")
 local CatalogView = FocusManager:extend{
     -- 0.7.64：插件自有窗口标记（退出时由 XRead:onExit 一并关闭）。
     _xread_owned = true,
@@ -551,7 +552,9 @@ function CatalogView:init()
     -- center_off 改成 0 是没用的（末页仍然居中，真机就是这样）。这里在 grid 下面补
     -- 一段弹性空白，把包裹后的高度撑满可视区，CenterContainer 无差可居，grid 就
     -- 真正从顶部起排。
-    local list_body_h = math.max(1, L.body_h - L.right_header_h - 1)
+    local list_top_gap = scaled(4)   -- 0.7.108：列表首行与顶部黑色分割线留出间距，不再贴线重合
+    self._list_top_gap = list_top_gap
+    local list_body_h = math.max(1, L.body_h - L.right_header_h - 1 - list_top_gap)
     local grid_filler = math.max(0, list_body_h - #chapter_rows * L.row_h)
     local grid_filler_span = VerticalSpan:new{ width = grid_filler }
     self._grid_filler = grid_filler_span
@@ -568,6 +571,7 @@ function CatalogView:init()
                 dimen = Geom:new{ w = L.right_w, h = 1 },
                 background = Blitbuffer.COLOR_BLACK,
             },
+            VerticalSpan:new{ width = list_top_gap },
             CenterContainer:new{
                 dimen = Geom:new{ w = L.right_w, h = list_body_h },
                 VerticalGroup:new{ align = "left", grid,
@@ -575,56 +579,33 @@ function CatalogView:init()
             },
         },
     }
-    -- 底部分页
-    local btn_margin = scaled(7)
-    local nav_h = scaled(34)
-    local half = math.floor(L.screen_w / 2)
-    local function newNavButton(text, width, enabled, callback)
-        return flat_button{
-            text = text, width = width, height = nav_h,
-            enabled = enabled, callback = callback,
-            -- 会把按钮实际高度撑成 nav_h + 2*padding(+border)，而底栏给这一行只留了 nav_h=scaled(28)，溢出的下半截被底栏边框裁掉——真机表现为「上一页/下一页」
-            -- 只显示上半截字，而同一行没有 padding 的「24 / 36」(CenterContainer) 完整。
-            -- 显式置 0 后按钮高度精确等于 nav_h，与底栏 VerticalSpan 预留高度对齐。
-            text_font_size = scaled(14), bordersize = 1, radius = 0, margin = 0,
-            padding = 0, padding_h = 0, padding_v = 0,
-            -- 透明无底黑字；禁用态也保持黑字（flat_button 覆盖 enableDisable）
-        }
-    end
+    -- 0.7.108：底栏改用与「我的书架」同一套 Pager.footer（‹ 1 / N › 无边框箭头 + 页码）
+    local footer_bar = Pager.footer(L.screen_w, L.footer_h, self.page, page_count,
+        function(delta)
+            if self._closed then return end
+            self:onPageChanged(self.page + delta)
+        end,
+        { can_prev = self.page > 1, can_next = self.page < page_count })
     local info_w = scaled(96)
-    local nav_gap = scaled(4)
-    -- 留出左右边距，别让「上一页」的边框贴到屏幕边被裁掉
-    local nav_w = math.max(scaled(60), half - info_w / 2 - scaled(14))
-    local group_w = nav_w * 2 + info_w + nav_gap * 2
-    self._footer_info_region = Geom:new{ x = math.floor((L.screen_w - group_w) / 2) + nav_w + nav_gap,
-        y = L.header_h + L.body_h + btn_margin, w = info_w, h = nav_h }
-    local prev = newNavButton(_("上一页"), nav_w, self.page > 1,
-        function() self:onPageChanged(self.page - 1) end)
-    local next = newNavButton(_("下一页"), nav_w, self.page < page_count,
-        function() self:onPageChanged(self.page + 1) end)
-    local page_info_text = TextWidget:new{
-        text = T(_("%1 / %2"), tostring(self.page), tostring(page_count)),
-        face = Font:getFace("cfont", scaled(14)),
-        bold = true,
-        fgcolor = Blitbuffer.COLOR_BLACK,
+    local info_h = scaled(34)
+    local footer_y = L.header_h + L.body_h
+    self._footer_info_region = Geom:new{
+        x = math.floor((L.screen_w - info_w) / 2),
+        y = footer_y + math.floor((L.footer_h - info_h) / 2), w = info_w, h = info_h }
+    local arrow_w = Pager.arrowWidth(L.screen_w)
+    self._footer_arrow_regions = {
+        Geom:new{ x = 0, y = footer_y, w = arrow_w, h = L.footer_h },
+        Geom:new{ x = L.screen_w - arrow_w, y = footer_y, w = arrow_w, h = L.footer_h },
     }
-    self._page_info_text = page_info_text
+    self._footer_can_prev, self._footer_can_next = self.page > 1, self.page < page_count
+    self._page_info_text = footer_bar[2] and footer_bar[2][1]
+    self._page_buttons = { footer_bar[1], footer_bar[3] }
     self._order_btn = order_btn
-    local page_info = CenterContainer:new{
-        dimen = Geom:new{ w = info_w, h = nav_h },
-        page_info_text,
-    }
     local footer = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
         background = Blitbuffer.COLOR_WHITE,
         width = L.screen_w, height = L.footer_h,
-        VerticalGroup:new{
-            align = "center",
-            VerticalSpan:new{ width = btn_margin },
-            HorizontalGroup:new{ prev, HorizontalSpan:new{ width = nav_gap }, page_info,
-                HorizontalSpan:new{ width = nav_gap }, next },
-            VerticalSpan:new{ width = math.max(0, L.footer_h - btn_margin - nav_h) },
-        },
+        footer_bar,
     }
     self[1] = FrameContainer:new{
         background = Blitbuffer.COLOR_WHITE,
@@ -636,8 +617,7 @@ function CatalogView:init()
             footer,
         },
     }
-    self._page_buttons = { prev, next }
-    local focus_rows = { { back_btn, order_btn }, chapter_rows, { prev, next } }
+    local focus_rows = { { back_btn, order_btn }, chapter_rows, self._page_buttons }
     self.layout = focus_rows
     self._focus_rows = focus_rows
     -- 预加载高亮：状态变化时局部刷新变化的行（而非整页重建 + full 刷）。 记录列表区几何，供 _refreshCacheRows 计算脏行区域。
@@ -647,7 +627,7 @@ function CatalogView:init()
         -- 右侧列表在 CenterContainer 内垂直居中；算出 grid 顶部绝对 y 与左边界 x。
         -- 0.6.265（#1）：末页 grid 比可视区矮时原来居中，改成始终从顶部起排。
         local center_off = 0
-        self._list_top_y = L.header_h + L.right_header_h + 1 + center_off
+        self._list_top_y = L.header_h + L.right_header_h + 1 + list_top_gap + center_off
         self._list_x = L.left_w + L.divider
     end
     if self.cache_fn then
@@ -802,9 +782,26 @@ function CatalogView:_fillPageRows()
         self._page_info_text:setText(T(_("%1 / %2"), tostring(page), tostring(page_count)))
     end
     if self._page_buttons then
+        local can_prev, can_next = page > 1, page < page_count
         local prev_btn, next_btn = self._page_buttons[1], self._page_buttons[2]
-        if prev_btn and prev_btn.enableDisable then prev_btn:enableDisable(page > 1) end
-        if next_btn and next_btn.enableDisable then next_btn:enableDisable(page < page_count) end
+        for _, item in ipairs({ { prev_btn, can_prev }, { next_btn, can_next } }) do
+            local btn, ok = item[1], item[2]
+            if btn then
+                if btn.enableDisable then btn:enableDisable(ok) end
+                if btn.state ~= nil then btn.state = ok and "normal" or "disabled" end
+            end
+        end
+        if self._footer_arrow_regions then
+            if self._footer_can_prev ~= nil and self._footer_can_prev ~= can_prev
+                and self._footer_arrow_regions[1] then
+                Repaint.setDirty(self, "ui", self._footer_arrow_regions[1])
+            end
+            if self._footer_can_next ~= nil and self._footer_can_next ~= can_next
+                and self._footer_arrow_regions[2] then
+                Repaint.setDirty(self, "ui", self._footer_arrow_regions[2])
+            end
+        end
+        self._footer_can_prev, self._footer_can_next = can_prev, can_next
     end
     if self._order_btn and type(self._order_btn.setText) == "function" then
         local label = (order == "desc") and _("正序") or _("倒序")
@@ -831,10 +828,11 @@ function CatalogView:setPage(new_page, new_order)
     end
     self._cache_idle = 0
     if not self:_fillPageRows() then return false end
-    local list_top = L.header_h + L.right_header_h + 1
+    local list_gap = self._list_top_gap or scaled(4)
+    local list_top = self._list_top_y or (L.header_h + L.right_header_h + 1 + list_gap)
     local list_region = Geom:new{
-        x = L.left_w + L.divider, y = list_top,
-        w = L.right_w, h = math.max(1, L.body_h - L.right_header_h - 1),
+        x = L.left_w + L.divider, y = list_top, w = L.right_w,
+        h = self._list_body_h or math.max(1, L.body_h - L.right_header_h - 1 - list_gap),
     }
     Repaint.setDirty(self, function() return Repaint.catalog_mode(), list_region end)
     if self.page ~= old_page and self._footer_info_region then
