@@ -11,6 +11,7 @@ local M = {}
 function M.setup(env)
     local XRead = env.XRead
     local BackendProbe = env.BackendProbe
+    local SHARED = env.SHARED
     local MessageBox = env.MessageBox
     local readable_error = env.readable_error
     local readable_error_parts = env.readable_error_parts
@@ -96,6 +97,7 @@ function XRead:refreshConnStatus(reason, on_done)
     BackendProbe.check(addr, 2.5, function(ok, why)
         -- 有更新的探活发出：这次结论对现在已经没意义，直接丢弃。
         if self._conn_seq ~= seq then return end
+        if self:backendAddress() ~= addr then return end
         self._conn_pending = nil
         self:pushConnStatus(ok and true or false)
         Safe.safe(function()
@@ -369,7 +371,12 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
         or password ~= tostring(old_password or "")
         or address ~= tostring(old_address or "")
     if not changed then return end
-    -- 「首页加载失败 / 暂时取不到书架」，盖住真正的原因（账号密码错）。 置位期间 showHome 不再自行探活取书架；结论由 doLogin 给出（成功回填 / 失败提示账号密码）。
+    local seq = (tonumber(self._auth_seq) or 0) + 1
+    self._auth_seq = seq
+    -- 旧地址/旧凭据的在飞探活全部作废，避免过期回调把顶栏写成「已连接」或「已断开」。
+    self._conn_seq = (tonumber(self._conn_seq) or 0) + 1
+    self._conn_pending = nil
+    -- 「首页加载失败 / 暂时取不到书架」盖住真正原因：置位期间 showHome 不走自行探活路径。
     self._auth_switching = true
     self.client.address = address
     self.client.username = username
@@ -379,52 +386,73 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     self.client.userNS = nil
     self._token_addr = nil
     self._token_user = nil
-    -- 旧 token 已作废：清掉持久化凭据，避免新账号登录前启动又恢复到旧账号的 token
     Safe.safe(function() self:_clearAuthState() end)
-    -- 换账号**或换服务器地址**都要清书架缓存：
-    -- 只清用户名的情况，改地址后会继续显示上一个服务器的书架。
     if username ~= tostring(old_username or "") or address ~= tostring(old_address or "") then
         Safe.safe(function() self.meta_cache:clearShelf() end)
     end
+    local function still_current()
+        if self._auth_seq ~= seq then return false end
+        if tostring(self.client.address or "") ~= address then return false end
+        if tostring(self:getSetting("address", "") or "") ~= address then return false end
+        if tostring(self:getSetting("username", "") or "") ~= username then return false end
+        if tostring(self:getSetting("password", "") or "") ~= password then return false end
+        return true
+    end
+    local function clearSwitching()
+        if self._auth_seq == seq then self._auth_switching = nil end
+    end
     local function doLogin()
-        local ok, err_id, err_text = Safe.safe(function() self.client:login(username, password) end)
-        if not ok then
-            -- note 又把服务器原话「登录失败: 密码错误」整行贴上去 —— 同一件事说三遍。 现在固定一句结论，note 只留服务器原话去掉「登录失败:」前缀，当原因用。
-            -- 0.7.19：原因取第三个返回值（原文），只取第二个会让 note 变成 E 号
-            local body, hint = readable_error_parts(tostring(err_text or err_id))
-            body = strip_error_prefix(body)
-            self:showInfo{
-                msg = _("账号已保存，登录失败，请检查用户名或密码"),
-                note = (body ~= "" and body) or hint or nil,
-            }
-            self._auth_switching = nil
-            -- 0.7.14：登录失败未必是断网（密码错、账号停用都会失败），不能直接判「已断开」。
-            -- 探一次只取「通不通」，把顶栏从旧地址时期的「已断开」纠正成真实结论。
-            self:refreshConnStatus("login_fail")
+        if not still_current() then return end
+        local login_async = SHARED and SHARED.loginAsync
+        local function on_login(ok, data_or_err)
+            if not still_current() then return end
+            if not ok then
+                -- note 只留服务器原文（去掉「登录失败:」前缀），固定结论放 msg。
+                local body, hint = readable_error_parts(tostring(data_or_err or ""))
+                body = strip_error_prefix(body)
+                self:showInfo{
+                    msg = _("账号已保存，登录失败，请检查用户名或密码"),
+                    note = (body ~= "" and body) or hint or nil,
+                }
+                clearSwitching()
+                -- 登录失败未必是断网（密码错也会失败），探一次只取「通不通」。
+                self:refreshConnStatus("login_fail")
+                return
+            end
+            local data = type(data_or_err) == "table" and data_or_err or {}
+            self.client.accessToken = data.token
+            self.client.secureKey = data.secureKey
+            self.client.userNS = data.userNS
+            self._token_addr = address
+            self._token_user = username
+            Safe.safe(function() self:_persistAuthState() end)
+            -- 登录成功是后端可用的直接证据；先作废旧探活，再立刻写「已连接」。
+            self._conn_seq = (tonumber(self._conn_seq) or 0) + 1
+            self._conn_pending = nil
+            self:pushConnStatus(true)
+            -- 换账号后书架缓存已清：后台异步回填，绝不在 UI 线程同步拉取。
+            Timer.fire("net", 0.35, function()
+                if not still_current() then return end
+                local fetch = SHARED and SHARED.fetchShelfAsync
+                if type(fetch) ~= "function" then clearSwitching() return end
+                fetch(self, function(ok_shelf, books)
+                    if not still_current() then return end
+                    if ok_shelf and type(books) == "table" and #books > 0 then
+                        self.meta_cache:putShelf(books)
+                        self:_refreshHomeIfOpen()
+                    end
+                    clearSwitching()
+                end)
+            end)
+        end
+        if type(login_async) ~= "function" then
+            UIManager:nextTick(function() on_login(false, "无法启动登录进程") end)
             return
         end
-        self._token_addr = address
-        self._token_user = username
-        -- 0.7.14：登录成功就是后端可用的直接证据——顶部立刻「已连接」，
-        -- 不必等首页心跳或进书时正文工具栏那次 health（真机反馈的「进书才变」）。
-        self:pushConnStatus(true)
-        -- 换账号后上面清掉了书架缓存：这里主动拉一次新账号的书架回填， 否则每次进首页/书架都会走「探活 + 登录 + 全量拉取」慢路径（用户反馈的卡顿）。
-        -- 走 runQuiet 后台通道（错峰、不冻结 UI），失败无声（pcall 已吞，离线时不影响首页）。
-        Timer.fire("net", 0.35, function()
-            self:runQuiet(function()
-                local ok_shelf, books = Safe.safe(function() return self.client:getBookshelf() end)
-                if ok_shelf and type(books) == "table" and #books > 0 then
-                    self.meta_cache:putShelf(books)
-                    -- 缓存回填后再刷新首页：此时 showHome 能同步命中缓存重建，
-                    -- 不会走无缓存的异步分支，也不会把窗口栈清空。
-                    self:_refreshHomeIfOpen()
-                end
-                self._auth_switching = nil
-            end)
-        end)
+        login_async(self, address, username, password, on_login)
     end
     if defer_login then
-        -- 先让设置页关掉、界面重绘完，再去登录
+        -- 先让设置页关掉、界面重绘完，再异步登录（网络请求在子进程里，不冻结 UI）。
         Timer.fire("net", 0.3, function() Safe.safe(doLogin) end)
     else
         doLogin()

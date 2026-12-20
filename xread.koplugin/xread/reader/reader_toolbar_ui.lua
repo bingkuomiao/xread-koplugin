@@ -84,7 +84,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     nickname = MU.nickname_header_text(nickname)
     if nickname == "" then nickname = _("书友") end
     -- 0.6.278：文案走统一出口；未知（未探测）时沿用「已连接」的历史显示，不改观感。
-    local health_text = ActivityStatus.statusText(self._health_ok ~= false)
+    local health_text = ActivityStatus.statusText(self._health_ok)
     if Autotest.enabled() then
         Autotest.logf("title_probe toolbar=%s", tostring(chapterLabel()))
     end
@@ -263,15 +263,31 @@ function XRead:showMiuiToolbar()
     Timer.fire("toolbar_ui", 0.5, function()
         if not panel or panel.closed then return end
         local healthy = self._health_ok
-        if healthy == nil then
-            local ok_h, res = guard(function() return self.client:health() end)
-            healthy = ok_h and res and res.isSuccess ~= false
-            self._health_ok = healthy
+        if healthy ~= nil then
+            guard(function() ActivityStatus.setBase(ActivityStatus.statusText(healthy), healthy) end)
+            guard(function() ActivityStatus.refresh() end)
+            return
         end
-        -- 走统一状态通道：若此刻有后台操作，同步图标优先显示「×中」，
-        -- 否则回落到已连接/已断开。避免固定回写覆盖掉操作状态。
-        guard(function() ActivityStatus.setBase(ActivityStatus.statusText(healthy), healthy) end)
-        guard(function() ActivityStatus.refresh() end)
+        -- 未知状态只用异步探活补一次，绝不在 UI 线程同步打 health。
+        local ok_bp, BackendProbe = guard(function() return require("xread.net.backend_probe") end)
+        if not ok_bp or not BackendProbe or type(self.backendAddress) ~= "function" then
+            guard(function() ActivityStatus.setBase(ActivityStatus.statusText(nil), nil) end)
+            guard(function() ActivityStatus.refresh() end)
+            return
+        end
+        local addr = self:backendAddress()
+        local seq = tonumber(self._conn_seq) or 0
+        BackendProbe.check(addr, 2.5, function(ok)
+            if (tonumber(self._conn_seq) or 0) ~= seq then return end
+            if self:backendAddress() ~= addr then return end
+            if not panel or panel.closed then return end
+            local next_healthy = ok and true or false
+            self._health_ok = next_healthy
+            -- 走统一状态通道：若此刻有后台操作，同步图标优先显示「×中」，
+            -- 否则回落到已连接/已断开。避免固定回写覆盖掉操作状态。
+            guard(function() ActivityStatus.setBase(ActivityStatus.statusText(next_healthy), next_healthy) end)
+            guard(function() ActivityStatus.refresh() end)
+        end)
     end)
     -- 兼容旧缓存回显机制：toolbar 把提示写到“位置”一栏
     panel.setCacheHint = function(_, text)

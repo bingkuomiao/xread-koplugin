@@ -56,7 +56,9 @@ for name in modules:
     # 三块都是「子进程 + Poll 轮询 + 结果回主线程」的独立流程，后续再涨应先拆出
     # update_async 子模块（当前因依赖边棘轮 654 封顶暂不新增 require 边）。
     # 0.7.92：壁纸同步拆出 xread/menus/update_wallpaper.lua，update.lua 回落到 1136 行。
-    assert n <= 1153, f"{path.name} 仍有 {n} 行，超过 1153"
+    # 0.7.98：插件管理「屏保」区域增加密码锁屏与修改密码两行（PIN 状态原地刷新，不重开面板），
+    # update.lua 实测 1186 行；仅增配置行与原地刷新逻辑，不新增 XRead 方法，上限按实测重定为 1186。
+    assert n <= 1186, f"{path.name} 仍有 {n} 行，超过 1186"
     assert "function M.setup(env)" in text, f"{path.name} 缺少 setup(env)"
     if name == "test":
         assert "local LOG_LEVEL_OPTIONS = {" in text, "test 模块缺少共享日志级别常量"

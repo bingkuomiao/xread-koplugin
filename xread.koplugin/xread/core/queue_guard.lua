@@ -14,7 +14,7 @@ local function callable(value)
     end
     return false
 end
-function M.install()
+function M.setup()
     if rawget(UIManager, "_xread_schedule_guarded") then return false end
     local original = rawget(UIManager, "schedule")
     if type(original) ~= "function" then return false end
@@ -26,11 +26,9 @@ function M.install()
             if dropped <= 3 then
                 local tb = debug and debug.traceback and debug.traceback("", 2) or ""
                 tb = tostring(tb):gsub("stack traceback:", "schedule caller:")
-                pcall(function()
-                    logger.warn(string.format(
-                        "[XRead][QueueGuard] invalid scheduled action type=%s dropped=%d\n%s",
-                        type(action), dropped, tb))
-                end)
+                logger.warn(string.format(
+                    "[XRead][QueueGuard] invalid scheduled action type=%s dropped=%d\n%s",
+                    type(action), dropped, tb))
             end
             return
         end

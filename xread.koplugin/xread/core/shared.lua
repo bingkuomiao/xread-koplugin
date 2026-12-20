@@ -31,7 +31,7 @@ local M = {
     _panel_just_opened = nil, _quick_panel_guard = nil,
     -- 后台任务 / 目录扫描
     _bg_dir_pids = nil, _bg_dir_fail = nil,
-    fetchShelfAsync = nil,
+    fetchShelfAsync = nil, loginAsync = nil,
     scheduleSilentOrderSync = nil,
     _autotest_jump_done = nil,
     prev_end_action = nil,

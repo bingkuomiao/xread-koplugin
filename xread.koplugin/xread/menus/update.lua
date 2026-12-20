@@ -16,6 +16,7 @@ local MessageBox = require("xread.ui.message_box")
 local Perf = require("xread.core.perf")
 local ProgressToast = require("xread.ui.progress_toast")
 local Repaint = require("xread.xreadui.repaint")
+local PinLock = require("xread.core.pinlock")
 local Err = require("xread.core.err")
 local guard = Err.scope("update", "update.guard").safe
 local checkUpdateBest
@@ -118,7 +119,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local pad, inner_w, hpad, content_w, row_h =
             PM.pad, PM.inner_w, PM.hpad, PM.content_w, PM.row_h
         -- 0.7.91：新增休眠管理后内容变多，压缩本页行高与分组间距以保持整屏显示不滚动。
-        row_h = math.min(row_h, Screen:scaleBySize(36))
+        -- 0.7.98：新增密码锁屏两行，进一步收紧行高/分组间距，仍保持整屏显示不滚动。
+        row_h = math.min(row_h, Screen:scaleBySize(34))
         local face_title, face_group, face_row, face_value, face_hint =
             PM.face_title, PM.face_group, PM.face_row, PM.face_value, PM.face_hint
         -- 0.7.77：label_w/ctl_w 供屏保壁纸那行复用「左标签 + 右按钮」的
@@ -129,7 +131,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_w = label_w, ctl_w = ctl_w,
             faces = { group = face_group, row = face_row, value = face_value },
-            title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(8) },
+            title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(4) },
         }
         local SegButton = SettingRows.segButton(Font:getFace("cfont", 15))
         local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
@@ -164,14 +166,14 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 { value_bold = active })
         end
         rows[#rows + 1] = MB.card(items)
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = _("选择启动后进入的界面；下次开机生效。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
         -- 0.7.82：「我的书架」整页行列布局，4x4 或 3x3，选中后立即生效。
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = MB.group_title(_("书架布局"))
         local layout_items = {}
         for _i, opt in ipairs(SHELF_LAYOUT_OPTIONS) do
@@ -192,14 +194,14 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 { value_bold = active })
         end
         rows[#rows + 1] = MB.card(layout_items)
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = _("选择每页行列布局，修改后立即生效；我的书架与本地书架同时生效。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
         -- 0.7.91：休眠管理从首页设置页移到插件管理（自动休眠去掉 10 分钟、新增 1 分钟）。
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = MB.group_title(_("休眠管理"))
         local IDLE_OPTIONS = { 0, 1, 5, 15, 30 }
         local function idle_text(minutes)
@@ -235,7 +237,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             end,
             { value_bold = cover_supported, arrow = cover_supported })
         rows[#rows + 1] = MB.card({ idle_row, cover_row })
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = _("无操作达到设定时间后自动休眠；合盖休眠仅在设备支持时可用。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
@@ -263,7 +265,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 return actual
             end,
         }
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = MB.group_title(_("亮度调节"))
         rows[#rows + 1] = MB.card({
             HorizontalGroup:new{
@@ -273,7 +275,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 HorizontalSpan:new{ width = hpad },
             },
         })
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = light and _("拖动滑块或点击两侧按钮调节前光亮度，立即生效。")
                 or _("本机不支持亮度调节。"),
@@ -284,8 +286,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         -- 与测试管理页「前端日志文件」行同款（MB.ctl_row）。右侧「同步」按钮
         -- 把后端 WebDAV /wallpaper 目录的壁纸拉到本机 <data>/xread/wallpaper/。
         -- 0.7.79：按反馈去掉标签里「（本机 N 张）」括号内容，只留「后端壁纸文件」。
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(8) }
-        rows[#rows + 1] = MB.group_title(_("屏保壁纸"))
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+        rows[#rows + 1] = MB.group_title(_("屏保"))
         local wall_label = _("后端壁纸文件")
         -- 0.7.84：与测试管理页同款 SegButton（cfont 15、圆角 6 黑边白底 120×seg_h），
         -- 经 MB.ctl_row 排成左标签右按钮。
@@ -298,13 +300,47 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             end,
         }
         rows[#rows + 1] = MB.card({ MB.ctl_row(wall_label, wall_btn) })
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = _("从服务器 wallpaper 目录同步屏保图片，并删除本机多余文件。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(4) }
+        -- 0.7.98：PIN 密码锁屏配置并入插件管理屏保区域；修改状态时原地更新取值，
+        -- 不再关闭重开整张插件管理面板。
+        local pin_row, pin_change_row
+        local function syncPinRows()
+            local st = PinLock.ui_state()
+            if pin_row then pin_row:setValue(st.lock_value) end
+            if pin_change_row then pin_change_row:setValue(st.change_value) end
+            if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
+        end
+        local function after_pin_change(ok)
+            if ok then syncPinRows() end
+        end
+        local pin_state = PinLock.ui_state()
+        pin_row = MB.row(_("密码锁屏"), pin_state.lock_value, function()
+            local st = PinLock.ui_state()
+            if not st.has_pin then
+                PinLock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
+            elseif st.lock_enabled then
+                PinLock.open_setup(self, { after_verify = "disable", on_done = after_pin_change })
+            else
+                PinLock.open_setup(self, { after_verify = "enable", on_done = after_pin_change })
+            end
+        end, { value_bold = true, arrow = true })
+        pin_change_row = MB.row(_("修改密码"), pin_state.change_value, function()
+            PinLock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
+        end, { value_bold = true, arrow = true })
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+        rows[#rows + 1] = MB.card({ pin_row, pin_change_row })
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+        rows[#rows + 1] = TextBoxWidget:new{
+            text = _("开启后休眠唤醒需输入数字密码；修改或关闭前需验证当前密码。"),
+            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
+            width = inner_w, alignment = "left",
+        }
+        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = TextBoxWidget:new{
             text = _("点右上角 ✕ 或弹窗外区域关闭。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,

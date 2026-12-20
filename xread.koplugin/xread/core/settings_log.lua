@@ -49,7 +49,8 @@ function XRead:saveSetting(key, value)
             local shared = log_tap.settings
             if shared and shared.data then shared.data[key] = value end
         end
-        local SECRET_KEYS = { password = true, passwd = true, token = true, auth = true }
+        local SECRET_KEYS = { password = true, passwd = true, token = true, auth = true,
+            pinlock_hash = true, pinlock_salt = true }
         local new_s = tostring(value)
         local old_s = tostring(old)
         if SECRET_KEYS[key] then

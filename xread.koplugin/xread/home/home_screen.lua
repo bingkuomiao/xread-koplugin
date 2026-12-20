@@ -83,9 +83,8 @@ function M.setup(env)
                             end
                         end)
                         if not forked then
-                            -- 没有 ffiutil 的老环境：保持原来的同步请求
-                            local ok, fresh = Safe.safe(function() return client:getBookshelf() end)
-                            if ok and fresh and #fresh > 0 then meta:putShelf(meta:mergeShelf(fresh, meta:getShelf(nil)) or fresh) end
+                            -- 无法 fork 时跳过本轮后台刷新，绝不在 UI 线程同步拉书架。
+                            return
                         end
                     end)
                 end
@@ -119,8 +118,7 @@ function M.setup(env)
                 if fetch then
                     fetch(self, done_cold)
                 else
-                    local ok, res = Safe.safe(function() return self.client:getBookshelf() end)
-                    done_cold(ok and type(res) == "table", res)
+                    done_cold(false, nil)
                 end
             end, { on_fail = function() self._home_loading = false end })
             if not accepted then self._home_loading = false end
@@ -226,8 +224,7 @@ function M.setup(env)
         -- 顶部连接状态：沿用已知状态，避免「更新」等重建首页时无谓地闪成「连接中」。
         -- 只有从未探测过（_health_ok==nil）才先显示「连接中」，0.5s 后 health 检查纠正。
         local sync_ready = self._health_ok
-        local sync_text = (sync_ready == nil and _("连接中"))
-            or (sync_ready and _("已连接") or _("已断开"))
+        local sync_text = ActivityStatus.statusText(sync_ready)
         -- 同步状态通道的联通标志：此后若有后台操作，「已断开/连接中」会优先于「×中」显示。
         Safe.safe(function() ActivityStatus.setQuiet(sync_text, sync_ready) end)
         local now_time = os.date("%H:%M")

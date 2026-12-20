@@ -27,6 +27,19 @@ local function norm_time(v)
     return (v > 0 and v < 1e12) and v * 1000 or v
 end
 local function now_ms() return os.time() * 1000 end
+local function cloneClientForChild(src)
+    if type(src) ~= "table" then return nil end
+    local c = {}
+    for k, v in pairs(src) do
+        if type(v) ~= "function" and k ~= "auth_sink" and k ~= "_reauthorizing" then
+            c[k] = v
+        end
+    end
+    c.auth_sink = nil
+    local mt = getmetatable(src)
+    if mt then setmetatable(c, mt) end
+    return c
+end
 --- 0.7.51：同步时把本地当前书架顺序经 bookshelf/order 推给后端。
 local function orderUrls(books)
     local out = {}
@@ -89,8 +102,8 @@ local function runSilentOrderSync(self)
         Subproc.writeAtomic(path, ok_enc and text or '{"ok":false}')
     end }
     if not pid then
-        local ok, res = Err.safe("misc", "home.order.run", nil, function() return client:reorderBooks(urls) end)
-        finish(ok, res)
+        -- fork 不可用时不退回 UI 线程同步排序（会冻结整机），按失败交给退避重试。
+        finish(false, "无法启动排序进程")
         return
     end
     Subproc.watch(pid, { path = path, interval = 0.2, first = 0.08, timeout = 18,
@@ -201,6 +214,56 @@ function M.setup(env)
         Repaint.cancel("home.rebuild")
         self:_rebuildHomeNow()
     end
+    local function loginAsync(plugin, address, username, password, cb)
+        local done = false
+        local function finish(ok, data)
+            if done then return end
+            done = true
+            Err.safe("misc", "home.login.cb", nil, function() cb(ok, data) end)
+        end
+        local path = Subproc.tmpPath("login", "json")
+        local pid = Subproc.start{ path = path, log_tag = "home.login", child = function()
+            local ok, res, err_text = Err.safe("misc", "home.login.run", nil, function()
+                local c = cloneClientForChild(plugin and plugin.client)
+                if not c then error("客户端未初始化", 0) end
+                c.address = tostring(address or "")
+                c.username, c.password = username, password
+                c.accessToken, c.secureKey, c.userNS = nil, nil, nil
+                c:login(username, password)
+                return { token = c.accessToken, secureKey = c.secureKey, userNS = c.userNS }
+            end)
+            local text
+            if ok and type(res) == "table" then
+                local ok_enc, enc = Err.safe("misc", "home.login.enc", nil,
+                    function() return Json.encode({ ok = true, token = res.token,
+                        secureKey = res.secureKey, userNS = res.userNS }) end)
+                text = ok_enc and enc or '{"ok":false,"err":"encode"}'
+            else
+                local why = tostring(err_text or res or "登录失败"):gsub("[\r\n]+", " ")
+                local ok_enc, enc = Err.safe("misc", "home.login.err", nil,
+                    function() return Json.encode({ ok = false, err = why }) end)
+                text = ok_enc and enc or '{"ok":false,"err":"login"}'
+            end
+            Subproc.writeAtomic(path, text)
+        end }
+        if not pid then
+            UIManager:nextTick(function() finish(false, "无法启动登录进程") end)
+            return
+        end
+        Subproc.watch(pid, { path = path, interval = 0.15, first = 0.05, timeout = 13,
+            timeout_reason = "连接超时", exit_reason = "请求进程无响应",
+            on_result = function(text)
+                local okd, res = Err.safe("misc", "home.login.dec", nil,
+                    function() return Json.decode(text) end)
+                if okd and type(res) == "table" and res.ok then
+                    finish(true, { token = res.token, secureKey = res.secureKey, userNS = res.userNS })
+                else
+                    finish(false, type(res) == "table" and tostring(res.err or "登录失败") or "decode")
+                end
+            end,
+            on_fail = function(reason) finish(false, tostring(reason or "连接超时")) end })
+    end
+    SHARED.loginAsync = loginAsync
     local function fetchShelfAsync(plugin, cb)
         local client = plugin.client
         local path = Subproc.tmpPath("shelf", "json")
@@ -208,8 +271,11 @@ function M.setup(env)
             Err.safe("misc", "home.shelf.cb", nil, function() cb(ok, books) end)
         end
         local pid = Subproc.start{ path = path, log_tag = "home.shelf", child = function()
-            local ok, books = Err.safe("misc", "home.shelf.load", nil,
-                function() return client:getBookshelf() end)
+            local ok, books = Err.safe("misc", "home.shelf.load", nil, function()
+                local c = cloneClientForChild(client)
+                if not c then error("客户端未初始化", 0) end
+                return c:getBookshelf()
+            end)
             local text = '{"ok":false}'
             if ok and type(books) == "table" then
                 local ok_enc, enc = Err.safe("misc", "home.shelf.enc", nil,
@@ -219,9 +285,7 @@ function M.setup(env)
             Subproc.writeAtomic(path, text)
         end }
         if not pid then
-            local ok, books = Err.safe("misc", "home.shelf.load", nil,
-                function() return client:getBookshelf() end)
-            deliver(ok and type(books) == "table", books)
+            UIManager:nextTick(function() deliver(false, "无法启动请求进程") end)
             return
         end
         Subproc.watch(pid, { path = path, interval = 0.15, first = 0.05, timeout = 15,
@@ -555,9 +619,7 @@ function M.setup(env)
             Err.safe("misc", "home.sync.cb", nil, function() cb(res) end)
         end
         if not pid then
-            local ok, res = Err.safe("misc", "home.sync.run", nil, compute)
-            flush_progress()
-            deliver(ok and res or { ok = false, why = "run" })
+            deliver({ ok = false, why = "无法启动同步进程" })
             return
         end
         Subproc.watch(pid, { path = path, interval = 0.15, first = 0.05, timeout = 90,

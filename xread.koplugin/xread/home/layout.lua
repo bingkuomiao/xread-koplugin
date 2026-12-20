@@ -93,7 +93,7 @@ function M._build_header(self, children, m)
     if account=="" then account="书友" end
     local battery=tostring(self.opts.battery_text or "--%")
     local battery_icon_key=IconRegistry.batteryKey(battery)
-    local sync=tostring(self.opts.sync_text or "已连接")
+    local sync=tostring(self.opts.sync_text or "连接中")
     -- 0.7.66：昵称格宽度固定按「三个中文字符」的样本串量，不再随昵称长短伸缩；
     -- 首页与正文顶栏量同一个样本串，两页昵称列宽与左右间距才完全一致。
     local account_natural=measured(U.NICKNAME_HEADER_SAMPLE,label_face,true)+inside*2

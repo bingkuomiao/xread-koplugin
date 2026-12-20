@@ -93,18 +93,24 @@ function M.setup(env)
                     Safe.safe(function() ActivityStatus.setBase(ActivityStatus.statusText(false), false) end)
                 elseif not self:_uiHasOverlay() then
                     overlay_retry = 0
-                    -- 非阻塞 TCP 探活：原来 client:health 是同步 HTTP（2.5s），
-                    -- 后端一慢就把首页冻住、还误判「已断开」并污染冷却状态。
-                    -- 这里只改头部「已连接/已断开」的语义 = 网络可达，探活结果异步回调。
-                        BackendProbe.check(self:backendAddress(), 2.5, function(ok)
-                            self._health_ok = ok
+                    if self._conn_pending or self._auth_switching then
+                        -- 已有统一探活/切换登录在飞：等那一份结论，禁止两条探活互相覆盖。
+                    else
+                        -- 非阻塞 TCP 探活；回调必须核对地址与代次，旧地址的迟到结果直接丢弃。
+                        local probe_addr = self:backendAddress()
+                        local probe_seq = tonumber(self._conn_seq) or 0
+                        BackendProbe.check(probe_addr, 2.5, function(ok)
+                            if (tonumber(self._conn_seq) or 0) ~= probe_seq then return end
+                            if self:backendAddress() ~= probe_addr then return end
+                            if self._conn_pending then return end
+                            self._health_ok = ok and true or false
                             Safe.safe(function()
-                                ActivityStatus.setBase(ActivityStatus.statusText(ok), ok)
+                                ActivityStatus.setBase(ActivityStatus.statusText(self._health_ok), self._health_ok)
                             end)
                             -- 之前连通过、这次却连不上：给一次不遮挡的软提示。
-                            -- 首页本身已经渲染完，用户仍可点书、翻页、去地址管理。
                             if not ok then self:notifyBackendSoftDownOnce() end
                         end)
+                    end
                 else
                     -- 首页刚起来时顶栏可能还挂着转场/遮罩，这一轮先跳过。
                     -- 但不能等满 60s：用户会盯着「连接中」好几十秒，看起来像卡住了。

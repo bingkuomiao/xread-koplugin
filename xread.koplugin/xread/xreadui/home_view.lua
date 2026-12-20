@@ -221,7 +221,7 @@ function HomeWidget:updateHeader(fields)
     local dimens=type(self._header_field_dimens)=="table" and self._header_field_dimens or {}
     local mapping={
         account_name={ref="account",default="未登录"},
-        sync_text={ref="sync",default="已连接"},
+        sync_text={ref="sync",default="连接中"},
         battery_text={ref="battery",default="--%"},
         time_text={ref="time",default="--:--"},
     }

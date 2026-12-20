@@ -138,7 +138,7 @@ require("xread.ui.feedback").attach(XRead, {
 })
 function XRead:init()
     Perf.begin("plugin_init")
-    guard(function() QueueGuard.install() end)
+    guard(function() QueueGuard.setup() end)
     Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
     SHARED.plugin = self

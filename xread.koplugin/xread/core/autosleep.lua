@@ -37,6 +37,11 @@ local function clock()
     if ok and tonumber(v) then return tonumber(v) end
     return os.time()
 end
+local function pinlock_module()
+    local ok, mod = Safe.probe(require, "xread.core.pinlock")
+    if ok and type(mod) == "table" then return mod end
+    return nil
+end
 local function setting_value(plugin, key)
     if not plugin or type(plugin.getSetting) ~= "function" then return nil end
     local ok, v = Safe.probe(plugin.getSetting, plugin, key, nil)
@@ -362,6 +367,19 @@ function M.onSuspend()
     runtime.timer_armed = false
     Timer.cancel(M.TIMER_KEY)
     Timer.cancel(M.RESUME_PROBE_KEY)
+    -- 休眠期间旧探活/旧回调一律作废，醒来后只认 resume_reconnect 的新一轮结论。
+    Safe.safe(function()
+        local plugin = runtime.plugin
+        if plugin then
+            plugin._conn_seq = (tonumber(plugin._conn_seq) or 0) + 1
+            plugin._conn_pending = nil
+        end
+    end)
+    -- 0.7.98：熄屏/合盖休眠先记下「已锁定」，唤醒后由 PinLock 先弹全屏 PIN 页。
+    Safe.safe(function()
+        local pin = pinlock_module()
+        if pin and type(pin.on_suspend) == "function" then pin.on_suspend() end
+    end)
     Plog.dlog("autosleep", "event=suspend mode=%s", tostring(runtime.mode))
 end
 local resume_reconnect
@@ -410,6 +428,11 @@ function M.onResume()
     runtime.last_input = clock()
     -- 唤醒后 Kindle 系统状态栏会抢画顶部；先关掉再让本页刷新覆盖残影。
     Safe.safe(function() M.hide_kindle_statusbar(true) end)
+    -- 0.7.98：若休眠前已记下锁定，先显示全屏 PIN 页，再恢复后台探活/计时。
+    Safe.safe(function()
+        local pin = pinlock_module()
+        if pin and type(pin.on_resume) == "function" then pin.on_resume() end
+    end)
     Plog.dlog("autosleep", "event=resume mode=%s", tostring(runtime.mode))
     if runtime.mode == "fallback" then
         local timeout = current_timeout_seconds()
@@ -440,6 +463,11 @@ function M.setup(plugin)
             end
         end
     end
+    -- 0.7.98：接入 PIN 锁屏（FM / ReaderUI 两个实例重复调用时由 PinLock 自行同步设置）。
+    Safe.safe(function()
+        local pin = pinlock_module()
+        if pin and type(pin.setup) == "function" then pin.setup(plugin) end
+    end)
     Safe.safe(function() M.hide_kindle_statusbar(true) end)
     if not runtime.cover_checked then
         runtime.cover_checked = true

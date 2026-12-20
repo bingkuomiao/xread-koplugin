@@ -3131,7 +3131,7 @@ function M.install(env)
         elseif flow == "crash_guard_unit" then
             -- 0.7.94：UIManager 非法延时任务护栏 + GestureBridge 真回调路径。
             UIManager:scheduleIn(3, function()
-                require("xread.core.queue_guard").install()
+                require("xread.core.queue_guard").setup()
                 local queue = UIManager._task_queue or {}
                 local before = #queue
                 local ok_call = pcall(function()
@@ -3405,6 +3405,116 @@ function M.install(env)
                     UIManager:scheduleIn(1.2, step)
                 end
                 UIManager:scheduleIn(0.5, step)
+            end)
+        elseif flow == "pinlock_ui" then
+            -- 0.7.98：PIN 锁屏端到端：休眠锁定 -> 唤醒全屏锁屏 -> 拦截弹窗/按键 ->
+            -- 错码提示 -> 正确解锁回原页 -> 修改密码 -> 验证后关闭。
+            UIManager:scheduleIn(3, function()
+                local PinLock = require("xread.core.pinlock")
+                local ok_flow, err_flow = pcall(function()
+                    local results = {}
+                    local function check(name, cond)
+                        results[#results + 1] = { name = name, ok = cond == true }
+                        if not cond then Autotest.log("pinlock_check_fail name=" .. tostring(name)) end
+                    end
+                    self:saveSetting("pinlock_enabled", false)
+                    self:saveSetting("pinlock_hash", "")
+                    self:saveSetting("pinlock_salt", "")
+                    self:saveSetting("pinlock_locked", false)
+                    self:saveSetting("pinlock_fail_count", 0)
+                    self:saveSetting("pinlock_cooldown_until", 0)
+                    PinLock.reload(self)
+                    check("set_pin", PinLock.set_pin(self, "2468"))
+                    check("salted_verify", PinLock.verify_pin("2468") and not PinLock.verify_pin("2469"))
+                    local stored_hash = tostring(self:getSetting("pinlock_hash", ""))
+                    local stored_salt = tostring(self:getSetting("pinlock_salt", ""))
+                    check("no_plaintext", stored_hash ~= "2468" and #stored_hash >= 32
+                        and stored_salt ~= "" and stored_salt ~= "2468")
+
+                    self.onSuspend()
+                    check("suspend_marked", PinLock.debug_state().locked == true
+                        and self:getSetting("pinlock_locked", false) == true)
+                    self.onResume()
+                    local top = UIManager._window_stack[#UIManager._window_stack].widget
+                    check("resume_shows_lock", top and top.name == "xread_pinlock"
+                        and PinLock.debug_state().lock_shown == true)
+                    check("input_intercepted", top and top:onKeyPress({}) == true
+                        and top:onGesture({ ges = "tap" }) == true)
+                    local ProbeWidget = require("ui/widget/widget")
+                    local probe = ProbeWidget:new{ name = "pinlock_probe_popup" }
+                    UIManager:show(probe)
+                    check("popup_blocked", not UIManager:isWidgetShown(probe))
+                    local shot = os.getenv("XREAD_SHOT_PATH")
+                    if shot and shot ~= "" then
+                        pcall(function()
+                            UIManager:_repaint()
+                            require("device").screen.bb:writePNG(shot)
+                        end)
+                    end
+
+                    for _i = 1, 4 do top.on_key("0") end
+                    top.on_confirm()
+                    local status = tostring(top.status_text or "")
+                    check("wrong_hint", PinLock.debug_state().locked == true
+                        and tostring(status):find("密码错误", 1, true) ~= nil)
+                    for i = 1, 4 do top.on_key(("2468"):sub(i, i)) end
+                    top.on_confirm()
+                    check("unlocked_back", PinLock.debug_state().locked == false
+                        and not UIManager:isWidgetShown(top))
+                    local p2 = ProbeWidget:new{ name = "pinlock_probe_after" }
+                    UIManager:show(p2)
+                    check("popup_allowed_after", UIManager:isWidgetShown(p2))
+                    UIManager:close(p2)
+
+                    local done_ok, done_action = false, nil
+                    PinLock.open_setup(self, {
+                        after_verify = "set",
+                        on_done = function(ok, action) done_ok = ok == true; done_action = action end,
+                    })
+                    local function top_pin()
+                        return UIManager._window_stack[#UIManager._window_stack].widget
+                    end
+                    local function feed(w, pin)
+                        for i = 1, #pin do w.on_key(pin:sub(i, i)) end
+                        w.on_confirm()
+                    end
+                    local cs = top_pin()
+                    check("change_old_stage", cs and cs.name == "xread_pinlock"
+                        and PinLock.debug_state().flow_stage == "old")
+                    feed(cs, "2468")
+                    check("change_new_stage", PinLock.debug_state().flow_stage == "new")
+                    local cs2 = top_pin()
+                    feed(cs2, "1357")
+                    check("change_confirm_stage", PinLock.debug_state().flow_stage == "confirm")
+                    local cs3 = top_pin()
+                    feed(cs3, "1357")
+                    check("changed_pin", done_ok == true and done_action == "set"
+                        and PinLock.verify_pin("1357") and not PinLock.verify_pin("2468"))
+                    check("change_closed", not UIManager:isWidgetShown(cs3))
+
+                    local disabled_ok = false
+                    PinLock.open_setup(self, {
+                        after_verify = "disable",
+                        on_done = function(ok, action)
+                            disabled_ok = (ok == true and action == "disable")
+                        end,
+                    })
+                    local ds = top_pin()
+                    feed(ds, "1357")
+                    check("disable_after_verify", disabled_ok and not PinLock.is_enabled()
+                        and PinLock.debug_state().locked == false)
+                    self:saveSetting("pinlock_enabled", false)
+                    PinLock.reload(self)
+                    local passed = 0
+                    for _i, r in ipairs(results) do if r.ok then passed = passed + 1 end end
+                    Autotest.logf("pinlock_ui checks=%d passed=%d verdict=%s",
+                        #results, passed, tostring(passed == #results))
+                    mark("flow=pinlock_ui done verdict=" .. (passed == #results and "PASS" or "FAIL"))
+                end)
+                if not ok_flow then
+                    Autotest.log("pinlock_ui error=" .. tostring(err_flow))
+                    mark("flow=pinlock_ui done verdict=FAIL")
+                end
             end)
         else
             mark("flow=unknown name=" .. flow)

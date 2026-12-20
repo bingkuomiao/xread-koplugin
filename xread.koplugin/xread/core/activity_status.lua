@@ -112,8 +112,9 @@ end
 --- 连接状态的唯一文案出口（0.6.278）：文案与联通标志必须成对产生。
 --- 各处自己拼 _("已连接") / _("已断开")，文案一改（加后缀、加耗时）就和布尔脱钩。
 function M.statusText(ready)
+    if ready == true then return _("已连接") end
     if ready == false then return _("已断开") end
-    return _("已连接")
+    return M.statusPending()
 end
 --- 从未探测过时的占位文案（首页 header 用）。
 function M.statusPending()
@@ -141,18 +142,25 @@ end
 --- 联通性变化必须立即推送：断网要立刻盖过正在显示的「下载中/同步中」，
 --- 复网也要立刻让被压住的操作状态重新显示。否则会停在过期状态。
 function M.setBase(text, ready)
-    text = text and tostring(text) or nil
-    if ready == nil and text ~= nil then
+    if ready == nil then
         Safe.safe(function() require("xread.core.plog").dlog("activity_setbase", "missing_ready") end)
+        text = text and tostring(text) or M.statusPending()
+    else
+        text = text and tostring(text) or M.statusText(ready)
     end
-    local connectivity_changed = (ready ~= nil and ready ~= network_ready)
-    local text_changed = (base ~= text)
+    local old_ready, old_base = network_ready, base
+    local next_ready
+    if ready == nil then
+        next_ready = nil
+    else
+        next_ready = ready and true or false
+    end
+    local connectivity_changed = (next_ready ~= old_ready)
+    local text_changed = (old_base ~= text)
     if not connectivity_changed and not text_changed then return end
-    base = text
-    if ready ~= nil then network_ready = ready end
-    -- 未联通时（含「已断开」→「连接中」这类文字切换）必须立即推送，
-    -- 否则断网期间的状态变化会被 current 挡住，永远显示不出来。
-    if text ~= nil and (connectivity_changed or current == nil or network_ready == false) then
+    base, network_ready = text, next_ready
+    -- 连通标志或文案有变化都必须立即推送；未知状态不能沿用旧的 true/false。
+    if connectivity_changed or text_changed or current == nil or network_ready == false then
         local value = effective()
         if value ~= nil then
             home_update(value)
@@ -166,7 +174,11 @@ end
 function M.setQuiet(text, ready)
     text = text and tostring(text) or nil
     base = text
-    if ready ~= nil then network_ready = ready and true or false end
+    if ready == nil then
+        network_ready = nil
+    else
+        network_ready = ready and true or false
+    end
 end
 --- 强制把当前有效状态推送到两处（新建工具栏后调用，避免 setBase 短路漏推）。
 function M.refresh()

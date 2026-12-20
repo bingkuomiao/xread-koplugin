@@ -150,6 +150,13 @@ function MenuBuilder.new(spec)
         if self.callback then self.callback() end
         return true
     end
+    -- 0.7.98：支持只更新行右侧取值文本（不改整行尺寸），供状态类开关原地刷新。
+    function ParamRow:setValue(value)
+        self.value = value
+        local value_text = tostring(value or "")
+        if self.arrow then value_text = value_text .. "   ›" end
+        if self.value_widget then self.value_widget:setText(value_text) end
+    end
     function ParamRow:paintTo(bb, x, y)
         if not self._pos_logged then
             Safe.safe(function()
