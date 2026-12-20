@@ -384,7 +384,7 @@ function M.onSuspend()
 end
 local resume_reconnect
 local function schedule_resume_retry(attempt)
-    if runtime.suspended or (tonumber(attempt) or 1) >= 2 then return end
+    if runtime.suspended or (tonumber(attempt) or 1) >= 3 then return end
     Timer.after(M.RESUME_PROBE_KEY, 2.5, function()
         if runtime.suspended then return end
         Safe.safe(function() resume_reconnect((tonumber(attempt) or 1) + 1) end)
@@ -401,10 +401,11 @@ resume_reconnect = function(attempt)
     if not ok_clear then return false end
     local ok = Err.safe("misc", "autosleep.resume", nil, function()
         if type(plugin.refreshConnStatus) == "function" then
+            -- 0.7.107：唤醒初期 Wi-Fi 未就绪，前两次探活失败继续亮「连接中」并补探，末次才亮「已断开」。
             plugin:refreshConnStatus("resume" .. (attempt > 1 and ("_retry" .. tostring(attempt)) or ""),
                 function(ready)
                     if ready ~= true then schedule_resume_retry(attempt) end
-                end)
+                end, attempt < 3)
         elseif type(plugin.pushConnStatus) == "function" then
             plugin:pushConnStatus(nil)
             local probe = require("xread.net.backend_probe")

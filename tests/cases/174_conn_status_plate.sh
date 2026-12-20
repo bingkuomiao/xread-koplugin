@@ -119,10 +119,11 @@ check('local delay = (self._health_ok == false) and 25 or next_tick_delay()' in 
       '断线期间心跳未缩短到 25s 一拍')
 
 # 地址/账号改完：主动探活 + 关页补推，不等定时心跳
-check('function XRead:refreshConnStatus(reason, on_done)' in bk, 'backend 缺少 refreshConnStatus')
+check('function XRead:refreshConnStatus(reason, on_done, keep_connecting)' in bk, 'backend 缺少 refreshConnStatus')
 check('self._conn_pending = seq' in bk, 'refreshConnStatus 未记录在飞探活（关页会重复探）')
 check('if self._conn_seq ~= seq then return end' in bk, '过期探活结论未丢弃（旧地址会盖住新结论）')
 check('self:pushConnStatus(nil)' in bk, 'refreshConnStatus 未先亮「连接中」')
+check('if ok or not keep_connecting then self:pushConnStatus(ok and true or false) end' in bk, 'refreshConnStatus 未支持早次失败保持连接中')
 check('function XRead:flushConnStatus(reason)' in bk, 'backend 缺少 flushConnStatus')
 check('if self._health_ok ~= true and not self._conn_pending then' in bk,
       '关页补推时未顺手真探一次（仍是等定时检测）')

@@ -86,7 +86,7 @@ end
 --- 连改两次地址时，旧地址的失败结论不会盖住新地址的成功结论。
 --- @param reason string 诊断日志用的触发来源（server_page / account_page / login_fail …）
 --- @param on_done function|nil 可选回调 (ok, why)：需要就地回执的调用方（地址保存）用
-function XRead:refreshConnStatus(reason, on_done)
+function XRead:refreshConnStatus(reason, on_done, keep_connecting)
     local addr = self:backendAddress()
     if addr == "" then return end
     local seq = (self._conn_seq or 0) + 1
@@ -99,7 +99,7 @@ function XRead:refreshConnStatus(reason, on_done)
         if self._conn_seq ~= seq then return end
         if self:backendAddress() ~= addr then return end
         self._conn_pending = nil
-        self:pushConnStatus(ok and true or false)
+        if ok or not keep_connecting then self:pushConnStatus(ok and true or false) end
         Safe.safe(function()
             require("xread.core.plog").dlog("conn_status",
                 "refresh reason=%s addr=%s ok=%s", tostring(reason), addr, tostring(ok))

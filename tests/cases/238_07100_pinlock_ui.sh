@@ -1,18 +1,20 @@
 #!/bin/bash
-# TC-238 0.7.106：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
+# TC-238 0.7.107：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
 CASE_ID="238_07100_pinlock_ui"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-238 0.7.106 PIN 锁屏 UI 极简键盘与局部刷新"
+case_begin "TC-238 0.7.107 PIN 锁屏 UI 极简键盘与局部刷新"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
+def runtime_allow_guard_ok(pin):
+    return pin.index("runtime.allow_saver_show = true") < pin.index("Safe.probe(orig_show") < pin.index("runtime.allow_saver_show = false")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.106"' in meta, "版本号未推进到 0.7.106"
+assert 'version = "0.7.107"' in meta, "版本号未推进到 0.7.107"
 
 screen = read("xread/ui/pinlock_screen.lua")
 for token in (
@@ -38,8 +40,11 @@ for token in (
     "if not already and not runtime.bg_bb then capture_bg(true) end", "close_screen(kind == \"config\", mode)",
     "local region = nil", "local mode = \"full\"", "runtime.bg_from_saver", "Repaint.on_after_paint", "saver_held", "Screensaver.close = function",
     "screen.refreshFull = function() end", "UIManager:show(screen, mode, region)",
+    "runtime.allow_saver_show", "not runtime.allow_saver_show",
 ):
     assert token in pin, "pinlock.lua 缺少屏保快照背景/占位符契约: %s" % token
+assert 'readSetting("screensaver_delay")' not in pin, "Screensaver.close 不应按 screensaver_delay 决定是否保持屏保"
+assert runtime_allow_guard_ok(pin), "Screensaver.show 未放行屏幕保护控件（会露出首页）"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
@@ -49,7 +54,7 @@ for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07100_pinlock_ui_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.106 PIN 锁屏 UI 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.107 PIN 锁屏 UI 静态契约未通过"
 
 /opt/koreader/lib/koreader/luajit "$TESTS_DIR/lib/pinlock_unit_test.lua" "$PLUGIN_SRC"
 [ "$?" -eq 0 ] || fail "PIN 锁屏纯 Lua 单测未通过"

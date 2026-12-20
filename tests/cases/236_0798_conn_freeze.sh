@@ -76,7 +76,7 @@ def need(cond, msg):
         sys.exit(1)
 
 meta = read("_meta.lua")
-need('version = "0.7.106"' in meta, "版本号未推进到 0.7.98")
+need('version = "0.7.107"' in meta, "版本号未推进到 0.7.98")
 
 bk = read("xread/net/backend.lua")
 s = bk.index("function XRead:_syncCredentials(")
@@ -116,6 +116,8 @@ need("ActivityStatus.statusText(self._health_ok)" in tb, "正文工具栏未知�
 sl = read("xread/core/autosleep.lua")
 need("plugin._conn_seq = (tonumber(plugin._conn_seq) or 0) + 1" in sl, "休眠未作废在飞探活")
 need('plugin:refreshConnStatus("resume' in sl, "唤醒未走统一探活入口")
+need("attempt < 3" in sl, "唤醒探活未保留前两次失败为连接中")
+need(">= 3 then return end" in sl, "唤醒探活未限制为三次尝试")
 
 print("conn_freeze_contracts=1")
 PY

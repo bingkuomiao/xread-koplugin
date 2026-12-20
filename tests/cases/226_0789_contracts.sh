@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.106"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.7.107"' in meta, "版本号未推进到 0.7.92"
 
 cv = read("xread/book/catalog_view.lua")
 for token in (
@@ -138,12 +138,13 @@ package.preload["apps/filemanager/filemanager"] = function() return {} end
 package.preload["apps/reader/readerui"] = function() return {} end
 package.path = plugin_root .. "/?.lua;" .. package.path
 local AS = dofile(plugin_root .. "/xread/core/autosleep.lua")
-local p = { ui = {}, _settings = {}, clears = 0, calls = {}, probe_ok = false }
+local p = { ui = {}, _settings = {}, clears = 0, calls = {}, keeps = {}, probe_ok = false }
 function p:getSetting(k, d) local v = self._settings[k]; if v == nil then return d end return v end
 function p:saveSetting(k, v) self._settings[k] = v end
 function p:clearBackendDown() self.clears = self.clears + 1 end
-function p:refreshConnStatus(reason, on_done)
+function p:refreshConnStatus(reason, on_done, keep)
     self.calls[#self.calls + 1] = reason
+    self.keeps[#self.keeps + 1] = keep
     if type(on_done) == "function" then on_done(self.probe_ok) end
 end
 AS.setup(p)
@@ -156,6 +157,11 @@ assert(retry.delay == 2.5, "补探延迟不是 2.5s")
 retry.fn()
 assert(p.calls[2] == "resume_retry2", "补探未带 retry 标记")
 assert(p.clears == 2, "补探前未再次清冷却")
+assert(p.keeps[1] == true and p.keeps[2] == true, "唤醒早次探活失败不应把顶栏判成已断开")
+local retry3 = timer_tasks["autosleep.resume_probe"]; assert(retry3 ~= nil, "第二次失败未安排末次补探")
+timer_tasks["autosleep.resume_probe"] = nil; retry3.fn()
+assert(p.calls[3] == "resume_retry3" and p.keeps[3] == false, "末次补探失败才应亮已断开")
+assert(timer_tasks["autosleep.resume_probe"] == nil, "末次补探失败后不应继续排重试")
 AS.onSuspend()
 assert(timer_tasks["autosleep.resume_probe"] == nil, "休眠时未取消醒后补探")
 print("resume_unit=1")

@@ -35,7 +35,7 @@ local runtime = {
     orig_saver_show = nil,
     orig_saver_close = nil,
     saver_held = false,
-    bg_bb = nil, bg_from_saver = false,
+    bg_bb = nil, bg_from_saver = false, allow_saver_show = false,
 }
 local function plugin_get(plugin, key, default)
     if plugin and type(plugin.getSetting) == "function" then
@@ -93,7 +93,7 @@ local function install_show_guard()
     runtime.orig_show = UIManager.show
     UIManager.show = function(self, widget, ...)
         if runtime.enabled and runtime.locked and runtime.lock_shown
-            and runtime.screen and widget ~= runtime.screen then
+            and not runtime.allow_saver_show and runtime.screen and widget ~= runtime.screen then
             local name = widget and (widget.name or widget.id) or "nil"
             Plog.dlog("pinlock", "popup_blocked name=%s", tostring(name))
             return
@@ -116,14 +116,8 @@ local function install_screensaver_guard()
     local orig_close = runtime.orig_saver_close
     Screensaver.close = function(self, ...)
         if runtime.enabled and runtime.hash ~= "" and runtime.locked and runtime.loaded then
-            local delay = nil
-            Safe.safe(function()
-                if G_reader_settings then
-                    delay = G_reader_settings:readSetting("screensaver_delay")
-                end
-            end)
             local w = self and self.screensaver_widget
-            if (delay == nil or delay == "disable") and w and widget_shown(w) then
+            if w and widget_shown(w) then
                 runtime.saver_held = true
                 if not runtime.bg_from_saver then capture_bg(true) end
                 Plog.dlog("pinlock", "saver sleep held for seamless wake")
@@ -135,8 +129,7 @@ local function install_screensaver_guard()
     local orig_show = runtime.orig_saver_show
     Screensaver.show = function(self, ...)
         if runtime.enabled and runtime.hash ~= "" and runtime.loaded then
-            local suppress = false
-            local screen
+            local suppress, screen = false
             Safe.safe(function()
                 local dev = require("device")
                 screen = dev and dev.screen
@@ -145,16 +138,15 @@ local function install_screensaver_guard()
                     and type(self.modeIsImage) == "function" and self:modeIsImage()
                     and type(self.withBackground) == "function" and self:withBackground()
             end)
-            if suppress then
-                local orig_refresh = screen.refreshFull
-                screen.refreshFull = function() end
-                local ok_show, res = Safe.probe(orig_show, self, ...)
-                screen.refreshFull = orig_refresh
-                if not ok_show then
-                    Plog.dlogw("pinlock", "saver show fail err=%s", tostring(res))
-                end
-                watch_saver_paint(self); return res
-            end
+            local orig_refresh = suppress and screen.refreshFull or nil
+            if suppress then screen.refreshFull = function() end end
+            -- 0.7.107：PIN 页已显示时按休眠键，屏保本身必须放行（show_guard 只拦业务弹窗）。
+            runtime.allow_saver_show = true
+            local ok_show, res = Safe.probe(orig_show, self, ...)
+            runtime.allow_saver_show = false
+            if suppress then screen.refreshFull = orig_refresh end
+            if not ok_show then Plog.dlogw("pinlock", "saver show fail err=%s", tostring(res)) end
+            watch_saver_paint(self); return res
         end
         local res = orig_show(self, ...); watch_saver_paint(self); return res
     end
@@ -163,13 +155,15 @@ local function close_held_screensaver()
     if not runtime.saver_held then return false end
     runtime.saver_held = false
     local saver = runtime.screensaver
-    local orig_close = runtime.orig_saver_close
-    if saver and type(orig_close) == "function" then
-        Safe.safe(function() orig_close(saver) end)
-        Safe.safe(function()
-            if type(saver.cleanup) == "function" then saver:cleanup() end
-        end)
-    end
+    if not saver then return true end
+    -- 0.7.107：唤醒保持的屏保不依赖 screensaver_delay（gesture/延时等非 disable 模式也必须立即释放）。
+    local lock = saver.screensaver_lock_widget
+    local w = saver.screensaver_widget
+    Safe.safe(function()
+        if lock then UIManager:close(lock) end
+        if w then UIManager:close(w) end
+        if type(saver.cleanup) == "function" then saver:cleanup() end
+    end)
     return true
 end
 function M.reload(plugin)
