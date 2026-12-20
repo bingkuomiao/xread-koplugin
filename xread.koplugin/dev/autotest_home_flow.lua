@@ -3440,6 +3440,15 @@ function M.install(env)
                         and PinLock.debug_state().lock_shown == true)
                     check("input_intercepted", top and top:onKeyPress({}) == true
                         and top:onGesture({ ges = "tap" }) == true)
+                    check("bg_snapshot", top and top.bg_bb ~= nil and top.wallpaper_bg ~= nil)
+                    check("minimal_layout", top and top.title == "输入密码"
+                        and top.input_placeholder == true and top.backspace_btn ~= nil
+                        and top.enter_btn ~= nil and top.cancel_btn == nil)
+                    local kb = top and top.backspace_btn
+                    local WHITE = require("ffi/blitbuffer").COLOR_WHITE
+                    if kb then kb:_set_pressed(true) end
+                    check("key_highlight", kb and kb._pressed == true and kb.content.color == WHITE)
+                    if kb then kb:_set_pressed(false) end
                     local ProbeWidget = require("ui/widget/widget")
                     local probe = ProbeWidget:new{ name = "pinlock_probe_popup" }
                     UIManager:show(probe)
@@ -3452,7 +3461,17 @@ function M.install(env)
                         end)
                     end
 
+                    local orig_setdirty = UIManager.setDirty
+                    local full_refresh_calls = 0
+                    UIManager.setDirty = function(ui, widget, mode, region, ...)
+                        if widget == top and mode ~= nil and region == nil then
+                            full_refresh_calls = full_refresh_calls + 1
+                        end
+                        return orig_setdirty(ui, widget, mode, region, ...)
+                    end
                     for _i = 1, 4 do top.on_key("0") end
+                    UIManager.setDirty = orig_setdirty
+                    check("input_local_refresh", full_refresh_calls == 0)
                     top.on_confirm()
                     local status = tostring(top.status_text or "")
                     check("wrong_hint", PinLock.debug_state().locked == true

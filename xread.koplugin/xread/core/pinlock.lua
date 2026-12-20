@@ -1,9 +1,3 @@
--- xread.koplugin/xread/core/pinlock.lua
--- 0.7.98：类似 KOReader/Kindle 原生的 PIN 密码锁屏。
---   · 休眠/合盖休眠（autosleep 的 onSuspend）记录已锁定并落盘；
---   · 唤醒（onResume）先弹全屏数字键盘锁屏，验证通过才回到原窗口栈；
---   · 加盐 SHA-256 保存校验，支持修改密码、输错提示、连续输错冷却；
---   · 锁屏在屏期间拦截触摸/按键，并阻止其它顶层弹窗盖到锁屏之上。
 local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
 local Err = require("xread.core.err")
@@ -13,7 +7,6 @@ local sha2 = require("ffi/sha2")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local Safe = Err.scope("pinlock")
-
 local M = {}
 M.MIN_LEN = 4
 M.MAX_LEN = 8
@@ -21,7 +14,6 @@ M.MAX_ATTEMPTS = 5
 M.COOLDOWN_SECONDS = 30
 M.COOLDOWN_TIMER = "pinlock.cooldown"
 M.BOOT_TIMER = "pinlock.boot"
-
 local runtime = {
     host = nil,
     loaded = false,
@@ -38,8 +30,8 @@ local runtime = {
     lock_shown = false,
     show_guard_installed = false,
     orig_show = nil,
+    bg_bb = nil,
 }
-
 local function plugin_get(plugin, key, default)
     if plugin and type(plugin.getSetting) == "function" then
         local ok, v = Safe.probe(plugin.getSetting, plugin, key, default)
@@ -60,7 +52,27 @@ local function widget_shown(widget)
     local ok, shown = Safe.probe(function() return UIManager:isWidgetShown(widget) end)
     return ok and shown == true
 end
-
+local function release_bg()
+    local bb = runtime.bg_bb
+    runtime.bg_bb = nil
+    if bb then Safe.safe(function()
+        if type(bb.free) == "function" then bb:free() end
+    end) end
+end
+local function capture_bg()
+    local ok, bb = Safe.probe(function()
+        local Screen = require("device").screen
+        if Screen and Screen.bb and type(Screen.bb.copy) == "function" then
+            return Screen.bb:copy()
+        end
+    end)
+    if ok and bb then
+        release_bg()
+        runtime.bg_bb = bb
+        return true
+    end
+    return false
+end
 local function install_show_guard()
     if runtime.show_guard_installed then return end
     if type(UIManager.show) ~= "function" then return end
@@ -76,7 +88,6 @@ local function install_show_guard()
         return runtime.orig_show(self, widget, ...)
     end
 end
-
 function M.reload(plugin)
     if plugin then runtime.host = plugin end
     local p = plugin or runtime.host
@@ -92,7 +103,6 @@ function M.reload(plugin)
     runtime.loaded = true
     return true
 end
-
 function M.setup(plugin)
     if plugin then runtime.host = plugin end
     install_show_guard()
@@ -104,7 +114,6 @@ function M.setup(plugin)
         end)
     end
 end
-
 function M.valid_pin(pin)
     if type(pin) ~= "string" then return false end
     local n = #pin
@@ -158,7 +167,6 @@ function M.set_pin(plugin, pin)
     runtime.enabled = true
     runtime.loaded = true
     if runtime.screen and runtime.flow and runtime.flow.kind == "config" then
-        -- 设置新密码时保持当前未锁状态。
         runtime.locked = false
     end
     runtime.fail_count = 0
@@ -223,8 +231,8 @@ local function status_for_flow(flow)
     if rem > 0 then return cooldown_text(rem) end
     return ""
 end
-local function input_display()
-    if runtime.input == "" then return _("输入密码") end
+local function input_display(flow)
+    if runtime.input == "" then return tostring((flow and flow.prompt) or _("输入密码")) end
     local dots = {}
     for _i = 1, #runtime.input do dots[#dots + 1] = "●" end
     return table.concat(dots, " ")
@@ -236,8 +244,8 @@ local function refresh_screen()
     local cancelable = flow.kind == "config"
     screen:update_view{
         title = flow.title, prompt = flow.prompt,
-        input = input_display(), status = runtime.status or " ",
-        cancelable = cancelable,
+        input = input_display(flow), placeholder = runtime.input == "",
+        status = runtime.status or " ", cancelable = cancelable,
     }
 end
 local function cancel_cooldown_timer()
@@ -290,8 +298,15 @@ local function create_screen(flow)
     local ScreenClass = require("xread.ui.pinlock_screen")
     local screen = ScreenClass:new{
         title = flow.title, prompt = flow.prompt,
-        input_text = input_display(), status_text = runtime.status or " ",
+        input_text = input_display(flow), input_placeholder = runtime.input == "",
+        status_text = runtime.status or " ", bg_bb = runtime.bg_bb,
         cancelable = flow.kind == "config",
+        schedule_release = function(screen, key_btn, delay, fn)
+            Timer.after(Timer.key_for(key_btn, "press"), delay, fn)
+        end,
+        cancel_release = function(screen, key_btn)
+            Timer.cancel(Timer.key_for(key_btn, "press"))
+        end,
         on_key = function(ch) M._on_digit(ch) end,
         on_clear = function() M._on_clear() end,
         on_delete = function() M._on_delete() end,
@@ -305,6 +320,7 @@ local function create_screen(flow)
 end
 local function show_screen(flow)
     if runtime.screen then close_screen(false) end
+    if not runtime.bg_bb then capture_bg() end
     runtime.flow = flow
     runtime.status = status_for_flow(flow)
     local screen = create_screen(flow)
@@ -313,7 +329,6 @@ local function show_screen(flow)
     Safe.safe(function() UIManager:show(screen, Repaint.panel_mode()) end)
     arm_cooldown_timer()
 end
-
 function M.show_lock()
     if not (runtime.enabled and runtime.hash ~= "") then
         runtime.locked = false
@@ -329,13 +344,12 @@ function M.show_lock()
     runtime.input = ""
     runtime.status = ""
     local flow = {
-        kind = "unlock", title = _("密码锁屏"), prompt = _("请输入 4–8 位数字密码"),
+        kind = "unlock", title = _("输入密码"), prompt = _("输入密码"),
     }
     show_screen(flow)
     Plog.dlog("pinlock", "shown purpose=unlock")
     return true
 end
-
 function M.open_setup(plugin, opts)
     opts = opts or {}
     if plugin then runtime.host = plugin end
@@ -368,7 +382,6 @@ function M.open_setup(plugin, opts)
     Plog.dlog("pinlock", "setup_open after=%s stage=%s", tostring(after), tostring(flow.stage))
     return true
 end
-
 function M._on_digit(d)
     local flow = runtime.flow
     if not flow then return end
@@ -431,6 +444,7 @@ local function finish_config_after_verify(flow, on_done)
     end
     clear_fail_state()
     close_screen(false)
+    release_bg()
     if type(on_done) == "function" then Safe.safe(on_done, true, after) end
 end
 local function unlock_success()
@@ -447,6 +461,7 @@ local function unlock_success()
     if screen then
         Safe.safe(function() Repaint.close(screen, Repaint.panel_mode()) end)
     end
+    release_bg()
     Plog.dlog("pinlock", "unlocked")
 end
 local function handle_wrong_pin(flow)
@@ -501,6 +516,7 @@ function M._on_confirm()
             local on_done = flow.on_done
             local ok_save = M.set_pin(runtime.host, pin)
             close_screen(false)
+            release_bg()
             if ok_save then
                 if type(on_done) == "function" then Safe.safe(on_done, true, "set") end
             end
@@ -514,7 +530,6 @@ function M._on_confirm()
         end
     end
 end
-
 function M.on_suspend()
     if not (runtime.enabled and runtime.hash ~= "") then
         Plog.dlog("pinlock", "suspend skip enabled=0")
@@ -523,6 +538,7 @@ function M.on_suspend()
     if runtime.screen and runtime.flow and runtime.flow.kind == "config" then
         close_screen(true)
     end
+    release_bg()
     runtime.locked = true
     plugin_save("pinlock_locked", true)
     Plog.dlog("pinlock", "suspend locked=1")
@@ -530,8 +546,11 @@ function M.on_suspend()
 end
 function M.on_resume()
     if runtime.enabled and runtime.hash ~= "" and runtime.locked then
+        local already = runtime.screen and runtime.flow and runtime.flow.kind == "unlock"
+            and widget_shown(runtime.screen)
+        if not already then capture_bg() end
         local ok = M.show_lock()
-        Plog.dlog("pinlock", "resume show=%s", tostring(ok))
+        Plog.dlog("pinlock", "resume show=%s bg=%s", tostring(ok), tostring(runtime.bg_bb ~= nil))
         return ok
     end
     return false
@@ -573,6 +592,7 @@ function M.debug_state()
         flow_stage = runtime.flow and runtime.flow.stage or "",
         fail_count = runtime.fail_count or 0,
         cooldown = M.cooldown_remaining(),
+        has_bg = runtime.bg_bb ~= nil,
     }
 end
 return M
