@@ -69,7 +69,6 @@ Paths.set(BOOK_DIR)
 local SHARED = require("xread.core.shared")
 local Context = require("xread.core.context")
 Context.setup(SHARED)
-
 LocalUtil.init{ SHARED = SHARED }
 local reapSubProcess, reapSubProcessAsync = LocalUtil.reapSubProcess, LocalUtil.reapSubProcessAsync
 local display_address = LocalUtil.display_address
@@ -86,7 +85,6 @@ local disableEndPopup, restoreEndPopup = LocalUtil.disableEndPopup, LocalUtil.re
 local autotest_now, now_ms = LocalUtil.autotest_now, LocalUtil.now_ms
 local readable_error, readable_error_parts = LocalUtil.readable_error, LocalUtil.readable_error_parts
 local moveItemAfter = LocalUtil.moveItemAfter
-
 function XRead:hookMenuOrder()
     local menu = self.ui and self.ui.menu
     if not menu or menu._xread_order_hooked then return end
@@ -98,7 +96,6 @@ function XRead:hookMenuOrder()
         Safe.safe(moveItemAfter, m.tab_item_table, "xread", nil)
     end
 end
-
 --- 0.7.64：KOReader 退出时把插件压在窗口栈上的自有页面一并关掉。
 -- KOReader 的「退出」菜单走 broadcastEvent(Event:new("Exit")) → DeviceListener:onExit →
 -- menu:exitOrRestart()，它只关 FileManager / ReaderUI，之后靠「窗口栈为空」让
@@ -127,7 +124,6 @@ function XRead:onExit()
         end)
     end
 end
-
 require("xread.core.plugin_host").mount_core{
     XRead = XRead,
     SHARED = SHARED,
@@ -136,11 +132,9 @@ require("xread.core.plugin_host").mount_core{
     MessageBox = MessageBox,
     ActivityStatus = ActivityStatus,
 }
-
 require("xread.ui.feedback").attach(XRead, {
     reapSubProcessAsync = reapSubProcessAsync,
 })
-
 function XRead:init()
     Perf.begin("plugin_init")
     Perf.mark("boot_begin")
@@ -251,7 +245,6 @@ function XRead:init()
     Perf.finish("plugin_init")
     Perf.watchdog()
 end
-
 function XRead:addToMainMenu(menu_items)
     menu_items.xread = {
         text = _("阅读X"),
@@ -348,9 +341,6 @@ function XRead:testConnection(opts)
             _("还没有设置后端地址"))
     end
 end
-
-
-
 function XRead:warmup()
     if self._warmed then return end
     self._warmed = true
@@ -360,24 +350,15 @@ function XRead:warmup()
         Perf.finish("warmup")
     end)
 end
-
 function XRead:_makeHeroInfo(hero_book, cover_paths)
     return HeroInfo.build(self, hero_book, cover_paths)
 end
-
-
-
-
-
-
 local function openHtmlModule()
     return require("xread.feature.feature_open_html")
 end
-
 function XRead:_openHtmlSeamless(path, after_open)
     return openHtmlModule().open(Mod232.ctx, self, path, after_open)
 end
-
 local MemGuard = require("xread.feature.feature_mem_guard")
 function XRead:memGuard(tag, soft_override, hard_override)
     return MemGuard.guard_now(self, Mod232.ctx, tag, soft_override, hard_override)
@@ -385,19 +366,15 @@ end
 function XRead:memGuardTick(tag)
     return MemGuard.guard_tick(self, Mod232.ctx, tag)
 end
-
-
 Mod232.ctx = {
     Context = Context, Perf = Perf, Repaint = Repaint, SHARED = SHARED,
     UIManager = UIManager, Autotest = Autotest, autotest_now = autotest_now,
     wallClock = wallClock, guard = guard,
     bookCacheStem = bookCacheStem, isComicBook = isComicBook, isComic = isComic,
 }
-
 require("xread.core.plugin_host").mount_features{
     XRead = XRead, SHARED = SHARED, LocalUtil = LocalUtil,
     BackendProbe = BackendProbe, Ctx = Mod232.ctx,
     PAGE_MODES = require("xread.reader.reader_toolbar_ui").PAGE_MODES,
 }
-
 return XRead

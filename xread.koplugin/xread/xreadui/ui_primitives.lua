@@ -21,17 +21,14 @@ local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Widget = require("ui/widget/widget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-
 local U = require("xread.xreadui.util")
 local ImageWidget = require("ui/widget/imagewidget")
 local Memory = require("xread.xreadui.memory")
 local Tokens = require("xread.xreadui.tokens")
 local Timer = require("xread.core.timer")
 local Idle = require("xread.core.idle")
-
 local M = {}
 M.is_low_memory = Memory.is_low
-
 -- ---------- 偏移容器 ----------
 -- 把子控件画到 (x + x_off, y + y_off)。首页/书架是「绝对坐标堆叠」的布局，
 -- 全靠它把每块内容摆到算好的位置上。
@@ -41,11 +38,9 @@ function OffsetContainer:paintTo(bb, x, y)
     self[1]:paintTo(bb, x + self.x_off, y + self.y_off)
 end
 M.OffsetContainer = OffsetContainer
-
 function M.offset(x_off, y_off, child)
     return OffsetContainer:new{x_off = x_off, y_off = y_off, child}
 end
-
 -- ---------- 可点击容器 ----------
 -- 两种构造方式都支持（原来分成两派，各自只认一种）：
 --   TapBox:new{dimen = Geom:new{w, h}}                  -- 尺寸已知，子控件自己摆
@@ -65,7 +60,6 @@ end
 -- 前缀，诊断日志里能直接 grep 到（原来只有 dbg，用户日志永远看不到）。
 local LAST_TAP = { at = 0, x = -1, y = -1, frame = -1 }
 local CROSS_TAP_WINDOW = 0.15
-
 --- 吞掉这一下并留痕（只记日志，不弹窗）：便于下一次真机日志直接确认是不是穿透。
 local function cross_tap_blocked(gx, gy, now)
     if (now - (LAST_TAP.at or 0)) > CROSS_TAP_WINDOW then return false end
@@ -75,7 +69,6 @@ local function cross_tap_blocked(gx, gy, now)
     end
     return true
 end
-
 local TapBox = InputContainer:extend{
     dimen = nil,
     width = nil,    height = nil,
@@ -86,7 +79,6 @@ local TapBox = InputContainer:extend{
     debounce = 0,
     _hold_handled = false,
 }
-
 function TapBox:init()
     local w = tonumber(self.width) or (self.dimen and self.dimen.w) or 1
     local h = tonumber(self.height) or (self.dimen and self.dimen.h) or 1
@@ -101,16 +93,13 @@ function TapBox:init()
         self.ges_events.HoldReleaseSelect = {GestureRange:new{ges = "hold_release", range = self.dimen}}
     end
 end
-
 function TapBox:getSize() return Geom:new{w = self.dimen.w, h = self.dimen.h} end
-
 function TapBox:paintTo(bb, x, y)
     -- 把实际绘制位置写回 dimen：GestureRange 持有的是这张表的引用，
     -- 这样命中区会自动跟着布局走，不用每处再手动同步一次。
     self.dimen.x, self.dimen.y = x, y
     if self[1] then self[1]:paintTo(bb, x, y) end
 end
-
 function TapBox:onTapSelect(_, ges)
     if self._hold_handled then
         self._hold_handled = false
@@ -138,14 +127,12 @@ function TapBox:onTapSelect(_, ges)
     if self.callback then self.callback(self.dimen:copy(), ges) end
     return true
 end
-
 function TapBox:onHoldSelect()
     if not self.hold_callback then return false end
     self._hold_handled = true
     self.hold_callback(self.dimen:copy())
     return true
 end
-
 function TapBox:onHoldReleaseSelect()
     if not self._hold_handled then return false end
     self._hold_handled = false
@@ -153,9 +140,7 @@ function TapBox:onHoldReleaseSelect()
     if window > 0 then self._tap_block_until = U.now() + window end
     return true
 end
-
 M.TapBox = TapBox
-
 -- 定尺可点卡片：盒子大小固定，子控件居中。
 function M.tappable(width, height, child, callback, hold_callback, opts)
     opts = opts or {}
@@ -169,17 +154,14 @@ function M.tappable(width, height, child, callback, hold_callback, opts)
     box[1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, child}
     return box
 end
-
 -- ---------- 圆角封面 ----------
 -- 在图片本身的外接矩形上只削掉四个角，而不是套一圈带 padding 的圆角框：
 -- 封面能和格子完全对齐。ink_boost 用 darkenRect 轻微提对比，让浅色封面
 -- 在墨水屏上不至于发灰（深色封面靠 clamp 上限控制，不会糊成黑块）。
 local RoundedImage = WidgetContainer:extend{width = 1, height = 1, radius = 0, ink_boost = 0}
-
 function RoundedImage:getSize()
     return Geom:new{w = self.width, h = self.height}
 end
-
 function RoundedImage:paintTo(bb, x, y)
     if self[1] then self[1]:paintTo(bb, x, y) end
     local boost = math.max(0, math.min(.18, tonumber(self.ink_boost) or 0))
@@ -200,9 +182,7 @@ function RoundedImage:paintTo(bb, x, y)
         end
     end
 end
-
 M.RoundedImage = RoundedImage
-
 function M.rounded_image(width, height, radius, ink_boost, child)
     return RoundedImage:new{
         width = width,
@@ -212,7 +192,6 @@ function M.rounded_image(width, height, radius, ink_boost, child)
         child,
     }
 end
-
 -- ---------- 封面图 ----------
 -- 首页「最近阅读」卡片和满屏书架的格子封面原来各有一份 image_widget，
 -- 两边的圆角/墨色/缓存策略只能靠注释对齐（书架那份注释就写着「统一成首页那张」）。
@@ -254,7 +233,6 @@ function M.cover(path, width, height, opts)
         tonumber(opts.ink_boost) or .08,
         CenterContainer:new{dimen = Geom:new{w = width, h = height}, image})
 end
-
 -- ---------- 定尺白框 ----------
 -- 尺寸写死的 FrameContainer：宽度不受内容影响，内容居中。
 -- options: bordersize / padding / margin / radius / background / color
@@ -280,13 +258,11 @@ function M.frame(width, height, options, content)
         },
     }
 end
-
 -- ---------- 三态按钮 ----------
 -- 以前的 text_button 只有白底 + 回调，页码到头（callback=nil）看起来仍是可点的；
 -- 加载态也没有任何反馈。这里用 tokens + states 直接画，三态可区分。
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
-
 local Button = InputContainer:extend{
     width = 1, height = 1,
     kind = "secondary", state = "normal", mode = nil,
@@ -295,7 +271,6 @@ local Button = InputContainer:extend{
     bordersize = 1, radius = 0,
     _pressed = false,
 }
-
 function Button:init()
     self.dimen = Geom:new{w = self.width, h = self.height}
     self.ges_events = {TapSelect = {GestureRange:new{ges = "tap", range = self.dimen}}}
@@ -311,14 +286,12 @@ function Button:init()
         background = Blitbuffer.COLOR_WHITE,
     }, self._label)
 end
-
 function Button:_state_now()
     if self._pressed and (self.state == "normal" or self.state == "selected") then
         return "pressed"
     end
     return self.state
 end
-
 function Button:paintTo(bb, x, y)
     self.dimen.x, self.dimen.y = x, y
     local ok_t, Tokens = Safe.probe(require, "xread.xreadui.tokens")
@@ -336,7 +309,6 @@ function Button:paintTo(bb, x, y)
     end
     self._frame:paintTo(bb, x, y)
 end
-
 function Button:onTapSelect()
     if self.state == "disabled" or self.state == "loading" then return true end
     if not self.callback then return true end
@@ -350,7 +322,6 @@ function Button:onTapSelect()
     end)
     return true
 end
-
 --- opts: kind / state / mode / face / bordersize / radius
 function M.button(label, width, height, callback, opts)
     opts = opts or {}
@@ -368,5 +339,4 @@ function M.button(label, width, height, callback, opts)
         radius = opts.radius or 0,
     }
 end
-
 return M

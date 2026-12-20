@@ -1,5 +1,4 @@
 -- xread/quick/footer.lua —— 阅读器页脚恢复/应用/守护与目录注入。
-
 local Autotest = require("xread.core.autotest")
 local Context = require("xread.core.context")
 local Err = require("xread.core.err")
@@ -15,16 +14,12 @@ local Common = require("xread.quick.common")
 local guard = Common.guard
 local xlog = Common.xlog
 local Turn = require("xread.quick.turn")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-
-
     local function shallowCopyTable(t)
         local o = {}
         if type(t) == "table" then
@@ -77,8 +72,6 @@ function M.setup(env)
             Footer.footerUpdate(self, true)   -- 0.6.129：统一出口
         end)
     end
-
-
     function XRead:_applyReaderFooter()
         local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
         if not footer or not footer.settings then
@@ -305,7 +298,6 @@ function M.setup(env)
         -- 底栏刚被按白底重建：书内夜晚时要把底色/文字色再翻一次
         Night.applyReaderChromeNight(self)
     end
-
     -- 自带「点页尾切换底栏模式」的分区（readerfooter_tap），点几次就把 footer 切到
     -- off（view.footer_visible=false），插件定制的「章节名+页码」也没了； 用户自己也不确定是不是误触。两道保险：main.lua 的
     -- xread_footer_guard 分区吞掉 页尾条上的点击；这里再挂一个低频看门狗，任何路径把底栏切走都按设置挂回来。
@@ -321,8 +313,6 @@ function M.setup(env)
         if want ~= nil and footer.mode ~= want then return true end
         return false
     end
-
-
     function XRead:ensureReaderFooterVisible()
         if not (Context.current(self) and Context.current(self).document) then return false end
         -- 「页尾页码」在正文设置里被关掉时不再强行显示
@@ -336,10 +326,7 @@ function M.setup(env)
         Plog.dlog("footer_guard", "restore footer mode_before=%s", tostring(before))
         return true
     end
-
     -- 看门狗：1.5s 一次，只在「底栏被切走」时才真的重建，正常阅读零开销。 gen 计数让换书/关书后旧定时器自己退出。
-
-
     -- 看门狗：1.5s 一次，只在「底栏被切走」时才真的重建，正常阅读零开销。 gen 计数让换书/关书后旧定时器自己退出。
     function XRead:_startFooterGuard()
         -- 时必须能从日志确认守卫真的没挂，否则「PASS」可能是开关没生效。
@@ -358,8 +345,6 @@ function M.setup(env)
         end
         Timer.after("quick.footer_guard", 1.5, tick)
     end
-
-
     function XRead:_stopFooterGuard()
         self._footer_guard_gen = (tonumber(self._footer_guard_gen) or 0) + 1
         -- 0.6.264：除了 gen 失效，再把已排的那一拍撤掉（关书后不再空转一次）
@@ -380,8 +365,6 @@ function M.setup(env)
         Plog.dlog("doc_span", "first=%d last=%d file=%s", f, l,
             tostring(doc.file:match("[^/\\]+$")))
     end
-
-
     function XRead:_injectTocFromText()
         local ui = Context.current(self)
         local doc = ui and ui.document
@@ -463,5 +446,4 @@ function M.setup(env)
     end
     -- open_path / ui.document 都已清空再调用，避免换章窗口误伤。
 end
-
 return M

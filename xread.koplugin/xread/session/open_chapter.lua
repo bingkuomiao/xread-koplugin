@@ -2,7 +2,6 @@
 -- 0.6.287（287-E）：开书/换章主链（从 main 搬出）。
 -- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
 -- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
-
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_chapter")
@@ -14,11 +13,8 @@ local chapterBlock, bookCacheStem, cleanupOldBatches, writeComicMark, isComic = 
 local fileSize, hotReload, autotest_now = D.fileSize, D.hotReload, D.autotest_now
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
-
-
 local Trace = require("xread.core.trace")
 local M = { start = nil }
-
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
@@ -28,7 +24,6 @@ function M.setup(env)
         local fn = BG.start_impl
         if fn then return fn(job) end
     end
-
 function XRead:_beginChapterSwitch(book, chapters, index)
     local token = {}
     self._chapter_switch_token = token
@@ -116,7 +111,6 @@ function XRead:_beginChapterSwitch(book, chapters, index)
     end)
     return finish
 end
-
 function XRead:openAtChapter(book, chapters, index, after_open, land)
     -- 首页/书架双击、目录双击会重复走到这里，两次 switchDocument 会抢同一个 ReaderUI。
     -- 这类合法快速操作一并吞掉（用户点了没反应）；0.6s 仍能拦住真实双击。
@@ -535,7 +529,6 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         self:_watchPlaceholderFill(book, chapters, index, path)
     end
 end
-
 function XRead:_watchPlaceholderFill(book, chapters, index, path, tries)
     tries = (tries or 0) + 1
     if tries > 240 then
@@ -568,7 +561,5 @@ function XRead:_watchPlaceholderFill(book, chapters, index, path, tries)
         self:_watchPlaceholderFill(book, chapters, index, path, tries + 1)
     end)
 end
-
 end
-
 return M

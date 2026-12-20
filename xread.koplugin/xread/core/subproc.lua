@@ -5,22 +5,18 @@ local Err = require("xread.core.err")
 local Poll = require("xread.core.poll")
 local logger = require("logger")
 local ffiutil = require("ffi/util")
-
 local M = {}
 local seq = 0
-
 local function nowSec()
     local ok, socket = Err.probe("misc", "subproc.clock", require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
     return os.time()
 end
-
 function M.available()
     return type(ffiutil) == "table"
         and type(ffiutil.runInSubProcess) == "function"
         and type(ffiutil.isSubProcessDone) == "function"
 end
-
 function M.tmpPath(prefix, ext)
     seq = seq + 1
     local dir = os.getenv("TMPDIR")
@@ -28,7 +24,6 @@ function M.tmpPath(prefix, ext)
     return string.format("%s/xread_%s_%d_%d.%s", dir, tostring(prefix or "tmp"),
         os.time(), seq, tostring(ext or "txt"))
 end
-
 function M.read(path)
     local f = io.open(path, "r")
     if not f then return nil end
@@ -36,7 +31,6 @@ function M.read(path)
     f:close()
     return text
 end
-
 function M.write(path, text)
     local f = io.open(path, "w")
     if not f then return false end
@@ -44,13 +38,11 @@ function M.write(path, text)
     f:close()
     return true
 end
-
 function M.writeAtomic(path, text)
     local tmp = path .. ".tmp"
     if not M.write(tmp, text) then return false end
     return os.rename(tmp, path) ~= nil
 end
-
 function M.start(opts)
     if not M.available() then return nil, "unavailable" end
     local ok, pid = Err.safe("misc", "subproc.fork", nil, ffiutil.runInSubProcess, function()
@@ -63,7 +55,6 @@ function M.start(opts)
     end
     return pid
 end
-
 -- 只等待 pid 退出的轻量轮询：供不写结果文件的后台任务复用；超时 kill 并回调 on_done。
 function M.watchPid(pid, opts)
     opts = opts or {}
@@ -81,7 +72,6 @@ function M.watchPid(pid, opts)
         return true
     end, opts.first or interval)
 end
-
 function M.watch(pid, opts)
     local interval = tonumber(opts.interval) or 0.15
     local timeout = tonumber(opts.timeout) or 25
@@ -112,5 +102,4 @@ function M.watch(pid, opts)
         return true
     end, opts.first or interval)
 end
-
 return M

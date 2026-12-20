@@ -3,12 +3,9 @@
 --   · reportGeometry(card, prefix) —— 打印 box_geom / progress_card_wait_hit 锚点。 
 -- 之所以和布局核心分开：这些是「测试观测口」，用与布局一致的手算公式而不依赖 widget.dimen（布局前是相对值），逻辑独立、只在 XREAD_AUTOTEST 下生效，
 -- 不宜混进只管渲染的 Card。Card 上保留同名薄封装，外部调用方式完全不变。
-
 local Autotest = require("xread.core.autotest")
 local Screen = require("device").screen
-
 local M = {}
-
 --- 第 i 个按钮中心的绝对坐标（与 Card:_build 的等分布局同一套公式）。
 --- @param card 卡片对象，需含 _m / _n_btn / _btn_widgets / inner_w / card_w /
 ---             _card_h / _content_h / btn_h 字段（由 Card:_build 填充）。
@@ -44,7 +41,6 @@ function M.buttonCenter(card, i)
         or (m.border + m.pad + card._content_h + math.floor(card.btn_h / 2)))
     return bx, by
 end
-
 --- 输出 autotest 几何。两种 prefix：
 ---   "msgbox"    —— 每个按钮一行 box_geom n_btn/card/top/btnN=，用例 grep btn1=；
 ---   "progress"  —— 只打「等待」命中点 progress_card_wait_hit，不打 box_geom
@@ -69,5 +65,4 @@ function M.reportGeometry(card, prefix)
     end
     Autotest.flush()
 end
-
 return M

@@ -16,16 +16,13 @@ local Err = require("xread.core.err")
 local Paths = require("xread.core.paths")
 local XUtil = require("xread.core.util")
 local guard = require("xread.feature.cache.guard")
-
 local M = {}
-
 -- 0.7.68：下载单飞锁。按 bookCacheStem(book) 记录正在进行的导出任务；同一本书在
 -- 导出完成/取消前再次点「下载」只重显已有进度卡，不再 fork 第二个子进程。
 -- 旧实现两次导出共用 <stem>.exportprog/.exportres 和同一个临时成品文件，互相
 -- os.remove/覆盖，最后两边都读不到结果而判「下载失败」。
 local active_exports = {}
 local task_seq = 0
-
 -- 读进度文件：done / total / state（文件缺失或损坏时返回 0,0,nil）
 local function readProgressFile(path)
     local f = path and io.open(path, "r")
@@ -37,14 +34,12 @@ local function readProgressFile(path)
     local state = text:match("state=(%w+)")
     return done, total, state
 end
-
 local function progressText(done, total)
     total = tonumber(total) or 0
     done = tonumber(done) or 0
     local pct = total > 0 and math.floor(done / total * 100) or 0
     return T(_("正在下载 %1%（%2/%3）"), tostring(pct), tostring(done), tostring(total))
 end
-
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
@@ -106,7 +101,6 @@ function M.setup(env)
             end,
         }
     end
-
     function XRead:_doDownloadBook(book)
         -- 0.7.68：单飞锁（与 downloadBookToDevice 同一张表，防竞态重复进入）
         local stem_lock
@@ -159,7 +153,6 @@ function M.setup(env)
             guard(os.remove, prog_file)
             guard(os.remove, res_file)
             local client, cache = self.client, self.chapter_cache
-
             local function writeProg(done, state)
                 local f = io.open(prog_file .. ".tmp", "w")
                 if not f then return end
@@ -167,7 +160,6 @@ function M.setup(env)
                 f:close()
                 guard(os.rename, prog_file .. ".tmp", prog_file)
             end
-
             local function writeResult(tag, payload)
                 local f = io.open(res_file .. ".tmp", "w")
                 if not f then return end
@@ -177,7 +169,6 @@ function M.setup(env)
             end
             writeProg(0, "run")
             local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
-
                 local function getContent(i, ch)
                     local cached = cache:get(book, i, ch and ch.url)
                     if cached and cached ~= "" then return cached end
@@ -331,5 +322,4 @@ function M.setup(env)
     end
     -- 正文里的「删除」直接删当前书；没有传入书时才列书单供选择
 end
-
 return M

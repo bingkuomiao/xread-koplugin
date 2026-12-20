@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/menus/server.lua
-
 local Safe = require("xread.core.err").scope("server")
 local UIManager = require("ui/uimanager")
 local Menu = require("ui/widget/menu")
@@ -12,9 +11,7 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 local MessageBox = require("xread.ui.message_box")
 local Repaint = require("xread.xreadui.repaint")
-
 local M = {}
-
 -- 0.7.13：把用户可能整条粘贴的地址拆成 host / port / path 三段。
 -- 地址栏以前只按 "ip:port" 解析：粘贴 http://192.168.31.65:7777/#/ 会拼成
 -- http://http://192.168.31.65:7777/#/:7777，保存后所有接口都失败；回显也还原不回去。
@@ -39,13 +36,11 @@ local function split_address(addr)
     return host, tostring(port or ""), path
 end
 M.split_address = split_address
-
 function M.setup(env)
     local XRead = env.XRead
     local readable_error = env.readable_error
     local display_address = env.display_address
     local PAGE_MODES = env.PAGE_MODES
-
     function XRead:showPageManage()
         -- 4 种翻页分区方案：点条目即选中并生效（阅读中即时重注册分区）
         local cur = self:currentPageMode()
@@ -78,7 +73,6 @@ function M.setup(env)
             hint = _("四种翻页分区方案，点条目选择；中间一排即呼出阅读工具栏。选中后立即生效。"),
         })
     end
-
     function XRead:showServerManage()
         -- 0.6.230：卡片骨架在 xread.ui.form_panel，这里只声明地址两个字段
         local FormPanel = require("xread.ui.form_panel")
@@ -92,7 +86,6 @@ function M.setup(env)
             }
             self._server_draft = draft
         end
-
         self._form_panel_dialog = FormPanel.show{
             title = _("地址管理"),
             draft = draft,
@@ -102,7 +95,7 @@ function M.setup(env)
             },
             hints = {
                 T(_("当前地址：%1"), tostring(self:getSetting("address", "") or "")),
-                _("点空白处或按返回键关闭并保存。"),
+                _("点右上角 ✕ 或弹窗外区域关闭并保存。"),
             },
             reopen = function() self:showServerManage() end,
             on_save = function(d)
@@ -119,7 +112,6 @@ function M.setup(env)
             end,
         }
     end
-
     function XRead:showShelfManage()
         -- 0.7.19：原来不探活直接在 UI 线程同步 getBookshelf（无网时冻 12s 超时后误报「书架为空」）。
         -- 改成与首页/书架同一套：先 2.5s 探活，通过后再走后台协程。
@@ -140,7 +132,6 @@ function M.setup(env)
             end)
         end)
     end
-
     function XRead:_showShelfManageDialog(books, selected, page)
         local VerticalGroup = require("ui/widget/verticalgroup")
         local HorizontalGroup = require("ui/widget/horizontalgroup")
@@ -170,7 +161,6 @@ function M.setup(env)
         if page < 1 then page = 1 end
         if page > page_count then page = page_count end
         local dialog  -- forward
-
         local function refresh(new_page)
             if dialog then Repaint.close(dialog) end
             self:_showShelfManageDialog(books, selected, new_page or page)
@@ -178,7 +168,6 @@ function M.setup(env)
         local BookRow = InputContainer:extend{
             text = nil, checked = false, width = nil, height = nil, callback = nil,
         }
-
         function BookRow:init()
             local hpad = Screen:scaleBySize(12)
             local mark_w = Screen:scaleBySize(46)
@@ -213,7 +202,6 @@ function M.setup(env)
             self.dimen = Geom:new{ w = self.width, h = self.height }
             self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
         end
-
         function BookRow:onTap()
             if self.callback then self.callback() end
             return true
@@ -236,7 +224,6 @@ function M.setup(env)
         end
         local sel_count = 0
         for _ in pairs(selected) do sel_count = sel_count + 1 end
-
         local function doDelete()
             local urls = {}
             local by_url = {}
@@ -290,7 +277,6 @@ function M.setup(env)
                 end,
             }
         end
-
         local function doMoveGroup()
             local targets = {}
             local by_url = {}
@@ -394,7 +380,7 @@ function M.setup(env)
                 HorizontalSpan:new{ width = Screen:scaleBySize(10) },
                 TextBoxWidget:new{
                     text = T(_("已选 %1 本 · 第 %2 / %3 页"), sel_count, page, page_count)
-                        .. _("　点条目勾选/取消"),
+                        .. _("　点条目勾选/取消；点卡片外或「返回」关闭"),
                     face = face_hint, width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY,
                 },
                 HorizontalSpan:new{ width = Screen:scaleBySize(10) },
@@ -421,40 +407,49 @@ function M.setup(env)
                 },
             },
         }
-        if Device:hasKeys() then
-            -- 必须用实例（:new）入窗：直接 show 类不会跑 _init，手势广播会 ipairs(nil) 崩溃
-            local DialogClass = InputContainer:extend{}
-            function DialogClass:init()
-                self.dimen = Geom:new{ w = sw, h = sh }
+        -- 0.7.92：卡片外区域才关闭，卡片内空白/子控件不关闭；触控-only 设备也必须能点卡片外关闭。
+        local fsize = frame:getSize()
+        local fw = math.min(sw, (fsize and tonumber(fsize.w)) or W)
+        local fh = math.min(sh, (fsize and tonumber(fsize.h)) or sh)
+        local card_rect = Geom:new{
+            x = math.max(0, math.floor((sw - fw) / 2)),
+            y = math.max(0, math.floor((sh - fh) / 2)),
+            w = fw, h = fh,
+        }
+        -- 必须用实例（:new）入窗：直接 show 类不会跑 _init，手势广播会 ipairs(nil) 崩溃
+        local DialogClass = InputContainer:extend{}
+        function DialogClass:init()
+            self.dimen = Geom:new{ w = sw, h = sh }
+            if Device:hasKeys() then
                 self.key_events = { Close = { { Device.input.group.Back } } }
-                self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = Geom:new{ w = sw, h = sh } } } }
-                self[1] = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
             end
-            function DialogClass:onClose()
-                Repaint.close(self)   -- 0.6.132：close 自带 full
-                return true
-            end
-            -- 子控件（书行/按钮）的 Tap 会先被消费；点卡片外空白冒泡到这里 → 关闭
-            function DialogClass:onTap()
-                Repaint.close(self)   -- 0.6.132：close 自带 full
-                return true
-            end
-            dialog = DialogClass:new{}
-        else
-            dialog = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
+            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = Geom:new{ w = sw, h = sh } } } }
+            self[1] = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
         end
+        function DialogClass:onClose()
+            Repaint.close(self)   -- 0.6.132：close 自带 full
+            return true
+        end
+        -- 子控件（书行/按钮）的 Tap 会先被消费；只有点卡片外区域冒泡到这里 → 关闭
+        function DialogClass:onTap(_arg, ges)
+            local pos = (ges and ges.pos) or (_arg and _arg.pos)
+            if pos and card_rect:contains(pos) then
+                return true
+            end
+            Repaint.close(self)   -- 0.6.132：close 自带 full
+            return true
+        end
+        dialog = DialogClass:new{}
         UIManager:show(dialog)
         -- 任务统一静默执行（不再有进度框），show 之后整体重绘一次，避免残影
         Repaint.setDirty(dialog, "full")
     end
-
     function XRead:serverAddressParts()
         local host, port, path = split_address(self:getSetting("address", ""))
         -- 只有带路径时才把 path 拼回 ip 框，避免常见形态显示成 "192.168.31.65/…"
         if path ~= "" then host = host .. "/" .. path end
         return host, port
     end
-
     function XRead:applyServerAddress(ip, port)
         -- 0.7.13：ip 入参可能是「192.168.31.65」，也可能是整条链接
         -- （http://192.168.31.65:7777/#/）。统一拆开再校验，绝不直接拼字符串。
@@ -535,7 +530,5 @@ function M.setup(env)
         end
         return true
     end
-
 end
-
 return M

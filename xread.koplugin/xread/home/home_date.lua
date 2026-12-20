@@ -5,7 +5,6 @@
 -- os.date 的本地化，实际设备上并没有。这里收成单一实现，并提供 1900–2100
 -- 的压缩农历表（每年一个 24bit 整数），不依赖外部库或网络。
 local M = {}
-
 -- 1900–2100 每年农历数据：
 -- bits 0–3   闰月月份（0 表示无闰月）
 -- bit  16    闰月是否为大月（30 天）
@@ -33,7 +32,6 @@ local LUNAR_INFO = {
     0x0e968, 0x0d520, 0x0daa0, 0x16aa6, 0x056d0, 0x04ae0, 0x0a9d4, 0x0a2d0, 0x0d150, 0x0f252,
     0x0d520,
 }
-
 local WEEK_NAMES = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" }
 local MONTH_NAMES = {
     "正月", "二月", "三月", "四月", "五月", "六月",
@@ -46,36 +44,30 @@ local DAY_NAMES = {
 }
 local STEMS = { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }
 local BRANCHES = { "子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥" }
-
 local function info(year)
     -- Lua 数组下标从 1 开始，1900 对应 LUNAR_INFO[1]。
     return LUNAR_INFO[year - 1899]
 end
-
 local function leap_month(year)
     local v = info(year)
     return v and (v % 16) or 0
 end
-
 local function leap_days(year)
     local m = leap_month(year)
     if m == 0 then return 0 end
     return (info(year) % 0x20000 >= 0x10000) and 30 or 29
 end
-
 local function month_days(year, month)
     -- 正常月大小在 bit15..bit4：正月对应 0x8000，腊月对应 0x0008。
     local v = info(year)
     local divisor = 2 ^ (16 - month)
     return (math.floor(v / divisor) % 2 == 1) and 30 or 29
 end
-
 local function year_days(year)
     local total = 0
     for m = 1, 12 do total = total + month_days(year, m) end
     return total + leap_days(year)
 end
-
 --- 公历转农历。返回 lunar_year, month, day, is_leap；超出表范围返回 nil。
 local _lunar_key, _lunar_y, _lunar_m, _lunar_d, _lunar_leap
 function M.to_lunar(year, month, day)
@@ -95,7 +87,6 @@ function M.to_lunar(year, month, day)
         lunar_year = lunar_year + 1
     end
     if lunar_year > 2100 then return nil end
-
     local leap = leap_month(lunar_year)
     local is_leap = false
     local lunar_month = 1
@@ -118,12 +109,10 @@ function M.to_lunar(year, month, day)
     _lunar_y, _lunar_m, _lunar_d, _lunar_leap = lunar_year, lunar_month, offset + 1, is_leap
     return _lunar_y, _lunar_m, _lunar_d, _lunar_leap
 end
-
 local function ganzhi_year(year)
     local idx = (year - 4) % 60
     return STEMS[idx % 10 + 1] .. BRANCHES[idx % 12 + 1]
 end
-
 --- 首页日期行，例如「12月8日周二·丙午年十月三十」。
 local _format_key, _format_text
 function M.format(now)
@@ -143,5 +132,4 @@ function M.format(now)
     _format_key, _format_text = cache_key, text
     return text
 end
-
 return M

@@ -4,19 +4,15 @@
 -- 文件新增、删除、裁剪后由 CoverCache 显式 invalidate()，不把过期路径留在索引里。
 local Safe = require("xread.core.err").scope("coverindex")
 local lfs = require("libs/libkoreader-lfs")
-
 local CoverIndex = {}
 CoverIndex.__index = CoverIndex
-
 function CoverIndex.new(dir)
     return setmetatable({ dir = dir, map = nil, sig = nil }, CoverIndex)
 end
-
 function CoverIndex:invalidate()
     self.map = nil
     self.sig = nil
 end
-
 function CoverIndex:_ensure()
     local sig = 0
     local ok_m, mtime = Safe.probe(lfs.attributes, self.dir, "modification")
@@ -35,7 +31,6 @@ function CoverIndex:_ensure()
     self.map, self.sig = map, sig
     return map
 end
-
 function CoverIndex:path_for(fp)
     if not fp or fp == "" then return nil end
     local name = self:_ensure()[fp]
@@ -53,5 +48,4 @@ function CoverIndex:path_for(fp)
     f:close()
     return path
 end
-
 return CoverIndex

@@ -14,18 +14,13 @@
 --   3) 统一返回值，调用方不用记 request 的 1, code, headers 结构。
 --
 -- ✅ Lua 5.1 通用（只用 pcall / 模块表字段）。
-
 local Safe = require("xread.core.err").scope("httpclient")
 local http = require("socket.http")
-
 local HttpClient = {}
-
 -- 默认超时（秒）。历史行为是 12s，保留为默认值。
 HttpClient.DEFAULT_TIMEOUT = 12
-
 local depth = 0          -- 当前嵌套层数
 local saved_timeout      -- 最外层进入前的原始 TIMEOUT
-
 --- 发起请求。
 -- @param req      ltn12/socket.http 的 request 表
 -- @param timeout  number，本次请求的超时秒数；nil 表示不改动超时
@@ -65,5 +60,4 @@ function HttpClient.request(req, timeout)
     end
     return true, tonumber(r2), r3
 end
-
 return HttpClient

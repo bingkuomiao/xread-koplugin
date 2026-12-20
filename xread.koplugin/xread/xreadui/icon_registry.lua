@@ -4,9 +4,7 @@ local ImageWidget = require("ui/widget/imagewidget")
 local TextWidget = require("ui/widget/textwidget")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
-
 local Registry = {}
-
 local source = debug.getinfo(1, "S").source or ""
 if source:sub(1, 1) == "@" then source = source:sub(2) end
 local module_dir = source:match("^(.*[/\\])") or ""
@@ -14,7 +12,6 @@ local module_dir = source:match("^(.*[/\\])") or ""
 -- 向上两级回到插件根，再拼 icons 目录。
 local plugin_root = module_dir:gsub("xread[/\\]xreadui[/\\]$", "")
 local icon_root = plugin_root .. "resources/icons/xread/"
-
 -- Lucide 1.34.0 outlines, remapped to local filenames. Glyph aliases keep
 -- older menus working; missing names fall through to the same-named SVG.
 local MAP = {
@@ -75,18 +72,15 @@ local MAP = {
     ["•"] = "dot", dot = "dot",
     library = "library", collections = "library",
 }
-
 function Registry.key(value)
     value = tostring(value or "")
     return MAP[value] or value
 end
-
 function Registry.path(value)
     local key = Registry.key(value)
     if key == "" then return nil end
     return icon_root .. key .. ".svg"
 end
-
 -- 0.7.83：电池图标按实际电量分 4 档（三格竖线）。
 -- 33% / 66% / 100% 分别对应 1 / 2 / 3 条竖线；0% 为只有外框的 0 档；
 -- 未知（"--%" 或非数字）返回 nil，用原 battery.svg（三格）兜底。
@@ -103,13 +97,11 @@ function Registry.batteryLevel(value)
     if pct <= 66 then return 2 end
     return 3
 end
-
 function Registry.batteryKey(value)
     local level = Registry.batteryLevel(value)
     if not level then return "battery" end
     return "battery-" .. tostring(level)
 end
-
 -- 0.6.302：非 SVG 资源（如后端品牌 logo 的 PNG）按文件名直接取，存在才返回路径。
 function Registry.asset(name)
     name = tostring(name or "")
@@ -118,9 +110,7 @@ function Registry.asset(name)
     if lfs.attributes(path, "mode") == "file" then return path end
     return nil
 end
-
 local missing_once = {}
-
 local function image_widget(path, size)
     if not (path and path ~= "" and lfs.attributes(path, "mode") == "file") then return nil end
     local image
@@ -138,7 +128,6 @@ local function image_widget(path, size)
     if image and type(image.free) == "function" then Safe.safe(image.free, image) end
     return nil
 end
-
 function Registry.widget(value, size, opts)
     opts = opts or {}
     size = math.max(1, math.floor(tonumber(size) or 20))
@@ -146,7 +135,6 @@ function Registry.widget(value, size, opts)
     local path = opts.path or Registry.path(key)
     local image = image_widget(path, size)
     if image then return image end
-
     -- A missing official icon must never degrade to an unexplained bullet in
     -- the user interface. Log once, then use the bundled neutral more.svg.
     local miss=tostring(key or value or "")
@@ -156,7 +144,6 @@ function Registry.widget(value, size, opts)
     end
     image=image_widget(icon_root .. "more.svg", size)
     if image then return image end
-
     -- 连 more.svg 都读不到时只能退回字形：调用方往往不传 face，
     -- 这里补一个默认字体，避免 TextWidget 拿着 nil face 在 paintTo 里直接崩掉
     -- （0.7.0 目录改名后图标根算错，首页就是这么整屏崩的）。
@@ -174,16 +161,13 @@ function Registry.widget(value, size, opts)
         fgcolor = opts.fgcolor or Blitbuffer.COLOR_BLACK,
     }
 end
-
 -- 图标是 SVG 光栅化成位图，任意尺寸都会发虚；统一吸到 24/32 两档，
 -- 与 Lucide 原始画布对齐（24 为默认线性图标基准，32 用于工具栏/空态）。
 Registry.SIZES = { sm = 24, md = 32 }
-
 function Registry.snap(size)
     local n = tonumber(size) or Registry.SIZES.sm
     return n <= 28 and Registry.SIZES.sm or Registry.SIZES.md
 end
-
 --- 图标状态色：normal/selected/pressed/disabled 分别给前景色；
 --- e-ink 上 selected 与 normal 同为黑色（灰度屏靠形状/描边区分，不靠颜色）。
 function Registry.state_fg(state, mode)
@@ -199,5 +183,4 @@ function Registry.state_fg(state, mode)
     if ok and Tokens then return Tokens.color(role, mode) end
     return Blitbuffer.COLOR_BLACK
 end
-
 return Registry

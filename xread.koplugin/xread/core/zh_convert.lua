@@ -4,9 +4,7 @@
 -- 只取「一字对一字」的映射，多用字取第一个候选；词级歧义不处理
 -- （例如「头发」在纯字级会变成「頭發」），对小说阅读够用。
 -- 打包成两个长字符串，每 6 字节一对（UTF-8 汉字 3 字节），加载时展开成哈希表。
-
 local M = {}
-
 local S2T_PAIRS =
 "㐷傌㐹㑶㐽偑㑇㑳㑈倲㑔㑯㑩儸㓥劏㓰劃㔉劚㖊噚㖞喎㘎㘚㚯㜄㛀媰㛣㜏㛤孋㟆㠏㟥嵾㡎幓"
     .. "㤘㥮㤽懤㥪慺㧏掆㧐㩳㧑撝㧟擓㧰擽㨫㩜㭎棡㭏椲㭤樢㭴樫㱩殰㱮殨㲿瀇㳔濧㳕灡㳠澾㳡濄"
@@ -144,7 +142,6 @@ local S2T_PAIRS =
     .. "鹩鷯鹪鷦鹫鷲鹬鷸鹭鷺鹮䴉鹯鸇鹰鷹鹱鸌鹲鸏鹳鸛鹴鸘鹾鹺麦麥麸麩麹麴麺麪麽麼黄黃黉黌"
     .. "黡黶黩黷黪黲黾黽鼋黿鼌鼂鼍鼉鼹鼴齐齊齑齏齿齒龀齔龁齕龂齗龃齟龄齡龅齙龆齠龇齜龈齦"
     .. "龉齬龊齪龋齲龌齷龙龍龚龔龛龕龟龜鿎䃮鿏䥑鿒鿓鿔鎶"
-
 local T2S_PAIRS =
 "㑯㑔㑳㑇㑶㐹㓨刾㘚㘎㜄㚯㜏㛣㠏㟆㥮㤘㩜㨫㩳㧐㩵擜䁻䀥䃮鿎䊷䌶䋙䌺䋚䌻䋹䌿䋻䌾䍦䍠"
     .. "䎱䎬䙡䙌䜀䜧䝼䞍䥇䦂䥑鿏䥱䥾䦛䦶䦟䦷䯀䯅䰾鲃䱷䲣䱽䲝䲁鳚䲘鳤䴉鹮丟丢並并乾干亂乱"
@@ -295,9 +292,7 @@ local T2S_PAIRS =
     .. "麽么黃黄黌黉點点黨党黲黪黴霉黶黡黷黩黽黾黿鼋鼂鼌鼉鼍鼕冬鼴鼹齊齐齋斋齎赍齏齑齒齿"
     .. "齔龀齕龁齗龂齙龅齜龇齟龃齠龆齡龄齣出齦龈齧啮齪龊齬龉齲龋齶腭齷龌龍龙龎厐龐庞龑䶮"
     .. "龔龚龕龛龜龟鿁䜤鿓鿒"
-
 local s2t, t2s
-
 local function build(packed)
     local map = {}
     local n = #packed
@@ -312,17 +307,14 @@ local function build(packed)
     end
     return map
 end
-
 local function s2tMap()
     if not s2t then s2t = build(S2T_PAIRS) end
     return s2t
 end
-
 local function t2sMap()
     if not t2s then t2s = build(T2S_PAIRS) end
     return t2s
 end
-
 -- mode: "s" 转简体 / "t" 转繁体 / 其它 原样返回
 function M.convert(text, mode)
     if type(text) ~= "string" or text == "" then return text end
@@ -350,9 +342,7 @@ function M.convert(text, mode)
     end
     return table.concat(out)
 end
-
 function M.isMode(mode)
     return mode == "s" or mode == "t"
 end
-
 return M

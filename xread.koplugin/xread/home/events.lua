@@ -8,11 +8,8 @@ local UIManager = require("ui/uimanager")
 local U = require("xread.xreadui.util")
 local UiScale = require("xread.xreadui.ui_scale")
 local Cards = require("xread.home.cards")
-
-
 -- 0.6.282：从 miui/home_view.lua 拆出的首页事件层（原样搬运，逻辑不变）。
 local M = {}
-
 function M._notify_resume_interaction(self, kind)
     local callback=self._miu_resume_interaction_callback
     if not callback then return end
@@ -23,8 +20,6 @@ function M._notify_resume_interaction(self, kind)
     self._miu_resume_waiting_interaction=false
     Cards.guard(callback,first,tostring(kind or "input"))
 end
-
-
 function M.handleEvent(self, event)
     -- ReaderUI may keep the already-built home underneath the document during
     -- page transitions. A parked home must be completely inert so its gesture
@@ -48,7 +43,6 @@ function M.handleEvent(self, event)
         end
         local pointer_action=gesture=="tap" or gesture=="hold" or gesture=="hold_release"
             or gesture=="double_tap" or gesture=="two_finger_tap"
-
         -- Visible XRead controls get pointer input first. If no child consumes
         -- the pointer gesture, hand it to KOReader's configured Gesture Manager
         -- before this fullscreen page stops propagation.
@@ -57,7 +51,6 @@ function M.handleEvent(self, event)
             if GestureBridge.dispatch(ges) then return true end
             return true
         end
-
         -- Configured edge/corner gestures take priority over the shelf's broad
         -- horizontal swipe area. This keeps left/right edge actions available
         -- without letting ordinary shelf swipes leak through to KOReader.
@@ -66,8 +59,6 @@ function M.handleEvent(self, event)
     end
     return InputContainer.handleEvent(self,event)
 end
-
-
 function M._register_top_swipe(self, m)
     if not Device:isTouchDevice() then self.ges_events={}; return end
     -- Own only the true status/header strip. The previous 18–26% zone
@@ -101,8 +92,6 @@ function M._register_top_swipe(self, m)
         }},
     }
 end
-
-
 function M._open_quick_panel_from_gesture(self, ges)
     local direction = ges and ges.direction
     local start = ges and (ges.start_pos or ges.pos)
@@ -123,16 +112,12 @@ function M._open_quick_panel_from_gesture(self, ges)
     end
     return false
 end
-
 function M.onHomeQuickPanelSwipe(self, _, ges)
     return self:_open_quick_panel_from_gesture(ges)
 end
-
 function M.onHomeQuickPanelPanRelease(self, _, ges)
     return self:_open_quick_panel_from_gesture(ges)
 end
-
-
 function M.onHomeShelfSwipe(self, _,ges)
     if not (ges and self.opts and self.opts.on_shelf_page) then return false end
     if ges.direction=="west" then self.opts.on_shelf_page(1); return true end
@@ -140,6 +125,4 @@ function M.onHomeShelfSwipe(self, _,ges)
     if ges.direction=="east" then return true end
     return false
 end
-
-
 return M

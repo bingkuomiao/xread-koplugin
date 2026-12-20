@@ -1,7 +1,6 @@
 -- xread/quick/landing.lua —— 换章桥、漫画落点、章首/章末落点。
 -- 0.6.283：原嵌在 onReaderReady 内部定义，现独立成模块；reader_page 在原来那段位置
 -- 调一次 install(env)，定义时机与旧版完全一致。
-
 local Autotest = require("xread.core.autotest")
 local ComicLayout = require("xread.reader.comic_layout")
 local Context = require("xread.core.context")
@@ -16,16 +15,13 @@ local guard = Common.guard
 local comicDocPages = Common.comicDocPages
 local Turn = require("xread.quick.turn")
 local Timer = require("xread.core.timer")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     local pageChapterIndex = env.pageChapterIndex
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-
     function XRead:_installChapterTurnBridge()
         local ui = Context.current(self)
         local pager = (ui and ui.paging) or (ui and ui.rolling)
@@ -35,7 +31,6 @@ function M.setup(env)
         local orig = pager.onGotoViewRel
         if type(orig) ~= "function" then return end
         local is_rolling = (ui and ui.rolling == pager)
-
         -- 当前位置：scroll 模式用精确像素位置 current_pos，其余用页码 current_page。 用 tostring 比较避免浮点/整数类型差异造成的误判。
         local function posOf(self_pager)
             local view = self_pager.view
@@ -44,7 +39,6 @@ function M.setup(env)
             end
             return tostring(self_pager.current_page or 0)
         end
-
         pager.onGotoViewRel = function(self_pager, diff, no_page_turn, ...)
             local doc = self_pager.ui and self_pager.ui.document
             -- 只接管 xread 书的单个 ±1 翻页；no_page_turn=true 是搜索等探测调用，放行。
@@ -56,7 +50,6 @@ function M.setup(env)
                 or not is_xread then
                 return orig(self_pager, diff, no_page_turn, ...)
             end
-
             -- 0.6.229：漫画换章落点锁期间，残余的连续翻页一律吞掉并钉回目标页。 换章中（_chapter_turning）也必须吞，不能再交回原生——旧写法把排队中的
             -- 翻页打到刚打开的新包上，正是「下一章不是第一页 / 上一章不是最后一页」。
             local lock = SHARED._comic_land_lock
@@ -86,12 +79,10 @@ function M.setup(env)
                 end
                 return true
             end
-
             -- 往后翻：一律交回 KOReader 原生。章内一页页翻；到本批末尾原生发 EndOfBook，由 XRead:onEndOfBook 续开下一批。绝不再预判边界换章——
             if diff > 0 then
                 return orig(self_pager, diff, no_page_turn, ...)
             end
-
             -- 0.6.229（缺陷修复）：漫画是「一话一包」，不再用「位置是否变了」猜边界。 实测 20:46:08：落第2话页末 13/13 后再往前翻，orig 已经把页码翻到
             -- 12， 但 posOf 前后读到的值相同 → 桥误判「已在章首」→ 直接换第1话并落它的页末。 用户看到的就是「跨章落点是对的，再往前翻却整话跳走」。改成按布局判边界：
             -- 只有 cur<=sp（本话第 1 页、且没在页内上滚）才算到章首，其余一律章内翻页。
@@ -130,7 +121,6 @@ function M.setup(env)
                     end
                 end
             end
-
             -- 文本（HTML）仍用「位置是否真的变了」判定；漫画上面已经判过了。
             local before = posOf(self_pager)
             local ret
@@ -142,7 +132,6 @@ function M.setup(env)
                     return ret   -- 章内正常往前翻了一页，放行
                 end
             end
-
             -- 否则落到卷节点取空正文 → 弹「没有获取到正文」（序章/第一章边界复现）。
             local first = tonumber(SHARED.doc_first) or 1
             local proposed = first - 1
@@ -153,7 +142,6 @@ function M.setup(env)
             if not target or target < 1 then
                 return ret   -- 前面只剩卷标题，没有可读章，放行
             end
-
             _beginChapterTurn("prev_bridge")   -- 0.6.132：闭环，onReaderReady 解锁
             if Autotest.enabled() then
                 Autotest.logf("chapter_turn bridge prev from=%s to=%s",
@@ -167,7 +155,6 @@ function M.setup(env)
             return true
         end
     end
-
     -- 0.6.229：漫画换章落点锁。 漫画是「一话一包」，换包瞬间旧包的连续点击/滑动仍会落到新包上；只在 after_open 里 GotoPage
     -- 一次，会被随后几十毫秒内的残余翻页推走（日志实测：第2话落 7/9、 第3话落 8/9）。这里用短锁吞掉换章后的 ±1 翻页，并反复把页码钉回目标页。
     function XRead:_enforceComicLanding()
@@ -195,7 +182,6 @@ function M.setup(env)
         end
         return true
     end
-
     function XRead:_armComicLanding(index, mode)
         local gen = (SHARED._comic_land_gen or 0) + 1
         SHARED._comic_land_gen = gen
@@ -231,7 +217,6 @@ function M.setup(env)
             end
         end)
     end
-
     -- 若拼进了后续章节，TOC 第 2 条的起始页 -1 即为本章最后一页；只有一章时用总页数。 在新文档 after_open 回调里调用，必要时延后到下一 tick 让 TOC/布局稳定。
     function XRead:_landingAtChapterEnd(index)
         -- settled：只在「拿真实目标（漫画布局或 TOC）」落过一次之后才为真。 为了等小说 TOC 建好，本函数会延后重试几次；如果不设这个闸，重试会在 2.6s
@@ -303,7 +288,6 @@ function M.setup(env)
             Timer.fire("landing", 2.6, function() if not settled then guard(jump) end end)
         end
     end
-
     -- 目录点第 300 章时新文档若是以前读过（或恰好继承了大页码），会落在该文件 的旧页码上（实测 300 文件落到 58/58），pageChapterIndex 顺着页码算出 304
     -- 章， 表现为「点第 300 章却显示 304 章 / 错章正文」。开书恢复进度同理：后端只记章号， sidecar 却可能停在本批的后面几章（实测开书应落 421，实际落到 422）。
     -- force=true：显式跳章/续章，一律落章首；force=false：开书恢复，页码在章内就保留， 越界（落到后面的章）才纠正回章首。
@@ -356,5 +340,4 @@ function M.setup(env)
         Timer.fire("landing", 1.0, function() guard(jump) end)
     end
 end
-
 return M

@@ -7,9 +7,7 @@
 local _ = require("gettext")
 local Safe = require("xread.core.err").scope("wifiinfo")
 local Repaint = require("xread.xreadui.repaint")
-
 local M = {}
-
 --- 把 ActivityStatus.wifi_info() 读数整理成弹窗两段文案（首页/正文旧接口保留，供单测与兼容）。
 --- @return head 主信息（网络名 / 状态）、note 明细多行
 function M.texts(info)
@@ -41,7 +39,6 @@ function M.texts(info)
     end
     return head, table.concat(rows, "\n")
 end
-
 --- 组装 InfoPanel 描述：与「关于本机」同款白卡片行；0.7.71 起无分组小标题。
 function M.spec(info)
     info = type(info) == "table" and info or {}
@@ -84,7 +81,6 @@ function M.spec(info)
         end,
     }
 end
-
 --- 弹出 Wi-Fi 信息卡（单例与置顶语义由 Modal/Overlay 负责）。
 function M.show()
     local ActivityStatus = require("xread.core.activity_status")
@@ -93,5 +89,4 @@ function M.show()
     local InfoPanel = require("xread.ui.info_panel")
     return InfoPanel.new(M.spec(info)):show()
 end
-
 return M

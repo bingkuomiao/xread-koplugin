@@ -9,9 +9,7 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 local MessageBox = require("xread.ui.message_box")
 local guard = require("xread.feature.cache.guard")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -120,5 +118,4 @@ function M.setup(env)
     -- 正文「下载」：把整本书导出为 EPUB 到 Kindle/KOReader 本地文档目录。
     -- 后端无整本下载接口，按目录逐章 getBookContent；优先用本地章节缓存， networked 拉取带重试。
 end
-
 return M

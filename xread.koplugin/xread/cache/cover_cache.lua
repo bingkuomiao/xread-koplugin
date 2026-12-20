@@ -5,20 +5,16 @@
 --   · 网络书：http(s) 封面 URL（后端不读鉴权参数，未登录也能取）
 --   · 本地 EPUB 内嵌封面：/reader3/localEpubAsset?bookUrl=<编码>&path=<编码>（需有效 token）
 -- 缓存 key 带尺寸，界面改版后不会误用旧的小图。
-
 local Safe = require("xread.core.err").scope("covercache")
 local Net = require("xread.net.api")
 local ltn12 = require("ltn12")
-
 local md5 = require("ffi/sha2").md5
 local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
 local JC = require("xread.data.json_cache")
 local CoverIndex = require("xread.cache.cover_index")
-
 local CoverCache = {}
 CoverCache.__index = CoverCache
-
 --- @param client_getter function|nil 延迟返回已登录 client（封面鉴权参数 / 401 重登）
 function CoverCache:new(cache_dir, base_url, client_getter)
     util.makePath(cache_dir)
@@ -35,7 +31,6 @@ function CoverCache:keyFor(book, max_w, max_h)
         .. tostring(max_w or 0) .. "x" .. tostring(max_h or 0)
     return md5(seed)
 end
-
 --- 这本书有没有可取的封面源。
 --- 网络书的封面在 coverUrl，本地书的封面几乎都只写在 customCoverUrl 上
 --- （后端对 local-txt/local-epub 不返回 coverUrl）。以前各处只判 coverUrl，
@@ -48,7 +43,6 @@ function CoverCache:sourceFor(book)
     if type(v) == "string" and v ~= "" then return v end
     return nil
 end
-
 --- 书籍指纹（DJB2）：让文件名带上「哪本书」这一维，删书时可按前缀批量清理。
 -- 只用 md5(seed) 当文件名时，删书根本找不到这些文件，covers/*.png 永久残留。
 local function bookFingerprint(book)
@@ -72,7 +66,6 @@ function CoverCache:pathFor(book, max_w, max_h)
     end
     return nil
 end
-
 --- 这本书已经缓存过的任意尺寸封面（不要求尺寸匹配）。
 -- 本地书架要复用「我的书架」的封面，但它只知道书名、不知道当初按哪个尺寸取的图；
 -- 按指纹前缀扫一遍比自己再下一次图便宜得多（离线时也只有这条能成）。
@@ -80,7 +73,6 @@ function CoverCache:anyPathFor(book)
     if not book or not book.bookUrl then return nil end
     return self.cover_index:path_for(bookFingerprint(book))
 end
-
 --- 取这本书能用的封面路径：先精确尺寸，再退回任意尺寸。
 -- 0.6.274：书架页/首页/后台重试各用各的尺寸算键，任何一处尺寸变化都会让
 -- pathFor 落空 → 明明本地有图却显示占位、下次又重下一遍（用户看到的
@@ -90,7 +82,6 @@ function CoverCache:bestPathFor(book, max_w, max_h)
     if path then return path end
     return self:anyPathFor(book)
 end
-
 --- 封面缓存占用：{ bytes =, files = }（0.6.280）
 -- 以前封面缓存没有任何上限：删书会清，但「下载过又没删」的书会一直留着，
 -- 每本书每个尺寸一张 PNG，翻几轮改版就悄悄占满几百 MB，而容量面板上只显示
@@ -99,7 +90,6 @@ function CoverCache:stats()
     -- 0.7.5：单层文件遍历统一走 data/json_cache（原来这里手写一遍 lfs.dir）。
     return JC.flat_stats(self.dir, "%.png$")
 end
-
 --- 按最久未用回收封面缓存，压到 max_mb 以内（0.6.280）。
 -- 可以随便删：pathFor 每次都会校验 PNG 头，删掉的封面下次用到时自动重下，
 -- 最坏情况是首页多一次下载，不会出现「索引说有、读出来是坏图」。
@@ -141,7 +131,6 @@ function CoverCache:trim(max_mb, protect_prefix)
     if removed > 0 then self.cover_index:invalidate() end
     return removed, freed
 end
-
 --- 删除某本书的全部封面缓存（所有尺寸变体）
 -- 文件名为 <指纹>-<md5>.png，按前缀扫一遍即可。
 function CoverCache:removeBook(book)
@@ -159,7 +148,6 @@ function CoverCache:removeBook(book)
     if #targets > 0 then self.cover_index:invalidate() end
     return #targets
 end
-
 local function fetch(url)
     local chunks = {}
     -- 封面走懒加载队列，一张卡太久会拖累翻页交互：单张 8s。
@@ -197,7 +185,6 @@ local function fetch(url)
     if not is_image then return nil, "not an image" end
     return data
 end
-
 --- 居中裁剪填满，保持比例不变形。
 function CoverCache:storeFromData(book, data, max_w, max_h)
     max_w = max_w or 160
@@ -234,7 +221,6 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
     -- 0.7.19：失败原因取原文（第三个返回值），不要写回 E 号
     return nil, tostring(result_text or result)
 end
-
 -- URL encode（后端 cover 代理要求 path 参数）
 local function urlencode(s)
     s = tostring(s or "")
@@ -243,7 +229,6 @@ local function urlencode(s)
     end)
     return out
 end
-
 --- 构造统一封面接口 URL：后端 getCoverUrl 零判断，所有封面都带鉴权参数。
 --- 远程 URL 后端根本不读鉴权参数（无效/过期 token 不影响），本地书则必须有有效 token。
 function CoverCache:coverApiUrl(source)
@@ -268,7 +253,6 @@ function CoverCache:coverApiUrl(source)
     end
     return url
 end
-
 --- 统一封面接口取图；鉴权失败（401 / 400 NEED_LOGIN）时重登一次并重试。
 -- 后端对本地书取封面要求有效 token，未登录时返回 400 NEED_LOGIN 而不是 401，
 -- 只判 401 的话 token 过期后本地书封面会永久取不到，必须重新登录才恢复。
@@ -287,7 +271,6 @@ function CoverCache:fetchViaProxy(url, _retried)
     end
     return data, ferr
 end
-
 -- KOReader 能解码的图片格式预检：后端 cover 代理可能返回 AVIF（不支持），
 -- 直接判失败，避免写缓存与无谓解码。
 local function isSupportedImage(data)
@@ -301,11 +284,9 @@ local function isSupportedImage(data)
     if data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WEBP" then return true end
     return false
 end
-
 -- 正在下载的封面 key：两套封面队列（prepareCovers 与封面重试循环）会同时
 -- 请求同一张图，重复请求白耗流量，两路同时 writePNG 还可能写出坏图。
 local inflight = {}
-
 --- 网络抓取（不含解码）：返回原始图片字节。
 -- 只碰 socket，不碰 RenderImage/Blitbuffer，可在 fork 子进程里跑。
 -- 供「异步封面队列」把最慢的网络段挪出 UI 线程。
@@ -325,12 +306,10 @@ function CoverCache:fetchRaw(book, url)
     if not isSupportedImage(data) then return nil, "unsupported image format" end
     return data
 end
-
 --- 原始字节临时文件路径（子进程写、主线程读，父子共享文件系统）
 function CoverCache:rawTempPath(book, max_w, max_h)
     return self.dir .. "/.raw_" .. self:keyFor(book, max_w, max_h)
 end
-
 --- 把抓到的原始字节写到临时文件（在 fork 子进程里调用）
 function CoverCache:writeRawFile(book, data, max_w, max_h)
     local path = self:rawTempPath(book, max_w, max_h)
@@ -339,7 +318,6 @@ function CoverCache:writeRawFile(book, data, max_w, max_h)
     f:write(data); f:close()
     return path
 end
-
 --- 子进程抓取失败时把原因写在旁边：主线程只看到「没文件」的话，
 --- 就没法区分「AVIF 永远解不了」还是「这次网络抖了一下」。
 function CoverCache:rawErrPath(book, max_w, max_h)
@@ -358,7 +336,6 @@ function CoverCache:readRawError(book, max_w, max_h)
     Safe.probe(os.remove, p)
     return s
 end
-
 --- 读原始字节文件并解码成缩略图 PNG（必须在主线程跑：RenderImage/Blitbuffer）
 function CoverCache:storeFromRawFile(book, max_w, max_h)
     local path = self:rawTempPath(book, max_w, max_h)
@@ -372,7 +349,6 @@ function CoverCache:storeFromRawFile(book, max_w, max_h)
     if not data or #data < 100 then return nil, "raw too small" end
     return self:storeFromData(book, data, max_w, max_h)
 end
-
 -- 失败负缓存：后端对部分书源原样透传 AVIF（KOReader 没有 libavif，永远解不了）、
 -- 或书源本身 404。这类书此前每 2 分钟重试一次，一本 170KB 的图反复拉，
 -- 低端机上是纯浪费。按失败原因分两档：确定性失败（格式不支持 / 404）30 分钟
@@ -398,33 +374,26 @@ function CoverCache:recentlyFailed(book, max_w, max_h)
     end
     return true
 end
-
 function CoverCache:markFailed(book, max_w, max_h, err)
     local ttl = isHardFail(err) and FAIL_TTL_HARD or FAIL_TTL_SOFT
     failed_until[self:keyFor(book, max_w, max_h)] = os.time() + ttl
 end
-
 function CoverCache:clearFailed(book, max_w, max_h)
     failed_until[self:keyFor(book, max_w, max_h)] = nil
 end
-
 function CoverCache:fetchAndStore(book, url, max_w, max_h)
     local existing = self:pathFor(book, max_w, max_h)
     if existing then return existing end
     if self:recentlyFailed(book, max_w, max_h) then return nil, "recently failed" end
-
     local key = self:keyFor(book, max_w, max_h)
     if inflight[key] then return nil, "inflight" end
     inflight[key] = true
-
     local ok, path, err = Safe.safe(function()
         local data, ferr = self:fetchRaw(book, url)
         if not data then return nil, ferr end
         return self:storeFromData(book, data, max_w, max_h)
     end)
-
     inflight[key] = nil
-
     if not ok then
         self:markFailed(book, max_w, max_h, tostring(path))
         return nil, tostring(path)
@@ -432,5 +401,4 @@ function CoverCache:fetchAndStore(book, url, max_w, max_h)
     if not path then self:markFailed(book, max_w, max_h, err) end
     return path, err
 end
-
 return CoverCache

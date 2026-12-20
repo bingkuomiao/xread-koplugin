@@ -1,22 +1,17 @@
 -- xread/quick/comic_landing.lua —— 章内页码生成器与漫画落点校准（原 install_comic_landing）。
-
 local ComicLayout = require("xread.reader.comic_layout")
 local _ = require("gettext")
 local Common = require("xread.quick.common")
 local Trace = require("xread.core.trace")
 local guard = Common.guard
-
 local xlog = Common.xlog
 local comicDocPages = Common.comicDocPages
 local M = {}
-
 function M.setup(env)
     local SHARED = env.SHARED
     local pageChapterIndex = env.pageChapterIndex
-
     local SHARED = env.SHARED
     local pageChapterIndex = env.pageChapterIndex
-
     -- 章内页码：覆盖 KOReader footer 的 page_progress 生成器。 只对「从阅读X打开的书」生效（doc.file == SHARED.txt_path）： 显示
     -- 当前章内第几页 / 本章总页数（如 3/10）；其他书保留 KOReader 原生行为。
     do
@@ -249,5 +244,4 @@ function M.setup(env)
     -- 底部状态栏改为：左对齐当前章节名 + 右对齐页码（1/11），不再显示进度条
     -- 浅拷贝：footer.settings 是 G_reader_settings 内部表的引用，直接改字段等于改用户全局配置
 end
-
 return M

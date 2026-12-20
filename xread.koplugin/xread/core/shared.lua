@@ -38,7 +38,6 @@ local M = {
     -- 退出清理入口（方法，见文件末尾 clear_session 定义；占位登记供 R8 校验）
     clear_session = nil,
 }
-
 -- 0.6.267：退出书籍时的会话清理收口到一处。
 -- 原来 onCloseDocument / closeBookToHome / closeBookToShelf 各自清一遍，
 -- 漏字段就会把上一本的 index / comic_layout 带进下一本（漫画页表算章节号、
@@ -64,7 +63,6 @@ local SESSION_FIELDS = {
     "_panel_just_opened", "_quick_panel_guard",
     "_autotest_jump_done",
 }
-
 --- 清掉「当前会话」的全部状态；reason 只用于日志对账。
 --- @param reason string|nil
 function M.clear_session(reason)
@@ -76,5 +74,4 @@ function M.clear_session(reason)
         _G.logger.dbg("xread session cleared:", tostring(reason))
     end
 end
-
 return M

@@ -30,13 +30,10 @@ local U = require("xread.xreadui.util")
 local Repaint = require("xread.xreadui.repaint")
 local Overlay = require("xread.ui.overlay")
 local Err = require("xread.core.err")
-
 local Screen = Device.screen
 local live_toolbar
-
 local OffsetContainer = Prims.OffsetContainer
 local TapBox = Prims.TapBox
-
 local function centered_text(text, width, height, face, options)
     options = options or {}
     return Ui.textbox(tostring(text or ""), width, height, face, {
@@ -46,7 +43,6 @@ local function centered_text(text, width, height, face, options)
         fgcolor = options.fgcolor or Blitbuffer.COLOR_BLACK,
     })
 end
-
 local function icon_box(icon, width, height, enabled, size)
     return Ui.icon(tostring(icon or ""), width, height, math.min(width, height, size or Skin.dp(22, 19, 30)), {
         icon_key = tostring(icon or ""),
@@ -54,7 +50,6 @@ local function icon_box(icon, width, height, enabled, size)
         fgcolor = enabled ~= false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
     })
 end
-
 local function circle_icon_button(icon, width, height, enabled, align)
     local circle = math.min(Skin.dp(36, 31, 46), math.floor(height * .78), math.floor(width * .78))
     local frame = Skin.frame(circle, circle, {
@@ -70,7 +65,6 @@ local function circle_icon_button(icon, width, height, enabled, align)
     end
     return CenterContainer:new{dimen = Geom:new{w = width, h = height}, frame}
 end
-
 local function dynamic_value(text, width, height, face, bold)
     local widget = TextWidget:new{
         text = tostring(text or ""),
@@ -80,7 +74,6 @@ local function dynamic_value(text, width, height, face, bold)
     }
     return widget, CenterContainer:new{dimen = Geom:new{w = width, h = height}, widget}
 end
-
 local SliderBar = InputContainer:extend{
     dimen = nil,
     min = 0,
@@ -180,12 +173,10 @@ function SliderBar:onPanSlide(_, ges)
     return self:_set_from_position(ges, false)
 end
 function SliderBar:handleEvent(event) return InputContainer.handleEvent(self, event) end
-
 local function text_pixel_width(text, face, bold)
     -- 0.7.6：与首页顶栏共用文字测量，不再各自 new 一个 TextWidget。
     return HeaderSpec.measure(text, face, bold)
 end
-
 local function fit_line(text, width, face, bold, ellipsis)
     text = tostring(text or "")
     width = math.max(1, tonumber(width) or 1)
@@ -205,7 +196,6 @@ local function fit_line(text, width, face, bold, ellipsis)
     end
     return U.utf8_sub(text, 1, best) .. suffix
 end
-
 local function fit_two_lines(text, width, face, bold)
     text = tostring(text or ""):gsub("[\r\n]+", " ")
     if text_pixel_width(text, face, bold) <= width then return text end
@@ -226,7 +216,6 @@ local function fit_two_lines(text, width, face, bold)
     if rest == "" then return first end
     return first .. "\n" .. fit_line(rest, width, face, bold, true)
 end
-
 -- 0.7.4：顶栏共用度量。用户要求「首页和正文最上面一行完全一致，包括位置」，
 -- 所以这里不再另立一套尺寸，全部取首页 header 的同一组值（home/layout.lua:_build_header）：
 -- 图标 dp(20,18,28)、图标与文字间距 dp(3,2,5)、左右内边距 dp(3,2,5)、
@@ -237,7 +226,6 @@ local function header_icon_size() return HeaderSpec.icon_size() end
 local function header_inner_pad() return HeaderSpec.inner_pad() end
 local function header_icon_gap() return HeaderSpec.icon_gap() end
 local function header_hit_width() return HeaderSpec.hit_width() end
-
 -- 状态行每个格子的自然宽度：图标 + 图标/文字间距 + 文字 + 左右内边距。
 -- 用它替代「按 weight 平分」，让相邻格子之间的空白完全一致。
 local function entry_face(entry)
@@ -245,7 +233,6 @@ local function entry_face(entry)
     if entry.multiline then return Tokens.tf("toolbar.action_compact") end
     return Tokens.tf("tip.label")
 end
-
 local function status_intrinsic_width(entry, height, area_width)
     entry = type(entry) == "table" and entry or {}
     if entry.icon_only == true and entry.icon then
@@ -270,7 +257,6 @@ local function status_intrinsic_width(entry, height, area_width)
     end
     return cell
 end
-
 local function status_item(entry, width, height, callback, hold_callback, owner, ref_key)
     entry = type(entry) == "table" and entry or {}
     local enabled = entry.enabled ~= false
@@ -352,7 +338,6 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
     tap[1] = Ui.align(content, width, height, entry.content_align or "center", "center")
     return tap
 end
-
 local function plain_action_item(entry, width, height, activate, hold_activate)
     entry = type(entry) == "table" and entry or {}
     local enabled = entry.enabled ~= false
@@ -387,7 +372,6 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
     tap[1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, content}
     return tap
 end
-
 local Toolbar = InputContainer:extend{
     name = "xread_reader_toolbar",
     _xread_owned = true,
@@ -401,9 +385,7 @@ local Toolbar = InputContainer:extend{
     pending_action = nil,
     action_locked = false,
 }
-
 function Toolbar:handleEvent(event) return InputContainer.handleEvent(self, event) end
-
 function Toolbar:_close(action, cancel_pending)
     if cancel_pending then
         self.pending_action = nil
@@ -416,7 +398,6 @@ function Toolbar:_close(action, cancel_pending)
     Overlay.close(self, { channel = "toolbar" })
     return true
 end
-
 function Toolbar:_activate(action, label, direct)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
     self.action_locked = true
@@ -452,14 +433,12 @@ function Toolbar:_activate(action, label, direct)
     end
     return self:_close(action)
 end
-
 function Toolbar:_activate_hold(action, label)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
     self.action_locked = true
     logger.info("[XRead][ReaderToolbar] held", tostring(label or "unknown"))
     return self:_close(action)
 end
-
 function Toolbar:_inline(action, label, value_widget, suffix)
     if self.closed or self._controls_ready~=true or type(action) ~= "function" then return true end
     local ok, result = Safe.safe(action)
@@ -473,14 +452,12 @@ function Toolbar:_inline(action, label, value_widget, suffix)
     Repaint.setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
     return true
 end
-
 function Toolbar:_divider(root, x, y, width, thickness)
     root[#root + 1] = OffsetContainer:new{
         x_off = x, y_off = y,
         Skin.divider(width, (Blitbuffer.COLOR_LIGHT_GRAY or Blitbuffer.COLOR_GRAY), thickness),
     }
 end
-
 function Toolbar:_top_status_row(root, header, x, y, width, height)
     header = type(header) == "table" and header or {}
     local has_bluetooth = header.bluetooth_visible == true
@@ -573,7 +550,6 @@ function Toolbar:_top_status_row(root, header, x, y, width, height)
         }
     end
 end
-
 function Toolbar:_title_row(root, header, x, y, width, height)
     header = type(header) == "table" and header or {}
     local tap = TapBox:new{
@@ -587,7 +563,6 @@ function Toolbar:_title_row(root, header, x, y, width, height)
     tap[1] = title_box
     root[#root + 1] = OffsetContainer:new{x_off = x, y_off = y, tap}
 end
-
 function Toolbar:_chapter_row(root, header, x, y, width, height)
     header = type(header) == "table" and header or {}
     -- 左格放章节名，要能放下「第002章 拜师徐庶」这种 8-10 字标题；
@@ -596,7 +571,6 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
     local left_w = math.floor(width * .34)
     local middle_w = math.floor(width * .36)
     local right_w = width - left_w - middle_w
-
     local chapter = TapBox:new{
         dimen = Geom:new{w = left_w, h = height},
         enabled = type(header.chapter_callback) == "function",
@@ -611,7 +585,6 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
         Tokens.tf("toolbar.action"), {alignment = "left", halign = "left", bold = true})
     if chapter_box and chapter_box[1] then self._text_refs.chapter=chapter_box[1] end
     chapter[1] = chapter_box
-
     local location_face = Tokens.tf("toolbar.location")
     local location_text = fit_line(tostring(header.location_label or "当前阅读位置"), middle_w,
         location_face, false)
@@ -620,7 +593,6 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
     if location_box and location_box[1] then self._text_refs.location=location_box[1] end
     local location = TapBox:new{dimen = Geom:new{w = middle_w, h = height}, enabled = false}
     location[1] = location_box
-
     local progress = TapBox:new{
         dimen = Geom:new{w = right_w, h = height},
         enabled = false,
@@ -633,7 +605,6 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
     progress[1] = progress_box
     root[#root + 1] = OffsetContainer:new{x_off = x, y_off = y, HorizontalGroup:new{align = "center", chapter, location, progress}}
 end
-
 function Toolbar:_content_row(root, entries, x, y, width, height)
     entries = type(entries) == "table" and entries or {}
     local count = math.max(1, #entries)
@@ -649,7 +620,6 @@ function Toolbar:_content_row(root, entries, x, y, width, height)
         }
     end
 end
-
 function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_halign, plus_align)
     setting = type(setting) == "table" and setting or {}
     local label_w = math.floor(width * .29)
@@ -658,7 +628,6 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
     local face = Tokens.tf("toolbar.menu_label")
     local value_widget, value_container = dynamic_value(setting.value or "", value_w, height, face, true)
     if ref_key then self._text_refs[ref_key]=value_widget end
-
     local label_tap = TapBox:new{
         dimen = Geom:new{w = label_w, h = height},
         enabled = type(setting.callback) == "function",
@@ -668,27 +637,23 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
     -- 默认仍居中，其它调用点行为不变。
     local lalign = label_halign or "center"
     label_tap[1] = Ui.textbox(tostring(setting.label or ""), label_w, height, face, {alignment = lalign, halign = lalign, bold = true})
-
     local minus = TapBox:new{
         dimen = Geom:new{w = button_w, h = height},
         enabled = type(setting.on_decrease) == "function",
         callback = function() self:_inline(setting.on_decrease, tostring(setting.label or "") .. "-", value_widget) end,
     }
     minus[1] = circle_icon_button("minus", button_w, height, true)
-
     local plus = TapBox:new{
         dimen = Geom:new{w = button_w, h = height},
         enabled = type(setting.on_increase) == "function",
         callback = function() self:_inline(setting.on_increase, tostring(setting.label or "") .. "+", value_widget) end,
     }
     plus[1] = circle_icon_button("plus", button_w, height, true, plus_align)
-
     root[#root + 1] = OffsetContainer:new{
         x_off = x, y_off = y,
         HorizontalGroup:new{align = "center", label_tap, minus, value_container, plus},
     }
 end
-
 function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     typeset = type(typeset) == "table" and typeset or {}
     --   上一行「目录/缓存/下载/删除/书架」与下一行「夜晚/刷新/切换/设置」都是
@@ -710,7 +675,6 @@ function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     self:_stepper(root, typeset.spacing or {}, x + edge + inner_w - group_w, y, group_w, height,
         "spacing_value", "left", "right")
 end
-
 function Toolbar:_light_row(root, setting, x, y, width, height)
     if type(setting) ~= "table" then return end
     local enabled = setting.enabled ~= false
@@ -736,7 +700,6 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
     }
     local label = TapBox:new{dimen = Geom:new{w = label_w, h = height}, enabled = false}
     label[1] = label_content
-
     local slider = SliderBar:new{
         dimen = Geom:new{w = slider_w, h = height},
         track_w = slider_w,
@@ -755,7 +718,6 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
     slider.refresh_dimen=Geom:new{x=x,y=y,w=width,h=height}
     local slider_key=tostring(setting.icon or "frontlight")
     self._sliders[slider_key]=slider
-
     local function adjust(callback, direction)
         if type(callback) ~= "function" then return end
         local ok, result = Safe.safe(callback)
@@ -765,7 +727,6 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
         end
         if result ~= false then slider:setValue(tonumber(result) or slider.value, true) end
     end
-
     local minus = TapBox:new{
         dimen = Geom:new{w = button_w, h = height}, enabled = enabled and type(setting.on_decrease) == "function",
         callback = function() adjust(setting.on_decrease, "-") end,
@@ -776,7 +737,6 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
         callback = function() adjust(setting.on_increase, "+") end,
     }
     plus[1] = circle_icon_button("plus", button_w, height, enabled)
-
     root[#root + 1] = OffsetContainer:new{
         x_off = x, y_off = y,
         HorizontalGroup:new{
@@ -790,7 +750,6 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
         },
     }
 end
-
 function Toolbar:_device_row(root, entries, x, y, width, height)
     entries = type(entries) == "table" and entries or {}
     local count = math.max(1, #entries)
@@ -816,7 +775,6 @@ function Toolbar:_device_row(root, entries, x, y, width, height)
         }
     end
 end
-
 function Toolbar:_build_content()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local portrait = sw < sh
@@ -827,7 +785,6 @@ function Toolbar:_build_content()
     local bottom_pad = Skin.dp(6, 5, 9)
     local content_w = math.max(1, sw - side_pad * 2)
     local divider_h = math.max(1, Skin.line("thin"))
-
     -- 0.7.4：顶栏状态行的行高与首页 header 用同一公式（原公式 dp(54,47,69)/sh*.047
     -- 比首页矮 2px，昵称居中后整体比首页高一行文字的距离，两页看着不齐）。
     -- 改这里必须同步 home/layout.lua 的 header_h，用例 159 会断言两处公式一致。
@@ -840,24 +797,20 @@ function Toolbar:_build_content()
     -- 设备行与图标行同高、同款图标：原来设备行更矮、图标更小，与上面 5 个
     -- 大图标上下对照显得乱；统一后两行图标大小/间距一致，整块面板更规整。
     local device_h = content_h
-
     local header = type(self.opts.header) == "table" and self.opts.header or {}
     local actions = type(self.opts.actions) == "table" and self.opts.actions or {}
     local typeset = type(self.opts.typeset) == "table" and self.opts.typeset or {}
     local frontlight = type(self.opts.frontlight) == "table" and self.opts.frontlight or nil
     local warmth = type(self.opts.warmth) == "table" and self.opts.warmth or nil
     local devices = type(self.opts.device_actions) == "table" and self.opts.device_actions or {}
-
     local row_count = 5 + (frontlight and 1 or 0) + (warmth and 1 or 0) + (#devices > 0 and 1 or 0)
     local panel_h = top_pad + status_h + title_h + chapter_h + content_h + typeset_h
         + (frontlight and light_h or 0) + (warmth and light_h or 0) + (#devices > 0 and device_h or 0)
         + divider_h * math.max(0, row_count - 1) + bottom_pad
     panel_h = math.min(sh - Skin.dp(18, 15, 28), panel_h)
-
     self.dimen = Geom:new{x = 0, y = 0, w = sw, h = sh}
     self.panel_h = panel_h
     self.panel_dimen = Geom:new{x = 0, y = 0, w = sw, h = panel_h}
-
     local root = OverlapGroup:new{dimen = self.dimen:copy(), allow_mirroring = false}
     root[#root + 1] = OffsetContainer:new{
         x_off = 0, y_off = 0,
@@ -866,27 +819,21 @@ function Toolbar:_build_content()
             background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_WHITE,
         }, Widget:new{dimen = Geom:new{w = 1, h = 1}}),
     }
-
     local y = top_pad
     self:_top_status_row(root, header, side_pad, y, content_w, status_h)
     y = y + status_h
     self:_divider(root, side_pad, y, content_w, divider_h); y = y + divider_h
-
     self:_title_row(root, header, side_pad, y, content_w, title_h)
     y = y + title_h
     self:_divider(root, side_pad, y, content_w, divider_h); y = y + divider_h
-
     self:_chapter_row(root, header, side_pad, y, content_w, chapter_h)
     y = y + chapter_h
     self:_divider(root, side_pad, y, content_w, divider_h); y = y + divider_h
-
     self:_content_row(root, actions, side_pad, y, content_w, content_h)
     y = y + content_h
     self:_divider(root, side_pad, y, content_w, divider_h); y = y + divider_h
-
     self:_typeset_row(root, typeset, side_pad, y, content_w, typeset_h)
     y = y + typeset_h
-
     if frontlight then
         self:_divider(root, side_pad, y, content_w, divider_h); y = y + divider_h
         self:_light_row(root, frontlight, side_pad, y, content_w, light_h)
@@ -902,15 +849,12 @@ function Toolbar:_build_content()
         self:_device_row(root, devices, side_pad, y, content_w, device_h)
         y = y + device_h
     end
-
     root[#root + 1] = OffsetContainer:new{
         x_off = 0, y_off = panel_h - math.max(1, Skin.line("thin")),
         LineWidget:new{background = Blitbuffer.COLOR_DARK_GRAY, dimen = Geom:new{w = sw, h = math.max(1, Skin.line("thin"))}},
     }
-
     self[1] = root
 end
-
 function Toolbar:_signature(opts)
     opts=type(opts)=="table" and opts or {}
     return table.concat({
@@ -924,7 +868,6 @@ function Toolbar:_signature(opts)
         tostring(UiScale.getFontName and UiScale.getFontName() or ""),
     },"|")
 end
-
 local function set_ref(ref,value,formatter)
     if not (ref and type(ref.setText)=="function") then return false end
     local text=type(formatter)=="function" and formatter(value) or tostring(value or "")
@@ -932,7 +875,6 @@ local function set_ref(ref,value,formatter)
     ref:setText(text)
     return true
 end
-
 function Toolbar:refreshFrontlightState()
     local changed=false
     for _,key in ipairs({"frontlight","warmth"}) do
@@ -951,7 +893,6 @@ function Toolbar:refreshFrontlightState()
     end
     return changed
 end
-
 function Toolbar:updateFromOptions(opts)
     opts=type(opts)=="table" and opts or {}
     if self:_signature(opts)~=self._layout_signature then return false end
@@ -1013,7 +954,6 @@ function Toolbar:updateFromOptions(opts)
     end
     return true
 end
-
 function Toolbar:init()
     self.opts = self.opts or {}
     self.action_locked = false
@@ -1032,7 +972,6 @@ function Toolbar:init()
         self.key_events = {Close = {{Device.input.group.Back}}}
     end
 end
-
 function Toolbar:onTapDismiss(_, ges)
     -- 中部连点呼面板时，第一下把面板放进窗口栈，第二下（往往 <0.3s）会落到
     -- 本 widget 的 TapDismiss 上，把刚开的面板立刻关掉：真机手感就是
@@ -1043,7 +982,8 @@ function Toolbar:onTapDismiss(_, ges)
     if pos and (pos.y < 0 or pos.y > self.panel_h or pos.x < 0 or pos.x > self.panel_dimen.w) then
         return self:_close()
     end
-    return false
+    -- 0.7.92：点面板内部空白不关闭，并吞掉事件避免落到下层正文触发翻页。
+    return true
 end
 function Toolbar:onSwipeDismiss(_, ges)
     if ges and ges.direction == "north" then return self:_close() end
@@ -1073,7 +1013,6 @@ function Toolbar:onCloseWidget()
     end
     DialogTransition.after_close(region, action, "ReaderToolbar")
 end
-
 local M = {}
 function M.close()
     if live_toolbar and not live_toolbar.closed then live_toolbar:_close(nil, true) end
@@ -1145,7 +1084,6 @@ function M.show(opts,key)
         "submit_ms=",tostring(math.floor((os.clock()-built)*1000+.5)))
     return toolbar
 end
-
 -- 0.7.28：复用阅读工具栏的前光滑条控件，供「插件管理」页的「亮度调节」区域使用。
 -- 仅显示图标 + 减号 + 滑条 + 加号，不带标签/数值文字；不依赖阅读工具栏实例。
 function M.buildLightControl(opts)
@@ -1161,7 +1099,6 @@ function M.buildLightControl(opts)
     local btn = math.max(24, math.min(Skin.dp(50, 43, 56), height - 4))
     local track_w = math.max(40, width - icon_w - btn * 2 - gap * 4)
     local enabled = opts.enabled ~= false
-
     local control
     local on_change = function(target, phase)
         if type(opts.on_change) == "function" then
@@ -1171,7 +1108,6 @@ function M.buildLightControl(opts)
         end
         return target
     end
-
     local slider = SliderBar:new{
         dimen = Geom:new{w = track_w, h = height},
         track_w = track_w,
@@ -1179,14 +1115,12 @@ function M.buildLightControl(opts)
         enabled = enabled,
         on_change = on_change,
     }
-
     local function step(delta)
         if not enabled then return end
         local target = math.max(min_v, math.min(max_v, (tonumber(slider.value) or value) + delta))
         local actual = on_change(target, "commit")
         slider:setValue(actual or target, true)
     end
-
     local minus = TapBox:new{
         dimen = Geom:new{w = btn, h = height},
         enabled = enabled,
@@ -1205,7 +1139,6 @@ function M.buildLightControl(opts)
         end,
     }
     plus[1] = circle_icon_button("plus", btn, height, enabled)
-
     local row = HorizontalGroup:new{
         align = "center",
         icon_box(opts.icon or "frontlight", icon_w, height, enabled, math.floor(icon_w * .68)),
@@ -1216,7 +1149,6 @@ function M.buildLightControl(opts)
         HorizontalSpan:new{ width = gap },
         plus,
     }
-
     control = InputContainer:new{
         dimen = Geom:new{w = width, h = height},
         [1] = row,

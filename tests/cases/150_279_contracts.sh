@@ -54,7 +54,8 @@ for rel in ("xread/book/bookshelf_view.lua", "xread/cache/cover_pipeline.lua", "
             "xread/home/home_screen.lua", "main.lua"):
     t = read(rel)
     assert "shelf_grid" not in t.replace("旧版书架（shelf_grid.lua）已删除", "") \
-        .replace("旧版书架视图（xread/shelf_grid.lua）已删除", ""), f"{rel} 仍引用 shelf_grid"
+        .replace("旧版书架视图（xread/shelf_grid.lua）已删除", "") \
+        .replace("Layout.shelf_grid", ""), f"{rel} 仍引用 shelf_grid"
     assert "GridShelf." not in t, f"{rel} 仍调 GridShelf"
 assert "XREAD_SHELF_LEGACY" not in read("xread/book/bookshelf_view.lua"), "旧版回退开关仍在"
 assert "function XRead:showShelfGrid" not in read("xread/cache/cover_pipeline.lua"), "showShelfGrid 仍在"

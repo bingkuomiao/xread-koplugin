@@ -8,7 +8,6 @@ local Safe = require("xread.core.err").scope("textmetrics")
 local TextWidget = require("ui/widget/textwidget")
 local RenderText = require("ui/rendertext")
 local Screen     = require("device").screen
-
 if not TextWidget.getTextWidth then
     function TextWidget.getTextWidth(text, face, bold, kerning)
         if text == nil then return 0 end
@@ -28,5 +27,4 @@ if not TextWidget.getTextWidth then
         return math.floor(size.x)
     end
 end
-
 return TextWidget

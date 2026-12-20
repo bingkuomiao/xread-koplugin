@@ -5,13 +5,9 @@
 --
 -- 这里把四态收敛成纯数据：normal / pressed / selected / disabled / loading。
 -- 渲染层只取 state_style(kind, state) 的 bg/fg/line，不再各写一套判断。
-
 local Tokens = require("xread.xreadui.tokens")
-
 local M = {}
-
 M.states = { normal = true, pressed = true, selected = true, disabled = true, loading = true }
-
 --- 按钮/行的四态样式。
 --- @param kind "primary" | "secondary" | "ghost" | "danger" | "row"
 --- @param state "normal" | "pressed" | "selected" | "disabled" | "loading"
@@ -19,7 +15,6 @@ function M.style(kind, state, mode)
     kind = kind or "secondary"
     state = M.states[state] and state or "normal"
     local T = Tokens
-
     local bg_role, fg_role, line_role = "surface", "text", "line"
     if kind == "primary" then
         bg_role, fg_role = "accent", "on_accent"
@@ -30,7 +25,6 @@ function M.style(kind, state, mode)
     elseif kind == "row" then
         bg_role, fg_role = nil, "text"
     end
-
     if state == "pressed" then
         bg_role = bg_role and "pressed" or nil
         if not bg_role then bg_role = "pressed" end
@@ -49,7 +43,6 @@ function M.style(kind, state, mode)
     elseif state == "loading" then
         fg_role = "text_dim"
     end
-
     return {
         state = state,
         bg = bg_role and T.color(bg_role, mode) or nil,
@@ -59,15 +52,12 @@ function M.style(kind, state, mode)
         interactive = (state ~= "disabled" and state ~= "loading"),
     }
 end
-
 --- 加载指示：纯 ASCII，不依赖字体里有没有 Braille/几何字符。
 M.SPINNER = { "|", "/", "-", "\\" }
-
 function M.spinner(frame)
     local i = (math.floor(tonumber(frame) or 0) % #M.SPINNER) + 1
     return M.SPINNER[i]
 end
-
 --- 列表行状态优先级：disabled > selected > pressed > normal。
 --- 调用方只需传布尔标记，避免多处各写一套 if。
 function M.row_state(opts)
@@ -78,11 +68,9 @@ function M.row_state(opts)
     if opts.loading then return "loading" end
     return "normal"
 end
-
 function M.describe()
     local s = M.style("primary", "pressed")
     return string.format("states=%d spinner=%s pressed_bg=%s",
         #M.SPINNER, M.spinner(0), tostring(s.bg))
 end
-
 return M

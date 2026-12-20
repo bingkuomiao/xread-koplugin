@@ -16,7 +16,6 @@
 --   例：xread.koplugin_v0.7.1-test_20261125-100000.zip
 --      xread.koplugin_v0.7.1-test_20261125-100000.tar.gz
 -- 强校验：<包名>.md5 sidecar（发布脚本自动生成，可选）。
-
 local ltn12 = require("ltn12")
 local Net = require("xread.net.api")
 local json = require("xread.core.json")   -- 0.6.259：统一出口（内置 json 缺 decode 时回退 dkjson）
@@ -32,12 +31,9 @@ local guard = Err.scope("updater", "updater.guard").safe
 -- 而 Err.safe 的返回值已被 E 号取代，所以这两处单独取原文；错误号照样进日志。
 local guardText = Err.scope("updater", "updater.guard").text
 local function probe(fn, ...) return Err.probe("updater", "updater.probe", fn, ...) end
-
 local Updater = {}
-
 -- 由插件初始化时从设置同步（见 XRead:init），避免每个 new{} 调用点都要传。
 Updater.defaultChannel = "stable"
-
 --- 版本号属于哪个通道
 function Updater.channelOf(v)
     local s = tostring(v or ""):lower()
@@ -47,13 +43,11 @@ function Updater.channelOf(v)
     end
     return "stable"
 end
-
 --- 当前通道是否接受该版本（beta 通道也接受 stable 正式版）
 function Updater.channelAllows(channel, v)
     if tostring(channel or "stable") == "beta" then return true end
     return Updater.channelOf(v) == "stable"
 end
-
 --- 同版本 beta 包：base 版本相同，本地是正式版、远端是 beta
 function Updater.isBetaUpgrade(remote, local_v)
     local a = tostring(remote or ""):match("^(%d+%.%d+%.%d+)")
@@ -62,22 +56,18 @@ function Updater.isBetaUpgrade(remote, local_v)
         and Updater.channelOf(remote) == "beta"
         and Updater.channelOf(local_v) == "stable"
 end
-
 --- 某通道下 remote 是否算「可升级」（beta 通道允许同版本 beta 覆盖正式版）
 function Updater.isUpgrade(channel, remote, local_v)
     if Updater.versionNewer(remote, local_v) then return true end
     return tostring(channel or "stable") == "beta"
         and Updater.isBetaUpgrade(remote, local_v)
 end
-
 -- 递归清洗 LuaJSON 的 function 哨兵（与 client.lua sanitizeJson 一致）
 local sanitizeJson = XUtil.sanitizeJson
-
 --- 从 _meta.lua 文本解析 version（不走 require，避免模块缓存读到旧值）
 local function parseVersionFromFile(text)
     return text and text:match("version%s*=%s*[\"']([^\"']+)[\"']") or nil
 end
-
 --- 从包名解析版本（含 -test 等后缀）：
 ---   xread.koplugin_v0.7.1-test_20261125-100000.zip -> 0.7.1-test
 ---   xread.koplugin_v0.7.1-test_20261125-100000.tar.gz -> 0.7.1-test
@@ -86,7 +76,6 @@ local function parseVersionFromName(name)
     return name:match("[vV](%d+%.%d+%.%d+[%w%-]*)[_%.]")
         or name:match("(%d+%.%d+%.%d+[%w%-]*)")
 end
-
 --- "0.5.0" -> {0,5,0}
 local function versionParts(v)
     -- 只取三段主版本；-beta1 的后缀数字不算进版本大小，
@@ -98,7 +87,6 @@ local function versionParts(v)
     end
     return parts
 end
-
 --- 语义比较版本号：远端 > 本地 返回 true
 function Updater.versionNewer(remote, local_v)
     local a, b = versionParts(remote), versionParts(local_v)
@@ -108,7 +96,6 @@ function Updater.versionNewer(remote, local_v)
     end
     return false
 end
-
 --- 插件根目录（xread/core/updater.lua -> 上两级）
 function Updater.getPluginRoot()
     local source = debug.getinfo(1, "S").source or ""
@@ -116,7 +103,6 @@ function Updater.getPluginRoot()
     local module_dir = source:match("^(.*[/\\])") or ""
     return (module_dir:gsub("xread[/\\][^/\\]+[/\\]$", ""))
 end
-
 --- 本地插件版本（读 _meta.lua 文件）
 function Updater:getLocalVersion(plugin_root)
     plugin_root = plugin_root or (self and self.plugin_root) or Updater.getPluginRoot()
@@ -127,7 +113,6 @@ function Updater:getLocalVersion(plugin_root)
     f:close()
     return parseVersionFromFile(text)
 end
-
 function Updater:new(opts)
     opts = opts or {}
     local o = {}
@@ -138,7 +123,6 @@ function Updater:new(opts)
     setmetatable(o, { __index = Updater })
     return o
 end
-
 --- GET 下载到字符串（不抛错，返回 nil, err）
 --- 超时交给 xread/http_client：它保证请求结束后把全局 http.TIMEOUT 恢复原值。
 --- 注意：socket.http 的 request 表里**没有** timeout 字段，写在这里是死参数，
@@ -153,7 +137,6 @@ local function httpGetRaw(url, timeout)
     if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end
     return table.concat(chunks)
 end
-
 --- 更新包扩展名识别：zip / tar.gz / tgz 三种（KOReader ffi/archiver 基于
 --- libarchive，format/filter 全开，tar.gz 解包与 zip 同一接口，无需额外处理）
 local function archiveExt(name)
@@ -163,7 +146,6 @@ local function archiveExt(name)
     if n:match("%.zip$") then return ".zip" end
     return nil
 end
-
 --- 更新文件根 URL（raw 模式）：settings.update_url > 环境变量；未设置返回 nil（webdav 模式）
 function Updater:getRawUrlRoot()
     if self.url_root then return self.url_root end
@@ -174,7 +156,6 @@ function Updater:getRawUrlRoot()
     end
     return nil
 end
-
 --- 构造单个更新文件的下载 URL
 --- raw 模式：<root><相对路径>；webdav 模式：getWebdavFile 接口 + accessToken
 function Updater:fetchUrl(rel, cache_bust)
@@ -192,7 +173,6 @@ function Updater:fetchUrl(rel, cache_bust)
         .. "&accessToken=" .. tostring(token)
         .. "&v=" .. tostring(cache_bust)
 end
-
 --- 带重登的 GET：builder() 每次现取 URL（webdav 的 accessToken 重登后会变），
 --- 401/403 时用 client 凭据重登一次再试。所有更新请求都走这里。
 function Updater:httpFetchVia(builder, timeout)
@@ -208,14 +188,12 @@ function Updater:httpFetchVia(builder, timeout)
     end
     return body, err
 end
-
 --- 按文件名取单个更新文件
 function Updater:httpFetch(rel, timeout)
     return self:httpFetchVia(function()
         return self:fetchUrl(rel, os.time())
     end, timeout)
 end
-
 --- 列目录 URL：
 --- webdav 模式 GET /reader3/getWebdavFileList?path=/plugin&accessToken=...
 --- raw 模式 GET <root>filelist.json
@@ -229,7 +207,6 @@ function Updater:fetchListUrl(cache_bust)
     return base .. "/reader3/getWebdavFileList?path=/plugin&accessToken="
         .. tostring(token) .. "&v=" .. tostring(cache_bust)
 end
-
 --- 拉取 /plugin 目录清单，返回更新包候选数组（失败返回 nil, err）：
 --- 每项 { name, path, size, lastModified, version, md5 }
 --- 兼容后端 { isSuccess, data = [...] }、裸数组、以及 data.list/data.files 包装。
@@ -272,7 +249,6 @@ function Updater:fetchFileList()
     end
     return out
 end
-
 --- 从候选中挑最新版本：语义版本高者优先；版本相同/缺失时按 lastModified 取新。
 function Updater:pickLatest(candidates)
     if type(candidates) ~= "table" or #candidates == 0 then return nil end
@@ -303,7 +279,6 @@ function Updater:pickLatest(candidates)
     end
     return best
 end
-
 --- 把目录候选转成内部包描述（字段兼容调用方：package/version/size/md5）
 local function packageInfoFromCandidate(c)
     return {
@@ -314,7 +289,6 @@ local function packageInfoFromCandidate(c)
         notes = "",
     }
 end
-
 --- 安全校验：只允许插件内的相对路径
 local function safeRelPath(path)
     if type(path) ~= "string" or path == "" then return nil end
@@ -323,7 +297,6 @@ local function safeRelPath(path)
     if path:sub(1, 1) == "." then return nil end -- 禁隐藏文件
     return path
 end
-
 --- 逐级创建目录，返回是否真的存在了。
 -- 旧实现把路径当绝对路径处理（从 "" 开始拼 "/"、且第一段不创建）：
 -- 一旦 plugin_root 是相对路径（KOReader 以相对路径启动时就是这样），
@@ -344,11 +317,9 @@ local function ensureDir(path)
     end
     return lfs.attributes(path, "mode") == "directory"
 end
-
 -- 供自动验收直接验证建目录行为（相对/绝对路径都要成立）。
 -- 生产代码不会读这个字段，只是把同一个实现暴露出来，避免测试复制一份逻辑。
 Updater.ensureDirForTest = ensureDir
-
 --- 本地文件 md5（不存在返回 nil）
 local function localMd5(path)
     if not lfs.attributes(path, "mode") then return nil end
@@ -356,15 +327,12 @@ local function localMd5(path)
     if ok then return sum end
     return nil
 end
-
 --- 更新包落盘目录：<data>/xread/update/（0.7.62 起随运行产物统一）
 --- 压缩包与「同名解压目录」同级存放，每次更新的包可单独辨认，不再互相覆盖
 local KEEP_PACKAGES = 3          -- 只保留最近 N 次更新的包与解压目录
-
 local function updatePkgRoot()
     return Paths.updateDir()
 end
-
 --- 从包名（可能是 URL 或路径）取出安全的文件基名，去掉压缩包扩展名
 local function packageBaseName(name)
     local p = tostring(name or ""):gsub("\\", "/")
@@ -377,7 +345,6 @@ local function packageBaseName(name)
     if p == "" then return nil end
     return p
 end
-
 --- 删除目录（存在才删）；非目录退回单文件删除
 local function removeTree(path)
     local mode = lfs.attributes(path, "mode")
@@ -391,7 +358,6 @@ local function removeTree(path)
     end
     probe(os.remove, path)
 end
-
 --- 稳定版启动时清掉 beta 遗留：解压目录 / 旧包 / beta 专属目录
 --- （beta 包装完会留同名解压目录；回正式版后这些都不再需要）
 function Updater:cleanBetaLeftovers(plugin_root)
@@ -421,7 +387,6 @@ function Updater:cleanBetaLeftovers(plugin_root)
     end
     return removed
 end
-
 --- 记录本次已安装的包，并清理超出保留数量的旧包（压缩包 + 同名解压目录）
 local function noteAppliedPackage(root, base, keep)
     local names = {}
@@ -451,7 +416,6 @@ local function noteAppliedPackage(root, base, keep)
         w:close()
     end
 end
-
 --- zip 包条目路径 → 插件根相对路径（兼容带 xread.koplugin/ 前缀的安装包）
 local function packageRelPath(path)
     local p = tostring(path or ""):gsub("\\", "/")
@@ -460,7 +424,6 @@ local function packageRelPath(path)
     if inner then p = inner end
     return safeRelPath(p)
 end
-
 --- 复制文件（源不存在时返回 false）
 local function copyFile(src, dst)
     local rf = io.open(src, "rb")
@@ -476,7 +439,6 @@ local function copyFile(src, dst)
     wf:close()
     return okw ~= nil
 end
-
 --- 原子替换单个文件
 -- POSIX 同一文件系统内的 rename 是原子覆盖，直接 rename 就够了。
 -- 原来「先 os.remove(target) 再 os.rename(tmp, target)」是致命的：rename 一旦失败
@@ -504,7 +466,6 @@ local function atomicReplace(tmp, target)
     os.remove(tmp)
     return false, "替换失败"
 end
-
 --- 安装一个已在磁盘上的更新包（zip/tar.gz/tgz）：
 --- md5/size 由调用方先行校验（远端下载路径）；本地包以文件本身为准
 --- expected_name_version：包名中的版本，用于与包内 _meta.lua 一致性裁决
@@ -520,13 +481,10 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
     ensureDir(root)
     local extract_dir = root .. "/" .. base     -- 与压缩包同名（去扩展名）、同级
     local backup_dir = root .. "/" .. base .. ".bak"   -- 被替换文件的原始副本，失败回滚用
-
     self._last_package_file = archive_path
     self._last_package_dir = extract_dir
-
     local arc                     -- 提到 pcall 外，保证任何分支都能 close
     local applied = {}            -- { { target=, bak=路径|"absent" }, ... } 按替换顺序
-
     local okall, changed, skipped = guardText(function()
         -- 解压目标：与压缩包同名同级的目录；先清空，避免上次残留混进来
         removeTree(extract_dir)
@@ -549,7 +507,6 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
             if e.rel == "_meta.lua" then has_meta = true end
         end
         if not has_meta then error("更新包缺少 _meta.lua", 0) end
-
         -- 替换前把原文件复制到 backup_dir，失败时用于回滚
         -- @return 备份路径 | "absent"(原文件不存在) | nil(备份失败)
         local function backupOnce(rel)
@@ -559,7 +516,6 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
             if copyFile(target, bak) then return bak end
             return nil
         end
-
         local changed_n, skipped_n, failed = 0, 0, nil
         for i, e in ipairs(entries) do
             if on_progress then probe(on_progress, i, #entries, e.rel, 0) end
@@ -651,11 +607,9 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
         end
         return changed_n, skipped_n
     end)
-
     -- 无论成败都要关句柄：原来循环里 error() 会直接跳出，arc:close() 被跳过，
     -- libarchive 句柄泄漏，反复检查更新后固件句柄耗尽。
     if arc then probe(arc.close, arc) end
-
     if not okall then
         -- 回滚已替换的文件（逆序），清掉半成品解压目录；压缩包保留便于排查
         for i = #applied, 1, -1 do
@@ -671,7 +625,6 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
         removeTree(backup_dir)
         error(changed, 0)
     end
-
     removeTree(backup_dir)       -- 成功：不再需要回滚副本
     noteAppliedPackage(root, base, KEEP_PACKAGES)
     logger.info("xread updater: applied package", tostring(expected_name_version),
@@ -679,7 +632,6 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
         "package", archive_path, "extract", extract_dir)
     return changed, skipped
 end
-
 --- 列目录选中的更新包（zip/tar.gz/tgz）：下载整包 → md5/size 校验 → installArchive
 function Updater:applyPackage(manifest, on_progress)
     local zip_name = manifest.package
@@ -691,10 +643,8 @@ function Updater:applyPackage(manifest, on_progress)
     local root = updatePkgRoot()
     ensureDir(root)
     local archive_path = root .. "/" .. base .. ext
-
     local body, err = self:httpFetch(zip_name)
     if not body then error("下载更新包失败：" .. tostring(err), 0) end
-
     -- 后端列目录不返回 md5：尝试同名 .md5 sidecar（发布端自动生成）
     local want_md5 = manifest.package_md5
     if not want_md5 then
@@ -704,7 +654,6 @@ function Updater:applyPackage(manifest, on_progress)
         end)
         if ok_side and side then want_md5 = side end
     end
-
     local f = io.open(archive_path, "wb")
     if not f then error("无法写入更新包：" .. archive_path, 0) end
     local wrote = f:write(body)
@@ -713,7 +662,6 @@ function Updater:applyPackage(manifest, on_progress)
         os.remove(archive_path)
         error("写入更新包失败（可能磁盘已满）：" .. archive_path, 0)
     end
-
     local okall, changed, skipped = guardText(function()
         if manifest.package_size and #body ~= tonumber(manifest.package_size) then
             error("更新包大小不符", 0)
@@ -726,7 +674,6 @@ function Updater:applyPackage(manifest, on_progress)
     if not okall then error(changed, 0) end
     return changed, skipped
 end
-
 --- 本地更新包扫描：仅插件目录内，规范命名的 zip/tar.gz/tgz
 function Updater:findLocalPackages()
     local dir = (self.plugin_root or Updater.getPluginRoot()):gsub("/+$", "") .. "/"
@@ -752,7 +699,6 @@ function Updater:findLocalPackages()
     end
     return out
 end
-
 --- 本地包检查：插件目录内的规范包挑最新，且须高于本地版本；没有返回 nil
 --- 返回 manifest（package=绝对路径, local_file=true）与 info（via="local"）
 function Updater:checkLocal()
@@ -774,7 +720,6 @@ function Updater:checkLocal()
         via = "local",
     }
 end
-
 --- 本地包安装：不经网络，直接解压校验并增量替换；
 --- 安装成功后把源包挪入 xread_update/ 留存（跨设备移动失败则原地保留）
 function Updater:applyLocalPackage(manifest, on_progress)
@@ -802,12 +747,10 @@ function Updater:applyLocalPackage(manifest, on_progress)
     self._last_package_file = dst
     return changed, skipped
 end
-
 --- 最近一次更新的包路径与解压目录（UI 提示用，未更新过返回 nil）
 function Updater:getLastPackage()
     return self._last_package_file, self._last_package_dir
 end
-
 --- 应用更新：下载 zip 整包 → 校验 → 文件级 md5 增量替换
 --- on_progress(done, total, path, skipped)
 --- 成功返回 changed, skipped；失败抛错（version 不落盘，下次重试）
@@ -817,7 +760,6 @@ function Updater:apply(manifest, on_progress)
     end
     return self:applyPackage(manifest, on_progress)
 end
-
 --- 只检查不下载：返回包描述 + { newer, local_version, remote_version, via }
 --- 列 /plugin 目录（webdav getWebdavFileList / raw filelist.json），
 --- 按包名语义版本挑最新；列目录失败或无规范包时抛错（无清单回退路径）。
@@ -842,5 +784,4 @@ function Updater:check()
         via = "list",
     }
 end
-
 return Updater

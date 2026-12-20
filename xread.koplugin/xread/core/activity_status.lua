@@ -7,37 +7,30 @@
 local Safe = require("xread.core.err").scope("activitystatus")
 local _ = require("gettext")
 local UIManager = require("ui/uimanager")
-
 local M = {}
-
 -- 操作状态最短展示时长（秒）。到点前 clear 只取消「逻辑状态」，显示仍保留。
 local MIN_HOLD = 1.2
-
 local current        -- 当前操作状态文字，nil = 空闲
 local base           -- 连接状态文字（已连接 / 已断开 / 连接中）
 local network_ready  -- 网络是否联通：true=已连接，false=已断开/连接中，nil=未知
 local set_time       -- 最近一次「从空闲进入操作态」的墙钟时间
 local clear_timer    -- 待执行的延迟清除（最短时长未到时排队）
-
 local function now()
     local ok, socket = Safe.probe(require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
     return os.time()
 end
-
 local function cancel_clear_timer()
     if clear_timer then
         Safe.safe(function() UIManager:unschedule(clear_timer) end)
         clear_timer = nil
     end
 end
-
 local function home_update(text)
     local ok, HomeView = Safe.probe(require, "xread.xreadui.home_view")
     if not ok or not HomeView then return end
     Safe.safe(HomeView.update_header, { sync_text = text })
 end
-
 local function reader_update(text)
     local ok, SHARED = Safe.probe(require, "xread.core.shared")
     if not ok or not SHARED then return end
@@ -53,7 +46,6 @@ local function reader_update(text)
         Safe.safe(panel.updateFromOptions, panel, panel.opts)
     end
 end
-
 local function effective()
     -- 网络未联通（已断开 / 连接中）优先级最高：一切操作都建立在网络联通之上，
     -- 断网时再显示「下载中/同步中」毫无意义，必须先把「已断开」亮给用户。
@@ -64,7 +56,6 @@ local function effective()
     if base and base ~= "" then return base end
     return nil
 end
-
 --- 显示一个操作状态；重复设置同一文字不重绘。
 function M.set(text)
     text = text and tostring(text) or nil
@@ -85,7 +76,6 @@ function M.set(text)
         reader_update(value)
     end
 end
-
 --- 清除操作状态，回落到正常连接状态。
 --- 若距 set 不足 MIN_HOLD，显示保持当前状态，排一个到点才真正清除的重绘，
 --- 让「下载中/缓存中/同步中」至少亮 MIN_HOLD 秒；期间的新 set 会取消这次延迟。
@@ -119,19 +109,16 @@ function M.clear()
         reader_update(value)
     end
 end
-
 --- 连接状态的唯一文案出口（0.6.278）：文案与联通标志必须成对产生。
 --- 各处自己拼 _("已连接") / _("已断开")，文案一改（加后缀、加耗时）就和布尔脱钩。
 function M.statusText(ready)
     if ready == false then return _("已断开") end
     return _("已连接")
 end
-
 --- 从未探测过时的占位文案（首页 header 用）。
 function M.statusPending()
     return _("连接中")
 end
-
 --- 进入「连接中」（0.7.14）：地址刚改/刚解除冷却、探活还没结论时用。
 --- 与 setBase 的区别是联通标志回到「未知」(nil)：上一轮可能是「已断开」，
 --- 直接沿用 false 会让随后的后台操作状态（同步中/缓存中）继续被压住，
@@ -146,7 +133,6 @@ function M.setConnecting()
         reader_update(value)
     end
 end
-
 --- 更新连接状态（已连接 / 已断开 / 连接中）。
 --- ready：网络是否联通（true=已连接，false=已断开/连接中），**必填**。
 --- 0.6.278 起不再按显示文案反推联通性：原来拿「已连接」这四个字去反推布尔，
@@ -174,7 +160,6 @@ function M.setBase(text, ready)
         end
     end
 end
-
 --- 静默同步连接状态与联通标志（不触发重绘）。
 --- 首页重建时 sync_text 由 opts 直接渲染，这里只保证通道内部的 network_ready
 --- 与之保持一致，避免随后有后台操作时用过期标志判断优先级。「连接中」按未联通处理。
@@ -183,7 +168,6 @@ function M.setQuiet(text, ready)
     base = text
     if ready ~= nil then network_ready = ready and true or false end
 end
-
 --- 强制把当前有效状态推送到两处（新建工具栏后调用，避免 setBase 短路漏推）。
 function M.refresh()
     local value = effective()
@@ -192,11 +176,9 @@ function M.refresh()
         reader_update(value)
     end
 end
-
 function M.get()
     return current
 end
-
 -- ---------- 顶栏设备状态（0.7.65）：Wi-Fi 名称 / 实际电量 ----------
 -- 首页 header 与正文顶栏共用这一份读数：
 --   * Wi-Fi：KOReader NetworkMgr:getCurrentNetwork()（Kindle 上读 lipc
@@ -212,7 +194,6 @@ local BATTERY_PATHS = {
     "/sys/devices/system/wario_battery/wario_battery0/battery_capacity",
     "/sys/devices/system/luigi_battery/luigi_battery0/battery_capacity",
 }
-
 local function read_battery_sysfs()
     for _, path in ipairs(BATTERY_PATHS) do
         local f = io.open(path, "r")
@@ -224,7 +205,6 @@ local function read_battery_sysfs()
     end
     return nil
 end
-
 local function clip_utf8(text, max_chars)
     local s = tostring(text or ""):gsub("[\r\n]+", " ")
     local count, i, len = 0, 1, #s
@@ -237,7 +217,6 @@ local function clip_utf8(text, max_chars)
     end
     return s
 end
-
 --- 电池电量文案："NN%"；读不到时 "--%"。
 function M.battery_text()
     local level
@@ -257,7 +236,6 @@ function M.battery_text()
     if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
     return tostring(pct) .. "%"
 end
-
 --- Wi-Fi 状态文案：优先当前连接 SSID，其次「已连接」/「未连接」。
 function M.wifi_status()
     local text, connected = _("未连接"), false
@@ -277,7 +255,6 @@ function M.wifi_status()
     end)
     return text, connected
 end
-
 --- 顶栏一次取全：{ wifi_text, wifi_connected, battery_text }。
 function M.device_status()
     local wifi_text, wifi_connected = M.wifi_status()
@@ -287,7 +264,6 @@ function M.device_status()
         battery_text = M.battery_text(),
     }
 end
-
 --- 本机网络明细（0.7.66）：{ on, connected, ssid, iface, ipv4, mac }。
 --- 给顶栏 Wi-Fi 图标的弹窗用：SSID 走 NetworkMgr（Kindle 读 lipc），
 --- 接口/IP/MAC 走 KOReader 的 ffi/netinfo；任一步读不到都静默留空，绝不抛异常。
@@ -318,5 +294,4 @@ function M.wifi_info()
     end)
     return info
 end
-
 return M

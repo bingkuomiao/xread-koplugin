@@ -11,25 +11,20 @@ local Trace = require("xread.core.trace")
 local guard = Err.scope("settings", "settings.guard").safe
 local function probe(fn, ...) return Err.probe("settings", "settings.probe", fn, ...) end
 local wallClock = WallClock.now
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     local BOOK_DIR = Paths.bookDir()
     local DIAG_DIR = Paths.diagDir()
-
 -- ---------- 设置读写 ----------
 -- 日志分流器状态（定义提前到这里：saveSetting 要把新级别同步给它，见下）
 local log_tap = {}
-
 function XRead:getSetting(key, default)
     local v = self.settings:readSetting(key)
     if v == nil or v == "" then return default end
     return v
 end
-
 function XRead:saveSetting(key, value)
     local old = nil
     guard(function() old = self.settings:readSetting(key) end)
@@ -65,14 +60,12 @@ function XRead:saveSetting(key, value)
             .. " old=" .. old_s .. " new=" .. new_s)
     end)
 end
-
 -- 0.7.82：书架整页布局，4x4（默认，每页 16 本）/ 3x3（每页 9 本）。
 function XRead:shelfLayoutMode()
     local v = tostring(self:getSetting("shelf_layout", "4x4") or "4x4")
     if v == "3x3" then return "3x3" end
     return "4x4"
 end
-
 -- 「测试管理 → 前端日志级别」：调试 / 正常 / 警告，三个都不选 = 关闭。
 --   调试 = 警告 + 正常 + 调试（含翻章、目录点击这类流水，最啰嗦）
 --   正常 = 警告 + 正常（默认关注的诊断）
@@ -90,7 +83,6 @@ local LOG_LEVEL_RANK = { debug = 3, normal = 2, warn = 1 }
 -- 只接管本插件自己的输出，KOReader 与其它插件的日志一条都不碰
 local LOG_TAP_PREFIX = { "xread", "[XRead]", "[XRead]" }
 -- log_tap 已在「设置读写」前声明（saveSetting 要同步级别）
-
 -- 返回释放的字节数；只删文件、不立刻重建，避免「清了又写一行」看起来没清干净。
 function XRead:clearDebugLog()
     local freed = 0
@@ -115,7 +107,6 @@ function XRead:clearDebugLog()
     end
     return freed
 end
-
 -- 级别的唯一读法：所有实例都看 log_tap.settings 那一份，避免两个 XRead 实例
 -- 各自缓存 settings 造成的「一个开了、另一个还以为关着」。
 local function log_level_of(settings)
@@ -128,20 +119,16 @@ local function log_level_of(settings)
     if ok then return lv end
     return nil
 end
-
 -- 当前级别："debug" | "normal" | "warn" | nil(关闭)
 function XRead:debugLogLevel()
     return log_level_of(log_tap.settings or self.settings)
 end
-
 function XRead:debugLogEnabled()
     return self:debugLogLevel() ~= nil
 end
-
 -- 诊断日志单文件上限：超过就把当前文件挪成 .1（只保留 .1 一份，再满直接覆盖）。
 local LOG_MAX_BYTES = 2 * 1024 * 1024
 local LOG_CHECK_EVERY = 256 * 1024   -- 累计写入这么多字节才 stat 一次，避免每行 IO
-
 -- 0.7.19：运行期体积轮转。以前只在启动时查一次大小，长时间开着「调试」级别
 -- （一次会话写几小时）日志能涨到几十 MB 且从不轮转；现在每累计写 256KB 检查一次。
 local function rotate_log_if_needed()
@@ -156,7 +143,6 @@ local function rotate_log_if_needed()
         os.rename(path, path .. ".1")
     end
 end
-
 -- 追加一行到诊断日志。逐行 open/close（不常驻句柄）：用户 rm 掉文件后能立刻重建，
 -- 也不会因为句柄指向已删除的 inode 而「写了看不见」。
 local function log_append(text, body)
@@ -177,7 +163,6 @@ local function log_append(text, body)
     -- 0.7.13：记住刚写进去的正文（不带时间戳/级别前缀），给 [ERR] sink 去重用
     log_tap.last_write = { body = tostring(body or text), at = os.time() }
 end
-
 -- 把 logger.info("xread ...", a, b) 拼成一行（logger 自己也是空格拼接）
 local function log_join(first, ...)
     local n = select("#", ...)
@@ -190,7 +175,6 @@ local function log_join(first, ...)
     end
     return table.concat(parts, " ")
 end
-
 -- 包一层：命中前缀 → 先落盘（按级别过滤），再原样交给原函数打控制台
 local function log_tap_make(kind, rank, orig)
     if type(orig) ~= "function" then return orig end
@@ -214,7 +198,6 @@ local function log_tap_make(kind, rank, orig)
         return orig(first, ...)
     end
 end
-
 -- 在 init 里调一次。装了之后插件所有 logger.* 都会进诊断日志文件。
 function XRead:initLogTap()
     log_tap.settings = self.settings
@@ -309,7 +292,6 @@ function XRead:initLogTap()
         end
     end
 end
-
 -- 内部出口：need 是这条日志的最低级别
 function XRead:_logWrite(need, tag, fmt, ...)
     local cur = self:debugLogLevel()
@@ -323,7 +305,6 @@ function XRead:_logWrite(need, tag, fmt, ...)
     if type(raw_out) == "function" then guard(raw_out, "xread diag", text) end
     log_append(text)
 end
-
 -- 目标：一条 `trace=<id> op=<op> book=<slug> chap=<n> k=v` 的行就能把
 -- open.request → open.written → open.show / sync.submit 串起来，grep 一个 id 即可。
 -- 所有字段固定顺序，脚本可直接 split；不改变原有 dlog(tag, ...) 的调用语义。
@@ -340,7 +321,6 @@ function XRead:traceStart(book, index, reason)
     Plog.tlog("open.request", "reason=%s", tostring(reason or "open"))
     return id
 end
-
 function XRead:_traceLine(op, fmt, ...)
     local extra = ""
     if select("#", ...) > 0 and fmt then
@@ -354,8 +334,6 @@ function XRead:_traceLine(op, fmt, ...)
         tostring(Trace.open_trace_book or "-"), tonumber(Trace.open_trace_chap) or 0,
         extra)
 end
-
 Plog.set(XRead)  -- 0.6.255：dlog/tlog 家族出口登记（方法已下沉 core/plog）
 end
-
 return M

@@ -22,9 +22,7 @@ local Timer = require("xread.core.timer")
 -- 0.6.262：core 层不在加载期硬依赖 miui 层。Repaint 只在热重载收尾两处用到，
 -- 改成用到时再 require，core -> miui 的加载期依赖就断掉了（运行时才连）。
 local function repaint() return require("xread.xreadui.repaint") end
-
 local Paths = require("xread.core.paths")
-
 local M = {}
 local SHARED, BOOK_DIR
 local zhText
@@ -287,7 +285,6 @@ end
 -- 模块**懒加载**：zh_convert.lua 有 47KB 字表，只有真的切到「简体/繁体」时才 require，
 -- 绝大多数用户全程用不到，不需要在开机时把它读进来占内存。
 local ZhConvert
-
 zhText = function(s)
     local mode = SHARED.zh_mode
     if mode == "s" or mode == "t" then
@@ -303,7 +300,6 @@ zhText = function(s)
     return s
 end
 -- ---------- 小工具 ----------
-
 local function htmlEscape(s)
     s = tostring(s or "")
     s = s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
@@ -340,14 +336,12 @@ local function chapterBlock(title, text)
     return '<h2>' .. htmlEscape(zhText(tostring(title or ""))) .. '</h2>\n'
         .. textToHtmlParas(text) .. '\n'
 end
-
 --- 本地整本缓存的文件名主干：bookUrl 的 64 位指纹（16 位十六进制）
 -- 只吃 bookUrl（无 bookUrl 才退回 origin/书名），改名不换文件。
 local function bookCacheStem(book)
     local url = tostring(book.bookUrl or book.origin or book.name or "")
     return XUtil.hash64(url)
 end
-
 --- 旧实现每跨一批就新建一个 <stem>_<index>.html，从不回收；一本 432 章按每批
 --- 3 章外推约 19MB，且每个文件还会生成 sidecar。保留 ±1 是为了：
 ---   · 上一批：用户往回翻时仍能秒开；
@@ -373,7 +367,6 @@ local function cleanupOldBatches(book, keep_index)
     end
     return removed, freed
 end
-
 --- 删除某本书在 BOOK_DIR 下的整本缓存文件（.html / .cbz）
 -- 删书时连同整本缓存及其边车一起清理，避免永久占用空间。
 local function removeBookCacheFiles(book)
@@ -394,7 +387,6 @@ local function removeBookCacheFiles(book)
     for _, f in ipairs(targets) do Err.safe("misc", "main.file.remove2", nil, os.remove, f) end
     return #targets
 end
-
 -- 一本书「是不是漫画」原来只靠两条一次性判断：本次进程里有没有开过漫画
 -- （SHARED.is_comic），或者本次请求的 HTML 里数到 >= 2 张图。
 -- 于是预取线程先把章节转成 "[图 N]" 文本写进缓存之后，判定就再也没机会跑 ——
@@ -403,7 +395,6 @@ end
 local function comicMarkPath(book)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_.comic"
 end
-
 -- 老口径只数图片 URL（>= 2 张就算漫画），小说夹一张封面 + 一张插图就会被
 -- 永久钉成漫画；而当年的补救写法「去标签后 < 200 字」又把 <script>/<style>
 -- 的内容算进正文（漫画页 JS 动辄几千字），两头都错。
@@ -418,7 +409,6 @@ local function visibleTextLen(html)
     s = s:gsub("%s+", "")
     return #s
 end
-
 --- 图片是否占主体：图片 >= 2 张且可见文字很少，才判漫画
 -- 阈值 150 字：网文一章正文几千字，漫画页通常只有标题/上一话这类导航文字。
 local COMIC_TEXT_MAX = 150
@@ -426,7 +416,6 @@ local function looksLikeComic(html, urls)
     if type(urls) ~= "table" or #urls < 2 then return false end
     return visibleTextLen(html) < COMIC_TEXT_MAX
 end
-
 --- 记录「这本书是漫画」（子进程里也可以直接调，父子共享文件系统）
 local function writeComicMark(book, hint)
     Err.safe("misc", "main.comic.mark.write", nil, function()
@@ -448,7 +437,6 @@ local function writeComicMark(book, hint)
         end
     end)
 end
-
 local function readWhole(path)
     local f = io.open(path, "r")
     if not f then return nil end
@@ -456,7 +444,6 @@ local function readWhole(path)
     f:close()
     return s
 end
-
 --- 这本书是否已知是漫画：运行期标记优先，其次看落盘标记。
 local function isComicBook(book)
     if type(book) ~= "table" then return false end
@@ -474,7 +461,6 @@ local function isComicBook(book)
     end
     return true
 end
-
 --- 漫画判定的唯一布尔出口（0.7.0）。
 -- 原来目录、开书、预取、首页 hero 四处各写一遍，三种写法：
 --   `isComicBook(book) and true or false`（直接调，出错就抛）
@@ -487,7 +473,6 @@ local function isComic(book)
         function() return isComicBook(book) end)
     return (ok and v) and true or false
 end
-
 local function fileSize(path)
     if not path then return 0 end
     local ok, size = Err.safe("misc", "main.file.size", nil, function() return lfs.attributes(path, "size") end)
@@ -623,7 +608,6 @@ local function readable_error(msg)
     if #s > 90 then s = s:sub(1, 90) .. "…" end
     return s
 end
-
 --- 把一条可读错误拆成「主信息 + 行内说明」两层，供失败类提示卡显式传分层。
 --- 只抠末尾全角「（…）」作 note，其余原样作 msg；这是唯一允许拆括号的地方，
 --- 且由调用点显式调用（showInfo 本身不再做任何隐式解析）。
@@ -639,8 +623,6 @@ local function readable_error_parts(msg)
     end
     return s, nil
 end
-
-
 -- ---------- 菜单排序：把「阅读X」挪到菜单最前 ----------
 local function moveItemAfter(tab_item_table, key, after_key)
     if type(tab_item_table) ~= "table" then return false end
@@ -669,13 +651,11 @@ local function moveItemAfter(tab_item_table, key, after_key)
     end
     return false
 end
-
 function M.init(env)
     SHARED = env.SHARED
     -- 0.6.253：路径统一走 core/paths 单例（main 在 init 之前已 Paths.set）
     BOOK_DIR = Paths.bookDir()
 end
-
 --- 0.6.236：屏上文档真正含的章节区间（TOC 首条标题反查起始章 + 末条标题反查末章）。
 --- 本地 TXT 一次拼多章；doc_first/doc_last 只记起点时，末章续章会从「已在本文件里的
 --- 下一章」重开一份 html，用户看到的就是读过的章节又出现一遍。
@@ -695,7 +675,6 @@ local function docSpanFromToc(ui, chapters)
     if last < first then last = first end
     return first, last
 end
-
 M.reapSubProcess = reapSubProcess
 M.docSpanFromToc = docSpanFromToc
 M.reapSubProcessAsync = reapSubProcessAsync
@@ -723,8 +702,6 @@ M.now_ms = now_ms
 M.readable_error = readable_error
 M.readable_error_parts = readable_error_parts
 M.moveItemAfter = moveItemAfter
-
 -- 0.6.267（#7）：页尾章节名要复用正文同一套转换，这里把局部函数暴露出去。
 M.zhText = zhText
-
 return M

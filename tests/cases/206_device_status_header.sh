@@ -83,6 +83,8 @@ package.loaded["ffi/netinfo"] = {
 }
 -- 弹窗底座依赖 ffi/util（要 libkoreader-lfs），单测只验文案：把提示卡换成空实现
 package.loaded["xread.ui.message_box"] = { show = function() return true end }
+-- 0.7.92：repaint 依赖 ui/geometry 计算合并矩形；单测不加载 KOReader 整套 dbg 链，给空实现
+package.loaded["ui/geometry"] = { new = function(_, o) return o end }
 local A = require("xread.core.activity_status")
 local d = A.device_status()
 print("status battery=" .. tostring(d.battery_text) .. " wifi=" .. tostring(d.wifi_text))

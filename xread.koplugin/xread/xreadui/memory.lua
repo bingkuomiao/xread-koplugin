@@ -9,21 +9,16 @@
 --
 -- 判定不依赖 Device.model（Simulator/真机/Kobo/Android 都通吃），
 -- 也提供 XREAD_MEM_TIER=low|normal 环境变量用于在模拟器上强制跑低内存路径。
-
 local Safe = require("xread.core.err").scope("memory")
 local logger = require("logger")
-
 local M = {}
-
 local MB = 1024 * 1024
 -- 512MB 机型（PW3/PW2/KT4）MemTotal 普遍在 430~500MB；
 -- 1GB 机型在 900MB 以上。阈值取在中间，避免 768MB 机型被误判成 low。
 local LOW_TOTAL_BYTES = 700 * MB
 -- 剩余内存低于这个值时就地降档：即使总内存够，当前也可能已经很紧张。
 local LOW_AVAILABLE_BYTES = 120 * MB
-
 local cached
-
 local function read_meminfo()
     local f = io.open("/proc/meminfo", "r")
     if not f then return nil, nil end
@@ -39,13 +34,11 @@ local function read_meminfo()
     f:close()
     return total, avail
 end
-
 local function tier_from_env()
     local forced = tostring(os.getenv("XREAD_MEM_TIER") or ""):lower()
     if forced == "low" or forced == "normal" then return forced end
     return nil
 end
-
 --- 返回当前内存快照，结果会缓存。
 -- @param refresh boolean 为 true 时重新读 /proc/meminfo（可用内存会变）
 -- @return table { total, available, tier = "low"|"normal", low = boolean }
@@ -69,11 +62,9 @@ function M.snapshot(refresh)
     }
     return cached
 end
-
 function M.is_low()
     return M.snapshot().low == true
 end
-
 -- 首页整屏图层缓存层数。每层都是一整块屏幕大小的 Blitbuffer：
 --   low    → 1（只留当前节，切节时重排一次，换回整块内存）
 --   其它   → 3（切节几乎无重绘，交互最顺）
@@ -81,7 +72,6 @@ function M.section_cache_layers()
     if M.is_low() then return 1 end
     return 3
 end
-
 -- 封面进入全局 ImageCache 的预算。
 -- file_do_cache=true 会把解码后的 Blitbuffer 交给 ImageCache 常驻。那个缓存是
 -- KOReader 全局的 8MiB / 128 项 LRU，里面还混着图标；插件每翻一页就塞 8 张
@@ -91,14 +81,12 @@ end
 -- widget 树 free() 时立刻回收。低内存档位额度为 0（全部归 widget）。
 local COVER_CACHE_BUDGET = 16
 local cover_budget
-
 local function budget()
     if cover_budget == nil then
         cover_budget = M.is_low() and 0 or COVER_CACHE_BUDGET
     end
     return cover_budget
 end
-
 --- 创建封面 ImageWidget 时调用：还有额度就进 ImageCache，否则归 widget 自己。
 function M.cover_do_cache()
     local left = budget()
@@ -106,11 +94,9 @@ function M.cover_do_cache()
     cover_budget = left - 1
     return true
 end
-
 --- 诊断用：还剩多少张封面可以进 ImageCache / 已经用掉多少张。
 function M.cover_cache_left() return budget() end
 function M.cover_cache_spent() return COVER_CACHE_BUDGET - budget() end
-
 --- 供测试/诊断输出一行档位摘要。
 function M.describe()
     local s = M.snapshot(true)
@@ -122,18 +108,14 @@ function M.describe()
         tostring(budget() > 0),  -- 兼容 28_memory_low 的 cover_cache=false 断言
         M.cover_cache_left(), M.cover_cache_spent())
 end
-
 function M.lua_heap_mb()
     return collectgarbage("count") / 1024
 end
-
 function M.reset()
     cached = nil
     cover_budget = nil
 end
-
 Safe.safe(function()
     logger.dbg("[XRead][Memory]", M.describe())
 end)
-
 return M

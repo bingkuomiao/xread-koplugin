@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/menus/test.lua
-
 local Safe = require("xread.core.err").scope("test")
 local M, P = {}, require("xread.menus.prelude")
 local Paths = require("xread.core.paths")
@@ -11,7 +10,6 @@ function M.setup(env)
     -- attempt to call global 'display_address' (a nil value) 把插件崩掉。
     local XRead, now_ms, display_address =
         env.XRead, env.now_ms, env.display_address
-
     -- ---------- 测试管理：服务端连通性 + 前端日志级别 ----------
     -- 白底圆角分组卡片、行内「左侧粗体标签 + 右侧分段按钮」，选中黑底白字。
     -- 交互也与设置页一致：点一次生效，再点一次取消（取消 = 回到默认/关闭）。
@@ -38,16 +36,13 @@ function M.setup(env)
         local label_w = math.floor(content_w * 0.50)
         local ctl_w = math.max(1, content_w - label_w)
         local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
-
         local dialog
         local level = self:debugLogLevel()   -- "debug"|"normal"|"warn"|nil
         local test_running = false
         local test_gen = 0
-
         -- 0.6.230：分段按钮收到 xread.ui.setting_rows（与缓存管理/设置页同一份实现）
         local SettingRows = require("xread.ui.setting_rows")
         local SegButton = SettingRows.segButton(face_seg)
-
         local test_btn
         local status_tw    -- 连通性结论
         local level_tw     -- 日志级别当前值
@@ -55,7 +50,6 @@ function M.setup(env)
         local body_rows   -- 0.6.265（问题归档 #9）：状态行改高度后要重排
         local backend_tw, backend_box
         local level_btns = {}
-
         local function paint()
             if dialog and not dialog._closed then
                 Repaint.setDirty(dialog, Repaint.panel_mode())
@@ -98,7 +92,6 @@ function M.setup(env)
             normal = _("当前级别：正常（关注的诊断）"),
             warn   = _("当前级别：警告（只记失败与降级）"),
         }
-
         -- 日志级别：点一次生效，点同一个再取消（= 关闭诊断日志）
         local function setLevel(key)
             if level == key then
@@ -116,7 +109,6 @@ function M.setup(env)
             setLevelText(level and LEVEL_STATUS[level] or _("当前级别：已关闭诊断日志"))
             paint()
         end
-
         local function runTest()
             if test_running then
                 -- 再点一次 = 取消本次测试（已经发出的探测结果丢弃）
@@ -147,7 +139,6 @@ function M.setup(env)
                 end,
             }
         end
-
         -- ---------- 行零件（与设置页同款） ----------
         -- ---------- 行零件（与设置页共用 menu_builder） ----------
         local MB = MenuBuilder.new{
@@ -156,7 +147,6 @@ function M.setup(env)
             faces = { row = face_row },
         }
         local ctlRow, rowLine = MB.ctl_row, MB.row_line
-
         test_btn = SegButton:new{
             text = _("测试"), width = math.min(ctl_w, Screen:scaleBySize(120)),
             height = seg_h, active = false, callback = runTest,
@@ -179,7 +169,6 @@ function M.setup(env)
                 seg_group[#seg_group + 1] = HorizontalSpan:new{ width = seg_gap }
             end
         end
-
         local test_row = ctlRow(_("后端连通测试"), test_btn)
         local level_row = ctlRow(_("前端日志级别"), seg_group)
         -- 进度条默认就是屏幕居中的，没有「居中还选什么」的问题，所以不再是
@@ -229,7 +218,6 @@ function M.setup(env)
                 paint()
                 return
             end
-
             -- 结果统一出口：path=nil 表示打包失败；否则展示上传成功/失败与远端目标地址
             local function finish(path, up_ok, up_msg, up_target, pack_err)
                 diag_btn._busy = false
@@ -276,7 +264,6 @@ function M.setup(env)
                     if panel_open then paint() end
                 end
             end
-
             -- 子进程里跑：打包 + （后端可用时）上传。返回结果表，主进程 JSON 解析。
             local can_upload = self:_backendUsable()
             local function packAndUpload()
@@ -308,7 +295,6 @@ function M.setup(env)
                 end
                 return res
             end
-
             local function applyResult(res, why)
                 if type(res) ~= "table" then
                     finish(nil, false, nil, nil, why or _("打包结果无法解析"))
@@ -320,7 +306,6 @@ function M.setup(env)
                     finish(res.path, res.up_ok == true, res.up_msg, res.up_target)
                 end
             end
-
             local ok_s, Subproc = Safe.probe(require, "xread.core.subproc")
             local ok_j, Json = Safe.probe(require, "xread.core.json")
             if ok_s and Subproc and ok_j and Json then
@@ -352,7 +337,6 @@ function M.setup(env)
                     return
                 end
             end
-
             -- 极老环境没有 fork/Poll：退回同步执行（能出结果，只是会卡一下）
             applyResult(packAndUpload())
         end
@@ -384,7 +368,6 @@ function M.setup(env)
             VerticalGroup:new{ align = "left", test_row, rowLine(), level_row,
                 rowLine(), open_row, rowLine(), diag_row },
         }
-
         -- 状态行固定高度：文字变了也不会把整张卡片顶得上下跳
         -- 0.7.69：弹窗内除提示类外一律黑色；状态/级别/路径均用纯黑加粗。
         local HINT_FG = Blitbuffer.COLOR_BLACK
@@ -408,7 +391,6 @@ function M.setup(env)
         local level_box = LeftContainer:new{
             dimen = Geom:new{ w = inner_w, h = level_tw:getSize().h }, level_tw,
         }
-
         body_rows = VerticalGroup:new{ align = "left" }
         body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
         body_rows[#body_rows + 1] = card
@@ -502,7 +484,6 @@ function M.setup(env)
             body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
             body_rows[#body_rows + 1] = backend_box
         end
-
         box = MB.card_panel{
             title = _("测试管理"), rows = body_rows,
             inner_w = inner_w, pad = pad, sh = sh, W = W,
@@ -530,7 +511,5 @@ function M.setup(env)
             Autotest.flush()
         end
     end
-
 end
-
 return M

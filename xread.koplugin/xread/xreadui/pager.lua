@@ -9,13 +9,10 @@ local Geom = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local Screen = require("device").screen
 local TextWidget = require("ui/widget/textwidget")
-
 local Prims = require("xread.xreadui.ui_primitives")
 local Tokens = require("xread.xreadui.tokens")
 local UiScale = require("xread.xreadui.ui_scale")
-
 local M = {}
-
 --- 左右可用性：默认按页码算，opts.can_prev / opts.can_next 可显式覆盖。
 --- 首页是书架的「第 0 页」，页码恒为 1/1 但右箭头要能进第 1 页，所以必须能覆盖。
 function M.avail(page, pages, opts)
@@ -27,14 +24,12 @@ function M.avail(page, pages, opts)
     if opts.can_next ~= nil then can_next = opts.can_next == true end
     return can_prev, can_next
 end
-
 --- 箭头可点宽度：屏宽 20% 与 dp74 取大，且不超过整条的一半。
 function M.arrowWidth(width)
     local arrow_w = math.max(UiScale.dp(74, 66, 108), math.floor(Screen:getWidth() * 0.20))
     if arrow_w * 2 > width then arrow_w = math.floor(width / 2) end
     return math.max(1, arrow_w)
 end
-
 --- 分页条。
 --- @param width 整条宽度（首页传内容区宽度，书架传屏宽减左右 margin）
 --- @param height 条高
@@ -53,7 +48,6 @@ function M.footer(width, height, page, pages, on_page, opts)
     local arrow_w = M.arrowWidth(width)
     local middle_w = math.max(1, width - arrow_w * 2)
     on_page = on_page or function() end
-
     local function arrow(glyph, enabled, delta)
         return Prims.button(glyph, arrow_w, height, enabled and function() on_page(delta) end or nil, {
             kind = "ghost",
@@ -62,7 +56,6 @@ function M.footer(width, height, page, pages, on_page, opts)
             mode = opts.mode,
         })
     end
-
     local show_page = opts.show_page ~= false
     local label = show_page and (tostring(page) .. " / " .. tostring(pages)) or ""
     local middle = CenterContainer:new{
@@ -80,5 +73,4 @@ function M.footer(width, height, page, pages, on_page, opts)
         arrow("›", can_next, 1),
     }
 end
-
 return M

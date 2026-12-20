@@ -10,13 +10,11 @@ local Autotest = require("xread.core.autotest")
 local Err = require("xread.core.err")
 local _ = require("gettext")
 local T = require("ffi/util").template
-
 local Common = require("xread.quick.common")
 local guard = Common.guard
 local M = {}
 local Perf = require("xread.core.perf")
 local Timer = require("xread.core.timer")
-
 function M.build(self, hero_book, cover_paths)
     local sp = Perf.seg("hero_parts")
     local hero = BookMap.toShelfBooks({ hero_book }, cover_paths)[1]
@@ -176,5 +174,4 @@ function M.build(self, hero_book, cover_paths)
     Perf.flush_parts("hero_parts.")
     return hero
 end
-
 return M

@@ -2,9 +2,7 @@
 -- 0.6.249：从 main.lua 的 XRead:_toMiuiBooks 下沉出来的纯数据映射。
 -- 只做「xread 书本契约 → miui FullShelfView.books 契约」，不持有状态、不碰 UI。
 local _ = require("gettext")
-
 local M = {}
-
 function M.toShelfBooks(books, cover_paths)
     local out = {}
     for i, book in ipairs(books) do
@@ -26,5 +24,4 @@ function M.toShelfBooks(books, cover_paths)
     end
     return out
 end
-
 return M

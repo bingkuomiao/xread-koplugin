@@ -1,14 +1,10 @@
 -- xread/quick/common.lua —— 快捷面板各 install 段共用的守卫、日志与页号助手。
 -- 0.6.283：从 feature_quick_actions.lua 头部抽出，避免各 install 模块各复制一份。
-
 local Context = require("xread.core.context")
-
 local Err = require("xread.core.err")
 local M = {}
-
 -- 0.6.230：把散落的裸 pcall 收成可回查错误号的守卫（立即执行，语义与 pcall 一致）
 local guard = Err.scope("ui", "quick.guard").safe
-
 -- 实例没就绪（ReaderUI 初始化早期）就静默跳过，绝不在页脚生成里抛错。
 local function xlog(level, tag, fmt, ...)
     local plugin = require("xread.core.shared").plugin
@@ -20,7 +16,6 @@ local function xlog(level, tag, fmt, ...)
         plugin:_logWrite(level, tag, fmt, unpack(args, 1, n))
     end)
 end
-
     -- 0.6.229：当前这一话到底有多少页。服务端布局里的 in_pages 会过期 （真机第22话布局说 9 页、CBZ 里其实是 10 页），于是最后两页都显示「9 / 9」，
     -- 而且真正的末页要点两下才跨章。单话一包时以包内页数为准。
 local function comicDocPages(env, index, ui)
@@ -38,7 +33,6 @@ local function comicDocPages(env, index, ui)
         end
         return nil
     end
-
 -- 0.6.269：漫画页号取法。CBZ 打开时 ui.document 常为 nil（异步换文档/图片会话），
 -- getCurrentPage 回落 nil，「读到一半预取相邻话」就会从入口断掉。漫画页号与包内页号
 -- 一一对应，取不到文档页码时用插件自己记的页脚页码兜底。
@@ -52,10 +46,8 @@ local function prefetchPageNo(ui, SHARED)
     end
     return nil
 end
-
 M.guard = guard
 M.xlog = xlog
 M.comicDocPages = comicDocPages
 M.prefetchPageNo = prefetchPageNo
-
 return M

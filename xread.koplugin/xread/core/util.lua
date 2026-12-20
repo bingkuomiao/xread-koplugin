@@ -7,7 +7,6 @@
 --   safeFileName  main / book_export 共 2 份
 --   sanitizeJson  updater / client 共 2 份
 local M = {}
-
 --- DJB2 字符串散列，返回 8 位小写十六进制。
 --- 用于缓存键 / 文件名指纹；同名不同 URL 的书互不干扰。
 --- 0.6.265（问题归档 #4）：体积按量级换算成可读单位。
@@ -28,7 +27,6 @@ function M.humanSize(bytes)
     if n < 1024 * 1024 * 1024 then return fmt(n / (1024 * 1024), "MB") end
     return fmt(n / (1024 * 1024 * 1024), "GB")
 end
-
 function M.hash(s)
     local h = 5381
     s = tostring(s or "")
@@ -37,7 +35,6 @@ function M.hash(s)
     end
     return string.format("%08x", h)
 end
-
 --- 32 位 DJB2 只有 4G 空间，书多/书源多时理论上会撞；撞了就是「A 书读到 B 书缓存」。
 --- 这里拼成 16 位十六进制，并且**只吃 bookUrl**（不吃书名），
 --- 所以「同一本书改名」不会换目录/换文件名，不再产生孤儿缓存（D19 的第二半）。
@@ -52,14 +49,12 @@ function M.hash64(s)
     end
     return string.format("%08x%08x", h1, h2)
 end
-
 --- 把书名 sanitize 成安全文件名主干：非法字符替换为下划线，最长 80 字节。
 function M.safeFileName(name)
     local s = tostring(name or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
     if #s > 80 then s = s:sub(1, 80) end
     return s
 end
-
 --- 判断一段「正文文本」是不是漫画图片占位（"[图 1] [图 2] …"）。
 -- 纯文本后只剩一串 "[图 N]"。这段文本一旦写进章节缓存，openAtChapter 就会认为
 -- 「本章已有正文」而跳过「数图片判漫画」，漫画被当小说渲染成一整屏 [图 N]，
@@ -78,7 +73,6 @@ function M.is_comic_placeholder(text)
     rest = rest:gsub("%s+", "")
     return #rest < 300
 end
-
 --- 原地移除 table 里的 function 值（JSON 解码出的 null 哨兵等），递归处理子表。
 --- 返回同一个 table，方便调用点直接接收结果；忽略返回值也安全。
 function M.sanitizeJson(t)
@@ -92,7 +86,6 @@ function M.sanitizeJson(t)
     end
     return t
 end
-
 --- 从 index 出发，沿 dir 方向找第一个「可读」章节下标，跳过卷标题节点。
 -- 后端目录会夹带 isVolume=true 的卷标题（如「第一卷 紫霞宗」），它没有正文 URL，
 -- 直接翻到它会 openAtChapter 取空正文 → 弹「没有获取到正文」。跨章换章必须先跳过。
@@ -123,7 +116,6 @@ function M.isVolumeNode(c)
     if c.isChapter == false or c.is_chapter == false then return true end
     return false
 end
-
 function M.resolveReadableIndex(chapters, index, dir)
     if type(chapters) ~= "table" or #chapters == 0 then return nil end
     dir = dir or 0
@@ -141,15 +133,12 @@ function M.resolveReadableIndex(chapters, index, dir)
     end
     return nil
 end
-
 function M.normTime(v)
     v = tonumber(v) or 0
     if v > 0 and v < 1e12 then v = v * 1000 end
     return v
 end
-
 function M.nowMs()
     return os.time() * 1000
 end
-
 return M

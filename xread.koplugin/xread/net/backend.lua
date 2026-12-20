@@ -7,9 +7,7 @@ local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local Trapper = require("ui/trapper")
 local Autotest = require("xread.core.autotest")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local BackendProbe = env.BackendProbe
@@ -17,7 +15,6 @@ function M.setup(env)
     local readable_error = env.readable_error
     local readable_error_parts = env.readable_error_parts
     local ActivityStatus = env.ActivityStatus
-
 -- ---------- 后端可用性守卫 ---------- 背景：地址填错 / 后端没起时，插件里所有 HTTP 都是 UI 线程上的同步调用。
 -- 以前点「我的首页 / 我的书架 / 测试连接 / 更新」会整机冻结十几秒到半分钟， 画面停在原处、点击毫无反应，也**不报任何错**——用户只能以为插件坏了。 
 -- 现在：真要发网络请求之前，先用子进程做一次 2.5s 的 TCP 探活（UI 不冻结）， 失败立刻弹一条「连不上哪台机器 + 去地址管理改」的提示，并在 25s 内不再重试，
@@ -61,7 +58,6 @@ end
 function XRead:markBackendDown(reason)
     self._backend_down = { at = os.time(), reason = tostring(reason or "") }
 end
-
 --- 连接状态的唯一写入口（0.7.14）：探活 / 登录 / 地址保存都走这里。
 --- 顶部「已连接 / 已断开」此前只有三处改：首页心跳（4 分钟才探一次）、正文工具栏
 --- （呼出时补一次 health）、测试连接。于是「后端已经恢复，顶部还挂着已断开，
@@ -109,7 +105,6 @@ function XRead:refreshConnStatus(reason, on_done)
         if type(on_done) == "function" then Safe.safe(on_done, ok, why) end
     end)
 end
-
 --- 不发请求，把通道里「当前有效状态」再推一次两处顶栏（0.7.14）。
 --- 场景：探活结论在设置页/地址页还开着时就到了，控件当时被弹层压着；
 --- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
@@ -123,7 +118,6 @@ function XRead:flushConnStatus(reason)
         self:refreshConnStatus(reason or "page_close")
     end
 end
-
 --- 后端类问题的统一弹窗：居中等宽卡片，一句话说明现状，
 --- 底部「忽略」在左继续用缓存、「修改」在右直达地址管理；右上角另有 ✕。
 --- 文案按 Dialog Kit 三槽位分层：msg 主信息浓墨加粗、note 说明弱化。
@@ -181,7 +175,6 @@ function XRead:showConnectingToast(addr)
         dismissable = false,
     }
 end
-
 --- 收起探活等待卡（探活结束、无论成败都调）
 function XRead:_hideConnectingToast()
     local box = self._connecting_box
@@ -267,7 +260,6 @@ end
 function XRead:_backendUsable()
     return self:_backendDownReason() == nil
 end
-
 function XRead:runQuiet(fn)
     Trapper:wrap(function()
         local ok, err, err_text = Safe.safe(fn)
@@ -289,7 +281,6 @@ function XRead:runQuiet(fn)
 end
 -- 启动时只有地址和账号都相符才恢复：换后端地址或换账号，都不会拿旧 token 去打新服务器。 这样第二次启动省掉一次 net_login（实测 0.86~2.66s，后端波动时更久）。
 local AUTH_STATE_KEY = "auth_state"
-
 function XRead:_persistAuthState()
     local c = self.client
     if not c or not c.accessToken then return end
@@ -302,7 +293,6 @@ function XRead:_persistAuthState()
     }
     self:saveSetting(AUTH_STATE_KEY, rec)
 end
-
 function XRead:_restoreAuthState()
     local rec = self:getSetting(AUTH_STATE_KEY)
     if type(rec) ~= "table" or not rec.token or rec.token == "" then return false end
@@ -324,15 +314,12 @@ function XRead:_restoreAuthState()
     self._token_user = user
     return true
 end
-
 function XRead:_clearAuthState()
     -- 用官方 delSetting 显式删除（saveSetting(key, nil) 虽等价于删除，但语义不清）
     self.settings:delSetting(AUTH_STATE_KEY)
     self.settings:flush()
 end
-
 -- ---------- 登录 ----------
-
 function XRead:ensureLogin()
     local user = self:getSetting("username", "")
     local pass = self:getSetting("password", "")
@@ -399,7 +386,6 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     if username ~= tostring(old_username or "") or address ~= tostring(old_address or "") then
         Safe.safe(function() self.meta_cache:clearShelf() end)
     end
-
     local function doLogin()
         local ok, err_id, err_text = Safe.safe(function() self.client:login(username, password) end)
         if not ok then
@@ -445,5 +431,4 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     end
 end
 end
-
 return M

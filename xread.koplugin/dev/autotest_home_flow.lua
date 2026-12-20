@@ -1250,7 +1250,7 @@ function M.install(env)
                     and first_after_desc == #chs
                     and v.page == 1 and v.order == "desc"
                     and v._order_btn and v._order_btn.text == "正序"
-                    and list_call ~= nil and list_call.m == "full"
+                    and list_call ~= nil and list_call.m == Repaint.catalog_mode()
                     and list_call.r.x == L.left_w + L.divider
                     and list_call.r.h == L.body_h - L.right_header_h - 1
                     and footer_call ~= nil
@@ -2898,24 +2898,61 @@ function M.install(env)
                 local first = Modal.show{ frame = make_frame("modal-no-close") }
                 mark("modal_no_close_show=" .. tostring(UIManager:isWidgetShown(first)))
                 UIManager:scheduleIn(1, function()
-                    first:onTap()
+                    -- 0.7.92：面板内空白点击只吞掉不关闭，面板外点击才关闭。
+                    local Geom = require("ui/geometry")
+                    local rect = first._xread_panel_rect
+                    local inside = Geom:new{
+                        x = rect.x + math.floor(rect.w / 2),
+                        y = rect.y + math.floor(rect.h / 2),
+                    }
+                    first:onTap(nil, { pos = inside })
                     UIManager:scheduleIn(1, function()
-                        mark("modal_no_close_tap_closed="
-                            .. tostring(not UIManager:isWidgetShown(first)))
-                        local second = Modal.show{
-                            frame = make_frame("modal-empty-close"),
-                            on_close = function() end,
-                        }
-                        mark("modal_empty_close_show="
-                            .. tostring(UIManager:isWidgetShown(second)))
+                        mark("modal_no_close_inside_tap_kept="
+                            .. tostring(UIManager:isWidgetShown(first)))
+                        local outside = Geom:new{ x = 1, y = 1 }
+                        -- 优先取面板下方/右侧之外的坐标，避免面板贴边时 1,1 落在面板内。
+                        if rect.x <= 1 and rect.y <= 1 then
+                            outside = Geom:new{
+                                x = math.min(Screen:getWidth() - 1, rect.x + rect.w + 2),
+                                y = math.min(Screen:getHeight() - 1, rect.y + rect.h + 2),
+                            }
+                        end
+                        first:onTap(nil, { pos = outside })
                         UIManager:scheduleIn(1, function()
-                            second:onClose()
+                            mark("modal_no_close_tap_closed="
+                                .. tostring(not UIManager:isWidgetShown(first)))
+                            local second = Modal.show{
+                                frame = make_frame("modal-empty-close"),
+                                on_close = function() end,
+                            }
+                            mark("modal_empty_close_show="
+                                .. tostring(UIManager:isWidgetShown(second)))
                             UIManager:scheduleIn(1, function()
-                                mark("modal_empty_close_back_closed="
-                                    .. tostring(not UIManager:isWidgetShown(second)))
-                                mark("flow=modal_close_unit done")
+                                second:onClose()
+                                UIManager:scheduleIn(1, function()
+                                    mark("modal_empty_close_back_closed="
+                                        .. tostring(not UIManager:isWidgetShown(second)))
+                                    mark("flow=modal_close_unit done")
+                                end)
                             end)
                         end)
+                    end)
+                end)
+            end)
+        elseif flow == "stats_close_unit" then
+            -- 0.7.92：整屏弹出页（阅读记录）例外——点页面空白区域必须关闭。
+            UIManager:scheduleIn(3, function()
+                local Geom = require("ui/geometry")
+                local stats = ReadingStats:new{}
+                UIManager:show(stats, "ui")
+                mark("stats_close_show=" .. tostring(UIManager:isWidgetShown(stats)))
+                UIManager:scheduleIn(1, function()
+                    local pos = Geom:new{ x = 12, y = Screen:getHeight() - 12 }
+                    stats:onTap(nil, { pos = pos })
+                    UIManager:scheduleIn(1, function()
+                        mark("stats_close_blank_closed="
+                            .. tostring(not UIManager:isWidgetShown(stats)))
+                        mark("flow=stats_close_unit done")
                     end)
                 end)
             end)

@@ -25,16 +25,11 @@ local Perf = require("xread.core.perf")
 local Prims = require("xread.xreadui.ui_primitives")
 local fixed_frame = Prims.frame
 local Cards = require("xread.home.cards")
-
-
 -- 0.6.282：从 miui/home_view.lua 拆出的首页布局层（原样搬运，逻辑不变）。
 local M = {}
-
 function M._add(self, children, x, y, widget)
     children[#children + 1] = Cards.OffsetContainer:new{x_off = x, y_off = y, widget}
 end
-
-
 function M._metrics(self)
     local scale = UiScale.metrics()
     local sw, sh = scale.sw, scale.sh
@@ -70,8 +65,6 @@ function M._metrics(self)
         body_h = sh - body_y - margin,
     }
 end
-
-
 function M._build_header(self, children, m)
     self._header_text_refs={}
     self._header_field_dimens={}
@@ -216,8 +209,6 @@ function M._build_header(self, children, m)
         background=Blitbuffer.COLOR_GRAY,dimen=Geom:new{w=m.content_w,h=m.line or UiScale.line("thin")},
     })
 end
-
-
 function M._grid_geometry(self, m, width, available_h, count, force_rows, force_cols)
     -- 0.7.84：列数跟随「书架布局」设置（4x4 → 4 列，3x3 → 3 列）；首页最多两行。
     -- 0.7.86：force_cols 供 hero 封面基准固定沿用旧 4 列×2 行几何，不随预览布局缩放。
@@ -236,8 +227,6 @@ function M._grid_geometry(self, m, width, available_h, count, force_rows, force_
     local card_h = math.min(raw_card_h, preferred_card_h)
     return columns, rows, col_gap, row_gap, card_w, card_h
 end
-
-
 local function shelf_book_key(book)
     if type(book) ~= "table" then return "" end
     local id = tostring(book.bookId or book.book_id or "")
@@ -246,8 +235,6 @@ local function shelf_book_key(book)
     if file ~= "" then return "file:" .. file end
     return ""
 end
-
-
 function M._render_grid(self, children, m, x, y, width, height, books, on_open, on_hold, force_rows)
     if #books == 0 then return 0 end
     local columns, rows, col_gap, row_gap, card_w, card_h = self:_grid_geometry(m, width, height, #books, force_rows)
@@ -279,24 +266,19 @@ function M._render_grid(self, children, m, x, y, width, height, books, on_open, 
     end
     return rows * card_h + math.max(0, rows - 1) * row_gap
 end
-
 -- 0.6.279：分页条实现收敛到 xread/xreadui/pager.lua（首页与书架共用一条）。
 -- 首页 = 书架第 0 页：页码恒为 1/1，左右可用性由调用点显式覆盖，且不显示页码。
-
 local function page_footer(width, height, page, pages, on_page, opts)
     opts = opts or {}
     opts.show_page = false
     return Pager.footer(width, height, page, pages, on_page, opts)
 end
-
-
 local function dashboard_frame(width, height, pad, body)
     return fixed_frame(width, height, {
         bordersize = UiScale.line("thin"), radius = Tokens.rd("lg", 6, 15),
         padding = pad, background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_GRAY,
     }, body)
 end
-
 local function dashboard_clock_card(width, height, time_text, date_text)
     local pad = UiScale.dp(8, 7, 13)
     local inner_w = math.max(1, width - pad * 2)
@@ -316,30 +298,21 @@ local function dashboard_clock_card(width, height, time_text, date_text)
         VerticalGroup:new{align = "center", time_box, date_box})
     return card, {time = time_box[1], date = date_box[1]}
 end
-
 local DASH_WEEKDAY = {"一", "二", "三", "四", "五", "六", "日"}
-
-
 local function duration_parts(seconds)
     seconds = math.max(0, math.floor(tonumber(seconds) or 0))
     return math.floor(seconds / 3600), math.floor((seconds % 3600) / 60)
 end
-
-
 local function dashboard_duration(seconds)
     local hours, minutes = duration_parts(seconds)
     if hours > 0 then return tostring(hours) .. "小时" .. tostring(minutes) .. "分" end
     return tostring(minutes) .. "分钟"
 end
-
-
 local function dashboard_short_duration(seconds)
     local hours, minutes = duration_parts(seconds)
     if hours > 0 then return tostring(hours) .. "时" .. tostring(minutes) .. "分" end
     return tostring(minutes) .. "分"
 end
-
-
 local function dashboard_week_cells(stats, width, height)
     stats = type(stats) == "table" and stats or {}
     local rows = type(stats.daily) == "table" and stats.daily or {}
@@ -378,8 +351,6 @@ local function dashboard_week_cells(stats, width, height)
     end
     return VerticalGroup:new{align = "left", marks, labels}
 end
-
-
 local function dashboard_stats_card(title, stats, width, height, callback, expanded, body_callback)
     stats = type(stats) == "table" and stats or {}
     local pad = math.max(UiScale.dp(5, 4, 8), math.floor(math.min(width, height) * .025))
@@ -390,7 +361,6 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
     local main_h = math.max(UiScale.dp(30, 27, 42), math.floor(inner_h * .25))
     local secondary_h = math.max(UiScale.dp(18, 16, 25), math.floor(inner_h * .15))
     local checks_h = math.max(1, inner_h - title_h - caption_h - main_h - secondary_h)
-
     local available = stats.available ~= false and tonumber(stats.total_seconds) ~= nil
     local main_text = available and dashboard_duration(stats.total_seconds) or "--"
     local caption = available and "本周阅读" or tostring(stats.message or "暂无阅读数据")
@@ -411,7 +381,6 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
             end
         end
     end
-
     -- 0.7.36：这些字段语义都是单行短文本（时间/同步/电量/星期/统计标题与主值），
     -- 用 TextWidget 直出，避免 TextBoxWidget 多行排版整条路径；首页构建少 14 个 TextBoxWidget。
     local body = VerticalGroup:new{align = "left",
@@ -438,7 +407,6 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
     else
         body[#body + 1] = Widget:new{dimen = Geom:new{w = inner_w, h = checks_h}}
     end
-
     local card = dashboard_frame(width, height, pad, body)
     if type(body_callback) == "function" and type(callback) == "function" then
         -- 卡片分两个热区：标题「本地阅读 ›」仍进本地书架；
@@ -463,8 +431,6 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
     end
     return Cards.tappable(width, height, card, callback)
 end
-
-
 function M._build_dashboard(self, children, x, y, w, h, gap, clock_min, clock_ratio, gap_factor)
     local dash_gap = math.max(UiScale.dp(3, 3, 6), math.floor(gap * .72))
     local outer_inset = Cards.home_card_outer_inset()
@@ -501,8 +467,6 @@ function M._build_dashboard(self, children, x, y, w, h, gap, clock_min, clock_ra
         self._dashboard_field_dimens.local_stats = Geom:new{x = x, y = stats_y, w = w, h = stats_h}
     end
 end
-
-
 function M._build_landscape_sections(self, children, m, ctx)
     local x, y, w, gap, bottom = ctx.x, ctx.y, ctx.w, ctx.gap, ctx.bottom
     local actions, action_h = ctx.actions, ctx.action_h
@@ -564,8 +528,6 @@ if build_section then
     self:_add(children, shelf_x, bottom - footer_h, page_footer(shelf_w, footer_h, self.opts.shelf_page, self.opts.shelf_pages, self.opts.on_shelf_page or function() end, { can_prev = false, can_next = true, show_page = false }))
 end
 end
-
-
 function M._portrait_hero_height(self, m, compact)
     local dashboard_visible = self.opts.show_clock_card ~= false
         or self.opts.show_local_stats ~= false
@@ -584,8 +546,6 @@ function M._portrait_hero_height(self, m, compact)
     end
     return dashboard_visible, hero_h
 end
-
-
 function M._build_portrait_hero(self, children, m, ctx)
     local x, y, w, gap, bottom = ctx.x, ctx.y, ctx.w, ctx.gap, ctx.bottom
     local compact = ctx.compact
@@ -594,7 +554,6 @@ function M._build_portrait_hero(self, children, m, ctx)
     local books, title, section_h = ctx.books, ctx.title, ctx.section_h
     local section_pad_y = ctx.section_pad_y or 0
     local build_static = ctx.build_static
-
     local dashboard_visible, hero_h = self:_portrait_hero_height(m, compact)
 if y + hero_h < bottom then
     if build_static then
@@ -624,7 +583,6 @@ if y + hero_h < bottom then
         else
             self:_add(children, x, y, Cards.welcome_card(hero_w, hero_h, self.opts.on_empty_account))
         end
-
         self:_build_dashboard(children, dashboard_x, y, dashboard_w, hero_h, gap,
             UiScale.dp(68, 60, 92), .29, 1)
     end
@@ -632,8 +590,6 @@ if y + hero_h < bottom then
 end
     return y
 end
-
-
 function M._build_sections(self, children, m, compact, mode)
     local build_static = mode ~= "section"
     local build_section = mode ~= "static"
@@ -645,7 +601,6 @@ function M._build_sections(self, children, m, compact, mode)
         if build_static then self:_add(children, x, y, Cards.notice_strip(notice, w, h)) end
         y = y + h + gap
     end
-
     local action_h = math.max(UiScale.dp(58, 54, 76), math.min(UiScale.dp(76, 64, 86), math.floor(m.body_h * .070)))
     local actions = self.opts.home_actions or {}
     -- 没有分类页签时不要占位：以前空 tabs 仍留一行高度 + 缝隙，
@@ -670,7 +625,6 @@ function M._build_sections(self, children, m, compact, mode)
     -- 并在行上下各留一段呼吸间距；高度按屏高自适应，避免小屏挤压书架网格。
     local section_h = title ~= "" and math.max(UiScale.dp(36, 32, 46), math.min(UiScale.dp(46, 40, 56), math.floor(m.body_h * .048))) or 0
     local section_pad_y = section_h > 0 and math.max(UiScale.dp(4, 3, 6), math.floor(gap * .35)) or 0
-
     local ctx = {
         x = x, y = y, w = w, gap = gap, bottom = bottom,
         actions = actions, action_h = action_h, tabs_h = tabs_h,
@@ -715,8 +669,6 @@ else
 end
 self:_add(children, x, bottom - footer_h, page_footer(w, footer_h, self.opts.shelf_page, self.opts.shelf_pages, self.opts.on_shelf_page or function() end, { can_prev = false, can_next = true, show_page = false }))
 end
-
-
 function M._section_cache_id(self, opts)
     opts=opts or self.opts or {}
     local key=tostring(opts.section_cache_key or "")
@@ -724,8 +676,6 @@ function M._section_cache_id(self, opts)
     if key=="" or revision=="" then return nil end
     return key.."|"..revision
 end
-
-
 function M._clear_inactive_section_cache(self)
     local cache=self._section_layer_cache
     if type(cache)~="table" then return end
@@ -736,8 +686,6 @@ function M._clear_inactive_section_cache(self)
     self._section_layer_cache=nil
     self._section_cache_clock=0
 end
-
-
 function M._remember_section_layer(self, cache_id,layer,region,slots)
     if not cache_id or not layer then return end
     self._section_layer_cache=type(self._section_layer_cache)=="table" and self._section_layer_cache or {}
@@ -774,20 +722,11 @@ function M._remember_section_layer(self, cache_id,layer,region,slots)
         count=count-1
     end
 end
-
-
 M.shelf_book_key = shelf_book_key
-
 M.page_footer = page_footer
-
 M.dashboard_clock_card = dashboard_clock_card
-
 M.dashboard_duration = dashboard_duration
-
 M.dashboard_short_duration = dashboard_short_duration
-
 M.dashboard_week_cells = dashboard_week_cells
-
 M.dashboard_stats_card = dashboard_stats_card
-
 return M

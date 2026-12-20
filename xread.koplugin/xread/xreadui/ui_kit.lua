@@ -7,21 +7,17 @@ local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen
 local TextWidget = require("ui/widget/textwidget")
 local util = require("util")
-
 local M = {}
-
 -- 按屏幕缩放，四舍五入到整像素
 function M.scaled(px)
     return math.floor(px * (Screen:scaleBySize(1000) / 1000) + 0.5)
 end
-
 -- 圆角矩形填充：按色深选 8bit / RGB32 接口
 function M.fill_round(bb, x, y, w, h, color, r)
     if w <= 0 or h <= 0 then return end
     local fn = Blitbuffer.isColor8(color) and bb.paintRoundedRect or bb.paintRoundedRectRGB32
     fn(bb, x, y, w, h, color, r or 0)
 end
-
 -- 按字符宽度折成最多两行；第二行仍超宽时截断并补省略号。
 -- 返回 line1, line2（可能为空串）。
 function M.wrap_title(text, face, width)
@@ -54,7 +50,6 @@ function M.wrap_title(text, face, width)
     end
     return lines[1] or "", lines[2] or ""
 end
-
 -- 递归释放一棵 widget 树。
 -- KOReader 的 UIManager:close() 只会给「被关的那个顶层 widget」发 CloseWidget，
 -- 不会遍历它的子控件；而 ImageWidget 解码出来的 Blitbuffer 是挂在子控件上的，
@@ -66,5 +61,4 @@ function M.release_tree(widget)
         Safe.safe(widget.free, widget)
     end
 end
-
 return M

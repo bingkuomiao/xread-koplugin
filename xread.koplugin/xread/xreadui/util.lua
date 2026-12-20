@@ -217,7 +217,6 @@ function U.plain_text(s)
         :gsub("%s+", " ")
     return (v:gsub("^%s+", ""):gsub("%s+$", ""))
 end
-
 -- 英雄卡简介：plain_text 会把换行全压成空格，画出来是一整坨，也没有段落缩进。
 -- 这里单独保留段落，并把书源常见的「非简介内容」挡掉：
 --   · 字面量「简介：/内容简介：」只剥前缀，不丢正文；
@@ -449,7 +448,6 @@ function U.atomic_write(p,d,b)
     f:close()
     if not ok or flushed==nil then os.remove(t); return nil,er or flush_error end
     if U.file_size(t)~=#payload then os.remove(t); return nil,"temporary file size mismatch" end
-
     -- POSIX rename replaces the old file atomically. Some platforms refuse to
     -- replace an existing target, so keep a recoverable previous generation for
     -- that fallback instead of deleting the last valid file first.
@@ -536,14 +534,12 @@ function U.move_file_safe(source,target,validator)
             return nil,"source validation failed: "..tostring(called and validation_error or valid)
         end
     end
-
     local target_exists=U.file_exists(target)
     local old_backup=target..".xread-old-"..tostring(os.time()).."-"..tostring(math.random(1000,9999))
     if target_exists then
         local backed_up,backup_error=os.rename(target,old_backup)
         if not backed_up then return nil,"existing target backup failed: "..tostring(backup_error) end
     end
-
     local moved,move_error=os.rename(source,target)
     local mode="rename"
     if not moved then
@@ -571,7 +567,6 @@ function U.move_file_safe(source,target,validator)
         os.remove(source)
         mode="copy"
     end
-
     if validator then
         local called,valid,validation_error=Safe.safe(validator,target)
         if not called or valid~=true then
@@ -596,7 +591,6 @@ function U.clamp(v,a,b) return require("xread.ui.metrics").clamp(v,a,b) end   --
 function U.percent(n,d) d=tonumber(d) or 0; if d<=0 then return 0 end return math.floor(U.clamp((tonumber(n) or 0)*100/d,0,100)+.5) end
 function U.now_text(t) t=tonumber(t) or 0; return t>0 and os.date("%Y-%m-%d %H:%M:%S",t) or "—" end
 function U.shell_quote(s) return "'"..tostring(s):gsub("'","'\\''").."'" end
-
 function U.redact_url(value)
     local text=tostring(value or "")
     local sensitive={uid=true,otp=true,token=true,ticket=true,session=true,skey=true,
@@ -647,7 +641,6 @@ function U.semver_compare(a,b)
     return 0
 end
 function U.semver_newer(a,b) return U.semver_compare(a,b)>0 end
-
 -- 章节号中文数字 → 阿拉伯数字（首页 hero 详情「最新章节」用）。
 -- 后端 latestChapterTitle 常返回「第一百二十一章」「第十二话」这类中文数字，
 -- 比「第121章」宽一倍，会挤占详情行。按 UTF-8 字符逐位累加，避开 Lua 字节类

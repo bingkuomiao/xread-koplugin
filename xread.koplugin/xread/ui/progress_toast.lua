@@ -16,7 +16,6 @@
 --   ProgressToast.show("正在下载 0%（0/21）", { buttons=true, wait_button=true })
 --   go_on = ProgressToast.update("正在下载 38%（8/21）", 0.08)  -- false=已取消
 --   ProgressToast.aborted() / confirmed() / close()
-
 local Safe = require("xread.core.err").scope("progresstoast")
 local Autotest = require("xread.core.autotest")
 local DialogCard = require("xread.ui.dialog_card")
@@ -29,7 +28,6 @@ local _ = require("gettext")
 local ActivityStatus = require("xread.core.activity_status")
 local Repaint = require("xread.xreadui.repaint")
 local Timer = require("xread.core.timer")
-
 -- 从进度文字推断简短操作标签：优先用调用方显式给的 opts.activity，
 -- 否则按「正在下载/正在缓存/正在同步/正在更新/正在切换…」归一成「×中」。
 local function infer_activity(text, opts)
@@ -48,7 +46,6 @@ local function infer_activity(text, opts)
     if s:find("刷新", 1, true) then return _("刷新中") end
     return nil
 end
-
 -- 进度卡的标题（head 槽位）：与其它弹窗一样，每张进度卡都要有语义标题 +
 -- 标题下黑线。调用方可显式传 opts.title；否则按进度文字推断出与确认框同款
 -- 的四字标题（下载书籍 / 缓存书籍 / 同步进度 / …），保证缓存、下载这类长任务
@@ -66,17 +63,14 @@ local function infer_title(text, opts)
     if s:find("刷新", 1, true) then return _("刷新数据") end
     return _("任务进度")
 end
-
 local M = {}
 local live
 -- 上一次卡片的状态标志：即使卡片已 close（如点了「等待」），状态仍可读。
 local last_aborted = false
 local last_confirmed = false
-
 -- 模块加载时所在的主协程：用它区分「任务协程」与「主/测试线程」。
 -- 只有任务协程里才允许 yield；主线程上 coroutine.yield 会抛错。
 local MAIN_CO = coroutine.running()
-
 -- 让出一次时间片：UIManager 借这段时间处理点击/重绘，超时后再唤醒协程。
 -- 用户点了「等待」后卡片已被关掉，轮询协程仍必须 yield，否则 while 变忙等。
 local function yield_slice(delay)
@@ -88,12 +82,10 @@ local function yield_slice(delay)
     end)
     coroutine.yield()
 end
-
 -- 兼容旧调用点：按钮文字已直接写明「取消 / 等待」，不再追加提示语。
 function M.hint(text)
     return tostring(text or "")
 end
-
 --- opts.buttons=true 显示「取消 / 确定（等待）」；短任务（同步）无按钮。
 function M.show(text, opts)
     opts = type(opts) == "table" and opts or {}
@@ -109,7 +101,6 @@ function M.show(text, opts)
     local ack_only = opts.ack == true and not with_buttons
     local wait_button = opts.wait_button == true
     local only_cancel = opts.only_cancel == true
-
     last_aborted, last_confirmed = false, false
     local toast = { aborted = false, confirmed = false, waiting = false,
         has_buttons = with_buttons, first_text = true, key = opts.key }
@@ -205,7 +196,6 @@ function M.show(text, opts)
         show_mode = card._xread_refresh_mode,
         repaint_mode = card._xread_refresh_mode,
     })
-
     if Autotest.enabled() then
         Autotest.logf("progress_card buttons=%s ack=%s only_cancel=%s wait_button=%s",
             tostring(with_buttons), tostring(ack_only), tostring(only_cancel), tostring(wait_button))
@@ -221,7 +211,6 @@ function M.show(text, opts)
     end
     return toast
 end
-
 --- 更新文字并让出一次时间片；返回 false 表示用户点了「取消」。
 --- force_paint=true：setText 后立即上屏，再进入可能阻塞的网络请求。
 --- 同步每本书的 saveBookProgress 是 UI 线程阻塞调用；如果只标脏不强制刷，
@@ -246,22 +235,18 @@ function M.update(text, delay, force_paint)
     yield_slice(delay)
     return not aborted
 end
-
 function M.aborted()
     return last_aborted or (live ~= nil and live.aborted == true)
 end
-
 --- 外部取消入口：用于非按钮场景（菜单关闭、切书、页面退出）请求中止。
 --- 只置状态，不直接 close；调用方的 update() 会在下一轮返回 false 并走 finally。
 function M.abort()
     last_aborted = true
     if live then live.aborted = true end
 end
-
 function M.confirmed()
     return last_confirmed or (live ~= nil and live.confirmed == true)
 end
-
 function M.close()
     local toast = live
     live = nil
@@ -272,7 +257,6 @@ function M.close()
     if card then Safe.safe(function() card:close() end) end
     -- 0.7.68：去掉尾部 Repaint.after()（与 Card:close 的刷新重复，是关窗连闪两下的来源）。
 end
-
 --- 只关闭指定 key 的进度卡。用于短任务（切章）的收尾，避免新开的
 --- 下载/缓存进度卡被上一个切章定时器误关。
 function M.close_if(key)
@@ -280,5 +264,4 @@ function M.close_if(key)
         M.close()
     end
 end
-
 return M

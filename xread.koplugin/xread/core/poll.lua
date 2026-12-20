@@ -6,9 +6,7 @@
 -- 首跳延迟可与后续间隔不同（有的现场第一次探得更早），故留 first 参数。
 local UIManager = require("ui/uimanager")
 local Err = require("xread.core.err")
-
 local M = {}
-
 function M.every(interval, step, first)
     local function tick()
         -- 0.6.259：step 抛错就结束本轮轮询（已经在 Err 里留了号 + traceback），
@@ -23,5 +21,4 @@ function M.every(interval, step, first)
     end
     UIManager:scheduleIn(first or interval, tick)
 end
-
 return M

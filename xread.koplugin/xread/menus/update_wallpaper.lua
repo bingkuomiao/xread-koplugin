@@ -1,0 +1,126 @@
+-- xread.koplugin/xread/menus/update_wallpaper.lua
+-- 0.7.92：从 menus/update.lua 拆出的屏保壁纸同步（子进程/进度/结果回收）。
+local M = {}
+function M.setup(XRead, env, deps)
+    local Subproc = deps.Subproc
+    local json_update = deps.json_update
+    local ProgressToast = deps.ProgressToast
+    local Trapper = deps.Trapper
+    local guard = deps.guard
+    local logger = deps.logger
+    local T = deps.T
+    local _ = deps._
+    -- 0.7.76：同步屏保壁纸（手动按钮入口，见 showBootManage）。
+    -- 后端 WebDAV /wallpaper → 本机 <data>/xread/wallpaper/。
+    -- 下载在子进程做；结果文件只回传纯文本摘要，壁纸二进制不经过它。
+    local function wallpaperResultPath()
+        local dir = os.getenv("TMPDIR")
+        if not dir or dir == "" then dir = "/tmp" end
+        return string.format("%s/xread_wallpaper_sync_%d.json", dir, os.time())
+    end
+    local function childSyncWallpapers(plugin, progress_path, result_path)
+        local function on_progress(done, total, name)
+            local n = tostring(name or ""):match("[^/\\]+$") or tostring(name or "")
+            Subproc.writeAtomic(progress_path,
+                tostring(done) .. "\t" .. tostring(total) .. "\t" .. n)
+        end
+        local ok, res, res_err = guard(function()
+            local client = plugin.client
+            if client and client.syncSettings then
+                client:syncSettings(function(k, d) return plugin:getSetting(k, d) end,
+                    { detach = true })
+            end
+            local Sync = require("xread.core.wallpaper_sync"):new{ client = client }
+            return Sync:sync{ on_progress = on_progress, timeout = 30 }
+        end)
+        local payload
+        if ok and type(res) == "table" then
+            payload = res
+        else
+            payload = { ok = false, err = tostring(res_err or res or "同步失败") }
+        end
+        local ok_enc, text = guard(function() return json_update.encode(payload) end)
+        Subproc.writeAtomic(result_path, (ok_enc and type(text) == "string")
+            and text or '{"ok":false,"err":"结果编码失败"}')
+    end
+    function XRead:syncWallpapers()
+        if self._wallpaper_syncing then
+            logger.info("xread wallpaper sync ignored: already running")
+            return
+        end
+        self._wallpaper_syncing = true
+        ProgressToast.show(_("正在同步屏保壁纸…"), {
+            title = _("屏保壁纸"), activity = _("同步中"), ack = true,
+        })
+        local function finish(ok, result)
+            self._wallpaper_syncing = false
+            ProgressToast.close()
+            Trapper:clear()
+            if ok then
+                local msg = T(_("同步完成：新增 %1 张，跳过 %2 张，删除多余 %3 个，失败 %4 张。"),
+                    tostring(result.downloaded or 0), tostring(result.skipped or 0),
+                    tostring(result.removed or 0), tostring(result.failed or 0))
+                self:showInfo{ msg = msg }
+            else
+                self:showInfo{ title = _("同步失败"), msg = tostring(result.err or "未知错误") }
+            end
+        end
+        local function on_progress(pct, done, cnt, name)
+            ProgressToast.update(T(_("正在同步壁纸 %1%（%2/%3） %4"),
+                tostring(pct), tostring(done), tostring(cnt), tostring(name or "")))
+        end
+        if Subproc.available() then
+            local result_path = wallpaperResultPath()
+            local progress_path = result_path .. ".progress"
+            local pid = Subproc.start{
+                path = result_path, log_tag = "wallpaper_sync",
+                child = function() childSyncWallpapers(self, progress_path, result_path) end,
+            }
+            if pid then
+                local last_paint = 0
+                Subproc.watch(pid, {
+                    path = result_path, interval = .15, first = .1, timeout = 300,
+                    exit_reason = "同步进程异常退出", timeout_reason = "同步超时",
+                    on_poll = function()
+                        local text = Subproc.read(progress_path)
+                        if not text then return true end
+                        local done_n, total_n, name = text:match("^(%d+)\t(%d+)\t(.-)\r?\n?$")
+                        local t = (env.now_ms or os.time)()
+                        if done_n and t - last_paint >= 150 then
+                            last_paint = t
+                            local d, cnt = tonumber(done_n) or 0, tonumber(total_n) or 0
+                            on_progress(cnt > 0 and math.floor(d * 100 / cnt) or 0, d, cnt, name)
+                        end
+                        return true
+                    end,
+                    on_result = function(text)
+                        guard(os.remove, progress_path)
+                        local ok_dec, data = guard(function() return json_update.decode(text) end)
+                        if ok_dec and type(data) == "table" and data.ok then
+                            finish(true, data)
+                        else
+                            local why = ok_dec and type(data) == "table" and data.err or nil
+                            finish(false, { err = (why and why ~= "") and tostring(why) or "同步结果无法解析" })
+                        end
+                    end,
+                    on_fail = function(reason)
+                        guard(os.remove, progress_path)
+                        finish(false, { err = reason })
+                    end,
+                })
+                return
+            end
+        end
+        -- 退化：无子进程能力时同步跑（可能短暂阻塞，但保证有结论）
+        self:runQuiet(function()
+            local client = self.client
+            if client and client.syncSettings then
+                client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
+            end
+            local Sync = require("xread.core.wallpaper_sync"):new{ client = client }
+            local res = Sync:sync{ timeout = 20 }
+            if res.ok then finish(true, res) else finish(false, res) end
+        end)
+    end
+end
+return M

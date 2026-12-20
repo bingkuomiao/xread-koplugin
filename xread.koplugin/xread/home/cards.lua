@@ -22,13 +22,11 @@ local Tokens = require("xread.xreadui.tokens")
 local Ui = require("xread.xreadui.ui_components")
 local Prims = require("xread.xreadui.ui_primitives")
 local Err = require("xread.core.err")
-
 -- 0.6.282：首页卡片构建器（从 miui/home_view.lua 原样搬出，行为不变）。
 -- 只做「给定数据 + 尺寸 -> widget」，不碰 HomeWidget 的实例状态。
 -- 0.6.256：本文件不再用裸 pcall，统一走 guard（Err.safe 的薄封装，语义与 pcall 一致：
 -- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
 local guard = Err.scope("home_view", "home_view.guard").safe
-
 -- 0.6.265（#16）：简介字段名各源不统一，按优先级取第一个非空字符串。
 local INTRO_KEYS = { "description", "intro", "summary", "desc", "introduction", "bookIntro", "abstract" }
 local function intro_of(book)
@@ -38,9 +36,7 @@ local function intro_of(book)
     end
     return ""
 end
-
 local Screen = Device.screen
-
 -- 与目录页 toc-kit 一致的 E-Ink 灰度语义：只写白天源色，夜间靠系统整屏反色。
 -- 三态靠「明度 + 结构指示 + 字重」区分，不用色块/动画。
 -- 注：0xCC 在 KOReader 是 COLOR_LIGHT_GRAY（不存在 COLOR_GRAY_C）；0x44 为 COLOR_GRAY_4。
@@ -54,24 +50,19 @@ local INK = {
     border_strong = Blitbuffer.COLOR_GRAY_6,  -- 强边框/分隔线
     gap       = Blitbuffer.COLOR_GRAY_E,      -- 间隙
 }
-
 local OffsetContainer = Prims.OffsetContainer
 local fixed_frame = Prims.frame
-
 local function background(width, height)
     return fixed_frame(width, height, {background = Blitbuffer.COLOR_WHITE})
 end
-
 -- 卡片统一 0.2s 防抖：首页卡片是「点一下开书」，误触代价太大
 local function tappable(width, height, child, callback, hold_callback)
     return Prims.tappable(width, height, child, callback, hold_callback, {debounce = .20})
 end
-
 -- 0.6.279：封面图实现收敛到 Prims.cover（书架格子共用同一条）。
 local function image_widget(path, width, height, ink_boost)
     return Prims.cover(path, width, height, { ink_boost = ink_boost })
 end
-
 local function placeholder(width, height, title, author, top_inset)
     title = U.trim(tostring(title or "未命名"))
     author = U.trim(tostring(author or ""))
@@ -105,11 +96,9 @@ local function placeholder(width, height, title, author, top_inset)
         color = Blitbuffer.COLOR_GRAY,
     }, body)
 end
-
 local function solid_bar(width, height, color)
     return fixed_frame(width, height, {background = color or Blitbuffer.COLOR_BLACK})
 end
-
 local function progress_bar(width, height, progress)
     progress = math.max(0, math.min(1, tonumber(progress) or 0))
     local filled = math.floor(width * progress + .5)
@@ -120,7 +109,6 @@ local function progress_bar(width, height, progress)
     if rest > 0 then table.insert(row, solid_bar(rest, height, INK.loading)) end
     return row
 end
-
 local function section_header(title, width, height, on_more, on_source, filter_label, on_title, count)
     local right_w = on_more and math.max(UiScale.dp(68, 58, 92), math.floor(width * .14)) or 0
     local gap = on_more and UiScale.dp(4, 3, 7) or 0
@@ -154,7 +142,6 @@ local function section_header(title, width, height, on_more, on_source, filter_l
     -- 去掉底部分隔线：标题区只保留文字，不再叠加细线。
     return row
 end
-
 local function notice_strip(item, width, height)
     local pad = UiScale.dp(6, 5, 10)
     local progress_w = item.progress and math.max(92, math.floor(width * .20)) or 0
@@ -186,11 +173,9 @@ local function notice_strip(item, width, height)
         background = Blitbuffer.COLOR_WHITE,
     }, row), item.on_tap)
 end
-
 local function home_card_outer_inset()
     return math.max(1, UiScale.dp(2, 2, 3))
 end
-
 local function hero_card(book, width, height, callback, compact, hold_callback, shelf_cover_w, shelf_cover_h, show_cover)
     local frame_inset = home_card_outer_inset()
     local frame_w = math.max(1, width - frame_inset * 2)
@@ -199,7 +184,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local pad = math.max(UiScale.dp(7, 6, 12), math.min(UiScale.dp(11, 9, 16), math.floor(math.min(frame_w, frame_h) * .027)))
     local inner_w = math.max(1, frame_w - pad * 2)
     local inner_h = math.max(1, frame_h - pad * 2)
-
     -- beta.24: the title owns a real two-line slot and the recent-reading
     -- cover uses the visible shelf cover as its minimum target.  This avoids
     -- the old situation where the hero cover could still look smaller than a
@@ -225,7 +209,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     -- 简介至少留三行的位置：详情行变多、字号变大之后，简介不能只剩一条缝。
     local intro_h = math.max(UiScale.dp(42, 38, 58), math.floor(inner_h * .17))
     local body_h = math.max(1, inner_h - intro_h - section_gap - bar_h)
-
     -- 右上角刷新按钮（替代原「历史 ›」）：热区比图标略大一点，
     -- 电子墨水屏上手指落点偏差大，26dp 常常点不中。
     local history_h = UiScale.dp(30, 26, 38)
@@ -239,7 +222,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local title_y = header_h + math.max(1, math.floor(line_h * .12))
     -- 封面上移：顶边对齐书名首行（原来在 body_h 里垂直居中，比书名低半行）。
     local cover_top = math.max(0, math.min(title_y, body_h - 1))
-
     local baseline_h = math.max(0, tonumber(shelf_cover_h) or 0)
     local baseline_w = math.max(0, tonumber(shelf_cover_w) or 0)
     local minimum_h = UiScale.dp(mini and 126 or 136, mini and 108 or 116, mini and 184 or 198)
@@ -269,7 +251,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
             or placeholder(cover_w, cover_h, book.title, book.author)
     end
     local text_w = math.max(1, inner_w - cover_w - gap)
-
     local author = U.trim(tostring(book.author or ""))
     local category = U.trim(tostring(book.category or ""))
     local publisher = U.trim(tostring(book.publisher or ""))
@@ -282,7 +263,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     elseif published_date ~= "" then
         published_date = U.utf8_truncate(published_date, 16, "…")
     end
-
     local source_line
     local unified_source = tostring(book.unified_source or book.external_source or book.source or "")
     if unified_source == "fanqie" then
@@ -297,14 +277,12 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     else
         source_line = ""
     end
-
     -- 封面右侧信息，按参考图自上而下分行：
     --   作者 / 来源 / 最新 · 最新章节 / 阅读至 N% / 上次读到第 X 章 · 共 N 章
     -- 简介移到卡片底部（原来书名标题的位置），横贯全宽。
     local intro_text = intro_of(book)
     if intro_text == "" then intro_text = "暂无简介" end
     local progress_line = U.trim(tostring(book.progress_line or ""))
-
     local info_h = body_h
     -- 行距收回 0.12，信息块整体落在封面高度范围内。
     -- line_h / header_h / title_y / cover_top 已在封面计算前定好（封面要与书名对齐）。
@@ -428,7 +406,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         end
     end
     rows_bottom = math.max(intro_top, rows_bottom - meta_gap)
-
     -- 简介起点跟着「详情最后一行」走，不跟 body_h 走：
     -- body_h 是按「书名最多两行」预留的，实际单行书名时那块空白会全堆在详情和简介之间。
     -- 同时不能压到封面（封面在 body_h 里垂直居中），所以取两者更靠下的那个。
@@ -440,7 +417,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     if intro_y + intro_box_h > progress_label_y - section_gap then
         intro_box_h = math.max(1, progress_label_y - section_gap - intro_y)
     end
-
     -- 卡片底部的简介（横贯全宽）
     if Autotest.enabled() then
         Autotest.logf("hero_intro y=%d h=%d rows_bottom=%d cover_bottom=%d gap=%d intro_gap=%d indent=2",
@@ -457,7 +433,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         line_height = 0.42,
         height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
     }
-
     local body = OverlapGroup:new{dimen = Geom:new{w = inner_w, h = inner_h}, allow_mirroring = false}
     if show_cover==false then
         body[#body + 1] = CenterContainer:new{dimen=Geom:new{w=text_w,h=body_h},info}
@@ -477,7 +452,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         body[#body + 1] = OffsetContainer:new{x_off = 0, y_off = recent_label_y, recent_label}
     end
     body[#body + 1] = OffsetContainer:new{x_off = 0, y_off = intro_y, intro}
-
     -- 底部阅读进度条 + 进度百分比文字
     local progress_value = tonumber(book.progress)
     if book.progress_known == false or progress_value == nil then progress_value = 0 end
@@ -502,7 +476,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
             background = INK.current, dimen = Geom:new{w = bar_fill, h = bar_track_h},
         }}
     end
-
     local content = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
     content[#content + 1] = OffsetContainer:new{
         x_off = frame_inset,
@@ -515,7 +488,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
             color = Blitbuffer.COLOR_DARK_GRAY,
         }, body),
     }
-
     local layers = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
     layers[#layers + 1] = content
     local refresh_x = frame_inset + pad + cover_w + gap + math.max(0, text_w - history_w)
@@ -552,7 +524,6 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         end)
     return layers
 end
-
 -- Use the original, full-width horizontal recent-book layout when every
 -- dashboard module is hidden. It restores the pre-reading-dashboard reading
 -- hierarchy without changing the compact dashboard/two-column layout.
@@ -622,7 +593,6 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     local description = intro_of(book)
     local intro_available = description ~= ''
     if not intro_available then description = '暂无简介' end
-
     -- 0.6.294：统计区只保留本地阅读一种来源。
     local show_local = stats_mode == 'local' or stats_mode == 'both'
     local source_count = show_local and 1 or 0
@@ -681,7 +651,6 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
             height_overflow_show_ellipsis=true,fgcolor=Blitbuffer.COLOR_BLACK,
         })
     end
-
     local stat_hits = {}
     local function time_label(stats)
         stats=type(stats)=='table' and stats or {}
@@ -755,7 +724,6 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     if source_count>0 then
         add_stat(1,'本地阅读','book',local_stats,'local')
     end
-
     if intro_h>0 and description~='' then
         put(text_x,intro_y,TextBoxWidget:new{
             text=description,face=Tokens.tf("stats.intro"),width=text_w,height=intro_h,
@@ -768,7 +736,6 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
             bordersize=math.max(UiScale.line('thin'),1),radius=UiScale.radius(9,6,15),
             padding=pad,background=Blitbuffer.COLOR_WHITE,color=Blitbuffer.COLOR_DARK_GRAY,
         },content)}
-
     -- One input owner prevents nested tap/hold priority bugs on old Kindle.
     -- Rectangles are computed in the same inner coordinate system as painting.
     local function on_card_tap(anchor,gesture)
@@ -796,7 +763,6 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     return tappable(width,height,frame,on_card_tap,
         function(anchor) if hold_callback then hold_callback(book,anchor) end end)
 end
-
 local function welcome_card(width, height, callback)
     local inset = math.max(1, UiScale.dp(2, 2, 3))
     local layers = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
@@ -819,7 +785,6 @@ local function welcome_card(width, height, callback)
     }
     return tappable(width, height, layers, callback)
 end
-
 -- 文件夹/书籍卡片/封面目标尺寸共用同一套格子几何，避免三处公式漂移。
 local function shelf_card_metrics(width, height, extra_h, extra_gaps)
     local pad = math.max(UiScale.dp(1, 0, 2), math.floor(width * .004))
@@ -832,7 +797,6 @@ local function shelf_card_metrics(width, height, extra_h, extra_gaps)
         math.min(math.floor(inner_w * .995), math.floor(cover_h * .715)))
     return pad, inner_w, title_h, vgap, cover_w, cover_h
 end
-
 local function shelf_folder_card(folder, width, height, callback)
     -- A folder occupies exactly one normal book slot.  Its visual body uses the
     -- same cover geometry as a book, so mixed folders/books stay on one grid.
@@ -863,27 +827,22 @@ local function shelf_folder_card(folder, width, height, callback)
         if callback then callback(folder, anchor) end
     end)
 end
-
 local BADGE_OFFSETS = {
     {-1, 0}, {1, 0}, {0, -1}, {0, 1},
     {-1, -1}, {-1, 1}, {1, -1}, {1, 1},
 }
-
 local BadgeOutline = Widget:extend{
     width = 1, height = 1, text = "", face = nil,
 }
-
 function BadgeOutline:init()
     self.dimen = Geom:new{w = math.max(1, self.width), h = math.max(1, self.height)}
     self._radius = math.max(2, UiScale.dp(2, 2, 3))
     self._white = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE}
     self._black = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_BLACK}
 end
-
 function BadgeOutline:getSize()
     return self.dimen
 end
-
 function BadgeOutline:paintTo(bb, x, y)
     local size = self._black:getSize()
     local tx = math.floor((self.dimen.w - size.w) / 2)
@@ -894,17 +853,14 @@ function BadgeOutline:paintTo(bb, x, y)
     end
     self._black:paintTo(bb, x + tx, y + ty)
 end
-
 function BadgeOutline:free()
     if self._white and self._white.free then guard(self._white.free, self._white) end
     if self._black and self._black.free then guard(self._black.free, self._black) end
 end
-
 -- 描边徽标只创建 2 个 TextWidget（旧实现 9 个），排版一次、绘制时偏移描边。
 local function outlined_badge_text(text, width, height, badge_face)
     return BadgeOutline:new{text = text, width = width, height = height, face = badge_face}
 end
-
 local function shelf_cover_target_size(width, height, oversample)
     width = math.max(1, tonumber(width) or 1)
     height = math.max(1, tonumber(height) or 1)
@@ -912,7 +868,6 @@ local function shelf_cover_target_size(width, height, oversample)
     local scale = math.max(1.0, math.min(1.25, tonumber(oversample) or 1.12))
     return math.max(1, math.floor(cover_w * scale + .5)), math.max(1, math.floor(cover_h * scale + .5))
 end
-
 local function shelf_book_card(book, width, height, callback, hold_callback, show_cover)
     if book and (book.local_folder==true or book.kind=="folder") then
         return shelf_folder_card(book,width,height,callback)
@@ -926,7 +881,6 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
     local reading_badge = ""
     if ShelfProgress.is_finished(book) then reading_badge = "已读完"
     elseif progress > 0 then reading_badge = tostring(math.floor(progress + .5)) .. "%" end
-
     local download_active = book.download_active == true
     local download_progress = math.max(0, math.min(1, tonumber(book.download_progress) or 0))
     if status == "已生成" or status == "已下载" or status == "未生成" or status == "未开始"
@@ -938,7 +892,6 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
     local status_important = status == "失败" or status == "待修复" or status == "排队中"
         or status == "批注待修复"
     if not status_important then status = "" end
-
     if show_cover==false then
         -- Keep the existing grid positions and hit targets. Show information
         -- instead of a cover placeholder; never load an image in this branch.
@@ -965,7 +918,6 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
         },body),function(anchor,ges) if callback then callback(book,anchor,ges) end end,
             hold_callback and function(anchor) hold_callback(book,anchor) end or nil)
     end
-
     local status_h = status ~= "" and UiScale.dp(18, 15, 25) or 0
     local download_h = download_active and UiScale.dp(4, 3, 6) or 0
     local extra_gaps = (status_h > 0 and 1 or 0) + (download_h > 0 and 1 or 0)
@@ -976,7 +928,6 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
         and (UiScale.dp(18, 16, 25) + UiScale.dp(2, 1, 4) * 2) or 0
     local cover = image_widget(book.home_cover_path or book.cover_path, cover_w, cover_h, .06)
         or placeholder(cover_w, cover_h, book.title, book.author, badge_reserve)
-
     local cover_layer = OverlapGroup:new{dimen = Geom:new{w = cover_w, h = cover_h}, allow_mirroring = false}
     cover_layer[#cover_layer + 1] = cover
     if downloaded then
@@ -988,7 +939,6 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
         }
     end
     -- 阅读进度百分比角标已按用户要求移除（进度仍在正文/详情里显示）。
-
     local body = VerticalGroup:new{align = "center", cover_layer, VerticalSpan:new{width = vgap}}
     body[#body + 1] = TextBoxWidget:new{
         text = tostring(book.title or "未命名"),
@@ -1010,7 +960,6 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
         function(anchor,ges) if callback then callback(book, anchor, ges) end end,
         hold_callback and function(anchor) hold_callback(book, anchor) end or nil)
 end
-
 local function home_action_icon(icon, width, height, enabled)
     local size = math.min(width, height, UiScale.dp(25, 22, 34))
     return Ui.icon(icon, width, height, size, {
@@ -1019,7 +968,6 @@ local function home_action_icon(icon, width, height, enabled)
         fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
     })
 end
-
 local function action_button(entry, width, height)
     local enabled = entry.enabled ~= false
     local icon_h = math.max(UiScale.dp(24, 21, 33), math.floor(height * .42))
@@ -1064,7 +1012,6 @@ local function action_button(entry, width, height)
     end or nil
     return tappable(width, height, child, enabled and wrapped or nil, enabled and entry.hold_callback or nil)
 end
-
 local function action_bar(actions, width, height)
     actions = actions or {}
     if #actions == 0 then return fixed_frame(width, height, {background = Blitbuffer.COLOR_WHITE}) end
@@ -1088,7 +1035,6 @@ local function action_bar(actions, width, height)
     }
     return layered
 end
-
 local function category_tabs(tabs, width, height, on_more)
     tabs = tabs or {}
     if #tabs == 0 then return fixed_frame(width, height, {background = Blitbuffer.COLOR_WHITE}) end
@@ -1130,7 +1076,6 @@ local function category_tabs(tabs, width, height, on_more)
     end
     return row
 end
-
 local function empty_section(width, height, text, callback)
     local ok_empty, Empty = guard(require, "xread.xreadui.empty_state")
     if ok_empty and Empty and height and height >= UiScale.dp(180, 160, 240) then
@@ -1146,7 +1091,6 @@ local function empty_section(width, height, text, callback)
             bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
         })), callback)
 end
-
 return {
     OffsetContainer = OffsetContainer,
     guard = guard,

@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/menus/settings.lua
-
 local Safe = require("xread.core.err").scope("settings")
 local UIManager = require("ui/uimanager")
 local Screen = require("device").screen
@@ -9,13 +8,10 @@ local _ = require("gettext")
 local Repaint = require("xread.xreadui.repaint")
 local MenuBuilder = require("xread.ui.menu_builder")
 local MU = require("xread.xreadui.util")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local PAGE_MODES = env.PAGE_MODES
-
     function XRead:showSettings()
         -- 首页齿轮「设置」：地址管理 / 账号管理 / 翻页管理。
         -- 版式用「分组卡片」：每组一个圆角白框、组内行之间一条细线、组与组之间留白。
@@ -56,7 +52,6 @@ function M.setup(env)
         local face_hint = Font:getFace("smallinfofont", 13)
         local face_desc = Font:getFace("cfont", 13)
         local dialog  -- forward
-
         local function saveDraft()
             local old_username = self:getSetting("username", "")
             local old_password = self:getSetting("password", "")
@@ -67,11 +62,9 @@ function M.setup(env)
             -- 账号/密码变更：清旧 token、按新账号重登（延迟到面板关掉之后）
             self:_syncCredentials(old_username, old_password, old_address, true)
         end
-
         local function closeSelf()
             Repaint.close(dialog)   -- 0.6.132：close 自带 full
         end
-
         local function saveAndClose()
             saveDraft()
             self._settings_draft = nil
@@ -81,14 +74,12 @@ function M.setup(env)
             -- 不让首页顶部挂着旧地址时期的「已断开」，也不必等下一拍心跳。
             self:flushConnStatus("settings_page")
         end
-
         local function refreshDialog()
             -- 0.7.70：替换式重开走大面板清底刷新（e-ink 用 no-merge partial，避免旧正文透出）
             if dialog then Repaint.close(dialog) end
             Repaint.setDirty("all", Repaint.panel_mode())
             self:showSettings()
         end
-
         -- ---------- 版式零件 ----------
         -- ---------- 版式零件（与书内设置、缓存管理共用 menu_builder） ----------
         local MB = MenuBuilder.new{
@@ -101,7 +92,6 @@ function M.setup(env)
         }
         local groupTitle, card = MB.group_title, MB.card
         local row = MB.row
-
         -- 0.6.230：输入弹窗收到 xread.ui.form_panel（与账号/地址卡同一份实现）
         local FormPanel = require("xread.ui.form_panel")
         local function editText(title, initial, is_password, on_ok, extra)
@@ -113,7 +103,6 @@ function M.setup(env)
                 invalid_text = extra.invalid_text,
             }
         end
-
         -- ---------- 地址管理 ----------
         local ip, port = self:serverAddressParts()
         local address_row = row(_("地址"), ip ~= "" and ip or _("(未设置)"), function()
@@ -128,7 +117,6 @@ function M.setup(env)
                 refreshDialog()
             end)
         end, { arrow = true })
-
         -- ---------- 账号管理 ----------
         local nickname_row = row(_("昵称"), draft.nickname ~= "" and draft.nickname or _("(未设置)"), function()
             editText(_("昵称"), draft.nickname, false, function(value)
@@ -148,7 +136,6 @@ function M.setup(env)
                 refreshDialog()
             end)
         end, { arrow = true })
-
         -- ---------- 翻页管理 ----------
         -- 四种方案（上下 / 左右 / 左上 / 右上）；选中即生效（阅读中会重新注册分区）
         local PAGE_MODE_TEXT = {
@@ -179,8 +166,6 @@ function M.setup(env)
                 end,
                 { value_face = face_desc, selected = chosen })
         end
-
-
         -- 内连划两次」，不再提供「只认边缘滑动 / 关闭滑动」的可选项，设置页也不显示。
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("地址管理"))
@@ -191,7 +176,7 @@ function M.setup(env)
         rows[#rows + 1] = card(page_rows)
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }
         rows[#rows + 1] = TextWidget:new{
-            text = _("点空白处或按返回键关闭并保存；地址/端口立即生效。"),
+            text = _("点右上角 ✕ 或弹窗外区域关闭并保存；地址/端口立即生效。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             max_width = inner_w,
         }
@@ -202,7 +187,5 @@ function M.setup(env)
             title_extra = pad, hide_h_scrollbar = true,
         }
     end
-
 end
-
 return M

@@ -3,14 +3,11 @@ local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local Geometry = require("xread.xreadui.modal_geometry")
 local Repaint = require("xread.xreadui.repaint")
-
 local M = {generation = 0}
-
 function M.cancel_pending()
     M.generation = M.generation + 1
     return M.generation
 end
-
 -- CloseWidget can run before the widget is removed from UIManager's stack.
 -- Never paint the retired window in place: ask UIManager to repaint the
 -- CURRENT stack on the next turn.  "all" requests layout paint, whereas
@@ -25,7 +22,6 @@ function M.restore(region, mode)
         Repaint.paint("dialog.restore", mode or "ui", safe)
     end
 end
-
 -- The newly revealed dialog may be larger than the retired one.  Include its
 -- frame only, not its full-screen gesture capture layer.
 local function current_modal_frame()
@@ -41,7 +37,6 @@ local function current_modal_frame()
     end
     return nil
 end
-
 function M.after_close(region, action, label)
     local token = M.cancel_pending()
     local old = Geometry.rect(region, 3)
@@ -73,5 +68,4 @@ function M.after_close(region, action, label)
     end)
     return token
 end
-
 return M

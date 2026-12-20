@@ -1767,7 +1767,7 @@ function M.run(ctx)
                     local LocalUtil = require("xread.core.local_util")
                     local DataStorage = require("datastorage")
                     local ComicCache = require("xread.cache.comic_cache")
-                    local dir = DataStorage:getDataDir() .. "/xread_books"
+                    local dir = require("xread.core.paths").bookDir()
                     pcall(function() require("ffi/util").makePath(dir) end)
                     local book = {
                         name = "漫画翻章夹具", author = "fixture",
@@ -2582,7 +2582,7 @@ function M.run(ctx)
                     local LocalUtil = require("xread.core.local_util")
                     local DataStorage = require("datastorage")
                     local ComicCache = require("xread.cache.comic_cache")
-                    local dir = DataStorage:getDataDir() .. "/xread_books"
+                    local dir = require("xread.core.paths").bookDir()
                     pcall(function() require("ffi/util").makePath(dir) end)
                     local PER = 4
                     local book = {
@@ -2793,7 +2793,7 @@ function M.run(ctx)
                     local DataStorage = require("datastorage")
                     local ComicCache = require("xread.cache.comic_cache")
                     local Screen = require("device").screen
-                    local dir = DataStorage:getDataDir() .. "/xread_books"
+                    local dir = require("xread.core.paths").bookDir()
                     pcall(function() require("ffi/util").makePath(dir) end)
                     local PER = 4
                     local book = {
@@ -2953,7 +2953,7 @@ function M.run(ctx)
                     local ComicCache = require("xread.cache.comic_cache")
                     local ComicPlate = require("xread.reader.comic_plate")
                     local Screen = require("device").screen
-                    local dir = DataStorage:getDataDir() .. "/xread_books"
+                    local dir = require("xread.core.paths").bookDir()
                     pcall(function() require("ffi/util").makePath(dir) end)
                     local out = {}
                     local function addf(fmt, ...) out[#out + 1] = string.format(fmt, ...) end

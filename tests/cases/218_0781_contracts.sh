@@ -19,7 +19,7 @@ assert "self._card_frame:getSize()" in build, "卡片刷新矩形未按 FrameCon
 assert "local rw = (ok_frame and frame_size and tonumber(frame_size.w))" in build, "未读取实际外框宽度"
 assert "local rw, rh = self.card_w, self._card_h" not in build, "仍在用不含边框的 card_w 计算刷新矩形"
 meta = (root / "_meta.lua").read_text(encoding="utf-8")
-assert 'version = "0.7.91"' in meta, "版本号未推进到 0.7.91"
+assert 'version = "0.7.92"' in meta, "版本号未推进到 0.7.92"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/ui/dialog_card.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],

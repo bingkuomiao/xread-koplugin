@@ -9,7 +9,6 @@ local lfs = require("libs/libkoreader-lfs")
 -- 0.6.254：两个依赖都改成静态 require —— 目录页逐行判定时不再每次进动态 require 兜底
 local ComicCache = require("xread.cache.comic_cache")
 local Paths = require("xread.core.paths")
-
 function M.state(self, ctx, book, i, chapters, is_comic)
     local guard, SHARED = ctx.guard, ctx.SHARED
     local bookCacheStem, isComic = ctx.bookCacheStem, ctx.isComic
@@ -46,10 +45,7 @@ function M.state(self, ctx, book, i, chapters, is_comic)
     if chapters and #chapters > 800 then url = nil end
     if self.chapter_cache and self.chapter_cache:has(book, i, url) then return "cached" end
     return nil
-
-
 end
-
 function M.notify(self, ctx)
     local guard = ctx.guard
     local view = self._catalog_view
@@ -66,7 +62,5 @@ function M.notify(self, ctx)
             end
         end
     end)
-
 end
-
 return M

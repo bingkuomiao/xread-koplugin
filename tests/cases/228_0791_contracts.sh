@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.91"' in meta, "版本号未推进到 0.7.91"
+assert 'version = "0.7.92"' in meta, "版本号未推进到 0.7.92"
 
 settings = read("xread/menus/settings.lua")
 assert "休眠管理" not in settings, "首页设置页仍残留休眠管理"
@@ -43,6 +43,7 @@ for token in (
     "disableEnablePillow disable",
     "default_status_bar",
     "plugin.hideKindleStatusBar",
+    'if type(a) == "boolean" then force = a end',
     "M.hide_kindle_statusbar(true)",
 ):
     assert token in sleep, "autosleep 缺少 0.7.91 契约: %s" % token

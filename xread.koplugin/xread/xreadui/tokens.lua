@@ -11,14 +11,11 @@
 --
 -- 约定：token 只管「值从哪来」，不负责渲染；渲染仍由 UiScale / ui_primitives 做。
 -- 数值刻意与现有 UiScale 调用等价（radius(card)=dp(7,5,13) 等），替换不会改变观感。
-
 local Safe = require("xread.core.err").scope("tokens")
 local UiScale = require("xread.xreadui.ui_scale")
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
-
 local M = {}
-
 -- ---------- 间距阶梯（dp 名义值；实际像素走 UiScale.dp） ----------
 M.space = {
     xs = 4,
@@ -28,7 +25,6 @@ M.space = {
     xl = 24,
     xxl = 32,
 }
-
 -- ---------- 圆角阶梯 ----------
 -- 与历史调用对齐：card=dp(7,5,13)、lg=dp(9,6,15)、md=dp(6,4,12)、chip=dp(5,4,9)。
 M.radius = {
@@ -39,7 +35,6 @@ M.radius = {
     xl = 12,
     pill = 999,
 }
-
 -- ---------- 字号阶梯（名义值，face() 里再乘缩放） ----------
 M.font = {
     caption = 15,
@@ -49,7 +44,6 @@ M.font = {
     title = 26,
     hero = 32,
 }
-
 -- 66 处调用里有 48 组不同数值，同一类元素在不同页面取值不同（如列表标题 10.8 /
 -- 11.0 / 11.5 / 11.6 / 11.8），改一处字号要翻五个文件。
 --
@@ -66,7 +60,6 @@ M.type = {
     ["hero.eyebrow"] = {"smallinfofont", 8.8, 12.0, 7.2},
     ["hero.eyebrow_mini"] = {"smallinfofont", 8.4, 11.4, 7.0},
     ["hero.progress"] = {"smallinfofont", 9.8, 13, 8.2},
-
     -- 列表卡片（首页书单 / 书架列表）
     ["list.title"] = {"cfont", 10.8, 15.5, nil},
     ["list.author"] = {"smallinfofont", 7.8, 10.8, nil},
@@ -74,32 +67,24 @@ M.type = {
     ["list.meta"] = {"cfont", 9.8, 13, 8.2},
     ["list.header_count"] = {"cfont", 9.8, 13, 8.2},
     ["list.action"] = {"smallinfofont", 9.6, 13.5, nil},
-
     -- 封面网格（三列 / 四列 / 分页页脚）
     ["grid.title"] = {"smallinfofont", 11.2, 15.2, nil},
     ["grid.cover_title"] = {"cfont", 11.6, 16.5, nil},
     ["grid.pager"] = {"smallinfofont", 10.5, 14.5, nil},
     ["grid.header_title"] = {"cfont", 16, 22, nil},
     ["grid.empty_title"] = {"smallinfofont", 11, 15, nil},
-
     -- 区块标题
     ["section.title"] = {"cfont", 17, 22, nil},
-
     -- 筛选标签
     ["filter.label"] = {"smallinfofont", 10.5, 14.5, nil},
-
     -- 小标签 / 筛选按钮
     ["chip.label"] = {"smallinfofont", 10.5, 15, nil},
-
     -- 分段 tab
     ["tab.label"] = {"smallinfofont", 10.8, 15, nil},
-
     -- 统计数字
     ["stat.value"] = {"smallinfofont", 10.5, 15, nil},
-
     -- 空态 / 占位提示
     ["empty.hint"] = {"smallinfofont", 11, 14, nil},
-
     -- 书籍卡片（首页大卡）
     ["card.title"] = {"cfont", 11, 15.5, nil},
     ["card.title_action"] = {"cfont", 11.5, 16, nil},
@@ -107,38 +92,29 @@ M.type = {
     ["card.status"] = {"smallinfofont", 8.5, 11.8, nil},
     ["card.badge"] = {"smallinfofont", 8.5, 12, nil},
     ["card.folder_title"] = {"cfont", 11.8, 16.5, nil},
-
     -- 徽标 / 角标
     ["badge.glyph"] = {"cfont", 9.4, 13.5, nil},
     ["badge.mini"] = {"smallinfofont", 9, 11, nil},
-
     -- 动作项标签
     ["action.label"] = {"smallinfofont", 9.5, 13, nil},
-
     -- 阅读数据卡（标题 / 简介）
     ["stats.source"] = {"smallinfofont", 9.6, 13, nil},
     ["stats.intro"] = {"smallinfofont", 10.6, 14.6, nil},
-
     -- 数据仪表卡
     ["dash.title"] = {"cfont", 10.5, 14.3, 8.9},
     ["dash.caption"] = {"smallinfofont", 8.8, 11.9, 7.4},
     ["dash.value"] = {"cfont", 18.5, 24.5, 15},
     ["dash.secondary"] = {"smallinfofont", 8.6, 11.6, 7.2},
-
     -- 周历
     ["calendar.weekday"] = {"smallinfofont", 8.1, 10.9, 6.8},
-
     -- 时钟卡
     ["clock.time"] = {"cfont", 25, 34, 21},
     ["clock.date"] = {"smallinfofont", 10.2, 14, nil},
-
     -- 提示块
     ["tip.title"] = {"cfont", 16.8, 21, nil},
     ["tip.label"] = {"smallinfofont", 10.8, 14.8, nil},
-
     -- 分页占位
     ["pager.gap"] = {"smallinfofont", 9, 12, nil},
-
     -- 阅读工具栏
     ["toolbar.title"] = {"cfont", 17.2, 23.2, 14.4},
     ["toolbar.action"] = {"cfont", 10.5, 13.8, 8.9},
@@ -150,9 +126,7 @@ M.type = {
     ["toolbar.menu_label"] = {"cfont", 10.8, 14.2, 9.1},
     ["toolbar.menu_item"] = {"cfont", 11.2, 14.8, 9.5},
     ["toolbar.menu_hint"] = {"cfont", 10.7, 14.1, 9},
-
 }
-
 --- 按角色取字号：Tokens.tf("list.title")。
 -- 角色名写错不该崩整屏：回落到 label 档，并留一行 warn 方便定位。
 local warn_role
@@ -174,7 +148,6 @@ M.motion = {
     base = 0.25,
     slow = 0.40,
 }
-
 -- ---------- 语义色板 ----------
 -- 值是 0xRRGGBB；e-ink 只有黑白灰，强调色也用黑色（避免彩屏专属的蓝在灰度屏上发虚）。
 local PALETTE = {
@@ -197,11 +170,9 @@ local PALETTE = {
         pressed = 0xD8D8D8, disabled = 0x8C8C8C, danger = 0x000000,
     },
 }
-
 function M.palette(mode)
     return PALETTE[mode] or PALETTE.light
 end
-
 --- 当前设备默认色板：e-ink → eink；夜间设置由调用方传 mode 覆盖。
 function M.default_mode()
     local ok, Device = Safe.probe(require, "device")
@@ -210,7 +181,6 @@ function M.default_mode()
     end
     return "light"
 end
-
 local function to_bb(hex)
     local r = math.floor(hex / 0x10000) % 0x100
     local g = math.floor(hex / 0x100) % 0x100
@@ -224,7 +194,6 @@ local function to_bb(hex)
     if Blitbuffer.Color8 then return Blitbuffer.Color8(math.floor(lum)) end
     return lum < 128 and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
 end
-
 function M.color(role, mode)
     local p = M.palette(mode or M.default_mode())
     local hex = p[role]
@@ -234,7 +203,6 @@ function M.color(role, mode)
     end
     return to_bb(hex)
 end
-
 -- ---------- 值取用 ----------
 function M.sp(name, minimum, maximum)
     local v = M.space[name]
@@ -242,7 +210,6 @@ function M.sp(name, minimum, maximum)
     if v == nil then v = M.space.sm end
     return UiScale.dp(v, minimum, maximum)
 end
-
 function M.rd(name, minimum, maximum)
     local v = M.radius[name]
     if v == nil then v = tonumber(name) end
@@ -250,29 +217,24 @@ function M.rd(name, minimum, maximum)
     if v >= 999 then return v end
     return UiScale.radius(v, minimum or 3, maximum or 18)
 end
-
 function M.face(name, nominal, maximum, minimum)
     local v = M.font[name]
     if v == nil then v = tonumber(name) or M.font.label end
     return UiScale.face("cfont", nominal or v, maximum, minimum)
 end
-
 --- e-ink 上动效时长归零（多一帧重绘就是多一次闪烁）。
 function M.motion_scale()
     return M.default_mode() == "eink" and 0 or 1
 end
-
 function M.duration(name)
     local v = M.motion[name]
     if v == nil then v = tonumber(name) or M.motion.base end
     return v * M.motion_scale()
 end
-
 -- ---------- 断点 ----------
 -- 以设备像素的「短边」判定：600×800 一类 → narrow，1072×1448 一类 → wide。
 -- 刻意不用 dp：e-ink 设备的 dpi 差异极大，用 dp 会把 600×800 误判成宽屏。
 M.BREAKPOINT_SHORT = 700
-
 M.breakpoints = {
     narrow = {
         cols = 3,
@@ -291,7 +253,6 @@ M.breakpoints = {
         dialog_w_ratio = .72,
     },
 }
-
 function M.breakpoint(width, height)
     local w = tonumber(width) or Screen:getWidth()
     local h = tonumber(height) or Screen:getHeight()
@@ -299,7 +260,6 @@ function M.breakpoint(width, height)
     local name = short < M.BREAKPOINT_SHORT and "narrow" or "wide"
     return name, M.breakpoints[name]
 end
-
 --- 书架/列表用的几何：列数、间距、边距。
 function M.grid(width, height)
     local name, bp = M.breakpoint(width, height)
@@ -310,12 +270,10 @@ function M.grid(width, height)
         margin = M.sp(bp.margin),
     }
 end
-
 function M.describe()
     local name, bp = M.breakpoint()
     return string.format("bp=%s cols=%d margin=%d gap=%d mode=%s font(label=%d title=%d)",
         name, bp.cols, M.sp(bp.margin), M.sp(bp.gap), M.default_mode(),
         M.font.label, M.font.title)
 end
-
 return M

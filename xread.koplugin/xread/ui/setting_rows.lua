@@ -5,7 +5,6 @@
 -- 一模一样的「黑底白字选中态」分段按钮（1px 黑边、圆角 6、居中文字、点击热区），
 -- 其中 test.lua 那份还多带 setActive/setText 与验收坐标日志。三份实现只有字体
 -- size 和是否带 setText 的差别。这里收成一份，选中态与几何保持原样。
-
 local InputContainer = require("ui/widget/container/inputcontainer")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -19,9 +18,7 @@ local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
 local Button = require("ui/widget/button")
 local Autotest = require("xread.core.autotest")
-
 local M = {}
-
 --- 分段按钮类。face 可传 "cfont"/size 字符串或 face 对象；
 --- 同一面板内多次使用时建议只创建一次，按钮之间才能共用同一字体对象。
 function M.segButton(face)
@@ -81,7 +78,6 @@ function M.segButton(face)
     end
     return SegButton
 end
-
 --- 一组分段按钮：options = { { key=, label= }, ... }
 -- opts: class（必填）、options、cur_key、width、height、gap、on_choose(key)
 function M.group(opts)
@@ -104,7 +100,6 @@ function M.group(opts)
     end
     return box
 end
-
 --- 步进器「－ 值 ＋」。返回 box, value_widget。
 -- opts: btn_w、value_w、height、value(当前值)、suffix、on_change(delta)
 function M.stepper(opts)
@@ -131,5 +126,4 @@ function M.stepper(opts)
     }
     return box, value_w
 end
-
 return M

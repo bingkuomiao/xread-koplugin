@@ -13,9 +13,7 @@ local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local _ = require("gettext")
 local Night = require("xread.reader.reader_night")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -23,7 +21,6 @@ function M.setup(env)
     local chapterBlock = env.chapterBlock
     local fileSize = env.fileSize
     local hotReload = env.hotReload
-
     function XRead:paraIndentEnabled()
         return tostring(self:getSetting("para_indent", "1") or "1") ~= "0"
     end
@@ -53,7 +50,6 @@ function M.setup(env)
             ui:handleEvent(require("ui/event"):new("UpdatePos"))
         end)
     end
-
     function XRead:fontBoldEnabled()
         return tostring(self:getSetting("font_bold", "0") or "0") == "1"
     end
@@ -72,13 +68,11 @@ function M.setup(env)
             ui:handleEvent(require("ui/event"):new("UpdatePos"))
         end)
     end
-
     function XRead:zhMode()
         local v = tostring(self:getSetting("zh_convert", "none") or "none")
         if v ~= "s" and v ~= "t" then return "none" end
         return v
     end
-
     -- ---------- 进度同步：进入同步 / 退出同步 ----------
     -- 进入同步：打开书籍时主动从云端拉一次进度，而不是只用本地缓存的旧书架位置。
     -- 退出同步：关闭书籍时把当前章节上传到云端。
@@ -86,11 +80,9 @@ function M.setup(env)
     function XRead:syncOnOpenEnabled()
         return tostring(self:getSetting("sync_on_open", "1") or "1") ~= "0"
     end
-
     function XRead:syncOnExitEnabled()
         return tostring(self:getSetting("sync_on_exit", "0") or "0") == "1"
     end
-
     -- ---------- 打开书籍时的引擎加载进度条 ----------
     -- KOReader 核心在加载/渲染超过 2 秒时画一条进度条，位置固定在屏幕左上角。
     -- 开书慢时（首次只有一章、要等后端与 crengine）它会长时间挂在首页上，
@@ -101,7 +93,6 @@ function M.setup(env)
         if v ~= "center" then v = "hide" end
         return v
     end
-
     --- 退出同步的实际动作：把当前章推到云端，并同步写进本地书架缓存
     function XRead:_uploadProgressOnExit()
         if not self:syncOnExitEnabled() then
@@ -151,7 +142,6 @@ function M.setup(env)
         self:saveSetting("zh_convert", mode)
         SHARED.zh_mode = mode
     end
-
     function XRead:rewriteZhConvertNow()
         local mode = self:zhMode()
         SHARED.zh_mode = mode
@@ -190,15 +180,11 @@ function M.setup(env)
         end
         UIManager:nextTick(function() hotReload(ui, SHARED.txt_path) end)
     end
-
     function XRead:applyZhConvert(mode)
         self:saveZhConvertSetting(mode)
         self:rewriteZhConvertNow()
     end
-
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
-
     require("xread.book.book_settings_panel").setup(env)
 end
-
 return M

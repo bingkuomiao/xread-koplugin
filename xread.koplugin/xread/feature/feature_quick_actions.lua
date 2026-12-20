@@ -12,7 +12,6 @@
 --         tail_plan（章末三级决策）、local_index（本机导出目录扫描）。
 -- 方法仍挂在同一个 XRead 类上，装配顺序与原 install_* 调用顺序一致。
 local M = {}
-
 function M.setup(env)
     require("xread.quick.local_books").setup(env)
     require("xread.quick.reading_ops").setup(env)
@@ -21,9 +20,7 @@ function M.setup(env)
     require("xread.quick.footer").setup(env)
     require("xread.quick.close").setup(env)
 end
-
 -- 0.6.250 起 autotest 直接调模块导出的纯函数，这里继续转发，保持旧入口可用。
 M.endOfBookTailPlan = require("xread.quick.tail_plan").endOfBookTailPlan
 M.listExportedBooks = require("xread.quick.local_index").listExportedBooks
-
 return M

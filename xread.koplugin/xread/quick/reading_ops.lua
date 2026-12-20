@@ -1,5 +1,4 @@
 -- xread/quick/reading_ops.lua —— 字号行距、跳章、换源、进度同步等阅读内操作。
-
 local Autotest = require("xread.core.autotest")
 local Context = require("xread.core.context")
 local Err = require("xread.core.err")
@@ -19,9 +18,7 @@ local logger = require("logger")
 local Common = require("xread.quick.common")
 local guard = Common.guard
 local Turn = require("xread.quick.turn")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -29,8 +26,6 @@ function M.setup(env)
     local hotReload = env.hotReload
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-
-
     function XRead:showReadingStats()
         local existing = self._reading_stats_view
         if existing and not existing._closed and UIManager:isWidgetShown(existing) then
@@ -61,7 +56,6 @@ function M.setup(env)
     -- 书内「夜晚」只改正文颜色（不整屏反色），而页脚是 ReaderFooter 自己画的 白色 FrameContainer，于是出现「正文黑、页脚白」这种半截反色。
     -- 这里按「源色」把页脚底色 / 文字色一起翻过来： 书内夜晚 ≠ 全局夜晚 → 页脚写深色（正片是黑底白字） 相等           →
     -- 写浅色（正片白底黑字；全局夜晚时由整屏反色负责翻黑） ----------------------------------------------------------------
-
     function XRead:changeFontSize(delta)
         local ui = Context.current(self)
         if not ui then return end
@@ -94,8 +88,6 @@ function M.setup(env)
             ui:handleEvent(Event:new("UpdatePos"))
         end)
     end
-
-
     function XRead:jumpChapter(delta)
         local chapters = SHARED.chapters
         if not chapters then return end
@@ -108,8 +100,6 @@ function M.setup(env)
         end
         self:jumpToChapter(target)
     end
-
-
     function XRead:jumpToChapter(target)
         local book, chapters = SHARED.book, SHARED.chapters
         if not book or not chapters or not chapters[target] then return end
@@ -128,8 +118,6 @@ function M.setup(env)
             self:_openChapterPrefetched(book, chapters, target, nil, "start")
         end)
     end
-
-
     function XRead:reloadCurrent()
         local ui = Context.current(self)
         if not ui or not ui.document then return end
@@ -137,7 +125,6 @@ function M.setup(env)
         SHARED.txt_size = fileSize(path)
         UIManager:nextTick(function() hotReload(ui, path) end)
     end
-
     -- 正文菜单里的「刷新」：重载当前章节文件 + 全屏重绘。 之前这里只 setDirty("all","full")，除了清残影什么都不做，用户点了 屏幕几乎没变化。xread 的正文是本地
     -- html（后台会追加新章节）， 热重载后能立刻看到追加内容；漫画 cbz / epub 要重新解析整本， 慢且会丢临时状态，所以只做全屏重绘。
     function XRead:refreshCurrentChapter()
@@ -157,8 +144,6 @@ function M.setup(env)
         -- 1.5s→3.5s——正文里点「刷新」后菜单刚收起、屏幕在重绘， 1.5s 一闪而过根本看不清，延长到能读完再消失。
         MessageBox.toast(is_html and _("已刷新当前章节") or _("已重绘当前页"), 3.5)
     end
-
-
     function XRead:syncProgress()
         if self._reading_sync_pending then
             MessageBox.toast(_("正在后台同步进度"), 2)
@@ -323,7 +308,5 @@ function M.setup(env)
     -- 这段时间内往前翻被守卫吞掉（翻页「失灵」）。 改为闭环：以 onReaderReady（新文档真正就绪）为唯一解锁点，8s 定时器只在 网络失败/正文写入失败导致永远等不到 ready
     -- 时兜底，且带代次校验。 ----------------------------------------------------------------
     -- 太长：用户翻回上一章再往前读（合法回翻），只要落在窗口内就被当成 「已在排队」，只看到等待提示、实际没有任何任务。4s 仍覆盖 8s 兜底前的正常预取。
-
 end
-
 return M

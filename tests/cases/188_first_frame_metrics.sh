@@ -39,7 +39,7 @@ check("if frozen or #_after_paint == 0 then return end" in seg,
 # ② 首帧收口：必须在整屏全刷之后注册，且 finish 写在回调里
 fo = read("xread/feature/feature_open_html.lua")
 check("Repaint.on_after_paint(" in fo, "首帧收口没挂 on_after_paint")
-i_full = fo.index('Repaint.setDirty(nil, "full")')
+i_full = fo.index("Repaint.resume_render(freeze_gen)")
 i_hook = fo.index("Repaint.on_after_paint(")
 check(i_hook > i_full, "首帧钩子必须挂在这一帧全刷之后")
 seg = fo[i_hook:i_hook + 1200]

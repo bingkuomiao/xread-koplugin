@@ -22,7 +22,7 @@ assert "function M.forceComicFooterPaint(self, reason)" in footer, "缺少漫画
 force = footer[footer.find("function M.forceComicFooterPaint"):]
 force = force[:force.find("function M.scheduleComicFooterPaint")]
 assert "footer:updateFooterText(true)" in force, "补画没有 force 重绘页脚"
-assert 'Repaint.setDirty(footer, "ui")' in force, "补画缺少 footer 区域 dirty"
+assert 'Repaint.setDirty(footer, "ui", footer_region(footer))' in force, "补画缺少 footer 区域 dirty"
 assert "is_comic" in force, "补画未限定漫画文档"
 assert 'getSetting("reader_footer", "1") == "0"' in force, "补画没有尊重页尾页码关闭设置"
 

@@ -1,7 +1,6 @@
 -- xread.koplugin/xread/cache/chapter_cache.lua 每章正文的本地分片缓存：<data>/xread/books/chapters/<书名-hash>/00037.txt
 --   * 分片首行写章节身份（url 的 hash），读时校验，目录刷新后不会错章秒开； * 全程只落盘、单章粒度读写，不引入内存缓存层；
 --     清理动作都是小步执行，绝不在关书这一帧里遍历几千个文件。
-
 local Safe = require("xread.core.err").scope("chaptercache")
 local DataStorage = require("datastorage")
 local Paths       = require("xread.core.paths")
@@ -10,40 +9,31 @@ local XUtil = require("xread.core.util")
 local Idle = require("xread.core.idle")
 local lfs         = require("libs/libkoreader-lfs")
 local JC          = require("xread.data.json_cache")
-
 local ChapterCache = {}
 ChapterCache.__index = ChapterCache
 ChapterCache.scheduleIdle = Idle.schedule
-
 -- 用模块级单例回调（进程内唯一），由 XRead 在创建 chapter_cache 后注册。
 local _onPut = nil
 function ChapterCache.setOnPut(fn) _onPut = fn end
-
 --- 0.6.298：fork 出来的子进程在写分片前，先把目录刷新回调摘掉。
 -- fork 会把父进程的 _onPut 闭包和 _catalog_view 一起复制过来；目录恰好开着时，
 -- 子进程每写一章都会跑一遍「签名 + 刷色」，算的是 fork 副本，纯浪费（还可能在子进程里
 -- 新建 TextWidget）。预取进度由主进程 2s 轮询感知，不需要子进程通知。
 function ChapterCache.detachNotify() _onPut = nil end
-
 -- 分片首行的章节身份前缀。写成注释行，被误当正文读到时也不会显示出来 （get 里始终会剥掉这一行）。
 local HEAD = "--xread:ch="
-
 -- 简单 DJB2 散列，避免同名不同书互相覆盖
 local hash = XUtil.hash
-
 -- dirFor 缓存上限：超过就整体清空，避免长时间运行后无限增长
 local DIR_CACHE_MAX = 500
-
 -- 有效分片的最小体积：再短一定是写坏的半截文件
 local MIN_BYTES = 32
-
 local uniqSuffix = JC.uniq_suffix
 function ChapterCache:new(root)
     local dir = root or (Paths.bookDir() .. "/chapters")
     util.makePath(dir)
     return setmetatable({ root = dir, _dir_cache = {}, _gc_scheduled = false }, self)
 end
-
 -- - 书籍缓存目录 原来每次都重算 safeName + 逐字节 hash。目录页逐章 has() 会把它调成几百次， 这里按「书标识」缓存结果，重复调用直接命中。
 function ChapterCache:dirFor(book)
     local id = tostring(book.bookUrl or book.name or "book")
@@ -66,7 +56,6 @@ end
 function ChapterCache:pathFor(book, index)
     return string.format("%s/%05d.txt", self:dirFor(book), index)
 end
-
 --- 判断一章是否「本机已有可用分片」
 -- 现在 has 与 get 的口径统一：体积必须过 MIN_BYTES；给了 url 再校验首行身份。 目录页逐章判断的老路径不传 url，仍然是「一次 stat + 一次 size」，不加 open。
 function ChapterCache:has(book, index, url)
@@ -99,7 +88,6 @@ function ChapterCache:has(book, index, url)
     end
     return true
 end
-
 --- 读一章正文。url 可选：给了就校验章节身份，对不上当未命中（并删掉错片）。
 function ChapterCache:get(book, index, url)
     local path = self:pathFor(book, index)
@@ -130,7 +118,6 @@ function ChapterCache:get(book, index, url)
     end
     return body
 end
-
 -- - 原子写入：先写 .tmp 再 rename 覆盖 原实现直接写目标文件：写一半被杀/断电，就会留下半截正文， 而缓存没有校验机制，下次会把这半截当成整章读进来，且永远不会自愈。
 function ChapterCache:put(book, index, text, url)
     if not text or text == "" or #text < MIN_BYTES then return nil end
@@ -169,7 +156,6 @@ function ChapterCache:put(book, index, text, url)
     if _onPut then Safe.safe(_onPut, book, index) end
     return path
 end
-
 --- 删除整本书的章节缓存目录（删书时调用）；实现统一在 data/json_cache。
 function ChapterCache.purgeDir(dir)
     return JC.purge(dir)
@@ -182,7 +168,6 @@ function ChapterCache:remove(book)
     end)
     if self._dir_cache then self._dir_cache[tostring(book.bookUrl or book.name or "book")] = nil end
 end
-
 -- - 记录本书最近使用时间（关书时调用） 只碰 mtime，不写数据块；lfs.touch 不可用时退化为写一个几字节的 .used。
 function ChapterCache:touch(book)
     local dir = self:dirFor(book)
@@ -196,7 +181,6 @@ function ChapterCache:touch(book)
     f:close()
     return true
 end
-
 -- - 只保留「上次读到的那一章附近 ±window」的分片，其余删掉。 单次遍历目录，通常只删个位数文件（窗口每关书都维护一次，不会攒成山）。
 -- 0.7.15（缓存融合）：窗口形状取 JC.window（与漫画「前一话..+ahead」共用同一处定义），
 -- 淘汰决策取 JC.plan_evict（keep=0 = 窗口外全删；limit=nil = 单书不设字节闸，
@@ -235,7 +219,6 @@ function ChapterCache:trimBook(book, around, window)
     -- 计划数 #drop，删失败的项也算成已删，留下的会被少报。（当前无消费方，属口径修正。）
     return n_removed, #list - n_removed
 end
-
 --- 目录占用/统计/回收统一走 data/json_cache；本模块只绑定分片文件模式。
 local SHARD_PATTERN = "^0*[%d]+%.txt$"
 function ChapterCache:pathBytes(dir)
@@ -247,14 +230,12 @@ end
 function ChapterCache:stats()
     return JC.stats(self.root, SHARD_PATTERN)
 end
-
 function ChapterCache:gc(limit_mb, keep_dir)
     local freed = JC.gc_lru(self.root, limit_mb, keep_dir,
         function(dir) return self:dirBytes(dir) end)
     if freed > 0 then self._dir_cache = {} end
     return freed
 end
-
 function ChapterCache:gcByAge(max_age_sec, keep_dir, now)
     local freed, books = JC.gc_by_age(self.root, max_age_sec, keep_dir, now,
         function(dir) return self:dirBytes(dir) end)
@@ -267,7 +248,6 @@ function ChapterCache:gcByAge(max_age_sec, keep_dir, now)
     end
     return freed, books
 end
-
 --- 空闲时回收一次（每进程最多排一次）。阅读中也回收，只保护当前书（keep_dir）。
 -- 0.7.17：排到空闲期（距上次输入 ≥ 2s 或已等满 30s）。原来写死 `Timer.after(8)`：8 秒
 -- 只是个延时，用户在翻页/点目录时照样撞上整盘扫描；0.7.15 的 30s 冷却也只是「慢过
@@ -288,12 +268,10 @@ function ChapterCache:gcSoon(limit_mb, keep_dir, ttl_sec)
         self_cc._gc_scheduled = false
     end, { quiet = 2, max_wait = 30 })
 end
-
 --- 清空所有章节缓存（设置页入口），返回释放的字节数
 function ChapterCache:clearAll()
     local freed = JC.clear_all(self.root, function(dir) return self:dirBytes(dir) end)
     self._dir_cache = {}
     return freed
 end
-
 return ChapterCache

@@ -1,14 +1,11 @@
 -- xread/quick/local_index.lua —— 扫描本机导出目录，列出可本地阅读的 EPUB。
 -- 0.6.283：原散在 feature_quick_actions 中部，供 local_books 与面板共用。
-
 local BookExport = require("xread.book.book_export")
 local Err = require("xread.core.err")
 local lfs = require("libs/libkoreader-lfs")
 local Common = require("xread.quick.common")
 local guard = Common.guard
-
 local M = {}
-
 local function listExportedBooks()
         local dir
         local ok = Err.safe("misc", "quick.export.dir", nil, function() dir = BookExport:exportDir() end)
@@ -44,9 +41,6 @@ local function listExportedBooks()
         end)
         return dir, files
     end
-
 -- 0.6.264 装配块：原 M.setup 137..432（296 行）
-
 M.listExportedBooks = listExportedBooks
-
 return M

@@ -4,23 +4,18 @@ local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local IconRegistry = require("xread.xreadui.icon_registry")
-
 local Ui = {}
-
 local AlignContainer = WidgetContainer:extend{
     dimen = nil,
     halign = "center",
     valign = "center",
 }
-
 function AlignContainer:init()
     self.dimen = self.dimen or Geom:new{w = 1, h = 1}
 end
-
 function AlignContainer:getSize()
     return Geom:new{w = self.dimen.w, h = self.dimen.h}
 end
-
 function AlignContainer:paintTo(bb, x, y)
     local child = self[1]
     if not child then return end
@@ -40,7 +35,6 @@ function AlignContainer:paintTo(bb, x, y)
     end
     child:paintTo(bb, x + math.max(0, dx), y + math.max(0, dy))
 end
-
 function Ui.align(child, width, height, halign, valign)
     return AlignContainer:new{
         dimen = Geom:new{w = math.max(1, width), h = math.max(1, height)},
@@ -49,7 +43,6 @@ function Ui.align(child, width, height, halign, valign)
         child,
     }
 end
-
 function Ui.text(text, width, height, face, opts)
     opts = opts or {}
     local child = TextWidget:new{
@@ -62,7 +55,6 @@ function Ui.text(text, width, height, face, opts)
     }
     return Ui.align(child, width, height, opts.halign or opts.alignment or "center", opts.valign or "center")
 end
-
 function Ui.textbox(text, width, height, face, opts)
     opts = opts or {}
     -- Do not use `(condition and nil or fallback)`: in Lua it always selects
@@ -89,7 +81,6 @@ function Ui.textbox(text, width, height, face, opts)
     end
     return Ui.align(child, width, layout_h, opts.halign or opts.alignment or "left", opts.valign or "center")
 end
-
 function Ui.icon(value, width, height, size, opts)
     opts = opts or {}
     local child = IconRegistry.widget(opts.icon_key or value, size, {
@@ -101,7 +92,6 @@ function Ui.icon(value, width, height, size, opts)
     })
     return Ui.align(child, width, height, opts.halign or "center", opts.valign or "center")
 end
-
 -- 0.7.83：原地替换已挂载图标（电量变化刷新电池档位用，不重建整条顶栏）。
 function Ui.set_icon(align_widget, value, size, opts)
     if type(align_widget) ~= "table" then return false end
@@ -117,5 +107,4 @@ function Ui.set_icon(align_widget, value, size, opts)
     align_widget[1] = child
     return true
 end
-
 return Ui

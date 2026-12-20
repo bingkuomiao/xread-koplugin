@@ -19,9 +19,7 @@ local WallClock = require("xread.core.wall_clock")
 local Night = require("xread.reader.reader_night")
 local Subproc = require("xread.core.subproc")
 local Json = require("xread.core.json")
-
 local M = {}
-
 -- 首页重建合并窗口（秒）
 local HOME_REBUILD_MIN_INTERVAL = 0.6
 local function norm_time(v)
@@ -29,7 +27,6 @@ local function norm_time(v)
     return (v > 0 and v < 1e12) and v * 1000 or v
 end
 local function now_ms() return os.time() * 1000 end
-
 --- 0.7.51：同步时把本地当前书架顺序经 bookshelf/order 推给后端。
 local function orderUrls(books)
     local out = {}
@@ -39,13 +36,11 @@ local function orderUrls(books)
     end
     return out
 end
-
 local function sameUrls(a, b)
     if #a ~= #b then return false end
     for i = 1, #a do if a[i] ~= b[i] then return false end end
     return true
 end
-
 local scheduleOrderIdle
 local function runSilentOrderSync(self)
     if Subproc.in_child or Autotest.enabled() then return end
@@ -106,17 +101,14 @@ local function runSilentOrderSync(self)
         end,
         on_fail = function() finish(false, nil) end })
 end
-
 -- 0.7.59：静默排序的三处重排收口到同一空闲调度入口（quiet=2.0，max_wait=30 防饿死）
 scheduleOrderIdle = function(self, first) self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = tonumber(first) or 1.2 }) end
-
 local function scheduleSilentOrderSync(self, delay)
     if Subproc.in_child or Autotest.enabled() or not self.meta_cache then return end
     self._silent_order_fails = 0
     logger.info("xread silent_order schedule delay=" .. tostring(delay or 1.2))
     scheduleOrderIdle(self, delay)
 end
-
 local function syncRemoteOrder(client, remote, local_books)
     local remote_order, remote_set = {}, {}
     for _, b in ipairs(remote or {}) do
@@ -147,15 +139,12 @@ local function syncRemoteOrder(client, remote, local_books)
     end
     return false, nil
 end
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
-
     SHARED.scheduleSilentOrderSync = function(plugin, delay)
         scheduleSilentOrderSync(plugin, delay)
     end
-
     function XRead:openHome()
         SHARED.scheduleSilentOrderSync(self, 0.5)
         if not (Context.current(self) and Context.current(self).document) then
@@ -188,7 +177,6 @@ function M.setup(env)
         if ok and socket and socket.gettime then return socket.gettime() end
         return os.time()
     end
-
     function XRead:_rebuildHomeNow()
         if self._opening_book or SHARED.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
@@ -196,7 +184,6 @@ function M.setup(env)
         self._home_rebuild_at = precise_now()
         Err.safe("misc", "home.show", nil, function() self:showHome(self._home_shelf_page or 1) end)
     end
-
     function XRead:_refreshHomeIfOpen()
         if self._opening_book or SHARED.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
@@ -304,7 +291,6 @@ function M.setup(env)
         local mm = container and container[1]
         if not mm then return false end
         local want_sub, want_text = self._xreadMenuSub, self._xreadMenuText
-
         local function is_target(item)
             if type(item) ~= "table" then return false end
             local st = item.sub_item_table
@@ -318,7 +304,6 @@ function M.setup(env)
             end
             return nil
         end
-
         -- 当前页签里就有（正常情况：工具页签）——等价于点它一下
         local item = find_in(mm.item_table)
         if item and type(mm.onMenuSelect) == "function" then
@@ -718,7 +703,7 @@ function M.setup(env)
                                 }
                             end
                             self:showMoreListPanel(_("搜索结果"), items,
-                                { hint = _("点击条目加入书架；点空白处返回。") })
+                                { hint = _("点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。") })
                         end)
                     end)
                     end)
@@ -800,11 +785,8 @@ function M.setup(env)
             { icon_key = "settings", label = _("设置"), callback = function() self:showSettings() end },
         }
     end
-
     require("xread.home.home_screen").setup(env)
     require("xread.home.home_ticker").setup(env)
     require("xread.book.bookshelf_view").setup{ XRead = XRead }
-
 end
-
 return M

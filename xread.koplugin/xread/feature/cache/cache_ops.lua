@@ -15,9 +15,7 @@ local ProgressToast = require("xread.ui.progress_toast")
 local MessageBox = require("xread.ui.message_box")
 local Paths = require("xread.core.paths")
 local guard = require("xread.feature.cache.guard")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
@@ -54,9 +52,7 @@ function M.setup(env)
             height = Screen:getHeight(),
         })
     end
-
     -- ---------- 整本预缓存（后端） ----------
-
     function XRead:chooseBookToCache()
         -- 0.7.19：原来在 UI 线程裸调 self.client:getBookshelf()（无探活、无守卫）：
         -- 无网时冻到超时后抛错，连错误提示都没有。改成先探活再走后台协程，失败给原因。
@@ -98,7 +94,6 @@ function M.setup(env)
             end)
         end)
     end
-
     function XRead:doCacheBook(book, count)
         -- 未设置缓存章节数（50/100/全部 全取消）= 不缓存，先提示去首页设置
         local wanted = tonumber(count)
@@ -129,7 +124,6 @@ function M.setup(env)
             guard(os.remove, prog_file)
             guard(os.remove, err_file)
             local client = self.client
-
             local function writeProg(info, done)
                 local f = io.open(prog_file .. ".tmp", "w")
                 if not f then return end
@@ -233,9 +227,7 @@ function M.setup(env)
         end)
     end
     -- ---------- 漫画：下载图片 -> 打包 CBZ -> 打开 ----------
-
     --- 某一话的本地包路径。一话一包：打开只需等当前这一话，
     --- 后续话由后台各自成包（跨话时直接切文件，不必重建当前包）。
 end
-
 return M

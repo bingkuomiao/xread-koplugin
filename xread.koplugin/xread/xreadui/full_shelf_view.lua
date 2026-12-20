@@ -26,20 +26,15 @@ local Pager = require("xread.xreadui.pager")
 local Repaint = require("xread.xreadui.repaint")
 local Perf = require("xread.core.perf")
 local Layout = require("xread.ui.layout")
-
 local Screen = Device.screen
-
 local OffsetContainer = Prims.OffsetContainer
 local fixed_frame = Prims.frame
-
 local function tappable(width, height, child, callback, hold_callback)
     return Prims.tappable(width, height, child, callback, hold_callback)
 end
-
 local function image_widget(path, width, height)
     return Prims.cover(path, width, height, { ink_boost = .08, perf = "shelf_card_image" })
 end
-
 local function placeholder(width, height, title, author, top_inset)
     title = U.trim(tostring(title or "未命名"))
     author = U.trim(tostring(author or ""))
@@ -66,7 +61,6 @@ local function placeholder(width, height, title, author, top_inset)
         padding = pad, background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_GRAY,
     }, body)
 end
-
 local function outlined_badge(text, width, height)
     local layer = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
     local radius = math.max(2, UiScale.dp(2, 2, 3))
@@ -85,7 +79,6 @@ local function outlined_badge(text, width, height)
     }}
     return layer
 end
-
 local function book_card(book, width, height, on_select, on_hold, opts)
     local perf_t0 = Perf.now_ms()
     local plain = opts and opts.plain_covers == true
@@ -105,7 +98,6 @@ local function book_card(book, width, height, on_select, on_hold, opts)
         or placeholder(cover_w, cover_h, book.title, book.author, badge_reserve)
     local layer = OverlapGroup:new{dimen = Geom:new{w = cover_w, h = cover_h}, allow_mirroring = false}
     layer[#layer + 1] = cover
-
     if downloaded and not plain then
         local badge = UiScale.dp(20, 18, 28)
         layer[#layer + 1] = OffsetContainer:new{x_off = badge_inset, y_off = badge_inset, outlined_badge("✓", badge, badge)}
@@ -124,7 +116,6 @@ local function book_card(book, width, height, on_select, on_hold, opts)
         book.cover_path and 1 or 0, downloaded and 1 or 0))
     return card
 end
-
 local GridShelfWidget = InputContainer:extend{    name = "xread_full_shelf",
     _xread_owned = true,
     _xread_transient = true,
@@ -137,14 +128,12 @@ local GridShelfWidget = InputContainer:extend{    name = "xread_full_shelf",
     _closed = false,
     _miu_closed = false,
 }
-
 function GridShelfWidget:_close()
     if self._closed then return true end
     self._closed = true
     Repaint.close(self)   -- 0.6.132：关闭全屏书架必须排整屏 full
     return true
 end
-
 function GridShelfWidget:_back()
     if self.opts and type(self.opts.on_back) == "function" then
         Safe.safe(self.opts.on_back, self)
@@ -152,7 +141,6 @@ function GridShelfWidget:_back()
     end
     return self:_close()
 end
-
 function GridShelfWidget:_free_layer(layer)
     if layer and layer ~= self[1] and type(layer.free) == "function" then
         Safe.safe(layer.free, layer)
@@ -206,7 +194,6 @@ function GridShelfWidget:_change_page(delta)
     Perf.finish("shelf_page_flip", "page=" .. tostring(next_page) .. " cache_hit=" .. tostring(cached ~= nil))
     return true
 end
-
 function GridShelfWidget:_go_home()
     if self.opts and type(self.opts.on_swipe_back) == "function" then
         Safe.safe(self.opts.on_swipe_back, self)
@@ -214,28 +201,23 @@ function GridShelfWidget:_go_home()
     end
     return false
 end
-
 function GridShelfWidget:_prev()
     if self.page > 1 then return self:_change_page(-1) end
     return self:_go_home()
 end
-
 function GridShelfWidget:_next()
     if self.page < self.pages then return self:_change_page(1) end
     return true -- 0.6.276：已经是末页，右键/向左滑都没有下一页，就停在末页（不环回首页）。
 end
-
 function GridShelfWidget:_notify_page()
     if not self.opts or not self.opts.on_page_changed then return end
     local first = (self.page - 1) * self.perpage + 1
     local last = math.min(#(self.opts.books or {}), first + self.perpage - 1)
     Safe.safe(self.opts.on_page_changed, self.page, first, last, self)
 end
-
 function GridShelfWidget:_add(group, x, y, child)
     group[#group + 1] = OffsetContainer:new{x_off = x, y_off = y, child}
 end
-
 function GridShelfWidget:_build(keep_page)
     local keep_cards = keep_page and self._cards or nil
     if not keep_page then self:_clear_page_cache() end
@@ -253,10 +235,8 @@ function GridShelfWidget:_build(keep_page)
     self.ges_events = {
         ShelfSwipe = {GestureRange:new{ges = "swipe", range = self.dimen}},
     }
-
     local layers = OverlapGroup:new{dimen = self.dimen:copy(), allow_mirroring = false}
     self:_add(layers, 0, 0, fixed_frame(sw, sh, {background = Blitbuffer.COLOR_WHITE}))
-
     local inner_w = math.max(1, sw - margin * 2)
     local back_w = UiScale.dp(54, 49, 78)
     local action_w = self.opts.show_actions and UiScale.dp(62, 56, 92) or 0
@@ -315,7 +295,6 @@ function GridShelfWidget:_build(keep_page)
         dimen = Geom:new{w = sw - margin * 2, h = UiScale.line("thin")},
     })
     Perf.finish("shelf_build_header", "page=" .. tostring(self.page))
-
     Perf.begin("shelf_build_cards")
     local grid_y = L.grid_y
     local col_gap, row_gap = L.col_gap, L.row_gap
@@ -345,7 +324,6 @@ function GridShelfWidget:_build(keep_page)
     Perf.finish("shelf_build_cards", "count=" .. tostring(slot))
     Perf.flush("shelf_card", "count=" .. tostring(slot))
     Perf.flush("shelf_card_image")
-
     Perf.begin("shelf_build_footer")
     -- 0.7.70：第 1 页左箭头在有「回首页」回调时也要可点，点击走 _prev -> _go_home；
     -- 修复前 Pager.footer 未传 opts，can_prev 只看 page > 1，第一页左键永远是灰的。
@@ -367,7 +345,6 @@ function GridShelfWidget:_build(keep_page)
         end
     end
 end
-
 function GridShelfWidget:init()
     self._xread_home_occluder = true
     self._page_cache = {}
@@ -391,14 +368,12 @@ function GridShelfWidget:init()
     end
     self:_build()
 end
-
 function GridShelfWidget:updateItems()
     if self._miu_closed then return false end
     self:_build()
     Repaint.setDirty(self, self._xread_refresh_mode or "ui")
     return true
 end
-
 function GridShelfWidget:updateItem(index, book)
     if self._miu_closed then return false end
     local first = (self.page - 1) * self.perpage + 1
@@ -422,7 +397,6 @@ function GridShelfWidget:updateItem(index, book)
     Repaint.setDirty(self, function() return "ui", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h} end)
     return true
 end
-
 function GridShelfWidget:onShelfSwipe(_, ges)
     if ges and ges.direction == "west" then return self:_next() end
     if ges and ges.direction == "east" then return self:_prev() end
@@ -480,7 +454,6 @@ function GridShelfWidget:_schedule_dimension_refresh()
 end
 function GridShelfWidget:onScreenResize() return self:_schedule_dimension_refresh() end
 function GridShelfWidget:onRotation() return self:_schedule_dimension_refresh() end
-
 local FullShelfView = {}
 function FullShelfView.show(opts)
     local view = GridShelfWidget:new{opts = opts or {}}
@@ -489,5 +462,4 @@ function FullShelfView.show(opts)
     UIManager:show(view, mode)
     return view
 end
-
 return FullShelfView

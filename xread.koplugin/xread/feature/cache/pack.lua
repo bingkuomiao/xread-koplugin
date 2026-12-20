@@ -8,9 +8,7 @@ local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
 local ComicCache = require("xread.cache.comic_cache")
 local guard = require("xread.feature.cache.guard")
-
 local M = {}
-
 -- 0.7.26：自适应并发 + 滚动下载池。
 -- 低内存档保持 2 路（照顾 KPW3），普通档 3 路；并发窗口随已完成任务滚动补位，
 -- 不再等「一批全结束」才发下一批。结果按 j 顺序流式交给调用方，落盘后的临时
@@ -25,7 +23,6 @@ local function parallel_limit()
     end
     return LOW_PARALLEL
 end
-
 local function get_ffiutil()
     local ok, ffiutil = guard(function() return require("ffi/util") end)
     if ok and type(ffiutil) == "table"
@@ -36,7 +33,6 @@ local function get_ffiutil()
     end
     return nil
 end
-
 local function read_and_remove(path)
     local f = io.open(path, "rb")
     if not f then return nil end
@@ -45,12 +41,10 @@ local function read_and_remove(path)
     guard(os.remove, path)
     return data
 end
-
 local function drop_job(job)
     if job.out then guard(os.remove, job.out) end
     if job.errp then guard(os.remove, job.errp) end
 end
-
 local function launch_job(client, book, j, url, ffiutil)
     local out = os.tmpname()
     local errp = out and (out .. ".err") or nil
@@ -81,7 +75,6 @@ local function launch_job(client, book, j, url, ffiutil)
     end
     return { j = j, out = out, errp = errp, pid = pid, done = (pid == nil), t0 = os.time() }
 end
-
 --- 滚动并发下载 [from_j .. from_j+count-1] 的图片。
 --- 返回按 j 升序的 { j=, data=, err= }；传 opts.on_result(j,data,err) 时逐张流式
 --- 回调（不积攒整批图片数据）。opts.should_stop / opts.max_parallel 可选。
@@ -178,12 +171,10 @@ local function fetch_image_batch(client, book, urls, from_j, count, ffiutil, opt
     end
     return results
 end
-
 M.PARALLEL_IMAGES = PARALLEL_IMAGES
 M.parallelImages = parallel_limit
 M.fetchImageBatch = fetch_image_batch
 M.getFfiUtil = get_ffiutil
-
 -- 0.6.290：4xx／缺书源是「按书永久失败」，同一本书的多条链路（预取、额度回收、点开）
 -- 各自再试一次，每次都会让 cache.guard 打一条同样的 EC0002；两条相同错误即触发
 -- ERRDUP 致命中断（126 漫画跨话加载牌就是这么被判红的）。这里按书短期记忆失败，
@@ -205,7 +196,6 @@ end
 local function perm_fail_mark(book)
     perm_fail_at[perm_fail_key(book)] = os.time()
 end
-
 -- 0.6.263：漫画三件套（一话路径 / 漫画标记 / 区间打包）从 M.setup 提升为文件级函数。
 -- 它们被预取、额度回收、下载并打开三条链路共用，留在 setup 里会把 M.setup 顶到 1,319 行；
 -- env 上的绑定改由 BC 承载，调用点签名不变。
@@ -213,7 +203,6 @@ local BC = {}
 local function comicPathOf(book, chapter)
     return BC.BOOK_DIR .. "/" .. BC.bookCacheStem(book) .. "_" .. tostring(chapter) .. ".cbz"
 end
-
 --- "[图 1]…" 占位文本会让下次打开永远走文本分支）。统一走 main.lua 的 writeComicMark
 --- （带书籍指纹），两边各写一份靠命名约定同步的旧写法容易写串。
 local function markComicBook(book)
@@ -226,10 +215,8 @@ local function markComicBook(book)
         end)
     end
 end
-
 --- 把 [first..last] 这几话的图片打包成 cbz。
 --- @param opts table { path=, first=, last=, budget=, pages_limit=, mtime= }
-
 -- packComicRange 原文
 local function packComicRange(self, book, chapters, opts)
     local Archiver = require("ffi/archiver")
@@ -391,23 +378,17 @@ local function packComicRange(self, book, chapters, opts)
     guard(function() self:trimComicCache(book, opts.first, true) end)
     return total_img, total_ch, nil, not truncated
 end
-
 --- SHARED.open_path（换话时 onCloseDocument 清掉，队列死掉，下一话退回同步下载）；每次打开
 --- 新起队列，切话时旧队列子进程无人回收成僵尸。现在 job 绑 bookKey，切话只追加范围，
 --- 真离开/删书/换书才 cancel（terminate + 非阻塞 waitpid + 清 .part 残片）。
-
 local install_remove, install_download, install_cache, install_comic
-
-
 --- 把 env 上的绑定落到模块内的 BC 表（setup 期调用一次）。
 function M.init(env)
     BC.BOOK_DIR = Paths.bookDir()
     BC.bookCacheStem = env.bookCacheStem
     BC.writeComicMark = env.writeComicMark
 end
-
 M.comicPathOf = comicPathOf
 M.markComicBook = markComicBook
 M.packRange = packComicRange
-
 return M

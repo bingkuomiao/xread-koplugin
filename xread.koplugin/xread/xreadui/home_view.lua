@@ -19,7 +19,6 @@ local Layout = require("xread.home.layout")
 local IconRegistry = require("xread.xreadui.icon_registry")
 local Events = require("xread.home.events")
 local U = require("xread.xreadui.util")
-
 local HomeWidget = InputContainer:extend{
     name = "xread_home",
     -- 0.7.64：插件自有窗口标记。KOReader 退出（Exit 事件）时由 XRead:onExit 按此标记
@@ -35,8 +34,6 @@ local HomeWidget = InputContainer:extend{
     _miu_closed = false,
     _quick_panel_pending = false,
 }
-
-
 function HomeWidget:_rebuild()
     local sp = Perf.seg("home_build")
     self:_clear_inactive_section_cache()
@@ -76,7 +73,6 @@ function HomeWidget:_rebuild()
     self[1] = children
     if previous and previous ~= children and previous.free then Cards.guard(previous.free, previous) end
 end
-
 -- KOReader may execute delayed Home dirty callbacks after a dialog has
 -- appeared. A lower home widget must never repaint over a foreground modal.
 local function foreground_over_home(home)
@@ -93,7 +89,6 @@ local function foreground_over_home(home)
     end
     return false
 end
-
 local function set_region_dirty(self, region)
     if foreground_over_home(self) then
         self._miu_occluded_stale = true
@@ -102,7 +97,6 @@ local function set_region_dirty(self, region)
     UIManager:setDirty(self, function() return "ui", region end)
     return true
 end
-
 function HomeWidget:_mark_dirty(kind, previous_region)
     if foreground_over_home(self) then
         -- Keep just one coalesced retry. The live Home layer may continue
@@ -179,7 +173,6 @@ function HomeWidget:_mark_dirty(kind, previous_region)
         Repaint.setDirty(self, "ui", self.dimen or nil)
     end
 end
-
 function HomeWidget:update(opts, refresh_kind)
     local previous_region
     if refresh_kind == "section" and self.section_dimen then previous_region = self.section_dimen:copy()
@@ -206,7 +199,6 @@ function HomeWidget:update(opts, refresh_kind)
     self:_mark_dirty(refresh_kind or "full", previous_region)
     return self
 end
-
 function HomeWidget:updateHeader(fields)
     fields=type(fields)=="table" and fields or {}
     self.opts=self.opts or {}
@@ -284,7 +276,6 @@ function HomeWidget:updateHeader(fields)
     set_region_dirty(self, region)
     return true
 end
-
 function HomeWidget:updateDashboard(fields)
     fields=type(fields)=="table" and fields or {}
     self.opts=self.opts or {}
@@ -293,7 +284,6 @@ function HomeWidget:updateDashboard(fields)
     local changed_region
     local changed=false
     local fallback=false
-
     local text_mapping={
         clock_text={ref="clock",default="--:--"},
         date_text={ref="date",default=""},
@@ -316,7 +306,6 @@ function HomeWidget:updateDashboard(fields)
             end
         end
     end
-
     -- Statistics cards contain independent check-in cells, so updating only a
     -- TextWidget is no longer enough. Replace just the relevant card in the
     -- static layer; the recent-reading cover and shelf stay untouched.
@@ -339,7 +328,6 @@ function HomeWidget:updateDashboard(fields)
             if self.opts.show_local_stats~=false then fallback=true end
         end
     end
-
     if not changed then return true end
     local mode=tostring(self.opts.embedded_stats_mode or 'both')
     local classic=self.opts.show_clock_card==false and self.opts.show_local_stats==false
@@ -359,7 +347,6 @@ function HomeWidget:updateDashboard(fields)
     set_region_dirty(self, region)
     return true
 end
-
 function HomeWidget:updateSection(opts)
     local started=os.clock()
     opts = opts or {}
@@ -382,7 +369,6 @@ function HomeWidget:updateSection(opts)
     self.opts.shelf_pages = opts.shelf_pages or self.opts.shelf_pages
     self.opts.section_cache_key = opts.section_cache_key or self.opts.section_cache_key
     self.opts.section_revision = opts.section_revision or self.opts.section_revision
-
     local m = self._metrics_cache
     local root = self[1]
     local sw, sh = Screen:getWidth(), Screen:getHeight()
@@ -427,8 +413,6 @@ function HomeWidget:updateSection(opts)
         "cpu_ms=",tostring(math.floor((os.clock()-started)*1000+.5)),"refresh=ui_then_full")
     return self
 end
-
-
 function HomeWidget:updateHero(hero)
     self.opts = self.opts or {}
     self.opts.hero = hero
@@ -457,7 +441,6 @@ function HomeWidget:updateHero(hero)
     self:_mark_dirty("content", previous_region)
     return self
 end
-
 function HomeWidget:updateBook(book_id)
     local key=tostring(book_id or "")
     if key=="" then return false end
@@ -496,7 +479,6 @@ function HomeWidget:updateBook(book_id)
     logger.info("[XRead][HomeBook] updated", "book=",key,"w=",tostring(slot.w),"h=",tostring(slot.h))
     return true
 end
-
 function HomeWidget:init()
     self.key_events = self.key_events or {}
     local function addKey(name, keys)
@@ -521,7 +503,6 @@ function HomeWidget:init()
     end
     self:_rebuild()
 end
-
 function HomeWidget:onShelfNext()
     self:_notify_resume_interaction("page-next")
     if self.opts and self.opts.on_shelf_page then self.opts.on_shelf_page(1) end
@@ -532,7 +513,6 @@ function HomeWidget:onShelfPrevious()
     -- 0.6.276：首页是第 0 页，PgBack 没有上一页，不动作（与左箭头/向左滑一致）。
     return true
 end
-
 function HomeWidget:onMenu()
     self:_notify_resume_interaction("menu")
     logger.info("[XRead][Home] physical menu")
@@ -557,7 +537,6 @@ function HomeWidget:onHome()
     logger.info("[XRead][Home] home consumed at root")
     return true
 end
-
 function HomeWidget:onSetDimensions()
     return self:_schedule_dimension_refresh()
 end
@@ -572,7 +551,6 @@ function HomeWidget:_close_rotation_transients()
         end
     end
 end
-
 function HomeWidget:_capture_pending_dimensions()
     self._pending_screen_w=Screen:getWidth()
     self._pending_screen_h=Screen:getHeight()
@@ -580,7 +558,6 @@ function HomeWidget:_capture_pending_dimensions()
     self._pending_dimension_refresh=true
     return true
 end
-
 function HomeWidget:_commit_pending_dimensions(force_rebuild)
     local sw,sh=Screen:getWidth(),Screen:getHeight()
     local rotation=Screen.getRotationMode and Screen:getRotationMode() or nil
@@ -595,7 +572,6 @@ function HomeWidget:_commit_pending_dimensions(force_rebuild)
     self:_rebuild()
     return true
 end
-
 function HomeWidget:_schedule_dimension_refresh()
     self._dimension_refresh_generation = (tonumber(self._dimension_refresh_generation) or 0) + 1
     local generation = self._dimension_refresh_generation
@@ -604,13 +580,11 @@ function HomeWidget:_schedule_dimension_refresh()
         self._dimension_refresh_task=nil
     end
     self:_capture_pending_dimensions()
-
     -- Parked Home and the lock-screen path must stay completely passive. The
     -- latest geometry is applied once, immediately before Home becomes active.
     if self._miu_input_suspended==true or self._miu_device_suspended==true then
         return true
     end
-
     local last_w,last_h,last_rotation,stable,attempts=nil,nil,nil,0,0
     local task
     task=function()
@@ -646,7 +620,6 @@ function HomeWidget:_schedule_dimension_refresh()
 end
 function HomeWidget:onScreenResize() return self:_schedule_dimension_refresh() end
 function HomeWidget:onRotation() return self:_schedule_dimension_refresh() end
-
 function HomeWidget:onCloseWidget()
     self._miu_closed = true
     self._dimension_refresh_generation=(tonumber(self._dimension_refresh_generation) or 0)+1
@@ -659,7 +632,6 @@ function HomeWidget:onCloseWidget()
     if live_widget == self then live_widget = nil end
     if self.opts and self.opts.on_close then Cards.guard(self.opts.on_close, self) end
 end
-
 local HomeView = {}local function stacked_home_widgets()
     local rows = {}
     for _, window in ipairs(UIManager._window_stack or {}) do
@@ -792,7 +764,6 @@ function HomeView.resume(opts)
     Repaint.setDirty(live_widget, Repaint.transition_mode())
     return true
 end
-
 function HomeView.close(full_refresh)
     HomeView.prune_duplicates()
     if live_widget and not live_widget._miu_closed then UIManager:close(live_widget) end
@@ -849,7 +820,6 @@ function HomeView.shelf_thumbnail_size(oversample)
     local card_h=math.max(1,math.floor(sh*.30))
     return Cards.shelf_cover_target_size(card_w,card_h,oversample)
 end
-
 function HomeView.update_book(book_id)
     if not HomeView.is_shown() or not live_widget.updateBook then return false end
     local ok, updated = Cards.guard(live_widget.updateBook, live_widget, book_id)
@@ -904,8 +874,6 @@ HomeWidget._open_quick_panel_from_gesture = Events._open_quick_panel_from_gestur
 HomeWidget.onHomeQuickPanelSwipe = Events.onHomeQuickPanelSwipe
 HomeWidget.onHomeQuickPanelPanRelease = Events.onHomeQuickPanelPanRelease
 HomeWidget.onHomeShelfSwipe = Events.onHomeShelfSwipe
-
-
 -- 0.6.282：layout层装配（模块函数挂回 HomeWidget）
 HomeWidget._add = Layout._add
 HomeWidget._metrics = Layout._metrics
@@ -920,5 +888,4 @@ HomeWidget._build_sections = Layout._build_sections
 HomeWidget._section_cache_id = Layout._section_cache_id
 HomeWidget._clear_inactive_section_cache = Layout._clear_inactive_section_cache
 HomeWidget._remember_section_layer = Layout._remember_section_layer
-
 return HomeView

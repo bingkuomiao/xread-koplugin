@@ -2,9 +2,7 @@ local Safe = require("xread.core.err").scope("transientguard")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local DialogTransition = require("xread.xreadui.dialog_transition")
-
 local M = {}
-
 -- Keep XRead modal surfaces exclusive without touching full-screen views,
 -- progress overlays or toasts. A new primary panel retires the previous primary
 -- panel before it is submitted to UIManager.
@@ -38,5 +36,4 @@ function M.close_all(except)
     end
     return closed
 end
-
 return M

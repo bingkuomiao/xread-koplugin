@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/menus/cache.lua
-
 local Safe = require("xread.core.err").scope("cache")
 local M, P = {}, require("xread.menus.prelude")
 -- 0.6.248：轻提示走 MessageBox.toast，不再绕 XRead:toast
@@ -12,7 +11,6 @@ local _, T, Repaint, MenuBuilder = P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
     local XRead =
         env.XRead
-
     function XRead:cacheDepthCount()
         local v = tostring(self:getSetting("cache_depth", "50") or "50")
         if v == "none" or v == "" then return nil end
@@ -21,7 +19,6 @@ function M.setup(env)
         if not n or n < 1 then return 50 end
         return n
     end
-
     function XRead:cacheDepthLimit()
         local v = tostring(self:getSetting("cache_depth", "50") or "50")
         if v == "none" or v == "" then return 0 end
@@ -30,7 +27,6 @@ function M.setup(env)
         if not n or n < 1 then n = 50 end
         return n
     end
-
     function XRead:showCacheManage()
         local VerticalGroup, HorizontalGroup, HorizontalSpan, VerticalSpan,
             FrameContainer, CenterContainer, LeftContainer, RightContainer,
@@ -47,17 +43,14 @@ function M.setup(env)
         local seg_h = row_h - Screen:scaleBySize(14)
         local seg_gap = Screen:scaleBySize(8)
         local dialog  -- forward
-
         local function closeSelf()
             Repaint.close(dialog)
         end
-
         local function refreshDialog()
             if dialog then Repaint.close(dialog) end
             Repaint.setDirty("all", Repaint.panel_mode())
             self:showCacheManage()
         end
-
         -- ---------- 版式零件（与设置页共用 menu_builder） ----------
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
@@ -67,11 +60,9 @@ function M.setup(env)
         }
         local groupTitle = MB.group_title
         local card, ctlRow = MB.card, MB.ctl_row
-
         -- 0.6.230：分段按钮收到 xread.ui.setting_rows（与设置页/测试页同一份实现）
         local SettingRows = require("xread.ui.setting_rows")
         local SegButton = SettingRows.segButton(Font:getFace("cfont", 15))
-
         -- ---------- 前端缓存预加载章节（− n ＋） ----------
         local step_btn_w = Screen:scaleBySize(46)
         local value_w = Screen:scaleBySize(62)
@@ -107,7 +98,6 @@ function M.setup(env)
             stepButton("＋", 1),
         }
         local stepper_row = ctlRow(_("前端缓存预加载章节"), stepper)
-
         -- ---------- 后端缓存预加载章节（50 章 / 100 章 / 全部） ----------
         local DEPTH_OPTIONS = {
             { key = "50", label = _("50 章") },
@@ -134,7 +124,6 @@ function M.setup(env)
             end
         end
         local depth_row = ctlRow(_("后端缓存预加载章节"), depth_group)
-
         -- ---------- 实际总占用：取值 / 格式化 / 原地刷新（0.6.203） ----------
         -- 0.6.159 起这里把两套额度之外的真实占用摆出来（合计 + 明细）。
         -- 旧实现是一次性 IIFE：算完就把两个 TextWidget 埋进树里、外面不留引用，
@@ -147,12 +136,10 @@ function M.setup(env)
         local lfs = require("libs/libkoreader-lfs")
         local LocalUtil
         Safe.safe(function() LocalUtil = require("xread.core.local_util") end)
-
         local function cacheBaseDir()
             local root = self.chapter_cache and self.chapter_cache.root or ""
             return tostring(root):match("(.*)/chapters$")
         end
-
         -- 漫画判定：先看条目自带的显式标记/分类，再看落盘的 _.comic 标记。
         local function isComicEntry(book)
             if type(book) ~= "table" then return false end
@@ -170,7 +157,6 @@ function M.setup(env)
             end
             return false
         end
-
         -- 缓存目录里的封面按 <djb2(bookUrl)>-<md5>.png 命名；
         -- 目录元数据按 chapters_<hash64(bookUrl)>.json 命名。
         -- 把当前书架里的书做成「指纹 -> 小说/漫画」映射，才能把这两块占用拆开。
@@ -191,7 +177,6 @@ function M.setup(env)
             end
             return cover_map, meta_map
         end
-
         local function eachFile(dir, fn)
             if not dir then return end
             local ok, iter, obj = Safe.probe(lfs.dir, dir)
@@ -206,7 +191,6 @@ function M.setup(env)
                 end
             end
         end
-
         local function dirBytesByType(dir, key_fn)
             local out = { novel = 0, comic = 0 }
             eachFile(dir, function(name, _path, size)
@@ -215,7 +199,6 @@ function M.setup(env)
             end)
             return out
         end
-
         -- 只删除能明确归到当前书架某本书的文件；shelf.json / 未知孤儿一律不碰。
         local function usageNumbers()
             local text_b, comic_b = 0, 0
@@ -391,10 +374,8 @@ function M.setup(env)
         -- 0.6.235：漫画包比章节大得多，档位单独一套（64/128/256M），默认 128M
         local comic_row = quotaRow(_("前端漫画预缓存额度"), "comic_cache_mb", 128,
             clearComicCache, _("漫画缓存"), { 64, 128, 256 })
-
         local novel_usage, usage_total_tw, usage_detail_tw = usageBlock(novelUsageTexts)
         local comic_usage = usageBlock(comicUsageTexts)
-
         -- 验收钩子（XREAD_AUTOTEST）：只读「屏上数字 / 重新扫盘的数字」与两个清除入口，
         -- 供 TC-36 核对「清除后必须刷新」。生产环境（非 autotest）不建这个表。
         if Autotest.enabled() then
@@ -411,7 +392,6 @@ function M.setup(env)
                 end,
             }
         end
-
         -- ---------- 0.6.151（D15）：漫画三个「只在 settings 里、没有入口」的开关 ----------
         -- comic_chapters / comic_open_budget / comic_pages_limit 以前只能改配置文件，
         -- 真机上用户没法调「预取几话 / 首话等多久 / 首屏先下几页」，出问题只能猜。
@@ -493,7 +473,6 @@ function M.setup(env)
             { key = "1800", label = _("30 分钟") },
             { key = "3600", label = _("1 小时") },
         })
-
         -- ---------- 组装（0.6.229：小说 / 漫画 / 目录） ----------
         -- 额度跟随各自分区：小说区放章节额度 + 小说实际占用，
         -- 漫画区放漫画额度 + 漫画实际占用；不再单独保留「额度」区。
@@ -512,7 +491,6 @@ function M.setup(env)
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-
         -- 点空白 / 返回键关闭：所有改动已经即时保存，这里不需要再 saveDraft
         dialog = MB.card_panel{
             title = _("缓存管理"), rows = rows,
@@ -523,7 +501,5 @@ function M.setup(env)
             on_close = closeSelf,
         }
     end
-
 end
-
 return M

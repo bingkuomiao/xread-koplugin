@@ -70,11 +70,8 @@ local function openLog()
 end
 local ReadingStats = InputContainer:extend{ _xread_owned = true }
 local scaled = UiKit.scaled
-
 local clamp = require("xread.ui.metrics").clamp
-
 local fillRound = UiKit.fill_round
-
 local function fmtDuration(sec)
     sec = math.max(0, math.floor(tonumber(sec) or 0))
     local h = math.floor(sec / 3600)
@@ -102,7 +99,6 @@ function ReadingStats.record(book_name, seconds)
     s:flush()
 end
 local function inRange(key, tab, now)
-
     local today = os.date("*t", now)
     if tab == "Day" then
         return key == os.date("%Y-%m-%d", now)
@@ -330,7 +326,6 @@ local function loadWeekDays(now)
     end
     return days
 end
-
 -- 首页右侧卡片用：本周（周一起）每天阅读时长汇总。
 -- 注意：必须定义在局部函数 loadData / loadWeekDays 之后。
 local function getHomeStats()
@@ -528,7 +523,6 @@ function ReadingStats:buildContent()
         T(_("读过 %1 本"), tostring(book_count)),
         T(_("读完 %1 本"), tostring(data.finished or 0)),
         T(_("阅读 %1 天"), tostring(day_count)),
-
     }
     local stat_row = HorizontalGroup:new{ align = "center" }
     local slot = math.floor(overview_w / #stat_items)
@@ -716,10 +710,8 @@ function ReadingStats:paintTo(bb, x, y)
     if self._card then self._card:paintTo(bb, x + L.left, y + L.top) end
 end
 function ReadingStats:onTap(_arg, ges)
-    local card = self._card
-    if card and card.dimen and ges and ges.pos and card.dimen:contains(ges.pos) then
-        return true
-    end
+    -- 0.7.92：阅读记录是整屏弹出页（卡片占满屏幕，没有页外区域），按整屏例外规则
+    -- 支持点页面空白区域关闭；页签/关闭按钮等子控件会先消费自己的 Tap，不会走到这里。
     self:close()
     return true
 end

@@ -16,17 +16,13 @@ local UIManager = require("ui/uimanager")
 local Repaint = require("xread.xreadui.repaint")
 local Err = require("xread.core.err")
 local Geom = require("ui/geometry")
-
 local M = {}
-
 local live_by_channel = {}
-
 local function still_shown(widget)
     if not widget then return false end
     local ok, shown = Safe.safe(function() return UIManager:isWidgetShown(widget) end)
     return ok and shown == true
 end
-
 --- 当前通道里仍在屏的实例；引用已失效时顺手清掉。
 function M.live(channel)
     local widget = live_by_channel[channel]
@@ -36,7 +32,6 @@ function M.live(channel)
     end
     return widget
 end
-
 --- 关闭一个弹层。默认先摘掉 dialog_card 注册表，避免关闭后 dismissAll 再关一次。
 --- opts.repaint=false 时只 close widget，由调用方自己合并刷新（进度卡 on_close 用）。
 function M.close(widget, opts)
@@ -67,14 +62,12 @@ function M.close(widget, opts)
     end
     return true
 end
-
 function M.close_channel(channel, opts)
     local widget = live_by_channel[channel]
     live_by_channel[channel] = nil
     if not widget then return false end
     return M.close(widget, opts)
 end
-
 --- 入栈一个弹层。
 --- @param widget table 已构建好的 widget / Card
 --- @param opts table
@@ -173,9 +166,7 @@ function M.show(widget, opts)
     end
     return widget
 end
-
 function M.is_shown(widget)
     return still_shown(widget)
 end
-
 return M

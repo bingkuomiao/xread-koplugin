@@ -4,14 +4,11 @@ local Timer = require("xread.core.timer")
 local _ = require("gettext")
 local ActivityStatus = require("xread.core.activity_status")
 local HomeDate = require("xread.home.home_date")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     local BackendProbe = env.BackendProbe
-
     function XRead:_startHomeTicker(view)
         self:_stopHomeTicker()
         if not view then return end
@@ -130,15 +127,11 @@ function M.setup(env)
         -- 先立刻测一次连接
         Timer.after(Timer.key_for(self, "tick"), 0.5, tick)
     end
-
     function XRead:_stopHomeTicker()
         if self._home_timer then
             Timer.cancel(Timer.key_for(self, "tick"))
             self._home_timer = nil
         end
     end
-
-
 end
-
 return M

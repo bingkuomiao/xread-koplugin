@@ -9,9 +9,7 @@ local UICommon = require("xread.ui.ui_common")
 local IconRegistry = require("xread.xreadui.icon_registry")
 local MenuBuilder = require("xread.ui.menu_builder")
 local _ = require("gettext")
-
 local M = {}
-
 -- 0.7.91：判断缓存的面板引用是否仍在 UIManager 真实窗口栈上。
 -- 若面板被 Page/ReaderUI 切换或系统回收静默关掉、却没走 dismiss()，引用仍在、
 -- 面板其实已不在屏，此时旧去重逻辑会一直「复用」而不新建，表现为点更多完全没反应。
@@ -26,11 +24,9 @@ local function panel_alive(w)
     return false
 end
 M.panel_alive = panel_alive
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
-
 -- ---------- 更多面板（首页 ≡ / 设置入口） ----------
 -- 通用：标题 + 一列功能行 + 点空白/返回键关闭的全屏浮层
 function XRead:showMoreListPanel(title, items, opts)
@@ -112,7 +108,6 @@ function XRead:showMoreListPanel(title, items, opts)
         text = nil, width = nil, height = nil, callback = nil, face = nil,
         icon = nil, chevron = false, inset_style = false,
     }
-
     function MoreRow:init()
         local hpad = Screen:scaleBySize(14)
         local icon_size = Screen:scaleBySize(24)
@@ -161,12 +156,10 @@ function XRead:showMoreListPanel(title, items, opts)
         self.dimen = Geom:new{ w = self.width, h = self.height }
         self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
     end
-
     function MoreRow:onTap()
         if self.callback then self.callback() end
         return true
     end
-
     -- 自动验收：打印每行的屏幕中心坐标，用例按「文字 → 坐标」点击。
     -- 原来 15c/29 是硬编码 y（495/596/…/1000），一加菜单项就全部点偏，
     -- 只能靠人去数行数改坐标。这里让面板自己报位置，增删条目不用再动用例。
@@ -323,7 +316,7 @@ function XRead:showMoreListPanel(title, items, opts)
         margin = edge_margin,
         -- 0.7.90：贴边/半屏面板（更多、设置等）不压暗全屏，只刷新白色面板自身区域。
         -- 原来 alpha 遮罩会让整屏重画：点击更多时先整屏压暗（黑）再出现白面板。
-        dim_backdrop = not flush,
+        dim_backdrop = true,   -- 0.7.92：保留压暗；[partial] 上屏不再整屏反相黑闪
     }
     dialog._owner = self
     self._more_panel_view = dialog
@@ -333,7 +326,5 @@ function XRead:showMoreListPanel(title, items, opts)
         Safe.safe(opts.on_rows_built, rows_map)
     end
 end
-
 end
-
 return M

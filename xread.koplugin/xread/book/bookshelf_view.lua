@@ -8,16 +8,12 @@ local BookFilter = require("xread.book.book_filter")
 local Timer = require("xread.core.timer")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
-
 local SHARED = require("xread.core.shared")
 local wallClock = require("xread.core.wall_clock").now
 local logger = require("logger")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
-
     function XRead:showBookshelf(page, cached_books)
         Perf.begin("shelf_build")
         local want_last = (page == "last" or page == -1)
@@ -157,5 +153,4 @@ function M.setup(env)
         end)
     end
 end
-
 return M

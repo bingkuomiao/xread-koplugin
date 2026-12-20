@@ -10,9 +10,7 @@
 --
 -- 口径：**标题编号优先，取不到才回退列表下标**；总数同样取「最后一条的编号」，取不到用后端 total。
 -- 只放纯函数，不 require KOReader 任何模块，便于 tests 直接跑。
-
 local M = {}
-
 -- 中文数字 → 阿拉伯数字（章节号用）。后端常返回「第一百二十一章」，
 -- 比「第121章」宽一倍，会把标题和右侧「在读」挤出屏幕。
 local CN_DIGITS = {
@@ -20,7 +18,6 @@ local CN_DIGITS = {
     ["五"] = 5, ["六"] = 6, ["七"] = 7, ["八"] = 8, ["九"] = 9,
 }
 local CN_UNITS = { ["十"] = 10, ["百"] = 100, ["千"] = 1000 }
-
 function M.cnToNumber(s)
     local total, section, digit = 0, 0, 0
     local i = 1
@@ -46,7 +43,6 @@ function M.cnToNumber(s)
     end
     return total + section + digit
 end
-
 -- 判断一节纯数字串是否已是阿拉伯数字（半角/全角）。不能用 [0-9０-９] 字节字符类：
 -- Lua 按字节匹配，「四」「五」「九」的首字节落在全角数字的字节范围内会误判。
 function M.isArabicDigits(s)
@@ -63,7 +59,6 @@ function M.isArabicDigits(s)
     end
     return true
 end
-
 -- 「第NN章」里的中文数字规范成阿拉伯数字；已是阿拉伯数字原样保留。
 local function normalizeChapterNo(no)
     local inner = no:match("^第%s*(.-)%s*章$")
@@ -74,13 +69,11 @@ local function normalizeChapterNo(no)
     if n > 0 then return "第" .. tostring(n) .. "章" end
     return no
 end
-
 -- 0.7.17：全角数字统一转半角。Lua 的 %d 与 tonumber 只认 ASCII，而「第１２３章」在
 -- 网文标题里是真实写法：字符类认全角、取号处的 %d 不认，于是取不到号 → pos/total 回退
 -- 下标，目录「共 N 章」和左栏章号对不上。按字面串逐个替换，绝不写 [０-９] 字节字符类：
 -- Lua 模式按字节匹配，那会把三字节字符劈开，还会误伤含 0x90-0x99 续字节的汉字。
 local FULL_DIGITS = { "０", "１", "２", "３", "４", "５", "６", "７", "８", "９" }
-
 local function toHalf(s)
     -- 0.7.34：全角数字在 UTF-8 里以 EF BC 开头；普通标题没有则直接返回，
     -- 避免每次解析章号都做 10 次全角字符 find（目录/页尾/首页热路径高频调用）。
@@ -94,7 +87,6 @@ local function toHalf(s)
     end
     return out
 end
-
 -- 把已转半角的标题拆成「章节号 + 正文标题」。
 -- 0.7.34：number() 原来先 toHalf 再调 split() 又 toHalf 一遍，拆出内部版本避免重复转换。
 local function splitHalf(s)
@@ -107,14 +99,12 @@ local function splitHalf(s)
     rest = rest:match("^%s*(.-)$") or rest
     return no, rest
 end
-
 -- 把标题拆成「章节号 + 正文标题」。拆不出来就整段当标题（序章/番外/停更通知不硬塞编号）。
 -- 0.7.17：入口先转半角，所以字符类里不再需要 ０-９（少一段字节集，也少一次误判机会）。
 function M.split(text)
     local s = toHalf(tostring(text or ""))
     return splitHalf(s)
 end
-
 --- 取标题里的章号（阿拉伯数字）。取不到返回 nil。漫画的「话」同样算章号。
 function M.number(text)
     local s = toHalf(tostring(text or ""))
@@ -134,7 +124,6 @@ function M.number(text)
     end
     return nil
 end
-
 --- 当前章号 + 总数（标题编号优先，取不到回退列表下标 / 后端 total）。
 -- @param chapters 章节表（可为 nil）
 -- @param index 1-based 列表下标
@@ -147,7 +136,6 @@ function M.pos(chapters, index, total)
     local m = type(chapters) == "table" and M.total(chapters, total) or total
     return n or index, m
 end
-
 --- posFromDur：dur（0-based 进度下标）→ 标题口径章号，供书架进度落盘。
 -- 纯函数、不抛错：chapters 缺失或异常时返回 nil，调用方据此跳过落盘。
 -- 0-based 与 1-based 的换算只在这里出现一次，避免各调用点各自 +1 加错。
@@ -158,12 +146,10 @@ function M.posFromDur(chapters, dur_index, total)
     local no, tot = M.pos(chapters, zero + 1, total)
     return tonumber(no), tonumber(tot)
 end
-
 -- 0.7.34：目录/页尾/工具栏每次 pos() 都会调 total() 倒扫章节目录；同一 chapters
 -- 表在渲染热路径里反复传入，按弱键缓存结果，只在长度或最后一条标题变化时重算。
 -- 整本都无可解析编号时 found=nil，仍按调用方传入的兜底 total 返回，不把兜底值缓存死。
 local total_cache = setmetatable({}, { __mode = "k" })
-
 --- 总章数：最后一条可解析的编号。整本都没有编号时回退 total。
 function M.total(chapters, total)
     total = tonumber(total) or 0
@@ -185,7 +171,6 @@ function M.total(chapters, total)
     total_cache[chapters] = { n = n, last_title = last_title, found = found }
     return found or total
 end
-
 --- 目录行/工具栏共用的「第N章 标题」文本（编号已归一化，无编号条目原样返回）。
 function M.label(text)
     local s = tostring(text or "")
@@ -195,5 +180,4 @@ function M.label(text)
     if rest == "" then return no end
     return no .. " " .. rest
 end
-
 return M

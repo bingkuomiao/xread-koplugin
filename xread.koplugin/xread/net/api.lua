@@ -12,22 +12,17 @@
 --   3) tcp_probe：探活用的同步 TCP connect，只允许子进程调用（不碰 UI）。
 -- 不接管重试、鉴权、JSON 解析；这些仍归 client / updater 的业务层。
 local ltn12 = require("ltn12")
-
 local Api = {}
-
 Api.DEFAULT_TIMEOUT = 12
-
 local function http_client()
     -- 动态取，保证测试替换 package.loaded["xread.net.http_client"] 后立即生效。
     return require("xread.net.http_client")
 end
-
 --- 发起任意 socket.http 请求。
 --- @return ok(boolean), code(number|nil), headers(table|nil), err(string|nil)
 function Api.request(req, timeout)
     return http_client().request(req, timeout)
 end
-
 --- GET 到字符串。
 --- @param opts table { headers=table, timeout=number }
 --- @return ok, code, body, err_or_headers
@@ -44,7 +39,6 @@ function Api.get(url, opts)
     if not ok then return false, nil, body, tostring(err or body or "网络错误") end
     return true, tonumber(code) or 0, body, headers
 end
-
 --- POST 字符串到字符串。
 --- @param opts table { headers=table, timeout=number }
 function Api.post(url, body, opts)
@@ -62,7 +56,6 @@ function Api.post(url, body, opts)
     if not ok then return false, nil, out, tostring(err or out or "网络错误") end
     return true, tonumber(code) or 0, out, headers
 end
-
 local function map_socket_err(err)
     local msg = tostring(err or "connect failed")
     if msg:find("timeout", 1, true) then return "连接超时" end
@@ -79,7 +72,6 @@ local function map_socket_err(err)
     end
     return msg
 end
-
 --- 同步 TCP 探活。只允许在 fork 子进程里调用：主线程调用会阻塞 UI。
 --- @return ok(boolean), err(string|nil)
 function Api.tcp_probe(host, port, timeout)
@@ -95,5 +87,4 @@ function Api.tcp_probe(host, port, timeout)
     if not okc then return false, map_socket_err(err) end
     return true
 end
-
 return Api

@@ -1,23 +1,18 @@
 -- xread.koplugin/xread/net/client.lua 网络层：封装 xread-fpk /reader3/* 的接口
 -- 逻辑来自已实测通过的 test_network.lua，只依赖 KOReader 自带模块 (socket.http / ltn12 / dkjson)，无需额外安装 
-
 local Safe = require("xread.core.err").scope("client")
 local ltn12 = require("ltn12")
 local logger = require("logger")
 local Net = require("xread.net.api")
 local XUtil = require("xread.core.util")
 local Perf = require("xread.core.perf")
-
 local json = require("xread.core.json")
 if json.reason ~= "builtin" then
     logger.warn("xread [diag] json 实现=" .. tostring(json.reason))
 end
-
 local Client = {}
 Client.__index = Client
-
 Client.DEFAULT_TIMEOUT = 8
-
 local function urlencode(str)
     if not str then return "" end
     str = tostring(str):gsub("\r\n", "\n"):gsub("\n", "\r\n")
@@ -25,7 +20,6 @@ local function urlencode(str)
         return string.format("%%%02X", string.byte(c))
     end))
 end
-
 local function codePointToChar(cp)
     cp = tonumber(cp)
     if not cp or cp ~= cp then return "" end
@@ -51,16 +45,13 @@ local function codePointToChar(cp)
         0x80 + (math.floor(cp / 0x40) % 0x40),
         0x80 + (cp % 0x40))
 end
-
 local function htmlToText(s)
     if type(s) ~= "string" then return tostring(s or "") end
     local text = s
-
     text = text:gsub("<%s*script[^>]*>.-<%s*/%s*script%s*>", "")
     text = text:gsub("<%s*style[^>]*>.-<%s*/%s*style%s*>", "")
     text = text:gsub("<%s*script[^>]*>.*$", "")
     text = text:gsub("<%s*style[^>]*>.*$", "")
-
     local img_count = 0
     text = text:gsub("<img[^>]-src=[\"']([^\"']+)[\"'][^>]-/?>", function(src)
         img_count = img_count + 1
@@ -88,11 +79,9 @@ local function htmlToText(s)
     text = text:gsub("^[ \t\n]+", ""):gsub("[ \t\n]+$", "")
     return text
 end
-
 function Client:toText(html)
     return htmlToText(html)
 end
-
 function Client:syncSettings(get_setting, opts)
     if type(get_setting) ~= "function" then return self end
     opts = opts or {}
@@ -110,7 +99,6 @@ function Client:syncSettings(get_setting, opts)
     end
     return self
 end
-
 function Client:new(address)
     return setmetatable({
         address = address or "http://127.0.0.1:7777",
@@ -124,14 +112,12 @@ function Client:new(address)
         clientId = nil,
     }, self)
 end
-
 function Client:getClientId()
     if not self.clientId or self.clientId == "" then
         self.clientId = "xread-" .. tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
     end
     return self.clientId
 end
-
 function Client:health(opts)
     opts = opts or {}
     local t = tonumber(opts.timeout) or 2.5
@@ -143,13 +129,11 @@ function Client:health(opts)
     end
     return self:httpGet(self.address .. "/reader3/health", { timeout = t })
 end
-
 function Client:_persistAuth()
     if type(self.auth_sink) == "function" then
         Safe.safe(self.auth_sink, self)
     end
 end
-
 function Client:login(username, password)
     self.username, self.password = username, password
     Perf.begin("net_login")
@@ -168,7 +152,6 @@ function Client:login(username, password)
     self:_persistAuth()
     return res
 end
-
 function Client:apiUrl(router, params)
     local url = self.address .. "/reader3/" .. router .. "?v=" .. os.time()
     if self.accessToken then
@@ -183,7 +166,6 @@ function Client:apiUrl(router, params)
     end
     return url
 end
-
 function Client:_authHeaders(extra)
     local h = {
         ["Accept"] = "application/json",
@@ -202,9 +184,7 @@ function Client:_authHeaders(extra)
     end
     return h
 end
-
 local sanitizeJson = XUtil.sanitizeJson
-
 local function header_get(h, name)
     if type(h) ~= "table" then return nil end
     local v = h[name]
@@ -215,20 +195,17 @@ local function header_get(h, name)
     end
     return nil
 end
-
 local function parse_rev(v)
     if type(v) == "number" then return math.floor(v) end
     local s = tostring(v or "")
     return tonumber(s) or tonumber(s:match("bookshelf%-rev%-(%d+)"))
 end
-
 local function write_err(code, res, raw)
     local msg = type(res) == "table" and res.errorMsg or nil
     if not msg or msg == "" then msg = raw end
     if not msg or msg == "" then msg = "请求失败" end
     return "后端返回 " .. tostring(code or "?") .. "：" .. tostring(msg)
 end
-
 function Client:_captureShelfMeta(data, headers)
     local rev = parse_rev(header_get(headers, "x-bookshelf-revision"))
         or parse_rev(header_get(headers, "etag"))
@@ -239,14 +216,12 @@ function Client:_captureShelfMeta(data, headers)
     end
     return rev
 end
-
 function Client:_ensureShelfRev()
     if self.bookshelf_revision ~= nil then return self.bookshelf_revision end
     local ok = Safe.safe(function() self:getBookshelf() end)
     if not ok then return nil end
     return self.bookshelf_revision
 end
-
 local function isAuthFailure(code, data)
     code = tonumber(code)
     if code == 401 or code == 403 then return true end
@@ -266,7 +241,6 @@ local function isAuthFailure(code, data)
     end
     return false
 end
-
 function Client:_rawGet(url, timeout, extra_headers)
     local chunks = {}
     local ok, code, headers, err = Net.request({
@@ -286,7 +260,6 @@ function Client:_rawGet(url, timeout, extra_headers)
     end
     return true, code, data, body, headers
 end
-
 function Client:_rawPost(url, obj, timeout, extra_headers)
     local payload = json.encode(obj)
     local chunks = {}
@@ -312,7 +285,6 @@ function Client:_rawPost(url, obj, timeout, extra_headers)
     end
     return true, code, data, body, resp_headers
 end
-
 function Client:_reauthorize()
     if self._reauthorizing then return false end
     if self.username == nil or self.password == nil then return false end
@@ -331,7 +303,6 @@ function Client:_reauthorize()
     if not ok then self.accessToken = nil end
     return ok
 end
-
 local function clean_url(url)
     local u = tostring(url or "")
     if u == "" then return u end
@@ -344,7 +315,6 @@ local function clean_url(url)
     return (u:gsub("([^:])//+", "%1/"))
 end
 Client.clean_url = clean_url
-
 function Client:_request(method, url, obj, opts)
     opts = opts or {}
     url = clean_url(url)
@@ -363,7 +333,6 @@ function Client:_request(method, url, obj, opts)
     end
     return ok, code, data, raw, headers
 end
-
 function Client:httpGet(url, opts)
     local ok, code, data, raw = self:_request("GET", url, nil, opts)
     local path = tostring(url):match("^[^?]*" ) or tostring(url)
@@ -374,7 +343,6 @@ function Client:httpGet(url, opts)
     assert(data, "JSON 解析失败 @" .. path)
     return data
 end
-
 function Client:httpPost(url, obj, opts)
     if opts == true then opts = { retry = true } end        -- 兼容旧的布尔第三参
     opts = opts or {}
@@ -400,7 +368,6 @@ function Client:httpPost(url, obj, opts)
     end
     return data
 end
-
 function Client:getBookshelf(_refresh, opts)
     opts = opts or {}
     Perf.begin("net_bookshelf")
@@ -422,7 +389,6 @@ function Client:getBookshelf(_refresh, opts)
     if type(data) == "table" and type(data.books) == "table" then return data.books end
     return data or {}
 end
-
 function Client:_writeJson(path, payload, opts)
     opts = opts or {}
     local url = self:apiUrl(path)
@@ -432,7 +398,6 @@ function Client:_writeJson(path, payload, opts)
     if ok and type(res) == "table" then self:_captureShelfMeta(res.data, headers) end
     return ok, code, res, raw, headers
 end
-
 function Client:_shelfWrite(path, build, opts)
     opts = opts or {}
     local retries = tonumber(opts.retries) or 2
@@ -465,13 +430,11 @@ function Client:_shelfWrite(path, build, opts)
     end
     error(last or "书架写入失败", 0)
 end
-
 function Client:saveBooks(books, opts)
     local res = self:_shelfWrite("saveBooks", function() return books end, opts or {})
     if type(res.data) == "table" and type(res.data.books) == "table" then return res.data.books end
     return res.data or true
 end
-
 function Client:batchBooks(books, mode, opts)
     opts = opts or {}
     local m = mode or opts.mode or "upsert"
@@ -480,14 +443,12 @@ function Client:batchBooks(books, mode, opts)
     end, opts)
     return res.data or {}
 end
-
 function Client:reorderBooks(bookUrls, opts)
     local res = self:_shelfWrite("bookshelf/order", function(rev)
         return { bookUrls = bookUrls, expectedRevision = rev }
     end, opts or {})
     return res.data or {}
 end
-
 function Client:getBookInfo(book, opts)
     opts = opts or {}
     if type(book) ~= "table" then return nil end
@@ -499,7 +460,6 @@ function Client:getBookInfo(book, opts)
     if type(data) ~= "table" then return nil end
     return data
 end
-
 function Client:getChapterList(book, opts)
     opts = opts or {}
     local refresh = opts.refresh
@@ -523,7 +483,6 @@ function Client:getChapterList(book, opts)
     assert(res.isSuccess, "获取目录失败: " .. tostring(res.errorMsg))
     return res.data or {}
 end
-
 function Client:getBookContent(chapter, book)
     if type(chapter) ~= "table" then return nil end
     Perf.begin("net_content")
@@ -537,7 +496,6 @@ function Client:getBookContent(chapter, book)
     assert(res.isSuccess, "获取正文失败: " .. tostring(res.errorMsg))
     return htmlToText(res.data or "")
 end
-
 function Client:getBookContentRaw(chapter, book, opts)
     if type(chapter) ~= "table" then return nil end
     opts = opts or {}
@@ -550,7 +508,6 @@ function Client:getBookContentRaw(chapter, book, opts)
     assert(res.isSuccess, "获取正文失败: " .. tostring(res.errorMsg))
     return res.data or ""
 end
-
 function Client:extractImageUrls(html)
     local urls = {}
     if type(html) ~= "string" then return urls end
@@ -595,7 +552,6 @@ function Client:extractImageUrls(html)
     end
     return urls
 end
-
 function Client:saveBookProgress(book, index, opts)
     opts = opts or {}
     local event_at = tonumber(opts.clientUpdatedAt) or XUtil.nowMs()
@@ -631,7 +587,6 @@ function Client:saveBookProgress(book, index, opts)
     end
     return res
 end
-
 function Client:saveProgressBatch(items, opts)
     opts = opts or {}
     local cid = opts.clientId or self:getClientId()
@@ -667,7 +622,6 @@ function Client:saveProgressBatch(items, opts)
     self:_captureShelfMeta(res.data, headers)
     return res.data or {}
 end
-
 function Client:getServerVersion()
     local last_err
     local ok, res, res_text = Safe.safe(function()
@@ -691,7 +645,6 @@ function Client:getServerVersion()
     end
     return nil, last_err
 end
-
 function Client:getShelfBookWithCacheInfo(opts)
     opts = opts or {}
     local res = self:httpGet(self:apiUrl("getShelfBookWithCacheInfo"),
@@ -706,7 +659,6 @@ function Client:getShelfBookWithCacheInfo(opts)
     if data.bookUrl or data.name then return { data } end
     return data
 end
-
 function Client:cachedChapterCountOf(books, book)
     if type(books) ~= "table" or not book then return nil end
     local want = tostring(book.bookUrl or "")
@@ -717,13 +669,11 @@ function Client:cachedChapterCountOf(books, book)
     end
     return nil
 end
-
 function Client:getBookSources()
     local res = self:httpGet(self:apiUrl("getBookSources"), { timeout = 8 })
     assert(res.isSuccess, "获取书源失败: " .. tostring(res.errorMsg))
     return res.data or {}
 end
-
 function Client:searchBook(key, sourceUrl, timeout)
     local ok_res, res = Safe.safe(function()
         return self:httpPost(self:apiUrl("searchBook"), {
@@ -734,7 +684,6 @@ function Client:searchBook(key, sourceUrl, timeout)
     if not ok_res or not res.isSuccess then return {} end
     return res.data or {}
 end
-
 function Client:saveBook(book)
     local wc = book.wordCount
     if wc == nil then wc = "" else wc = tostring(wc) end
@@ -759,7 +708,6 @@ function Client:saveBook(book)
     if type(res.data) == "table" then return res.data end
     return true
 end
-
 function Client:setBookSource(old_url, new_url, source_url)
     local ok, code, res, raw, headers = self:_writeJson("setBookSource", {
         bookUrl = tostring(old_url or ""),
@@ -776,7 +724,6 @@ function Client:setBookSource(old_url, new_url, source_url)
     end
     return res.data or true
 end
-
 function Client:deleteBook(book)
     local ok, code, res, raw, headers = self:_writeJson("deleteBook", {
         bookUrl = tostring(book.bookUrl or ""),
@@ -791,7 +738,6 @@ function Client:deleteBook(book)
     self:_captureShelfMeta(type(res) == "table" and res.data or nil, headers)
     return type(res) == "table" and res.isSuccess == true
 end
-
 function Client:deleteBooks(books)
     local list = {}
     for _, b in ipairs(books or {}) do
@@ -814,16 +760,13 @@ function Client:deleteBooks(books)
     end
     return type(res) == "table" and res.isSuccess == true
 end
-
 function Client:deleteBookCache(book)
     local res = self:httpPost(self:apiUrl("deleteBookCache"), {
         bookUrl = book.bookUrl,
     }, { timeout = 10 })
     return res
 end
-
 local MAX_IMAGE_BYTES = 12 * 1024 * 1024
-
 function Client:downloadImage(url, max_bytes, referer, timeout)
     if type(url) == "string" and url:sub(1, 2) == "//" then url = "https:" .. url end
     local limit = tonumber(max_bytes) or MAX_IMAGE_BYTES
@@ -857,7 +800,6 @@ function Client:downloadImage(url, max_bytes, referer, timeout)
     if #data < 100 then return nil, "图片过小" end
     return data
 end
-
 function Client:cacheBookSSE(book, opts, on_progress)
     opts = opts or {}
     local params = {
@@ -894,7 +836,6 @@ function Client:cacheBookSSE(book, opts, on_progress)
     end
     assert(tonumber(code) == 200, "预缓存请求失败: " .. tostring(code))
 end
-
 function Client:_parseSSEChunk(event, on_progress)
     if not on_progress or not event then return end
     local is_end = false
@@ -917,5 +858,4 @@ function Client:_parseSSEChunk(event, on_progress)
         end
     end
 end
-
 return Client

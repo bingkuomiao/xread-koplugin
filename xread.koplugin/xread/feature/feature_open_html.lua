@@ -11,7 +11,6 @@ local Safe = require("xread.core.err").scope("featureopenhtml")
 local M = { name = "open_html" }
 local Plog = require("xread.core.plog")
 local MessageBox = require("xread.ui.message_box")
-
 local Trace = require("xread.core.trace")
 local Timer = require("xread.core.timer")
 --- ctx 需要：Context / Perf / Repaint / SHARED / UIManager / Autotest /
@@ -216,7 +215,6 @@ function M.open(ctx, self, path, after_open)
         -- 失败导致冻结 + settle 全是死代码）；Repaint.suspend_render 内部自带 watchdog。
         freeze_gen = Repaint.suspend_render(6)
         owned_freeze = (freeze_gen ~= nil)
-
         local function doOpen()
             tries = tries + 1
             local active = Context.reader() or (self.ui and self.ui.document and self.ui) or nil
@@ -282,5 +280,4 @@ function M.open(ctx, self, path, after_open)
         guard(doOpen)
     end)
 end
-
 return M

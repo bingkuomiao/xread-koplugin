@@ -1,6 +1,5 @@
 -- xread.koplugin/xread/cache/meta_cache.lua
 -- 轻量元数据缓存：书架/目录落本地 JSON；坏缓存视为未命中，不影响主流程。
-
 local Safe = require("xread.core.err").scope("metacache")
 local DataStorage = require("datastorage")
 local Paths       = require("xread.core.paths")
@@ -8,12 +7,9 @@ local util        = require("util")
 local XUtil = require("xread.core.util")
 local Perf = require("xread.core.perf")
 local ChapterNo = require("xread.core.chapter_no")
-
 local MetaCache = {}
 MetaCache.__index = MetaCache
-
 local JC = require("xread.data.json_cache")
-
 local fileMtime = JC.mtime
 local readJson = JC.read_json
 local writeJson = JC.write_json
@@ -83,12 +79,10 @@ end
 function MetaCache:notifyOrderDirty()
     if type(self.on_order_dirty) == "function" then Safe.safe(self.on_order_dirty) end
 end
-
 function MetaCache:clearShelf()
     self._shelf_memo = nil
     Safe.probe(os.remove, self:shelfPath())
 end
-
 function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     local d = readJson(self:shelfPath())
     if not d or type(d.books) ~= "table" then return nil end
@@ -131,7 +125,6 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     end
     return nil
 end
-
 function MetaCache:applyServerProgress(book_url, p)
     if type(p) ~= "table" then return nil end
     local d = readJson(self:shelfPath())
@@ -160,7 +153,6 @@ function MetaCache:applyServerProgress(book_url, p)
     end
     return nil
 end
-
 function MetaCache:replaceShelfBook(old_url, nb)
     if type(nb) ~= "table" then return nil end
     local d = readJson(self:shelfPath())
@@ -178,7 +170,6 @@ function MetaCache:replaceShelfBook(old_url, nb)
     end
     return nil
 end
-
 function MetaCache:updateShelfIntro(book_url, intro)
     intro = tostring(intro or "")
     if intro == "" then return nil end
@@ -199,7 +190,6 @@ function MetaCache:updateShelfIntro(book_url, intro)
     self._shelf_memo = nil
     return writeJson(self:shelfPath(), d)
 end
-
 function MetaCache:removeShelfBook(book_or_url)
     local want = type(book_or_url) == "table"
         and tostring(book_or_url.bookUrl or book_or_url.name or "")
@@ -227,14 +217,12 @@ function MetaCache:removeShelfBook(book_or_url)
     end
     return #kept
 end
-
 function MetaCache:mergeShelf(remote_books, local_books)
     if type(remote_books) ~= "table" or #remote_books == 0 then
         return local_books
     end
     local local_books_ = type(local_books) == "table" and local_books or {}
     if #local_books_ == 0 then return remote_books end
-
     local function key(b)
         if type(b) ~= "table" then return nil end
         local u = b.bookUrl or b.name
@@ -269,7 +257,6 @@ function MetaCache:mergeShelf(remote_books, local_books)
         end
         return remote_b
     end
-
     if self:orderDirty() then
         local by_key, out, used = {}, {}, {}
         for _i, rb in ipairs(remote_books) do
@@ -303,17 +290,14 @@ function MetaCache:mergeShelf(remote_books, local_books)
     if #out == 0 then return remote_books end
     return out
 end
-
 function MetaCache:warm()
     Safe.safe(function() self:getShelf(nil) end)
 end
-
 function MetaCache:chaptersPath(book)
     local id = book.bookUrl or book.name or "book"
     local key = XUtil.hash64(id)
     return self.dir .. "/chapters_" .. key .. ".json"
 end
-
 function MetaCache:getChapters(book, max_age)
     Perf.begin("meta_chapters")
     local path = self:chaptersPath(book)
@@ -355,7 +339,6 @@ function MetaCache:getChapters(book, max_age)
     self:_memoChapters(path, d.chapters, cached_total, tonumber(d.time) or 0, fileMtime(path))
     return d.chapters
 end
-
 function MetaCache:peekChapters(book)
     local path = self:chaptersPath(book)
     local chapters = path and (self._chapters_memo or {})[path]
@@ -365,7 +348,6 @@ function MetaCache:peekChapters(book)
     if total > 0 and cached > 0 and total ~= cached then return nil end
     return chapters
 end
-
 function MetaCache:_memoChapters(path, chapters, total, time, mtime)
     self._chapters_memo = self._chapters_memo or {}
     self._chapters_memo_total = self._chapters_memo_total or {}
@@ -373,7 +355,6 @@ function MetaCache:_memoChapters(path, chapters, total, time, mtime)
     self._chapters_memo[path], self._chapters_memo_total[path] = chapters, total
     self._chapters_memo_meta[path] = { time = tonumber(time) or 0, mtime = tonumber(mtime) or 0 }
 end
-
 function MetaCache:hasFreshChapters(book, max_age)
     local path = self:chaptersPath(book)
     local total = tonumber(book.totalChapterNum or 0)
@@ -390,7 +371,6 @@ function MetaCache:hasFreshChapters(book, max_age)
     if max_age and os.time() - hdr.time > max_age then return false end
     return true
 end
-
 function MetaCache:removeChapters(book)
     local path = self:chaptersPath(book)
     Safe.probe(os.remove, path)
@@ -399,7 +379,6 @@ function MetaCache:removeChapters(book)
     if self._chapters_memo_total then self._chapters_memo_total[path] = nil end
     if self._chapters_memo_meta then self._chapters_memo_meta[path] = nil end
 end
-
 function MetaCache:putChapters(book, chapters)
     if type(chapters) ~= "table" or #chapters == 0 then return nil end
     local path = self:chaptersPath(book)
@@ -415,7 +394,6 @@ function MetaCache:putChapters(book, chapters)
     end
     return ok
 end
-
 function MetaCache:pickRecent(books, last_url, opts)
     if type(books) ~= "table" then return nil end
     opts = opts or {}
@@ -445,5 +423,4 @@ function MetaCache:pickRecent(books, last_url, opts)
     end
     return best
 end
-
 return MetaCache

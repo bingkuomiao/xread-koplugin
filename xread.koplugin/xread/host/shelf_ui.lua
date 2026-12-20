@@ -22,14 +22,10 @@ local LocalUtil = require("xread.core.local_util")
 -- 0.6.286：直呼 setDirty 在 main 里有额度，新文件没有 —— 走 Repaint 门面。
 local Repaint = require("xread.xreadui.repaint")
 local Timer = require("xread.core.timer")
-
 local readable_error_parts = LocalUtil.readable_error_parts
-
 local guard = Err.scope("xread.host.shelf_ui", "host.shelf_ui.guard").safe
-
 function M.setup(env)
     local XRead = env.XRead
-
 function XRead:showMiuiShelfGrid(books, page, cover_paths)
     if type(self.hideKindleStatusBar) == "function" then
         guard(function() self:hideKindleStatusBar(false) end)
@@ -161,7 +157,6 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
     -- 无封面书籍定时静默拉取（书架打开期间；封面写缓存，翻页/下次进书架生效）
     self:_startCoverRetryLoop(view, nil)
 end
-
 function XRead:showBookCatalog(book, cover_path, page)
     if not cover_path then
         local layout = Layout.shelf(1)
@@ -195,7 +190,5 @@ function XRead:showBookCatalog(book, cover_path, page)
         self:showCatalog(book, chapters, dur_idx, target_page, cover_path)
     end)
 end
-
 end
-
 return M

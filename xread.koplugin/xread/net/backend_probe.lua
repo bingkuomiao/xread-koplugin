@@ -2,16 +2,12 @@
 -- 都是在 UI 线程上同步发 HTTP 的。地址填错或后端没起时，luasocket 会一直 卡到超时（12s×N 次重试），整机 UI 冻结、点击无响应，而且**没有任何提示**， 用户只能以为「插件坏了」。
 -- 做法：fork 子进程做一次 TCP connect（超时 2.5s），结果写到临时文件， 主线程每 120ms 轮询文件。探测期间 UI 完全可交互，失败立刻能提示原因。
 -- 探测只用于「快速失败」：探测通过后业务流程照旧在主线程跑（此时后端已确认 可达，通常几百毫秒内返回）。  兼容：ffi/util 不可用（极老的裁剪版）时退化为 2s 的同步探测， 仍然比原来的 12s×N 短，且一定有结论返回。
-
 local Safe = require("xread.core.err").scope("backendprobe")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
 local Subproc = require("xread.core.subproc")
-
 local Probe = {}
-
 Probe.DEFAULT_TIMEOUT = 2.5
-
 --- 从 "http://1.2.3.4:7777" 之类的地址里取 host / port
 -- 支持带 scheme、带路径、带尾斜杠、IPv6 方括号写法。
 -- @return host(string|nil), port(number)
@@ -30,7 +26,6 @@ function Probe.parse(address)
     local default_port = (scheme == "https") and 443 or 80
     return host, tonumber(port) or default_port
 end
-
 -- 子进程里执行：只碰 socket / 文件，绝不碰 UI。
 local function childProbe(path, host, port, timeout)
     local result = "OK"
@@ -47,14 +42,12 @@ local function childProbe(path, host, port, timeout)
     end
     Subproc.write(path, result)
 end
-
 --- 非阻塞探测
 -- @param address string 后端地址（http://host:port） @param timeout number 探测超时秒数（默认 2.5）
 -- @param callback function(ok:boolean, reason:string) 结果回调（一定在主线程）
 function Probe.check(address, timeout, callback)
     timeout = tonumber(timeout) or Probe.DEFAULT_TIMEOUT
     local host, port = Probe.parse(address)
-
     local done = false
     local function finish(ok, reason)
         if done then return end
@@ -64,12 +57,10 @@ function Probe.check(address, timeout, callback)
             if not ok_cb then logger.warn("xread probe callback error:", tostring(err)) end
         end
     end
-
     if not host or host == "" then
         UIManager:nextTick(function() finish(false, "地址为空") end)
         return
     end
-
     local ok_ffi, ffiutil = Safe.probe(require, "ffi/util")
     if not ok_ffi or type(ffiutil) ~= "table" or type(ffiutil.runInSubProcess) ~= "function" then
         -- 退化路径：同步探测（2s 上限），保证有结论
@@ -84,7 +75,6 @@ function Probe.check(address, timeout, callback)
         finish(ok, ok and "" or tostring(err_text or err))
         return
     end
-
     local path = Subproc.tmpPath("probe")
     local pid = Subproc.start{
         path = path, log_tag = "probe",
@@ -95,7 +85,6 @@ function Probe.check(address, timeout, callback)
         UIManager:nextTick(function() finish(false, "无法启动探测进程") end)
         return
     end
-
     Subproc.watch(pid, {
         path = path, interval = .12, first = .1, timeout = timeout + 1.2,
         exit_reason = "探测进程无响应", timeout_reason = "连接超时",
@@ -106,5 +95,4 @@ function Probe.check(address, timeout, callback)
         on_fail = function(reason) finish(false, reason) end,
     })
 end
-
 return Probe

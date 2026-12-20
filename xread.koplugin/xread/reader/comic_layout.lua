@@ -4,11 +4,9 @@
 --     高亮和页尾章节名全错； · onEndOfBook 里 tonumber(doc_last) or 0 变成 0，续章把用户送回第 1 话
 --     （真机反馈的「跳章异常：实际跳到第 1 话 / 第 8 话」）。  打包时图片按 `%04d_%04d.jpg`（全书章号_话内页号）命名，所以只要扫一遍
 -- 条目名就能还原「每话多少页、起始页是第几页」，无需额外索引文件， 对历史遗留的「5 话一包」cbz 同样成立。
-
 local Safe = require("xread.core.err").scope("comiclayout")
 local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
 local M = {}
-
 -- 0.7.27：同一 CBZ 布局缓存（path+inode+mtime+size 失效），避免重复开同一话/
 -- 多入口查询时反复解析 zip 中央目录。返回副本，调用方改布局不会污染缓存。
 local layout_cache, cache_n = {}, 0
@@ -22,17 +20,14 @@ local function copy_layout(layout)
     end
     return out
 end
-
 function M.clearCache()
     layout_cache, cache_n = {}, 0
 end
-
 --- 从条目名里取全书章号：`0012_0003.jpg` → 12（兼容带目录前缀的包）
 local function chapterOf(entry_path)
     local base = tostring(entry_path or ""):match("([^/\\]+)$") or tostring(entry_path or "")
     return tonumber(base:match("^(%d+)_%d+%.[%w]+$"))
 end
-
 --- 扫一个 CBZ，返回按页序排列的布局数组：
 ---   { { chapter=12, pages=18, start_page=1, end_page=18 }, { chapter=13, ... } }
 --- 页号是 1 基的「本包内第几页」，与 mupdf 的页码一致。
@@ -88,7 +83,6 @@ function M.build(path)
     end
     return layout
 end
-
 --- 当前页落在哪一话。返回 chapter / in_page（话内 1 基）/ in_pages。
 --- @return table|nil { chapter=, in_page=, in_pages=, start_page=, end_page= }
 function M.at(layout, pageno)
@@ -118,7 +112,6 @@ function M.at(layout, pageno)
         end_page = rec.end_page,
     }
 end
-
 --- 某一话在本包里的页范围。不在包内返回 nil。
 function M.rangeOf(layout, chapter)
     if type(layout) ~= "table" then return nil end
@@ -127,13 +120,11 @@ function M.rangeOf(layout, chapter)
     end
     return nil
 end
-
 --- 本包覆盖的章节范围（升序）。
 function M.chapterRange(layout)
     if type(layout) ~= "table" or #layout == 0 then return nil end
     return layout[1].chapter, layout[#layout].chapter
 end
-
 --- 调试用：把布局压成一行字（日志里看包内容）
 function M.describe(layout)
     if type(layout) ~= "table" or #layout == 0 then return "none" end
@@ -143,5 +134,4 @@ function M.describe(layout)
     end
     return table.concat(parts, ",")
 end
-
 return M

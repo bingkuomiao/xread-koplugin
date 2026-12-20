@@ -7,9 +7,7 @@
 --   "confirm" —— 记下本次手势并提示再划一次（连划模式第一次）
 --   "ignore"  —— 不处理（关闭滑动或方向无关）
 local M = {}
-
 M.CONFIRM_WINDOW = 1.5
-
 function M.gate(mode, dir, last, now)
     if mode == "off" then return "ignore" end
     if mode ~= "edge" and mode ~= "double" then mode = "edge" end
@@ -23,5 +21,4 @@ function M.gate(mode, dir, last, now)
     end
     return "go"
 end
-
 return M

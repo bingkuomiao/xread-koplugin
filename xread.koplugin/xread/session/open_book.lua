@@ -2,7 +2,6 @@
 -- 0.6.287（287-E）：开书入口（从 main 搬出）。
 -- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
 -- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
-
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_book")
@@ -12,10 +11,7 @@ local Paths, ComicPlate, Repaint, SHARED, isComic, autotest_now = D.Paths, D.Com
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
 local Subproc = require("xread.core.subproc")
-
-
 local M = { start = nil }
-
 -- 0.7.19：开书云同步（云端读到哪一章）改子进程异步拉取。
 -- 旧实现 fetchCloudChapterIndex 在主线程同步 getBookshelf（4s 超时），后端慢一点
 -- 就白占 UI 线程；现在和预取当前章同款：fork 子进程拉书架、按行写临时文件，
@@ -25,13 +21,11 @@ local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil }
 local CLOUD_TTL_S = 60
 local CLOUD_WAIT_MS = 1500
 local now_ms = D.now_ms
-
 local function cloudIndexFor(map, url)
     local idx = map and map[url]
     if idx and idx >= 0 then return idx + 1 end
     return nil
 end
-
 local function cloudResolveWaiters(pending, map)
     local waiters = pending.waiters or {}
     pending.waiters = {}
@@ -39,7 +33,6 @@ local function cloudResolveWaiters(pending, map)
         guard(w.cb, cloudIndexFor(map, w.url))
     end
 end
-
 local function cloudFinishPending(pending, map)
     if map then
         CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = os.time(), map
@@ -47,7 +40,6 @@ local function cloudFinishPending(pending, map)
     if CLOUD_PROGRESS.pending == pending then CLOUD_PROGRESS.pending = nil end
     cloudResolveWaiters(pending, map)
 end
-
 local function cloudExpireWaiters(pending)
     local now = now_ms()
     local keep, expired = {}, {}
@@ -60,7 +52,6 @@ local function cloudExpireWaiters(pending)
         guard(w.cb, nil)
     end
 end
-
 local function parseCloudMap(text)
     if not text or text == "" then return nil end
     if (text:match("^[^\n]*")) ~= "OK" then return nil end
@@ -71,7 +62,6 @@ local function parseCloudMap(text)
     end
     return map
 end
-
 local function childCloudProgress(plugin, path)
     local ok, shelf, err_text = guard(function()
         local client = plugin.client
@@ -92,7 +82,6 @@ local function childCloudProgress(plugin, path)
     end
     Subproc.writeAtomic(path, table.concat(lines, "\n"))
 end
-
 local function startCloudProgressFetch(plugin)
     if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then return end
     if CLOUD_PROGRESS.pending then return end
@@ -116,7 +105,6 @@ local function startCloudProgressFetch(plugin)
         on_fail = function() cloudFinishPending(pending, nil) end,
     })
 end
-
 -- 等云端进度：缓存命中直接给结论；在途则挂 waiter，由上面的轮询回调；
 -- 超时/失败给 nil（按本地进度开书，不弹错）。返回本书 1 基章节号或 nil。
 local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)
@@ -148,11 +136,9 @@ local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)
         cb(nil)
     end
 end
-
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
-
 function XRead:_cancelOpenBook()
     self._opening_book = false
     self._open_cloud_gate = nil
@@ -167,7 +153,6 @@ function XRead:_cancelOpenBook()
         end)
     end
 end
-
 -- 0.7.22（P1）：空目录时的异步目录拉取。原来 continueOpen 里同步 getChapterList
 -- （timeout 12s），后端慢/弱网会把 UI 线程冻住。请求丢子进程（与 _bgFetchChapters
 -- 同一套请求体：getChapterList → meta_cache:putChapters），主线程每 0.2s 轮询
@@ -211,7 +196,6 @@ function XRead:_fetchChapterListAsync(book, cb)
         return true
     end)
 end
-
 --- 开书。
 --- @param book 书架记录（带 durChapterIndex 等）
 --- @param opts 可选：opts.index = 明确要开的 1 基章节号（调用方已定章节时传）
@@ -334,7 +318,6 @@ function XRead:openBook(book, opts)
     if self:syncOnOpenEnabled() and not explicit and book and book.bookUrl then
         startCloudProgressFetch(self)
     end
-
     -- 云同步结论落定后的开书主体（cloud 为 1 基章节号或 nil）
     local function continueOpen(cloud, apply_cloud)
         if apply_cloud then
@@ -406,7 +389,6 @@ function XRead:openBook(book, opts)
             self:runQuiet(function() openWith(list) end)
         end)
     end
-
     local function proceed()
         -- 已缓存首章本地直开：登录可能阻塞 1~3s，云端进度由子进程独立鉴权；未缓存仍先登录。
         if not cached_first then
@@ -526,7 +508,6 @@ function XRead:openBook(book, opts)
         end,
     })
 end
-
 function XRead:_closeSwitchOverlay()
     local overlay = self._switch_overlay
     if overlay then
@@ -535,10 +516,7 @@ function XRead:_closeSwitchOverlay()
         guard(function() Repaint.close(overlay) end)
     end
 end
-
 -- ---------- 文档打开（无缝换章） → xread/feature/feature_open_html.lua ----------
 -- 0.6.232：225 行的换文档流程已拆出（见模块头部注释），这里只保留委托。
-
 end
-
 return M

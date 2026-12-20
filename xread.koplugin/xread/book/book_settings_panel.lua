@@ -13,9 +13,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local MenuBuilder = require("xread.ui.menu_builder")
 local Repaint = require("xread.xreadui.repaint")
-
 local M = {}
-
 function M.show(self)
         -- 防重叠：已有面板开着先关掉（改任意一项都会重建面板回显）
         if self._book_settings_dialog then
@@ -31,13 +29,11 @@ function M.show(self)
         local face_row, face_value, face_hint = L.face_row, L.face_value, L.face_hint
         local dialog  -- forward
         local zh_pending = false
-
         local function refreshDialog()
             if dialog then Repaint.close(dialog) end
             Repaint.setDirty("all", Repaint.panel_mode())
             self:showBookSettingsPanel()
         end
-
         local function closePanel()
             Repaint.close(dialog)
             if zh_pending then
@@ -47,7 +43,6 @@ function M.show(self)
                 end)
             end
         end
-
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_ratio = 0.46,
@@ -59,7 +54,6 @@ function M.show(self)
         local ctl_w = MB.ctl_w
         local groupTitle, card = MB.group_title, MB.card
         local ctlRow, row = MB.ctl_row, MB.row
-
         local function pickFromList(title, items)
             local entries = {}
             for _i, it in ipairs(items) do
@@ -72,7 +66,7 @@ function M.show(self)
                     end,
                 }
             end
-            self:showMoreListPanel(title, entries, { hint = _("点击选择；点空白处返回。") })
+            self:showMoreListPanel(title, entries, { hint = _("点击选择；点右上角 ✕ 或弹窗外区域返回。") })
         end
         -- 三段选择（简繁这种三态）：选中态可原地刷新，不重建面板。
         local function segmented(options, current, on_pick)
@@ -82,7 +76,6 @@ function M.show(self)
                 target = function() return dialog or "all" end,
             }
         end
-
         -- ---------- 页面管理 ----------
         local function toggleRow(label, on, on_tap)
             return row(label, on and _("开") or _("关"), function()
@@ -99,14 +92,12 @@ function M.show(self)
             self:saveSetting("reader_footer", on and "0" or "1")
             Safe.safe(function() self:_applyReaderFooter() end)
         end)
-
         -- ---------- 字体管理 ----------
         local function currentFontFace()
             local v = nil
             Safe.safe(function() v = Context.current(self) and Context.current(self).font and Context.current(self).font.font_face end)
             return tostring(v or "")
         end
-
         local function currentFontSize()
             local v = nil
             Safe.safe(function()
@@ -190,7 +181,6 @@ function M.show(self)
             zh_pending = true
             if setActive then setActive(key) end
         end))
-
         -- 被误判成漫画的小说，正文永远不显示。这里给一行「按小说打开」， 清掉标记后重开本书即走文本通道。
         local comic_rows = {}
         do
@@ -206,7 +196,6 @@ function M.show(self)
                 end, { arrow = true })
             end
         end
-
         -- ---------- 同步管理：两个开关，可以同时开 ---------- 翻页管理已从这里移出（与首页齿轮「设置 → 翻页管理」重复，同一功能两处入口）。
         -- 标签写全「做什么」，下面不再挂两行解释小字：解释只会把面板撑长。
         local enter_sync_row = toggleRow(_("进入拉取进度"), self:syncOnOpenEnabled(), function()
@@ -215,7 +204,6 @@ function M.show(self)
         local exit_sync_row = toggleRow(_("退出上传进度"), self:syncOnExitEnabled(), function()
             self:saveSetting("sync_on_exit", self:syncOnExitEnabled() and "0" or "1")
         end)
-
         -- 正文设置里只保留页面 / 字体 / 同步三组，不再单开一组。
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("页面管理"))
@@ -230,7 +218,7 @@ function M.show(self)
         rows[#rows + 1] = card({ enter_sync_row, exit_sync_row })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }
         rows[#rows + 1] = TextWidget:new{
-            text = _("改动即时生效并自动保存；点空白处或右上角 ✕ 关闭。"),
+            text = _("改动即时生效并自动保存；点右上角 ✕ 或弹窗外区域关闭。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             max_width = inner_w,
         }
@@ -241,12 +229,10 @@ function M.show(self)
         }
         self._book_settings_dialog = dialog
 end
-
 function M.setup(env)
     local XRead = env.XRead
     function XRead:showBookSettingsPanel()
         return M.show(self)
     end
 end
-
 return M

@@ -6,17 +6,13 @@
 -- socket 超时是独立副本，不污染主线程），结果写到临时文件，主线程每 150ms 轮询。 - 子进程只碰 socket / 文件，绝不碰 UI；
 --   - 没有 ffi/util（runInSubProcess 不可用）时退化成一次短超时同步请求， 宁可给「连接超时」也不冻结 UI。
 -- 结果文件格式：第一行 "OK" / "ERR <原因>"；OK 时第二行是 HTTP 状态码，其余是响应体。
-
 local Safe = require("xread.core.err").scope("asynchttp")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
 local Subproc = require("xread.core.subproc")
 local ltn12 = require("ltn12")
-
 local Async = {}
-
 Async.DEFAULT_TIMEOUT = 20
-
 -- 子进程里执行：只碰 socket / 文件
 local function childFetch(path, url, tt)
     local ok, err_id, err_text = Safe.safe(function()
@@ -42,7 +38,6 @@ local function childFetch(path, url, tt)
         Subproc.write(path, "ERR " .. tostring(err_text or err_id):gsub("[\r\n]+", " "))
     end
 end
-
 --- 发起一次非阻塞 GET
 -- @param url string 完整地址（含 token 等 query） @param opts table { timeout=秒 } 默认 20
 -- @param callback function(err, code, body) err 非 nil 表示网络层失败；在主线程调用
@@ -50,7 +45,6 @@ function Async.get(url, opts, callback)
     opts = opts or {}
     local timeout = tonumber(opts.timeout) or Async.DEFAULT_TIMEOUT
     local done = false
-
     local function finish(err, code, body)
         if done then return end
         done = true
@@ -58,12 +52,10 @@ function Async.get(url, opts, callback)
         local ok_cb, e = Safe.safe(callback, err, code, body)
         if not ok_cb then logger.warn("xread async_http callback error:", tostring(e)) end
     end
-
     if type(url) ~= "string" or url == "" then
         UIManager:nextTick(function() finish("地址为空") end)
         return
     end
-
     local ok_ffi, ffiutil = Safe.probe(require, "ffi/util")
     if not ok_ffi or type(ffiutil) ~= "table" or type(ffiutil.runInSubProcess) ~= "function" then
         -- 退化：一次短超时同步请求（最多 3s），保证有结论
@@ -90,7 +82,6 @@ function Async.get(url, opts, callback)
         end
         return
     end
-
     local path = Subproc.tmpPath("http")
     local pid = Subproc.start{
         path = path, log_tag = "async_http",
@@ -100,7 +91,6 @@ function Async.get(url, opts, callback)
         UIManager:nextTick(function() finish("无法启动请求进程") end)
         return
     end
-
     Subproc.watch(pid, {
         path = path, interval = .15, first = .1, timeout = timeout + 2,
         exit_reason = "请求进程无响应", timeout_reason = "连接超时",
@@ -115,5 +105,4 @@ function Async.get(url, opts, callback)
         on_fail = function(reason) finish(reason) end,
     })
 end
-
 return Async

@@ -6,7 +6,6 @@
 --   stats    没有阅读记录
 --   cache    暂无缓存
 --   timeline 没有阅读足迹
-
 local CenterContainer = require("ui/widget/container/centercontainer")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
@@ -14,9 +13,7 @@ local TextWidget = require("ui/widget/textwidget")
 local IconRegistry = require("xread.xreadui.icon_registry")
 local Tokens = require("xread.xreadui.tokens")
 local Geom = require("ui/geometry")
-
 local M = {}
-
 local SPECS = {
     shelf = {
         icon = "library",
@@ -44,12 +41,10 @@ local SPECS = {
         hint = "读过的书会按日期出现在这里",
     },
 }
-
 function M.spec(kind)
     local s = SPECS[kind] or SPECS.shelf
     return { kind = kind or "shelf", icon = s.icon, title = s.title, hint = s.hint }
 end
-
 --- 只构造内容块（32px 图标 + 标题 + 提示），不带居中容器。
 --- opts: title / hint / mode
 function M.group(kind, opts)
@@ -81,7 +76,6 @@ function M.group(kind, opts)
     }
     return group, spec
 end
-
 --- 构造空态组件（居中：32px 图标 + 标题 + 提示）。
 --- opts: width / height / mode / title / hint
 function M.build(kind, opts)
@@ -95,18 +89,15 @@ function M.build(kind, opts)
         group,
     }, spec
 end
-
 -- ---------- 全屏空态页 ----------
 -- 点任意处关闭；背景走当前色板（e-ink 纯白，夜间深色，不会半夜闪白）。
 local InputContainer = require("ui/widget/container/inputcontainer")
 local GestureRange = require("ui/gesturerange")
 local Blitbuffer = require("ffi/blitbuffer")
-
 local Canvas = require("ui/widget/widget"):extend{width = 1, height = 1, color = nil}
 function Canvas:paintTo(bb, x, y)
     bb:paintRect(x, y, self.width, self.height, self.color or Blitbuffer.COLOR_WHITE)
 end
-
 local Dialog = InputContainer:extend{
     _xread_owned = true,
     width = 1, height = 1,
@@ -132,7 +123,6 @@ function Dialog:onTapClose()
     if self.on_close then self.on_close() end
     return true
 end
-
 --- 构造全屏空态页（调用方负责 UIManager:show / close）。
 function M.dialog(kind, opts)
     opts = opts or {}
@@ -147,5 +137,4 @@ function M.dialog(kind, opts)
         bgcolor = Tokens.color("bg", mode),
     }
 end
-
 return M

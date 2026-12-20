@@ -2,14 +2,12 @@
 -- The module prefers the selected/document font, then adds KOReader symbol,
 -- CJK and optional monochrome Emoji faces. All failures fall back to KOReader's
 -- normal Font:getFace path so a missing font can never block the popup.
-
 local Safe = require("xread.core.err").scope("thoughtfacefactory")
 local Font = require("ui/font")
 local FontList = require("fontlist")
 local Freetype = require("ffi/freetype")
 local Screen = require("device").screen
 local logger = require("logger")
-
 local FaceFactory = {
     initialized = false,
     emoji_path = nil,
@@ -19,7 +17,6 @@ local FaceFactory = {
     face_cache = {},
     fallback_cache = {},
 }
-
 local function file_exists(path)
     if type(path) ~= "string" or path == "" then return false end
     local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
@@ -30,7 +27,6 @@ local function file_exists(path)
     if file then file:close(); return true end
     return false
 end
-
 local function realpath(path)
     if not file_exists(path) then return nil end
     local ok, ffiutil = Safe.probe(require, "ffi/util")
@@ -39,12 +35,10 @@ local function realpath(path)
     end
     return path
 end
-
 local function resolve_bundled_font(fontname)
     if type(fontname) ~= "string" or fontname == "" then return nil end
     local direct = FontList.fontdir and (FontList.fontdir .. "/" .. fontname) or nil
     if direct and file_exists(direct) then return realpath(direct) end
-
     local ok, fonts = Safe.safe(FontList.getFontList, FontList)
     if not ok or type(fonts) ~= "table" then return nil end
     for _, path in ipairs(fonts) do
@@ -57,7 +51,6 @@ local function resolve_bundled_font(fontname)
     end
     return nil
 end
-
 local EMOJI_FONT_NAMES = {
     "NotoEmoji-VariableFont_wght.ttf",
     "NotoEmoji-Regular.ttf",
@@ -66,14 +59,12 @@ local EMOJI_FONT_NAMES = {
     "SegoeUIEmoji.ttf",
     "Segoe UI Emoji.ttf",
 }
-
 function FaceFactory:findEmojiFont()
     if self.emoji_path and file_exists(self.emoji_path) then
         self.emoji_checked = true
         return self.emoji_path
     end
     if self.emoji_checked then return nil end
-
     -- Release packages stage a pinned Google Noto Emoji monochrome font inside
     -- XRead. Prefer that deterministic asset before any device/user font so
     -- Kindle, Kobo and Android render the same real Emoji glyphs.
@@ -103,7 +94,6 @@ function FaceFactory:findEmojiFont()
             return resolved
         end
     end
-
     -- Development/source installs may not contain the release-staged font.
     -- Fall back to fonts already known to KOReader or installed by the user.
     for _, fontname in ipairs(EMOJI_FONT_NAMES) do
@@ -115,7 +105,6 @@ function FaceFactory:findEmojiFont()
             return resolved
         end
     end
-
     local candidates = {
         "plugins/xread.koplugin/fonts/NotoEmoji-Regular.ttf",
         "/mnt/us/koreader/plugins/xread.koplugin/fonts/NotoEmoji-Regular.ttf",
@@ -145,7 +134,6 @@ function FaceFactory:findEmojiFont()
             end
         end
     end
-
     for _, path in ipairs(candidates) do
         local resolved = realpath(path)
         if resolved then
@@ -155,7 +143,6 @@ function FaceFactory:findEmojiFont()
             return resolved
         end
     end
-
     -- Last chance: some KOReader builds expose user/system font paths without
     -- a predictable basename. Accept only paths whose names explicitly say
     -- Emoji, avoiding accidental dependency on unrelated plugin assets.
@@ -173,7 +160,6 @@ function FaceFactory:findEmojiFont()
             end
         end
     end
-
     self.emoji_path = nil
     self.emoji_checked = true
     if not self.emoji_missing_logged then
@@ -182,8 +168,6 @@ function FaceFactory:findEmojiFont()
     end
     return nil
 end
-
-
 local EMOJI_TEXT_FALLBACKS = {
     {"❤️", "[爱心]"}, {"❤", "[爱心]"}, {"💔", "[心碎]"},
     {"🤣", "[笑哭]"}, {"😂", "[笑哭]"}, {"😄", "[笑]"}, {"😁", "[笑]"},
@@ -193,7 +177,6 @@ local EMOJI_TEXT_FALLBACKS = {
     {"👏", "[鼓掌]"}, {"🙏", "[谢谢]"}, {"🔥", "[火]"}, {"🎉", "[庆祝]"},
     {"✨", "[闪亮]"}, {"💯", "[100]"}, {"🥹", "[感动]"}, {"🥰", "[喜欢]"},
 }
-
 function FaceFactory:displayText(value)
     local text = tostring(value or "")
     self:init()
@@ -206,7 +189,6 @@ function FaceFactory:displayText(value)
     text = text:gsub("️", "")
     return text
 end
-
 function FaceFactory:init()
     if self.initialized then return end
     Safe.safe(function()
@@ -216,19 +198,16 @@ function FaceFactory:init()
     self:findEmojiFont()
     self.initialized = true
 end
-
 function FaceFactory:getFontPaths(font_name)
     if type(font_name) ~= "string" or font_name == "" then return {} end
     local cached = self.font_paths_cache[font_name]
     if cached then return cached end
-
     local direct = realpath(font_name)
     if direct then
         local paths = {{path = direct, bold = false, italic = false}}
         self.font_paths_cache[font_name] = paths
         return paths
     end
-
     local paths, seen = {}, {}
     local ok, cre = Safe.safe(function()
         local module = require("document/credocument")
@@ -249,7 +228,6 @@ function FaceFactory:getFontPaths(font_name)
     self.font_paths_cache[font_name] = paths
     return paths
 end
-
 function FaceFactory:_buildFace(path, size, scale_size)
     path = realpath(path)
     local orig_size = math.max(8, math.floor(tonumber(size) or 0))
@@ -264,13 +242,11 @@ function FaceFactory:_buildFace(path, size, scale_size)
             scaled_size = math.max(8, math.floor(tonumber(value) + .5))
         end
     end
-
     local ok, ftsize = Safe.safe(Freetype.newFaceSize, path, scaled_size)
     if not ok or not ftsize then
         logger.warn("[XRead][ThoughtPopup] unable to open fallback font:", tostring(path))
         return nil
     end
-
     local face = {
         orig_font = path,
         realname = path,
@@ -289,7 +265,6 @@ function FaceFactory:_buildFace(path, size, scale_size)
     end
     return face
 end
-
 function FaceFactory:_getFallbackFace(path, size, scale_size)
     if not path then return nil end
     local key = path .. "|" .. tostring(size) .. "|" .. (scale_size == false and "final" or "logical")
@@ -298,7 +273,6 @@ function FaceFactory:_getFallbackFace(path, size, scale_size)
     if face then self.fallback_cache[key] = face end
     return face
 end
-
 local FALLBACK_FONT_NAMES = {
     "FreeSans.ttf",
     "NotoSansCJKsc-Regular.otf",
@@ -306,12 +280,10 @@ local FALLBACK_FONT_NAMES = {
     "nerdfonts/symbols.ttf",
     "NotoSansSymbols2-Regular.ttf",
 }
-
 function FaceFactory:_addFallbacks(face, size, scale_size)
     if not face then return end
     local paths, seen = {}, {}
     if face.orig_font then seen[face.orig_font] = true end
-
     for _, fontname in ipairs(FALLBACK_FONT_NAMES) do
         local path = resolve_bundled_font(fontname)
         if path and not seen[path] then
@@ -321,7 +293,6 @@ function FaceFactory:_addFallbacks(face, size, scale_size)
     end
     local emoji = self:findEmojiFont()
     if emoji and not seen[emoji] then paths[#paths + 1] = emoji end
-
     local fallbacks = {}
     for _, path in ipairs(paths) do
         local fallback = self:_getFallbackFace(path, size, scale_size)
@@ -330,7 +301,6 @@ function FaceFactory:_addFallbacks(face, size, scale_size)
     fallbacks[#fallbacks + 1] = false
     face.fallbacks = fallbacks
 end
-
 local function unscale_size(final_size)
     final_size = math.max(8, math.floor(tonumber(final_size) or 12))
     if not Screen or type(Screen.scaleBySize) ~= "function" then return final_size end
@@ -346,7 +316,6 @@ local function unscale_size(final_size)
     end
     return best
 end
-
 local function legacy_face(font_name, size, fallback_name, size_is_final)
     local logical_size = size_is_final and unscale_size(size) or size
     if type(font_name) == "string" and font_name ~= "" then
@@ -355,7 +324,6 @@ local function legacy_face(font_name, size, fallback_name, size_is_final)
     end
     return Font:getFace(fallback_name or "cfont", logical_size)
 end
-
 function FaceFactory:_getFace(font_name, size, fallback_name, scale_size)
     self:init()
     size = math.max(8, math.floor(tonumber(size) or 12))
@@ -363,14 +331,12 @@ function FaceFactory:_getFace(font_name, size, fallback_name, scale_size)
     local mode = scale_size == false and "final" or "logical"
     local key = table.concat({tostring(font_name or ""), tostring(size), fallback_name, self.emoji_path or "", mode}, "|")
     if self.face_cache[key] then return self.face_cache[key] end
-
     local path
     local paths = self:getFontPaths(font_name)
     for _, item in ipairs(paths) do
         if not item.bold and not item.italic then path = item.path; break end
     end
     if not path and paths[1] then path = paths[1].path end
-
     if not path then
         if fallback_name == "smallinfofont" then
             path = resolve_bundled_font("NotoSans-Regular.ttf")
@@ -380,35 +346,29 @@ function FaceFactory:_getFace(font_name, size, fallback_name, scale_size)
                 or resolve_bundled_font("NotoSans-Regular.ttf")
         end
     end
-
     local face = path and self:_buildFace(path, size, scale_size) or nil
     if face then
         self:_addFallbacks(face, size, scale_size)
         self.face_cache[key] = face
         return face
     end
-
     -- Compatibility fallback for KOReader builds whose font internals differ.
     return legacy_face(font_name, size, fallback_name, scale_size == false)
 end
-
 -- Logical KOReader size: used by XRead UI and preview widgets. The factory
 -- applies Screen:scaleBySize exactly once, matching Font:getFace semantics.
 function FaceFactory:getFace(font_name, size, fallback_name)
     return self:_getFace(font_name, size, fallback_name, true)
 end
-
 -- Final device-scaled size: used by the native comment popup, whose layout and
 -- pagination metrics are already calculated from the final scaled size.
 function FaceFactory:getFinalFace(font_name, size, fallback_name)
     return self:_getFace(font_name, size, fallback_name, false)
 end
-
 function FaceFactory:signature()
     self:init()
     return self.emoji_path or "no-emoji-font"
 end
-
 function FaceFactory:clearCache()
     self.font_paths_cache = {}
     self.face_cache = {}
@@ -418,5 +378,4 @@ function FaceFactory:clearCache()
     self.emoji_missing_logged = false
     self.initialized = false
 end
-
 return FaceFactory

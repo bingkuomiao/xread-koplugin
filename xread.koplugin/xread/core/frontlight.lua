@@ -5,9 +5,7 @@
 -- 无前光设备（如 Kindle 4/5）返回 nil，调用方据此隐藏亮度区域。
 local Safe = require("xread.core.err").scope("frontlight")
 local Device = require("device")
-
 local M = {}
-
 --- 返回当前前光状态表 { powerd=, min=, max=, value= }，不支持或异常返回 nil。
 function M.state()
     local ok, res = Safe.safe(function()
@@ -27,7 +25,6 @@ function M.state()
     end)
     return ok and res or nil
 end
-
 --- 设置亮度；返回实际生效值（失败返回 false）。目标值会夹到 [min, max]。
 function M.set(state, target)
     if type(state) ~= "table" or not state.powerd then return false end
@@ -49,5 +46,4 @@ function M.set(state, target)
     state.value = actual
     return actual
 end
-
 return M

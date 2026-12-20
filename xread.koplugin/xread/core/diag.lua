@@ -11,7 +11,6 @@
 --
 -- 上传：设置 diag_upload_url 指向 WebDAV 目录（如 …/reader3/webdav/plugin/），
 -- 可选 diag_upload_auth 填 Basic 认证串；上传失败不影响本地文件。
-
 local Safe = require("xread.core.err").scope("diag")
 local SHARED = require("xread.core.shared")
 local Trace = require("xread.core.trace")
@@ -21,19 +20,15 @@ local Paths = require("xread.core.paths")
 -- 于是「导出成功」这一行自己抛异常（[ERR] diag.lua:236 attempt to index global 'logger'）。
 -- 模块内只用一次，直接本地 require，不依赖全局是否就绪。
 local logger = require("logger")
-
 local MAX_LOG = 2 * 1024 * 1024
 local MAX_LOG1 = 1024 * 1024
 local MAX_CRASH = 2 * 1024 * 1024  -- 0.7.78：crash.log 副本上限，避免把超大文件塞进包
 local KEEP_ZIPS = 3
-
 -- 依赖惰性加载：单测可直接 require 本模块测 zip，不必拉起整个 KOReader 栈。
 local function dep(name) return require(name) end
-
 -- ---------------- zip（store） ----------------
 local bit = require("bit")
 local band, bxor, rshift, lshift = bit.band, bit.bxor, bit.rshift, bit.lshift
-
 -- ---------------- Base64（Basic 认证用，不依赖外部模块） ----------------
 local B64CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local function b64(s)
@@ -56,7 +51,6 @@ local function b64(s)
     end
     return table.concat(out)
 end
-
 local crc_table
 local function makeCrcTable()
     crc_table = {}
@@ -68,7 +62,6 @@ local function makeCrcTable()
         crc_table[i] = c
     end
 end
-
 local function crc32(s)
     if not crc_table then makeCrcTable() end
     local c = 0xFFFFFFFF
@@ -77,20 +70,17 @@ local function crc32(s)
     end
     return bxor(c, 0xFFFFFFFF)
 end
-
 local function u16(n) return string.char(band(n, 0xFF), band(rshift(n, 8), 0xFF)) end
 local function u32(n)
     return string.char(band(n, 0xFF), band(rshift(n, 8), 0xFF),
         band(rshift(n, 16), 0xFF), band(rshift(n, 24), 0xFF))
 end
-
 local function dosTime(t)
     local d = os.date("*t", t or os.time())
     local tm = band(d.hour, 0x1F) * 2048 + band(d.min, 0x3F) * 32 + math.floor(d.sec / 2)
     local dt = band(d.year - 1980, 0x7F) * 512 + band(d.month, 0x0F) * 32 + band(d.day, 0x1F)
     return tm, dt
 end
-
 local function zipStore(path, entries)
     local f = io.open(path, "wb")
     if not f then return nil, "无法写入 " .. path end
@@ -119,7 +109,6 @@ local function zipStore(path, entries)
     f:close()
     return true
 end
-
 -- ---------------- 采集 ----------------
 local function readHead(path, max)
     local f = io.open(path, "rb")
@@ -128,7 +117,6 @@ local function readHead(path, max)
     f:close()
     return data
 end
-
 local function readTail(path, max)
     local f = io.open(path, "rb")
     if not f then return nil end
@@ -139,7 +127,6 @@ local function readTail(path, max)
     f:close()
     return data
 end
-
 local function pluginRoot(plugin)
     -- 0.6.223：优先使用调用方传进来的插件对象。PluginLoader 给每个插件挂了
     -- `plugin.path`；旧实现只看 SHARED.plugin.path，而 SHARED.plugin 在部分
@@ -165,7 +152,6 @@ local function pluginRoot(plugin)
     end
     return p
 end
-
 -- ---------------- KOReader crash.log 副本（0.7.78） ----------------
 -- KOReader 的 crash.log 由启动脚本把 stdout/stderr 重定向生成，落在 KOReader
 -- 安装目录（Kindle: koreader/；Kobo: .adds/koreader/；Cervantes: /mnt/private/koreader）。
@@ -182,7 +168,6 @@ local function koreaderDirFromPlugin(root)
     if up and up ~= "" then return up end
     return nil
 end
-
 local function crashLogCandidates(plugin)
     local list = {}
     local function add(dir)
@@ -207,7 +192,6 @@ local function crashLogCandidates(plugin)
     list[#list + 1] = "crash.log"
     return list
 end
-
 local function crashLogSource(plugin)
     for _, p in ipairs(crashLogCandidates(plugin)) do
         local f = io.open(p, "rb")
@@ -219,7 +203,6 @@ local function crashLogSource(plugin)
     end
     return nil
 end
-
 --- 把 KOReader 的 crash.log 复制一份到诊断日志文件夹 <data>/xread/diag/crash.log。
 --- 只保留尾部 MAX_CRASH（崩溃信息在末尾），不影响原文件。
 --- @return dest_path, size 或 nil, err
@@ -246,13 +229,11 @@ function Diag.copyCrashLog(plugin)
     fin:close()
     return dst, total
 end
-
 local SECRET_PATTERNS = {
     { '(%["?token"?%]%s*=%s*")[^"]*"', '%1***"' },
     { '(%["?password"?%]%s*=%s*")[^"]*"', '%1***"' },
     { '(%["?access_token"?%]%s*=%s*")[^"]*"', '%1***"' },
 }
-
 local function maskSettings(text)
     if type(text) ~= "string" then return "" end
     for _, p in ipairs(SECRET_PATTERNS) do
@@ -260,14 +241,12 @@ local function maskSettings(text)
     end
     return text
 end
-
 local function settingsText()
     local dir = dep("datastorage"):getSettingsDir()
     local p = dir .. "/xread.lua"
     local raw = readHead(p, 256 * 1024) or ""
     return maskSettings(raw)
 end
-
 function Diag.buildInfo(plugin)
     local root = pluginRoot(plugin)
     local meta = {}
@@ -306,7 +285,6 @@ function Diag.buildInfo(plugin)
         "pluginRoot=" .. root,
     }, "\n") .. "\n"
 end
-
 --- 生成诊断包，返回 path 或 nil, err
 function Diag.export(plugin)
     -- 0.7.19：诊断包统一放进 <data>/xread-diag/（与日志同目录），不再散在数据目录根下
@@ -345,7 +323,6 @@ function Diag.export(plugin)
     Safe.safe(function() Diag.cleanup() end)
     return out
 end
-
 -- ---------------- 清理 ----------------
 local function listDiagZips(dir)
     local out = {}
@@ -363,7 +340,6 @@ local function listDiagZips(dir)
     end)
     return out
 end
-
 --- 清理诊断包：仅 <data>/xread-diag/ 下的 xread-diag-YYYYMMDD-HHMMSS.zip，
 --- 按名倒序只保留最近 keep 份。
 --- @return 删除的文件数
@@ -381,7 +357,6 @@ function Diag.cleanup(keep)
     end
     return removed
 end
-
 -- 解析上传配置：返回 url（带尾斜杠）、target（完整目标地址）、auth、cfg_err
 local function uploadTargetOf(path, plugin)
     -- 后端地址/账号/密码与插件主设置同源：默认 address + 同一组 username/password，
@@ -398,7 +373,6 @@ local function uploadTargetOf(path, plugin)
     if url:sub(-1) ~= "/" then url = url .. "/" end
     return url, url .. name, auth
 end
-
 -- 网络层失败原因洗成人话（socket 原文多为英文/带地址）
 local function net_reason(msg)
     local s = tostring(msg or "")
@@ -413,13 +387,11 @@ local function net_reason(msg)
     if low:find("network", 1, true) then return "网络错误" end
     return s
 end
-
 --- 只算上传目标地址（不发请求）：离线只打包不上传时，界面仍要能显示「本该传到哪」。
 function Diag.uploadTarget(path, plugin)
     local _url, target = uploadTargetOf(path, plugin)
     return target
 end
-
 --- 上传诊断包到 WebDAV 目录（PUT）。未配置时返回 false, "未配置"。
 function Diag.upload(path, plugin)
     if not path then return false, "no file" end
@@ -434,7 +406,6 @@ function Diag.upload(path, plugin)
     local ltn12 = require("ltn12")
     local Err = dep("xread.core.err")
     local Net = dep("xread.net.api")
-
     -- 统一发请求：PUT 带 zip 正文，MKCOL 发空正文。
     -- @return ok, code, err_text（网络层错误时 code 为 nil，err_text 是原因）
     local function send(method, req_url, body)
@@ -466,10 +437,8 @@ function Diag.upload(path, plugin)
         end
         return false, nil, tostring(res_err or res or "")
     end
-
     local ok, code, neterr = send("PUT", target, data)
     if ok and code and code >= 200 and code < 300 then return true, target end
-
     -- HTTP 409 是 WebDAV 最常见的「父目录不存在」：后端只建了 plugin/，
     -- 诊断默认的 diag/ 还没建。连通性测试只读根路径所以正常，导出才暴露。
     -- 先 MKCOL 建目录再重试一次；405 表示目录已存在（RFC 4918），同样重试。
@@ -497,7 +466,5 @@ function Diag.upload(path, plugin)
     end
     return fail(string.format("HTTP %s", tostring(code or "nil")))
 end
-
 Diag.zipStore = zipStore
-
 return Diag

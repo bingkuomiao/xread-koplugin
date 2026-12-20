@@ -12,15 +12,11 @@ local Plog = require("xread.core.plog")
 local Event = require("ui/event")
 local Timer = require("xread.core.timer")
 local UIManager = require("ui/uimanager")
-
 local M = {}
-
 -- 0.7.70：默认正文字号由 25 调整为 23（用户要求；已有 font_size 设置的用户不受影响）。
 local FONT_SIZE_DEFAULT = 23
-
 function M.setup(env)
     local XRead = env.XRead
-
     function XRead:fontSizePref()
         local v = tonumber(self:getSetting("font_size", tostring(FONT_SIZE_DEFAULT)))
         if not v then v = FONT_SIZE_DEFAULT end
@@ -28,7 +24,6 @@ function M.setup(env)
         if v > 255 then v = 255 end
         return v
     end
-
     --- 记住用户刚选的字号（正文设置「字号」/ 快捷面板 ± 都走这里）
     function XRead:rememberFontSize(size)
         local v = tonumber(size)
@@ -39,7 +34,6 @@ function M.setup(env)
         self:saveSetting("font_size", tostring(v))
         Plog.dlog("font_pref", "set size=%s", tostring(v))
     end
-
     --- 把插件记住的字号应用到当前文档（不等价于 KOReader 原生菜单里的改字号）
     --- onReaderReady 里立刻 setFontSize，若文档还在 reflow，这次设置会被随后的
     --- 首次排版覆盖（真机表现：偶尔某章字号没对齐，往前翻才恢复）。这里先等
@@ -90,5 +84,4 @@ function M.setup(env)
         return ok
     end
 end
-
 return M

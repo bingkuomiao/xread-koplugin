@@ -13,7 +13,6 @@ local function uk()
 end
 --- 数值夹取：0.6.243 起唯一实现在 xread/ui/metrics.lua（纯函数叶子，无依赖）。
 M.clamp = Metrics.clamp
-
 --- catalog（原 CatalogView.computeLayout）
 function M.catalog()
     local scaled = uk().scaled
@@ -155,7 +154,6 @@ function M.shelf(num_books)
         page_size = columns * rows,
     }
 end
-
 --- 0.7.82：书架布局选项：4x4（默认，每页 16 本）/ 3x3（每页 9 本）。
 -- 返回列数、行数；缺省或非法值一律回落 4x4。
 local SHELF_GRID_N = { ["4x4"] = 4, ["3x3"] = 3 }
@@ -163,7 +161,6 @@ function M.shelf_grid(mode)
     local n = SHELF_GRID_N[tostring(mode or "")] or 4
     return n, n
 end
-
 --- miui_shelf(num_books, mode)：满屏书架（MiuiShelf）卡片的真实几何。
 -- 0.6.274：书架页原来用 M.shelf（rows=3 → 每页 12 本）去算「本页哪几本、封面多大」，
 -- 真机视图却是 4 行 × 4 列 = 16 张，两边对不上：每页最后一行 4 本永远进不了封面队列，

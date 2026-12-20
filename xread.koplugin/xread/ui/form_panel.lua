@@ -9,7 +9,6 @@
 --
 -- 只抽「版式与交互骨架」，不碰业务：draft 存哪里、保存后做什么、刷新时重开哪个
 -- 面板，都由调用方传入。
-
 local UIManager = require("ui/uimanager")
 local InputDialog = require("ui/widget/inputdialog")
 local Screen = require("device").screen
@@ -30,9 +29,7 @@ local LineWidget = require("ui/widget/linewidget")
 local GestureRange = require("ui/gesturerange")
 local UICommon = require("xread.ui.ui_common")
 local Repaint = require("xread.xreadui.repaint")
-
 local M = {}
-
 --- 表单卡片的尺寸与字体：账号页 / 地址页共用同一套（宽度上限 700）。
 function M.metrics(max_w)
     local sw = Screen:getWidth()
@@ -50,7 +47,6 @@ function M.metrics(max_w)
         section_gap = Screen:scaleBySize(14),
     }
 end
-
 --- 字段行：左标签（黑）+ 右取值（黑），整行可点。
 local function makeFieldRow(face_row)
     local FieldRow = InputContainer:extend{
@@ -94,7 +90,6 @@ local function makeFieldRow(face_row)
     end
     return FieldRow
 end
-
 --- 单字段编辑弹窗：确定后写回 draft 并重开面板（避免整屏黑闪）。
 -- opts.validate(v) 返回 false 时不关闭弹窗，只弹提示，让用户继续改。
 function M.editField(opts)
@@ -127,7 +122,6 @@ function M.editField(opts)
     d:onShowKeyboard()
     return d
 end
-
 --- 显示字段表单卡片。
 -- opts 必填：title、draft、fields、on_save、reopen
 --   fields 每项：{ key=, label=, password=bool, format=function(value, field) }
@@ -159,14 +153,12 @@ function M.show(opts)
             if draft[f.key] ~= initial[f.key] then return true end
         end
     end
-
     local function refreshDialog()
         -- 0.7.70：替换式重开走大面板清底刷新（e-ink 用 no-merge partial，避免旧正文透出）
         if dialog then Repaint.close(dialog) end
         Repaint.setDirty("all", Repaint.panel_mode())
         if opts.reopen then opts.reopen() end
     end
-
     local function editField(field)
         M.editField{
             title = field.label,
@@ -180,14 +172,12 @@ function M.show(opts)
             end,
         }
     end
-
     local function saveAndClose()
         local changed = draftChanged()
         if changed and opts.on_save then opts.on_save(draft) end
         Repaint.close(dialog)   -- 0.6.132：close 自带 full
         if opts.on_after_close then opts.on_after_close(changed) end
     end
-
     local rows = VerticalGroup:new{ align = "left" }
     for i, f in ipairs(opts.fields) do
         if i > 1 then
@@ -214,7 +204,6 @@ function M.show(opts)
             fgcolor = Blitbuffer.COLOR_GRAY,
         }
     end
-
     local card = VerticalGroup:new{ align = "left" }
     -- 标题行右侧加「✕」：保证任何情况下都有可见的关闭按钮
     local title_tw = TextWidget:new{
@@ -234,7 +223,6 @@ function M.show(opts)
     }
     card[#card + 1] = HorizontalSpan:new{ width = m.section_gap }
     card[#card + 1] = rows
-
     local Modal = require("xread.xreadui.modal")
     dialog = Modal.show{
         frame = FrameContainer:new{
@@ -250,5 +238,4 @@ function M.show(opts)
     dialog.panel_title = opts.title
     return dialog
 end
-
 return M

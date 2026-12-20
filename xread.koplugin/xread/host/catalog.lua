@@ -24,19 +24,15 @@ local ComicLayout = require("xread.reader.comic_layout")
 local WallClock = require("xread.core.wall_clock")
 local LocalUtil = require("xread.core.local_util")
 local Timer = require("xread.core.timer")
-
 local wallClock = WallClock.now
 local xreadTocEntries = LocalUtil.xreadTocEntries
 local isComic = LocalUtil.isComic
-
 local guard = Err.scope("xread.host.catalog", "host.catalog.guard").safe
-
 function M.setup(env)
     local XRead = env.XRead
     -- 0.6.288：ctx（Context/Perf/Repaint/SHARED/UIManager/... 的注入表）由 main 在
     -- mount 之前赋好再传进来，本模块 setup 期就能拿到，不再依赖文件末尾时序。
     local Ctx = env.Ctx or {}
-
     -- 0.7.19：目录页唯一构建入口。书架入口（showCatalog）、阅读器入口
     -- （showReaderCatalog）与离线兜底（openBook 探活失败）都走这里，区别只在
     -- back_label 与返回/重建回调；不许再另起一套 CatalogView:new。
@@ -83,12 +79,11 @@ function M.setup(env)
         -- 0.6.212：目录页迁 Overlay（通道单实例 + 关闭兜底）。
         -- 0.7.71：大面板清底模式上屏/关闭（墨水屏 [partial]）；去掉追加的整屏 full，
         -- 否则同 tick 合并升级成整屏 full 黑闪（每次点「目录」先黑一下）。
-        local mode = Repaint.panel_mode()
+        local mode = Repaint.catalog_mode()
         Overlay.show(view, { channel = "catalog", commit = false, show_mode = mode, repaint_mode = mode })
         Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
         return view
     end
-
 function XRead:showReaderCatalog(page, order)
     -- 翻页/缓存回调会带 page/order 参数，那些重建必须允许。
     if page == nil and order == nil and self._catalog_view
@@ -133,7 +128,6 @@ function XRead:showReaderCatalog(page, order)
         end,
     })
 end
-
 function XRead:queueCatalogJump(view, book, chapters, i)
     self._catalog_jump_pending = { view = view, book = book, chapters = chapters, i = i }
     if self._catalog_jump_timer then return end
@@ -150,7 +144,6 @@ function XRead:queueCatalogJump(view, book, chapters, i)
         self:jumpToChapterFromCatalog(p.view, p.book, p.chapters, p.i)
     end)
 end
-
 function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
     -- 第二下会再排一次 _openChapterPrefetched（两次 switchDocument 抢同一个 ReaderUI）。
     local _jump_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(i)
@@ -228,7 +221,6 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
     local _land = isComic(book) and "start" or nil
     self:_openChapterPrefetched(book, chapters, i, nil, _land)
 end
-
 -- opts.back_label：可选；离线兜底要与阅读器内呼出的目录同款（「返回」）时传。
 function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, opts)
     local function reopen(p, ord)
@@ -250,7 +242,6 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, o
         end,
     })
 end
-
 -- ---------- 章节缓存状态 / 目录灰底（0.6.288 从 main 下沉） ----------
 -- 判定与刷新逻辑在 xread/feature/feature_chapter_state.lua（0.6.232 拆的）。这里只留委托，
 -- 与原来 main 里那两段逐字等价；区别是 ctx 由 env.Ctx 传入而不是读 main 的局部表。
@@ -258,16 +249,12 @@ end
 local function chapterState()
     return require("xread.feature.feature_chapter_state")
 end
-
 -- 目录页预加载高亮：第 i 章正在后台缓存时返回 "active"
 function XRead:chapterCacheState(book, i, chapters, is_comic)
     return chapterState().state(self, Ctx, book, i, chapters, is_comic)
 end
-
 function XRead:_notifyCatalogCache()
     return chapterState().notify(self, Ctx)
 end
-
 end
-
 return M

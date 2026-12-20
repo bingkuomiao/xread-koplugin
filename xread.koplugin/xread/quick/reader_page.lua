@@ -1,6 +1,5 @@
 -- xread/quick/reader_page.lua —— 页事件监听、chrome 刷新、相邻章预取与 onReaderReady。
 -- 0.6.283：自 feature_quick_actions 搬迁，onReaderReady 保持原语句顺序。
-
 local Autotest = require("xread.core.autotest")
 local CatalogView = require("xread.book.catalog_view")
 local ComicLayout = require("xread.reader.comic_layout")
@@ -20,7 +19,6 @@ local prefetchPageNo = Common.prefetchPageNo
 local Turn = require("xread.quick.turn")
 local Timer = require("xread.core.timer")
 local Paths = require("xread.core.paths")
-
 -- 0.7.62：运行产物迁到 <data>/xread/books/ 后，正文文件路径随之改变。
 -- 同时认旧路径，兼容迁移前已打开、会话中途还没重开的文档。
 local function isOurDoc(f)
@@ -28,9 +26,7 @@ local function isOurDoc(f)
     return f:find(Paths.bookDir() .. "/", 1, true) ~= nil
         or f:find("/xread_books/", 1, true) ~= nil
 end
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -40,7 +36,6 @@ function M.setup(env)
     local disableEndPopup = env.disableEndPopup
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-
     function XRead:_ensureReaderPageWatcher()
         local ui = Context.current(self)
         if not ui or self._page_watcher_ui == ui then return end
@@ -234,7 +229,6 @@ function M.setup(env)
         -- 与正常翻页路径互不干扰。
         Perf.finish("page_chrome")
     end
-
     function XRead:_maybePrefetchNextBatch()
         if SHARED.is_comic then return end
         local book, chapters = SHARED.book, SHARED.chapters
@@ -408,5 +402,4 @@ function M.setup(env)
         end)
     end
 end
-
 return M

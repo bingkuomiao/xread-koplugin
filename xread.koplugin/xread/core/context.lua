@@ -12,20 +12,14 @@
 --   Context.book()/index()  会话书与章号（读写 SHARED，保持一份数据）
 --
 -- 约定：只做「读一致 + 写单点」，不做生命周期；ui 的销毁仍由 KOReader 负责。
-
 local Safe = require("xread.core.err").scope("context")
 local UIManager = require("ui/uimanager")
-
 local M = {}
-
 local shared_ref
-
 function M.setup(shared)
     shared_ref = shared
 end
-
 local function S() return shared_ref or {} end
-
 function M.set_ui(ui, source)
     local s = S()
     if ui then
@@ -38,11 +32,9 @@ function M.set_ui(ui, source)
         s.ui_at = nil
     end
 end
-
 function M.ui()
     return S().ui
 end
-
 --- 生产代码不再各自读 owner.ui，而是先取当前登记的会话；只有尚未登记
 --- （插件刚 init、测试替身）时才退回实例自身的 ui。
 --- owner 只在兜底时使用，正常路径不会访问它，避免把已拆实例的旧 ui 当当前会话。
@@ -51,7 +43,6 @@ function M.current(owner)
     if ui ~= nil then return ui end
     return owner and owner.ui or nil
 end
-
 --- 清空当前 ui，但只在调用方确实是「当前登记的那个」时才清，
 --- 避免 FileManager 实例晚一步的 cleanup 把 ReaderUI 登记的会话清掉。
 function M.clear_ui(ui)
@@ -64,7 +55,6 @@ function M.clear_ui(ui)
     end
     return false
 end
-
 function M.in_stack(ui)
     local stack = UIManager._window_stack
     if type(stack) ~= "table" or #stack == 0 then return true end
@@ -73,7 +63,6 @@ function M.in_stack(ui)
     end
     return false
 end
-
 --- 能直接 switchDocument 的实例：有 document，且还在窗口栈里。
 --- 优先当前登记的 ui（ReaderUI 自己发起的跳章），否则退回 ReaderUI.instance。
 function M.reader()
@@ -84,21 +73,17 @@ function M.reader()
     if inst and inst.document and M.in_stack(inst) then return inst end
     return nil
 end
-
 function M.book() return S().book end
 function M.index() return tonumber(S().index) or nil end
-
 function M.set_session(book, index)
     local s = S()
     s.book = book
     s.index = tonumber(index) or nil
 end
-
 function M.clear_session()
     local s = S()
     s.book, s.index = nil, nil
 end
-
 function M.describe()
     local s = S()
     local ui = s.ui
@@ -106,5 +91,4 @@ function M.describe()
         tostring(ui), tostring(s.ui_source or "-"), tostring(ui and M.in_stack(ui) or false),
         tostring(s.book and (s.book.name or s.book.bookUrl) or "-"), tostring(s.index or "-"))
 end
-
 return M

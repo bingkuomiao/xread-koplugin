@@ -17,13 +17,10 @@ local Perf = require("xread.core.perf")
 local _week_stats_cache, _week_stats_at
 local logger = require("logger")
 local Err = require("xread.core.err")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
-
     function XRead:showHome(page)
         if type(self.hideKindleStatusBar) == "function" then
             Err.safe("main", "home.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
@@ -349,7 +346,5 @@ function M.setup(env)
         end
     end
     -- 首页顶部「已同步」= 服务器连接状态；首页时钟 + 日期定时刷新
-
 end
-
 return M

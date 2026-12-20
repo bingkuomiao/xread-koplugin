@@ -29,6 +29,7 @@ for name in modules:
 
 expected = {
     "showMorePanel",
+    "refreshHomeForShelfLayout",
     "bootTarget", "showBootManage", "applyBootTarget",
     "_notifyUpdateWhenHomeReady", "notifyUpdateAvailable", "quietUpdateCheck",
     "_updateResultPath", "_handleUpdateResult", "_childUpdateCheck",
@@ -54,6 +55,7 @@ for name in modules:
     # runUpdateInstallAsync）后 update.lua 实测 1073 行，按实测 +80 余量重定为 1153；
     # 三块都是「子进程 + Poll 轮询 + 结果回主线程」的独立流程，后续再涨应先拆出
     # update_async 子模块（当前因依赖边棘轮 654 封顶暂不新增 require 边）。
+    # 0.7.92：壁纸同步拆出 xread/menus/update_wallpaper.lua，update.lua 回落到 1136 行。
     assert n <= 1153, f"{path.name} 仍有 {n} 行，超过 1153"
     assert "function M.setup(env)" in text, f"{path.name} 缺少 setup(env)"
     if name == "test":
@@ -70,9 +72,13 @@ missing = expected - set(found)
 extra = set(found) - expected
 assert not missing, f"菜单方法丢失: {sorted(missing)}"
 assert not extra, f"出现计划外菜单方法: {sorted(extra)}"
-assert len(found) == 30, f"菜单方法数量应为 30（0.6.250 checkUpdateBest 已下沉），实际 {len(found)}"
+assert len(found) == 31, f"菜单方法数量应为 31（含 0.7.86 refreshHomeForShelfLayout），实际 {len(found)}"
+wp_text = (root / "xread" / "menus" / "update_wallpaper.lua").read_text(encoding="utf-8")
+assert "function XRead:syncWallpapers()" in wp_text, "缺少壁纸同步菜单方法 syncWallpapers"
+assert len(wp_text.splitlines()) <= 1153, "update_wallpaper.lua 超过 1153 行"
+assert "function M.setup(XRead, env, deps)" in wp_text, "update_wallpaper 缺少 setup 入口"
 
-print("menu_spec_split=1 methods=30 modules=%d" % len(modules))
+print("menu_spec_split=1 methods=31 modules=%d" % len(modules))
 PY
 [ "$?" -eq 0 ] || fail "菜单规格拆分契约未通过"
 

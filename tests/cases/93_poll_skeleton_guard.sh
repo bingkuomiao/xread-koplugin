@@ -70,10 +70,12 @@ watch_sites = [
     ('xread/net/async_http.lua', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
     ('xread/net/backend_probe.lua', 'Subproc.watch(pid, {', 1, 'interval = .12, first = .1'),
     ('xread/menus/update.lua', 'Subproc.watch(pid, {', 3, 'interval = .3, timeout = 25'),
+    ('xread/menus/update_wallpaper.lua', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
 ]
 for rel, head, times, param in watch_sites:
     t = read(rel)
-    check('require("xread.core.subproc")' in t, f'{rel} 未拿到 xread.core.subproc')
+    check('require("xread.core.subproc")' in t or 'Subproc = deps.Subproc' in t,
+          f'{rel} 未拿到 xread.core.subproc')
     check(t.count(head) == times, f'{rel} 的 {head} 出现 {t.count(head)} 次（应 {times}）')
     check(param in t, f'{rel} 丢失子进程轮询参数 {param}')
 

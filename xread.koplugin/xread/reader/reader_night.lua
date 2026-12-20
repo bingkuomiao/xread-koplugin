@@ -11,11 +11,8 @@ local Screen = require("device").screen
 local Err = require("xread.core.err")
 local Footer = require("xread.reader.reader_footer")
 local SHARED = require("xread.core.shared")
-
 local M = {}
-
 local guard = Err.scope("ui", "night.guard").safe
-
 -- 0.6.265（#6）：书级夜间原来只写 per-document 的 doc_settings，切章换了 TXT 就
 -- 读不到，回落全局 —— 夜里切一章变回白天。补一份按书索引的插件级存档。
 local BOOK_NIGHT_MAP = "xread_book_night_map"
@@ -24,7 +21,6 @@ local BOOK_NIGHT_MAX = 50
 -- 每次全局切换递增 epoch，书级覆盖只在自己记录时的 epoch 仍等于当前值时生效；
 -- 这样不用逐本翻找并清理历史 doc_settings 边车也能让已读书籍全部跟随全局。
 local GLOBAL_NIGHT_EPOCH = "xread_global_night_epoch"
-
 local function globalEpoch()
     local n = 0
     guard(function()
@@ -33,7 +29,6 @@ local function globalEpoch()
     end)
     return n
 end
-
 local function nightKey(self)
     local b = SHARED and SHARED.book
     local k = b and (b.bookUrl or b.name) or nil
@@ -43,7 +38,6 @@ local function nightKey(self)
     if f and f ~= "" then return "file:" .. tostring(f) end
     return nil
 end
-
 local function mapGet(key)
     if not key then return nil, nil end
     local tbl
@@ -57,7 +51,6 @@ local function mapGet(key)
     end
     return nil, nil
 end
-
 local function mapSet(key, on)
     if not key then return end
     guard(function()
@@ -75,7 +68,6 @@ local function mapSet(key, on)
         G_reader_settings:flush()
     end)
 end
-
 --- 全局夜晚是否开启：只看屏幕当前的视觉状态，不看设置值。
 --- （按设置比对比会把「切回日间」当成已到位而跳过，表现为点了没反应。）
 function M.globalNightOn()
@@ -83,7 +75,6 @@ function M.globalNightOn()
     guard(function() on = (Screen and Screen.night_mode) and true or false end)
     return on
 end
-
 --- 当前这本书是否处于「视觉夜晚」：没单独设过（或设置早于最近一次全局切换）时跟随全局。
 function M.bookNightOn(self)
     local ui = Context.current(self)
@@ -105,13 +96,11 @@ function M.bookNightOn(self)
     if type(mv) == "boolean" and me == epoch_now then return mv end
     return M.globalNightOn()
 end
-
 --- 正文局部夜晚的源色是否需要写成深色：
 --- 全局夜晚靠整屏反色实现，源色只有在「书本地夜晚 ≠ 全局夜晚」时才该写深色。
 function M.bookNightSourceDark(self)
     return M.bookNightOn(self) ~= M.globalNightOn()
 end
-
 function M.bookNightCss(self)
     if not M.bookNightSourceDark(self) then return "" end
     return [[
@@ -120,7 +109,6 @@ function M.bookNightCss(self)
     a, a * { color: #F2F2F2 !important; }
     ]]
 end
-
 --- 页脚翻色：正文黑、页脚白这种半截反色，按源色把页脚底色/文字一起翻过来。
 function M.applyReaderChromeNight(self)
     local ui = Context.current(self)
@@ -147,7 +135,6 @@ function M.applyReaderChromeNight(self)
         Autotest.log("chrome_night dark=" .. tostring(dark))
     end
 end
-
 function M.applyBookNightCss(self)
     local ui = Context.current(self)
     if not (ui and ui.document) then return end
@@ -180,7 +167,6 @@ function M.applyBookNightCss(self)
     -- 正文换色后页脚也要跟着换，否则夜里正文黑、页脚一条白
     M.applyReaderChromeNight(self)
 end
-
 function M.toggleNightMode(self, opts)
     local target = not M.globalNightOn()
     -- 0.6.268（#2）：不再调用 DeviceListener:onToggleNightMode()。
@@ -218,7 +204,6 @@ function M.toggleNightMode(self, opts)
             .. " epoch=" .. tostring(globalEpoch()))
     end
 end
-
 --- 正文菜单/工具栏的「夜晚」：只切当前书籍的明暗，菜单和弹出页保持原样。
 function M.toggleBookNightMode(self)
     local ui = Context.current(self)
@@ -239,5 +224,4 @@ function M.toggleBookNightMode(self)
             .. " epoch=" .. tostring(epoch_now))
     end
 end
-
 return M

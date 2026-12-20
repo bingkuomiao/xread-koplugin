@@ -27,23 +27,18 @@ local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
 local guard = Err.scope("toolbar", "toolbar.guard").safe
 local wallClock = WallClock.now
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
-
 -- ---------- 第三步：自绘阅读工具栏（视觉层，数据仍走 xread） ----------
 -- 用 xread 自有状态构造阅读工具栏的 opts；读什么/跳到哪全部走 xread。
-
 function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     local total = #chapters
     local percent = total > 0 and math.floor(index / total * 100 + 0.5) or 0
     local name = book.name or _("未知书籍")
-
     local function chapterLabel()
         -- 工具栏左下格显示「当前章节名」（单行截断），章号由中间位置格承担；
         -- 书名改到第二行标题位显示
@@ -56,7 +51,6 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         end
         return T(_("第 %1 章"), tostring(index))
     end
-
     local function fontLabel()
         local f = Context.current(self) and Context.current(self).font
         local v = f and f.configurable and tonumber(f.configurable.font_size)
@@ -72,7 +66,6 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         end)
         return v or 100
     end
-
     local function spacingLabel()
         local v = currentLineSpacing()
         -- 100% 就是原生行距，但统一显示成百分比，避免出现「原生」这种
@@ -199,7 +192,6 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     }
     return opts
 end
-
 --- 0.6.273（#2）：漫画加载牌上点中间 = 用户要菜单。
 -- 冷开漫画时牌比阅读器先上屏，那几秒 ReaderUI 还没建好，工具栏（挂在 ReaderUI 上）
 -- 根本无处可弹；旧写法还要求 SHARED.book + 非空目录，那会儿两者都还没有，
@@ -219,7 +211,6 @@ function XRead:_plateTapOpenMenu()
     if Autotest.enabled() then Autotest.log("plate_tap pending_menu=1") end
     return false
 end
-
 --- 0.6.273（#2）：onReaderReady 里调用 —— 用户在加载牌上点过中间，补弹工具栏。
 function XRead:_flushPlateTapPending()
     if not self._plate_tap_pending then return end
@@ -229,7 +220,6 @@ function XRead:_flushPlateTapPending()
         guard(function() self:showMiuiToolbar() end)
     end)
 end
-
 function XRead:showMiuiToolbar()
     local book, chapters = SHARED.book, SHARED.chapters
     if not book or not chapters or #chapters == 0 then
@@ -314,7 +304,6 @@ function XRead:showMiuiToolbar()
         end)
     end)
 end
-
 -- 0.6.267：quick panel 缺装配只告警一次，避免每次点中部都刷一条
 local _qp_missing_warned = false
 function XRead:showQuickPanel()
@@ -350,7 +339,6 @@ function XRead:showQuickPanel()
     end
     return self:_showLegacyQuickPanel()
 end
-
 function XRead:_showLegacyQuickPanel()
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
     local font_size = 23
@@ -403,7 +391,6 @@ function XRead:_showLegacyQuickPanel()
         show_mode = "ui",
     })
 end
-
 -- ---------- 阅读点击分区：上 1/3 上一页、下 1/3 下一页、中间 1/3 调出配置菜单 ----------
 -- 翻页分区方案：act -1=上一页 0=呼出工具栏 1=下一页
 -- mode key 存设置 page_mode，翻页管理页展示同款描述
@@ -444,12 +431,10 @@ local PAGE_MODES = {
 }
 -- 实际拿到 nil，点首页设置直接 pairs(nil) 崩溃。导出唯一表，禁止再复制。
 M.PAGE_MODES = PAGE_MODES
-
 function XRead:currentPageMode()
     local mode = tostring(self:getSetting("page_mode", "default") or "default")
     return PAGE_MODES[mode] and mode or "default"
 end
-
 function XRead:setupCenterTap()
     if not Device:isTouchDevice() then return end
     local ui = Context.current(self)
@@ -656,5 +641,4 @@ function XRead:onReaderSwipe(ges, edge)
     return true
 end
 end
-
 return M

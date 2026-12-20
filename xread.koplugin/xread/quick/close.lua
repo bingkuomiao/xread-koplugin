@@ -1,5 +1,4 @@
 -- xread/quick/close.lua —— 关书、读到章末、进度提交与回书架/回首页。
-
 local Autotest = require("xread.core.autotest")
 local ComicPlate = require("xread.reader.comic_plate")
 local Context = require("xread.core.context")
@@ -21,9 +20,7 @@ local Turn = require("xread.quick.turn")
 local TailPlan = require("xread.quick.tail_plan")
 local Timer = require("xread.core.timer")
 local endOfBookTailPlan = TailPlan.endOfBookTailPlan
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -39,7 +36,6 @@ function M.setup(env)
     local END_TURN_DEDUPE_SEC = Turn.DEDUPE_SEC
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-
     -- 0.7.18（P1）：显式退出（回书架 / 回首页）无条件清掉换文档标志。
     -- 换文档失败（文件不存在 / 格式不支持）时 showReader 永不回调，若此时退出，
     -- 残留的 doc_switching=true 会让 onCloseDocument 跳过进度提交、清缓存与会话释放。
@@ -50,8 +46,6 @@ function M.setup(env)
             Plog.dlog("doc_switch", "clear reason=%s", tostring(reason))
         end
     end
-
-
     function XRead:releaseReadingState(reason, force)
         -- force=true：onCloseDocument 触发时 ReaderUI 还在，Context.current(self).document 尚未销毁，
         -- 不能拿它当“仍在阅读”的判据；此时调用方已确认非换章。
@@ -79,9 +73,7 @@ function M.setup(env)
         return true
     end
     -- 退出书籍：清掉“正在阅读”标记，后台缓存下一步就会自己停
-
     -- 退出书籍：清掉“正在阅读”标记，后台缓存下一步就会自己停
-
     function XRead:onCloseDocument()
         -- 热加载（追加新章节后刷新同一个文件）不算退出书籍
         if SHARED.reloading then return end
@@ -191,7 +183,6 @@ function M.setup(env)
             self:releaseReadingState("close_book", true)
         end
     end
-
     function XRead:_endBookWaitToast()
         local now = os.time()
         if (self._end_wait_toast_at or 0) >= now then return end
@@ -200,7 +191,6 @@ function M.setup(env)
         guard(function() MessageBox.toast(T(_("正在加载下一%1…"), unit), 2.5) end)
     end
     -- 读到本批末尾：若磁盘上已经追加了新章节，就热加载让用户接着往下翻
-
     -- 读到本批末尾：若磁盘上已经追加了新章节，就热加载让用户接着往下翻
     function XRead:onEndOfBook()
         local doc = Context.current(self).document
@@ -353,9 +343,7 @@ function M.setup(env)
         return true
     end
     -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
-
     -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
-
     --- 关书前把「最后读到第几章」写进书架缓存（0.6.276）。
     -- 首页卡片读的是 meta_cache 的 durChapterIndex，而 closeBookToHome 会先
     -- showHome 再关文档：旧实现只在 onCloseDocument 里写缓存，首页已经按旧值
@@ -404,8 +392,6 @@ function M.setup(env)
         end
         return idx
     end
-
-
     function XRead:closeBookToShelf()
         -- 验收标记：仅供 tests/ 判定返回书架链路是否执行（生产环境不输出）
         if Autotest.enabled() then
@@ -580,5 +566,4 @@ function M.setup(env)
         end
     end
 end
-
 return M

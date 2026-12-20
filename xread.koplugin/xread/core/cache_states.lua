@@ -9,7 +9,6 @@
 -- 现在统一成一次遍历：states[bi] = "active" | "cached" | nil，同时拼出签名串；
 -- 建行、签名、刷色共用同一份快照。
 local M = {}
-
 --- 本页屏幕格位 → chapters 下标（与目录渲染的 bookIndex 完全一致）
 -- @param chapter_count 章节总数
 -- @param page 1-based 页码
@@ -28,7 +27,6 @@ function M.indexes(chapter_count, page, page_size, desc)
     end
     return out
 end
-
 --- 一次遍历算出状态表与签名串
 -- @param cache_fn function(bi) → "active" | "cached" | nil
 -- @return states table { [bi] = state }，sig string（按屏幕顺序，逗号分隔）
@@ -42,5 +40,4 @@ function M.collect(chapter_count, page, page_size, desc, cache_fn)
     end
     return states, table.concat(parts, ",")
 end
-
 return M

@@ -1,20 +1,16 @@
 -- xread.koplugin/xread/menus/more.lua
-
 local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
-
     function XRead:showMorePanel()
         -- 「翻页管理」从这里移除了：它并进首页齿轮「设置」的翻页管理分组。
         -- 同一功能保留两个入口，用户会在两份列表里各点一遍。
         -- 「地址管理」「账号管理」从这里移除了：两者在首页齿轮「设置」里都有入口，
         -- 同一功能两处入口，用户会在两份列表里各点一遍。
-        -- 「系统管理」= KOReader 自身菜单入口；「插件管理」= 本机开机默认界面与亮度调节。
+        -- 「系统管理」= KOReader 自身菜单入口；「插件管理」= 开机界面/书架布局/休眠/亮度/壁纸。
         self:showMoreListPanel(_("更多设置"), {
             -- 0.6.224：我的书架 / 本地书架 从这里移除，统一收口到 KOReader 主菜单
             -- 「阅读X → 我的书架 / 本地书架」，避免同一入口在「更多」里重复。
@@ -34,7 +30,5 @@ function M.setup(env)
               callback = function() self:showAboutPanel(true) end },
         }, { half_screen = true })
     end
-
 end
-
 return M

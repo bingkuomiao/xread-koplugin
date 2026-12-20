@@ -10,7 +10,6 @@
 -- 再把 feature 模块迁进来，逐步把 install 数量压到 ≤10。
 local M = {}
 local Err = require("xread.core.err")
-
 -- 0.6.285（285-B）：依赖 token 契约。
 -- 原先 25 个依赖键全部由 main.lua 头部 `local x = LocalUtil.x` 的别名现拼，
 -- 其中 18 个纯粹是转发：每个键在 main 里写两遍（别名 + 注入），漏一个要到
@@ -25,14 +24,11 @@ local LOCAL_TOKENS = {
     "disableEndPopup", "restoreEndPopup", "now_ms", "readable_error",
     "readable_error_parts",
 }
-
 local LOCAL_SET = {}
 for _i, key in ipairs(LOCAL_TOKENS) do LOCAL_SET[key] = true end
-
 local function is_local(key)
     return LOCAL_SET[key] == true
 end
-
 --- 把 env.LocalUtil 里的纯转发键展开成 env 的同名键。
 --- env 里已给的键优先（验收可以覆盖单个实现）；没有 LocalUtil 时原样返回，
 --- 后面 build_env 的缺键校验会报出「应由 LocalUtil 提供」的明确原因。
@@ -46,14 +42,12 @@ local function expand_local(env)
     end
     return out
 end
-
 --- 验收接口：由 LocalUtil 展开的 token 名（顺序稳定，供用例逐字比对）。
 function M.local_tokens()
     local out = {}
     for _i, key in ipairs(LOCAL_TOKENS) do out[#out + 1] = key end
     return out
 end
-
 -- 每个 spec 只声明真正需要的依赖，避免把整个 main 环境无差别注入。
 local CORE_SPECS = {
     {
@@ -83,13 +77,11 @@ local CORE_SPECS = {
         deps = { "XRead", "SHARED", "fileSize" },
     },
 }
-
 local function build_env(env, keys)
     local out = {}
     for _i, key in ipairs(keys) do out[key] = env[key] end
     return out
 end
-
 local function mount(specs, env, tag, verb)
     verb = verb or "install"
     for _i, spec in ipairs(specs) do
@@ -115,20 +107,17 @@ local function mount(specs, env, tag, verb)
     end
     return tag
 end
-
 --- 装配核心基础设施模块。必须在 XRead:init() 之前调用：
 --- settings_log 的 initLogTap 是 init 的第一件事，backend 提供探活/鉴权入口。
 function M.mount_core(env)
     return mount(CORE_SPECS, expand_local(env), "core", "setup")
 end
-
 --- 供验收与后续批次使用：当前组合根负责的模块名。
 function M.core_modules()
     local names = {}
     for _i, spec in ipairs(CORE_SPECS) do names[#names + 1] = spec.name end
     return names
 end
-
 -- 0.6.239（P0）：feature 模块的装配也收进这张表。
 -- 每个 spec 的 deps 键必须与 main.lua 注入的字面键同名；缺键直接报错，
 -- 避免 feature 拿到 nil 之后在运行期才崩（少注入依赖是最隐蔽的装配事故）。
@@ -162,13 +151,11 @@ local FEATURE_SPECS = {
                "readable_error_parts", "reapSubProcess", "writeComicMark",
                "isComicBook", "comicMarkPath" } },
 }
-
 --- 装配全部 feature 模块。装配完成的模块只把方法挂回 XRead，不产生运行期副作用，
 --- 所以整表可以在 main.lua 末尾统一执行（此前六处分散在文件中段）。
 function M.mount_features(env)
     return mount(FEATURE_SPECS, expand_local(env), "features", "setup")
 end
-
 --- 验收接口：必须由 main 注入的 token 名（去重、按出现顺序）。
 --- 不在 LOCAL_TOKENS 里的键就是「真有归属」的那几个，落在 main 的 mount 调用里。
 function M.host_tokens()
@@ -185,12 +172,10 @@ function M.host_tokens()
     end
     return out
 end
-
 --- 供验收使用：组合根当前覆盖的 feature 名。
 function M.feature_modules()
     local names = {}
     for _i, spec in ipairs(FEATURE_SPECS) do names[#names + 1] = spec.name end
     return names
 end
-
 return M

@@ -12,10 +12,8 @@
 local UIManager = require("ui/uimanager")
 local Err = require("xread.core.err")
 local Safe = Err.scope("timer")
-
 local M = {}
 local tasks = {}
-
 function M.after(key, delay, fn)
     M.cancel(key)
     local task
@@ -30,13 +28,11 @@ function M.after(key, delay, fn)
     tasks[key] = task
     UIManager:scheduleIn(delay, task)
 end
-
 -- 0.7.3：一次性的延时任务。key 用 prefix#序号 自动派生，因此同一前缀下的多拍
 -- 互不撤销（landing 的 0.25/0.6/1.0/1.5/2.0 五个累进探测点就是靠这个才安全）。
 -- 前缀带来的是「可撤」：页面关闭时 cancel_prefix("landing") 一把撤掉全部待触发拍，
 -- 不必像以前那样各自把句柄存在 widget 上再逐个 unschedule。
 local fire_seq = 0
-
 --- @return string key 需要提前撤销时传给 M.cancel
 function M.fire(prefix, delay, fn)
     fire_seq = fire_seq + 1
@@ -44,7 +40,6 @@ function M.fire(prefix, delay, fn)
     M.after(key, delay, fn)
     return key
 end
-
 -- 0.6.266：widget/实例级定时器需要「每个对象各一套」的 key。用对象地址派生
 -- 一次性编号并记在对象上（随对象回收，不占全局表），同一对象同一 tag 复用同一 key。
 local next_obj_id = 0
@@ -64,14 +59,12 @@ function M.key_for(obj, tag)
     end
     return k
 end
-
 function M.cancel(key)
     local task = tasks[key]
     if not task then return end
     tasks[key] = nil
     Safe.safe(function() UIManager:unschedule(task) end)
 end
-
 function M.cancel_prefix(prefix)
     prefix = tostring(prefix or "")
     local hit = {}
@@ -81,9 +74,7 @@ function M.cancel_prefix(prefix)
     for i = 1, #hit do M.cancel(hit[i]) end
     return #hit
 end
-
 function M.live(key)
     return tasks[key] ~= nil
 end
-
 return M

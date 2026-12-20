@@ -13,7 +13,6 @@
 -- 一致：PanelMetrics 出度量、MenuBuilder 出行与卡片外壳，本组件只做组装。
 --
 -- 不碰业务：什么时候取数据、取不到显示什么，都由调用方决定。
-
 local Err = require("xread.core.err")
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
@@ -24,11 +23,9 @@ local TextBoxWidget = require("ui/widget/textboxwidget")
 local MenuBuilder = require("xread.ui.menu_builder")
 local PanelMetrics = require("xread.ui.panel_metrics")
 local Repaint = require("xread.xreadui.repaint")
-
 local M = {}
 local InfoPanel = {}
 InfoPanel.__index = InfoPanel
-
 --- 新建一份只读信息面板描述（此时还没建 widget）。
 -- @param spec.title   面板标题
 -- @param spec.groups  { { title = "分组名"(可空), rows = { row, ... } }, ... }
@@ -46,7 +43,6 @@ function M.new(spec)
     }, InfoPanel)
     return o
 end
-
 --- 按屏宽算面板宽度：贴边取整宽，居中限 700。
 local function panel_width(spec)
     if spec.width then return spec.width end
@@ -56,7 +52,6 @@ local function panel_width(spec)
     -- 放到 860（约 80% 屏宽），左右各留 60 的呼吸位。
     return math.min(sw - Screen:scaleBySize(60), 860)
 end
-
 --- 建面板并显示，返回 dialog（同时挂在 self.dialog 上）。
 function InfoPanel:show()
     local spec = self.spec
@@ -68,7 +63,6 @@ function InfoPanel:show()
         faces = { group = PM.face_group, row = PM.face_row, value = PM.face_value },
         title = { color = Blitbuffer.COLOR_GRAY_5, gap_top = Screen:scaleBySize(14) },
     }
-
     local rows = VerticalGroup:new{ align = "left" }
     local row_count = 0
     for _i, group in ipairs(spec.groups or {}) do
@@ -99,7 +93,6 @@ function InfoPanel:show()
             }
         end
     end
-
     local on_close = spec.on_close
     -- 0.7.79：关闭方式统一到 FormPanel（地址管理/账号管理）那套——业务层自己
     -- 关闭面板，InfoPanel 组件层不再兜底。为此把 dialog 作为参数传给业务回调
@@ -127,12 +120,10 @@ function InfoPanel:show()
     dialog.panel_title = spec.title
     return dialog
 end
-
 --- 取某个取值行的 widget（需要自己 setText 的场合用；一般用 set_value）。
 function InfoPanel:row(key)
     return self.rows[key]
 end
-
 --- 就地改某个取值行的文字。成功返回 true。
 -- 面板已关闭 / key 不存在 / 行已销毁时返回 false，调用方不必再判空。
 function InfoPanel:set_value(key, text)
@@ -152,7 +143,6 @@ function InfoPanel:set_value(key, text)
     vw:setText(next_text)
     return true, true
 end
-
 --- 改字后局部刷一次：只刷面板 frame 区域、用面板清底模式（不整屏 ui 连闪，
 --- 又能在 e-ink 上清掉旧字残影）。
 function InfoPanel:repaint()
@@ -163,12 +153,10 @@ function InfoPanel:repaint()
     -- 物理刷新仅限这一块；面板外不会跟着闪，e-ink 用 [partial] 清残影。
     Repaint.setDirty(d, Repaint.panel_mode(), rect)
 end
-
 --- 关闭面板（幂等）。
 function InfoPanel:close()
     local d = self.dialog
     self.dialog = nil
     if d then Repaint.close(d) end
 end
-
 return M

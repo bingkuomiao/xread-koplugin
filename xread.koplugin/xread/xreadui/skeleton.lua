@@ -25,25 +25,20 @@ local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
-
 local M = {}
-
 local function px(n)
     return Screen:scaleBySize(n)
 end
-
 local Skeleton = InputContainer:extend{
     _xread_owned = true,
     _closed = false,
     skeleton_text = "正在恢复书架…",
 }
-
 function Skeleton:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     self.ges_events = {
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
     }
-
     -- 0.7.88：标题末尾的 X 改用首页左上角同款品牌字标 brand-x.png；
     -- 「阅读」保持标题字体，logo 高度按「阅」字实测与行高对齐（与首页 HeaderSpec 同思路，
     -- 但骨架首屏不额外引入首页布局依赖）。
@@ -104,28 +99,23 @@ function Skeleton:init()
     group[#group + 1] = title
     group[#group + 1] = VerticalSpan:new{ width = px(10) }
     group[#group + 1] = hint
-
     self[1] = CenterContainer:new{
         dimen = self.dimen,
         group,
     }
 end
-
 function Skeleton:paintTo(bb, x, y)
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, Blitbuffer.COLOR_WHITE)
     InputContainer.paintTo(self, bb, x, y)
 end
-
 function Skeleton:onTap()
     return true
 end
-
 function Skeleton:close()
     if self._closed then return end
     self._closed = true
     UIManager:close(self)
 end
-
 --- 显示骨架屏。调用方负责在首页数据就绪后 close。
 function M.show(text)
     local widget = Skeleton:new{ skeleton_text = text or "正在恢复书架…" }
@@ -133,5 +123,4 @@ function M.show(text)
     UIManager:show(widget, "full")
     return widget
 end
-
 return M

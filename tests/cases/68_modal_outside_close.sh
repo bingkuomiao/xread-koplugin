@@ -13,7 +13,8 @@ emu_settle 2
 assert_no_fatal
 
 grep -q 'modal_no_close_show=true' "$EMU_LOG" || fail "无 on_close 面板没有显示"
-grep -q 'modal_no_close_tap_closed=true' "$EMU_LOG" || fail "无 on_close 面板点空白后仍在屏"
+grep -q 'modal_no_close_inside_tap_kept=true' "$EMU_LOG" || fail "点面板内部空白不应关闭浮层"
+grep -q 'modal_no_close_tap_closed=true' "$EMU_LOG" || fail "无 on_close 面板点外部后仍在屏"
 grep -q 'modal_empty_close_show=true' "$EMU_LOG" || fail "空 on_close 面板没有显示"
 grep -q 'modal_empty_close_back_closed=true' "$EMU_LOG" || fail "空 on_close 面板返回键后仍在屏"
 

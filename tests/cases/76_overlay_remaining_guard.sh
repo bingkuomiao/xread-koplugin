@@ -43,7 +43,8 @@ assert "UIManager:close(self._catalog_view)" not in catalog, "目录页仍直接
 
 # Overlay 本身支持 show_mode/show_dimen
 assert "opts.show_mode" in overlay and "opts.show_dimen" in overlay
-assert "UIManager:show(widget, opts.show_mode, opts.show_dimen)" in overlay
+assert "local show_dimen = opts.show_dimen" in overlay
+assert "UIManager:show(widget, opts.show_mode, show_dimen)" in overlay
 print("overlay_remaining=3")
 PY
 [ "$?" -eq 0 ] || fail "剩余弹层未完成迁移"

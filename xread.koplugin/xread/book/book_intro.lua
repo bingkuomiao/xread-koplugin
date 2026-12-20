@@ -13,36 +13,28 @@
 --   4. 清洗成纯文本后写回 book.intro 和本地书架缓存，再回调调用方刷新那张卡。
 --
 -- 子进程只碰 socket/文件；失败静默（简介缺失不是错误，不能弹窗打扰阅读）。
-
 local Safe = require("xread.core.err").scope("bookintro")
 local Subproc = require("xread.core.subproc")
 local MiuiUtil = require("xread.xreadui.util")
 local logger = require("logger")
-
 local M = {}
-
 -- 首页卡片简介区大约 5 行；400 字足够，再多也截断。
 M.MAX_CHARS = 400
-
 -- 「标题像简介」的章节名，按优先级匹配。
 local TITLE_HINTS = {
     "内容简介", "作品简介", "书籍简介", "内容导读", "书本简介", "简介",
 }
-
 -- 各书源简介字段名不统一，按优先级取第一个非空字符串。
 local INTRO_KEYS = {
     "intro", "description", "desc", "summary",
     "bookIntro", "introduction", "brief", "introText",
 }
-
 local TRIED = {}   -- bookUrl → true（仅本会话，防止每次重绘都再抓一遍）
-
 local function safe(fn, ...)
     local ok, res = Safe.safe(fn, ...)
     if ok then return res end
     return nil
 end
-
 --- 清洗一段简介文本：去标签、压空白、截断。空串表示「没有」。
 function M.clean(raw)
     local text = tostring(raw or "")
@@ -63,7 +55,6 @@ function M.clean(raw)
     end
     return cleaned
 end
-
 --- 从 book 的各个别名字段里取出可用的简介（已清洗）。空串表示没有。
 function M.text(book)
     if type(book) ~= "table" then return "" end
@@ -76,7 +67,6 @@ function M.text(book)
     end
     return ""
 end
-
 --- 在目录里找「内容简介」那一章。
 function M.pickChapter(chapters)
     if type(chapters) ~= "table" then return nil end
@@ -92,7 +82,6 @@ function M.pickChapter(chapters)
     end
     return nil
 end
-
 -- 子进程：只碰网络与文件
 local function childFetch(client, book, chapter, path)
     local text = ""
@@ -109,7 +98,6 @@ local function childFetch(client, book, chapter, path)
     end
     Subproc.write(path, text)
 end
-
 --- 确保这本书有简介；没有就后台补一次。
 -- @param x 插件实例（需要 client / meta_cache）
 -- @param book 书架书对象
@@ -123,10 +111,8 @@ function M.ensure(x, book, on_done)
     local client = x.client
     if not (client and client.accessToken) then return false end
     if not Subproc.available() then return false end
-
     local chapters = safe(function() return x.meta_cache:getChapters(book) end)
     local chapter = M.pickChapter(chapters)
-
     TRIED[key] = true
     local path = Subproc.tmpPath("intro")
     local pid = Subproc.start{
@@ -134,7 +120,6 @@ function M.ensure(x, book, on_done)
         child = function() childFetch(client, book, chapter, path) end,
     }
     if not pid then return false end
-
     Subproc.watch(pid, {
         path = path, interval = .35, timeout = 20,
         on_result = function(raw)
@@ -148,5 +133,4 @@ function M.ensure(x, book, on_done)
     })
     return true
 end
-
 return M

@@ -11,25 +11,19 @@
 --   * 不改业务返回值语义：成功时原样透传所有返回值；失败时返回 nil, err_id。
 --   * 只在日志里加一行 [ERR]（warn 级），不弹窗、不改变控制流。
 --   * err_id 只在进程内自增，重启从 1 开始；跨会话靠 trace_id + 时间戳关联。
-
 local logger = require("logger")
-
 local Trace = require("xread.core.trace")
 local Err = {}
-
 -- 模块前缀：E<字母><4 位序号>，一眼看出是哪个域
 local PREFIX = {
     main = "M", net = "N", cache = "C", ui = "U",
     comic = "K", data = "D", sync = "S", misc = "X",
 }
-
 local seq = 0
-
 --- 0.6.259：诊断日志的落盘出口，由 settings_log 的 log_tap 安装。
 --- [ERR] 是排查第一现场，不能因为「日志级别＝关闭」就从可导出日志里消失——
 --- 用户点「导出」拿到的包里连一条错误都没有，等于没法报障。
 Err.file_sink = nil
-
 --- 同一处错误反复失败（预取/轮询）时只打一次 traceback，其余折叠成计数，
 --- 否则 20~30 行 traceback 每轮刷一遍，控制台和日志文件都被淹没。
 --- 0.7.13：改用 sig→记录 的小表。原来只有一个槽（last_sig），
@@ -38,7 +32,6 @@ Err.file_sink = nil
 local dup_seen = {}
 local DUP_MAX = 32          -- 表上限：异常种类再多也不会无限涨
 local DUP_WINDOW = 20       -- 同一条错误 20s 内只打一次完整现场
-
 local function dup_count_of(sig, now)
     local rec = dup_seen[sig]
     if rec and (now - rec.at) <= DUP_WINDOW then
@@ -51,7 +44,6 @@ local function dup_count_of(sig, now)
     dup_seen[sig] = { at = now, n = 0 }
     return nil
 end
-
 --- 网络类失败（连不上/超时/被拒）的栈每次都一样，没有任何信息量：
 --- 只留一行现场，别让 20 行 traceback 把日志冲掉（真机 12k 行里几百行是这个）。
 local function is_net_failure(text)
@@ -66,13 +58,11 @@ local function is_net_failure(text)
         or s:find("无法解析主机名", 1, true) ~= nil
         or s:find("端口不通", 1, true) ~= nil
 end
-
 function Err.newId(mod)
     seq = seq + 1
     local p = PREFIX[tostring(mod or "misc")] or "X"
     return string.format("E%s%04d", p, seq % 10000)
 end
-
 local function ctxText(ctx)
     if type(ctx) ~= "table" then return tostring(ctx or "") end
     local parts = {}
@@ -83,14 +73,12 @@ local function ctxText(ctx)
     table.sort(parts)
     return table.concat(parts, " ")
 end
-
 local function traceId()
     local ok, s = pcall(function()
         return tostring(SHARED and Trace.open_trace or "-")
     end)
     return ok and s or "-"
 end
-
 --- 失败出口：写一行结构化错误日志。
 function Err.report(mod, op, id, ctx, err)
     local tb = debug and debug.traceback and debug.traceback(tostring(err), 2) or tostring(err)
@@ -126,7 +114,6 @@ function Err.report(mod, op, id, ctx, err)
     end)
     return id
 end
-
 --- safe(mod, op, ctx, fn, ...)：pcall 的可回查版本。
 --- @return true, ...（成功） | false, err_id, 原始文本（失败）
 --- 注意：第三个返回值是给人看的原文。要把失败原因弹给用户时用它，
@@ -153,7 +140,6 @@ function Err.safe(mod, op, ctx, fn, ...)
     Err.report(mod, op, id, ctx, res[2])
     return false, id, text
 end
-
 --- safe_text(mod, op, ctx, fn, ...)：同 Err.safe，但失败时把「原始错误文本」一并交回。
 --- err_id 只用于日志和用户报障，绝不能当消息抛到界面上。
 --- @return true, ...（成功） | false, 原始文本, err_id（失败）
@@ -174,7 +160,6 @@ function Err.safe_text(mod, op, ctx, fn, ...)
     Err.report(mod, op, id, ctx, res[2])
     return false, text, id
 end
-
 --- probe(mod, op, fn, ...)：静默 pcall。
 --- 只给“预期可能失败且失败属正常”的探测调用用：可选 require（socket/archiver）、
 --- loadfile 语法探测、rmdir 回退、unschedule 未排队的定时器。这些不是错误，
@@ -183,7 +168,6 @@ function Err.probe(mod, op, fn, ...)
     if type(fn) ~= "function" then return false, "not a function" end
     return pcall(fn, ...)
 end
-
 --- scope(tag, op)：把模块前缀绑死，返回 { safe = ..., text = ..., probe = ... }。
 --- 0.6.258：全仓收口后有几十个文件要各写一对 guard/probe 闭包，
 --- 统一用 scope 绑定，每个文件只多一行：
@@ -205,12 +189,10 @@ function Err.scope(tag, op)
     function S.probe(fn, ...) return Err.probe(m, m .. ".probe", fn, ...) end
     return S
 end
-
 --- wrap(mod, op, ctx, fn)：返回一个同签名函数，异常不再向上抛。
 function Err.wrap(mod, op, ctx, fn)
     return function(...)
         return Err.safe(mod, op, ctx, fn, ...)
     end
 end
-
 return Err

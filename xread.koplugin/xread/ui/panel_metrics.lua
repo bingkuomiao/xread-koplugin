@@ -6,9 +6,7 @@
 -- 用户能看出来「这两个页面不是一套」。
 local Screen = require("device").screen
 local Font = require("ui/font")
-
 local M = {}
-
 --- @param opts.W 面板外宽（关于本机在贴边/居中两种模式取不同值）
 --- @param opts.sh 屏高，默认取当前屏幕
 --- @return 一份度量表（pad / inner_w / hpad / content_w / row_h / face_*）
@@ -31,5 +29,4 @@ function M.new(opts)
         face_hint = Font:getFace("smallinfofont", 13),
     }
 end
-
 return M

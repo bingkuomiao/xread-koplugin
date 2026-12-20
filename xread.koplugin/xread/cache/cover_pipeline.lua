@@ -7,15 +7,11 @@ local Poll = require("xread.core.poll")
 local Perf = require("xread.core.perf")
 local BookFilter = require("xread.book.book_filter")
 local Layout = require("xread.ui.layout")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
-
 -- ---------- 书架 ----------
-
 function XRead:prepareCovers(books, first, last, layout, skip_download)
     local UI = require("ui/trapper")
     local cover_paths = {}
@@ -86,7 +82,6 @@ function XRead:_fetchCoverAsync(book, max_w, max_h, callback)
         if callback then callback(nil) end
         return
     end
-
     Poll.every(0.1, function()
         if not ffiutil.isSubProcessDone(pid, false) then return true end
         self._cover_inflight[key] = nil
@@ -104,7 +99,6 @@ end
 -- 用 generation 号防止翻页/关闭后旧队列继续刷新界面。
 function XRead:_queueMissingCovers(books, first, last, layout, miui_books, view, refresh_fn, on_done)
     local finished = false
-
     local function finish()
         if finished then return end
         finished = true
@@ -122,7 +116,6 @@ function XRead:_queueMissingCovers(books, first, last, layout, miui_books, view,
     if #queue == 0 then finish() return end
     local gen = (self._cover_generation or 0) + 1
     self._cover_generation = gen
-
     local function nextOne(k)
         Perf.phase("cover_queue_" .. tostring(k))
         if k > #queue then finish() return end
@@ -182,7 +175,6 @@ function XRead:_startCoverRetryLoop(view, on_cover)
     local generation = (self._cover_retry_generation or 0) + 1
     self._cover_retry_generation = generation
     local rounds = 0
-
     local function round()
         if generation ~= self._cover_retry_generation then return end
         if not view or view._miu_closed or view._closed then return end
@@ -241,7 +233,6 @@ function XRead:_startCoverRetryLoop(view, on_cover)
     Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
             return
         end
-
         local function nextOne(k, added)
             if generation ~= self._cover_retry_generation then return end
             if not view or view._miu_closed or view._closed then return end
@@ -272,7 +263,6 @@ function XRead:_startCoverRetryLoop(view, on_cover)
     self._cover_retry_task = round
     Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
 end
-
 function XRead:_stopCoverRetryLoop()
     self._cover_retry_generation = (self._cover_retry_generation or 0) + 1
     -- 0.6.260：除了作废 generation，还要把已排进队列的那一拍撤掉，
@@ -283,7 +273,5 @@ function XRead:_stopCoverRetryLoop()
     self._cover_retry_task = nil
 end
 -- 0.6.279：旧版书架视图（xread/shelf_grid.lua）已删除，这里不再保留 showShelfGrid 入口。
-
 end
-
 return M

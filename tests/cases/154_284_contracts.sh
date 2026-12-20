@@ -74,6 +74,7 @@ ALLOW = {
     "XREAD_REPAINT_MODE", "XREAD_MEM_TIER",
     "XREAD_COVER_ASYNC", "XREAD_SHELF_CACHE", "XREAD_FOOTER_GUARD", "XREAD_NO_TOC_SCAN",
     "XREAD_NO_PREFETCH", "XREAD_NO_UPDATER", "XREAD_UPDATER_URL", "XREAD_PANEL_LEGACY",
+    "XREAD_WALLPAPER_URL",
 }
 used = set()
 for dirpath, _dirs, files in os.walk(os.path.join(root, "xread")):

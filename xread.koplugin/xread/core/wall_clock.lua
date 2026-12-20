@@ -4,7 +4,6 @@
 -- ffiutil.gettime() 返回 (秒, 微秒)，是真正的墙钟，精度也够做亚秒窗口。
 local Safe = require("xread.core.err").scope("wallclock")
 local M = {}
-
 function M.now()
     local ffiutil = require("ffi/util")
     local ok, sec, usec = Safe.safe(function()
@@ -16,5 +15,4 @@ function M.now()
     end
     return os.time()
 end
-
 return M

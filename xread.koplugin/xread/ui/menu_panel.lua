@@ -4,11 +4,8 @@
 -- 有一半来自这里。收成一份后两个页面只取一次。
 --
 -- 只提供控件与尺寸，不接管页面结构：分组卡片、行高、标签列宽仍由页面自己决定。
-
 local Screen = require("device").screen
-
 local M = {}
-
 --- 控件包：两个面板用到的并集（Button 只有缓存页用，测试页取到不用无副作用）。
 function M.widgets()
     return require("ui/widget/verticalgroup"),
@@ -30,7 +27,6 @@ function M.widgets()
         require("ui/geometry"),
         require("xread.xreadui.modal")
 end
-
 --- 共通尺寸：整屏宽铺满 + 18/16 双层内边距 + 行高随屏高。
 function M.dims()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
@@ -43,5 +39,4 @@ function M.dims()
         math.min(Screen:scaleBySize(58), math.floor(sh * 0.05)))
     return sw, sh, W, pad, inner_w, hpad, content_w, row_h
 end
-
 return M

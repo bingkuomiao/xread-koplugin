@@ -1,5 +1,4 @@
 -- xread/quick/local_books.lua —— 本地书架与本地书打开链路（自 feature_quick_actions 拆出）。
-
 local Autotest = require("xread.core.autotest")
 local BookExport = require("xread.book.book_export")
 local Context = require("xread.core.context")
@@ -14,14 +13,10 @@ local _ = require("gettext")
 local lfs = require("libs/libkoreader-lfs")
 local LocalIndex = require("xread.quick.local_index")
 local Timer = require("xread.core.timer")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
-
-
     function XRead:openLocalBook(path, after_open)
         if not path or path == "" then
             if after_open then after_open() end
@@ -60,7 +55,6 @@ function M.setup(env)
         end
         UIManager:nextTick(doOpen)
     end
-
     -- 等到阅读器真正就绪、并且已经在窗口栈上，再执行回调（关本地书架）。 判定：ReaderUI.instance 有 document 且被 UIManager 显示；带 expected
     -- 时还要求 当前文档已经是目标文件（switchDocument 之后旧文档还会停留一小会儿）。 再多等两拍，确保正文首帧已经落到屏幕上。最多等 ~3s，超时也照常回调，
     -- 绝不把书架永久留在栈里。
@@ -82,7 +76,6 @@ function M.setup(env)
         end
         Timer.fire("local_books", 0.05, function() self:_whenReaderPainted(callback, tries + 1) end)
     end
-
     -- 本地书架，用户想直接回首页得再点几层。这里给该阅读器实例挂一个 onClose 前置： 只要这本是从本地书架打开的，就改走 closeBookToHome。
     -- 注意：closeBookToHome 内部会调 ui:onHome / ui:onClose，用 _local_exit_busy 防止递归。
     function XRead:_installLocalExitHome()
@@ -115,15 +108,11 @@ function M.setup(env)
     end
     -- 本地封面文件：导出目录里和 EPUB 同名的 `<书名>.cover.png`。 导出/补抓成功后就落一份，删书时跟着 EPUB 一起删。
     local LOCAL_COVER_W, LOCAL_COVER_H = 400, 600
-
     local function localCoverOf(epub_path)
         local p = tostring(epub_path or ""):gsub("%.epub$", "") .. ".cover.png"
         return lfs.attributes(p, "mode") == "file" and p or nil
     end
-
     --- 本地 EPUB 对应的「我的书架」条目（按导出文件名反查，名字规则在 BookExport 里）
-
-
     --- 本地 EPUB 对应的「我的书架」条目（按导出文件名反查，名字规则在 BookExport 里）
     function XRead:localShelfBook(name)
         if not name or name == "" then return nil end
@@ -136,7 +125,6 @@ function M.setup(env)
         end
         return nil
     end
-
     -- - 把「我的书架」那本书的封面存到本地 EPUB 旁边（有缓存直接拷，没有就异步抓一次）。 存成文件而不是每次都去封面缓存里找：缓存按尺寸命名、还会被清，
     -- 本地书是长期文件，封面得跟着它一起在。
     function XRead:saveLocalCover(book, epub_path, callback)
@@ -168,10 +156,7 @@ function M.setup(env)
         end)
         if not ok then done(nil) end
     end
-
     -- 「本地阅读」：本机导出的书（正文「下载」导出的 EPUB）用书架同款网格页展示， 标题就叫「本地阅读」。以前是一个竖排列表弹窗，跟书架风格不统一。
-
-
     -- 「本地阅读」：本机导出的书（正文「下载」导出的 EPUB）用书架同款网格页展示， 标题就叫「本地阅读」。以前是一个竖排列表弹窗，跟书架风格不统一。
     function XRead:showLocalBooks()
         if type(self.hideKindleStatusBar) == "function" then
@@ -297,10 +282,7 @@ function M.setup(env)
             end)
         end
     end
-
     --- 删除本地导出的 EPUB（连同随附封面），只动本机文件，不动服务器上的书。
-
-
     --- 删除本地导出的 EPUB（连同随附封面），只动本机文件，不动服务器上的书。
     function XRead:confirmDeleteLocalBook(path)
         path = tostring(path or "")
@@ -344,5 +326,4 @@ function M.setup(env)
         return box
     end
 end
-
 return M

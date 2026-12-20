@@ -14,9 +14,7 @@ local Remove = require("xread.feature.cache.remove")
 local Download = require("xread.feature.cache.download")
 local CacheOps = require("xread.feature.cache.cache_ops")
 local ComicOpen = require("xread.feature.cache.comic_open")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
     -- 文件级漫画三件套需要的绑定只在这里落一次
@@ -26,5 +24,4 @@ function M.setup(env)
     CacheOps.setup(env)
     ComicOpen.setup(env)
 end
-
 return M

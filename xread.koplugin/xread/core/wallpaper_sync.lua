@@ -23,31 +23,25 @@ local Err = require("xread.core.err")
 local logger = require("logger")
 local guard = Err.scope("wallpaper", "wallpaper.guard").safe
 local probe = Err.probe
-
 local M = {}
-
 local IMAGE_EXT = { png = true, jpg = true, jpeg = true, gif = true, bmp = true, webp = true }
-
 --- 是否图片文件（按扩展名，忽略大小写）
 function M.isImage(name)
     local ext = tostring(name or ""):lower():match("%.([%w]+)$")
     return ext ~= nil and IMAGE_EXT[ext] == true
 end
-
 --- 文件名清洗：只取最后一段，拒绝路径穿越
 local function safeName(name)
     local s = tostring(name or ""):match("[^/\\]+$")
     if not s or s == "." or s == ".." then return nil end
     return s
 end
-
 --- URL 编码：保留字母数字与 ._-/，其余按字节百分号编码
 local function enc(s)
     return (tostring(s):gsub("[^%w%._%-/]", function(c)
         return string.format("%%%02X", string.byte(c))
     end))
 end
-
 --- 递归建目录（lfs，纯叶子，不依赖 KOReader util）
 local function mkdirAll(p)
     if lfs.attributes(p, "mode") == "directory" then return true end
@@ -56,7 +50,6 @@ local function mkdirAll(p)
     lfs.mkdir(p)
     return lfs.attributes(p, "mode") == "directory"
 end
-
 --- 递归删除文件或目录（用于镜像清理；返回 true 表示目标已不存在）
 local function removePath(p)
     local mode = lfs.attributes(p, "mode")
@@ -75,7 +68,6 @@ local function removePath(p)
     end
     return os.remove(p) and true or (lfs.attributes(p, "mode") == nil)
 end
-
 --- 下载到二进制字符串（不抛错，返回 nil, err）
 local function httpGetRaw(url, timeout)
     local chunks = {}
@@ -87,21 +79,18 @@ local function httpGetRaw(url, timeout)
     if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end
     return table.concat(chunks)
 end
-
 local function localMd5(path)
     local ok, v = probe("wallpaper", "wallpaper.md5", function()
         return md5lib.sumFile(path)
     end)
     return ok and v or nil
 end
-
 function M:new(opts)
     opts = opts or {}
     local o = { client = opts.client }
     setmetatable(o, { __index = M })
     return o
 end
-
 --- raw 模式根目录（带尾斜杠）；未设置返回 nil（webdav 模式）
 function M:rawRoot()
     local env = os.getenv("XREAD_WALLPAPER_URL")
@@ -111,7 +100,6 @@ function M:rawRoot()
     end
     return nil
 end
-
 --- 列目录 URL
 function M:listUrl(cache_bust)
     local root = self:rawRoot()
@@ -121,7 +109,6 @@ function M:listUrl(cache_bust)
     return base .. "/reader3/getWebdavFileList?path=/wallpaper&accessToken="
         .. tostring(token) .. "&v=" .. tostring(cache_bust)
 end
-
 --- 单文件下载 URL
 function M:fileUrl(name, cache_bust)
     local root = self:rawRoot()
@@ -131,7 +118,6 @@ function M:fileUrl(name, cache_bust)
     return base .. "/reader3/getWebdavFile?path=/wallpaper/" .. enc(name)
         .. "&accessToken=" .. tostring(token) .. "&v=" .. tostring(cache_bust)
 end
-
 --- 带重登的 GET：builder 每次现取 URL（webdav token 重登后会变）
 function M:fetchVia(builder, timeout)
     local body, err = httpGetRaw(builder(), timeout)
@@ -144,7 +130,6 @@ function M:fetchVia(builder, timeout)
     end
     return body, err
 end
-
 --- 解析目录清单，返回图片候选数组 { name, size, lastModified, md5 }
 local function extractList(body)
     local ok, decoded = guard(json.decode, body)
@@ -175,7 +160,6 @@ local function extractList(body)
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
-
 --- 同步主流程
 --- @param opts table { on_progress = function(done, total, name), timeout = 秒 }
 --- @return table { ok, downloaded, skipped, failed, err, names }
@@ -185,7 +169,6 @@ function M:sync(opts)
     local timeout = tonumber(opts.timeout) or 30
     local result = { ok = false, downloaded = 0, skipped = 0, failed = 0,
         removed = 0, names = {}, removed_names = {} }
-
     local ok_list, body, err = guard(function()
         return self:fetchVia(function() return self:listUrl(os.time()) end, 6)
     end)
@@ -202,20 +185,17 @@ function M:sync(opts)
         result.err = tostring(ex_err or "目录清单格式无效")
         return result
     end
-
     local dir = Paths.wallpaperDir()
     if not mkdirAll(dir) then
         result.err = "无法创建壁纸目录：" .. tostring(dir)
         return result
     end
-
     local total = #list
     for i, item in ipairs(list) do
         local name = item.name
         local target = dir .. "/" .. name
         local tmp = target .. ".xwp_tmp"
         local skip = false
-
         -- 增量：本地同名 + 同大小 + md5 一致（或无 md5）则跳过
         local local_size = lfs.attributes(target, "size")
         if local_size and item.size and local_size == item.size then
@@ -226,7 +206,6 @@ function M:sync(opts)
                 if h and h:lower() == item.md5:lower() then skip = true end
             end
         end
-
         if skip then
             result.skipped = result.skipped + 1
         else
@@ -293,7 +272,6 @@ function M:sync(opts)
             guard(on_progress, i, total, name)
         end
     end
-
     -- 0.7.83：镜像清理。仅在成功拿到远端清单后执行：本地目录中所有不在远端
     -- 图片清单里的条目（旧壁纸、其他文件、子目录、残留临时文件）都自动删除，
     -- 保证「本地文件夹内容 = 后端 WebDAV /wallpaper 图片清单」。
@@ -318,10 +296,8 @@ function M:sync(opts)
             end
         end
     end)
-
     result.ok = true
     result.total = total
     return result
 end
-
 return M

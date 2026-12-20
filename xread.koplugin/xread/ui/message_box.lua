@@ -10,7 +10,6 @@
 --   MessageBox.show{ text="…", title="…", timeout=4 }
 --   MessageBox.show{ title="失败", msg="连接超时", note="（服务器无响应）", buttons={…} }
 --   MessageBox.confirm{ text="…", ok_text="删除", callback=function(ok) … end }
-
 local Safe = require("xread.core.err").scope("messagebox")
 local DialogCard = require("xread.ui.dialog_card")
 local Overlay = require("xread.ui.overlay")
@@ -18,14 +17,12 @@ local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local _ = require("gettext")
 local Timer = require("xread.core.timer")
-
 local M = {}
 local live = nil
 -- 轻量 toast（自动消失的结果反馈）单独一条通道：它与模态卡 live 语义不同，
 -- 两者可以同时存在（toast 不顶掉正在操作的模态卡，模态卡也不该被 toast 冲掉）。
 -- 但 toast 自身全局单实例：新 toast 到达先收掉旧 toast，避免多条轻提示叠在一起。
 local toast_live = nil
-
 --- 提示/确认框：基于统一 Card，套上「单实例 + sticky + timeout」语义。
 function M.show(opts)
     opts = opts or {}
@@ -41,7 +38,6 @@ function M.show(opts)
     -- 只有「仍真正在屏幕上」的 sticky 卡才挡后续弹窗：卡片关闭后 live 若因
     -- 任何路径残留，isWidgetShown 为 false，不能让它把之后的 confirm 全吞掉
     if live and live.sticky and UIManager:isWidgetShown(live) then return nil end
-
     -- 关键：渲染已委托给 dialog_card.Card，Card:close() 不知道本模块的 live。
     -- 把「清 live」挂到卡片的 on_close 上——按钮 / ✕ / 点外 / 返回键所有关闭
     -- 路径都必经 Card:close() → on_close，等价于重构前 Box:close() 里的
@@ -75,7 +71,6 @@ function M.show(opts)
         end)
         return nil
     end
-
     live = box
     -- 单实例 + 与卡片注册表互斥 + 清底 + 同帧提交统一走 Overlay；
     -- geometry 仍按 msgbox 输出，供 18_more_panel/35_modal_darken 取按钮坐标。
@@ -88,7 +83,6 @@ function M.show(opts)
         show_mode = box._xread_refresh_mode,
         repaint_mode = box._xread_refresh_mode,
     })
-
     local timeout = tonumber(opts.timeout)
     if timeout and timeout > 0 then
         Timer.fire("message_box", timeout, function()
@@ -97,7 +91,6 @@ function M.show(opts)
     end
     return box
 end
-
 --- 统一轻量提示（toast）：操作完成的结果反馈，自动消失、不打断阅读。
 --- 与 show（模态卡）的区别：
 ---   · toast 不设「知道了」按钮、不抢焦点、timeout 后自行收起；
@@ -146,7 +139,6 @@ function M.toast(text, timeout)
     end
     return box
 end
-
 --- 只关掉当前 toast（不动模态卡）。单实例由 toast_live 保证。
 function M.closeToast()
     local box = toast_live
@@ -154,7 +146,6 @@ function M.closeToast()
     toast_live = nil
     Overlay.close(box, { channel = "toast" })
 end
-
 --- 关闭当前提示/确认框（合并刷新，避免闪烁）。
 function M.close()
     local box = live
@@ -163,7 +154,6 @@ function M.close()
         Overlay.close(box, { channel = "message" })
     end
 end
-
 --- 统一确认框：忽略在左、主操作（确定/删除/修改）在右并加粗。
 --- 0.6.229：所有确认框统一「忽略在左、功能按钮在右」，与系统弹窗的取消优先一致。
 function M.confirm(opts)
@@ -204,12 +194,10 @@ function M.confirm(opts)
         end,
     }
 end
-
 --- 卡片尺寸（兼容旧引用；唯一来源是 dialog_card.metrics）。
 --- @return card_w, pad, border, top_ratio
 function M.cardMetrics()
     local m = DialogCard.metrics()
     return m.card_w, m.pad, m.border, m.top_ratio
 end
-
 return M

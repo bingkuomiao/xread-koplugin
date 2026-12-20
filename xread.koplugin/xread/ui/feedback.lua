@@ -10,18 +10,15 @@ local ffiutil = require("ffi/util")
 local _ = require("gettext")
 local Timer = require("xread.core.timer")
 local Subproc = require("xread.core.subproc")
-
 local M = {}
-
 function M.attach(XRead, env)
     local reapSubProcessAsync = env.reapSubProcessAsync
-
     -- ---------- UI 辅助 ----------
     -- 统一提示：所有 InfoMessage 都从这里出，保证样式（白底黑边黑字居中）一致。
     --
     -- 常没读完就没了，用户只能反复触发同一个错误去「抢读」。
-    -- 现在固定「知道了」按钮 + 右上角 ✕ 两个出口，且点卡片外区域不关闭
-    -- （dismissable=false），必须由用户明确关掉。
+    -- 现在固定「知道了」按钮 + 右上角 ✕ 两个出口，也支持点卡片外区域关闭（dismissable=true），
+    -- 点卡片内部空白不关闭。
     --- 提示卡（统一走 dialog_card.Card）。
     ---
     --- 分层由调用点显式给出，本函数不再对文案做「找冒号 / 匹配失败$ / 抠末尾括号」
@@ -120,7 +117,6 @@ function M.attach(XRead, env)
         end
         return false
     end
-
     function XRead:_scheduleNetJob(delay, job, max_wait)
         local waited = 0
         local function attempt()
@@ -142,7 +138,5 @@ function M.attach(XRead, env)
         end
         Timer.fire("feedback", delay or 0, attempt)
     end
-
 end
-
 return M

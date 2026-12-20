@@ -2,7 +2,6 @@
 -- 0.6.287（287-E）：预取族（从 main 搬出）。
 -- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
 -- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
-
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.prefetch")
@@ -12,14 +11,10 @@ local ffiutil, XUtil, Paths, MetaCache, ComicLayout, ProgressToast = D.ffiutil, 
 local SHARED, xreadTocEntries, looksLikeComic, writeComicMark, isComic, readable_error_parts = D.SHARED, D.xreadTocEntries, D.looksLikeComic, D.writeComicMark, D.isComic, D.readable_error_parts
 local reapSubProcessAsync = D.reapSubProcessAsync
 local wallClock = D.wallClock
-
-
 local M = { start = nil }
-
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
-
 function XRead:_prefetchRecentChapters(books, visible)
     if os.getenv("XREAD_NO_PREFETCH") == "1" then return end
     -- 新一代预取：上一轮排队中但还没发的请求全部作废（页面已换）
@@ -45,7 +40,6 @@ function XRead:_prefetchRecentChapters(books, visible)
         end
     end
 end
-
 function XRead:_precachePrevChapter(book, chapters, index)
     local prev = XUtil.resolveReadableIndex(chapters, index - 1, -1)
     if not prev or prev < 1 or type(chapters) ~= "table" or not chapters[prev] then return end
@@ -98,7 +92,6 @@ function XRead:_precachePrevChapter(book, chapters, index)
         return false
     end, 0.2)
 end
-
 function XRead:_prefetchAdjacentChapter(book, chapters, index, target, reason)
     if not book or type(chapters) ~= "table" then return false end
     if target < 1 or target > #chapters then return false end
@@ -113,7 +106,6 @@ function XRead:_prefetchAdjacentChapter(book, chapters, index, target, reason)
     self:_prefetchCurrentContent(book, chapters, target, true)
     return true
 end
-
 local function _currentChapterPageRange(ui, index)
     index = tonumber(index)
     if not index then return nil end
@@ -134,7 +126,6 @@ local function _currentChapterPageRange(ui, index)
     if not end_page or end_page < start_page then end_page = start_page end
     return start_page, end_page
 end
-
 function XRead:_maybePrefetchAdjacentByPage(ui, pageno, index)
     if self._chapter_switch_token or self._opening_book or SHARED.doc_switching then return end
     local book, chapters = SHARED.book, SHARED.chapters
@@ -222,7 +213,6 @@ function XRead:_maybePrefetchAdjacentByPage(ui, pageno, index)
         self:_prefetchAdjacentChapter(book, chapters, index, index - 1, "page_up")
     end
 end
-
 -- 0.7.24（P0-a）：取消某本书某章的在途当前章预取（云端改章时用：不白下旧目标章、
 -- 不占 3 条任务槽）。只摘本表任务并 terminate + 异步回收子进程；子进程可能已落盘的
 -- 缓存按章节 url 归属，不会变成脏缓存。
@@ -240,7 +230,6 @@ function XRead:_cancelPrefetchCurrent(book, index, reason)
     end
     return true
 end
-
 function XRead:_prefetchCurrentContent(book, chapters, index, force)
     -- force=true：调用方（跳章 / 跨批续章）已经确定了目标章，不存在「云同步会改写
     -- start」的问题，必须预取，否则调用方只能同步抓正文 —— 真机上就是
@@ -317,7 +306,6 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
         return false
     end)
 end
-
 function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
     -- 防止目录双击、续章回调重复排队两个轮询/子进程。
     local _pf_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
@@ -432,10 +420,7 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
         return true
     end)
 end
-
 -- ---------- 后台静默缓存 ----------
 local bgStep
-
 end
-
 return M

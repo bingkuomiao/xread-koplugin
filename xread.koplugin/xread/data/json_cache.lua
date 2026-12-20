@@ -24,11 +24,8 @@ local lfs = require("libs/libkoreader-lfs")
 local Err = require("xread.core.err")
 local guard = Err.scope("jc", "jc.guard").safe
 local function probe(fn, ...) return Err.probe("jc", "jc.probe", fn, ...) end
-
 local M = {}
-
 local _uniq_base, _uniq_seq
-
 function M.uniq_suffix()
     if not _uniq_base then
         _uniq_base = tostring(os.time())
@@ -42,7 +39,6 @@ function M.uniq_suffix()
     _uniq_seq = (_uniq_seq or 0) + 1
     return _uniq_base .. "-" .. tostring(_uniq_seq)
 end
-
 --- 先写本进程独占的 .tmp，再 rename 覆盖；rename 失败退化为直接写。
 function M.atomic_write(path, payload)
     if not path or type(payload) ~= "string" then return nil end
@@ -63,7 +59,6 @@ function M.atomic_write(path, payload)
     f2:close()
     return ok2 and path or nil
 end
-
 function M.read_text(path)
     local f = io.open(path, "r")
     if not f then return nil end
@@ -71,9 +66,7 @@ function M.read_text(path)
     f:close()
     return s
 end
-
 local json = require("xread.core.json")   -- 0.6.259：统一出口
-
 function M.read_json(path)
     local s = M.read_text(path)
     if type(s) ~= "string" or #s < 2 then return nil end
@@ -81,20 +74,16 @@ function M.read_json(path)
     if ok and type(data) == "table" then return data end
     return nil
 end
-
 function M.write_json(path, data)
     local ok, s = guard(function() return json.encode(data) end)
     if not ok or type(s) ~= "string" then return nil end
     return M.atomic_write(path, s)
 end
-
 function M.mtime(path)
     local a = lfs.attributes(path, "modification")
     return a and tonumber(a) or nil
 end
-
 function M.hdr_path(path) return path .. ".hdr" end
-
 function M.read_hdr(path)
     local s = M.read_text(M.hdr_path(path))
     if type(s) ~= "string" then return nil end
@@ -102,13 +91,11 @@ function M.read_hdr(path)
     if not t then return nil end
     return { time = tonumber(t) or 0, total = tonumber(total) or 0, n = tonumber(n) or 0 }
 end
-
 function M.write_hdr(path, time, total, n)
     M.atomic_write(M.hdr_path(path),
         string.format("%d\t%d\t%d\n", tonumber(time) or 0, tonumber(total) or 0, tonumber(n) or 0))
     return true
 end
-
 --- 遍历 root 下的一级子目录（跳过 "." / ".."）；单层缓存目录的公共入口。
 function M.each_dir(root, fn)
     guard(function()
@@ -121,7 +108,6 @@ function M.each_dir(root, fn)
         end
     end)
 end
-
 --- 目录占用；pattern 为 nil 时统计所有普通文件。
 function M.dir_bytes(dir, pattern)
     local bytes = 0
@@ -136,7 +122,6 @@ function M.dir_bytes(dir, pattern)
     end)
     return bytes
 end
-
 --- 全目录统计：字节 / 文件数 / 一级目录数。
 function M.stats(root, pattern)
     local bytes, files, books = 0, 0, 0
@@ -155,7 +140,6 @@ function M.stats(root, pattern)
     end)
     return { bytes = bytes, files = files, books = books }
 end
-
 --- 单层目录统计：目录里直接放文件（封面 PNG、漫画包），返回 { bytes =, files = }。
 -- 与 stats() 的分工：stats 是「root 下每本书一个子目录」的分片缓存（章节分片），
 -- flat_stats 统计目录自身的文件。封面、漫画包是扁平布局，以前各自手写一遍遍历。
@@ -176,7 +160,6 @@ function M.flat_stats(dir, pattern)
     end)
     return { bytes = bytes, files = files }
 end
-
 local function purge_deep(dir)
     local ok_dir = probe(function()
         for name in lfs.dir(dir) do
@@ -196,7 +179,6 @@ local function purge_deep(dir)
     if not ok_rm then ok_rm = probe(os.remove, dir) end
     return lfs.attributes(dir, "mode") == nil
 end
-
 --- 删目录统一入口：先试 ffi/util.purgeDir（快），失败或没删干净再 Lua 递归。
 function M.purge(dir)
     if not dir or dir == "" then return false end
@@ -207,7 +189,6 @@ function M.purge(dir)
     end
     return purge_deep(dir)
 end
-
 --- MB → 字节；非法/缺省时才用 fallback。
 -- 0.7.17：显式 mb<=0 一律返回 0 字节 = 「只留 protect，其余全删」（0.7.15 之前
 -- `limit = mb*1MB` 时代就是这个语义：mb=0 → limit=0 → 额度刀删光散落包）。
@@ -220,7 +201,6 @@ function M.limit_bytes(mb, fallback)
     if n <= 0 then return 0 end
     return math.floor(n * 1024 * 1024)
 end
-
 --- 保护窗口唯一实现（0.7.15）：小说对称、漫画不对称，但形状只在这里写一次。
 --   kind="chapter"：当前章 ± window（默认 0，调用方传 chapter_cache_window）
 --   kind="issue"  ：当前话 -1 .. +ahead（往前固定 1 话，0.7.12 起与预取边界对齐，
@@ -244,7 +224,6 @@ function M.window(kind, center, opts)
     end
     return out
 end
-
 --- 统一淘汰计划（0.7.15）：纯函数，不碰文件系统，只回答「删哪些、省多少、还超多少」。
 -- 语义（与 0.7.8/0.7.9 的漫画口径逐条对齐，小说只是参数退化成「窗口外全删」）：
 --   1) protect 命中的项（key 集合）一律不动 —— 正在读的那章/那话、相邻窗口；
@@ -301,7 +280,6 @@ function M.plan_evict(list, opts)
     local over = total > limit and (total - limit) or 0
     return drop, freed, over
 end
-
 --- 回收节流决策（0.7.15，纯函数）：小说/漫画共用「多久允许再全扫一次目录」。
 -- 每落一话/一章都全扫目录，预取连落三个就在同一帧里叠三次；节流把真扫压到
 -- 每 gap 秒一次，期间来的请求由调用方记一笔、这拍过去补跑最后一次。
@@ -318,14 +296,12 @@ function M.throttle(state, key, now, force, gap)
     if key ~= nil and state.key == key and (now - at) < gap_s then return "defer" end
     return "run"
 end
-
 --- 淘汰项的身份：key > index > path（漫画按话号、全局按路径、章节按章号）。
 function M.evict_key(it)
     if it.key ~= nil then return it.key end
     if it.index ~= nil then return it.index end
     return it.path
 end
-
 --- 按额度回收：从「最久没读」的一级目录整本删除，直到总量 ≤ limit_mb。
 --- dir_bytes(dir) 由业务提供（chapter 只算 xx.txt，cover 可算全部文件）。
 function M.gc_lru(root, limit_mb, keep_dir, dir_bytes)
@@ -347,7 +323,6 @@ function M.gc_lru(root, limit_mb, keep_dir, dir_bytes)
     return freed
     -- 注意：调用方仍需在自己的缓存表上把 keep_dir 以外的条目失效。
 end
-
 --- 按最近使用时间回收过期的一级目录（TTL）；max_age_sec <= 0 关闭。
 function M.gc_by_age(root, max_age_sec, keep_dir, now, dir_bytes)
     local ttl = tonumber(max_age_sec) or 0
@@ -367,7 +342,6 @@ function M.gc_by_age(root, max_age_sec, keep_dir, now, dir_bytes)
     end)
     return freed, books
 end
-
 function M.clear_all(root, dir_bytes)
     local freed = 0
     M.each_dir(root, function(dir)
@@ -376,5 +350,4 @@ function M.clear_all(root, dir_bytes)
     end)
     return freed
 end
-
 return M

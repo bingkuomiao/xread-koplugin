@@ -12,11 +12,8 @@ local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
 local Geom = require("ui/geometry")
-
 local M = {}
-
 local guard = Err.scope("ui", "footer.guard").safe
-
 -- 页脚刷新区域（只含页尾条），传给 setDirty 的 refreshregion：
 -- 旧调用 Repaint.setDirty(footer, "ui") 不带区域 ⇒ KOReader 按整屏刷新，
 -- 每次页码/章节文字变化都整屏 ui 一闪（夜晚切换后翻页最明显）。
@@ -30,9 +27,7 @@ local function footer_region(footer)
     end)
     return r
 end
-
 M.footerRegion = footer_region
-
 -- 0.7.89：只计算右侧页码的脏区。文本整体是一个 TextWidget，但物理刷新只需要
 -- 右端页码所在的小矩形；左端章节名/弹性空格不进入脏区，避免整条页尾闪烁。
 local function footer_text_width(footer, text)
@@ -49,7 +44,6 @@ local function footer_text_width(footer, text)
     end)
     return w
 end
-
 local function footer_partial_region(footer, ...)
     local r = footer_region(footer)
     if not (r and r.w and r.w > 0 and r.h and r.h > 0) then return nil end
@@ -72,9 +66,7 @@ local function footer_partial_region(footer, ...)
         y = r.y or 0, w = math.max(1, width), h = r.h,
     }
 end
-
 M.footerPartialRegion = footer_partial_region
-
 --- 重绘页尾（整条或单个局部脏区）。先 widgetRepaint 让 footer_content.dimen 稳定，
 --- 再由调用方给出的 region 决定物理刷新范围；返回 true 表示已成功上屏标脏。
 function M.repaintFooter(footer, region)
@@ -85,12 +77,10 @@ function M.repaintFooter(footer, region)
     end)
     return ok == true
 end
-
 --- 最近一次页尾刷新的局部区域（nil 表示整条/未记录）。
 function M.lastRegion(footer)
     return footer and footer._xread_last_footer_region or nil
 end
-
 --- 比较更新前后的页尾文本：只有右侧页码尾段变化（章节名等前缀不变）才返回
 --- 右端页码脏区；章节变化/解析不到填充空格返回 nil，由调用方整条页尾刷。
 function M.partialRegionForTextChange(footer, old_text, new_text)
@@ -109,7 +99,6 @@ function M.partialRegionForTextChange(footer, old_text, new_text)
     end
     return nil
 end
-
 --
 -- 背景（「页尾页码先于正文出现」的机制）：
 --   KOReader 的 footer:updateFooterText(true) 在 force_repaint 分支里做的是
@@ -134,7 +123,6 @@ function M.footerUpdate(self, force)
     local ok = guard(function() footer:updateFooterText(force) end)
     return ok and force and true or false
 end
-
 -- 根因：换文档落点后 footer.pageno 与新 TOC 不是同一帧就绪，
 -- 落点又常常还是第 1 页（和旧文档页码相同）→ 原生 onPageUpdate 不触发，
 -- 页脚文本没有重算，就保留了旧文档那一章的标题。
@@ -185,7 +173,6 @@ function M.refreshChapterNow(self, idx)
         end)
     end
 end
-
 function M.refreshChapterSoon(self, index)
     -- 多拍是为了等 TOC 稳定，但也在反复重写页脚、制造刷新抖动；
     -- 页脚章节名已由「屏上文档 TOC」直接算出，落点第 1 页有 doc_first 兜底，
@@ -195,7 +182,6 @@ function M.refreshChapterSoon(self, index)
         guard(function() M.refreshChapterNow(self, index) end)
     end)
 end
-
 -- 0.6.223：漫画开书后的页脚补画。
 -- CBZ 是图片文档，开书落点常常就是「本话最后一页」（pageno=pages），不会触发
 -- PageUpdate/PosUpdate；原生页脚又因为换文档门控只更新文本不单独重绘。
@@ -260,7 +246,6 @@ function M.forceComicFooterPaint(self, reason)
         tostring(doc.file and doc.file:match("[^/\\]+$") or "-"))
     return true
 end
-
 --- 漫画打开后按「门控解除 + 首帧 settle」补画两次页脚。
 --- 由 openIt 直接调用：onReaderReady 在 switchDocument 复用旧实例时不一定触发，
 --- 但 openIt 一定是每次漫画打开的必经点。
@@ -280,5 +265,4 @@ function M.scheduleComicFooterPaint(self, reason)
         end)
     end
 end
-
 return M

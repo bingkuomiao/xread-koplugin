@@ -2,7 +2,6 @@
 -- 0.6.287（287-E）：后台静默缓存（从 main 搬出）。
 -- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
 -- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
-
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.bg_cache")
@@ -14,10 +13,7 @@ local chapterBlock, bookCacheStem, comicMarkPath, isComic, fileSize, hotReload =
 local disableEndPopup, reapSubProcess, reapSubProcessAsync = D.disableEndPopup, D.reapSubProcess, D.reapSubProcessAsync
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
-
-
 local M = { start = nil }
-
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
@@ -26,14 +22,12 @@ function M.setup(env)
     -- 0.6.287：本段有两个 main 侧常量/函数跟着搬过来
     local BG_DIR_PREFETCH_MAX = 2
     -- 在途目录预取计数（原 main 的同名私有函数，随本段一起搬）
-
 local function _bgDirPrefetchCount()
     local t = SHARED._bg_dir_pids
     local n = 0
     if t then for _ in pairs(t) do n = n + 1 end end
     return n
 end
-
 function XRead:_cancelBgDirPrefetch(reason)
     local t = SHARED._bg_dir_pids
     if not t then return 0 end
@@ -47,7 +41,6 @@ function XRead:_cancelBgDirPrefetch(reason)
     if n > 0 then Plog.dlog("prefetch_dir", "cancel n=%d reason=%s", n, tostring(reason)) end
     return n
 end
-
 function XRead:_bgFetchChapters(book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
     local gen = self._prefetch_generation or 0
@@ -109,12 +102,10 @@ function XRead:_bgFetchChapters(book, delay, refresh)
         end)
     end)
 end
-
 local function scheduleBg(delay)
     -- R5：新文件不许裸 scheduleIn；同一 key 再排会撤掉上一拍，正好是它原本的语义。
     Timer.after("bg_cache.step", delay or 1.2, function() bgStep() end)
 end
-
 local function stopBg(reason)
     local job = BG.job
     BG.job = nil
@@ -141,7 +132,6 @@ local function stopBg(reason)
 end
 -- 0.6.286（286-C）：停止实现交给 bg_state——关书、换书、点缓存按钮都走同一个入口。
 BG.stop_impl = stopBg   -- 0.6.287：句柄归 bg_state，本段负责注册实现
-
 local function spawnWorker(job)
     local prog_file = job.path .. ".bgprog"
     -- 先写一版基线进度，避免子进程首章完成前主进程读到旧/空文件
@@ -160,7 +150,6 @@ local function spawnWorker(job)
         -- 会让子进程白跑一遍签名 + 刷色；这里先摘掉回调，灰底推进交给主进程轮询。
         Safe.safe(job.cache.detachNotify, job.cache)
         local n_ok, n_fail, end_i = job.ok or 0, job.failed or 0, job.end_index or 0
-
         local function writeProg(next_i, done)
             local f = io.open(prog_file .. ".tmp", "w")
             if not f then return end
@@ -202,7 +191,6 @@ local function spawnWorker(job)
         logger.warn("xread bg worker fork failed:", tostring(pid))
     end
 end
-
 bgStep = function()
     local job = BG.job
     if not job then return end
@@ -351,7 +339,6 @@ bgStep = function()
     end
     scheduleBg(1.2)
 end
-
 function startBg(job)
     -- worker 是 `io.open(job.path, "a")` 写的，写坏的是整个漫画包（zip 结构废掉）。
     local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
@@ -372,7 +359,6 @@ function startBg(job)
     spawnWorker(job)
     scheduleBg(2.5)   -- 先让阅读器把书打开、首屏排好版
 end
-
 function XRead:startCacheMore(count)
     -- 同一段章节被反复从头抓，网络和闪存都白耗。
     if BG.job and not BG.job.stopped then
@@ -424,7 +410,6 @@ function XRead:startCacheMore(count)
     }
     return true
 end
-
 function XRead:cacheHintText(book, chapters, index)
     -- 真机（慢闪存）上就是「点中部要等一下面板才出来」的一部分耗时；
     -- 连点呼面板时同一本书同一位置会反复算同一个结果，没必要。
@@ -455,7 +440,6 @@ end
 -- 面板「缓存后续章节」的存在性计数：只做 has（一次 stat），不读正文。每次开工具栏、每次进度回调都会跑，用 get 时
 -- 「已缓存 200 章 = 读 200 个文件 + 200 次目录 hash」是工具栏点一下才出来的主因；另加扫描上限，整本已缓存时不必数完 3000 章。
 local COUNT_CACHED_MAX_SCAN = 500
-
 function XRead:_primeComicSidecar(path, index, land)
     if not path then return end
     local page
@@ -494,11 +478,9 @@ function XRead:_primeComicSidecar(path, index, land)
     Plog.dlogd("comic_prime", "path=%s land=%s page=%d flush=%s",
         tostring(path:match("[^/\\]+$")), tostring(land), page, tostring(ok3))
 end
-
 local function comicPackPath(book, i)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
 end
-
 function XRead:countCachedAhead(book, chapters, index)
     local n = 0
     local last = math.min(#chapters, index + COUNT_CACHED_MAX_SCAN - 1)
@@ -531,14 +513,12 @@ function XRead:countCachedAhead(book, chapters, index)
     return n
 end
 -- ---------- 设置界面 ----------
-
 -- ---------- 书内设置 / 排版 / 同步 → xread/feature/feature_book_settings.lua ----------
 -- ---------- 0.6.239（P0）：装配统一入口 ----------
 -- 0.6.285（285-B）：feature 的依赖同样只注入真 token（见 plugin_host FEATURE_SPECS）。
 -- 由 LocalUtil 派生的 18 个键在 host 侧统一展开，装配面从 25 键收到 8 键。
 XRead.pageChapterIndex = pageChapterIndex
 XRead.chapterTitleAgrees = chapterTitleAgrees
-
 -- 只删标记 + 清掉该书可能残留的「[图 N]」文本分片，正文下次打开走网络。
 function XRead:clearComicMark(book)
     book = book or SHARED.book
@@ -553,10 +533,8 @@ function XRead:clearComicMark(book)
     guard(function() Plog.dlog("comic_mark", "cleared book=%s", tostring(book.name)) end)
     return true
 end
-
     BG.stop_impl = stopBg
     BG.start_impl = startBg
     M.stop = stopBg
 end
-
 return M

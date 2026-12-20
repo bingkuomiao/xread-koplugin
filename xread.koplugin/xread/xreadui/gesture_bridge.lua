@@ -9,10 +9,8 @@ local Safe = require("xread.core.err").scope("gesturebridge")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
-
 local Bridge = {}
 local dispatching = false
-
 local function active_ui()
     local ok_reader, ReaderUI = Safe.probe(require, "apps/reader/readerui")
     if ok_reader and ReaderUI and ReaderUI.instance and ReaderUI.instance.document then
@@ -24,7 +22,6 @@ local function active_ui()
     end
     return nil
 end
-
 local function gesture_manager(ui)
     if not ui then return nil end
     local ok_direct, direct = Safe.safe(function() return ui.gestures end)
@@ -41,7 +38,6 @@ local function gesture_manager(ui)
     end
     return nil
 end
-
 local function stabilize_xread_root()
     local function settle()
         local session = rawget(_G, "__XREAD_HOME_SESSION")
@@ -58,7 +54,6 @@ local function stabilize_xread_root()
     UIManager:nextTick(settle)
     Timer.fire("gesture", .12, settle)
 end
-
 local function configured(gm, id, ges)
     if type(id) ~= "string" then return false end
     if id == "multiswipe" then
@@ -73,14 +68,12 @@ local function configured(gm, id, ges)
     -- actions, so only exact configured gesture ids are forwarded.
     return gm.gestures[id] ~= nil
 end
-
 function Bridge.dispatch(ges, options)
     if dispatching or type(ges) ~= "table" then return false end
     local ui = active_ui()
     local gm = gesture_manager(ui)
     local zones = ui and ui._ordered_touch_zones
     if not gm or type(zones) ~= "table" then return false end
-
     dispatching = true
     for _, zone in ipairs(zones) do
         local def = zone and zone.def
@@ -116,8 +109,6 @@ function Bridge.dispatch(ges, options)
     dispatching = false
     return false
 end
-
-
 function Bridge.dispatchEdge(ges)
     return Bridge.dispatch(ges, {
         id_filter = function(id)
@@ -127,7 +118,6 @@ function Bridge.dispatchEdge(ges)
         end,
     })
 end
-
 function Bridge.handle(base, widget, event)
     if event and event.handler == "onGesture" then
         local ges = event.args and event.args[1]
@@ -162,5 +152,4 @@ function Bridge.handle(base, widget, event)
     end
     return base.handleEvent(widget, event)
 end
-
 return Bridge

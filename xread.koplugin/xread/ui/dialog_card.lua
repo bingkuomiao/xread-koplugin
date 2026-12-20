@@ -1,6 +1,5 @@
 -- 统一卡片底座（Dialog Kit 三槽位）——全插件所有「卡」共用的唯一渲染核心。  目的：提示/确认框（MessageBox）与进度卡（ProgressToast）都基于同一个 Card，
 -- 视觉只有这一套：白底、2px 细线黑边、圆角；head（标题 + 右上细线 ✕）/ body（msg 主信息浓墨加粗 + note 说明弱化）/ actions（顶部横线 + 按钮等分
-
 local Safe = require("xread.core.err").scope("dialogcard")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -27,18 +26,14 @@ local CardText = require("xread.ui.card_text")
 local CardAutotest = require("xread.ui.card_autotest")
 local Repaint = require("xread.xreadui.repaint")
 local Timer = require("xread.core.timer")
-
 local M = {}
-
 local active = {}   -- [card] = true
-
 function M.track(card)
     if card then active[card] = true end
 end
 function M.untrack(card)
     if card then active[card] = nil end
 end
-
 function M.dismissAll(keep, keep_sticky)
     local victim = {}
     for card in pairs(active) do
@@ -53,7 +48,6 @@ function M.dismissAll(keep, keep_sticky)
     end
     return #victim
 end
-
 local PAD = 16
 local GAP_HEAD = 8
 local GAP_MSG_NOTE = 4
@@ -70,12 +64,10 @@ local FACE_MSG = 19
 local FACE_BODY = 17
 local FACE_NOTE = 15
 local FACE_BTN = 17
-
 local C_BG = Blitbuffer.COLOR_WHITE
 local C_FG = Blitbuffer.COLOR_BLACK
 local C_LINE = Blitbuffer.COLOR_BLACK
 local C_LINE_SUB = Blitbuffer.COLOR_LIGHT_GRAY
-
 function M.metrics()
     local sw = Screen:getWidth()
     return {
@@ -88,7 +80,6 @@ function M.metrics()
         radius = Size and Size.radius.window or Screen:scaleBySize(7),
     }
 end
-
 local CardButton = InputContainer:extend{
     text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil,
     corner = "both", corner_radius = 0,
@@ -161,7 +152,6 @@ function CardButton:onTap()
     end)
     return true
 end
-
 local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,
                                x_off = nil, x_ext = nil, y_ext = nil }
 function Divider:init()
@@ -175,7 +165,6 @@ function Divider:paintTo(bb, x, y)
         self.dimen.h + (self.y_ext or 0),
         self.color)
 end
-
 local Card = InputContainer:extend{
     title = nil,
     msg = nil,
@@ -195,13 +184,11 @@ local Card = InputContainer:extend{
     _xread_transient = true,
     _xread_modal_surface = true,
 }
-
 function Card:init()
     if self.sticky then self._xread_transient = false end
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.full_dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.dimen = self.full_dimen
-
     local m = M.metrics()
     self._m = m
     -- 0.7.72：弹窗卡片统一按面板清底模式记录；setContent/hideButtons 重建时用
@@ -212,7 +199,6 @@ function Card:init()
     self.inner_w = m.card_w - m.pad * 2
     self.btn_h = m.btn_h
     self.div_h = m.div_h
-
     self:_build()
     self.ges_events = {}
     if Device:hasKeys() then
@@ -220,14 +206,12 @@ function Card:init()
     end
     M.track(self)
 end
-
 function Card:_build()
     local m = self._m
     local inner_w = self.inner_w
     local face_body = Font:getFace("cfont", FACE_BODY)
     local face_msg = Font:getFace("cfont", FACE_MSG)
     local face_note = Font:getFace("cfont", FACE_NOTE)
-
     local header = VerticalGroup:new{ align = "center" }
     local close_w = UICommon.closeButtonSize()
     local has_title = self.title and self.title ~= ""
@@ -252,7 +236,6 @@ function Card:_build()
         header[#header + 1] = VerticalSpan:new{ width = close_w }
     end
     local header_h = header:getSize().h
-
     local body = VerticalGroup:new{ align = self.left_align and "left" or "center" }
     local function addLines(str, face, bold)
         local lines = CardText.wrapText(str, face, inner_w)
@@ -290,7 +273,6 @@ function Card:_build()
         addLines(self.status_line, face_body, false)
     end
     local body_h = body:getSize().h
-
     local n_btn = self.buttons and #self.buttons or 0
     self._n_btn = n_btn
     self._action_gap = 0
@@ -315,7 +297,6 @@ function Card:_build()
         body_top = has_title and Screen:scaleBySize(GAP_BODY) or 0
         body_bottom = self.pad
     end
-
     local content = VerticalGroup:new{ align = self.left_align and "left" or "center" }
     if header_h > 0 then content[#content + 1] = header end
     if body_top > 0 then content[#content + 1] = VerticalSpan:new{ width = body_top } end
@@ -325,7 +306,6 @@ function Card:_build()
     local holder = CenterContainer:new{
         dimen = Geom:new{ w = inner_w, h = content_h }, content,
     }
-
     local top_layered
     if self.show_close then
         local close_mark = UICommon.closeButtonAtEdge(function() self:close() end, 0)
@@ -343,14 +323,12 @@ function Card:_build()
             allow_mirroring = false, holder,
         }
     end
-
     local top_block = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
         padding_left = m.pad, padding_right = m.pad,
         padding_top = m.pad, padding_bottom = body_bottom,
         top_layered,
     }
-
     local action_block
     if n_btn > 0 then
         local action_w = self.card_w
@@ -409,11 +387,9 @@ function Card:_build()
         self._btn_center_y = m.border + self._action_top + self.div_h
             + math.floor(action_h / 2)
     end
-
     local body_root = VerticalGroup:new{ align = "left" }
     body_root[#body_root + 1] = top_block
     if action_block then body_root[#body_root + 1] = action_block end
-
     local card = FrameContainer:new{
         bordersize = m.border, color = C_LINE,
         background = C_BG, radius = m.radius,
@@ -447,7 +423,6 @@ function Card:_build()
     -- 上屏/关窗/重建的刷新区域都对齐到卡片真实外框（Overlay 与 Repaint.close 读取）。
     self._xread_refresh_region = self._card_rect
 end
-
 function Card:_redrawAfterRebuild(old_h, old_rect, mode)
     -- 0.7.68：只重绘卡片自身区域（旧尺寸 ∪ 新尺寸），避免整屏 full 黑闪。
     -- 0.7.72：结构性重建（setContent / hideButtons）传 panel_mode，PW3 上清掉旧按钮
@@ -476,7 +451,6 @@ function Card:_redrawAfterRebuild(old_h, old_rect, mode)
     -- 新卡片多出的上下边缘会留在屏上（升级弹窗/检查更新残影）。
     self._xread_refresh_region = self._card_rect
 end
-
 function Card:setContent(opts)
     opts = opts or {}
     local old_h = self._card_h
@@ -498,7 +472,6 @@ function Card:setContent(opts)
     self:_redrawAfterRebuild(old_h, old_rect, Repaint.panel_mode())
     return self
 end
-
 function Card:setText(msg, note)
     local old_h = self._card_h
     local old_rect = self._card_rect
@@ -512,15 +485,12 @@ function Card:setText(msg, note)
     self:_redrawAfterRebuild(old_h, old_rect, mode)
     return self
 end
-
 function Card:buttonCenter(i)
     return CardAutotest.buttonCenter(self, i)
 end
-
 function Card:reportGeometry(prefix)
     return CardAutotest.reportGeometry(self, prefix)
 end
-
 function Card:hideButtons()
     if not self.buttons or #self.buttons == 0 then return end
     local old_h = self._card_h
@@ -529,7 +499,6 @@ function Card:hideButtons()
     self:_build()
     self:_redrawAfterRebuild(old_h, old_rect, Repaint.panel_mode())
 end
-
 function Card:_tapAt(ges)
     if self._button_pressed then return true end
     local frame = self._card_frame
@@ -542,11 +511,9 @@ function Card:_tapAt(ges)
     if self.dismissable and not self.sticky then self:close() end
     return true
 end
-
 function Card:onGesture(ges)
     return self:_tapAt(ges)
 end
-
 function Card:onTap(_arg, ges)
     return self:_tapAt(ges or _arg)
 end
@@ -570,6 +537,5 @@ function Card:close()
     -- 只恢复卡片覆盖的那块，不再整屏 ui 刷新。
     Safe.safe(function() Repaint.close(self) end)
 end
-
 M.Card = Card
 return M

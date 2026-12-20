@@ -21,20 +21,15 @@ local Err = require("xread.core.err")
 local Repaint = require("xread.xreadui.repaint")
 local GestureRange = require("ui/gesturerange")
 local _ = require("gettext")
-
 local M = {}
-
 local live = nil
 local live_key = nil
 local live_gen = nil
 -- 看门狗时长：漫画单话下载预算默认 30s（comic_open_budget），再留 10s 余量。
 local WATCHDOG_SECS = 40
-
 -- 裸 pcall 收成可回查错误号的守卫（lint 棘轮不允许新增裸 pcall）。
 local guard = Err.scope("ui", "comic_plate.op").safe
-
 local Plate = InputContainer:extend{ _xread_owned = true }
-
 function Plate:init()
     self.dimen = Screen:getSize()
     self.face_title = Font:getFace("cfont", 26)
@@ -60,14 +55,12 @@ function Plate:init()
     self.ch_h = ts.h + ((self.sub_text or "") ~= "" and (self.gap + ss.h) or 0)
         + self.gap + hs.h
 end
-
 function Plate:onTap()
     -- 只转交一次点击，牌本身不关（下载还没结束）；工具栏由调用方弹在牌上面。
     local cb = self.on_tap
     if cb then guard(cb) end
     return true
 end
-
 function Plate:paintTo(bb, x, y)
     -- 整屏白底：这一步就是「抹掉上一话画面」，比在半透明卡上压暗更彻底。
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, Blitbuffer.COLOR_WHITE)
@@ -84,7 +77,6 @@ function Plate:paintTo(bb, x, y)
     cursor = cursor + self.gap
     self.hint:paintTo(bb, cx - math.floor(hs.w / 2), cursor)
 end
-
 --- 显示加载牌。重复调用同 key 不重建（原地保留，避免白牌闪两下）。
 --- @param opts table { key=string, title=string, sub=string, hint=string }
 function M.show(opts)
@@ -118,7 +110,6 @@ function M.show(opts)
     end)
     return w
 end
-
 --- 关闭加载牌（整屏刷，与随后的正文帧合并成一次）。
 function M.close(reason)
     Timer.cancel("comic_plate.watchdog")
@@ -132,7 +123,6 @@ function M.close(reason)
     end
     return true
 end
-
 --- 换掉牌上的提示行（0.6.273 #2：牌上点一下、阅读器还没起来时给个明确回执）
 function M.set_hint(text)
     if not live then return false end
@@ -151,11 +141,9 @@ function M.set_hint(text)
     end)
     return true
 end
-
 function M.is_active()
     return live ~= nil
 end
-
 --- 换掉牌上的标题行（0.7.14）：开书时云端进度更靠后会把实际起话改掉，
 --- 而牌是点下去那一刻按本地旧话名上的屏（真机看到「牌上写第 354 话 1，
 --- 读出来的却是云端更新的那一话」）。只换文字并重排高度，不重建控件、
@@ -176,5 +164,4 @@ function M.set_title(text)
     end)
     return true
 end
-
 return M

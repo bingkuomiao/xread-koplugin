@@ -18,7 +18,6 @@
 --
 -- 非 e-ink 0.3s（点了就有反馈，快开不会闪），e-ink 仍 2s（避免整屏刷新闪动）。
 -- 只改变出现时机与落点，不改核心的绘制逻辑。XREAD_OPEN_PROGRESS_INITIAL / _UPDATE 仅自动验收使用。
-
 local Safe = require("xread.core.err").scope("engineprogress")
 local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen
@@ -28,39 +27,31 @@ local ProgressWidget = require("ui/widget/progresswidget")
 local TextWidget = require("ui/widget/textwidget")
 local logger = require("logger")
 local _ = require("gettext")
-
 local M = {}
-
 -- 与核心相同的两个时间常数；自动验收可用环境变量压到 0。
 M.initial_delay = 2
 M.update_delay = .5
-
 local INSTALLED = false
 local ORIGINAL
 local mode = "hide"      -- hide | center | native（0.7.70 起默认隐藏）
-
 local widget             -- 复用的进度条
 local label              -- 复用的「正在打开…」文字
 local geom               -- 当前绘制几何 {x, y, w, h, label_h, gap, pad}
 local not_before         -- 节流时间点
-
 local function now()
     local ok, socket = Safe.probe(require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
     return os.time()
 end
-
 local function env_number(name)
     local v = tonumber(os.getenv(name) or "")
     if v and v >= 0 then return v end
 end
-
 --- 已绘制的控件与几何全部丢弃（不清屏：交给随后的整屏刷新）
 local function reset()
     widget, label, geom = nil, nil, nil
     not_before = nil
 end
-
 local function layout()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     if not (sw and sh and sw > 0 and sh > 0) then return nil end
@@ -72,7 +63,6 @@ local function layout()
     local g = { w = w, h = h, gap = gap, pad = pad, x = math.floor((sw - w) / 2) }
     return g
 end
-
 local function build(g)
     -- 进度条：白底 + 1px 黑边 + 纯黑填充。电纸屏要纯黑白，避免灰阶拖影。
     widget = ProgressWidget:new{
@@ -102,7 +92,6 @@ local function build(g)
     g.screen_h = Screen:getHeight()
     return g
 end
-
 local function paint(percent)
     local g = layout()
     if not g then return end
@@ -137,7 +126,6 @@ local function paint(percent)
         Safe.safe(refresh, Screen, box_x, box_y, box_w, box_h)
     end
 end
-
 -- 替换 ReaderRolling.showEngineProgress 的实现（类方法，装一次即对所有
 -- 阅读器实例生效：FileManager 侧与 ReaderUI 侧共用同一份 package 缓存）。
 local function patched(self, percent)
@@ -172,7 +160,6 @@ local function patched(self, percent)
     end
     not_before = t + M.update_delay
 end
-
 --- 装补丁（幂等）。真正的「替换 ReaderRolling.showEngineProgress」只在这里做一次。
 local function ensure_installed()
     -- 300ms 就弹进度条会「闪一下」，维持核心的 2s；LCD/桌面下 300ms 已经能感觉到等待，
@@ -198,7 +185,6 @@ local function ensure_installed()
     logger.info("[XRead][EngineProgress] installed, mode=" .. tostring(mode))
     return true
 end
-
 --- 设置显示方式并确保补丁已装（设置面板切换 / 插件启动都走这里）
 -- 0.6.273（#1）：这里以前有两份同名 M.set_mode —— 0.6.139 把「居中/隐藏」两态
 -- 改成一个「隐藏」开关时重写了一遍，却忘了删上面那份带 install 的实现。Lua 后者
@@ -213,21 +199,17 @@ function M.set_mode(next_mode)
     end
     return ensure_installed()
 end
-
 function M.get_mode()
     return mode
 end
-
 --- 是否已接管（验收/诊断用）
 function M.installed()
     return INSTALLED
 end
-
 --- 当前几何（验收/诊断用；未绘制时为 nil）
 function M.debug_geom()
     if not geom then return nil end
     return { x = geom.x, y = geom.y, w = geom.w, h = geom.h,
         label_h = geom.label_h, mode = mode }
 end
-
 return M

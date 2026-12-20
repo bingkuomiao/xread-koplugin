@@ -12,20 +12,16 @@ local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
 local Err = require("xread.core.err")
 local Safe = Err.scope("idle")
-
 local M = {}
-
 local hooked = false
 local last_input = 0
 local frame_no = 0
-
 --- 单调时钟（秒）。取不到就退回 os.time（绝对秒；此时 last_input=0 → 视为早已空闲）。
 local function clock()
     local ok, v = Safe.probe(function() return UIManager:getElapsedTimeSinceBoot() end)
     if ok and tonumber(v) then return tonumber(v) end
     return os.time()
 end
-
 local function ensure_hook()
     if hooked then return end
     hooked = true
@@ -36,7 +32,6 @@ local function ensure_hook()
         end)
     end)
 end
-
 --- 0.7.18：当前输入帧号（每次 InputEvent 钩子 +1）。
 -- 同一批积压输入共享一个帧号；TapBox 的跨控件去重据此收窄到「同帧」，
 -- 快设备/自动化里正常连点不同控件（各自独立输入帧）不再被吞。
@@ -44,12 +39,10 @@ function M.frame()
     ensure_hook()
     return frame_no
 end
-
 --- 距上一次输入的秒数（从未有输入时 = 开机以来秒数）。
 function M.quiet_for()
     return clock() - (tonumber(last_input) or 0)
 end
-
 --- 纯判定：这一拍放不放行（与其它判定同风格，可单测）。
 -- @param quiet_s 距上次输入的秒数；waited_s 本笔已排队的秒数
 -- @param opts { quiet=1.5, max_wait=30 }
@@ -64,9 +57,7 @@ function M.due(quiet_s, waited_s, opts)
     if w >= max_wait then return "run" end
     return "wait"
 end
-
 local since = {}   -- key → 第一次排队时刻（重排时保留，max_wait 才能按「第一次请求」算）
-
 --- 排队到空闲期执行 fn。同 key 再排会替换 fn（撤旧拍），但 max_wait 的起算点不变，
 --- 免得「一直在预取、每落一话都重排一次」把等待时间无限刷新导致全局回收饿死。
 -- @param opts { quiet=1.5, max_wait=30, step=0.5, first=step }
@@ -89,12 +80,10 @@ function M.schedule(key, fn, opts)
     end
     Timer.after(key, tonumber(opts.first) or step, tick)
 end
-
 --- 撤销排队（流程关闭时用）。
 function M.cancel(key)
     key = tostring(key or "idle")
     since[key] = nil
     Timer.cancel(key)
 end
-
 return M

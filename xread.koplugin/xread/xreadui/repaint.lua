@@ -6,7 +6,6 @@
 -- 3. full_later(key, delay, target)：延迟全刷，天然去抖。  不做 setDirty 的同步降级：KOReader 的 setDirty 只是标记 dirty，同一轮事件
 -- 循环里的多次标记本来就会合并成一次物理刷新；把 full 降成 ui 会留残影。 本模块合并的是「跨 tick、但同属一次交互」的重复请求，那是 KOReader 帮不了的。 
 -- 所有合并动作都记在 M.stats 里；设置 XREAD_PERF_LOG=1 会在每次合并/冲刷后打 一行 logger.dbg，方便在真机上确认门限是否真的生效（WSL 上测不出 e-ink 耗时）。
-
 local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
 local logger = require("logger")
@@ -15,17 +14,13 @@ local Geometry = require("xread.xreadui.modal_geometry")
 local Err = require("xread.core.err")
 local guard = Err.scope("repaint", "repaint.guard").safe
 local function probe(fn, ...) return Err.probe("repaint", "repaint.probe", fn, ...) end
-
 local M = {}
-
 local _timers = {}
 local _paints = {}
-
 -- （Lua 的 local 只对声明之后的代码可见，写成函数定义之后再声明就成了另一个空表）。
 -- 语义：active 期间 UIManager._repaint 直接 return（缓冲不画、屏不刷）；
 --       gen 是代次，只有最后一代有权解除；defer_gen 记录「等待下一个人接手」的那一代。
 local _freeze = { gen = 0, active = false, orig_repaint = nil, defer_gen = nil }
-
 -- 0.7.20（P2）：真正上屏之后的回调。
 -- KOReader 的上屏出口只有 UIManager:_repaint，Screen:refresh 发生在它末尾；
 -- 从 _repaint 返回就代表这一帧已经交给屏幕 —— setDirty 只是标记脏区，不是上屏。
@@ -33,7 +28,6 @@ local _freeze = { gen = 0, active = false, orig_repaint = nil, defer_gen = nil }
 -- 回调一次性：注册后下一帧上屏完就清空，不做常驻挂钩，避免每帧都过一遍 Lua 表。
 local _after_paint = {}
 local _after_paint_hooked = false
-
 local function installAfterPaintHook()
     if _after_paint_hooked then return end
     local orig = UIManager._repaint
@@ -59,7 +53,6 @@ local function installAfterPaintHook()
     end
     UIManager._repaint = wrapper
 end
-
 --- 注册一次性「这一帧上屏完成后」回调；冻结期内的刷新不算上屏，不触发。
 function M.on_after_paint(cb)
     if type(cb) ~= "function" then return end
@@ -67,7 +60,6 @@ function M.on_after_paint(cb)
     if not _after_paint_hooked then return end
     _after_paint[#_after_paint + 1] = cb
 end
-
 --- 累计计数，诊断/自动验收用。
 M.stats = {
     full_requests = 0,
@@ -82,7 +74,6 @@ M.stats = {
     full_commit = 0,    -- A 类立即刷次数
     full_after = 0,     -- B 类合并后实际刷次数
 }
-
 local function perf(fmt, ...)
     if os.getenv("XREAD_PERF_LOG") ~= "1" then return end
     -- LuaJIT 不允许在嵌套闭包里直接用 ...，先在里面格式化好再送 logger
@@ -90,7 +81,6 @@ local function perf(fmt, ...)
     if not ok then return end
     probe(function() logger.dbg("[XRead][Perf] " .. msg) end)
 end
-
 -- full 在 SDL 上是一次整窗重画：WSLg/桌面下会白闪，鼠标指针在那几帧里看不见指到哪
 -- 只在「整屏」语义上降级；局部区域请求本来就是 ui/partial。
 local _full_mode_cache
@@ -111,7 +101,6 @@ function M.full_mode()
     end)
     return _full_mode_cache
 end
-
 --- 0.7.70：大块白色模态面板（设置/更多/信息卡）的刷新模式。
 --- PW3 等 REAGL 墨水屏上，GC16_FAST 局部刷新在「大片白底覆盖旧正文」时擦不干净，
 --- 真机会看到旧正文黑字从弹窗里透出来（IMG_4271）。改用 KOReader 内部的
@@ -127,7 +116,62 @@ function M.panel_mode()
     if ok and eink then return "[partial]" end
     return "ui"
 end
-
+--- 0.7.92：目录页刷新模式。
+--- 白天用 "[partial]"（PW3 REAGL，整块清底但不触发 GC16 全刷反相）；
+--- 夜间 PW3 的 "[partial]" 会落到 GL16_INV 的 PARTIAL 更新，整页切换时容易
+--- 留下旧正文/半屏残影，目录这种全屏大切换改用 full 让驱动一次清干净。
+--- 非墨水屏返回 ui（模拟器/桌面不整窗重画）。
+function M.catalog_mode()
+    local ok, mode = guard(function()
+        local Device = require("device")
+        if not (Device and Device.hasEinkScreen and Device:hasEinkScreen() == true) then
+            return "ui"
+        end
+        local screen = Device.screen
+        if screen and screen.night_mode then return "full" end
+        return "[partial]"
+    end)
+    return ok and mode or "ui"
+end
+--- 0.7.92：墨水屏上停用 UIManager 的 partial→full 自动晋升，以及「章节边界
+--- 全刷」：PW3 的 full 是 GC16 物理反相闪屏，正文跨章后的下一页、目录第二页
+--- 会突然黑一帧再恢复。显式手动「刷新」仍走 full，不受影响。
+function M.disable_auto_full_refresh()
+    local ok, eink = guard(function()
+        local Device = require("device")
+        return Device and Device.hasEinkScreen and Device:hasEinkScreen() == true
+    end)
+    if not (ok and eink) then return end
+    guard(function() UIManager.FULL_REFRESH_COUNT = 0 end)
+    guard(function() UIManager.refresh_count = 0 end)
+    guard(function()
+        if G_reader_settings then
+            G_reader_settings:saveSetting("refresh_on_chapter_boundaries", false)
+        end
+    end)
+    guard(function()
+        if type(UIManager.ToggleNightMode) == "function" and not UIManager._xread_quiet_toggle then
+            local orig = UIManager.ToggleNightMode
+            UIManager.ToggleNightMode = function(self, ...)
+                local r = orig(self, ...)
+                self.FULL_REFRESH_COUNT = 0
+                return r
+            end
+            UIManager._xread_quiet_toggle = true
+        end
+    end)
+    guard(function()
+        if type(UIManager.setRefreshRate) == "function" and not UIManager._xread_quiet_rate then
+            local orig = UIManager.setRefreshRate
+            UIManager.setRefreshRate = function(self, ...)
+                local r = orig(self, ...)
+                self.FULL_REFRESH_COUNT = 0
+                return r
+            end
+            UIManager._xread_quiet_rate = true
+        end
+    end)
+end
 --- 0.7.90：整页切换（开书 / 回首页 / 换文档 settle）专用的非闪整屏模式。
 --- 真机 Kindle 上 "full" 是 GC16 + UPDATE_MODE_FULL 的物理黑白反相闪：
 --- 首页进正文、正文回首页都会先闪一帧全屏反色（IMG_4350 / IMG_4373），
@@ -149,7 +193,6 @@ function M.transition_mode()
     if ok and eink then return "[partial]" end
     return "ui"
 end
-
 -- 以前 8 处业务代码直接写 UIManager:setDirty(x, "full")，绕过了 full_mode()：
 -- 在模拟器/LCD 上仍按 e-ink 语义整窗重画（白闪、指针消失），而首页那批已经
 -- 走 full_mode() 的地方不会。这里收成一个入口，业务侧只允许调本函数。
@@ -170,7 +213,6 @@ function M.setDirty(target, mode, region)
     end
     UIManager:setDirty(target, mode, region)
 end
-
 -- 回首页时 ReaderUI 关闭 → KOReader 会新起一个 FileManager 实例并 show(fast)；
 -- 在 SDL 上 fast 仍是一次整窗重画（日志 Enqueued full），就是回首页那一下白闪、
 -- 鼠标指针看不见。e-ink 上 fast 是 A2 局部波形，必须保留，所以只改非 e-ink。
@@ -187,7 +229,6 @@ do
         UIManager._xread_fast_downgraded = true
     end)
 end
-
 local function now()
     local ok, socket = probe(require, "socket")
     if ok and socket and socket.gettime then
@@ -195,7 +236,6 @@ local function now()
     end
     return os.time()
 end
-
 --- 同 key 覆盖式延迟执行。窗口期内再次调用会撤销上一次，只跑最后一次。
 -- @param key string 逻辑任务名，例如 "home.rebuild"
 -- @param delay number 秒
@@ -227,7 +267,6 @@ function M.debounce(key, delay, fn)
     _timers[key] = entry
     Timer.after("repaint.db." .. key, delay or 0, entry.fn)
 end
-
 --- 把同一交互里对同一 key 的多次标脏合并成一次。
 -- mode 取 "full" > "ui"；rect 取并集；window 默认 0.12s。
 -- 首次请求在窗口末尾统一发出，所以不会比原来更早刷，也不会吞掉后续内容变化。
@@ -239,14 +278,12 @@ local _PAINT_RANK = { ui = 1, partial = 2, ["[partial]"] = 3, full = 4 }
 local function paint_rank(mode)
     return _PAINT_RANK[mode] or 1
 end
-
 function M.paint(key, mode, rect, window)
     key = tostring(key or "")
     if key == "" then return end
     if type(mode) ~= "string" or not _PAINT_RANK[mode] then mode = "ui" end
     M.stats.paint_requests = M.stats.paint_requests + 1
     if mode == "full" then M.stats.full_requests = M.stats.full_requests + 1 end
-
     local pending = _paints[key]
     if not pending then
         pending = { mode = mode, rect = rect, flush_at = now(), merged = 0 }
@@ -268,7 +305,6 @@ function M.paint(key, mode, rect, window)
         Timer.after("repaint.paint." .. key, window or 0.12, pending.timer)
         return
     end
-
     if paint_rank(mode) > paint_rank(pending.mode) then
         pending.mode = mode
     end
@@ -280,7 +316,6 @@ function M.paint(key, mode, rect, window)
         pending.rect and string.format("%dx%d+%d+%d", pending.rect.w, pending.rect.h,
             pending.rect.x, pending.rect.y) or "all")
 end
-
 --- 延迟一次全屏刷新（同 key 覆盖）。
 -- target 用 "all" 表示整屏；传 widget 时只标记该 widget。
 function M.full_later(key, delay, target)
@@ -288,7 +323,6 @@ function M.full_later(key, delay, target)
         M.setDirty(target or "all", "full")
     end)
 end
-
 ----------------------------------------------------------------------
 --
 -- 背景：一次「关闭浮层 → 紧接着 show 新卡」在 KPW3 上是两次物理全刷（各
@@ -305,13 +339,11 @@ end
 ----------------------------------------------------------------------
 local SURFACE_KEY = "surface.after"
 local surface_gen = 0   -- 代次：commit 后递增，使挂起的 after 回调自动失效
-
 --- defer 关闭时最多等多久让「下一个人」接手。取值权衡：
 ---   · 太短（<0.1s）：nextTick 里排的动作还没跑到就自己解冻了，白等；
 ---   · 太长（>0.4s）：动作确实不刷屏时（如纯后台检查更新），旧面板会多留一会儿。
 --- 0.25s 覆盖 nextTick、一次 0.05s 轮询、以及 Modal 重建卡片这类同步开销。
 local DEFER_WINDOW = 0.25
-
 --- A 类：立即整屏 full 刷（清底/反色）。撤销挂起的 B 类补刷，避免紧接着又黑闪。
 function M.commit()
     surface_gen = surface_gen + 1
@@ -330,7 +362,6 @@ function M.commit()
     UIManager:setDirty("all", M.full_mode())
     M.stats.full_commit = M.stats.full_commit + 1
 end
-
 --- B 类：关闭浮层/面板后补刷残影，延迟合并。
 -- 期间若有 M.commit()（新界面 show 已清底）或再次 after()，本次撤销。
 function M.after(delay)
@@ -341,7 +372,6 @@ function M.after(delay)
         M.stats.full_after = M.stats.full_after + 1
     end)
 end
-
 --
 -- 依据 KOReader v2026.07.1 的 uimanager.lua：
 --   UIManager:close(w) 不传 refreshtype 时会调用 _refresh(nil)，而 _refresh
@@ -406,7 +436,6 @@ function M.close(widget, mode, region)
     perf("close mode=%s region=%s", tostring(close_mode),
         region and "region" or "fullscreen")
 end
-
 ----------------------------------------------------------------------
 --
 -- 用途：换文档（switchDocument）期间让屏幕保持旧正文，避免「闪首页 / 闪白屏」。
@@ -422,7 +451,6 @@ end
 -- 代次（gen）语义与 repaint 里其它延迟任务一致：连点换章时只有最后一次切换
 -- 有权解除冻结，避免前一次的回调解掉后一次的冻结。watchdog 兜底防永久冻结。
 -- （状态表 _freeze 声明在文件顶部，commit/close 也要读它。）
-
 --- 冻结上屏。返回本次冻结的代次，nil 表示无法冻结（调用方应放弃削弱保护）。
 -- @param timeout number|nil watchdog 秒数，默认 6s
 function M.suspend_render(timeout)
@@ -449,7 +477,6 @@ function M.suspend_render(timeout)
     perf("suspend_render gen=%d", gen)
     return gen
 end
-
 --- 解除冻结。
 -- @param gen number|nil 传入则只允许「自己那一代」解除；nil 表示无条件解除
 -- @return boolean 是否真的解除了
@@ -472,7 +499,6 @@ function M.resume_render(gen)
     perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode))
     return true
 end
-
 --- 0.7.68：解除「关旧 → 开新」的 defer 冻结，但不在这里排整屏 full。
 --- 调用方（Overlay.show / Modal.show）随后用 ui 波形一次性画新界面，
 --- 避免旧路径为了接手 defer 又黑闪一次。
@@ -487,12 +513,10 @@ function M.resume_deferred()
     perf("resume_deferred gen=%s", tostring(g))
     return true
 end
-
 --- 诊断/验收用：当前是否处于冻结状态。
 function M.is_render_suspended()
     return _freeze.active == true
 end
-
 ----------------------------------------------------------------------
 --
 -- 整屏 full」兜底。但冻结真正生效以后，这两次补刷在快设备上是纯浪费：
@@ -503,7 +527,6 @@ end
 -- full，并把检查点推进到当前帧。慢设备上 crengine 迟到的重绘仍会被这次补刷清掉，
 -- 快设备上则一次都不补。
 local _watch = {}
-
 --- 当前缓冲的稀疏指纹；拿不到缓冲时返回 nil（调用方退回保守行为）。
 -- 直接按字节抽样 Screen.bb 的像素内存：不走 getPixel（返回的是 Color 结构体，
 -- 换算颜色在多套 BB 实现下不一致，且 768 次类型转换比直接读内存慢一个量级）。
@@ -540,7 +563,6 @@ function M.screen_fingerprint()
     if not ok then return nil, tostring(res) end
     return res, why
 end
-
 --- 画面确实变化时才补一次整屏非闪重绘（0.7.90 起走 transition_mode，不再整屏 full 黑闪）。
 -- @param key string 逻辑任务名（同 key 覆盖）
 -- @param delay number 秒
@@ -582,14 +604,12 @@ function M.full_if_changed(key, delay, baseline)
         end
     end)
 end
-
 --- 诊断：某个 settle key 的跳过/执行次数。
 function M.settle_stats(key)
     local st = _watch[tostring(key or "")]
     if not st then return nil end
     return { skipped = st.skipped, fired = st.fired }
 end
-
 --- 撤销一个还没执行的延迟任务。
 function M.cancel(key)
     local entry = _timers[tostring(key or "")]
@@ -599,7 +619,6 @@ function M.cancel(key)
     _timers[key] = nil
     return true
 end
-
 --- 撤销一个尚未发出的 paint 合并任务（例如全屏页面打开后，旧的局部恢复已过期）。
 function M.cancel_paint(key)
     key = tostring(key or "")
@@ -609,7 +628,6 @@ function M.cancel_paint(key)
     Timer.cancel("repaint.paint." .. key)
     return true
 end
-
 --- 撤销全部（视图关闭时用，避免关掉之后还对着旧 widget 刷新）。
 function M.cancel_all()
     for key, entry in pairs(_timers) do
@@ -622,13 +640,11 @@ function M.cancel_all()
     -- 句柄统一在 Timer 里，按前缀一次撤干净（含 pending.timer 与 freeze 看门狗）
     Timer.cancel_prefix("repaint.")
 end
-
 --- 诊断/测试用：某个 key 是否还有待执行任务。
 function M.is_pending(key)
     local entry = _timers[tostring(key or "")]
     return entry ~= nil and entry.cancelled ~= true
 end
-
 --- 诊断/测试用：当前排队的 key 数量。
 function M.pending_count()
     local n = 0
@@ -637,7 +653,6 @@ function M.pending_count()
     end
     return n
 end
-
 --- 一行汇总，供自动验收日志和真机排查使用。
 function M.stats_line()
     local s = M.stats
@@ -647,5 +662,5 @@ function M.stats_line()
         s.full_requests, s.full_issued, s.full_merged,
         s.debounce_calls, s.debounce_cancelled, s.debounce_runs)
 end
-
+M.disable_auto_full_refresh()
 return M

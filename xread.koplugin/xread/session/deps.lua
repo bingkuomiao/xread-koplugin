@@ -4,7 +4,6 @@
 -- 光重复的 8 行窗口就会把 TC-121 的重复度预算顶穿，所以收口到这里一份。
 -- 约定：本模块只做「取模块」与「取 LocalUtil 派生函数」，不含任何状态。
 local LocalUtil = require("xread.core.local_util")
-
 local D = { LocalUtil = LocalUtil }
 D.Err = require("xread.core.err")
 D.Autotest = require("xread.core.autotest")
@@ -31,7 +30,6 @@ D.BackendProbe = require("xread.net.backend_probe")
 D.Context = require("xread.core.context")
 D.SHARED = require("xread.core.shared")
 D.BG = require("xread.core.bg_state")
-
 D.pageChapterIndex = LocalUtil.pageChapterIndex
 D.chapterTitleAgrees = LocalUtil.chapterTitleAgrees
 D.xreadTocEntries = LocalUtil.xreadTocEntries
@@ -55,5 +53,4 @@ D.readable_error_parts = LocalUtil.readable_error_parts
 D.reapSubProcess = LocalUtil.reapSubProcess
 D.reapSubProcessAsync = LocalUtil.reapSubProcessAsync
 D.wallClock = require("xread.core.wall_clock").now
-
 return D

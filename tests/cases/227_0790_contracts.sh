@@ -2,7 +2,7 @@
 # TC-227 0.7.90：页面切换/更多面板消除整屏黑白闪
 # ① Repaint.transition_mode：e-ink -> "[partial]"（不触发 GC16 full 反相），非 e-ink -> ui；
 # ② 开书 resume_render / 换文档 settle / 回首页 unpark,resume 均走 transition_mode，不再 full_mode；
-# ③ 更多/设置等贴边白面板 dim_backdrop=false：不压暗全屏、只刷新面板矩形，关闭也按该矩形恢复；
+# ③ Modal 支持 dim_backdrop=false 的区域刷新；0.7.92 起「更多」恢复压暗（dim_backdrop=true）；
 # ④ Modal/Overlay 不再在 deferred 恢复时 setDirty("all","full")；
 # ⑤ 版本号推进到 0.7.90。
 CASE_ID="227_0790_contracts"
@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.91"' in meta, "版本号未推进到 0.7.91"
+assert 'version = "0.7.92"' in meta, "版本号未推进到 0.7.92"
 
 rp = read("xread/xreadui/repaint.lua")
 for token in (
@@ -62,7 +62,8 @@ assert 'Repaint.setDirty("all", Repaint.transition_mode(), restore)' in ov, "ove
 assert "old_region = old and old._xread_refresh_region or nil" in ov, "overlay 未记录旧面板区域"
 
 mpan = read("xread/ui/more_panel.lua")
-assert "dim_backdrop = not flush" in mpan, "更多/贴边面板未关闭全屏压暗"
+assert "dim_backdrop = true" in mpan, "0.7.92 起更多/贴边面板需恢复全屏压暗"
+assert "dim_backdrop = not flush" not in mpan, "更多面板不能再关闭全屏压暗"
 
 fh = read("xread/feature/feature_home.lua")
 assert 'local mode = "full"' not in fh, "菜单关闭补刷仍固定 full"

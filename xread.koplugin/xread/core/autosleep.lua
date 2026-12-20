@@ -16,17 +16,13 @@ local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
 local Err = require("xread.core.err")
 local Plog = require("xread.core.plog")
-
 local Safe = Err.scope("autosleep")
-
 local M = {}
-
 M.DEFAULT_IDLE_MINUTES = 15
 M.DEFAULT_IDLE_SECONDS = 900
 M.MAX_IDLE_MINUTES = 24 * 60
 M.TIMER_KEY = "autosleep.idle"
 M.DETECT_KEY = "autosleep.detect"
-
 local runtime = {
     plugin = nil,
     hooked = false,
@@ -36,20 +32,17 @@ local runtime = {
     last_input = 0,
     cover_checked = false,
 }
-
 local function clock()
     local ok, v = Safe.probe(function() return UIManager:getElapsedTimeSinceBoot() end)
     if ok and tonumber(v) then return tonumber(v) end
     return os.time()
 end
-
 local function setting_value(plugin, key)
     if not plugin or type(plugin.getSetting) ~= "function" then return nil end
     local ok, v = Safe.probe(plugin.getSetting, plugin, key, nil)
     if ok then return v end
     return nil
 end
-
 --- 0.7.91：选项固定为 0/1/5/15/30；旧版 10 分钟档已移除，读到时按 15 分钟归一。
 function M.normalize_minutes(value)
     local minutes = tonumber(value)
@@ -57,7 +50,6 @@ function M.normalize_minutes(value)
     if minutes == 10 then return 15 end
     return minutes
 end
-
 --- 分钟 → 秒。nil/非法值按默认 15 分钟；<=0 表示关闭。
 function M.timeout_seconds(value)
     local minutes = M.normalize_minutes(value)
@@ -65,14 +57,12 @@ function M.timeout_seconds(value)
     if minutes > M.MAX_IDLE_MINUTES then minutes = M.MAX_IDLE_MINUTES end
     return math.floor(minutes * 60 + 0.5)
 end
-
 --- 纯判定：距上次输入是否已达到休眠阈值。
 function M.due(elapsed, timeout)
     elapsed = tonumber(elapsed) or 0
     timeout = tonumber(timeout) or 0
     return timeout > 0 and elapsed >= timeout
 end
-
 local function powerd()
     local ok, p = Safe.probe(function() return Device:getPowerDevice() end)
     if ok and type(p) == "table" then return p end
@@ -80,7 +70,6 @@ local function powerd()
     if ok2 and type(p2) == "table" then return p2 end
     return nil
 end
-
 --- 0.7.91：隐藏 Kindle 原生状态栏（左上时间 / 右上 Wi-Fi）。KOReader 在部分固件
 --- 或唤醒后，系统状态栏服务会重新画到插件全屏页顶部；这里用官方 lipc 接口硬关
 --- pillow / 隐藏 default_status_bar，并停掉独立的 statusbar upstart 任务。
@@ -100,7 +89,6 @@ function M.hide_kindle_statusbar(force)
     Plog.dlog("autosleep", "kindle_bar_hide ok=%s", tostring(ok))
     return ok
 end
-
 local function screensaver_ui_present()
     local ok_f, FM = Safe.probe(require, "apps/filemanager/filemanager")
     if ok_f and FM and FM.instance then return true end
@@ -108,7 +96,6 @@ local function screensaver_ui_present()
     if ok_r and R and R.instance then return true end
     return false
 end
-
 local function collect_native()
     local out, seen = {}, {}
     local function add(p)
@@ -124,20 +111,17 @@ local function collect_native()
     if ok_r and R and R.instance then add(R.instance.autosuspend) end
     return out
 end
-
 local function native_enabled(p)
     if type(p) ~= "table" or type(p._enabled) ~= "function" then return false end
     local ok, en = Safe.probe(p._enabled, p)
     return ok and en == true
 end
-
 local function any_native_enabled(list)
     for _i, p in ipairs(list) do
         if native_enabled(p) then return p end
     end
     return nil
 end
-
 --- 当前机型是否有霍尔传感器（Kindle 保护套合盖检测）。
 function M.cover_supported()
     local p = powerd()
@@ -145,7 +129,6 @@ function M.cover_supported()
     local ok, has = Safe.probe(p.hasHallSensor, p)
     return ok and has == true
 end
-
 local function hw_cover_enabled()
     local p = powerd()
     if p and type(p.isHallSensorEnabled) == "function" then
@@ -154,7 +137,6 @@ local function hw_cover_enabled()
     end
     return false
 end
-
 --- 盒盖休眠当前偏好：优先看 KOReader 持久化设置，其次看传感器实际状态。
 function M.cover_enabled()
     if G_reader_settings and type(G_reader_settings.has) == "function" then
@@ -168,7 +150,6 @@ function M.cover_enabled()
     end
     return hw_cover_enabled()
 end
-
 --- 开关盒盖休眠；不支持霍尔传感器的机型返回 false。
 function M.set_cover_enabled(plugin, on)
     on = on == true
@@ -184,7 +165,6 @@ function M.set_cover_enabled(plugin, on)
     Plog.dlog("autosleep", "cover_set supported=1 on=%s ok=%s", tostring(on), tostring(ok))
     return ok
 end
-
 --- 首次升级到 0.7.88 时默认开启盒盖休眠（覆盖 0.7.72 遗留的 false）。
 function M.ensure_cover_events(plugin)
     if not M.cover_supported() then
@@ -203,7 +183,6 @@ function M.ensure_cover_events(plugin)
     Plog.dlog("autosleep", "cover supported=1 enabled=%s action=enable", tostring(enabled))
     return enabled
 end
-
 --- 当前空闲休眠分钟数（设置页展示用）。
 function M.get_idle_minutes(plugin)
     local v = setting_value(plugin, "auto_sleep_minutes")
@@ -223,19 +202,16 @@ function M.get_idle_minutes(plugin)
     end
     return M.DEFAULT_IDLE_MINUTES
 end
-
 local function current_timeout_seconds()
     local v = setting_value(runtime.plugin, "auto_sleep_minutes")
     if v ~= nil and v ~= "" then return M.timeout_seconds(v) end
     return M.timeout_seconds(M.DEFAULT_IDLE_MINUTES)
 end
-
 local function schedule_in(seconds)
     if runtime.suspended or runtime.mode ~= "fallback" then return end
     runtime.timer_armed = true
     Timer.after(M.TIMER_KEY, math.max(1, tonumber(seconds) or 1), M.tick)
 end
-
 local function apply_native_timeout(natives, seconds, now)
     if G_reader_settings and type(G_reader_settings.saveSetting) == "function" then
         Safe.safe(G_reader_settings.saveSetting, G_reader_settings,
@@ -252,7 +228,6 @@ local function apply_native_timeout(natives, seconds, now)
         end
     end
 end
-
 --- 设置页/外部入口：调整空闲休眠分钟数（0 = 关闭）。
 function M.set_idle_minutes(plugin, minutes)
     minutes = M.normalize_minutes(tonumber(minutes) or M.DEFAULT_IDLE_MINUTES)
@@ -276,7 +251,6 @@ function M.set_idle_minutes(plugin, minutes)
         tostring(minutes), tostring(seconds), tostring(#natives > 0))
     return seconds
 end
-
 --- 首次升级到 0.7.88：若内置空闲休眠被关闭则恢复默认 15 分钟；已开启则原样保留。
 local function defaults_once(plugin)
     if setting_value(plugin, "idle_sleep_default_0788") == true then return end
@@ -297,7 +271,6 @@ local function defaults_once(plugin)
         Plog.dlog("autosleep", "idle_default native=0 source=fallback")
     end
 end
-
 --- 重新判定由内置 AutoSuspend 还是本模块兜底定时器接管。
 function M.reload(plugin)
     if plugin then runtime.plugin = runtime.plugin or plugin end
@@ -328,7 +301,6 @@ function M.reload(plugin)
     schedule_in(seconds)
     Plog.dlog("autosleep", "mode=fallback timeout=%s", tostring(seconds))
 end
-
 --- 触发一次休眠（仅兜底定时器使用；内置 AutoSuspend 自己调用 UIManager:suspend）。
 function M.suspend_now(reason, elapsed, timeout)
     if runtime.suspended then return false end
@@ -355,7 +327,6 @@ function M.suspend_now(reason, elapsed, timeout)
     end
     return true
 end
-
 function M.tick()
     runtime.timer_armed = false
     if runtime.suspended or runtime.mode ~= "fallback" then return end
@@ -375,9 +346,7 @@ function M.tick()
     end
     schedule_in(math.max(1, timeout - elapsed))
 end
-
 M.RESUME_PROBE_KEY = "autosleep.resume_probe"
-
 function M.onSuspend()
     runtime.suspended = true
     runtime.timer_armed = false
@@ -385,7 +354,6 @@ function M.onSuspend()
     Timer.cancel(M.RESUME_PROBE_KEY)
     Plog.dlog("autosleep", "event=suspend mode=%s", tostring(runtime.mode))
 end
-
 local resume_reconnect
 local function schedule_resume_retry(attempt)
     if runtime.suspended or (tonumber(attempt) or 1) >= 2 then return end
@@ -394,7 +362,6 @@ local function schedule_resume_retry(attempt)
         Safe.safe(function() resume_reconnect((tonumber(attempt) or 1) + 1) end)
     end)
 end
-
 resume_reconnect = function(attempt)
     local plugin = runtime.plugin
     if not plugin then return false end
@@ -428,7 +395,6 @@ resume_reconnect = function(attempt)
     end)
     return ok == true
 end
-
 function M.onResume()
     runtime.suspended = false
     runtime.last_input = clock()
@@ -444,7 +410,6 @@ function M.onResume()
     -- 若 Wi-Fi 还在异步恢复导致首次探活失败，2.5s 后自动补探一次。
     Safe.safe(function() resume_reconnect(1) end)
 end
-
 --- 插件入口：在 XRead:init 里调用。可被 FM / ReaderUI 两个实例重复调用。
 function M.setup(plugin)
     if plugin then
@@ -456,7 +421,13 @@ function M.setup(plugin)
             plugin.onResume = function() M.onResume() end
         end
         if type(plugin.hideKindleStatusBar) ~= "function" then
-            plugin.hideKindleStatusBar = function(force) return M.hide_kindle_statusbar(force) end
+            -- 兼容 self:hideKindleStatusBar(false) / plugin.hideKindleStatusBar(false) 两种调用：
+            -- 前者第一个参数是 self，若不剥离会把 truthy 的 self 当成 force=true，导致节流失效。
+            plugin.hideKindleStatusBar = function(a, b)
+                local force = b
+                if type(a) == "boolean" then force = a end
+                return M.hide_kindle_statusbar(force)
+            end
         end
     end
     Safe.safe(function() M.hide_kindle_statusbar(true) end)
@@ -483,7 +454,6 @@ function M.setup(plugin)
         M.reload(runtime.plugin)
     end)
 end
-
 --- 诊断/测试用状态快照。
 function M.debug_state()
     local natives = collect_native()
@@ -497,5 +467,4 @@ function M.debug_state()
         cover_enabled = M.cover_enabled(),
     }
 end
-
 return M

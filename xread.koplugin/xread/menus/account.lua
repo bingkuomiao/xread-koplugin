@@ -2,15 +2,11 @@
 --
 -- 0.6.230：卡片骨架（字段行 / 编辑弹窗 / 标题行 ✕ / 分割线 / Modal）抽到
 -- xread.ui.form_panel，这里只留「账号这三个字段 + 保存时同步登录态」。
-
 local _ = require("gettext")
 local MU = require("xread.xreadui.util")
-
 local M = {}
-
 function M.setup(env)
     local XRead = env.XRead
-
     function XRead:showAccountManage()
         local FormPanel = require("xread.ui.form_panel")
         local draft = self._account_draft
@@ -22,7 +18,6 @@ function M.setup(env)
             }
             self._account_draft = draft
         end
-
         -- 空值显示「(未设置)」，密码非空只显示 ******
         local function shown(key, is_password)
             local v = tostring(draft[key] or "")
@@ -30,7 +25,6 @@ function M.setup(env)
             if is_password then return "******" end
             return v
         end
-
         self._form_panel_dialog = FormPanel.show{
             title = _("账号管理"),
             draft = draft,
@@ -50,7 +44,7 @@ function M.setup(env)
                     format = function() return shown("password", true) end,
                 },
             },
-            hints = { _("昵称显示在首页顶部；点空白处或按返回键关闭并保存。") },
+            hints = { _("昵称显示在首页顶部；点右上角 ✕ 或弹窗外区域关闭并保存。") },
             reopen = function() self:showAccountManage() end,
             on_save = function(d)
                 local old_username = self:getSetting("username", "")
@@ -75,7 +69,5 @@ function M.setup(env)
             end,
         }
     end
-
 end
-
 return M

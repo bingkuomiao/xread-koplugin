@@ -2,10 +2,8 @@ local Safe = require("xread.core.err").scope("uiscale")
 local Device = require("device")
 local Font = require("ui/font")
 local ThoughtFaceFactory
-
 local Screen = Device.screen
 local UiScale = {}
-
 local display_mode = "standard"
 local ui_font_name = nil
 local MODE_FACTORS = {
@@ -16,41 +14,33 @@ local MODE_FACTORS = {
     standard = {font = 1.34, icon = 1.22, spacing = 1.02},
     large = {font = 1.49, icon = 1.34, spacing = 1.08},
 }
-
 -- 0.6.232：数值夹取统一到 xread/ui/layout.lua，这里只做别名（语义已对齐：先 tonumber 归一）。
 local clamp = require("xread.ui.metrics").clamp
-
 -- metrics() 原来每次调用都要读屏幕尺寸 + pcall(scaleBySize) + 开方，
 -- 而 dp/face/line/radius 全都会调它，一次布局要跑上千次。
 -- 屏幕尺寸与显示模式是唯一变量，按它做一级缓存即可。
 local metrics_cache, metrics_key
 local dp_cache = {}
-
 local function invalidate_layout_cache()
     metrics_cache, metrics_key = nil, nil
     dp_cache = {}
 end
-
 function UiScale.setDisplayMode(mode)
     mode = tostring(mode or "standard")
     if not MODE_FACTORS[mode] then mode = "standard" end
     if mode ~= display_mode then invalidate_layout_cache() end
     display_mode = mode
 end
-
 function UiScale.getDisplayMode()
     return display_mode
 end
-
 function UiScale.setFontName(name)
     name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
     ui_font_name = name ~= "" and name or nil
 end
-
 function UiScale.getFontName()
     return ui_font_name
 end
-
 local function text_face(name, size)
     if ui_font_name then
         if not ThoughtFaceFactory then
@@ -64,7 +54,6 @@ local function text_face(name, size)
     end
     return Font:getFace(name, size)
 end
-
 function UiScale.metrics()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local key = sw .. "x" .. sh .. ":" .. display_mode
@@ -103,7 +92,6 @@ function UiScale.metrics()
     metrics_cache, metrics_key = result, key
     return result
 end
-
 function UiScale.dp(value, minimum, maximum)
     local m = UiScale.metrics()
     local key = (tonumber(value) or 0) .. "|" .. tostring(minimum) .. "|" .. tostring(maximum)
@@ -121,14 +109,12 @@ function UiScale.dp(value, minimum, maximum)
     dp_cache[key] = result
     return result
 end
-
 function UiScale.raw(value, minimum, maximum)
     local m = UiScale.metrics()
     local factor = MODE_FACTORS[display_mode] or MODE_FACTORS.standard
     local raw = math.floor((tonumber(value) or 0) * m.ratio * factor.spacing + .5)
     return math.floor(clamp(raw, minimum, maximum) + .5)
 end
-
 function UiScale.face(name, nominal, maximum, minimum)
     local m = UiScale.metrics()
     local factors = MODE_FACTORS[display_mode] or MODE_FACTORS.standard
@@ -141,7 +127,6 @@ function UiScale.face(name, nominal, maximum, minimum)
     local size = math.max(1, math.floor(clamp(adjusted, floor_size, cap) + .5))
     return text_face(name, size)
 end
-
 function UiScale.iconFace(name, nominal, maximum, minimum)
     local m = UiScale.metrics()
     local factors = MODE_FACTORS[display_mode] or MODE_FACTORS.standard
@@ -150,7 +135,6 @@ function UiScale.iconFace(name, nominal, maximum, minimum)
     local cap = math.max(floor_size, (tonumber(maximum) or adjusted) * m.ratio * factors.icon)
     return Font:getFace(name, math.max(1, math.floor(clamp(adjusted, floor_size, cap) + .5)))
 end
-
 function UiScale.line(kind)
     local m = UiScale.metrics()
     local base = kind == "thick" and 2 or 1
@@ -160,9 +144,7 @@ function UiScale.line(kind)
     -- partial refresh. Keep all visible UI borders at least two device pixels.
     return clamp(value, 2, 3)
 end
-
 function UiScale.radius(value, minimum, maximum)
     return UiScale.dp(value, minimum or 3, maximum or 18)
 end
-
 return UiScale

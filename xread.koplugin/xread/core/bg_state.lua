@@ -8,29 +8,24 @@
 -- 现在句柄归本模块：状态（job）在模块里，停止实现（stop_impl）由「后台静默缓存」段
 -- 注册——只有那里知道怎么收子进程、怎么写日志。消费方一律走 M.stop(reason)。
 local M = { job = nil, stop_impl = nil }
-
 --- 当前任务（可能为 nil）。
 function M.get()
     return M.job
 end
-
 --- 登记任务（启动/替换前调用）。
 function M.set(job)
     M.job = job
     return job
 end
-
 --- 只清句柄，不碰进程；清理由 M.stop 的实现负责。
 function M.clear()
     M.job = nil
 end
-
 --- 是否有正在跑的任务（已停的不算）。
 function M.active()
     local job = M.job
     return job ~= nil and not job.stopped
 end
-
 --- 停任务。实现在 main 的「后台静默缓存」段注册；未注册时（例如只装了 UI 层）
 --- 返回 nil，调用方按「没有任务可停」处理。
 function M.stop(reason)
@@ -38,5 +33,4 @@ function M.stop(reason)
     if type(fn) ~= "function" then return nil end
     return fn(reason)
 end
-
 return M

@@ -16,12 +16,10 @@ local M = {
     _diag_page_key = nil,
     _diag_title_key = nil,
 }
-
 --- 换书/退出书籍时清空（由 core/shared.clear_session 调用，保持原来一次会话一清的口径）。
 function M.reset()
     M.open_trace, M.open_trace_book, M.open_trace_chap, M.open_trace_t0 = nil, nil, nil, nil
     M.trace_seq = nil
     M._diag_page_key, M._diag_title_key = nil, nil
 end
-
 return M
