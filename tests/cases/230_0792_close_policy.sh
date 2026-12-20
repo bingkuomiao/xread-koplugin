@@ -20,15 +20,24 @@ assert "rect:contains(pos)" in tap and "request_close()" in tap, \
 assert "if rect and rect.w > 0 and rect.h > 0 and rect:contains(pos) then" in tap \
     and "return true" in tap, "Modal 点面板内部空白未吞掉"
 assert "fullscreen_blank_close" in modal, "Modal 缺少整屏空白关闭显式例外开关"
+assert "function Overlay:onGesture" in modal and "self.ges_events = {}" in modal, \
+    "Modal 仍用 Tap 事件广播，会误触子控件 onTap"
 
 stats = read("xread/book/reading_stats.lua")
 stap = stats[stats.index("function ReadingStats:onTap"):stats.index("function ReadingStats:onClose")]
 assert "self:close()" in stap and "card.dimen:contains" not in stap, \
     "阅读记录整屏页未支持点页面空白关闭"
+assert "function ReadingStats:onGesture" in stats and "self.ges_events = {}" in stats, \
+    "阅读记录仍用 Tap 事件广播，空白点击会误触页签"
+qp = read("xread/quick/quick_panel.lua")
+assert "function QuickPanel:onGesture" in qp and "self.ges_events = {}" in qp, \
+    "快捷面板仍用 Tap 事件广播，点空白会误触子控件"
 
 srv = read("xread/menus/server.lua")
 assert "if pos and card_rect:contains(pos) then" in srv, \
     "书架管理弹窗未区分卡片内外点击"
+assert "function DialogClass:onGesture" in srv and "self.ges_events = {}" in srv, \
+    "书架管理弹窗仍用 Tap 事件广播，会误触书行"
 assert "dialog = DialogClass:new{}" in srv and "else\n            dialog = CenterContainer:new" not in srv, \
     "书架管理在触控-only设备上无法点外部关闭"
 assert "点右上角 ✕ 或弹窗外区域关闭并保存。" in srv, "地址管理关闭提示未更新"

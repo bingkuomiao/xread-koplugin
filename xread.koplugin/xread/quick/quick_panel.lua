@@ -348,7 +348,14 @@ function QuickPanel:init()
     self._card = card
     self[1] = card
     self._L = L
-    self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+    -- 0.7.93：同 Modal，直接处理 Gesture，避免 Tap 事件被广播给格子/滑块子控件。
+    self.ges_events = {}
+end
+function QuickPanel:onGesture(ges)
+    if ges and ges.ges == "tap" then
+        return self:onTap(nil, ges)
+    end
+    return false
 end
 -- ---------- 面板行为（重建补回：这批方法在迁移拼接时丢失） ----------
 -- 全屏浅色遮罩，让正文“淡出”，圆角卡片浮在指定位置

@@ -423,14 +423,21 @@ function M.setup(env)
             if Device:hasKeys() then
                 self.key_events = { Close = { { Device.input.group.Back } } }
             end
-            self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = Geom:new{ w = sw, h = sh } } } }
+            -- 0.7.93：直接处理 Gesture，避免 Tap 广播误触书行 onTap。
+            self.ges_events = {}
             self[1] = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
         end
         function DialogClass:onClose()
             Repaint.close(self)   -- 0.6.132：close 自带 full
             return true
         end
-        -- 子控件（书行/按钮）的 Tap 会先被消费；只有点卡片外区域冒泡到这里 → 关闭
+        function DialogClass:onGesture(ges)
+            if ges and ges.ges == "tap" then
+                return self:onTap(nil, ges)
+            end
+            return false
+        end
+        -- 子控件（书行/按钮）按自身范围先消费；未命中时卡片内吞掉、卡片外关闭
         function DialogClass:onTap(_arg, ges)
             local pos = (ges and ges.pos) or (_arg and _arg.pos)
             if pos and card_rect:contains(pos) then

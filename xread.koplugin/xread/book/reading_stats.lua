@@ -431,7 +431,8 @@ function ReadingStats:init()
     }
     self._card = card
     self[1] = card
-    self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+    -- 0.7.93：整屏弹出的空白关闭必须绕过 Tap 事件广播（否则会误触第一个页签/按钮）。
+    self.ges_events = {}
     Perf.finish("stats_init", "books=" .. tostring(ranked_count))
 end
 function ReadingStats:buildTabs()
@@ -708,6 +709,12 @@ function ReadingStats:paintTo(bb, x, y)
     self.dimen.x = x
     self.dimen.y = y
     if self._card then self._card:paintTo(bb, x + L.left, y + L.top) end
+end
+function ReadingStats:onGesture(ges)
+    if ges and ges.ges == "tap" then
+        return self:onTap(nil, ges)
+    end
+    return false
 end
 function ReadingStats:onTap(_arg, ges)
     -- 0.7.92：阅读记录是整屏弹出页（卡片占满屏幕，没有页外区域），按整屏例外规则

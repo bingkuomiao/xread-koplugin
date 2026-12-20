@@ -95,7 +95,9 @@ function M.show(opts)
         else
             self.alpha = nil
         end
-        self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = dimen } } }
+        -- 0.7.93：不要用 ges_events.Tap + onTap（会通过 handleEvent 广播给所有子控件的 onTap，
+        -- 子行按钮会先吃掉面板内空白/面板外点击）；改由 onGesture 直接分发，子控件仍按自身范围优先。
+        self.ges_events = {}
         if Device:hasKeys() then
             self.key_events = { Close = { { Device.input.group.Back } } }
         end
@@ -105,6 +107,12 @@ function M.show(opts)
             -- 仍然建一个居中容器做度量容器；paintTo 里再决定贴右上还是退回居中
             self[1] = CenterContainer:new{ dimen = dimen, frame }
         end
+    end
+    function Overlay:onGesture(ges)
+        if ges and ges.ges == "tap" then
+            return self:onTap(nil, ges)
+        end
+        return false
     end
     function Overlay:onTap(_arg, ges)
         -- 0.7.92：插件内弹出页统一关闭规则——只有「点关闭按钮」或「点弹窗外部区域」

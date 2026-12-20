@@ -17,6 +17,15 @@ grep -q 'modal_no_close_inside_tap_kept=true' "$EMU_LOG" || fail "点面板内�
 grep -q 'modal_no_close_tap_closed=true' "$EMU_LOG" || fail "无 on_close 面板点外部后仍在屏"
 grep -q 'modal_empty_close_show=true' "$EMU_LOG" || fail "空 on_close 面板没有显示"
 grep -q 'modal_empty_close_back_closed=true' "$EMU_LOG" || fail "空 on_close 面板返回键后仍在屏"
+grep -q 'modal_no_close_inside_trap_calls=0' "$EMU_LOG" || fail "面板内空白点击误触了子控件 onTap"
+grep -q 'modal_no_close_outside_trap_calls=0' "$EMU_LOG" || fail "面板外点击误触了子控件 onTap"
+grep -q 'more_blank_shown=true' "$EMU_LOG" || fail "更多面板未显示"
+grep -q 'more_blank_inside_kept=true' "$EMU_LOG" || fail "更多面板点面板内空白不应关闭"
+grep -q 'more_blank_outside_closed=true' "$EMU_LOG" || fail "更多面板点面板外未关闭"
+grep -q 'boot_blank_shown=true' "$EMU_LOG" || fail "插件管理页未显示"
+grep -q 'boot_blank_inside_kept=true' "$EMU_LOG" || fail "插件管理页点面板内空白不应关闭"
+grep -q 'boot_blank_row_not_triggered=true' "$EMU_LOG" || fail "插件管理页点空白误触发行按钮"
+grep -q 'boot_blank_outside_closed=true' "$EMU_LOG" || fail "插件管理页点面板外未关闭"
 
 case_finish
 emu_stop

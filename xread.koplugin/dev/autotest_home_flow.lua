@@ -2887,12 +2887,33 @@ function M.install(env)
                 local FrameContainer = require("ui/widget/container/framecontainer")
                 local TextWidget = require("ui/widget/textwidget")
                 local Font = require("ui/font")
+                local InputContainer = require("ui/widget/container/inputcontainer")
+                local GestureRange = require("ui/gesturerange")
+                local VerticalGroup = require("ui/widget/verticalgroup")
+                local Event = require("ui/event")
                 local Modal = require("xread.xreadui.modal")
                 local face = Font:getFace("cfont", 16)
+                local trap_calls = 0
+                local Trap = InputContainer:extend{ width = 120, height = 40 }
+                function Trap:init()
+                    self.dimen = require("ui/geometry"):new{ w = self.width, h = self.height }
+                    self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+                    self[1] = TextWidget:new{ text = "trap", face = face }
+                end
+                function Trap:onTap()
+                    trap_calls = trap_calls + 1
+                    return true
+                end
+                local function send_tap(pos)
+                    UIManager:sendEvent(Event:new("Gesture", { ges = "tap", pos = pos }))
+                end
                 local function make_frame(text)
                     return FrameContainer:new{
                         bordersize = 1, padding = 8,
-                        TextWidget:new{ text = text, face = face },
+                        VerticalGroup:new{ align = "left",
+                            Trap:new{},
+                            TextWidget:new{ text = text, face = face },
+                        },
                     }
                 end
                 local first = Modal.show{ frame = make_frame("modal-no-close") }
@@ -2905,10 +2926,11 @@ function M.install(env)
                         x = rect.x + math.floor(rect.w / 2),
                         y = rect.y + math.floor(rect.h / 2),
                     }
-                    first:onTap(nil, { pos = inside })
+                    send_tap(inside)
                     UIManager:scheduleIn(1, function()
                         mark("modal_no_close_inside_tap_kept="
                             .. tostring(UIManager:isWidgetShown(first)))
+                        mark("modal_no_close_inside_trap_calls=" .. tostring(trap_calls))
                         local outside = Geom:new{ x = 1, y = 1 }
                         -- 优先取面板下方/右侧之外的坐标，避免面板贴边时 1,1 落在面板内。
                         if rect.x <= 1 and rect.y <= 1 then
@@ -2917,10 +2939,11 @@ function M.install(env)
                                 y = math.min(Screen:getHeight() - 1, rect.y + rect.h + 2),
                             }
                         end
-                        first:onTap(nil, { pos = outside })
+                        send_tap(outside)
                         UIManager:scheduleIn(1, function()
                             mark("modal_no_close_tap_closed="
                                 .. tostring(not UIManager:isWidgetShown(first)))
+                            mark("modal_no_close_outside_trap_calls=" .. tostring(trap_calls))
                             local second = Modal.show{
                                 frame = make_frame("modal-empty-close"),
                                 on_close = function() end,
@@ -2932,7 +2955,54 @@ function M.install(env)
                                 UIManager:scheduleIn(1, function()
                                     mark("modal_empty_close_back_closed="
                                         .. tostring(not UIManager:isWidgetShown(second)))
-                                    mark("flow=modal_close_unit done")
+                                    -- 0.7.93：实测更多面板与插件管理页的真实 Gesture 派发。
+                                    self:showMorePanel()
+                                    UIManager:scheduleIn(1, function()
+                                        local function top_panel()
+                                            for i = #UIManager._window_stack, 1, -1 do
+                                                local w = UIManager._window_stack[i].widget
+                                                if w and w._xread_panel_rect then return w end
+                                            end
+                                        end
+                                        local mp = top_panel()
+                                        mark("more_blank_shown=" .. tostring(mp ~= nil))
+                                        if not mp then
+                                            mark("flow=modal_close_unit done")
+                                            return
+                                        end
+                                        local r = mp._xread_panel_rect
+                                        send_tap(Geom:new{ x = r.x + math.floor(r.w / 2), y = r.y + r.h - 6, w = 0, h = 0 })
+                                        UIManager:scheduleIn(1, function()
+                                            mark("more_blank_inside_kept=" .. tostring(UIManager:isWidgetShown(mp)))
+                                            local oy = math.min(Screen:getHeight() - 2, r.y + r.h + 20)
+                                            send_tap(Geom:new{ x = math.floor(Screen:getWidth() / 2), y = oy, w = 0, h = 0 })
+                                            UIManager:scheduleIn(1, function()
+                                                mark("more_blank_outside_closed=" .. tostring(not UIManager:isWidgetShown(mp)))
+                                                local boot_before = self:bootTarget()
+                                                self:showBootManage()
+                                                UIManager:scheduleIn(1, function()
+                                                    local bp = top_panel()
+                                                    mark("boot_blank_shown=" .. tostring(bp ~= nil))
+                                                    if not bp then
+                                                        mark("flow=modal_close_unit done")
+                                                        return
+                                                    end
+                                                    local br = bp._xread_panel_rect
+                                                    send_tap(Geom:new{ x = br.x + math.floor(br.w / 2), y = br.y + br.h - 6, w = 0, h = 0 })
+                                                    UIManager:scheduleIn(1, function()
+                                                        mark("boot_blank_inside_kept=" .. tostring(UIManager:isWidgetShown(bp)))
+                                                        mark("boot_blank_row_not_triggered=" .. tostring(self:bootTarget() == boot_before))
+                                                        local boy = math.min(Screen:getHeight() - 2, br.y + br.h + 20)
+                                                        send_tap(Geom:new{ x = math.floor(Screen:getWidth() / 2), y = boy, w = 0, h = 0 })
+                                                        UIManager:scheduleIn(1, function()
+                                                            mark("boot_blank_outside_closed=" .. tostring(not UIManager:isWidgetShown(bp)))
+                                                            mark("flow=modal_close_unit done")
+                                                        end)
+                                                    end)
+                                                end)
+                                            end)
+                                        end)
+                                    end)
                                 end)
                             end)
                         end)
@@ -2947,8 +3017,9 @@ function M.install(env)
                 UIManager:show(stats, "ui")
                 mark("stats_close_show=" .. tostring(UIManager:isWidgetShown(stats)))
                 UIManager:scheduleIn(1, function()
-                    local pos = Geom:new{ x = 12, y = Screen:getHeight() - 12 }
-                    stats:onTap(nil, { pos = pos })
+                    local pos = Geom:new{ x = 12, y = Screen:getHeight() - 12, w = 0, h = 0 }
+                    local Event = require("ui/event")
+                    UIManager:sendEvent(Event:new("Gesture", { ges = "tap", pos = pos }))
                     UIManager:scheduleIn(1, function()
                         mark("stats_close_blank_closed="
                             .. tostring(not UIManager:isWidgetShown(stats)))
