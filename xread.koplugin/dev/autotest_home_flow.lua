@@ -1229,11 +1229,10 @@ function M.install(env)
                 Repaint.setDirty = function(target, mode, region)
                     if type(mode) == "function" then
                         local m, r = mode()
-                        if r and r.w == L.right_w and not list_call then list_call = { m = m, r = r }
-                        elseif r and r.w == L.screen_w then footer_call = { m = mode, r = r } end
+                        if r and r.w == L.right_w and not list_call then list_call = { m = m, r = r } end
                     else
                         local r = region
-                        if r and r.w == L.screen_w then footer_call = { m = mode, r = r } end
+                        if r and r.w < L.screen_w then footer_call = { m = mode, r = r } end
                     end
                     return orig(target, mode, region)
                 end
@@ -1253,7 +1252,8 @@ function M.install(env)
                     and list_call ~= nil and list_call.m == Repaint.catalog_mode()
                     and list_call.r.x == L.left_w + L.divider
                     and list_call.r.h == L.body_h - L.right_header_h - 1
-                    and footer_call ~= nil
+                    and footer_call ~= nil and footer_call.r.x >= L.left_w + L.divider
+                    and footer_call.r.w <= L.right_w and footer_call.r.h < L.footer_h
                 mark(string.format(
                     "flow=catalog_page_inplace_unit done reused=%s first=%s desc_first=%s reopened=%s list=%s footer=%s pages=%d verdict=%s",
                     tostring(v._grid == old_grid), tostring(first_after_turn), tostring(first_after_desc),

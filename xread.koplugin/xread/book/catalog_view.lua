@@ -592,8 +592,12 @@ function CatalogView:init()
         }
     end
     local info_w = scaled(96)
+    local nav_gap = scaled(4)
     -- 留出左右边距，别让「上一页」的边框贴到屏幕边被裁掉
     local nav_w = math.max(scaled(60), half - info_w / 2 - scaled(14))
+    local group_w = nav_w * 2 + info_w + nav_gap * 2
+    self._footer_info_region = Geom:new{ x = math.floor((L.screen_w - group_w) / 2) + nav_w + nav_gap,
+        y = L.header_h + L.body_h + btn_margin, w = info_w, h = nav_h }
     local prev = newNavButton(_("上一页"), nav_w, self.page > 1,
         function() self:onPageChanged(self.page - 1) end)
     local next = newNavButton(_("下一页"), nav_w, self.page < page_count,
@@ -617,8 +621,8 @@ function CatalogView:init()
         VerticalGroup:new{
             align = "center",
             VerticalSpan:new{ width = btn_margin },
-            HorizontalGroup:new{ prev, HorizontalSpan:new{ width = scaled(4) }, page_info,
-                HorizontalSpan:new{ width = scaled(4) }, next },
+            HorizontalGroup:new{ prev, HorizontalSpan:new{ width = nav_gap }, page_info,
+                HorizontalSpan:new{ width = nav_gap }, next },
             VerticalSpan:new{ width = math.max(0, L.footer_h - btn_margin - nav_h) },
         },
     }
@@ -820,6 +824,7 @@ function CatalogView:setPage(new_page, new_order)
     if page == self.page and order == self.order and self._chapter_rows and #self._chapter_rows > 0 then
         return true
     end
+    local old_page = self.page
     self.page, self.order = page, order
     if self.cache_fn then
         self._cache_sig = self:_cacheSignature()
@@ -832,11 +837,9 @@ function CatalogView:setPage(new_page, new_order)
         w = L.right_w, h = math.max(1, L.body_h - L.right_header_h - 1),
     }
     Repaint.setDirty(self, function() return Repaint.catalog_mode(), list_region end)
-    local footer_region = Geom:new{
-        x = 0, y = L.header_h + L.body_h,
-        w = L.screen_w, h = L.footer_h,
-    }
-    Repaint.setDirty(self, "ui", footer_region)
+    if self.page ~= old_page and self._footer_info_region then
+        Repaint.setDirty(self, "ui", self._footer_info_region)
+    end
     return true
 end
 function CatalogView:_scheduleCacheTick()

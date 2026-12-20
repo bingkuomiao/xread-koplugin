@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.103"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.7.104"' in meta, "版本号未推进到 0.7.92"
 
 cv = read("xread/book/catalog_view.lua")
 for token in (
@@ -27,7 +27,8 @@ for token in (
     "self._grid = grid",
     "self._order_btn = order_btn",
     "function() return Repaint.catalog_mode(), list_region end",
-    "Repaint.setDirty(self, \"ui\", footer_region)",
+    "Repaint.setDirty(self, \"ui\", self._footer_info_region)",
+    "self._footer_info_region = Geom:new{",
 ):
     assert token in cv, "catalog_view 缺少原地翻页契约: %s" % token
 host = read("xread/host/catalog.lua")

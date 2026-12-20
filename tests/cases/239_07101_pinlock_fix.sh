@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-238 0.7.103：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
+# TC-238 0.7.104：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
 CASE_ID="239_07101_pinlock_fix"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-239 0.7.103 PIN 锁屏点击命中与休眠唤醒重建锁屏"
+case_begin "TC-239 0.7.104 PIN 锁屏点击命中与休眠唤醒重建锁屏"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.103"' in meta, "版本号未推进到 0.7.103"
+assert 'version = "0.7.104"' in meta, "版本号未推进到 0.7.104"
 
 screen = read("xread/ui/pinlock_screen.lua")
 for token in (
@@ -51,7 +51,7 @@ for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07100_pinlock_ui_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.103 PIN 锁屏 UI 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.104 PIN 锁屏 UI 静态契约未通过"
 
 /opt/koreader/lib/koreader/luajit "$TESTS_DIR/lib/pinlock_unit_test.lua" "$PLUGIN_SRC"
 [ "$?" -eq 0 ] || fail "PIN 锁屏纯 Lua 单测未通过"
