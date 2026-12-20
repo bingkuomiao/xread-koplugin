@@ -258,6 +258,13 @@ function Card:_build()
             end
         end
     end
+    local note_reserve = 0
+    if self.reserve_note and not (self.note and self.note ~= "") then
+        -- 没有 note 的阶段保留同样总高度，但把预留空白上下均分，保证可见主文案垂直居中。
+        local note_probe = TextWidget:new{ text = " ", face = face_note, max_width = inner_w }
+        note_reserve = Screen:scaleBySize(GAP_MSG_NOTE) + note_probe:getSize().h
+        body[#body + 1] = VerticalSpan:new{ width = math.floor(note_reserve / 2) }
+    end
     local main_text = (self.msg and self.msg ~= "") and self.msg or self.text
     if main_text and main_text ~= "" then
         addLines(main_text, (self.msg and self.msg ~= "") and face_msg or face_body,
@@ -266,15 +273,8 @@ function Card:_build()
     if self.note and self.note ~= "" then
         body[#body + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_MSG_NOTE) }
         addLines(self.note, face_note, false)
-    elseif self.reserve_note then
-        -- 没有 note 的阶段也占住「间距 + 一行 note」高度，卡片尺寸与有 note 时一致。
-        local note_probe = TextWidget:new{
-            text = " ", face = face_note, max_width = inner_w,
-        }
-        local note_line_h = note_probe:getSize().h
-        body[#body + 1] = VerticalSpan:new{
-            width = Screen:scaleBySize(GAP_MSG_NOTE) + note_line_h,
-        }
+    elseif note_reserve > 0 then
+        body[#body + 1] = VerticalSpan:new{ width = note_reserve - math.floor(note_reserve / 2) }
     end
     if self.status_line and self.status_line ~= "" then
         body[#body + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }

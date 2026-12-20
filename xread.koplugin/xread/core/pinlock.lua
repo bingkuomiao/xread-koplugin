@@ -408,11 +408,7 @@ local function show_screen(flow)
     if flow.kind == "unlock" then close_toasts() end
     local mode = Repaint.panel_mode()
     local region = nil
-    if runtime.saver_held and flow.kind == "unlock"
-        and type(screen.card_refresh_region) == "function" then
-        local ok_region, reg = Safe.probe(function() return screen:card_refresh_region() end)
-        if ok_region then region = reg end
-    end
+    -- 0.7.105：唤醒时整屏重绘 PIN 页（壁纸背景 + 卡片一起），不再只刷中间卡片区域。
     Safe.safe(function() UIManager:show(screen, mode, region) end)
     arm_cooldown_timer()
 end
@@ -640,7 +636,7 @@ function M.on_suspend()
         end
         close_screen(kind == "config", mode)
     end
-    release_bg()
+    if not runtime.saver_held then release_bg() end
     runtime.locked = true
     plugin_save("pinlock_locked", true)
     Plog.dlog("pinlock", "suspend locked=1")
@@ -650,7 +646,7 @@ function M.on_resume()
     if runtime.enabled and runtime.hash ~= "" and runtime.locked then
         local already = runtime.screen and runtime.flow and runtime.flow.kind == "unlock"
             and widget_shown(runtime.screen)
-        if not already then capture_bg() end
+        if not already and not runtime.bg_bb then capture_bg() end
         local ok = M.show_lock()
         Plog.dlog("pinlock", "resume show=%s bg=%s held=%s", tostring(ok),
             tostring(runtime.bg_bb ~= nil), tostring(runtime.saver_held))

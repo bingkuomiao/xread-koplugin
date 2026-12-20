@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-240 0.7.104：锁屏休眠无白闪与唤醒仅卡片局部刷新：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
+# TC-240 0.7.105：锁屏休眠无白闪与唤醒仅卡片局部刷新：PIN 锁屏 UI 改版（图3极简键盘 + 图2按键高亮 + 屏保背景 + 无整屏闪烁）
 CASE_ID="240_07102_saver_flash_fix"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-240 0.7.104 锁屏休眠去白闪与唤醒卡片局部刷新"
+case_begin "TC-240 0.7.105 锁屏休眠去白闪与唤醒卡片局部刷新"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.104"' in meta, "版本号未推进到 0.7.104"
+assert 'version = "0.7.105"' in meta, "版本号未推进到 0.7.105"
 
 screen = read("xread/ui/pinlock_screen.lua")
 for token in (
@@ -36,15 +36,15 @@ for token in (
     "capture_bg()", "Screen.bb:copy()", "release_bg()", "bg_bb = runtime.bg_bb",
     "input_display(flow)", 'placeholder = runtime.input == ""',
     'title = _("输入密码"), prompt = _("输入密码")', "has_bg = runtime.bg_bb ~= nil",
-    "if not already then capture_bg() end", "close_screen(kind == \"config\", mode)",
-    "card_refresh_region", "saver_held", "Screensaver.close = function",
+    "if not already and not runtime.bg_bb then capture_bg() end", "close_screen(kind == \"config\", mode)",
+    "local region = nil", "saver_held", "Screensaver.close = function",
     "screen.refreshFull = function() end", "UIManager:show(screen, mode, region)",
 ):
     assert token in pin, "pinlock.lua 缺少屏保快照背景/占位符契约: %s" % token
 assert "close_screen(kind == \"config\", mode)" in pin, "on_suspend 未关闭已显示的锁屏"
 assert "screen.refreshFull = function() end" in pin, "休眠屏保显示前仍会整屏刷白"
 assert "saver_held" in pin and "close_held_screensaver" in pin, "唤醒未保持屏保或未在解锁释放"
-assert "UIManager:show(screen, mode, region)" in pin, "唤醒锁屏未按卡片区域局部刷新"
+assert "UIManager:show(screen, mode, region)" in pin and "local region = nil" in pin, "唤醒锁屏必须整屏重绘，不能只刷卡片小区域"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
@@ -54,7 +54,7 @@ for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07100_pinlock_ui_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.104 PIN 锁屏 UI 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.105 PIN 锁屏 UI 静态契约未通过"
 
 /opt/koreader/lib/koreader/luajit "$TESTS_DIR/lib/pinlock_unit_test.lua" "$PLUGIN_SRC"
 [ "$?" -eq 0 ] || fail "PIN 锁屏纯 Lua 单测未通过"

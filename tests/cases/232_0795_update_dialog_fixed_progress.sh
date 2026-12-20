@@ -20,7 +20,7 @@ def read(rel):
 
 card = read("xread/ui/dialog_card.lua")
 assert "reserve_note = false" in card, "Card 缺少 reserve_note 固定说明行高度选项"
-assert "elseif self.reserve_note then" in card, "Card 未在无 note 阶段预留空行高度"
+assert "elseif note_reserve > 0 then" in card and "math.floor(note_reserve / 2)" in card, "Card 无 note 预留空白未上下均分，主文案不垂直居中"
 
 mbox = read("xread/ui/message_box.lua")
 assert "reserve_note = opts.reserve_note == true" in mbox, "MessageBox 未透传 reserve_note"
