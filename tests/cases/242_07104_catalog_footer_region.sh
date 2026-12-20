@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-242 0.7.108：目录翻页仅刷新右侧章节列表与底栏页码框，不刷左侧书籍信息栏/整条底栏。
+# TC-242 0.7.109：目录翻页仅刷新右侧章节列表与底栏页码框，不刷左侧书籍信息栏/整条底栏。
 CASE_ID="242_07104_catalog_footer_region"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-242 0.7.108 目录翻页局部刷新范围（左侧不刷）"
+case_begin "TC-242 0.7.109 目录翻页局部刷新范围（左侧不刷）"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.108"' in meta, "版本号未推进到 0.7.108"
+assert 'version = "0.7.109"' in meta, "版本号未推进到 0.7.109"
 
 cv = read("xread/book/catalog_view.lua")
 for token in (
@@ -40,7 +40,7 @@ for rel in ("xread/book/catalog_view.lua", "dev/autotest_home_flow.lua"):
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07104_catalog_footer_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.108 目录局部刷新静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.109 目录局部刷新静态契约未通过"
 
 emu_start "home" "catalog_page_inplace_unit"
 emu_wait_mark "flow=catalog_page_inplace_unit done" 120

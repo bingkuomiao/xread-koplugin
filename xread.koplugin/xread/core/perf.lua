@@ -251,7 +251,9 @@ end
 -- 与上面的 watchdog() 分工：
 --   watchdog()    —— XREAD_PERF=1 才跑，100ms 采样，打 [XREAD_PERF] stall / idle_gap，
 --                    给「正在调性能」的人看，能分辨空转与真卡；
---   stall_watch() —— 常开，1s 一拍，只写「主线程被同步占住」这一件事到 xread_debug.log。
+--   stall_watch() —— 0.7.109 起默认关闭（原 1s 常驻心跳会持续唤醒主线程、增加耗电）；
+--                    排查卡顿时设 XREAD_STALL_WATCH=1 或 XREAD_PERF=1 才挂定时器，
+--                    只写「主线程被同步占住」这一件事到 xread_debug.log。
 --
 -- 判定只看三个量（M.stall_rule 是纯函数，单测直接打表）：
 --   gap      —— 两拍实际间隔；标称 tick*1000，超出部分就是主线程被占住的时长；
@@ -282,12 +284,16 @@ end
 --- 会话内卡顿累计（诊断用；stall_summary 就是把它念出来）
 M.stall = { n = 0, max_ms = 0, total_ms = 0 }
 local _stall_on = false
---- 启动常开卡顿看门狗（幂等，重复调用保留第一份）
+--- 启动卡顿看门狗（幂等；默认按需开启，XREAD_STALL_WATCH=1 / XREAD_PERF=1）
 --- @param opts { tick = 1, limit_ms = 200, sleep_ms = 10000, cap = 500 }
 --- @return boolean 本次是否新装
 function M.stall_watch(opts)
     if _stall_on then return false end
     if type(Timer.after) ~= "function" then return false end
+    -- 省电：默认不启动周期心跳，只有显式诊断开关才启用
+    if not ((opts and opts.force == true) or os.getenv("XREAD_STALL_WATCH") == "1" or enabled()) then
+        return false
+    end
     local tick = tonumber(opts and opts.tick) or 1
     -- 阈值可被 XREAD_STALL_MS 覆盖：验收时设 1 就能在快机器上确认「记录链路真的通」
     -- （否则模拟器里很难凑出一次 ≥200ms 的真阻塞）。正常使用不设，走 200ms。

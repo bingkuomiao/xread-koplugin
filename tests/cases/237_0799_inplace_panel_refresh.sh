@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-237 0.7.108：设置/缓存/表单/插件管理/书架管理/书内设置按钮原地刷新，不再关闭重开整张面板
+# TC-237 0.7.109：设置/缓存/表单/插件管理/书架管理/书内设置按钮原地刷新，不再关闭重开整张面板
 CASE_ID="237_0799_inplace_panel_refresh"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-237 0.7.108 六处面板按钮原地刷新"
+case_begin "TC-237 0.7.109 六处面板按钮原地刷新"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.108"' in meta, "版本号未推进到 0.7.108"
+assert 'version = "0.7.109"' in meta, "版本号未推进到 0.7.109"
 
 settings = read("xread/menus/settings.lua")
 for token in ("address_row:setValue", "port_row:setValue", "nickname_row:setValue",
@@ -86,7 +86,7 @@ for rel in ("xread/menus/settings.lua", "xread/menus/cache.lua", "xread/ui/form_
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0799_inplace_panels=1")
 PY
-[ "$?" -eq 0 ] || fail "0.7.108 六处面板原地刷新静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.7.109 六处面板原地刷新静态契约未通过"
 
 log "  VERDICT: PASS"
 case_finish

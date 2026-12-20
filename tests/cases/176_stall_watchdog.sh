@@ -7,7 +7,7 @@
 #   判定 = 间隔超出标称 ≥200ms 且空档内没有重绘（e-ink full 刷新本就 300~500ms，
 #   算「该慢」）且 gap < 10s（待机/睡醒不算）；明细最多一行/3s、500 行封顶，
 #   每 60s 有新卡顿补一行 stall_summary。
-# 断言：① stall_rule 打表（阈值/边界/重绘/待机/非法值）；② 常开不看 env；
+# 断言：① stall_rule 打表（阈值/边界/重绘/待机/非法值）；② 按需开启不看 XREAD_PERF 以外的常规路径；
 #       ③ 先 initLogTap 再装（落盘靠它）；④ 限流与封顶常量；⑤ 日志格式与前缀。
 CASE_ID="176_stall_watchdog"
 source "$(dirname "$0")/../lib/common.sh"
@@ -81,9 +81,12 @@ def check(cond, msg):
         print("FAIL: " + msg)
         sys.exit(1)
 
-# 常开：stall_watch 的函数体里不能出现 enabled()（那是 XREAD_PERF 的闸）
+# 0.7.109 省电：默认不装周期心跳；XREAD_STALL_WATCH=1 / XREAD_PERF=1 / opts.force 才启用
 body = perf.split("function M.stall_watch(opts)", 1)[1].split("\nend\n", 1)[0]
-check("enabled()" not in body, "stall_watch 里出现了 enabled() 闸（会退回只在 XREAD_PERF 时跑）")
+check('XREAD_STALL_WATCH' in body, "stall_watch 缺少 XREAD_STALL_WATCH 按需开关")
+check("enabled()" in body, "stall_watch 未在 XREAD_PERF=1 时启用")
+check("opts.force == true" in body, "stall_watch 缺少显式 force 入口")
+check("return false" in body, "stall_watch 未在默认关闭时提前返回")
 check("installPaintCounter()" in body, "stall_watch 未装重绘计数（无法区分「该慢」与卡顿）")
 check("Timer.after(STALL_KEY, tick, tick_fn)" in body, "stall_watch 未自调度下一拍（只会跑一次）")
 check("UIManager:scheduleIn" not in body, "stall_watch 用了裸 scheduleIn（R5 硬规则：走 core/timer）")
