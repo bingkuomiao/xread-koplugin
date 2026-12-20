@@ -86,7 +86,7 @@ function Bridge.dispatch(ges, options)
         if allowed and configured(gm, id, ges) and zone.gs_range and type(zone.handler) == "function" then
             local ok_match, matches = Safe.safe(zone.gs_range.match, zone.gs_range, ges)
             if ok_match and matches then
-                local ok_action, consumed = xSafe.safe(function()
+                local ok_action, consumed = Safe.safe(function()
                     return zone.handler(ges)
                 end, debug.traceback)
                 dispatching = false
@@ -133,7 +133,7 @@ function Bridge.handle(base, widget, event)
         if pointer_action then
             local old_stop = widget.stop_events_propagation
             if old_stop == true then widget.stop_events_propagation = false end
-            local ok_base, consumed = xSafe.safe(function()
+            local ok_base, consumed = Safe.safe(function()
                 return base.handleEvent(widget, event)
             end, debug.traceback)
             widget.stop_events_propagation = old_stop

@@ -3027,6 +3027,47 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "crash_guard_unit" then
+            -- 0.7.94：UIManager 非法延时任务护栏 + GestureBridge 真回调路径。
+            UIManager:scheduleIn(3, function()
+                require("xread.core.queue_guard").install()
+                local queue = UIManager._task_queue or {}
+                local before = #queue
+                local ok_call = pcall(function()
+                    UIManager:scheduleIn(0, nil)
+                end)
+                mark("queue_guard_drop=" .. tostring(ok_call and #queue == before))
+                UIManager:scheduleIn(0.2, function()
+                    mark("queue_guard_valid=1")
+                    local GestureBridge = require("xread.xreadui.gesture_bridge")
+                    local ReaderUI = require("apps/reader/readerui")
+                    local FileManager = require("apps/filemanager/filemanager")
+                    local old_reader, old_fm = ReaderUI.instance, FileManager.instance
+                    local fired = 0
+                    local fake = {
+                        gestures = { gestures = { probe_tap = true }, multiswipe_directions = "" },
+                        _ordered_touch_zones = { {
+                            def = { id = "probe_tap" },
+                            gs_range = { match = function() return true end },
+                            handler = function() fired = fired + 1 return true end,
+                        } },
+                        handleEvent = function() return false end,
+                    }
+                    ReaderUI.instance, FileManager.instance = nil, fake
+                    local ok_dispatch, consumed = pcall(GestureBridge.dispatch,
+                        { ges = "tap", direction = "tap" })
+                    local widget = { stop_events_propagation = true }
+                    local ok_handle, handled = pcall(GestureBridge.handle, fake, widget,
+                        { handler = "onGesture", args = { { ges = "tap" } } })
+                    ReaderUI.instance, FileManager.instance = old_reader, old_fm
+                    mark("gesture_bridge_dispatch="
+                        .. tostring(ok_dispatch and consumed == true and fired >= 1))
+                    mark("gesture_bridge_handle="
+                        .. tostring(ok_handle and handled == true and fired >= 2
+                            and widget.stop_events_propagation == true))
+                    mark("flow=crash_guard_unit done")
+                end)
+            end)
         elseif flow == "progress_first_paint_unit" then
             -- TC-69：进度卡第一次 setText 必须强制上屏，不能停在 show 时的 0。
             UIManager:scheduleIn(3, function()

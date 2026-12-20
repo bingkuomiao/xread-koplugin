@@ -35,6 +35,7 @@ local ProgressToast = require("xread.ui.progress_toast")
 local EngineProgress = require("xread.reader.engine_progress")
 local ActivityStatus = require("xread.core.activity_status")
 local MessageBox = require("xread.ui.message_box")
+local QueueGuard = require("xread.core.queue_guard")
 local XRead = WidgetContainer:extend{
     name = "xread",
     is_doc_only = false,
@@ -137,6 +138,7 @@ require("xread.ui.feedback").attach(XRead, {
 })
 function XRead:init()
     Perf.begin("plugin_init")
+    guard(function() QueueGuard.install() end)
     Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
     SHARED.plugin = self
