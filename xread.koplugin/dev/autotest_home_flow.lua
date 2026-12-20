@@ -3492,16 +3492,30 @@ function M.install(env)
                     end
 
                     local orig_setdirty = UIManager.setDirty
-                    local full_refresh_calls = 0
+                    local full_refresh_calls, input_regions = 0, {}
                     UIManager.setDirty = function(ui, widget, mode, region, ...)
                         if widget == top and mode ~= nil and region == nil then
                             full_refresh_calls = full_refresh_calls + 1
+                        end
+                        if widget == top and region ~= nil then
+                            input_regions[#input_regions + 1] = region
                         end
                         return orig_setdirty(ui, widget, mode, region, ...)
                     end
                     for _i = 1, 4 do top.on_key("0") end
                     UIManager.setDirty = orig_setdirty
                     check("input_local_refresh", full_refresh_calls == 0)
+                    local narrow_ok = #input_regions == 4
+                    for i = 2, 4 do
+                        local r, rp = input_regions[i], input_regions[i - 1]
+                        narrow_ok = narrow_ok and r ~= nil and r.w < math.floor(top.input_line.dimen.w / 3)
+                            and (i < 3 or r.x > rp.x)
+                    end
+                    check("input_dot_only_region", narrow_ok)
+                    local last_r, line = input_regions[#input_regions], top.input_line
+                    local ul_top = line.dimen.y + line.height - (line.line_size or 2)
+                    check("input_region_excludes_underline", last_r ~= nil
+                        and last_r.y + last_r.h <= ul_top)
                     top.on_confirm()
                     local status = tostring(top.status_text or "")
                     check("wrong_hint", PinLock.debug_state().locked == true

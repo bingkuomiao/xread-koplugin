@@ -80,9 +80,7 @@ local InputLine = InputContainer:extend{
     width = nil, height = nil, text_widget = nil, pad_left = 0, line_size = 2,
 }
 function InputLine:init()
-    self.dimen = Geom:new{ x = 0, y = 0, w = self.width, h = self.height }
-    self[1] = self.text_widget
-    self.ges_events = {}
+    self.dimen = Geom:new{ x = 0, y = 0, w = self.width, h = self.height }; self[1] = self.text_widget; self.ges_events = {}
 end
 function InputLine:getSize() return self.dimen end
 function InputLine:paintTo(bb, x, y)
@@ -104,11 +102,8 @@ function KeyButton:init()
     if self.icon_kind then
         self.content = IconWidget:new{ kind = self.icon_kind, w = self.icon_w, h = self.icon_h, color = self.text_color }
     else
-        self.content = TextWidget:new{
-            text = tostring(self.text or ""), face = Font:getFace("cfont", self.font_size or 26),
-            bold = self.bold == true, fgcolor = self.text_color,
-            max_width = math.max(1, self.width - 8),
-        }
+        self.content = TextWidget:new{ text = tostring(self.text or ""), face = Font:getFace("cfont", self.font_size or 26),
+            bold = self.bold == true, fgcolor = self.text_color, max_width = math.max(1, self.width - 8) }
     end
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
 end
@@ -218,14 +213,9 @@ function PinLockScreen:init()
     local cancel_w = self.cancelable and math.floor(inner_w * 0.18) or 0
     self.title = tostring(self.title or _("输入密码"))
     self.prompt = tostring(self.prompt or _("输入密码"))
-    self.title_tw = TextWidget:new{
-        text = self.title, face = Font:getFace("cfont", 28), bold = true,
-        fgcolor = Blitbuffer.COLOR_BLACK,
-        max_width = math.max(1, inner_w - (cancel_w > 0 and (cancel_w + 12) or 0)),
-    }
-    local title_left = LeftContainer:new{
-        dimen = Geom:new{ w = inner_w, h = title_h }, self.title_tw,
-    }
+    self.title_tw = TextWidget:new{ text = self.title, face = Font:getFace("cfont", 28), bold = true,
+        fgcolor = Blitbuffer.COLOR_BLACK, max_width = math.max(1, inner_w - (cancel_w > 0 and (cancel_w + 12) or 0)) }
+    local title_left = LeftContainer:new{ dimen = Geom:new{ w = inner_w, h = title_h }, self.title_tw }
     self.title_left = title_left
     if self.cancelable and cancel_w > 0 then
         local cancel_btn = KeyButton:new{
@@ -234,10 +224,8 @@ function PinLockScreen:init()
             callback = function() if self.on_cancel then self.on_cancel() end end,
         }
         self.cancel_btn = cancel_btn
-        self.title_holder = OverlapGroup:new{
-            dimen = Geom:new{ w = inner_w, h = title_h }, title_left,
-            RightContainer:new{ dimen = Geom:new{ w = inner_w, h = title_h }, cancel_btn },
-        }
+        self.title_holder = OverlapGroup:new{ dimen = Geom:new{ w = inner_w, h = title_h }, title_left,
+            RightContainer:new{ dimen = Geom:new{ w = inner_w, h = title_h }, cancel_btn } }
     else
         self.title_holder = title_left
     end
@@ -245,25 +233,16 @@ function PinLockScreen:init()
     self.input_placeholder = placeholder
     local display = placeholder and self.prompt or tostring(self.input_text)
     self._display_input = display
-    self.input_tw = TextWidget:new{
-        text = display, face = Font:getFace("cfont", 23), bold = false,
-        fgcolor = placeholder and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_BLACK,
-        max_width = math.max(1, inner_w - 12),
-    }
-    self.input_line = InputLine:new{
-        width = inner_w, height = input_h, text_widget = self.input_tw,
-        pad_left = math.max(4, math.floor(sw * 0.006)), line_size = 2,
-    }
+    self.input_tw = TextWidget:new{ text = display, face = Font:getFace("cfont", 23), bold = false,
+        fgcolor = placeholder and Blitbuffer.COLOR_DARK_GRAY or Blitbuffer.COLOR_BLACK, max_width = math.max(1, inner_w - 12) }
+    self.input_line = InputLine:new{ width = inner_w, height = input_h, text_widget = self.input_tw,
+        pad_left = math.max(4, math.floor(sw * 0.006)), line_size = 2 }
     local status = self.status_text
     if status == nil or status == "" then status = " " end
     self.status_text = tostring(status)
-    self.status_tw = TextWidget:new{
-        text = self.status_text, face = Font:getFace("cfont", 16), bold = false,
-        fgcolor = Blitbuffer.COLOR_DARK_GRAY, max_width = inner_w,
-    }
-    self.status_holder = LeftContainer:new{
-        dimen = Geom:new{ w = inner_w, h = status_h }, self.status_tw,
-    }
+    self.status_tw = TextWidget:new{ text = self.status_text, face = Font:getFace("cfont", 16), bold = false,
+        fgcolor = Blitbuffer.COLOR_DARK_GRAY, max_width = inner_w }
+    self.status_holder = LeftContainer:new{ dimen = Geom:new{ w = inner_w, h = status_h }, self.status_tw }
     local card_x = math.floor((sw - card_w) / 2)
     local card_y = math.floor((sh - self.card_h) / 2)
     local cx, cy = card_x + 1 + pad_x, card_y + 1
@@ -320,19 +299,13 @@ function PinLockScreen:init()
     gap(gap3)
     content[#content + 1] = keypad
     gap(bottom_pad)
-    local card = FrameContainer:new{
-        bordersize = 1, color = Blitbuffer.COLOR_BLACK, radius = 10,
-        background = Blitbuffer.COLOR_WHITE, margin = 0,
-        padding_left = pad_x, padding_right = pad_x, padding_top = 0, padding_bottom = 0,
-        width = card_w, content,
-    }
+    local card = FrameContainer:new{ bordersize = 1, color = Blitbuffer.COLOR_BLACK, radius = 10,
+        background = Blitbuffer.COLOR_WHITE, margin = 0, padding_left = pad_x, padding_right = pad_x,
+        padding_top = 0, padding_bottom = 0, width = card_w, content }
     self.wallpaper_bg = WallpaperBg:new{ bb = self.bg_bb }
     self.card = card
-    self[1] = OverlapGroup:new{
-        dimen = self.dimen, allow_mirroring = false,
-        self.wallpaper_bg,
-        CenterContainer:new{ dimen = self.dimen, card },
-    }
+    self[1] = OverlapGroup:new{ dimen = self.dimen, allow_mirroring = false,
+        self.wallpaper_bg, CenterContainer:new{ dimen = self.dimen, card } }
     self.ges_events = {}
     self.key_events = {}
 end
@@ -387,10 +360,21 @@ function PinLockScreen:_changed_region(changed_title, changed_input, changed_sta
     x2, y2 = math.min(self.sw, x2 + 2), math.min(self.sh, y2 + 2)
     return Geom:new{ x = x1, y = y1, w = x2 - x1, h = y2 - y1 }
 end
+function PinLockScreen:_input_text_region(from_w, to_w, size)
+    local line, d = self.input_line, self.input_line.dimen
+    local top, th = line.height - (line.line_size or 2), (size and size.h or 0)
+    local tx, ty = d.x + (line.pad_left or 0), d.y + math.max(0, math.floor((top - th) / 2))
+    local x1, x2 = math.max(0, math.floor(tx + from_w)), math.min(self.sw, math.ceil(tx + to_w) + 1)
+    local y1, y2 = math.max(0, ty - 1), math.min(d.y + top - 1, ty + th + 1)
+    if x2 <= x1 or y2 <= y1 then return nil end
+    return Geom:new{ x = x1, y = y1, w = x2 - x1, h = y2 - y1 }
+end
 function PinLockScreen:update_view(opts)
     opts = opts or {}
     self.last_view = opts
     local changed_title, changed_input, changed_status = false, false, false
+    local old_text, old_ph, input_region = self._display_input, self.input_placeholder, nil
+    local old_size = self.input_tw:getSize()
     if opts.title ~= nil and tostring(opts.title) ~= tostring(self.title) then
         self.title = tostring(opts.title)
         self.title_tw:setText(self.title)
@@ -410,6 +394,15 @@ function PinLockScreen:update_view(opts)
         local color_changed = self.input_tw.fgcolor ~= color
         self.input_tw.fgcolor = color
         self.input_tw:setText(text)
+        local new_size = self.input_tw:getSize()
+        if changed_input then
+            if not old_ph and not placeholder and old_text ~= "" then
+                local aw, bw = old_size.w, new_size.w
+                if text == old_text .. " ●" then input_region = self:_input_text_region(aw, bw, new_size)
+                elseif old_text == text .. " ●" then input_region = self:_input_text_region(bw, aw, new_size) end
+            end
+            input_region = input_region or self:_input_text_region(0, math.max(old_size.w, new_size.w), new_size)
+        end
         if not changed_input and color_changed then self.input_tw:free() end
     end
     if opts.status ~= nil then
@@ -423,8 +416,11 @@ function PinLockScreen:update_view(opts)
     end
     if self._shown and (changed_title or changed_input or changed_status) then
         Safe.safe(function()
-            Repaint.setDirty(self, Repaint.panel_mode(),
-                self:_changed_region(changed_title, changed_input, changed_status))
+            local region = input_region
+            if changed_title or changed_status or not region then
+                region = self:_changed_region(changed_title, changed_input, changed_status)
+            end
+            Repaint.setDirty(self, Repaint.panel_mode(), region)
         end)
     end
 end

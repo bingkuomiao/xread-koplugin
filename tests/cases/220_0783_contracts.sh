@@ -20,7 +20,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.102"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.7.103"' in meta, "版本号未推进到 0.7.92"
 
 # 1) 壁纸同步严格镜像
 sync = read("xread/core/wallpaper_sync.lua")
