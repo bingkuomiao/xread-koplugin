@@ -81,7 +81,7 @@ def check(cond, msg):
         print("FAIL: " + msg)
         sys.exit(1)
 
-# 0.7.109 省电：默认不装周期心跳；XREAD_STALL_WATCH=1 / XREAD_PERF=1 / opts.force 才启用
+# 0.7.110 省电：默认不装周期心跳；XREAD_STALL_WATCH=1 / XREAD_PERF=1 / opts.force 才启用
 body = perf.split("function M.stall_watch(opts)", 1)[1].split("\nend\n", 1)[0]
 check('XREAD_STALL_WATCH' in body, "stall_watch 缺少 XREAD_STALL_WATCH 按需开关")
 check("enabled()" in body, "stall_watch 未在 XREAD_PERF=1 时启用")

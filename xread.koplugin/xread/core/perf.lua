@@ -247,21 +247,10 @@ function M.phase(name)
     M.current = tostring(name)
     M.current_at = now()
 end
--- ---------- 常开卡顿看门狗（0.7.16） ----------
--- 与上面的 watchdog() 分工：
---   watchdog()    —— XREAD_PERF=1 才跑，100ms 采样，打 [XREAD_PERF] stall / idle_gap，
---                    给「正在调性能」的人看，能分辨空转与真卡；
---   stall_watch() —— 0.7.109 起默认关闭（原 1s 常驻心跳会持续唤醒主线程、增加耗电）；
---                    排查卡顿时设 XREAD_STALL_WATCH=1 或 XREAD_PERF=1 才挂定时器，
---                    只写「主线程被同步占住」这一件事到 xread_debug.log。
---
--- 判定只看三个量（M.stall_rule 是纯函数，单测直接打表）：
---   gap      —— 两拍实际间隔；标称 tick*1000，超出部分就是主线程被占住的时长；
---   painted  —— 空档内是否发生过 setDirty：e-ink 一次 full 物理刷新本就 300~500ms，
---               那是「该慢」不是卡顿，记下来只会把真正的问题淹掉；
---   sleep    —— gap ≥ 10s 当待机/睡醒/外部抓屏（睡醒后第一拍必然是大 gap），丢掉。
--- 剩下的 over ≥ 200ms 才落一行，最多一行/3s、整会话 500 行封顶；
--- 每 60s 若有新增卡顿再补一行 stall_summary —— 即使明细被限流，导出包里也有总账。
+-- ---------- 卡顿看门狗（0.7.16；0.7.109 起默认关闭，仅 XREAD_STALL_WATCH=1 / XREAD_PERF=1 启用） ----------
+-- watchdog() 仅 XREAD_PERF=1 跑 100ms 采样；stall_watch() 按需 1s 心跳写 xread_debug.log。
+-- stall_rule 纯函数：gap 两拍实际间隔，painted 空档有重绘按该慢处理，sleep ≥10s 当待机丢弃；
+-- 剩余 over ≥200ms 落一行，最多一行/3s、整会话 500 行封顶，每 60s 有新卡顿补 stall_summary。
 local STALL_SLEEP_MS, STALL_LIMIT_MS = 10000, 200
 local STALL_GAP_S, STALL_CAP, STALL_SUM_S = 3, 500, 60
 local STALL_KEY = "perf.stall"
@@ -291,9 +280,7 @@ function M.stall_watch(opts)
     if _stall_on then return false end
     if type(Timer.after) ~= "function" then return false end
     -- 省电：默认不启动周期心跳，只有显式诊断开关才启用
-    if not ((opts and opts.force == true) or os.getenv("XREAD_STALL_WATCH") == "1" or enabled()) then
-        return false
-    end
+    if not ((opts and opts.force == true) or os.getenv("XREAD_STALL_WATCH") == "1" or enabled()) then return false end
     local tick = tonumber(opts and opts.tick) or 1
     -- 阈值可被 XREAD_STALL_MS 覆盖：验收时设 1 就能在快机器上确认「记录链路真的通」
     -- （否则模拟器里很难凑出一次 ≥200ms 的真阻塞）。正常使用不设，走 200ms。

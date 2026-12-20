@@ -76,7 +76,7 @@ def need(cond, msg):
         sys.exit(1)
 
 meta = read("_meta.lua")
-need('version = "0.7.109"' in meta, "版本号未推进到 0.7.98")
+need('version = "0.7.110"' in meta, "版本号未推进到 0.7.98")
 
 bk = read("xread/net/backend.lua")
 s = bk.index("function XRead:_syncCredentials(")

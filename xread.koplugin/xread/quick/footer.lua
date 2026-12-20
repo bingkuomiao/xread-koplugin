@@ -326,13 +326,10 @@ function M.setup(env)
         Plog.dlog("footer_guard", "restore footer mode_before=%s", tostring(before))
         return true
     end
-    -- 0.7.109：去掉常驻 1.5s 轮询看门狗（阅读时持续唤醒主线程耗电）。
-    -- 改为在 applyFooterMode 入口纠偏：任何路径想把底栏切走时直接拉回目标模式，零定时器开销。
+    -- 0.7.109：去掉常驻 1.5s 轮询看门狗，改在 applyFooterMode 入口纠偏，零定时器开销。
     function XRead:_startFooterGuard()
         local guard_off = os.getenv("XREAD_FOOTER_GUARD") == "0"
-        if Autotest.enabled() then
-            Autotest.log("footer_guard " .. (guard_off and "disabled" or "start"))
-        end
+        if Autotest.enabled() then Autotest.log("footer_guard " .. (guard_off and "disabled" or "start")) end
         if guard_off then return end
         guard(function()
             local ui = Context.current(self)
@@ -341,30 +338,23 @@ function M.setup(env)
             if footer.applyFooterMode == footer._xread_mode_guard then return end
             local orig = footer.applyFooterMode
             local function guarded(f, mode)
-                -- 仅 xread 阅读期间生效；_restoreReaderFooter 已清掉 _footer_orig_settings，放行还原
-                if self._footer_orig_settings then
-                    local cur = Context.current(self)
-                    if cur and cur.view and cur.view.footer == f then
-                        local ml = f.mode_list or {}
-                        local want = self:getSetting("reader_footer", "1") ~= "0"
-                            and ml.page_progress or ml.off
-                        if want ~= nil and mode ~= want then
-                            Plog.dlog("footer_guard", "restore footer mode_before=%s", tostring(mode))
-                            mode = want
-                        end
+                -- 仅 xread 阅读期间生效；_restoreReaderFooter 清空 _footer_orig_settings 后放行还原
+                local cur = Context.current(self)
+                if self._footer_orig_settings and cur and cur.view and cur.view.footer == f then
+                    local ml = f.mode_list or {}
+                    local want = self:getSetting("reader_footer", "1") ~= "0" and ml.page_progress or ml.off
+                    if want ~= nil and mode ~= want then
+                        Plog.dlog("footer_guard", "restore footer mode_before=%s", tostring(mode))
+                        mode = want
                     end
                 end
                 return orig(f, mode)
             end
             footer._xread_mode_guard = guarded
-            footer._xread_mode_orig = orig
             footer.applyFooterMode = guarded
         end)
     end
-    function XRead:_stopFooterGuard()
-        -- 新版本无常驻定时器；保留 cancel 以清掉热更新前旧版可能残留的那一拍
-        Timer.cancel("quick.footer_guard")
-    end
+    function XRead:_stopFooterGuard() Timer.cancel("quick.footer_guard") end
     -- 扫描 TXT 正文里的 "== 章节标题 ==" 行，构建 页码->章节 映射并注入 KOReader TOC。 HTML 正文：crengine 从 h2 自动生成原生
     -- TOC，无需注入；纯 TXT 才走扫描注入。 0.6.236：用屏上文档自己的 TOC 校正「这一份 html 到底含哪几章」。
     -- 不修的话本批末章续章会从「已经在本文件里的下一章」重开一份新 html（读过的又出现）， 页脚的 first/last 也会和屏上文档对不上（正文 534、页尾 533 这类）。
