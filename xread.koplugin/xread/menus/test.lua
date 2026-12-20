@@ -200,6 +200,7 @@ function M.setup(env)
         -- 且完成后还要关面板重开一次 —— 用户反馈的「点导出等按钮出现卡顿」就是它。
         local diag_btn
         local backend_url_shown = ""
+        local wrapFixedLines   -- 前向声明：finish() 原地更新后端地址行时也要用
         local function exportDiag()
             if diag_btn._busy then return end
             diag_btn._busy = true
@@ -247,12 +248,15 @@ function M.setup(env)
                 self._diag_export_result = { ok = true, path = path,
                     uploaded = up_ok and true or false, msg = tostring(up_msg or ""),
                     target = tostring(up_target or "") }
-                -- 「后端日志文件」块首次出现/变化才重排整张卡片（关掉重开）；否则原地改状态行
+                -- 0.7.97：重复导出只原地更新「后端日志文件」行，不再关掉重开整个
+                -- 面板（旧实现每次 URL 变化都 close + showTestManage，真机墨水屏会
+                -- 出现整屏褪色/黑块/新旧按钮叠影）。只有首次出现该块（此前从未导出
+                -- 过，backend_box 还没创建）时才重开一次，让卡片给新增的两行让位。
                 local panel_open = dialog and not dialog._closed
-                local need_reopen = panel_open
-                    and tostring(self._test_backend_url or "") ~= backend_url_shown
+                local new_url = tostring(self._test_backend_url or "")
+                local need_reopen = panel_open and not backend_box and new_url ~= ""
                 if need_reopen then
-                    backend_url_shown = tostring(self._test_backend_url or "")
+                    backend_url_shown = new_url
                     Safe.safe(function()
                         if dialog and not dialog._closed and type(dialog.close) == "function" then
                             dialog:close()
@@ -261,7 +265,15 @@ function M.setup(env)
                     self:showTestManage()
                 else
                     setStatus(self._test_status)
-                    if panel_open then paint() end
+                    if panel_open then
+                        if backend_tw and new_url ~= backend_url_shown then
+                            -- 固定两行高度与创建时一致，body_rows 不需要重新排版。
+                            setText(backend_tw, table.concat(wrapFixedLines(
+                                _("后端日志文件：") .. new_url, 2), "\n"))
+                            backend_url_shown = new_url
+                        end
+                        paint()
+                    end
                 end
             end
             -- 子进程里跑：打包 + （后端可用时）上传。返回结果表，主进程 JSON 解析。
@@ -441,7 +453,7 @@ function M.setup(env)
         local function width_of_hint(str)
             return TextWidget:new{ text = str, face = face_hint }:getSize().w
         end
-        local function wrapFixedLines(text, max_lines)
+        wrapFixedLines = function(text, max_lines)
             local txt = tostring(text or "")
             local parts, buf = {}, ""
             for i = 1, #txt do
@@ -469,7 +481,8 @@ function M.setup(env)
         local hint_line_h = math.max(1, TextBoxWidget:new{
             text = _("测"), face = face_hint, width = inner_w }:getSize().h)
         -- 0.6.271（#1）：没导出过就完全不显示这一块（不是显示「尚未导出」占两行）。
-        -- 导出完成后面板会整体重开一次，那时再按「后端日志文件：URL」出现。
+        -- 首次导出完成后面板会重开一次让该块出现；之后再导出原地更新文本，
+        -- 不再关闭重开面板（0.7.97）。
         local backend_url = tostring(self._test_backend_url or "")
         backend_url_shown = backend_url
         if backend_url ~= "" then
@@ -505,6 +518,9 @@ function M.setup(env)
                 clear_log_btn = log_btn, clear_log = clearLog,
                 -- 状态行控件（验收用：读「测试」/「导出」后的最终文案）
                 status = status_tw,
+                -- 0.7.97：重复导出不重开面板的回归用例要对比前后 dialog 是否为同一实例
+                dialog = dialog,
+                backend = backend_tw, backend_box = backend_box,
             }
             Autotest.logf("test_manage_open level=%s open_progress=%s",
                 tostring(level), tostring(open_current))

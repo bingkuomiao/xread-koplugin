@@ -2706,6 +2706,60 @@ function M.install(env)
                     wait_result()
                 end)
             end)
+        elseif flow == "diag_export_repeat_inplace" then
+            -- 0.7.97 回归：面板里已经显示旧「后端日志文件」时再次导出，只原地更新该行，
+            -- 不允许 close + showTestManage 重开整张面板（真机墨水屏会闪屏/黑块叠影）。
+            UIManager:scheduleIn(4, function()
+                self._test_status = _("已打包并上传成功")
+                self._test_backend_url = "http://192.168.31.51:7777/reader3/webdav/diag/xread-diag-20261220-000000.zip"
+                self:showTestManage()
+                UIManager:scheduleIn(1.0, function()
+                    local ui = self._test_manage_ui
+                    if not ui or not ui.export_diag or not ui.dialog then
+                        mark("diag_export_repeat N UI")
+                        mark("diag_export_repeat verdict=false")
+                        mark("flow=diag_export_repeat done")
+                        UIManager:quit()
+                        return
+                    end
+                    local first_dialog = ui.dialog
+                    local first_txt = ui.backend and tostring(ui.backend.text or "") or ""
+                    ui.export_diag()
+                    local tries = 0
+                    local function wait_result()
+                        if self._diag_export_result or tries > 240 then
+                            -- finish() 在置 _diag_export_result 之后紧接着更新 UI，下一拍再读
+                            UIManager:scheduleIn(0.3, function()
+                                local ui2 = self._test_manage_ui
+                                local same = ui2 == ui and ui2.dialog == first_dialog
+                                local shown = false
+                                local ok_show, v = pcall(function()
+                                    if type(UIManager.isWidgetShown) == "function" then
+                                        return UIManager:isWidgetShown(first_dialog)
+                                    end
+                                    return first_dialog and not first_dialog._closed
+                                end)
+                                if ok_show then shown = v and true or false end
+                                local txt = ui2 and ui2.backend and tostring(ui2.backend.text or "") or ""
+                                local clean = txt:gsub("\n", "")
+                                local changed = txt ~= "" and txt ~= first_txt
+                                local has_zip = clean:find("xread-diag", 1, true) ~= nil
+                                local ok = same and shown and changed and has_zip
+                                mark(string.format("diag_export_repeat same_dialog=%s old_shown=%s text_changed=%s has_zip=%s verdict=%s",
+                                    tostring(same), tostring(shown), tostring(changed), tostring(has_zip), tostring(ok)))
+                                mark("diag_export_repeat backend=" .. clean)
+                                mark("diag_export_repeat url=" .. tostring(self._test_backend_url or ""))
+                                mark("flow=diag_export_repeat done")
+                                UIManager:quit()
+                            end)
+                            return
+                        end
+                        tries = tries + 1
+                        UIManager:scheduleIn(0.25, wait_result)
+                    end
+                    wait_result()
+                end)
+            end)
         elseif flow == "diag_export" then
             -- 验收：一键诊断包（0.6.205 日志-4；0.7.19 起打包+上传在子进程异步执行）
             UIManager:scheduleIn(4, function()
