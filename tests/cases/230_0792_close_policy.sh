@@ -40,7 +40,7 @@ assert "function DialogClass:onGesture" in srv and "self.ges_events = {}" in srv
     "书架管理弹窗仍用 Tap 事件广播，会误触书行"
 assert "dialog = DialogClass:new{}" in srv and "else\n            dialog = CenterContainer:new" not in srv, \
     "书架管理在触控-only设备上无法点外部关闭"
-assert "点右上角 ✕ 或弹窗外区域关闭并保存。" in srv, "地址管理关闭提示未更新"
+assert "当前地址：%1" in srv and "点右上角 ✕ 或弹窗外区域关闭并保存。" not in srv, "地址管理应保留当前地址并去掉最后一行关闭提示"
 
 upd = read("xread/menus/update.lua")
 for token in (
@@ -49,14 +49,13 @@ for token in (
     "无操作达到设定时间后自动休眠；合盖休眠仅在设备支持时可用。",
     "拖动滑块或点击两侧按钮调节前光亮度，立即生效。",
     "从服务器 wallpaper 目录同步屏保图片，并删除本机多余文件。",
-    "点右上角 ✕ 或弹窗外区域关闭。",
     "关于本机 → 检查更新",
 ):
     assert token in upd, "插件管理提示/错误文案缺失: %s" % token
+assert "点右上角 ✕ 或弹窗外区域关闭。" not in upd, "插件管理应去掉最后一行关闭提示"
 assert "更多 → 更新 → 本地安装" not in upd, "权限失败提示仍指向不存在的旧菜单路径"
 
 for rel, old, new in (
-    ("xread/menus/account.lua", "点空白处或按返回键关闭并保存。", "点右上角 ✕ 或弹窗外区域关闭并保存。"),
     ("xread/menus/settings.lua", "点空白处或按返回键关闭并保存；", "点右上角 ✕ 或弹窗外区域关闭并保存；"),
     ("xread/book/book_settings_panel.lua", "点击选择；点空白处返回。", "点击选择；点右上角 ✕ 或弹窗外区域返回。"),
     ("xread/book/book_settings_panel.lua", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或弹窗外区域关闭。"),
@@ -64,6 +63,9 @@ for rel, old, new in (
 ):
     text = read(rel)
     assert old not in text and new in text, "%s 关闭提示未更新: %s" % (rel, new)
+
+acct = read("xread/menus/account.lua")
+assert "点右上角 ✕ 或弹窗外区域关闭并保存。" not in acct and "点空白处或按返回键关闭并保存。" not in acct, "账号管理应去掉最后一行关闭保存提示"
 
 for rel in (
     "xread/xreadui/modal.lua", "xread/book/reading_stats.lua", "xread/menus/server.lua",

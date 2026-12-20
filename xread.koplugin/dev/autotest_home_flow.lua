@@ -3574,27 +3574,27 @@ function M.install(env)
                         and UIManager:isWidgetShown(fake_saver)
                         and PinLock.debug_state().saver_held == true)
                     local orig_setdirty2 = UIManager.setDirty
-                    local wake_seen, wake_region = false, nil
+                    local wake_seen, wake_region, wake_mode = false, nil, nil
                     UIManager.setDirty = function(ui, widget, mode, region, ...)
                         if widget and widget.name == "xread_pinlock" then
-                            wake_seen, wake_region = true, region
+                            wake_seen, wake_region, wake_mode = true, region, mode
                         end
                         return orig_setdirty2(ui, widget, mode, region, ...)
                     end
                     self.onResume()
                     local top3 = UIManager._window_stack[#UIManager._window_stack].widget
                     check("wake_fullscreen_repaint", top3 and top3.name == "xread_pinlock"
-                        and wake_seen and wake_region == nil and top3.bg_bb ~= nil)
+                        and wake_seen and wake_region == nil and wake_mode == "full" and top3.bg_bb ~= nil)
                     -- 0.7.105：PIN 页显示中再次休眠/唤醒（连续按电源键）保留壁纸底图并整屏重绘。
                     self.onSuspend()
                     check("resuspend_keeps_wallpaper", PinLock.debug_state().locked == true
                         and PinLock.debug_state().has_bg == true)
-                    wake_seen, wake_region = false, nil
+                    wake_seen, wake_region, wake_mode = false, nil, nil
                     self.onResume()
                     UIManager.setDirty = orig_setdirty2
                     local top4 = UIManager._window_stack[#UIManager._window_stack].widget
                     check("rewake_fullscreen_wallpaper", top4 and top4.name == "xread_pinlock"
-                        and wake_seen and wake_region == nil and top4.bg_bb ~= nil
+                        and wake_seen and wake_region == nil and wake_mode == "full" and top4.bg_bb ~= nil
                         and UIManager:isWidgetShown(top4))
                     if top4 and top4.on_key then
                         for i = 1, 4 do top4.on_key(("1357"):sub(i, i)) end

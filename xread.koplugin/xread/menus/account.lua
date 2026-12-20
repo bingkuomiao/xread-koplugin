@@ -44,7 +44,6 @@ function M.setup(env)
                     format = function() return shown("password", true) end,
                 },
             },
-            hints = { _("昵称显示在首页顶部；点右上角 ✕ 或弹窗外区域关闭并保存。") },
             reopen = function() self:showAccountManage() end,
             on_save = function(d)
                 local old_username = self:getSetting("username", "")

@@ -338,12 +338,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
-        rows[#rows + 1] = TextBoxWidget:new{
-            text = _("点右上角 ✕ 或弹窗外区域关闭。"),
-            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
-            width = inner_w, alignment = "left",
-        }
         if Autotest.enabled() then
             local ok_rows_h, rows_h = guard(function() return rows:getSize().h end)
             Autotest.logf("boot_manage_layout rows_h=%s screen_h=%s",

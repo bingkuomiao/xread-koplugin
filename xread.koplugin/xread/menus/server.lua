@@ -86,7 +86,6 @@ function M.setup(env)
             },
             hints = {
                 T(_("当前地址：%1"), tostring(self:getSetting("address", "") or "")),
-                _("点右上角 ✕ 或弹窗外区域关闭并保存。"),
             },
             reopen = function() self:showServerManage() end,
             on_save = function(d)

@@ -35,7 +35,7 @@ local runtime = {
     orig_saver_show = nil,
     orig_saver_close = nil,
     saver_held = false,
-    bg_bb = nil,
+    bg_bb = nil, bg_from_saver = false,
 }
 local function plugin_get(plugin, key, default)
     if plugin and type(plugin.getSetting) == "function" then
@@ -59,12 +59,12 @@ local function widget_shown(widget)
 end
 local function release_bg()
     local bb = runtime.bg_bb
-    runtime.bg_bb = nil
+    runtime.bg_bb = nil; runtime.bg_from_saver = false
     if bb then Safe.safe(function()
         if type(bb.free) == "function" then bb:free() end
     end) end
 end
-local function capture_bg()
+local function capture_bg(from_saver)
     local ok, bb = Safe.probe(function()
         local Screen = require("device").screen
         if Screen and Screen.bb and type(Screen.bb.copy) == "function" then
@@ -73,10 +73,18 @@ local function capture_bg()
     end)
     if ok and bb then
         release_bg()
-        runtime.bg_bb = bb
+        runtime.bg_bb = bb; runtime.bg_from_saver = from_saver == true
         return true
     end
     return false
+end
+local function watch_saver_paint(self)
+    local w = self and self.screensaver_widget
+    if w and widget_shown(w) then
+        Repaint.on_after_paint(function()
+            if runtime.enabled and runtime.hash ~= "" and widget_shown(w) then capture_bg(true) end
+        end)
+    end
 end
 local function install_show_guard()
     if runtime.show_guard_installed then return end
@@ -117,6 +125,7 @@ local function install_screensaver_guard()
             local w = self and self.screensaver_widget
             if (delay == nil or delay == "disable") and w and widget_shown(w) then
                 runtime.saver_held = true
+                if not runtime.bg_from_saver then capture_bg(true) end
                 Plog.dlog("pinlock", "saver sleep held for seamless wake")
                 return false
             end
@@ -144,10 +153,10 @@ local function install_screensaver_guard()
                 if not ok_show then
                     Plog.dlogw("pinlock", "saver show fail err=%s", tostring(res))
                 end
-                return res
+                watch_saver_paint(self); return res
             end
         end
-        return orig_show(self, ...)
+        local res = orig_show(self, ...); watch_saver_paint(self); return res
     end
 end
 local function close_held_screensaver()
@@ -406,9 +415,9 @@ local function show_screen(flow)
     local screen = create_screen(flow)
     runtime.lock_shown = (flow.kind == "unlock")
     if flow.kind == "unlock" then close_toasts() end
-    local mode = Repaint.panel_mode()
+    local mode = "full"
     local region = nil
-    -- 0.7.105：唤醒时整屏重绘 PIN 页（壁纸背景 + 卡片一起），不再只刷中间卡片区域。
+    -- 0.7.106：唤醒整屏 full 刷新 PIN 页（壁纸背景 + 卡片一起），消除局部残影/灰块。
     Safe.safe(function() UIManager:show(screen, mode, region) end)
     arm_cooldown_timer()
 end
@@ -421,6 +430,7 @@ function M.show_lock()
     if runtime.screen and runtime.flow and runtime.flow.kind == "unlock"
         and widget_shown(runtime.screen) then
         runtime.lock_shown = true
+        Repaint.setDirty(runtime.screen, "full")
         return true
     end
     if runtime.screen then close_screen(false) end
@@ -636,7 +646,7 @@ function M.on_suspend()
         end
         close_screen(kind == "config", mode)
     end
-    if not runtime.saver_held then release_bg() end
+    if not runtime.saver_held and not runtime.bg_from_saver then release_bg() end
     runtime.locked = true
     plugin_save("pinlock_locked", true)
     Plog.dlog("pinlock", "suspend locked=1")
@@ -646,7 +656,7 @@ function M.on_resume()
     if runtime.enabled and runtime.hash ~= "" and runtime.locked then
         local already = runtime.screen and runtime.flow and runtime.flow.kind == "unlock"
             and widget_shown(runtime.screen)
-        if not already and not runtime.bg_bb then capture_bg() end
+        if not already and not runtime.bg_bb then capture_bg(true) end
         local ok = M.show_lock()
         Plog.dlog("pinlock", "resume show=%s bg=%s held=%s", tostring(ok),
             tostring(runtime.bg_bb ~= nil), tostring(runtime.saver_held))

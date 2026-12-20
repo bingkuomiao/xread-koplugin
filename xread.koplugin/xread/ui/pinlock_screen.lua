@@ -190,7 +190,7 @@ function PinLockScreen:init()
     self.sw, self.sh = sw, sh
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.full_dimen = self.dimen
-    self._xread_refresh_mode = Repaint.panel_mode()
+    self._xread_refresh_mode = "full"
     self._xread_refresh_region = nil
     local card_w = math.floor(sw * 0.60)
     local pad_x = math.floor(sw * 0.038)
