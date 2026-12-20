@@ -74,14 +74,24 @@ end
 --- 或唤醒后，系统状态栏服务会重新画到插件全屏页顶部；这里用官方 lipc 接口硬关
 --- pillow / 隐藏 default_status_bar，并停掉独立的 statusbar upstart 任务。
 local hide_bar_last = 0
+local function is_kindle_device()
+    if not Device then return false end
+    -- KOReader 的 Device.isKindle 在真实设备上是方法（Device:isKindle()），
+    -- 不是布尔字段；0.7.91 用 == true 判断导致整段隐藏命令从未执行。
+    if type(Device.isKindle) == "function" then
+        local ok, kindle = Safe.probe(function() return Device:isKindle() end)
+        return ok and kindle == true
+    end
+    return Device.isKindle == true
+end
 function M.hide_kindle_statusbar(force)
-    if not (Device and Device.isKindle == true) then return false end
+    if not is_kindle_device() then return false end
     local now = os.time()
     if not force and hide_bar_last > 0 and now - hide_bar_last < 5 then return true end
     hide_bar_last = now
     local cmd = table.concat({
-        "lipc-set-prop com.lab126.pillow disableEnablePillow disable >/dev/null 2>&1",
         "lipc-set-prop com.lab126.pillow interrogatePillow '{\"pillowId\": \"default_status_bar\", \"function\": \"nativeBridge.hideMe();\"}' >/dev/null 2>&1",
+        "lipc-set-prop com.lab126.pillow disableEnablePillow disable >/dev/null 2>&1",
         "if [ -f /etc/upstart/statusbar.conf ]; then stop statusbar >/dev/null 2>&1; fi",
         "true",
     }, "; ")
