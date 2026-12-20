@@ -3424,6 +3424,7 @@ function M.install(env)
                     self:saveSetting("pinlock_fail_count", 0)
                     self:saveSetting("pinlock_cooldown_until", 0)
                     PinLock.reload(self)
+                    check("saver_guard_installed", PinLock.debug_state().saver_guard == true)
                     check("set_pin", PinLock.set_pin(self, "2468"))
                     check("salted_verify", PinLock.verify_pin("2468") and not PinLock.verify_pin("2469"))
                     local stored_hash = tostring(self:getSetting("pinlock_hash", ""))
@@ -3539,6 +3540,49 @@ function M.install(env)
                     check("changed_pin", done_ok == true and done_action == "set"
                         and PinLock.verify_pin("1357") and not PinLock.verify_pin("2468"))
                     check("change_closed", not UIManager:isWidgetShown(cs3))
+
+                    -- 0.7.102：唤醒时保留屏保 widget，只在卡片区域局部刷新，解锁时再释放并整屏重绘。
+                    local Device = require("device")
+                    local Screensaver = require("ui/screensaver")
+                    local orig_saver_widget = Screensaver.screensaver_widget
+                    local orig_saver_delay = G_reader_settings:readSetting("screensaver_delay")
+                    G_reader_settings:saveSetting("screensaver_delay", "disable")
+                    self.onSuspend()
+                    local fake_saver = ProbeWidget:new{
+                        name = "pinlock_fake_saver", covers_fullscreen = true,
+                        modal = true, dithered = true,
+                    }
+                    UIManager:show(fake_saver)
+                    Screensaver.screensaver_widget = fake_saver
+                    Device.screen_saver_mode = true
+                    local saver_close_ret = Screensaver:close()
+                    check("saver_held_on_wake", saver_close_ret == false
+                        and UIManager:isWidgetShown(fake_saver)
+                        and PinLock.debug_state().saver_held == true)
+                    local orig_setdirty2 = UIManager.setDirty
+                    local wake_region = nil
+                    UIManager.setDirty = function(ui, widget, mode, region, ...)
+                        if widget and widget.name == "xread_pinlock" and region ~= nil then
+                            wake_region = region
+                        end
+                        return orig_setdirty2(ui, widget, mode, region, ...)
+                    end
+                    self.onResume()
+                    UIManager.setDirty = orig_setdirty2
+                    local top3 = UIManager._window_stack[#UIManager._window_stack].widget
+                    check("wake_card_only_region", top3 and top3.name == "xread_pinlock"
+                        and wake_region ~= nil and wake_region.w < top3.sw and wake_region.h < top3.sh
+                        and wake_region.w <= top3.card_w + 6 and wake_region.h <= top3.card_h + 6)
+                    if top3 and top3.on_key then
+                        for i = 1, 4 do top3.on_key(("1357"):sub(i, i)) end
+                        top3.on_confirm()
+                    end
+                    check("wake_unlock_releases_saver", PinLock.debug_state().locked == false
+                        and not UIManager:isWidgetShown(fake_saver)
+                        and Screensaver.screensaver_widget == nil
+                        and PinLock.debug_state().saver_held == false)
+                    G_reader_settings:saveSetting("screensaver_delay", orig_saver_delay)
+                    Screensaver.screensaver_widget = orig_saver_widget
 
                     local disabled_ok = false
                     PinLock.open_setup(self, {

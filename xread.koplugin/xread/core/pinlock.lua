@@ -30,6 +30,11 @@ local runtime = {
     lock_shown = false,
     show_guard_installed = false,
     orig_show = nil,
+    saver_guard_installed = false,
+    screensaver = nil,
+    orig_saver_show = nil,
+    orig_saver_close = nil,
+    saver_held = false,
     bg_bb = nil,
 }
 local function plugin_get(plugin, key, default)
@@ -88,8 +93,79 @@ local function install_show_guard()
         return runtime.orig_show(self, widget, ...)
     end
 end
+local function install_screensaver_guard()
+    if runtime.saver_guard_installed then return end
+    local ok, Screensaver = Safe.probe(require, "ui/screensaver")
+    if not ok or type(Screensaver) ~= "table"
+        or type(Screensaver.show) ~= "function"
+        or type(Screensaver.close) ~= "function" then
+        return
+    end
+    runtime.saver_guard_installed = true
+    runtime.screensaver = Screensaver
+    runtime.orig_saver_show = Screensaver.show
+    runtime.orig_saver_close = Screensaver.close
+    local orig_close = runtime.orig_saver_close
+    Screensaver.close = function(self, ...)
+        if runtime.enabled and runtime.hash ~= "" and runtime.locked and runtime.loaded then
+            local delay = nil
+            Safe.safe(function()
+                if G_reader_settings then
+                    delay = G_reader_settings:readSetting("screensaver_delay")
+                end
+            end)
+            local w = self and self.screensaver_widget
+            if (delay == nil or delay == "disable") and w and widget_shown(w) then
+                runtime.saver_held = true
+                Plog.dlog("pinlock", "saver sleep held for seamless wake")
+                return false
+            end
+        end
+        return orig_close(self, ...)
+    end
+    local orig_show = runtime.orig_saver_show
+    Screensaver.show = function(self, ...)
+        if runtime.enabled and runtime.hash ~= "" and runtime.loaded then
+            local suppress = false
+            local screen
+            Safe.safe(function()
+                local dev = require("device")
+                screen = dev and dev.screen
+                suppress = screen and type(screen.refreshFull) == "function"
+                    and type(dev.isKindle) == "function" and dev:isKindle() == true
+                    and type(self.modeIsImage) == "function" and self:modeIsImage()
+                    and type(self.withBackground) == "function" and self:withBackground()
+            end)
+            if suppress then
+                local orig_refresh = screen.refreshFull
+                screen.refreshFull = function() end
+                local ok_show, res = Safe.probe(orig_show, self, ...)
+                screen.refreshFull = orig_refresh
+                if not ok_show then
+                    Plog.dlogw("pinlock", "saver show fail err=%s", tostring(res))
+                end
+                return res
+            end
+        end
+        return orig_show(self, ...)
+    end
+end
+local function close_held_screensaver()
+    if not runtime.saver_held then return false end
+    runtime.saver_held = false
+    local saver = runtime.screensaver
+    local orig_close = runtime.orig_saver_close
+    if saver and type(orig_close) == "function" then
+        Safe.safe(function() orig_close(saver) end)
+        Safe.safe(function()
+            if type(saver.cleanup) == "function" then saver:cleanup() end
+        end)
+    end
+    return true
+end
 function M.reload(plugin)
     if plugin then runtime.host = plugin end
+    install_screensaver_guard()
     local p = plugin or runtime.host
     if not p then return false end
     local hash = tostring(plugin_get(p, "pinlock_hash", "") or "")
@@ -279,7 +355,7 @@ local function close_toasts()
         if w and w.toast then Safe.safe(function() UIManager:close(w) end) end
     end
 end
-local function close_screen(notify_cancel)
+local function close_screen(notify_cancel, mode)
     local screen, flow = runtime.screen, runtime.flow
     cancel_cooldown_timer()
     runtime.screen = nil
@@ -288,7 +364,11 @@ local function close_screen(notify_cancel)
     runtime.input = ""
     runtime.status = ""
     if screen then
-        Safe.safe(function() Repaint.close(screen, Repaint.panel_mode()) end)
+        if mode == "silent" then
+            Safe.safe(function() UIManager:close(screen) end)
+        else
+            Safe.safe(function() Repaint.close(screen, mode or Repaint.panel_mode()) end)
+        end
     end
     if notify_cancel and flow and type(flow.on_done) == "function" then
         Safe.safe(flow.on_done, false)
@@ -326,7 +406,14 @@ local function show_screen(flow)
     local screen = create_screen(flow)
     runtime.lock_shown = (flow.kind == "unlock")
     if flow.kind == "unlock" then close_toasts() end
-    Safe.safe(function() UIManager:show(screen, Repaint.panel_mode()) end)
+    local mode = Repaint.panel_mode()
+    local region = nil
+    if runtime.saver_held and flow.kind == "unlock"
+        and type(screen.card_refresh_region) == "function" then
+        local ok_region, reg = Safe.probe(function() return screen:card_refresh_region() end)
+        if ok_region then region = reg end
+    end
+    Safe.safe(function() UIManager:show(screen, mode, region) end)
     arm_cooldown_timer()
 end
 function M.show_lock()
@@ -458,11 +545,18 @@ local function unlock_success()
     runtime.lock_shown = false
     runtime.input = ""
     runtime.status = ""
-    if screen then
+    local held = runtime.saver_held
+    if held then
+        if screen then
+            Safe.safe(function() UIManager:close(screen) end)
+        end
+        close_held_screensaver()
+        Safe.safe(function() Repaint.setDirty("all", "full") end)
+    elseif screen then
         Safe.safe(function() Repaint.close(screen, Repaint.panel_mode()) end)
     end
     release_bg()
-    Plog.dlog("pinlock", "unlocked")
+    Plog.dlog("pinlock", "unlocked held=%s", tostring(held))
 end
 local function handle_wrong_pin(flow)
     local cooling = record_failure()
@@ -537,7 +631,14 @@ function M.on_suspend()
     end
     if runtime.screen then
         local kind = runtime.flow and runtime.flow.kind or ""
-        close_screen(kind == "config")
+        local mode = nil
+        if runtime.saver_held then
+            mode = "full"
+        elseif runtime.screensaver and runtime.screensaver.screensaver_widget
+            and widget_shown(runtime.screensaver.screensaver_widget) then
+            mode = "silent"
+        end
+        close_screen(kind == "config", mode)
     end
     release_bg()
     runtime.locked = true
@@ -551,7 +652,8 @@ function M.on_resume()
             and widget_shown(runtime.screen)
         if not already then capture_bg() end
         local ok = M.show_lock()
-        Plog.dlog("pinlock", "resume show=%s bg=%s", tostring(ok), tostring(runtime.bg_bb ~= nil))
+        Plog.dlog("pinlock", "resume show=%s bg=%s held=%s", tostring(ok),
+            tostring(runtime.bg_bb ~= nil), tostring(runtime.saver_held))
         return ok
     end
     return false
@@ -594,6 +696,8 @@ function M.debug_state()
         fail_count = runtime.fail_count or 0,
         cooldown = M.cooldown_remaining(),
         has_bg = runtime.bg_bb ~= nil,
+        saver_held = runtime.saver_held == true,
+        saver_guard = runtime.saver_guard_installed == true,
     }
 end
 return M

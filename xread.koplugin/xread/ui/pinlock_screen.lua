@@ -336,6 +336,16 @@ function PinLockScreen:init()
     self.ges_events = {}
     self.key_events = {}
 end
+function PinLockScreen:card_refresh_region()
+    local margin = 2
+    local x = math.floor((self.sw - self.card_w) / 2)
+    local y = math.floor((self.sh - self.card_h) / 2)
+    local x1 = math.max(0, x - margin)
+    local y1 = math.max(0, y - margin)
+    local x2 = math.min(self.sw, x + self.card_w + margin)
+    local y2 = math.min(self.sh, y + self.card_h + margin)
+    return Geom:new{ x = x1, y = y1, w = x2 - x1, h = y2 - y1 }
+end
 function PinLockScreen:onShow()
     self._shown = true
 end
