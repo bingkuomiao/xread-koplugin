@@ -180,6 +180,10 @@ local Card = InputContainer:extend{
     full_refresh = false,
     left_align = false,
     top_ratio = nil,
+    -- 0.7.95：为单行说明（note）预留固定高度。检查更新等复用同一张卡的
+    -- 多阶段弹窗在「检查中有 note → 结果显示无 note → 确认又有 note」间切换时，
+    -- 正文高度不再随 note 有无变化，卡片矩形/落点保持完全一致，避免 e-ink 重影。
+    reserve_note = false,
     _xread_owned = true,
     _xread_transient = true,
     _xread_modal_surface = true,
@@ -262,6 +266,15 @@ function Card:_build()
     if self.note and self.note ~= "" then
         body[#body + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_MSG_NOTE) }
         addLines(self.note, face_note, false)
+    elseif self.reserve_note then
+        -- 没有 note 的阶段也占住「间距 + 一行 note」高度，卡片尺寸与有 note 时一致。
+        local note_probe = TextWidget:new{
+            text = " ", face = face_note, max_width = inner_w,
+        }
+        local note_line_h = note_probe:getSize().h
+        body[#body + 1] = VerticalSpan:new{
+            width = Screen:scaleBySize(GAP_MSG_NOTE) + note_line_h,
+        }
     end
     if self.status_line and self.status_line ~= "" then
         body[#body + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }

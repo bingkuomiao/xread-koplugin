@@ -55,6 +55,7 @@ function M.show(opts)
             show_close = true,
             dismissable = opts.dismissable ~= false,
             full_refresh = opts.full_refresh == true,
+            reserve_note = opts.reserve_note == true,
             sticky = opts.sticky == true,
             on_close = function()
                 if live == box then live = nil end

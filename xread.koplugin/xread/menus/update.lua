@@ -777,6 +777,9 @@ local function update_check_failure_text(reason)
     end
     return T(_("后端拒绝了这次检查更新：当前账号没有读取更新目录的权限。\n\n服务器返回：%1\n\n可以这样处理：\n· 在 NAS 的后端管理页，把这个账号加进 /plugin 目录的可读名单；\n· 或先用有权限的账号登录再检查；\n· 也可以把本地安装包放到插件目录（xread.koplugin）后，在「关于本机 → 检查更新」重试。"), text)
 end
+-- 0.7.95：升级进度在墨水屏上刷新过快会残留旧帧/只剩残影，统一放慢到 1 秒一帧。
+-- 子进程写进度、父进程读进度并上屏、同步回退三条路径共用同一节流间隔。
+local UPDATE_PROGRESS_INTERVAL_MS = 1000
 install_apply = function(XRead, env)
     local SHARED = env.SHARED
     local now_ms = env.now_ms
@@ -831,6 +834,7 @@ install_apply = function(XRead, env)
                 title = _("检查更新"),
                 msg = msg,
                 note = note,
+                reserve_note = true,
                 dismissable = true,
                 buttons = buttons or { { text = _("知道了"), bold = true } },
                 on_close = clear_box_ref,
@@ -880,6 +884,9 @@ install_apply = function(XRead, env)
             title = _("检查更新"),
             msg = _("正在检查更新…"),
             note = _("正在连接更新服务，请稍候。"),
+            -- 检查中 / 最新版本结果 / 新版本确认共用同一张固定尺寸卡片：无 note 的
+            -- 结果阶段仍保留一行 note 高度，卡片高度与居中落点不变，只换中间内容。
+            reserve_note = true,
             dismissable = true,
             buttons = {
                 { text = _("取消"), callback = function() cancelled = true end },
@@ -967,6 +974,7 @@ install_apply = function(XRead, env)
                 title = _("检查更新"),
                 msg = body,
                 note = note,
+                reserve_note = true,
                 dismissable = true,
                 buttons = buttons,
                 on_close = function()
@@ -987,7 +995,7 @@ install_apply = function(XRead, env)
         local function on_progress(done, total, path)
             local d, cnt = tonumber(done) or 0, tonumber(total) or 0
             local now = now_ms()
-            if now - last_t < 150 and d < cnt then return end
+            if now - last_t < UPDATE_PROGRESS_INTERVAL_MS and d < cnt then return end
             last_t = now
             local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
             Subproc.writeAtomic(progress_path, tostring(d) .. "\t" .. tostring(cnt) .. "\t" .. name)
@@ -1024,6 +1032,7 @@ install_apply = function(XRead, env)
         }
         if not pid then return false end
         local last_paint = 0
+        local last_sig
         Subproc.watch(pid, {
             path = result_path, interval = .15, first = .1, timeout = timeout_s or 600,
             exit_reason = "更新进程异常退出", timeout_reason = "更新超时",
@@ -1032,8 +1041,10 @@ install_apply = function(XRead, env)
                 if not text then return true end
                 local done_n, total_n, name = text:match("^(%d+)\t(%d+)\t(.-)\r?\n?$")
                 local now = now_ms()
-                if done_n and now - last_paint >= 150 then
+                local sig = done_n and (done_n .. "\t" .. total_n .. "\t" .. tostring(name or "")) or nil
+                if sig and sig ~= last_sig and now - last_paint >= UPDATE_PROGRESS_INTERVAL_MS then
                     last_paint = now
+                    last_sig = sig
                     local d, cnt = tonumber(done_n) or 0, tonumber(total_n) or 0
                     local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
                     guard(on_progress, pct, d, cnt, name)
@@ -1112,15 +1123,19 @@ install_apply = function(XRead, env)
         self:runQuiet(function()
             local updater = require("xread.core.updater"):new{ client = self.client }
             local last_t = 0
+            local last_text
             local function on_progress_sync(done, total, path)
                 local d, cnt = tonumber(done) or 0, tonumber(total) or 0
                 local t = now_ms()
-                if t - last_t < 150 then return end
-                last_t = t
+                if t - last_t < UPDATE_PROGRESS_INTERVAL_MS then return end
                 local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
                 local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
-                ProgressToast.update(T(_("正在更新 %1%（%2/%3） %4"),
-                    tostring(pct), tostring(d), tostring(cnt), name))
+                local text = T(_("正在更新 %1%（%2/%3） %4"),
+                    tostring(pct), tostring(d), tostring(cnt), name)
+                if text == last_text then return end
+                last_t = t
+                last_text = text
+                ProgressToast.update(text)
             end
             local changed, skipped
             if manifest.local_file then

@@ -2545,6 +2545,53 @@ function M.install(env)
                     end)
                 end)
             end)
+        elseif flow == "update_dialog_fixed" then
+            -- 0.7.95：检查更新三阶段（检查中/最新结果/新版本确认）共用同一张固定尺寸卡片。
+            UIManager:scheduleIn(3, function()
+                local MessageBox = require("xread.ui.message_box")
+                local Overlay = require("xread.ui.overlay")
+                local box = MessageBox.show{
+                    title = "检查更新",
+                    msg = "正在检查更新…",
+                    note = "正在连接更新服务，请稍候。",
+                    reserve_note = true,
+                    dismissable = true,
+                    buttons = { { text = "取消" } },
+                }
+                local h1, y1 = box._card_h, box._card_rect and box._card_rect.y
+                local w1 = box._card_w
+                UIManager:scheduleIn(0.5, function()
+                    box:setContent{
+                        title = "检查更新",
+                        msg = "当前 0.7.94 已是最新版本",
+                        note = nil,
+                        buttons = { { text = "知道了", bold = true } },
+                    }
+                    UIManager:scheduleIn(0.5, function()
+                        local live1 = Overlay.live("message")
+                        local h2, y2, w2 = box._card_h, box._card_rect and box._card_rect.y, box._card_w
+                        self._update_manifest = {}
+                        self._update_info = { newer = true, remote_version = "0.7.96" }
+                        self:confirmUpdate(box)
+                        UIManager:scheduleIn(0.5, function()
+                            local live2 = Overlay.live("message")
+                            local h3, y3, w3 = box._card_h, box._card_rect and box._card_rect.y, box._card_w
+                            mark(string.format(
+                                "update_fixed loading=%d result=%d confirm=%d w=%d/%d/%d y=%s/%s/%s reuse=%s/%s",
+                                h1 or -1, h2 or -1, h3 or -1, w1 or -1, w2 or -1, w3 or -1,
+                                tostring(y1), tostring(y2), tostring(y3),
+                                tostring(live1 == box), tostring(live2 == box)))
+                            self._update_manifest = nil
+                            self._update_info = nil
+                            self._update_confirm_box = nil
+                            self._update_check_box = nil
+                            box:close()
+                            mark("flow=update_dialog_fixed done")
+                            UIManager:quit()
+                        end)
+                    end)
+                end)
+            end)
         elseif flow == "shelf_sync_live" then
             -- 0.7.49 手工连真实后端验收：revision 条件写/409 重试、进度 LWW stale 回写、批量进度。
             UIManager:scheduleIn(3, function()
