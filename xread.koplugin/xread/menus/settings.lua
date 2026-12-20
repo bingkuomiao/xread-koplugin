@@ -13,20 +13,14 @@ function M.setup(env)
     local XRead = env.XRead
     local PAGE_MODES = env.PAGE_MODES
     function XRead:showSettings()
-        -- 首页齿轮「设置」：地址管理 / 账号管理 / 翻页管理。
-        -- 版式用「分组卡片」：每组一个圆角白框、组内行之间一条细线、组与组之间留白。
-        -- 原来所有行挤成一竖列，分组标题和下一行贴在一起，看着很挤。
         local VerticalGroup = require("ui/widget/verticalgroup")
         local VerticalSpan = require("ui/widget/verticalspan")
         local TextWidget = require("ui/widget/textwidget")
         local Font = require("ui/font")
         local Blitbuffer = require("ffi/blitbuffer")
-        -- 草稿：账号 / 缓存项跨面板重建保留（点地址、点账号都会重建面板）
         local draft = self._settings_draft
         if not draft then
             local depth = tostring(self:getSetting("cache_depth", "50") or "50")
-            -- "none" = 50/100/全部 都不选（不缓存），必须原样保留；
-            -- 其它未知值才回落到默认 50。
             if depth ~= "all" and depth ~= "100" and depth ~= "none" then depth = "50" end
             draft = {
                 username = tostring(self:getSetting("username", "") or ""),
@@ -59,7 +53,6 @@ function M.setup(env)
             self:saveSetting("nickname", draft.nickname)
             self:saveSetting("username", draft.username)
             self:saveSetting("password", draft.password)
-            -- 账号/密码变更：清旧 token、按新账号重登（延迟到面板关掉之后）
             self:_syncCredentials(old_username, old_password, old_address, true)
         end
         local function closeSelf()
@@ -70,18 +63,11 @@ function M.setup(env)
             self._settings_draft = nil
             closeSelf()
             self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
-            -- 0.7.14：设置页里改过地址/端口/账号的话，关页时把连接状态补推一次顶栏，
-            -- 不让首页顶部挂着旧地址时期的「已断开」，也不必等下一拍心跳。
             self:flushConnStatus("settings_page")
         end
-        local function refreshDialog()
-            -- 0.7.70：替换式重开走大面板清底刷新（e-ink 用 no-merge partial，避免旧正文透出）
-            if dialog then Repaint.close(dialog) end
-            Repaint.setDirty("all", Repaint.panel_mode())
-            self:showSettings()
+        local function repaintDialog()
+            if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
         end
-        -- ---------- 版式零件 ----------
-        -- ---------- 版式零件（与书内设置、缓存管理共用 menu_builder） ----------
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_ratio = 0.50,
@@ -92,7 +78,6 @@ function M.setup(env)
         }
         local groupTitle, card = MB.group_title, MB.card
         local row = MB.row
-        -- 0.6.230：输入弹窗收到 xread.ui.form_panel（与账号/地址卡同一份实现）
         local FormPanel = require("xread.ui.form_panel")
         local function editText(title, initial, is_password, on_ok, extra)
             extra = type(extra) == "table" and extra or {}
@@ -103,41 +88,50 @@ function M.setup(env)
                 invalid_text = extra.invalid_text,
             }
         end
-        -- ---------- 地址管理 ----------
         local ip, port = self:serverAddressParts()
-        local address_row = row(_("地址"), ip ~= "" and ip or _("(未设置)"), function()
+        local address_row, port_row, nickname_row, username_row, password_row
+        local function shown_text(v)
+            return tostring(v or "") ~= "" and tostring(v) or _("(未设置)")
+        end
+        address_row = row(_("地址"), shown_text(ip), function()
             editText(_("地址"), ip, false, function(value)
-                self:applyServerAddress(value, port)
-                refreshDialog()
+                if not self:applyServerAddress(value, port) then return end
+                ip, port = self:serverAddressParts()
+                address_row:setValue(shown_text(ip))
+                port_row:setValue(shown_text(port))
+                repaintDialog()
             end)
         end, { arrow = true })
-        local port_row = row(_("端口"), port ~= "" and port or _("(未设置)"), function()
+        port_row = row(_("端口"), shown_text(port), function()
             editText(_("端口"), port, false, function(value)
-                self:applyServerAddress(ip, value)
-                refreshDialog()
+                if not self:applyServerAddress(ip, value) then return end
+                ip, port = self:serverAddressParts()
+                address_row:setValue(shown_text(ip))
+                port_row:setValue(shown_text(port))
+                repaintDialog()
             end)
         end, { arrow = true })
-        -- ---------- 账号管理 ----------
-        local nickname_row = row(_("昵称"), draft.nickname ~= "" and draft.nickname or _("(未设置)"), function()
+        nickname_row = row(_("昵称"), shown_text(draft.nickname), function()
             editText(_("昵称"), draft.nickname, false, function(value)
                 draft.nickname = tostring(value or "")
-                refreshDialog()
+                nickname_row:setValue(shown_text(draft.nickname))
+                repaintDialog()
             end, { validate = MU.nickname_width_ok, invalid_text = MU.nickname_limit_text() })
         end, { arrow = true })
-        local username_row = row(_("账号"), draft.username ~= "" and draft.username or _("(未设置)"), function()
+        username_row = row(_("账号"), shown_text(draft.username), function()
             editText(_("账号"), draft.username, false, function(value)
                 draft.username = tostring(value or "")
-                refreshDialog()
+                username_row:setValue(shown_text(draft.username))
+                repaintDialog()
             end)
         end, { arrow = true })
-        local password_row = row(_("密码"), draft.password ~= "" and "******" or _("(未设置)"), function()
+        password_row = row(_("密码"), draft.password ~= "" and "******" or _("(未设置)"), function()
             editText(_("密码"), draft.password, true, function(value)
                 draft.password = tostring(value or "")
-                refreshDialog()
+                password_row:setValue(draft.password ~= "" and "******" or _("(未设置)"))
+                repaintDialog()
             end)
         end, { arrow = true })
-        -- ---------- 翻页管理 ----------
-        -- 四种方案（上下 / 左右 / 左上 / 右上）；选中即生效（阅读中会重新注册分区）
         local PAGE_MODE_TEXT = {
             default = { label = _("上下分区"), desc = _("上点上一页 · 下点下一页") },
             left_right = { label = _("左右分区"), desc = _("左点上一页 · 右点下一页") },
@@ -152,21 +146,31 @@ function M.setup(env)
             return tostring(a) < tostring(b)
         end)
         local page_rows = {}
+        local page_rows_by_key = {}
         for _i, key in ipairs(page_keys) do
             local info = PAGE_MODE_TEXT[key] or {}
             local chosen = key == cur_mode
             local mode_key = key
-            page_rows[#page_rows + 1] = row(
+            local r
+            r = row(
                 (chosen and "● " or "○ ") .. tostring(info.label or key),
                 tostring(info.desc or ""),
                 function()
+                    if self:currentPageMode() == mode_key then return end
                     self:saveSetting("page_mode", mode_key)
                     Safe.safe(function() self:setupCenterTap() end)   -- 阅读中即时生效
-                    refreshDialog()
+                    for k, rr in pairs(page_rows_by_key) do
+                        local hit = k == mode_key
+                        local item = PAGE_MODE_TEXT[k] or {}
+                        rr:setLabel((hit and "● " or "○ ") .. tostring(item.label or k))
+                        rr:setSelected(hit)
+                    end
+                    repaintDialog()
                 end,
                 { value_face = face_desc, selected = chosen })
+            page_rows[#page_rows + 1] = r
+            page_rows_by_key[key] = r
         end
-        -- 内连划两次」，不再提供「只认边缘滑动 / 关闭滑动」的可选项，设置页也不显示。
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("地址管理"))
         rows[#rows + 1] = card({ address_row, port_row })

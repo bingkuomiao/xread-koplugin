@@ -103,7 +103,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         end
         return "home"
     end
-    -- 0.7.86：切换书架布局后立即重建当前首页，避免要翻页/重进首页才生效。
     function XRead:refreshHomeForShelfLayout()
         local hv = self._home_view
         if not hv or hv._miu_closed then return false end
@@ -118,13 +117,9 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local PM = PanelMetrics.new{ W = W, sh = sh }
         local pad, inner_w, hpad, content_w, row_h =
             PM.pad, PM.inner_w, PM.hpad, PM.content_w, PM.row_h
-        -- 0.7.91：新增休眠管理后内容变多，压缩本页行高与分组间距以保持整屏显示不滚动。
-        -- 0.7.98：新增密码锁屏两行，进一步收紧行高/分组间距，仍保持整屏显示不滚动。
         row_h = math.min(row_h, Screen:scaleBySize(34))
         local face_title, face_group, face_row, face_value, face_hint =
             PM.face_title, PM.face_group, PM.face_row, PM.face_value, PM.face_hint
-        -- 0.7.77：label_w/ctl_w 供屏保壁纸那行复用「左标签 + 右按钮」的
-        -- ctl_row 版式（与测试管理页「前端日志文件」行同款）。
         local label_w = math.floor(content_w * 0.50)
         local ctl_w = math.max(1, content_w - label_w)
         local MB = MenuBuilder.new{
@@ -144,26 +139,29 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local dialog
         local close_self = function() Repaint.close(dialog) end
         local function refreshBootManage()
-            if dialog then Repaint.close(dialog) end
-            Repaint.setDirty("all", Repaint.panel_mode())
-            self:showBootManage()
+            if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
         end
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = MB.group_title(_("开机界面"))
-        local items = {}
+        local items, boot_rows, boot_labels = {}, {}, {}
         for _i, t in ipairs(BOOT_TARGETS) do
-            local key = t.key
-            local active = key == cur
-            items[#items + 1] = MB.row(
-                (active and "● " or "○ ") .. t.label,
-                active and _("当前") or "",
+            local key, active = t.key, t.key == cur
+            boot_labels[key] = t.label
+            local r
+            r = MB.row((active and "● " or "○ ") .. t.label, active and _("当前") or "",
                 function()
                     if key == cur then return end
                     self:saveSetting("boot_target", key)
-                    Repaint.close(dialog)
-                    UIManager:nextTick(function() self:showBootManage() end)
-                end,
-                { value_bold = active })
+                    cur = key
+                    for k, rr in pairs(boot_rows) do
+                        local hit = k == cur
+                        rr:setLabel((hit and "● " or "○ ") .. boot_labels[k])
+                        rr:setValue(hit and _("当前") or "")
+                    end
+                    refreshBootManage()
+                end, { value_bold = active })
+            boot_rows[key] = r
+            items[#items + 1] = r
         end
         rows[#rows + 1] = MB.card(items)
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
@@ -172,26 +170,28 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-        -- 0.7.82：「我的书架」整页行列布局，4x4 或 3x3，选中后立即生效。
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = MB.group_title(_("书架布局"))
-        local layout_items = {}
+        local layout_items, layout_rows, layout_labels, layout_descs = {}, {}, {}, {}
         for _i, opt in ipairs(SHELF_LAYOUT_OPTIONS) do
-            local key = opt.key
-            local active = key == shelf_cur
-            layout_items[#layout_items + 1] = MB.row(
-                (active and "● " or "○ ") .. opt.label,
-                active and _("当前") or opt.desc,
+            local key, active = opt.key, opt.key == shelf_cur
+            layout_labels[key], layout_descs[key] = opt.label, opt.desc
+            local r
+            r = MB.row((active and "● " or "○ ") .. opt.label, active and _("当前") or opt.desc,
                 function()
                     if key == shelf_cur then return end
                     self:saveSetting("shelf_layout", key)
-                    Repaint.close(dialog)
-                    UIManager:nextTick(function()
-                        self:refreshHomeForShelfLayout()
-                        self:showBootManage()
-                    end)
-                end,
-                { value_bold = active })
+                    shelf_cur = key
+                    for k, rr in pairs(layout_rows) do
+                        local hit = k == shelf_cur
+                        rr:setLabel((hit and "● " or "○ ") .. layout_labels[k])
+                        rr:setValue(hit and _("当前") or layout_descs[k])
+                    end
+                    self:refreshHomeForShelfLayout()
+                    refreshBootManage()
+                end, { value_bold = active })
+            layout_rows[key] = r
+            layout_items[#layout_items + 1] = r
         end
         rows[#rows + 1] = MB.card(layout_items)
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
@@ -200,7 +200,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-        -- 0.7.91：休眠管理从首页设置页移到插件管理（自动休眠去掉 10 分钟、新增 1 分钟）。
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = MB.group_title(_("休眠管理"))
         local IDLE_OPTIONS = { 0, 1, 5, 15, 30 }
@@ -209,7 +208,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             return string.format(_("%d 分钟"), minutes)
         end
         local cur_idle = AutoSleep.get_idle_minutes(self)
-        local idle_row = MB.row(_("自动休眠"), idle_text(cur_idle), function()
+        local idle_row
+        idle_row = MB.row(_("自动休眠"), idle_text(cur_idle), function()
             local idx
             for i, v in ipairs(IDLE_OPTIONS) do
                 if v == cur_idle then idx = i; break end
@@ -224,15 +224,21 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 end
             end
             AutoSleep.set_idle_minutes(self, next_idle)
+            cur_idle = next_idle
+            idle_row:setValue(idle_text(cur_idle))
             refreshBootManage()
         end, { value_bold = true, arrow = true })
         local cover_supported = AutoSleep.cover_supported()
         local cover_on = AutoSleep.cover_enabled()
-        local cover_row = MB.row(_("合盖休眠"),
-            cover_supported and (cover_on and _("开启") or _("关闭")) or _("本机不支持"),
+        local cover_on_now = cover_on
+        local cover_row
+        cover_row = MB.row(_("合盖休眠"),
+            cover_supported and (cover_on_now and _("开启") or _("关闭")) or _("本机不支持"),
             function()
                 if not cover_supported then return end
-                AutoSleep.set_cover_enabled(self, not cover_on)
+                cover_on_now = not cover_on_now
+                AutoSleep.set_cover_enabled(self, cover_on_now)
+                cover_row:setValue(cover_on_now and _("开启") or _("关闭"))
                 refreshBootManage()
             end,
             { value_bold = cover_supported, arrow = cover_supported })
@@ -282,15 +288,9 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-        -- 0.7.77：屏保壁纸行改为「左：后端壁纸文件 / 右：同步按钮」版式，
-        -- 与测试管理页「前端日志文件」行同款（MB.ctl_row）。右侧「同步」按钮
-        -- 把后端 WebDAV /wallpaper 目录的壁纸拉到本机 <data>/xread/wallpaper/。
-        -- 0.7.79：按反馈去掉标签里「（本机 N 张）」括号内容，只留「后端壁纸文件」。
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = MB.group_title(_("屏保"))
         local wall_label = _("后端壁纸文件")
-        -- 0.7.84：与测试管理页同款 SegButton（cfont 15、圆角 6 黑边白底 120×seg_h），
-        -- 经 MB.ctl_row 排成左标签右按钮。
         local wall_btn = SegButton:new{
             text = _("同步"), width = math.min(ctl_w, Screen:scaleBySize(120)),
             height = seg_h, active = false,
@@ -306,8 +306,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-        -- 0.7.98：PIN 密码锁屏配置并入插件管理屏保区域；修改状态时原地更新取值，
-        -- 不再关闭重开整张插件管理面板。
         local pin_row, pin_change_row
         local function syncPinRows()
             local st = PinLock.ui_state()
@@ -394,8 +392,6 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             local top = UIManager:getTopmostVisibleWidget()
             local own_top = (top == self._home_view) or (top == self._shelf_view)
             local base_ui = self.ui or Context.current(self)
-            -- 0.7.55：只要 FileManager 已显示就直接进入目标页；0.7.51 等顶层必须等于
-            -- FileManager，会被启动期临时提示/浮层拖到数秒甚至几十秒，看起来像启动页没生效。
             local base_ready = base_ui ~= nil and UIManager:isWidgetShown(base_ui)
             if not own_top and not base_ready and (top == nil or (top ~= base_ui and top ~= Context.current(self))) then
                 if attempt < BOOT_RETRY_MAX then
@@ -580,7 +576,6 @@ install_about = function(XRead, env)
     local readable_error = env.readable_error
     function XRead:showAboutPanel(edge_panel)
         if self._about_panel_loading then return end
-        -- 关于本机已经在屏：直接回显，不重复建面板（避免旧面板/新面板交接闪一下）。
         if self._about_panel and self._about_panel.dialog
                 and not self._about_panel.dialog._miu_closed
                 and UIManager:isWidgetShown(self._about_panel.dialog) then
@@ -738,11 +733,6 @@ install_about = function(XRead, env)
             if self._more_panel_view == dialog then self._more_panel_view = nil end
             self._about_server_row = nil
             self._about_panel = nil
-            -- 0.7.80：关闭「关于本机」必须走与地址/账号/我的网络相同的
-            -- Modal.on_close → Repaint.close(dialog) 全量关闭路径，不能 defer。
-            -- defer 会冻结上屏且不标脏整屏；下一 tick 的检查更新卡片走 MessageBox
-            -- 的局部区域刷新，只画中间白卡，旧关于面板会留在屏上形成两层错位弹窗，
-            -- 关掉卡片后旧面板残影也不会被清掉（0.7.80 真机截图）。
             Repaint.close(dialog)
             UIManager:nextTick(fn)
         end
@@ -813,8 +803,6 @@ local function update_check_failure_text(reason)
     end
     return T(_("后端拒绝了这次检查更新：当前账号没有读取更新目录的权限。\n\n服务器返回：%1\n\n可以这样处理：\n· 在 NAS 的后端管理页，把这个账号加进 /plugin 目录的可读名单；\n· 或先用有权限的账号登录再检查；\n· 也可以把本地安装包放到插件目录（xread.koplugin）后，在「关于本机 → 检查更新」重试。"), text)
 end
--- 0.7.95：升级进度在墨水屏上刷新过快会残留旧帧/只剩残影，统一放慢到 1 秒一帧。
--- 子进程写进度、父进程读进度并上屏、同步回退三条路径共用同一节流间隔。
 local UPDATE_PROGRESS_INTERVAL_MS = 1000
 install_apply = function(XRead, env)
     local SHARED = env.SHARED
@@ -836,8 +824,6 @@ install_apply = function(XRead, env)
         end
         Timer.after("menu.update.interactive_lock", 40, done)
         local box
-        -- 0.7.67：检查中卡片自带「取消」三段式按钮；用户取消/关掉后，晚到的结果
-        -- 与失败原因都静默丢弃，不再另弹新窗（避免又回到「关一个、弹一个」观感）。
         local cancelled = false
         local function clear_box_ref()
             cancelled = true
@@ -920,8 +906,6 @@ install_apply = function(XRead, env)
             title = _("检查更新"),
             msg = _("正在检查更新…"),
             note = _("正在连接更新服务，请稍候。"),
-            -- 检查中 / 最新版本结果 / 新版本确认共用同一张固定尺寸卡片：无 note 的
-            -- 结果阶段仍保留一行 note 高度，卡片高度与居中落点不变，只换中间内容。
             reserve_note = true,
             dismissable = true,
             buttons = {
@@ -960,9 +944,6 @@ install_apply = function(XRead, env)
             if UIManager:isWidgetShown(existing) then return end
             self._update_confirm_box = nil
         end
-        -- 0.7.80：检查更新的「正在检查→结果/无更新→发现新版本确认」必须复用
-        -- 同一张 MessageBox(Card)，只 setContent 改中间内容；找不到旧卡时也走
-        -- 同一条 MessageBox.show（不再另起一个 MessageBox.confirm 实例）。
         local candidate = existing_box
         if not (candidate and not candidate._closed and UIManager:isWidgetShown(candidate)) then
             candidate = self._update_check_box

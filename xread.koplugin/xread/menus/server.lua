@@ -12,11 +12,6 @@ local T = require("ffi/util").template
 local MessageBox = require("xread.ui.message_box")
 local Repaint = require("xread.xreadui.repaint")
 local M = {}
--- 0.7.13：把用户可能整条粘贴的地址拆成 host / port / path 三段。
--- 地址栏以前只按 "ip:port" 解析：粘贴 http://192.168.31.65:7777/#/ 会拼成
--- http://http://192.168.31.65:7777/#/:7777，保存后所有接口都失败；回显也还原不回去。
--- 归一化规则：#/ 是前端路由不是接口根，去掉；scheme 由调用方单独取；
--- 空端口返回 ""（不猜 80/443，避免把 http 的 80 写成 :443）。
 local function split_address(addr)
     local s = tostring(addr or ""):gsub("%s", ""):gsub("：", ":"):gsub("／", "/")
     s = s:gsub("^%a[%w+.-]*://", "")
@@ -42,7 +37,6 @@ function M.setup(env)
     local display_address = env.display_address
     local PAGE_MODES = env.PAGE_MODES
     function XRead:showPageManage()
-        -- 4 种翻页分区方案：点条目即选中并生效（阅读中即时重注册分区）
         local cur = self:currentPageMode()
         local items = {}
         for key, mode in pairs(PAGE_MODES) do
@@ -53,7 +47,6 @@ function M.setup(env)
                 selected = key == cur,
             }
         end
-        -- 稳定排序：默认方案在前，其余按字母
         table.sort(items, function(a, b)
             if (a.key == "default") ~= (b.key == "default") then return a.key == "default" end
             return a.key < b.key
@@ -74,11 +67,9 @@ function M.setup(env)
         })
     end
     function XRead:showServerManage()
-        -- 0.6.230：卡片骨架在 xread.ui.form_panel，这里只声明地址两个字段
         local FormPanel = require("xread.ui.form_panel")
         local draft = self._server_draft
         if not draft then
-            -- 与设置页共用同一份地址解析，避免两处规则不一致
             local ip, port = self:serverAddressParts()
             draft = {
                 ip = tostring(ip or ""),
@@ -99,22 +90,16 @@ function M.setup(env)
             },
             reopen = function() self:showServerManage() end,
             on_save = function(d)
-                -- 真正的写入/探活逻辑在 applyServerAddress（设置页的地址/端口也用它）
                 self:applyServerAddress(d.ip, d.port)
                 self._server_draft = nil
             end,
             on_after_close = function()
                 self._server_draft = nil
-                -- 0.7.14：页面关掉时把「已连接/已断开/连接中」再推一次顶栏。
-                -- 探活结论常在页面还开着时就回来了，弹层压着首页，回到首页未必重绘头部；
-                -- 这里补推当前状态，且顶栏还没确认连通时真探一次——不等下一拍心跳。
                 self:flushConnStatus("server_page")
             end,
         }
     end
     function XRead:showShelfManage()
-        -- 0.7.19：原来不探活直接在 UI 线程同步 getBookshelf（无网时冻 12s 超时后误报「书架为空」）。
-        -- 改成与首页/书架同一套：先 2.5s 探活，通过后再走后台协程。
         self:withBackend(function()
             self:runQuiet(function()
                 if not self:ensureLogin() then return end
@@ -161,10 +146,7 @@ function M.setup(env)
         if page < 1 then page = 1 end
         if page > page_count then page = page_count end
         local dialog  -- forward
-        local function refresh(new_page)
-            if dialog then Repaint.close(dialog) end
-            self:_showShelfManageDialog(books, selected, new_page or page)
-        end
+        local refresh, hint_tb, page_label, prev_btn, next_btn
         local BookRow = InputContainer:extend{
             text = nil, checked = false, width = nil, height = nil, callback = nil,
         }
@@ -199,31 +181,74 @@ function M.setup(env)
                 },
             }
             self[1] = self.frame
+            self.mark_widget = mark
             self.dimen = Geom:new{ w = self.width, h = self.height }
             self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+        end
+        function BookRow:setChecked(checked)
+            self.checked = checked == true
+            if self.mark_widget then
+                self.mark_widget:setText(self.checked and _("☑") or _("☐"))
+            end
+            if self.frame then
+                self.frame.background = self.checked and Blitbuffer.COLOR_GRAY_E or Blitbuffer.COLOR_WHITE
+            end
         end
         function BookRow:onTap()
             if self.callback then self.callback() end
             return true
         end
-        local first = (page - 1) * rows_per_page + 1
-        local last = math.min(#books, first + rows_per_page - 1)
-        local rows = VerticalGroup:new{ align = "left" }
-        for i = first, last do
-            local book = books[i]
-            local url = tostring(book.bookUrl or book.name or i)
-            rows[#rows + 1] = BookRow:new{
-                text = (book.name or "?") .. "　" .. (book.author or ""),
-                checked = selected[url] == true,
-                width = inner_w, height = row_h,
-                callback = function()
-                    selected[url] = not selected[url]
-                    refresh()
-                end,
-            }
-        end
         local sel_count = 0
         for _ in pairs(selected) do sel_count = sel_count + 1 end
+        local rows = VerticalGroup:new{ align = "left" }
+        hint_tb = TextBoxWidget:new{
+            text = T(_("已选 %1 本 · 第 %2 / %3 页"), sel_count, page, page_count)
+                .. _("　点条目勾选/取消；点卡片外或「返回」关闭"),
+            face = face_hint, width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY,
+        }
+        local function updateHint()
+            local n = 0
+            for _ in pairs(selected) do n = n + 1 end
+            hint_tb:setText(T(_("已选 %1 本 · 第 %2 / %3 页"), n, page, page_count)
+                .. _("　点条目勾选/取消；点卡片外或「返回」关闭"))
+        end
+        local function fillPage(new_page)
+            page = math.max(1, math.min(page_count, new_page or page))
+            rows:clear()
+            local first = (page - 1) * rows_per_page + 1
+            local last = math.min(#books, first + rows_per_page - 1)
+            for i = first, last do
+                local book = books[i]
+                local url = tostring(book.bookUrl or book.name or i)
+                local row
+                row = BookRow:new{
+                    text = (book.name or "?") .. "　" .. (book.author or ""),
+                    checked = selected[url] == true,
+                    width = inner_w, height = row_h,
+                    callback = function()
+                        selected[url] = not selected[url]
+                        row:setChecked(selected[url] == true)
+                        updateHint()
+                        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
+                    end,
+                }
+                rows[#rows + 1] = row
+            end
+            for _i = last - first + 2, rows_per_page do
+                rows[#rows + 1] = VerticalSpan:new{ width = row_h }
+            end
+            rows:resetLayout()
+            page_label:setText(tostring(page) .. " / " .. tostring(page_count))
+            if page > 1 then prev_btn:enable() else prev_btn:disable() end
+            if page < page_count then next_btn:enable() else next_btn:disable() end
+            updateHint()
+        end
+        refresh = function(new_page)
+            local target = new_page or page
+            if target < 1 or target > page_count or target == page then return end
+            fillPage(target)
+            if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
+        end
         local function doDelete()
             local urls = {}
             local by_url = {}
@@ -258,8 +283,6 @@ function M.setup(env)
                         end
                         Trapper:clear()
                         if fail_n > 0 then self:showInfo(T(_("删除失败 %1 本"), fail_n)) end
-                        -- 本地书架缓存同步清掉：否则退回首页还是旧列表（删了还在）
-                        -- 「刚读的书在最前」的排序（被删的书后端不再返回，merge 会自然剔除）。
                         local local_before = nil
                         Safe.safe(function() local_before = self.meta_cache:getShelf(nil) end)
                         Safe.safe(function() self.meta_cache:clearShelf() end)
@@ -271,7 +294,6 @@ function M.setup(env)
                             end
                         end)
                         self._home_refresh_at = 0
-                        -- 重开时重新拉书架
                         self:showShelfManage()
                     end)
                 end,
@@ -286,7 +308,6 @@ function M.setup(env)
                 if selected[url] then targets[#targets + 1] = book end
             end
             if #targets == 0 then self:showInfo(_("先勾选要移动的书")); return end
-            -- 0.7.19：先探活再拉分组，避免无网时在 UI 线程同步等超时（同 showShelfManage）
             self:withBackend(function()
                 self:runQuiet(function()
                     if not self:ensureLogin() then return end
@@ -332,7 +353,6 @@ function M.setup(env)
                 end)
             end)
         end
-        -- 底部按钮行
         local del_btn = Button:new{
             text = _("删除所选"), width = (inner_w - Screen:scaleBySize(20)) / 2, height = btn_h,
             text_font_size = 17, bordersize = 1, radius = 6,
@@ -343,27 +363,27 @@ function M.setup(env)
             text_font_size = 17, bordersize = 1, radius = 6,
             callback = function() doMoveGroup() end,
         }
-        local prev_btn = Button:new{
+        prev_btn = Button:new{
             text = _("上一页"), width = Screen:scaleBySize(120), height = btn_h,
             text_font_size = 15, bordersize = 1, radius = 6,
             enabled = page > 1,
             callback = function() refresh(page - 1) end,
         }
-        local next_btn = Button:new{
+        next_btn = Button:new{
             text = _("下一页"), width = Screen:scaleBySize(120), height = btn_h,
             text_font_size = 15, bordersize = 1, radius = 6,
             enabled = page < page_count,
             callback = function() refresh(page + 1) end,
         }
-        local page_label = TextWidget:new{
+        page_label = TextWidget:new{
             text = tostring(page) .. " / " .. tostring(page_count),
             face = face_row, fgcolor = Blitbuffer.COLOR_BLACK,
         }
+        fillPage(page)
         local back_btn = Button:new{
             text = _("返回"), width = Screen:scaleBySize(100), height = btn_h,
             text_font_size = 15, bordersize = 1, radius = 6,
             callback = function()
-                -- 兜底成整屏 partial，卡片细边框以灰影留在正文上。必须给 full。
                 if dialog then Repaint.close(dialog) end
             end,
         }
@@ -378,11 +398,7 @@ function M.setup(env)
                     width = inner_w, fgcolor = Blitbuffer.COLOR_BLACK,
                 },
                 HorizontalSpan:new{ width = Screen:scaleBySize(10) },
-                TextBoxWidget:new{
-                    text = T(_("已选 %1 本 · 第 %2 / %3 页"), sel_count, page, page_count)
-                        .. _("　点条目勾选/取消；点卡片外或「返回」关闭"),
-                    face = face_hint, width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY,
-                },
+                hint_tb,
                 HorizontalSpan:new{ width = Screen:scaleBySize(10) },
                 LineWidget:new{ dimen = Geom:new{ w = inner_w, h = 1 }, background = Blitbuffer.COLOR_GRAY_D },
                 HorizontalSpan:new{ width = Screen:scaleBySize(10) },
@@ -407,7 +423,6 @@ function M.setup(env)
                 },
             },
         }
-        -- 0.7.92：卡片外区域才关闭，卡片内空白/子控件不关闭；触控-only 设备也必须能点卡片外关闭。
         local fsize = frame:getSize()
         local fw = math.min(sw, (fsize and tonumber(fsize.w)) or W)
         local fh = math.min(sh, (fsize and tonumber(fsize.h)) or sh)
@@ -416,14 +431,12 @@ function M.setup(env)
             y = math.max(0, math.floor((sh - fh) / 2)),
             w = fw, h = fh,
         }
-        -- 必须用实例（:new）入窗：直接 show 类不会跑 _init，手势广播会 ipairs(nil) 崩溃
         local DialogClass = InputContainer:extend{}
         function DialogClass:init()
             self.dimen = Geom:new{ w = sw, h = sh }
             if Device:hasKeys() then
                 self.key_events = { Close = { { Device.input.group.Back } } }
             end
-            -- 0.7.93：直接处理 Gesture，避免 Tap 广播误触书行 onTap。
             self.ges_events = {}
             self[1] = CenterContainer:new{ dimen = Geom:new{ w = sw, h = sh }, frame }
         end
@@ -437,7 +450,6 @@ function M.setup(env)
             end
             return false
         end
-        -- 子控件（书行/按钮）按自身范围先消费；未命中时卡片内吞掉、卡片外关闭
         function DialogClass:onTap(_arg, ges)
             local pos = (ges and ges.pos) or (_arg and _arg.pos)
             if pos and card_rect:contains(pos) then
@@ -448,21 +460,16 @@ function M.setup(env)
         end
         dialog = DialogClass:new{}
         UIManager:show(dialog)
-        -- 任务统一静默执行（不再有进度框），show 之后整体重绘一次，避免残影
         Repaint.setDirty(dialog, "full")
     end
     function XRead:serverAddressParts()
         local host, port, path = split_address(self:getSetting("address", ""))
-        -- 只有带路径时才把 path 拼回 ip 框，避免常见形态显示成 "192.168.31.65/…"
         if path ~= "" then host = host .. "/" .. path end
         return host, port
     end
     function XRead:applyServerAddress(ip, port)
-        -- 0.7.13：ip 入参可能是「192.168.31.65」，也可能是整条链接
-        -- （http://192.168.31.65:7777/#/）。统一拆开再校验，绝不直接拼字符串。
         local raw = tostring(ip or "")
         local scheme = raw:match("^(%a[%w+.-]*)://")
-        -- 只改端口时 raw 里没有 scheme：沿用当前设置，别把 https 降级成 http
         if not scheme then
             scheme = tostring(self:getSetting("address", "") or ""):match("^(%a[%w+.-]*)://")
         end
@@ -477,8 +484,6 @@ function M.setup(env)
             }
             return false
         end
-        -- 真机事故：地址被填成 127.0.0.0（本机地址应为 127.0.0.1）。它不是可连接的主机，
-        -- 探活永远失败，后台每次预取都刷一遍错误栈——这里直接拦下并说清正确写法。
         if host == "127.0.0.0" then
             self:showInfo{
                 msg = _("127.0.0.0 不是可连接的主机"),
@@ -505,7 +510,6 @@ function M.setup(env)
         if p ~= "" then addr = addr .. ":" .. p end
         if path ~= "" then addr = addr .. "/" .. path end
         self:saveSetting("address", addr)
-        -- 比较前把旧值也归一化（尾斜杠/# 残留不算「改过」，免得白白清一次登录态）
         local cur = tostring(self.client.address or ""):gsub("#.*$", ""):gsub("/+$", "")
         local changed = addr ~= cur
         if changed then
@@ -514,12 +518,8 @@ function M.setup(env)
             Safe.safe(function() self:_clearAuthState() end)
             if self.cover_cache then self.cover_cache.base_url = addr end
         end
-        -- 地址改动后：立刻解除「连不上」冷却，并异步测一次新地址
-        -- （以前要等到下一次点开页面才发现地址还是错的，且没有任何回执）
         self:clearBackendDown()
         if changed then
-            -- 0.7.14：地址一改，顶部立刻回到「连接中」，结论出来再写「已连接/已断开」。
-            -- 统一走 refreshConnStatus（同一时刻只认最后一次探活），回执仍在这里弹卡。
             self:refreshConnStatus("server_save", function(ok, reason)
                 if ok then
                     self:showInfo{
