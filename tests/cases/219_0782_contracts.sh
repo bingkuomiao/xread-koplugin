@@ -18,7 +18,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.7.110"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.0"' in meta, "版本号未推进到 0.7.92"
 
 settings = read("xread/core/settings_log.lua")
 assert "function XRead:shelfLayoutMode()" in settings, "缺少 shelfLayoutMode 设置读取入口"
