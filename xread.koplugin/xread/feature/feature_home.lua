@@ -685,9 +685,9 @@ function M.setup(env)
                         end
                         if pushed > 0 then MessageBox.toast(T(_("已同步 %1 本"), tostring(pushed)), 3) end
                     end
-                    Err.safe("misc", "home.refresh2", nil, function() self:_refreshHomeIfOpen() end)
+                    Repaint.debounce("home.sync.refresh", 0.01, function()
+                        Err.safe("misc", "home.refresh2", nil, function() self:_refreshHomeIfOpen() end); finish_sync() end)
                 end)
-                finish_sync()
             end)
         end, { on_fail = finish_sync })
         if not accepted then finish_sync() end

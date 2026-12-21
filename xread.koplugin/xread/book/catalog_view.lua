@@ -537,10 +537,11 @@ function CatalogView:init()
     local grid_filler = math.max(0, list_body_h - #chapter_rows * L.row_h)
     local grid_filler_span = VerticalSpan:new{ width = grid_filler }
     self._grid_filler = grid_filler_span
-    -- 章节区底色比格子深一档：格子之间露出来的那条就是缝；末行下方补底部分割线。
+    -- 章节区底色比格子略深一档（0xF4 浅灰，去掉旧 0xEE 粗灰边）：格子之间露出的就是缝；末行下方补底部分割线。
+    local LIST_GAP_BG = (type(Blitbuffer.colorFromRGBA) == "function" and Blitbuffer.colorFromRGBA(0xF4, 0xF4, 0xF4, 0xFF)) or (Blitbuffer.Color8 and Blitbuffer.Color8(0xF4)) or Blitbuffer.COLOR_GRAY_E
     local right = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
-        background = Blitbuffer.COLOR_GRAY_E,
+        background = LIST_GAP_BG,
         width = L.right_w, height = L.body_h,
         VerticalGroup:new{
             align = "left",

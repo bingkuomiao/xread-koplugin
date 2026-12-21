@@ -103,16 +103,17 @@ function Registry.batteryKey(value)
     return "battery-" .. tostring(level)
 end
 -- 0.6.302：非 SVG 资源（如后端品牌 logo 的 PNG）按文件名直接取，存在才返回路径。
+local missing_once, file_ok = {}, {}
+local function is_file(path) local v = file_ok[path]; if v == nil then v = lfs.attributes(path, "mode") == "file"; file_ok[path] = v end; return v end
 function Registry.asset(name)
-    name = tostring(name or "")
-    if name == "" then return nil end
+    name = tostring(name or ""); if name == "" then return nil end
     local path = icon_root .. name
-    if lfs.attributes(path, "mode") == "file" then return path end
-    return nil
+    local ok = file_ok[path]
+    if ok == nil then ok = lfs.attributes(path, "mode") == "file"; file_ok[path] = ok end
+    return ok and path or nil
 end
-local missing_once = {}
 local function image_widget(path, size)
-    if not (path and path ~= "" and lfs.attributes(path, "mode") == "file") then return nil end
+    if not (path and path ~= "" and is_file(path)) then return nil end
     local image
     local ok = Safe.safe(function()
         image = ImageWidget:new{
