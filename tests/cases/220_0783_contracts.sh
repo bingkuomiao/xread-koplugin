@@ -20,7 +20,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.0"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.1"' in meta, "版本号未推进到 0.7.92"
 
 # 1) 壁纸同步严格镜像
 sync = read("xread/core/wallpaper_sync.lua")
@@ -121,7 +121,7 @@ package.loaded["xread.net.api"] = {
 }
 package.loaded["ffi/MD5"] = { sumFile = function() return "0" end }
 local Sync = require("xread.core.wallpaper_sync")
-local r = Sync:new{}:sync{ timeout = 1 }
+local r = Sync:new{ net = package.loaded["xread.net.api"] }:sync{ timeout = 1 }
 assert(r.ok == true, "壁纸同步返回失败: " .. tostring(r.err))
 assert(r.downloaded == 1 and r.skipped == 1 and r.failed == 0, "同步计数错误")
 assert(r.removed == 3, "本地多余条目删除数错误: " .. tostring(r.removed))

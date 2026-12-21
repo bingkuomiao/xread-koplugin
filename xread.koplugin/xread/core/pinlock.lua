@@ -2,7 +2,7 @@ local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
 local Err = require("xread.core.err")
 local Plog = require("xread.core.plog")
-local Repaint = require("xread.xreadui.repaint")
+local Repaint; local ScreenClass
 local sha2 = require("ffi/sha2")
 local _ = require("gettext")
 local T = require("ffi/util").template
@@ -14,6 +14,11 @@ M.MAX_ATTEMPTS = 5
 M.COOLDOWN_SECONDS = 30
 M.COOLDOWN_TIMER = "pinlock.cooldown"
 M.BOOT_TIMER = "pinlock.boot"
+function M.set_ui(deps)
+    deps = deps or {}
+    Repaint = deps.repaint or Repaint
+    ScreenClass = deps.screen_class or ScreenClass
+end
 local runtime = {
     host = nil,
     loaded = false,
@@ -378,7 +383,6 @@ local function close_screen(notify_cancel, mode)
     end
 end
 local function create_screen(flow)
-    local ScreenClass = require("xread.ui.pinlock_screen")
     local screen = ScreenClass:new{
         title = flow.title, prompt = flow.prompt,
         input_text = input_display(flow), input_placeholder = runtime.input == "",

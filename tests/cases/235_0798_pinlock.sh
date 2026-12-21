@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.0"' in meta, "版本号未推进到 0.7.98"
+assert 'version = "0.8.1"' in meta, "版本号未推进到 0.7.98"
 
 sleep = read("xread/core/autosleep.lua")
 for token in (
@@ -31,7 +31,7 @@ for token in (
     "pinlock_locked", "MAX_ATTEMPTS = 5", "COOLDOWN_SECONDS = 30",
     "function M.on_suspend()", "function M.on_resume()", "function M.show_lock()",
     "function M.open_setup(", "popup_blocked", "function M.setup(plugin)",
-    'require("xread.ui.pinlock_screen")',
+    "function M.set_ui(deps)", "ScreenClass = deps.screen_class or ScreenClass",
 ):
     assert token in pin, "pinlock.lua 缺少契约: %s" % token
 assert "pin_set len=%d" in pin and "pin_set pin=" not in pin, "日志可能回显明文 PIN"

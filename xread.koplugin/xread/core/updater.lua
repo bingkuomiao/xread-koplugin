@@ -1,5 +1,4 @@
 local ltn12 = require("ltn12")
-local Net = require("xread.net.api")
 local json = require("xread.core.json")   -- 0.6.259：统一出口（内置 json 缺 decode 时回退 dkjson）
 local md5lib = require("ffi/MD5")     -- md5.sumFile(filename) -> hex string
 local lfs = require("libs/libkoreader-lfs")
@@ -81,15 +80,16 @@ function Updater:new(opts)
     opts = opts or {}
     local o = {}
     o.plugin_root = opts.plugin_root or Updater.getPluginRoot()
-    o.client = opts.client                -- xread/net/client.lua 实例（取 address）
+    o.client = opts.client; o.net = opts.net -- 网络能力由调用方注入，core 不反向依赖 net
     o.url_root = opts.url_root            -- raw 模式更新根目录（带尾斜杠）
     o.channel = opts.channel or Updater.defaultChannel or "stable"
     setmetatable(o, { __index = Updater })
     return o
 end
-local function httpGetRaw(url, timeout)
+local function httpGetRaw(net, url, timeout)
+    if type(net) ~= "table" or type(net.request) ~= "function" then return nil, "网络错误" end
     local chunks = {}
-    local ok, code = Net.request({
+    local ok, code = net.request({
         url = url,
         sink = ltn12.sink.table(chunks),
     }, timeout or 30)
@@ -128,14 +128,14 @@ function Updater:fetchUrl(rel, cache_bust)
         .. "&v=" .. tostring(cache_bust)
 end
 function Updater:httpFetchVia(builder, timeout)
-    local body, err = httpGetRaw(builder(), timeout)
+    local body, err = httpGetRaw(self.net, builder(), timeout)
     if not body and (err == "HTTP 401" or err == "HTTP 403") and self.client
             and self.client.username then
         local ok = guard(function()
             self.client:login(self.client.username, self.client.password)
         end)
         if ok then
-            return httpGetRaw(builder(), timeout)
+            return httpGetRaw(self.net, builder(), timeout)
         end
     end
     return body, err

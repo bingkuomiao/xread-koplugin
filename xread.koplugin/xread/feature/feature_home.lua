@@ -153,7 +153,7 @@ local function syncRemoteOrder(client, remote, local_books)
     return false, nil
 end
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local _watchMenuCloseRepaint
     local SHARED = env.SHARED
     SHARED.scheduleSilentOrderSync = function(plugin, delay)
         scheduleSilentOrderSync(plugin, delay)
@@ -350,7 +350,7 @@ function M.setup(env)
         end)
     end
     -- 首页点左上角标题：呼出 KOReader 原生菜单，并直接落进「阅读X」这一层
-    function XRead:_enterXReadMenuLevel(menu)
+    local function _enterXReadMenuLevel(self, menu)
         local container = menu and menu.menu_container
         local mm = container and container[1]
         if not mm then return false end
@@ -469,10 +469,10 @@ function M.setup(env)
                 if shown then
                     self._last_home_menu = menu
                     if Autotest.enabled() then Autotest.log("header_title menu_ok") end
-                    Err.safe("misc", "home.menu.watch", nil, function() self:_watchMenuCloseRepaint(menu) end)
+                    Err.safe("misc", "home.menu.watch", nil, function() _watchMenuCloseRepaint(self, menu) end)
                     -- 菜单画出来之后再进一层，落到「阅读X」的六条功能项上。
                     UIManager:nextTick(function()
-                        Err.safe("misc", "home.menu.enter", nil, function() self:_enterXReadMenuLevel(menu) end)
+                        Err.safe("misc", "home.menu.enter", nil, function() _enterXReadMenuLevel(self, menu) end)
                     end)
                     return
                 end
@@ -484,7 +484,7 @@ function M.setup(env)
         if Autotest.enabled() then Autotest.log("header_title fallback notice") end
         MessageBox.toast(_("系统菜单暂时打不开，请稍后再试"), 3)
     end
-    function XRead:_watchMenuCloseRepaint(menu)
+    function _watchMenuCloseRepaint(self, menu)
         self._menu_watch_gen = (self._menu_watch_gen or 0) + 1
         local gen = self._menu_watch_gen
         local ticks = 0

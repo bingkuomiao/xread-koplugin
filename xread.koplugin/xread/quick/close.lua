@@ -183,14 +183,13 @@ function M.setup(env)
             self:releaseReadingState("close_book", true)
         end
     end
-    function XRead:_endBookWaitToast()
+    local function _endBookWaitToast(self)
         local now = os.time()
         if (self._end_wait_toast_at or 0) >= now then return end
         self._end_wait_toast_at = now
         local unit = SHARED.is_comic and _("话") or _("章")
         guard(function() MessageBox.toast(T(_("正在加载下一%1…"), unit), 2.5) end)
     end
-    -- 读到本批末尾：若磁盘上已经追加了新章节，就热加载让用户接着往下翻
     -- 读到本批末尾：若磁盘上已经追加了新章节，就热加载让用户接着往下翻
     function XRead:onEndOfBook()
         local doc = Context.current(self).document
@@ -212,7 +211,7 @@ function M.setup(env)
             Plog.dlog("end_of_book", "wait_turning reason=%s file=%s",
                 tostring(SHARED._chapter_turn_reason),
                 tostring(tostring(path):match("[^/\\]+$")))
-            self:_endBookWaitToast()
+            _endBookWaitToast(self)
             return true
         end
         -- 0.6.236：续章必须从「屏上文档真正读到的最后一章」往后开，不能只看 doc_last （本地 TXT 一次拼多章，doc_last
@@ -234,7 +233,7 @@ function M.setup(env)
                 and (os.time() - pend_at) < END_TURN_DEDUPE_SEC then
                 Plog.dlog("end_of_book", "dedupe_pending target=%s age=%ds",
                     tostring(target), os.time() - pend_at)
-                self:_endBookWaitToast()
+                _endBookWaitToast(self)
                 return true
             end
             SHARED._end_turn_path, SHARED._end_turn_target, SHARED._end_turn_at =

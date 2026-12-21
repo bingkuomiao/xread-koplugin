@@ -15,7 +15,7 @@ local LocalIndex = require("xread.quick.local_index")
 local Timer = require("xread.core.timer")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local _whenReaderPainted
     local SHARED = env.SHARED
     function XRead:openLocalBook(path, after_open)
         if not path or path == "" then
@@ -37,7 +37,7 @@ function M.setup(env)
                 Context.current(self):switchDocument(path, true)
                 -- 换文档分支也要等新文档就绪再关本地书架： switchDocument 之后 document 短暂还是旧文档，立刻 after_open 会
                 -- 把书架关掉、露出下面的首页（就是「闪现我的首页」那一帧）。
-                if after_open then self:_whenReaderPainted(after_open, 0, path) end
+                if after_open then _whenReaderPainted(self, after_open, 0, path) end
                 return
             end
             if ReaderUI.instance ~= nil and tries < 20 then
@@ -51,14 +51,14 @@ function M.setup(env)
             Err.safe("misc", "quick.reader.show", nil, function() ReaderUI:showReader(path, nil, true) end)
             -- showReaderCoroutine 内部先 forceRePaint、再 nextTick 建阅读器； 关本地书架必须等阅读器真的上屏，否则关早了会露出下面的首页一帧
             -- （用户反馈「本地书架打开书籍，闪现我的首页页面」）。
-            if after_open then self:_whenReaderPainted(after_open, 0, path) end
+            if after_open then _whenReaderPainted(self, after_open, 0, path) end
         end
         UIManager:nextTick(doOpen)
     end
     -- 等到阅读器真正就绪、并且已经在窗口栈上，再执行回调（关本地书架）。 判定：ReaderUI.instance 有 document 且被 UIManager 显示；带 expected
     -- 时还要求 当前文档已经是目标文件（switchDocument 之后旧文档还会停留一小会儿）。 再多等两拍，确保正文首帧已经落到屏幕上。最多等 ~3s，超时也照常回调，
     -- 绝不把书架永久留在栈里。
-    function XRead:_whenReaderPainted(callback, tries, expected)
+    function _whenReaderPainted(self, callback, tries, expected)
         tries = tonumber(tries) or 0
         local ok_ui, ReaderUI = Err.safe("misc", "quick.readerui.load", nil, require, "apps/reader/readerui")
         local inst = ok_ui and ReaderUI and ReaderUI.instance
@@ -74,7 +74,7 @@ function M.setup(env)
             Err.safe("misc", "quick.callback", nil, callback)
             return
         end
-        Timer.fire("local_books", 0.05, function() self:_whenReaderPainted(callback, tries + 1) end)
+        Timer.fire("local_books", 0.05, function() _whenReaderPainted(self, callback, tries + 1) end)
     end
     -- 本地书架，用户想直接回首页得再点几层。这里给该阅读器实例挂一个 onClose 前置： 只要这本是从本地书架打开的，就改走 closeBookToHome。
     -- 注意：closeBookToHome 内部会调 ui:onHome / ui:onClose，用 _local_exit_busy 防止递归。

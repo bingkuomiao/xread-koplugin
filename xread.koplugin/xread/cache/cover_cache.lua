@@ -205,7 +205,7 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
         local cw = math.max(max_w, math.ceil(sw * factor))
         local ch = math.max(max_h, math.ceil(sh * factor))
         local filled = RenderImage:scaleBlitBuffer(source, cw, ch, true)
-        local out = Blitbuffer.new(max_w, max_h, filled:getType())
+        local out = Blitbuffer.new(max_w, max_h, Blitbuffer.TYPE_BB8) -- 0.8.1: 灰度 PNG，体积约减 3 倍、解码更快
         local ox = math.floor((cw - max_w) / 2)
         local oy = math.floor((ch - max_h) / 2)
         out:blitFrom(filled, 0, 0, ox, oy, max_w, max_h)

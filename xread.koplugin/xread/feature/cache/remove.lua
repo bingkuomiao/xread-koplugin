@@ -11,7 +11,7 @@ local MessageBox = require("xread.ui.message_box")
 local guard = require("xread.feature.cache.guard")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local _doRemoveBook
     local SHARED = env.SHARED
     local removeBookCacheFiles = env.removeBookCacheFiles
     function XRead:_confirmRemoveBook(book)
@@ -29,13 +29,13 @@ function M.setup(env)
             sticky = true,
             callback = function(ok)
                 if not ok then return end
-                self:_doRemoveBook(book)
+                _doRemoveBook(self, book)
             end,
         }
         self._remove_confirm_box = box
     end
     -- 删除的实际执行体（确认框之后走这里；自动用例也直接调它）
-    function XRead:_doRemoveBook(book)
+    function _doRemoveBook(self, book)
                 self:runQuiet(function()
                     local del_ok = self.client:deleteBook(book)
                     if Autotest.enabled() then
@@ -73,7 +73,7 @@ function M.setup(env)
                         self:showInfo(_("移除失败"))
                     end
                 end)
-    end
+    end; XRead._doRemoveBook = _doRemoveBook
     --- 删除一本书后重建当前可见的书架 / 首页。
     -- @param book        被删的书（用于兜底过滤）
     -- @param fresh_books 删除后重新拉到的书架（可能为 nil：网络失败时用本地缓存）

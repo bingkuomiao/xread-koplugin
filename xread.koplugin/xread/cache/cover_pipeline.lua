@@ -108,8 +108,8 @@ function XRead:_queueMissingCovers(books, first, last, layout, miui_books, view,
     local queue = {}
     for i = first, last do
         local book = books[i]
-        if book and not self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h)
-            and self.cover_cache:sourceFor(book) then
+        if book and not (miui_books and miui_books[i] and miui_books[i].cover_path)
+            and not self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h) and self.cover_cache:sourceFor(book) then
             queue[#queue + 1] = { i = i, book = book }
         end
     end

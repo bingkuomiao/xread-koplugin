@@ -29,7 +29,7 @@ local guard = Err.scope("toolbar", "toolbar.guard").safe
 local wallClock = WallClock.now
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local _showLegacyQuickPanel
     local SHARED = env.SHARED
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
@@ -254,7 +254,7 @@ function XRead:showMiuiToolbar()
     if not panel then
         logger.warn("xread miui toolbar failed:", tostring(err))
         self:showInfo(_("工具栏打开失败，已改用旧面板"))
-        return self:_showLegacyQuickPanel()
+        return _showLegacyQuickPanel(self)
     end
     -- 打开后只回显已知连接状态，不在 UI 线程重新探测。
     -- 原来这里每呼出一次工具栏就同步打 2 个请求（各 3s 超时，最坏阻塞 6s），
@@ -353,9 +353,9 @@ function XRead:showQuickPanel()
     if os.getenv("XREAD_PANEL_LEGACY") ~= "1" then
         return self:showMiuiToolbar()
     end
-    return self:_showLegacyQuickPanel()
+    return _showLegacyQuickPanel(self)
 end
-function XRead:_showLegacyQuickPanel()
+function _showLegacyQuickPanel(self)
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
     local font_size = 23
     guard(function()

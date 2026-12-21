@@ -1,6 +1,6 @@
 -- xread.koplugin/xread/menus/update_wallpaper.lua
 -- 0.7.92：从 menus/update.lua 拆出的屏保壁纸同步（子进程/进度/结果回收）。
-local M = {}
+local Net = require("xread.net.api"); local M = {}
 function M.setup(XRead, env, deps)
     local Subproc = deps.Subproc
     local json_update = deps.json_update
@@ -30,7 +30,7 @@ function M.setup(XRead, env, deps)
                 client:syncSettings(function(k, d) return plugin:getSetting(k, d) end,
                     { detach = true })
             end
-            local Sync = require("xread.core.wallpaper_sync"):new{ client = client }
+            local Sync = require("xread.core.wallpaper_sync"):new{ client = client, net = Net }
             return Sync:sync{ on_progress = on_progress, timeout = 30 }
         end)
         local payload
@@ -117,7 +117,7 @@ function M.setup(XRead, env, deps)
             if client and client.syncSettings then
                 client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
             end
-            local Sync = require("xread.core.wallpaper_sync"):new{ client = client }
+            local Sync = require("xread.core.wallpaper_sync"):new{ client = client, net = Net }
             local res = Sync:sync{ timeout = 20 }
             if res.ok then finish(true, res) else finish(false, res) end
         end)

@@ -301,7 +301,7 @@ function M.setup(env)
     -- 自带「点页尾切换底栏模式」的分区（readerfooter_tap），点几次就把 footer 切到
     -- off（view.footer_visible=false），插件定制的「章节名+页码」也没了； 用户自己也不确定是不是误触。两道保险：main.lua 的
     -- xread_footer_guard 分区吞掉 页尾条上的点击；这里再挂一个低频看门狗，任何路径把底栏切走都按设置挂回来。
-    function XRead:_footerModeDrifted()
+    local function _footerModeDrifted(self)
         local view = Context.current(self) and Context.current(self).view
         local footer = view and view.footer
         if not footer then return false end
@@ -317,7 +317,7 @@ function M.setup(env)
         if not (Context.current(self) and Context.current(self).document) then return false end
         -- 「页尾页码」在正文设置里被关掉时不再强行显示
         if self:getSetting("reader_footer", "1") == "0" then return false end
-        if not self:_footerModeDrifted() then return false end
+        if not _footerModeDrifted(self) then return false end
         local before
         guard(function()
             before = tostring(Context.current(self).view.footer and Context.current(self).view.footer.mode)

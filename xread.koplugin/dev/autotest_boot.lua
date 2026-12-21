@@ -11,7 +11,7 @@ local Safe = Err.scope("dev.autotest_boot")
 local UIManager = require("ui/uimanager")
 local Trapper = require("ui/trapper")
 local LuaSettings = require("luasettings")
-local Client = require("xread.net.client")
+local Client = require("xread.net.client"); local Net = require("xread.net.api")
 local Repaint = require("xread.xreadui.repaint")
 local BookFilter = require("xread.book.book_filter")
 local SHARED = require("xread.core.shared")
@@ -92,7 +92,7 @@ function M.run(ctx)
                         c:login(tostring(st:readSetting("username") or ""),
                             tostring(st:readSetting("password") or ""))
                     end)
-                    return require("xread.core.updater"):new{ client = c }
+                    return require("xread.core.updater"):new{ client = c, net = Net }
                 end)
                 if not ok then
                     Autotest.log("update init failed: " .. tostring(updater))
@@ -138,7 +138,7 @@ function M.run(ctx)
         -- checkLocal 自动发现并安装（不联网）
         autotest_go(function()
             self:runQuiet(function()
-                local updater = require("xread.core.updater"):new{ client = self.client }
+                local updater = require("xread.core.updater"):new{ client = self.client, net = Net }
                 local manifest, info = updater:checkLocal()
                 if not manifest then
                     Autotest.log("localupdate: no newer local package")

@@ -41,7 +41,7 @@ local function progressText(done, total)
     return T(_("正在下载 %1%（%2/%3）"), tostring(pct), tostring(done), tostring(total))
 end
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local _doDownloadBook
     local BOOK_DIR = Paths.bookDir()
     local bookCacheStem = env.bookCacheStem
     local fileSize = env.fileSize
@@ -97,11 +97,11 @@ function M.setup(env)
             note = note,
             ok_text = exists and _("覆盖") or _("下载"),
             callback = function(ok)
-                if ok then self:_doDownloadBook(book) end
+                if ok then _doDownloadBook(self, book) end
             end,
         }
     end
-    function XRead:_doDownloadBook(book)
+    function _doDownloadBook(self, book)
         -- 0.7.68：单飞锁（与 downloadBookToDevice 同一张表，防竞态重复进入）
         local stem_lock
         guard(function() stem_lock = bookCacheStem(book) end)

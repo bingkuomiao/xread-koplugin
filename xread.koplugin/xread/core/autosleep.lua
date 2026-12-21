@@ -407,19 +407,8 @@ resume_reconnect = function(attempt)
                     if ready ~= true then schedule_resume_retry(attempt) end
                 end, attempt < 3)
         elseif type(plugin.pushConnStatus) == "function" then
-            plugin:pushConnStatus(nil)
-            local probe = require("xread.net.backend_probe")
-            local addr = type(plugin.backendAddress) == "function" and plugin:backendAddress() or ""
-            if addr ~= "" then
-                probe.check(addr, 2.5, function(ready)
-                    if type(plugin.pushConnStatus) == "function" then
-                        plugin:pushConnStatus(ready == true)
-                    end
-                    if ready ~= true then schedule_resume_retry(attempt) end
-                end)
-            else
-                plugin:pushConnStatus(false)
-            end
+            -- 兼容旧宿主：没有 refreshConnStatus 时直接标记未知/断开，core 不反向加载 net。
+            plugin:pushConnStatus(false)
         end
     end)
     return ok == true

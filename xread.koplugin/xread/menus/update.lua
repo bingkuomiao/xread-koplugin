@@ -16,20 +16,45 @@ local MessageBox = require("xread.ui.message_box")
 local Perf = require("xread.core.perf")
 local ProgressToast = require("xread.ui.progress_toast")
 local Repaint = require("xread.xreadui.repaint")
-local PinLock = require("xread.core.pinlock")
+local PinLock = require("xread.core.pinlock"); local Net = require("xread.net.api")
 local Err = require("xread.core.err")
 local guard = Err.scope("update", "update.guard").safe
 local checkUpdateBest
+local _update_check_seq = 0
+local function update_result_path()
+    _update_check_seq = _update_check_seq + 1
+    local dir = os.getenv("TMPDIR")
+    if not dir or dir == "" then dir = "/tmp" end
+    return string.format("%s/xread_update_check_%d_%d.json", dir, os.time(), _update_check_seq)
+end
+local function childUpdateCheck(self, result_path)
+    local function writeResult(tbl)
+        local ok_enc, text = guard(function() return json_update.encode(tbl) end)
+        if ok_enc and type(text) == "string" then Subproc.writeAtomic(result_path, text) end
+    end
+    local ok, res, res_err = guard(function()
+        local client = self.client
+        client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
+        local updater = require("xread.core.updater"):new{ client = client, net = Net }
+        local manifest, info = checkUpdateBest(updater)
+        return { ok = true, manifest = manifest, info = info }
+    end)
+    if ok and type(res) == "table" then
+        writeResult(res)
+    else
+        writeResult({ ok = false, err = tostring(res_err or res) })
+    end
+end
 local function runUpdateCheckAsync(plugin, on_done, timeout_s)
     local function finish(...)
         local ok_cb, e = guard(on_done, ...)
         if not ok_cb then logger.warn("xread update check callback error:", tostring(e)) end
     end
     if Subproc.available() then
-        local result_path = plugin:_updateResultPath()
+        local result_path = update_result_path()
         local pid = Subproc.start{
             path = result_path, log_tag = "update_check",
-            child = function() plugin:_childUpdateCheck(result_path) end,
+            child = function() childUpdateCheck(plugin, result_path) end,
         }
         if pid then
             Subproc.watch(pid, {
@@ -53,7 +78,7 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
         end
     end
     local ok, manifest, info = guard(function()
-        local updater = require("xread.core.updater"):new{ client = plugin.client }
+        local updater = require("xread.core.updater"):new{ client = plugin.client, net = Net }
         plugin.client:syncSettings(function(k, d) return plugin:getSetting(k, d) end)
         return checkUpdateBest(updater)
     end)
@@ -452,20 +477,15 @@ install_update_check = function(XRead, env)
             },
         }
     end
+    -- 0.8.0 架构收敛：更新检查内部步骤改为闭包内局部函数，不再挂到 XRead。
+    local runUpdateCheck
     function XRead:quietUpdateCheck(delay)
         if os.getenv("XREAD_NO_UPDATER") == "1" then return end
         if self._update_check_started then return end
         self._update_check_started = true
-        Timer.after("menu.update.quiet_check", delay or 45, function() self:_runUpdateCheck() end)
+        Timer.after("menu.update.quiet_check", delay or 45, function() runUpdateCheck(self) end)
     end
-    local _update_check_seq = 0
-    function XRead:_updateResultPath()
-        _update_check_seq = _update_check_seq + 1
-        local dir = os.getenv("TMPDIR")
-        if not dir or dir == "" then dir = "/tmp" end
-        return string.format("%s/xread_update_check_%d_%d.json", dir, os.time(), _update_check_seq)
-    end
-    function XRead:_handleUpdateResult(manifest, info)
+    local function handleUpdateResult(self, manifest, info)
         if Autotest.enabled() then
             Autotest.log("update_checked newer=" .. tostring(info.newer)
                 .. " local=" .. tostring(info.local_version)
@@ -485,28 +505,10 @@ install_update_check = function(XRead, env)
             end
         end
     end
-    function XRead:_childUpdateCheck(result_path)
-        local function writeResult(tbl)
-            local ok_enc, text = guard(function() return json_update.encode(tbl) end)
-            if ok_enc and type(text) == "string" then Subproc.writeAtomic(result_path, text) end
-        end
-        local ok, res, res_err = guard(function()
-            local client = self.client
-            client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
-            local updater = require("xread.core.updater"):new{ client = client }
-            local manifest, info = checkUpdateBest(updater)
-            return { ok = true, manifest = manifest, info = info }
-        end)
-        if ok and type(res) == "table" then
-            writeResult(res)
-        else
-            writeResult({ ok = false, err = tostring(res_err or res) })
-        end
-    end
-    function XRead:_runUpdateCheckSyncLegacy()
+    local function runUpdateCheckSyncLegacy(self)
         Trapper:wrap(function()
             local ok, updater = guard(function()
-                return require("xread.core.updater"):new{ client = self.client }
+                return require("xread.core.updater"):new{ client = self.client, net = Net }
             end)
             if not ok then Trapper:clear() return end
             if not self.client.accessToken then
@@ -529,22 +531,22 @@ install_update_check = function(XRead, env)
                 logger.warn("xread quiet update check failed:", tostring(ok_check and "no manifest" or manifest))
                 return
             end
-            self:_handleUpdateResult(manifest, info)
+            handleUpdateResult(self, manifest, info)
         end)
     end
-    function XRead:_runUpdateCheck()
+    runUpdateCheck = function(self)
         Perf.begin("update_check")
         if not Subproc.available() then
-            self:_runUpdateCheckSyncLegacy()
+            runUpdateCheckSyncLegacy(self)
             return
         end
-        local result_path = self:_updateResultPath()
+        local result_path = update_result_path()
         local pid = Subproc.start{
             path = result_path, log_tag = "update_check",
-            child = function() self:_childUpdateCheck(result_path) end,
+            child = function() childUpdateCheck(self, result_path) end,
         }
         if not pid then
-            self:_runUpdateCheckSyncLegacy()
+            runUpdateCheckSyncLegacy(self)
             return
         end
         Subproc.watch(pid, {
@@ -553,7 +555,7 @@ install_update_check = function(XRead, env)
                 local ok_dec, data = guard(function() return json_update.decode(text) end)
                 Perf.finish("update_check", "via=subprocess")
                 if ok_dec and type(data) == "table" and data.ok and data.manifest and data.info then
-                    self:_handleUpdateResult(data.manifest, data.info)
+                    handleUpdateResult(self, data.manifest, data.info)
                 else
                     logger.warn("xread quiet update check failed (child):",
                         tostring(ok_dec and data and data.err or "no result"))
@@ -568,6 +570,7 @@ install_update_check = function(XRead, env)
 end
 install_about = function(XRead, env)
     local readable_error = env.readable_error
+    local fetchAboutServerVersion
     function XRead:showAboutPanel(edge_panel)
         if self._about_panel_loading then return end
         if self._about_panel and self._about_panel.dialog
@@ -578,7 +581,7 @@ install_about = function(XRead, env)
         self._about_panel_loading = true
         self._about_panel_edge = edge_panel == true
         Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end)
-        local updater = require("xread.core.updater"):new{ client = self.client }
+        local updater = require("xread.core.updater"):new{ client = self.client, net = Net }
         local plugin_v = updater:getLocalVersion() or _("未知")
         local fw = nil
         guard(function()
@@ -598,9 +601,9 @@ install_about = function(XRead, env)
             self._about_panel_loading = false
             self:_showAboutPanel()
         end)
-        Timer.after("menu.update.about_fetch", 0.3, function() self:_fetchAboutServerVersion() end)
+        Timer.after("menu.update.about_fetch", 0.3, function() fetchAboutServerVersion(self) end)
     end
-    function XRead:_fetchAboutServerVersion()
+    fetchAboutServerVersion = function(self)
         if self._about_server_fetching then return end
         self._about_server_fetching = true
         local function setRowLabel(label)
@@ -865,7 +868,7 @@ install_apply = function(XRead, env)
             if reason:find("没有检查可用的最新版本", 1, true) then
                 logger.warn("xread update check no package:", tostring(reason))
                 local ok_u, updater = guard(function()
-                    return require("xread.core.updater"):new{ client = self.client }
+                    return require("xread.core.updater"):new{ client = self.client, net = Net }
                 end)
                 local local_v = ok_u and updater and updater:getLocalVersion() or nil
                 show_result(local_v and T(_("当前 %1 已是最新版本"), tostring(local_v))
@@ -1014,7 +1017,7 @@ install_apply = function(XRead, env)
         local ok, res, res_err = guard(function()
             local client = plugin.client
             client:syncSettings(function(k, d) return plugin:getSetting(k, d) end, { detach = true })
-            local updater = require("xread.core.updater"):new{ client = client }
+            local updater = require("xread.core.updater"):new{ client = client, net = Net }
             local changed, skipped
             if manifest.local_file then
                 changed, skipped = updater:applyLocalPackage(manifest, on_progress)
@@ -1035,7 +1038,7 @@ install_apply = function(XRead, env)
     end
     local function runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s)
         if not Subproc.available() then return false end
-        local result_path = plugin:_updateResultPath()
+        local result_path = update_result_path()
         local progress_path = result_path .. ".progress"
         local pid = Subproc.start{
             path = result_path, log_tag = "update_install",
@@ -1132,7 +1135,7 @@ install_apply = function(XRead, env)
             end, 600)
         if started then return end
         self:runQuiet(function()
-            local updater = require("xread.core.updater"):new{ client = self.client }
+            local updater = require("xread.core.updater"):new{ client = self.client, net = Net }
             local last_t = 0
             local last_text
             local function on_progress_sync(done, total, path)

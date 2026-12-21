@@ -32,9 +32,7 @@ expected = {
     "refreshHomeForShelfLayout",
     "bootTarget", "showBootManage", "applyBootTarget",
     "_notifyUpdateWhenHomeReady", "notifyUpdateAvailable", "quietUpdateCheck",
-    "_updateResultPath", "_handleUpdateResult", "_childUpdateCheck",
-    "_runUpdateCheckSyncLegacy", "_runUpdateCheck",
-    "showAboutPanel", "_fetchAboutServerVersion", "_showAboutPanel",
+    "showAboutPanel", "_showAboutPanel",
     "checkForUpdateInteractive", "confirmUpdate", "applyUpdateFlow",
     "showTestManage",
     "showPageManage", "showServerManage", "showShelfManage", "_showShelfManageDialog",
@@ -74,13 +72,13 @@ missing = expected - set(found)
 extra = set(found) - expected
 assert not missing, f"菜单方法丢失: {sorted(missing)}"
 assert not extra, f"出现计划外菜单方法: {sorted(extra)}"
-assert len(found) == 31, f"菜单方法数量应为 31（含 0.7.86 refreshHomeForShelfLayout），实际 {len(found)}"
+assert len(found) == 25, f"菜单方法数量应为 25（0.8.0 更新检查/关于内部步骤改为闭包局部函数），实际 {len(found)}"
 wp_text = (root / "xread" / "menus" / "update_wallpaper.lua").read_text(encoding="utf-8")
 assert "function XRead:syncWallpapers()" in wp_text, "缺少壁纸同步菜单方法 syncWallpapers"
 assert len(wp_text.splitlines()) <= 1153, "update_wallpaper.lua 超过 1153 行"
 assert "function M.setup(XRead, env, deps)" in wp_text, "update_wallpaper 缺少 setup 入口"
 
-print("menu_spec_split=1 methods=31 modules=%d" % len(modules))
+print("menu_spec_split=1 methods=25 modules=%d" % len(modules))
 PY
 [ "$?" -eq 0 ] || fail "菜单规格拆分契约未通过"
 

@@ -1,17 +1,7 @@
 -- 共享 widget 原语：可点击容器、偏移容器、圆角封面、定尺白框。
---
--- 这些容器以前在每个视图文件里各写一份，语义还会悄悄漂移：
---   TapBox           home_view / full_shelf_view / reader_toolbar /
---                    quick_panel / reading_stats 共 5 份
---   OffsetContainer  home_view / full_shelf_view / reader_toolbar 共 3 份
---   RoundedImage     home_view / full_shelf_view 共 2 份
---   fixed_frame      home_view / full_shelf_view 共 2 份（reader_skin 那版默认
---                    背景色不同，故意保留，不走这里）
--- 全部收敛到本文件后，改一处即全部生效；各视图只做别名引入，调用点零改动。
---
--- 注意 reader_skin.lua 的 fixed_frame 没有并进来：那版把 background 默认成
--- 白色，而首页/书架这两版默认不填背景（让底层可见），合并会改变像素。
+-- 各视图统一复用；reader_skin.lua 的 fixed_frame 默认背景不同，单独保留。
 local Safe = require("xread.core.err").scope("uiprimitives")
+local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -29,9 +19,7 @@ local Timer = require("xread.core.timer")
 local Idle = require("xread.core.idle")
 local M = {}
 M.is_low_memory = Memory.is_low
--- ---------- 偏移容器 ----------
--- 把子控件画到 (x + x_off, y + y_off)。首页/书架是「绝对坐标堆叠」的布局，
--- 全靠它把每块内容摆到算好的位置上。
+-- ---------- 偏移容器（绝对坐标布局） ----------
 local OffsetContainer = WidgetContainer:extend{x_off = 0, y_off = 0}
 function OffsetContainer:getSize() return self[1]:getSize() end
 function OffsetContainer:paintTo(bb, x, y)
@@ -42,25 +30,9 @@ function M.offset(x_off, y_off, child)
     return OffsetContainer:new{x_off = x_off, y_off = y_off, child}
 end
 -- ---------- 可点击容器 ----------
--- 两种构造方式都支持（原来分成两派，各自只认一种）：
---   TapBox:new{dimen = Geom:new{w, h}}                  -- 尺寸已知，子控件自己摆
---   TapBox:new{width = w, height = h, widget = child}   -- 子控件居中放进盒子
---
--- 选项：
---   enabled      false 时吞掉点击不触发（原来只有工具栏那版支持）
---   hold_callback 有值才注册长按/长按释放，避免无长按的卡片抢事件
---   debounce     秒；>0 时该容器在窗口期内只认第一次 tap（首页防连点开书）
--- 0.7.13：跨控件「同一帧两下」去重（点击穿透）。
--- 真机现象（12-14 22:51:41，日志同一秒出现 more_row 与 open_book）：设备卡顿时点击会排队，
--- 恢复后积压的几下在几毫秒内一起派发——点「更多」打开面板的那一下，同时命中了面板下面的
--- 书架卡片，于是「点菜单却进了书」。这里做最小护栏：0.15s 内第二个**位置不同**的 TapBox
--- 不再触发。同控件的双击仍由各自的 debounce 管；正常连点两本不同的书也远超这个窗口。
--- 0.7.18（P2）：去重收窄到「同一输入帧」——同一批 InputEvent 里积压的多下才会互吞，
--- 快设备/自动化里两次独立点击（各自一帧）不再被误吞。被吞时升到 warn 级并带 xread
--- 前缀，诊断日志里能直接 grep 到（原来只有 dbg，用户日志永远看不到）。
+-- 支持 dimen 已知或 width/height + widget 居中；0.7.13 起同帧跨控件防穿透。
 local LAST_TAP = { at = 0, x = -1, y = -1, frame = -1 }
 local CROSS_TAP_WINDOW = 0.15
---- 吞掉这一下并留痕（只记日志，不弹窗）：便于下一次真机日志直接确认是不是穿透。
 local function cross_tap_blocked(gx, gy, now)
     if (now - (LAST_TAP.at or 0)) > CROSS_TAP_WINDOW then return false end
     if Idle.frame() ~= LAST_TAP.frame then return false end
@@ -95,8 +67,7 @@ function TapBox:init()
 end
 function TapBox:getSize() return Geom:new{w = self.dimen.w, h = self.dimen.h} end
 function TapBox:paintTo(bb, x, y)
-    -- 把实际绘制位置写回 dimen：GestureRange 持有的是这张表的引用，
-    -- 这样命中区会自动跟着布局走，不用每处再手动同步一次。
+    -- 把实际绘制位置写回 dimen，让 GestureRange 命中区跟随布局。
     self.dimen.x, self.dimen.y = x, y
     if self[1] then self[1]:paintTo(bb, x, y) end
 end
@@ -106,15 +77,11 @@ function TapBox:onTapSelect(_, ges)
         return true
     end
     if self.enabled == false then return true end
-    -- 用墙上时钟做双击防抖（os.clock 是 CPU 时间，UI 卡住时几乎不走，
-    -- 会把之后几十秒的点击全部误判成「防抖期」吞掉）
+    -- 用墙上时钟做双击防抖（os.clock 在 UI 卡住时几乎不走）。
     local now = U.now()
     local gx = tonumber(ges and ges.pos and ges.pos.x) or tonumber(self.dimen.x) or 0
     local gy = tonumber(ges and ges.pos and ges.pos.y) or tonumber(self.dimen.y) or 0
-    -- 0.7.13：卡顿后积压的点击会被成串派发，一次手势可能打中两个控件。
-    -- 第二个（位置不同、且在 0.15s 内）直接吞掉，避免「点菜单却进了书」。
     if cross_tap_blocked(gx, gy, now) then
-        -- 在吞用户输入，警告级留痕（grep tap_cross）
         logger.warn("xread tap_cross blocked", tostring(gx) .. "," .. tostring(gy))
         return true
     end
@@ -154,10 +121,7 @@ function M.tappable(width, height, child, callback, hold_callback, opts)
     box[1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, child}
     return box
 end
--- ---------- 圆角封面 ----------
--- 在图片本身的外接矩形上只削掉四个角，而不是套一圈带 padding 的圆角框：
--- 封面能和格子完全对齐。ink_boost 用 darkenRect 轻微提对比，让浅色封面
--- 在墨水屏上不至于发灰（深色封面靠 clamp 上限控制，不会糊成黑块）。
+-- ---------- 圆角封面：只削四角，ink_boost 用 darkenRect 轻微提对比 ----------
 local RoundedImage = WidgetContainer:extend{width = 1, height = 1, radius = 0, ink_boost = 0}
 function RoundedImage:getSize()
     return Geom:new{w = self.width, h = self.height}
@@ -192,13 +156,33 @@ function M.rounded_image(width, height, radius, ink_boost, child)
         child,
     }
 end
--- ---------- 封面图 ----------
--- 首页「最近阅读」卡片和满屏书架的格子封面原来各有一份 image_widget，
--- 两边的圆角/墨色/缓存策略只能靠注释对齐（书架那份注释就写着「统一成首页那张」）。
--- 0.6.279：合成这一个实现，参数只有一个 ink_boost（封面提对比强度）。
--- @param opts.ink_boost 墨色提亮强度，默认 .08
--- @param opts.perf 若给了字符串，按这个标签记账「造图耗时」（书架在用）
--- @return 圆角封面控件；path 为空或图坏了返回 nil
+-- ---------- 封面图：首页/书架共用；0.8.1 增加 normal 档缩放 BB 有界 LRU ----------
+-- 旧实现每次重建卡片都重新解码封面（书架首屏 16 张约 95ms），既慢又耗电；
+-- 低内存档不缓存，保持直解直放。
+local cover_cache, cover_seq, cover_count = {}, 0, 0
+local function cover_cache_limit() return Memory.is_low() and 0 or 32 end
+local function cover_sig(path)
+    local a = lfs.attributes(path)
+    return a and (tostring(a.modification or 0) .. ":" .. tostring(a.size or 0)) or nil
+end
+local function cover_release(key)
+    cover_cache[key] = nil
+    cover_count = cover_count - 1
+end
+local function cover_cached(path, width, height, sig)
+    local key = path .. "\0" .. tostring(width) .. "x" .. tostring(height)
+    local entry = cover_cache[key]
+    if entry and entry.sig == sig then
+        cover_seq = cover_seq + 1
+        entry.seq = cover_seq
+        return ImageWidget:new{
+            image = entry.bb, image_disposable = false,
+            width = width, height = height, use_legacy_image_scaling = false,
+        }, key
+    end
+    if entry then cover_release(key) end
+    return nil, key
+end
 function M.cover(path, width, height, opts)
     opts = opts or {}
     path = tostring(path or "")
@@ -209,26 +193,44 @@ function M.cover(path, width, height, opts)
         Perf = require("xread.core.perf")
         t0 = Perf.now_ms()
     end
-    local image
-    local ok = Safe.safe(function()
-        image = ImageWidget:new{
-            file = path,
-            width = width,
-            height = height,
-            -- 一律拉伸铺满：等比 best-fit 会在上下留白条，封面看着像被缩了一圈。
-            use_legacy_image_scaling = false,
-            -- 低内存设备不进全局 ImageCache：缓存里每张封面都是常驻 Blitbuffer，
-            -- 首页+书架+翻过的页会一直堆着；交给 widget 自己持有，widget 树 free() 时回收。
-            file_do_cache = Memory.cover_do_cache(),
-        }
-        image:getSize()
-    end)
+    local use_cache = cover_cache_limit() > 0
+    local sig = use_cache and cover_sig(path) or nil
+    local image, key
+    if sig then image, key = cover_cached(path, width, height, sig) end
+    local ok, created_ok = true, image ~= nil
+    if not image then
+        ok = Safe.safe(function()
+            image = ImageWidget:new{
+                file = path,
+                width = width,
+                height = height,
+                use_legacy_image_scaling = false,
+                file_do_cache = false,
+            }
+            image:getSize()
+        end)
+        if ok and image and sig and key then
+            local limit = cover_cache_limit()
+            while cover_count >= limit do
+                local old_key, old
+                for k, e in pairs(cover_cache) do
+                    if not old or e.seq < old.seq then old_key, old = k, e end
+                end
+                if not old_key then break end
+                cover_release(old_key)
+            end
+            image._bb_disposable = false
+            cover_seq = cover_seq + 1
+            cover_cache[key] = {bb = image._bb, sig = sig, seq = cover_seq}
+            cover_count = cover_count + 1
+        end
+    end
     if not ok or not image then
         if image and type(image.free) == "function" then Safe.safe(image.free, image) end
         if Perf then Perf.add(opts.perf, Perf.now_ms() - t0, "failed") end
         return nil
     end
-    if Perf then Perf.add(opts.perf, Perf.now_ms() - t0, "ok") end
+    if Perf then Perf.add(opts.perf, Perf.now_ms() - t0, created_ok and "cached" or "ok") end
     return M.rounded_image(width, height, Tokens.rd("md", 5, 13),
         tonumber(opts.ink_boost) or .08,
         CenterContainer:new{dimen = Geom:new{w = width, h = height}, image})

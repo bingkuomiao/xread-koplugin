@@ -13,7 +13,6 @@
 -- raw 模式（本地测试）：XREAD_WALLPAPER_URL 指向列表根，列目录读 <root>wallpaper_list.json，
 --       下载 <root><文件名>；未设置走 webdav。
 local ltn12 = require("ltn12")
-local Net = require("xread.net.api")
 local json = require("xread.core.json")
 local md5lib = require("ffi/MD5")
 local lfs = require("libs/libkoreader-lfs")
@@ -69,9 +68,10 @@ local function removePath(p)
     return os.remove(p) and true or (lfs.attributes(p, "mode") == nil)
 end
 --- 下载到二进制字符串（不抛错，返回 nil, err）
-local function httpGetRaw(url, timeout)
+local function httpGetRaw(net, url, timeout)
+    if type(net) ~= "table" or type(net.request) ~= "function" then return nil, "网络错误" end
     local chunks = {}
-    local ok, code, _, err = Net.request({
+    local ok, code, _, err = net.request({
         url = url, method = "GET",
         sink = ltn12.sink.table(chunks),
     }, timeout or 30)
@@ -87,7 +87,7 @@ local function localMd5(path)
 end
 function M:new(opts)
     opts = opts or {}
-    local o = { client = opts.client }
+    local o = { client = opts.client, net = opts.net }
     setmetatable(o, { __index = M })
     return o
 end
@@ -120,13 +120,13 @@ function M:fileUrl(name, cache_bust)
 end
 --- 带重登的 GET：builder 每次现取 URL（webdav token 重登后会变）
 function M:fetchVia(builder, timeout)
-    local body, err = httpGetRaw(builder(), timeout)
+    local body, err = httpGetRaw(self.net, builder(), timeout)
     if not body and (err == "HTTP 401" or err == "HTTP 403") and self.client
             and self.client.username then
         local ok = guard(function()
             self.client:login(self.client.username, self.client.password)
         end)
-        if ok then return httpGetRaw(builder(), timeout) end
+        if ok then return httpGetRaw(self.net, builder(), timeout) end
     end
     return body, err
 end

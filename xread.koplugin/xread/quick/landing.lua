@@ -17,7 +17,7 @@ local Turn = require("xread.quick.turn")
 local Timer = require("xread.core.timer")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local _enforceComicLanding
     local SHARED = env.SHARED
     local pageChapterIndex = env.pageChapterIndex
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
@@ -64,7 +64,7 @@ function M.setup(env)
                         end
                         return orig(self_pager, diff, no_page_turn, ...)
                     end
-                    guard(function() owner:_enforceComicLanding() end)
+                    guard(function() _enforceComicLanding(owner) end)
                     if Autotest.enabled() then
                         Autotest.logf("chapter_turn swallow reason=comic_land diff=%s index=%s",
                             tostring(diff), tostring(lock.index))
@@ -157,7 +157,7 @@ function M.setup(env)
     end
     -- 0.6.229：漫画换章落点锁。 漫画是「一话一包」，换包瞬间旧包的连续点击/滑动仍会落到新包上；只在 after_open 里 GotoPage
     -- 一次，会被随后几十毫秒内的残余翻页推走（日志实测：第2话落 7/9、 第3话落 8/9）。这里用短锁吞掉换章后的 ±1 翻页，并反复把页码钉回目标页。
-    function XRead:_enforceComicLanding()
+    function _enforceComicLanding(self)
         local lock = SHARED._comic_land_lock
         if not lock then return false end
         local ui = SHARED.ui or Context.current(self)
@@ -190,7 +190,7 @@ function M.setup(env)
             tostring(index), tostring(mode), tostring(gen))
         local function check(tag)
             if SHARED._comic_land_gen ~= gen then return end
-            guard(function() self:_enforceComicLanding() end)
+            guard(function() _enforceComicLanding(self) end)
             if Autotest.enabled() then
                 Autotest.logf("comic_land check=%s index=%s mode=%s", tostring(tag),
                     tostring(index), tostring(mode))

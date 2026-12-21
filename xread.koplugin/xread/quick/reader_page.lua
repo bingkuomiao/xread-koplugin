@@ -28,7 +28,7 @@ local function isOurDoc(f)
 end
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local _onReaderPageChanged, _maybePrefetchNextBatch
     local SHARED = env.SHARED
     local pageChapterIndex = env.pageChapterIndex
     local chapterTitleAgrees = env.chapterTitleAgrees
@@ -36,7 +36,7 @@ function M.setup(env)
     local disableEndPopup = env.disableEndPopup
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-    function XRead:_ensureReaderPageWatcher()
+    local function _ensureReaderPageWatcher(self)
         local ui = Context.current(self)
         if not ui or self._page_watcher_ui == ui then return end
         self._page_watcher_ui = ui
@@ -44,15 +44,15 @@ function M.setup(env)
         if not ok_w then return end
         local owner = self
         local Watcher = Widget:extend{
-            onPageUpdate = function() owner:_onReaderPageChanged() end,
-            onPosUpdate = function() owner:_onReaderPageChanged() end,
+            onPageUpdate = function() _onReaderPageChanged(owner) end,
+            onPosUpdate = function() _onReaderPageChanged(owner) end,
         }
         local watcher = Watcher:new{}
         -- always_active=true：即使当前不在前台也收事件
         guard(function() ui:registerModule("xreadPageWatcher", watcher, true) end)
     end
     -- 同一帧里可能连发多个 PageUpdate（跨章时还有 PosUpdate），0.3s 防抖合并成一次刷新
-    function XRead:_onReaderPageChanged()
+    function _onReaderPageChanged(self)
         if os.getenv("XREAD_DIAG") == "1" then
             local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
             print(string.format("[XREAD_DIAG] page_changed pageno=%s pages=%s idx=%s first=%s last=%s",
@@ -173,7 +173,7 @@ function M.setup(env)
             SHARED.doc_first, SHARED.doc_last)
         if idx then SHARED.index = idx end
         -- reload」， 实测边界停顿 466ms；预热后只剩拼 HTML/reload。
-        self:_maybePrefetchNextBatch()
+        _maybePrefetchNextBatch(self)
         -- refreshHeader 一遍（新建 TextWidget）， KPW3 上就是「章内翻页要顿一下」。只有跨章或换文档时才真正重建。
         local chrome_changed = (SHARED._chrome_idx ~= idx) or (SHARED._chrome_file ~= doc.file)
         if chrome_changed then self:_syncDocSpanFromToc() end
@@ -229,7 +229,7 @@ function M.setup(env)
         -- 与正常翻页路径互不干扰。
         Perf.finish("page_chrome")
     end
-    function XRead:_maybePrefetchNextBatch()
+    function _maybePrefetchNextBatch(self)
         if SHARED.is_comic then return end
         local book, chapters = SHARED.book, SHARED.chapters
         if type(book) ~= "table" or type(chapters) ~= "table" then return end
@@ -360,7 +360,7 @@ function M.setup(env)
         -- 必须在文档就绪后重新注册，否则跳章后点正文中央无法呼出工具栏、回不了书架。 onReaderReady 在文档加载完成后触发，是补注册的正确时机。
         self:setupCenterTap()
         -- 监听翻页：正常读到下一章时同步菜单里的章节名 / 底栏章节名
-        self:_ensureReaderPageWatcher()
+        _ensureReaderPageWatcher(self)
         -- switchDocument 会重建 ReaderUI + paging，所以每个新实例都要装一次。
         self:_installChapterTurnBridge()
         -- 换书/切书源/跳章后，工具栏若还开着，标题仍是上一本书的名字（正文已变）。 用当前 SHARED.book 原地刷新标题/章节名，不必关掉重建。

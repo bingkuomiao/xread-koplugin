@@ -15,7 +15,7 @@ source "$(dirname "$0")/lib/common.sh"
 
 DOWNGRADE_TO="${1:-0.5.6}"
 SETTINGS="/root/.config/koreader/settings/xread.lua"
-STATE="/root/.config/koreader/xread_update_manifest.json"
+STATE="/root/.config/koreader/xread/update_manifest.json"
 
 cleanup() { emu_stop 2>/dev/null; return 0; }
 trap cleanup EXIT
@@ -37,8 +37,8 @@ grep -q "version = \"$DOWNGRADE_TO\"" "$DEPLOY/_meta.lua" || { fail "降级失�
 log "  已降级本地版本: $DOWNGRADE_TO  （远端应为 $REMOTE_VER）"
 
 # 2) 清本地更新状态与残留包，强制全流程
-rm -f "$STATE" /root/.config/koreader/xread_update_*.zip
-rm -rf /root/.config/koreader/xread_update
+rm -f "$STATE" /root/.config/koreader/xread/update_*.zip
+rm -rf /root/.config/koreader/xread/update
 log "  已清理本地更新清单、包目录与残留包"
 
 # 3) 跑更新
@@ -70,7 +70,7 @@ for f in main.lua xread/core/updater.lua xread/xreadui/reader_toolbar.lua resour
 done
 
 # 6) 更新包落盘结构：压缩包与同名解压目录同级留存
-PKG_ROOT_DIR="/root/.config/koreader/xread_update"
+PKG_ROOT_DIR="/root/.config/koreader/xread/update"
 EXTRACT=$(ls -1dt "$PKG_ROOT_DIR"/*/ 2>/dev/null | head -1 | sed 's:/$::')
 if [ -n "$EXTRACT" ]; then
     log "  解压目录: $EXTRACT"

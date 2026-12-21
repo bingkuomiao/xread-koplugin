@@ -42,7 +42,7 @@ local function display_address(addr)
 end
 M.display_address = display_address
 --- 冷却期内返回上次失败原因，否则 nil
-function XRead:_backendDownReason()
+local function backendDownReason(self)
     local down = self._backend_down
     if type(down) ~= "table" then return nil end
     if os.time() - (tonumber(down.at) or 0) >= BACKEND_DOWN_COOLDOWN then
@@ -150,7 +150,7 @@ function XRead:showBackendIssue(opts)
     }
 end
 --- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
-function XRead:notifyBackendDown(reason, silent)
+local function notifyBackendDown(self, reason, silent)
     self:markBackendDown(reason)
     -- 0.7.14：结论已经是「连不上」，顶部不许再挂着「已连接」等下一轮心跳纠正
     self:pushConnStatus(false)
@@ -167,7 +167,7 @@ end
 --- 探活期间的等待提示。
 -- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。 文案按 Dialog Kit 分层：横线上方是主信息（服务器 IP:port），下方横线分隔出
 -- 状态行「连接中」——即「正在跟谁连 / 现在什么状态」一眼分清。
-function XRead:showConnectingToast(addr)
+local function showConnectingToast(self, addr)
     if Autotest.enabled() then
         Autotest.log("connecting_toast addr=" .. display_address(addr))
     end
@@ -178,7 +178,7 @@ function XRead:showConnectingToast(addr)
     }
 end
 --- 收起探活等待卡（探活结束、无论成败都调）
-function XRead:_hideConnectingToast()
+local function hideConnectingToast(self)
     local box = self._connecting_box
     self._connecting_box = nil
     if not box then return end
@@ -221,19 +221,19 @@ function XRead:withBackend(fn, opts)
         end
         return false
     end
-    local cooling = self:_backendDownReason()
+    local cooling = backendDownReason(self)
     if cooling and not opts.force then
         -- 冷却期内直接给结论，不再让用户白等一次超时
-        self:notifyBackendDown(cooling)
+        notifyBackendDown(self, cooling)
         return false
     end
-    if opts.connecting then self:showConnectingToast(addr) end
+    if opts.connecting then showConnectingToast(self, addr) end
     BackendProbe.check(addr, opts.timeout, function(ok, reason)
         -- 探活有结论：先收起「正在连接…」过程卡，后续提示（失败卡 / 业务 UI）才不会被它盖住
-        self:_hideConnectingToast()
+        hideConnectingToast(self)
         if not ok then
             -- quiet：调用方自己回显（测试管理页就地写一行），不弹全屏失败卡
-            if not opts.quiet then self:notifyBackendDown(reason) end
+            if not opts.quiet then notifyBackendDown(self, reason) end
             -- 0.7.14：quiet 也一样要纠正顶部（原来只在弹卡那条路上顺带记了结论）
             self:pushConnStatus(false)
             if type(opts.on_fail) == "function" then
@@ -260,7 +260,7 @@ function XRead:withBackend(fn, opts)
 end
 --- 后台任务用：后端已知不可达就直接跳过（不弹窗、不卡 UI）
 function XRead:_backendUsable()
-    return self:_backendDownReason() == nil
+    return backendDownReason(self) == nil
 end
 function XRead:runQuiet(fn)
     Trapper:wrap(function()

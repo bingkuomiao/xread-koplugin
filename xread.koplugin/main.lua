@@ -70,7 +70,12 @@ Paths.set(BOOK_DIR)
 local SHARED = require("xread.core.shared")
 local Context = require("xread.core.context")
 Context.setup(SHARED)
-LocalUtil.init{ SHARED = SHARED }
+LocalUtil.init{
+    SHARED = SHARED,
+    chapterCache = ChapterCache,
+    comicLayout = require("xread.reader.comic_layout"),
+    repaint = Repaint,
+}
 local reapSubProcess, reapSubProcessAsync = LocalUtil.reapSubProcess, LocalUtil.reapSubProcessAsync
 local display_address = LocalUtil.display_address
 local pageChapterIndex, chapterTitleAgrees = LocalUtil.pageChapterIndex, LocalUtil.chapterTitleAgrees
@@ -228,6 +233,7 @@ function XRead:init()
         restoreEndPopup()
     end
     SHARED.fm = self
+    guard(function() require("xread.core.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.ui.pinlock_screen") } end)
     guard(function() require("xread.core.autosleep").setup(self) end)
     guard(function() self:applyBootTarget() end)
     guard(function() self:warmup() end)

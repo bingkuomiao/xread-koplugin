@@ -4,15 +4,18 @@ local Device = require("device")
 local Event = require("ui/event")
 local Autotest = require("xread.core.autotest")
 local XUtil = require("xread.core.util")
-local function chapterCache() return require("xread.cache.chapter_cache") end
-local function comicLayout() return require("xread.reader.comic_layout") end
+local chapterCacheModule, comicLayoutModule, repaintModule
+local function chapterCache() return chapterCacheModule or { purgeDir = function() end } end
+local function comicLayout() return comicLayoutModule or { at = function() return nil end } end
 local logger = require("logger")
 local ffiutil = require("ffi/util")
 local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
 local Timer = require("xread.core.timer")
-local function repaint() return require("xread.xreadui.repaint") end
+local function repaint()
+    return repaintModule or { setDirty = function() end }
+end
 local Paths = require("xread.core.paths")
 local M = {}
 local SHARED, BOOK_DIR
@@ -39,9 +42,11 @@ local function reapSubProcessAsync(pid, tries)
     Timer.fire("reap", 0.5, function() reapSubProcessAsync(pid, tries) end)
 end
 local function display_address(addr)
-    local f = require("xread.net.backend").display_address
-    if f then return f(addr) end
-    return tostring(addr or "")
+    -- core 层保持纯归一化，不反向 require net/backend。
+    local s = tostring(addr or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    s = s:gsub("#.*$", "")
+    s = s:gsub("^%a[%w+.-]*://", ""):gsub("/+$", "")
+    return s ~= "" and s or _("未设置")
 end
 local function readPluginVersion()
     local src = debug.getinfo(1, "S").source or ""
@@ -518,6 +523,10 @@ end
 function M.init(env)
     SHARED = env.SHARED
     BOOK_DIR = Paths.bookDir()
+    -- core/local_util 通过组合根注入上层能力，保持 core 不反向 require cache/reader/xreadui。
+    chapterCacheModule = env.chapterCache
+    comicLayoutModule = env.comicLayout
+    repaintModule = env.repaint
 end
 local function docSpanFromToc(ui, chapters)
     local toc = xreadTocEntries(ui)
