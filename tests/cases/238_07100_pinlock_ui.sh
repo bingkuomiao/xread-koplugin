@@ -14,7 +14,7 @@ def runtime_allow_guard_ok(pin):
     return pin.index("runtime.allow_saver_show = true") < pin.index("Safe.probe(orig_show") < pin.index("runtime.allow_saver_show = false")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.3"' in meta, "版本号未推进到 0.7.110"
+assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.110"
 
 screen = read("xread/ui/pinlock_screen.lua")
 for token in (
