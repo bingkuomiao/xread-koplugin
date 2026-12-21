@@ -1,10 +1,6 @@
--- xread.koplugin/xread/cache/chapter_state.lua
--- 0.8.2 架构收敛第五批：从 feature 层迁入 cache 层，宿主目录页不再反向依赖 feature。
--- 0.6.232：从 main.lua 拆出的「章节缓存状态判定 + 目录灰底刷新」（原
--- XRead:chapterCacheState / XRead:_notifyCatalogCache）。两者只服务于目录页着色，
--- 与文档打开流程无关，拆出后 main.lua 只留委托。
---
--- ctx 需要：guard / SHARED / bookCacheStem / isComic（路径自 0.6.254 起走 core/paths）
+-- xread.koplugin/xread/cache/chapter_state.lua（0.8.3 由 feature 层迁入 cache 层）
+-- 章节缓存状态判定 + 目录灰底刷新（原 main 的 chapterCacheState/_notifyCatalogCache，仅服务目录页着色）。
+-- ctx 需要：guard / SHARED / bookCacheStem / isComic（路径走 core/paths）。
 local M = { name = "chapter_state" }
 local lfs = require("libs/libkoreader-lfs")
 -- 0.6.254：两个依赖都改成静态 require —— 目录页逐行判定时不再每次进动态 require 兜底

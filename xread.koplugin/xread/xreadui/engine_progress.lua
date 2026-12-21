@@ -1,24 +1,7 @@
--- xread.koplugin/xread/xreadui/engine_progress.lua
--- 0.8.2 架构收敛第五批：从 reader 层迁入 xreadui 视觉层，菜单不再跨层依赖 reader。
--- 「开书 / 换章」引擎加载进度条的重定位。
---
--- 背景：这条进度条不是插件画的，而是 KOReader 核心的
--- ReaderRolling:showEngineProgress()（apps/reader/modules/readerrolling.lua）：
---   · 位置固定 (0, Size.margin.small) —— 屏幕左上角；
---   · 宽度 1/3 屏、纯黑填充，直接 paintTo(Screen.bb) + Screen:refreshFast；
---   · 加载/渲染超过 2 秒才出现，之后每 500ms 刷一次。
--- 开书慢的时候（例如某本书首次只有一章正文、要等后端与 crengine 解析），
--- 它就长时间挂在「首页」左上角，看起来像界面残影或渲染故障 —— 用户报的现象。
---
--- 本模块把这条 bar 从左上角搬到屏幕中部（默认），也可以整体隐藏：
---   · mode = "center"：居中的「正在打开…」+ 进度条（白底，深色填充）；
---   · mode = "hide"  ：完全不画（适合完全不要任何加载提示的场景）；
---   · mode = "native"：保留核心原样（左上角），用于对照/回退。
--- 只在 direct-paint 阶段生效：加载完成（percent == nil）后不补刷，
--- 与核心一致，交给随后阅读器的整屏刷新覆盖，避免额外闪一次。
---
--- 非 e-ink 0.3s（点了就有反馈，快开不会闪），e-ink 仍 2s（避免整屏刷新闪动）。
--- 只改变出现时机与落点，不改核心的绘制逻辑。XREAD_OPEN_PROGRESS_INITIAL / _UPDATE 仅自动验收使用。
+-- xread.koplugin/xread/xreadui/engine_progress.lua（0.8.3 由 reader 层迁入 xreadui 层）
+-- 「开书 / 换章」引擎加载进度条重定位：替换 KOReader 核心 ReaderRolling.showEngineProgress，
+-- 把左上角进度条居中显示（center）或隐藏（hide），native 保留核心原样；只在 direct-paint 阶段生效。
+-- 非 e-ink 0.3s、e-ink 2s；XREAD_OPEN_PROGRESS_INITIAL / _UPDATE 仅自动验收使用。
 local Safe = require("xread.core.err").scope("engineprogress")
 local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen

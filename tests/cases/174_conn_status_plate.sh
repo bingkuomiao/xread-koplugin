@@ -46,7 +46,7 @@ package.loaded["xread.home.home_view"] = {
 package.loaded["xread.core.shared"] = { panel = nil }
 
 local AS = require("xread.core.activity_status")
--- 0.8.2 架构收敛：core 不再反向 require home，由首页层把顶栏更新回调注册给状态通道。
+-- 0.8.3 架构收敛：core 不再反向 require home，由首页层把顶栏更新回调注册给状态通道。
 AS.set_home_updater(package.loaded["xread.home.home_view"].update_header)
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 
