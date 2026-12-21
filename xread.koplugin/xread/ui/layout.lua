@@ -6,12 +6,12 @@
 -- 注意：本模块只依赖 device/screen 与 UiKit.scaled（运行时惰性取，避免与 ui_kit 循环 require）；
 -- 具体数值仍是各页面自己的历史值，不是把 4 种布局合并成一种。
 local Screen = require("device").screen
-local Metrics = require("xread.ui.metrics")
+local Metrics = require("xread.core.metrics")
 local M = { name = "layout" }
 local function uk()
     return require("xread.xreadui.ui_kit")
 end
---- 数值夹取：0.6.243 起唯一实现在 xread/ui/metrics.lua（纯函数叶子，无依赖）。
+--- 数值夹取：0.8.4 起唯一实现在 xread/core/metrics.lua（纯函数叶子，无依赖）。
 M.clamp = Metrics.clamp
 --- catalog（原 CatalogView.computeLayout）
 function M.catalog()

@@ -15,6 +15,22 @@ local M = { start = nil }
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
+-- 0.8.4：当前章预取取消下沉为 SHARED 领域回调（不依赖 self，供开书流程跨模块调用）。
+local function cancelPrefetchCurrent(book, index, reason)
+    local tasks = SHARED._prefetch_tasks
+    if not tasks or not book then return false end
+    local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
+    local task = tasks[key]
+    if not task then return false end
+    tasks[key] = nil
+    if task.pid and not task.done then
+        guard(function() ffiutil.terminateSubProcess(task.pid) end)
+        if reapSubProcessAsync then guard(function() reapSubProcessAsync(task.pid, 1) end) end
+        Plog.dlogd("prefetch_cur", "cancel index=%s reason=%s", tostring(index), tostring(reason))
+    end
+    return true
+end
+SHARED.cancelPrefetchCurrent = cancelPrefetchCurrent
 function XRead:_prefetchRecentChapters(books, visible)
     if os.getenv("XREAD_NO_PREFETCH") == "1" then return end
     -- 新一代预取：上一轮排队中但还没发的请求全部作废（页面已换）
@@ -216,20 +232,7 @@ end
 -- 0.7.24（P0-a）：取消某本书某章的在途当前章预取（云端改章时用：不白下旧目标章、
 -- 不占 3 条任务槽）。只摘本表任务并 terminate + 异步回收子进程；子进程可能已落盘的
 -- 缓存按章节 url 归属，不会变成脏缓存。
-function XRead:_cancelPrefetchCurrent(book, index, reason)
-    local tasks = SHARED._prefetch_tasks
-    if not tasks or not book then return false end
-    local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
-    local task = tasks[key]
-    if not task then return false end
-    tasks[key] = nil
-    if task.pid and not task.done then
-        guard(function() ffiutil.terminateSubProcess(task.pid) end)
-        if reapSubProcessAsync then guard(function() reapSubProcessAsync(task.pid, 1) end) end
-        Plog.dlogd("prefetch_cur", "cancel index=%s reason=%s", tostring(index), tostring(reason))
-    end
-    return true
-end
+-- （已下沉，见上方 cancelPrefetchCurrent 注册）
 function XRead:_prefetchCurrentContent(book, chapters, index, force)
     -- force=true：调用方（跳章 / 跨批续章）已经确定了目标章，不存在「云同步会改写
     -- start」的问题，必须预取，否则调用方只能同步抓正文 —— 真机上就是

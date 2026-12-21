@@ -32,7 +32,8 @@ local M = {
     -- 后台任务 / 目录扫描
     _bg_dir_pids = nil, _bg_dir_fail = nil,
     fetchShelfAsync = nil, loginAsync = nil,
-    scheduleSilentOrderSync = nil,
+    scheduleSilentOrderSync = nil, cancelComicPrefetch = nil, cancelPrefetchCurrent = nil,
+    cancelBgDirPrefetch = nil, primeComicSidecar = nil,
     _autotest_jump_done = nil,
     prev_end_action = nil,
     -- 退出清理入口（方法，见文件末尾 clear_session 定义；占位登记供 R8 校验）

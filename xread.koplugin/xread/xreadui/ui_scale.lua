@@ -14,8 +14,8 @@ local MODE_FACTORS = {
     standard = {font = 1.34, icon = 1.22, spacing = 1.02},
     large = {font = 1.49, icon = 1.34, spacing = 1.08},
 }
--- 0.6.232：数值夹取统一到 xread/ui/layout.lua，这里只做别名（语义已对齐：先 tonumber 归一）。
-local clamp = require("xread.ui.metrics").clamp
+-- 0.6.232：数值夹取统一到 xread/core/metrics.lua，这里只做别名（语义已对齐：先 tonumber 归一）。
+local clamp = require("xread.core.metrics").clamp
 -- metrics() 原来每次调用都要读屏幕尺寸 + pcall(scaleBySize) + 开方，
 -- 而 dp/face/line/radius 全都会调它，一次布局要跑上千次。
 -- 屏幕尺寸与显示模式是唯一变量，按它做一级缓存即可。

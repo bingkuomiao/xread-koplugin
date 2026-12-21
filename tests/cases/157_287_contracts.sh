@@ -62,8 +62,8 @@ assert n <= 700, f"main.lua {n} 行超过棘轮 700（0.6.287 实测 466）"
 for name in ("openAtChapter", "openBook", "_openChapterPrefetched", "_beginChapterSwitch",
              "_watchPlaceholderFill", "_prefetchCurrentContent", "_maybePrefetchAdjacentByPage",
              "_precachePrevChapter", "_prefetchAdjacentChapter", "_prefetchRecentChapters",
-             "_bgFetchChapters", "_cancelBgDirPrefetch", "startCacheMore", "cacheHintText",
-             "countCachedAhead", "clearComicMark", "_primeComicSidecar"):
+             "_bgFetchChapters", "startCacheMore", "cacheHintText",
+             "countCachedAhead", "clearComicMark"):
     assert ("function XRead:%s(" % name) not in main, f"main 又把 {name} 写回来了"
 
 # ---------- 3) 装配：四个 spec 都在，且只吃 XRead ----------

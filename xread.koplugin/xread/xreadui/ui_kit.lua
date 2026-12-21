@@ -1,7 +1,7 @@
 -- 共享 UI 原语：尺寸换算、数值夹取、圆角填充、标题折行。
 -- 书架 / 目录 / 统计 / 快捷面板原来各存一份实现（4 份 scaled、2 份 wrapTitle、
 -- 2 份 fillRound），这里收敛为唯一来源，改一处即全部生效。
--- 0.6.277：原 clamp 转发已删，唯一实现在 xread/ui/metrics.lua（别再包一层，包一层就又成两份入口）。
+-- 0.6.277：原 clamp 转发已删，唯一实现在 xread/core/metrics.lua（别再包一层，包一层就又成两份入口）。
 local Safe = require("xread.core.err").scope("uikit")
 local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen

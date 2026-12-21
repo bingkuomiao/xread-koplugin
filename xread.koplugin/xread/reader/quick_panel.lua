@@ -45,7 +45,7 @@ local QuickPanel = InputContainer:extend{
 }
 local scaled = UiKit.scaled
 local fillRound = UiKit.fill_round
-local clamp = require("xread.ui.metrics").clamp
+local clamp = require("xread.core.metrics").clamp
 -- ---------- 可点击的小图标 / 文字 ----------
 local TapBox = Prims.TapBox
 local function iconBox(name, size, box_w, box_h, callback)

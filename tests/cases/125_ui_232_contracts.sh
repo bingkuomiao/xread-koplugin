@@ -33,13 +33,13 @@ fi
 for fn in catalog quick stats shelf; do
     grep -q "function M.$fn(" "$PLUG/xread/ui/layout.lua" || fail "layout.lua 缺 M.$fn"
 done
-# 0.6.243：clamp 唯一实现下沉到 xread/ui/metrics.lua（纯函数叶子），其余模块只委托
-grep -q 'function M.clamp(' "$PLUG/xread/ui/metrics.lua" || fail "metrics.lua 缺 M.clamp"
+# 0.8.4：clamp 唯一实现下沉到 xread/core/metrics.lua（纯函数叶子），其余模块只委托
+grep -q 'function M.clamp(' "$PLUG/xread/core/metrics.lua" || fail "metrics.lua 缺 M.clamp"
 grep -q 'M.clamp = Metrics.clamp' "$PLUG/xread/ui/layout.lua" || fail "layout 未委托 metrics.clamp"
-n=$(grep -rln 'if v < a then v = a end' "$PLUG/xread" 2>/dev/null | grep -v 'xread/ui/metrics.lua' | wc -l)
+n=$(grep -rln 'if v < a then v = a end' "$PLUG/xread" 2>/dev/null | grep -v 'xread/core/metrics.lua' | wc -l)
 [ "$n" -eq 0 ] || fail "clamp 内联实现仍有 $n 处"
 ! grep -q 'M.clamp' "$PLUG/xread/xreadui/ui_kit.lua" || fail "ui_kit 又出现 clamp 入口（0.6.277 已删）"
-grep -q 'require("xread.ui.metrics").clamp' "$PLUG/xread/xreadui/ui_scale.lua" || fail "ui_scale 未委托 metrics.clamp"
+grep -q 'require("xread.core.metrics").clamp' "$PLUG/xread/xreadui/ui_scale.lua" || fail "ui_scale 未委托 core.metrics.clamp"
 
 # 3) 菜单：头部收敛 + cache/test 重复窗口 ≤5
 for f in cache test; do

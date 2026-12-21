@@ -28,7 +28,7 @@ local function _bgDirPrefetchCount()
     if t then for _ in pairs(t) do n = n + 1 end end
     return n
 end
-function XRead:_cancelBgDirPrefetch(reason)
+local function cancelBgDirPrefetch(reason)
     local t = SHARED._bg_dir_pids
     if not t then return 0 end
     local n = 0
@@ -41,6 +41,7 @@ function XRead:_cancelBgDirPrefetch(reason)
     if n > 0 then Plog.dlog("prefetch_dir", "cancel n=%d reason=%s", n, tostring(reason)) end
     return n
 end
+SHARED.cancelBgDirPrefetch = cancelBgDirPrefetch
 function XRead:_bgFetchChapters(book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
     local gen = self._prefetch_generation or 0
@@ -440,7 +441,7 @@ end
 -- 面板「缓存后续章节」的存在性计数：只做 has（一次 stat），不读正文。每次开工具栏、每次进度回调都会跑，用 get 时
 -- 「已缓存 200 章 = 读 200 个文件 + 200 次目录 hash」是工具栏点一下才出来的主因；另加扫描上限，整本已缓存时不必数完 3000 章。
 local COUNT_CACHED_MAX_SCAN = 500
-function XRead:_primeComicSidecar(path, index, land)
+local function primeComicSidecar(path, index, land)
     if not path then return end
     local page
     if land == "start" then
@@ -478,6 +479,7 @@ function XRead:_primeComicSidecar(path, index, land)
     Plog.dlogd("comic_prime", "path=%s land=%s page=%d flush=%s",
         tostring(path:match("[^/\\]+$")), tostring(land), page, tostring(ok3))
 end
+SHARED.primeComicSidecar = primeComicSidecar
 local function comicPackPath(book, i)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
 end

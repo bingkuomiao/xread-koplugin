@@ -1105,7 +1105,7 @@ function M.install(env)
                     and TimerA == require("xread.core.timer")
                 )
                 local kit = require("xread.xreadui.ui_kit")
-                local metric_clamp = require("xread.ui.metrics").clamp
+                local metric_clamp = require("xread.core.metrics").clamp
                 local clamp_ok = (kit.clamp == nil) and type(metric_clamp) == "function"
                     and metric_clamp(5, 0, 3) == 3
                 local pass = (#bad == 0) and same and clamp_ok

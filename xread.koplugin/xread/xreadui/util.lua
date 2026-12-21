@@ -587,7 +587,7 @@ function U.extract_balanced_json(text,marker)
     local p=text:find(marker,1,true); if not p then return nil end; p=text:find("{",p,true); if not p then return nil end
     local depth,quote,esc=0,false,false; for i=p,#text do local c=text:sub(i,i); if quote then if esc then esc=false elseif c=="\\" then esc=true elseif c=='"' then quote=false end else if c=='"' then quote=true elseif c=="{" then depth=depth+1 elseif c=="}" then depth=depth-1; if depth==0 then return text:sub(p,i) end end end end
 end
-function U.clamp(v,a,b) return require("xread.ui.metrics").clamp(v,a,b) end   -- 0.6.243：实现在 metrics 叶子
+function U.clamp(v,a,b) return require("xread.core.metrics").clamp(v,a,b) end   -- 0.8.4：实现在 core.metrics 叶子
 function U.percent(n,d) d=tonumber(d) or 0; if d<=0 then return 0 end return math.floor(U.clamp((tonumber(n) or 0)*100/d,0,100)+.5) end
 function U.now_text(t) t=tonumber(t) or 0; return t>0 and os.date("%Y-%m-%d %H:%M:%S",t) or "—" end
 function U.shell_quote(s) return "'"..tostring(s):gsub("'","'\\''").."'" end

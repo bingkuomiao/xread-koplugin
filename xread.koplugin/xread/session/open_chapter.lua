@@ -163,7 +163,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     Perf.mark("at_begin")
     Perf.finish("open_book")
     -- 继续跑只会和开书抢同一路网络；这里 terminate + waitpid 收掉。
-    guard(function() self:_cancelBgDirPrefetch("open_book") end)
+    guard(function() SHARED.cancelBgDirPrefetch("open_book") end)
     -- SHARED.comic_layout 是全局单例，小说读完接着开小说时若不清，
     -- pageChapterIndex 会拿漫画的页表去算小说的章节号（直接算错章）。
     local same_book = SHARED.book and book and

@@ -354,7 +354,6 @@ function M.setup(env)
             footer.applyFooterMode = guarded
         end)
     end
-    function XRead:_stopFooterGuard() Timer.cancel("quick.footer_guard") end
     -- 扫描 TXT 正文里的 "== 章节标题 ==" 行，构建 页码->章节 映射并注入 KOReader TOC。 HTML 正文：crengine 从 h2 自动生成原生
     -- TOC，无需注入；纯 TXT 才走扫描注入。 0.6.236：用屏上文档自己的 TOC 校正「这一份 html 到底含哪几章」。
     -- 不修的话本批末章续章会从「已经在本文件里的下一章」重开一份新 html（读过的又出现）， 页脚的 first/last 也会和屏上文档对不上（正文 534、页尾 533 这类）。

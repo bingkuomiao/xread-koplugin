@@ -70,7 +70,7 @@ local function openLog()
 end
 local ReadingStats = InputContainer:extend{ _xread_owned = true }
 local scaled = UiKit.scaled
-local clamp = require("xread.ui.metrics").clamp
+local clamp = require("xread.core.metrics").clamp
 local fillRound = UiKit.fill_round
 local function fmtDuration(sec)
     sec = math.max(0, math.floor(tonumber(sec) or 0))

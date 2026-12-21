@@ -214,7 +214,8 @@ local function trim_comic_cache(P, C)
     return del or 0, freed or 0
 end
 local function install_comic_prefetch(XRead, SHARED)
-function XRead:_cancelComicPrefetch(reason)
+-- 0.8.4：漫画预取取消下沉为 SHARED 领域回调，不再挂在 XRead 胖对象上。
+local function cancelComicPrefetch(reason)
     local job = SHARED._comic_job
     if not job then return end
     SHARED._comic_job = nil
@@ -238,6 +239,7 @@ function XRead:_cancelComicPrefetch(reason)
     end
     Plog.dlog("comic_prefetch", "cancel reason=%s", tostring(reason))
 end
+SHARED.cancelComicPrefetch = cancelComicPrefetch
 function XRead:_prefetchComicChapters(book, chapters, from_index, count)
     count = tonumber(count) or 1
     if count < 1 or type(chapters) ~= "table" then return end
@@ -247,7 +249,7 @@ function XRead:_prefetchComicChapters(book, chapters, from_index, count)
     local key = tostring(book.bookUrl or book.name or "")
     local job = SHARED._comic_job
     if job and (job.cancelled or job.key ~= key) then
-        self:_cancelComicPrefetch("replace")
+        cancelComicPrefetch("replace")
         job = nil
     end
     if not job then
@@ -294,7 +296,7 @@ function XRead:_prefetchComicChapters(book, chapters, from_index, count)
         if job.cancelled or SHARED._comic_job ~= job then finish() return end
         if SHARED.book and tostring(SHARED.book.bookUrl or SHARED.book.name or "") ~= key then
             Plog.dlogd("comic_prefetch", "stop reason=book_changed")
-            self:_cancelComicPrefetch("book_changed")
+            cancelComicPrefetch("book_changed")
             return
         end
         local target, path = nextTarget()
@@ -510,8 +512,8 @@ function M.setup(env)
             do
                 local pland = self._comic_prime_land
                 self._comic_prime_land = nil
-                if pland and type(self._primeComicSidecar) == "function" then
-                    guard(function() self:_primeComicSidecar(path, start_index, pland) end)
+                if pland and type(SHARED.primeComicSidecar) == "function" then
+                    guard(function() SHARED.primeComicSidecar(path, start_index, pland) end)
                 end
             end
             SHARED.book, SHARED.chapters, SHARED.index = book, chapters, start_index
@@ -734,7 +736,7 @@ function M.setup(env)
             if downloading_target ~= nil and downloading_target ~= start_index then
                 Plog.dlogw("comic_open", "prefetch_skip_wait index=%d busy=%d wait=0s",
                     start_index, downloading_target)
-                self:_cancelComicPrefetch("open_priority")
+                SHARED.cancelComicPrefetch("open_priority")
                 startAsyncPack(quickPackOpts(), true)
                 waitToast()
                 return
@@ -757,7 +759,7 @@ function M.setup(env)
                 if (not job_alive) or waited > wait_cap then
                     Plog.dlogw("comic_open", "prefetch_cut index=%d wait=%ds alive=%s cap=%ds",
                         start_index, waited, tostring(job_alive), wait_cap)
-                    self:_cancelComicPrefetch("open_priority")
+                    SHARED.cancelComicPrefetch("open_priority")
                     startAsyncPack(quickPackOpts(), true)
                     return false
                 end

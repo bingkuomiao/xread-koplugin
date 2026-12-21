@@ -48,12 +48,12 @@ assert len({h[1] for h in timer_hits}) == 1, "timer 存在两种写法"
 kit = read("xread/xreadui/ui_kit.lua")
 assert "M.clamp" not in kit, "ui_kit 仍在转发 clamp（两份入口）"
 assert "function M.scaled" in kit and "function M.fill_round" in kit, "ui_kit 其他原语被误删"
-metrics = read("xread/ui/metrics.lua")
+metrics = read("xread/core/metrics.lua")
 assert "function M.clamp(v, a, b)" in metrics, "metrics 里的 clamp 实现丢了"
 for rel in ("xread/reader/quick_panel.lua", "xread/book/reading_stats.lua"):
     t = read(rel)
     assert "UiKit.clamp" not in t, f"{rel} 仍在用 UiKit.clamp"
-    assert 'require("xread.ui.metrics").clamp' in t, f"{rel} 没有直连 metrics.clamp"
+    assert 'require("xread.core.metrics").clamp' in t, f"{rel} 没有直连 core.metrics.clamp"
 
 # ---------- ④ lint 有 R9，且基线没有被放宽 ----------
 lint = read("tools/lint_xread.py")

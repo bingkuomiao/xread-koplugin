@@ -3,12 +3,12 @@
 # 背景：全仓唯一一对双向依赖是 miui/ui_kit ↔ ui/layout ——
 #      ui_kit.clamp 要 layout 的实现，layout.scaled 要 ui_kit 的实现，两边靠惰性 require 硬撑。
 # 验收：
-#   1) 新增 xread/ui/metrics.lua 为纯数值叶子（不 require 任何 xread 模块），clamp 唯一实现在此；
+#   1) xread/core/metrics.lua 为纯数值叶子（不 require 任何 xread 模块），clamp 唯一实现在此；
 #   2) ui_kit 不再引用 xread.ui.layout（只委托 metrics）；
 #   3) ui_scale / util 的 clamp 也指向叶子，不再绕 layout；
 #   4) 静态 require 图的双向依赖对数 == 0；
-#   5) 依赖边数不超过 590（棘轮，0.6.287 实测 581）；
-#   6) XRead: 方法数不超过 229（棘轮，0.6.237 实测值，只许降不许涨）。
+#   5) 依赖边数不超过 688（棘轮，0.8.3 全层矩阵后实测 688，只降不涨）；
+#   6) XRead: 方法数不超过 182（棘轮，0.8.4 第七批下沉 5 个无 self 方法后实测 182，只降不涨）。
 CASE_ID="58_dependency_cycle_guard"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -28,14 +28,15 @@ def check(cond, msg):
 def read(rel):
     return (root / rel).read_text(encoding='utf-8')
 
-metrics = read('xread/ui/metrics.lua')
+metrics = read('xread/core/metrics.lua')
+# 0.8.4：clamp 叶子下沉到 core.metrics，切断 xreadui->ui 两条跨层依赖；且该叶子仍零依赖、不碰 device/ui。
 check('function M.clamp(v, a, b)' in metrics, 'metrics 未定义 clamp')
 check('require("xread' not in metrics, 'metrics 不是叶子：仍 require xread 模块')
 check('require("device' not in metrics and 'require("ui/' not in metrics,
       'metrics 不是纯函数层：引用了 device/ui')
 
 layout = read('xread/ui/layout.lua')
-check('require("xread.ui.metrics")' in layout, 'layout 未接 metrics')
+check('require("xread.core.metrics")' in layout, 'layout 未接 core.metrics')
 check('M.clamp = Metrics.clamp' in layout, 'layout.clamp 未委托 metrics')
 check('function M.clamp(v, a, b)' not in layout, 'layout 仍自己实现 clamp（应只委托）')
 
@@ -43,8 +44,8 @@ ukit = read('xread/xreadui/ui_kit.lua')
 check('"xread.ui.layout"' not in ukit, 'ui_kit 仍引用 layout（双向依赖未解）')
 check('M.clamp' not in ukit, 'ui_kit 又出现 clamp 入口（0.6.277 已删，唯一实现留在 metrics）')
 
-for rel, pat in (('xread/xreadui/ui_scale.lua', 'require("xread.ui.metrics").clamp'),
-                 ('xread/xreadui/util.lua', 'require("xread.ui.metrics").clamp')):
+for rel, pat in (('xread/xreadui/ui_scale.lua', 'require("xread.core.metrics").clamp'),
+                 ('xread/xreadui/util.lua', 'require("xread.core.metrics").clamp')):
     t = read(rel)
     check(pat in t, f'{rel} 的 clamp 未指向 metrics')
     check('require("xread.ui.layout").clamp' not in t, f'{rel} 仍绕 layout 取 clamp')
@@ -74,7 +75,7 @@ methods = 0
 for rel in mods:
     t = (root / rel).read_text(encoding='utf-8')
     methods += len(re.findall(r'function XRead:[A-Za-z_]', t))
-check(methods <= 187, f'XRead: 方法数 {methods} 超过棘轮 187（0.8.0 架构收敛第二批：后端不可达提示改为闭包局部函数，连同第一批内部步骤下沉，按 199 封顶，只许降不许涨）')
+check(methods <= 182, f'XRead: 方法数 {methods} 超过棘轮 182（0.8.0 架构收敛第二批：后端不可达提示改为闭包局部函数，连同第一批内部步骤下沉，按 199 封顶，只许降不许涨）')
 # 0.6.246：不依赖 self 的 6 个方法已下沉，不得再以 XRead: 方法形式出现
 demoted = ('listExportedBooks', '_beginChapterTurn', '_endChapterTurn', '_toMiuiBooks',
            'endOfBookTailPlan', 'checkUpdateBest', 'debugLogPath', 'clearComicCache',
@@ -84,7 +85,7 @@ demoted = ('listExportedBooks', '_beginChapterTurn', '_endChapterTurn', '_toMiui
            '_applyReaderChromeNight', '_applyBookNightCss',
            'toggleNightMode', 'toggleBookNightMode',
            '_footerUpdate', '_refreshFooterChapterNow', '_refreshFooterChapterSoon',
-           '_forceComicFooterPaint', '_scheduleComicFooterPaint')
+           '_forceComicFooterPaint', '_scheduleComicFooterPaint', '_stopFooterGuard', '_cancelComicPrefetch', '_cancelPrefetchCurrent', '_cancelBgDirPrefetch', '_primeComicSidecar')
 for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
     _t = _p.read_text(encoding='utf-8')
     for _n in demoted:

@@ -77,7 +77,7 @@ function M.setup(env)
     function XRead:onCloseDocument()
         -- 热加载（追加新章节后刷新同一个文件）不算退出书籍
         if SHARED.reloading then return end
-        self:_stopFooterGuard()
+        Timer.cancel("quick.footer_guard")
         -- 结算本次阅读会话（阅读记录），跳章切换文档时也会走这里，之后由 onReaderReady 重新计时
         if SHARED.read_start and SHARED.book then
             local elapsed = os.time() - SHARED.read_start
@@ -138,7 +138,7 @@ function M.setup(env)
             if not SHARED.doc_switching and SHARED.book then
                 -- isSubProcessDone 轮询、从不收尾，切话多了就留一堆僵尸）； · 顺手删掉 .part 残片，避免被下次的 junk 清理当成半成品。
                 -- 跳章/换话（doc_switching）不清：同一条队列要继续给新话打前站。
-                guard(function() self:_cancelComicPrefetch("close_book") end)
+                guard(function() SHARED.cancelComicPrefetch("close_book") end)
                 local cc = self.chapter_cache
                 -- 位置取「正在读的那一章」：index 是当前章，doc_first 是本次 拼进 TXT 的第一章（两者一般相同，取不到就跳过裁剪，别乱删）。
                 local idx = tonumber(SHARED.index) or tonumber(SHARED.doc_first)

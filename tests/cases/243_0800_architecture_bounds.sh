@@ -36,7 +36,7 @@ ALL_LAYERS = set(ALLOWED) | {"main"}
 ALLOWED["main"] = set(ALL_LAYERS)
 
 # ui <-> xreadui 仍是历史双向引用，先锁定现有边数，清理一条就必须同步收紧上限。
-PAIR_RATCHETS = {("ui", "xreadui"): 17, ("xreadui", "ui"): 6}
+PAIR_RATCHETS = {("ui", "xreadui"): 17, ("xreadui", "ui"): 4}
 pair_counts = Counter()
 
 # 组合根是唯一的动态按名装配入口；其余文件的字符串模块名也必须满足依赖矩阵。

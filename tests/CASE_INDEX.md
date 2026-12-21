@@ -266,7 +266,7 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | ID | 名称 | 触发方式 | 核心断言 | 耗时 |
 |---|---|---|---|---|
 | 102_diag_completeness | 诊断包字段完整 | `home` + flow `diag_export` | 真实导出 zip：version/fullname/model/koreader/screen/pluginRoot 均有效；meta 非空；log.1 无轮转时必须写占位而非 0 字节 | ~25s |
-| 103_comic_prefetch_cut | 预取等待契约 | 静态 + luajit | 等待上限 8s；到点 `prefetch_cut` → `_cancelComicPrefetch("open_priority")` → `startAsyncPack(quickPackOpts(), true)`；无旧 90s `prefetch_timeout` | <5s |
+| 103_comic_prefetch_cut | 预取等待契约 | 静态 + luajit | 等待上限 8s；到点 `prefetch_cut` → `SHARED.cancelComicPrefetch("open_priority")` → `startAsyncPack(quickPackOpts(), true)`；无旧 90s `prefetch_timeout` | <5s |
 | 104_comic_footer_paint | 漫画页脚补画契约 | 静态 + luajit | `_forceComicFooterPaint` 走 `updateFooterText(true)` + footer dirty；`_scheduleComicFooterPaint` 有代次保护；`openIt` 必经点触发 | <5s |
 | 105_comic_prefetch_runtime | 预取切断运行时 | `open` + flow `comic_prefetch_cut`，2s/张慢图源 | 目标话无包且后台正在整话预取时：8s 切断、取消 worker、quick=true 重下 3 页并 `async done`；全程无 90s 干等 | ~55s |
 

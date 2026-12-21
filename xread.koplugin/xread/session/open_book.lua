@@ -334,7 +334,7 @@ function XRead:openBook(book, opts)
                 -- 0.7.24（P0-a）：目标章被云端改写——取消按本地章起的在途预取（不白下
                 -- 一整章、不占任务槽），改对云端章 force 预取。
                 if _old_start ~= start and not isComic(book) then
-                    guard(function() self:_cancelPrefetchCurrent(book, _old_start, "cloud_newer") end)
+                    guard(function() SHARED.cancelPrefetchCurrent(book, _old_start, "cloud_newer") end)
                     if chapters then
                         self:_prefetchCurrentContent(book, chapters, start, true)
                     end
