@@ -561,7 +561,7 @@ function CatalogView:init()
             if self._closed then return end
             self:onPageChanged(self.page + delta)
         end,
-        { can_prev = self.page > 1, can_next = self.page < page_count })
+        { can_prev = self.page > 1, can_next = self.page < page_count, page_big = true })
     local info_w, info_h = scaled(96), scaled(34)
     local footer_y = L.header_h + L.body_h
     self._footer_info_region = Geom:new{

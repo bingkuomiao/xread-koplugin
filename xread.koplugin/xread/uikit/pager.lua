@@ -64,7 +64,7 @@ function M.footer(width, height, page, pages, on_page, opts)
         dimen = Geom:new{w = middle_w, h = height},
         TextWidget:new{
             text = label,
-            face = Tokens.tf(show_page and "grid.pager" or "pager.gap"),
+            face = opts.page_big and Tokens.tf("catalog.pager") or Tokens.tf(show_page and "grid.pager" or "pager.gap"),
             bold = true,
         },
     }

@@ -34,10 +34,10 @@ function M.setup(env)
         local _sw, sh, W, pad, inner_w, hpad, content_w, row_h = require("xread.panels.menu_panel").dims()
         local label_w = math.floor(content_w * 0.54)
         local ctl_w = math.max(1, content_w - label_w)
-        local face_title = Font:getFace("cfont", 22)
-        local face_group = Font:getFace("cfont", 15)
-        local face_row = Font:getFace("cfont", 17)
-        local face_hint = Font:getFace("smallinfofont", 13)
+        local face_title = Font:getFace("cfont", 24)
+        local face_group = Font:getFace("cfont", 17)
+        local face_row = Font:getFace("cfont", 19)
+        local face_hint = Font:getFace("smallinfofont", 14)
         local seg_h = row_h - Screen:scaleBySize(14)
         local seg_gap = Screen:scaleBySize(8)
         local dialog  -- forward
@@ -55,13 +55,13 @@ function M.setup(env)
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_w = label_w, ctl_w = ctl_w,
-            faces = { group = face_group, row = face_row, value = face_value },
+            faces = { group = face_group, row = face_row, value = face_row },
             title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
         }
         local groupTitle = MB.group_title
         local card, ctlRow = MB.card, MB.ctl_row
         local SettingRows = require("xread.panels.setting_rows")
-        local SegButton = SettingRows.segButton(Font:getFace("cfont", 15))
+        local SegButton = SettingRows.segButton(Font:getFace("cfont", 17))
         local step_btn_w = Screen:scaleBySize(46)
         local value_w = Screen:scaleBySize(62)
         local value_widget
@@ -80,7 +80,7 @@ function M.setup(env)
         end
         local function stepButton(text, delta)
             return Button:new{
-                text = text, text_font_face = "cfont", text_font_size = 20,
+                text = text, text_font_face = "cfont", text_font_size = 22,
                 text_font_bold = true, bordersize = 1, radius = 6,
                 width = step_btn_w, height = seg_h,
                 callback = function() bumpChapters(delta) end,
@@ -376,7 +376,7 @@ function M.setup(env)
         end
         local function mkStepBtn(text, cb)
             return Button:new{
-                text = text, text_font_face = "cfont", text_font_size = 20,
+                text = text, text_font_face = "cfont", text_font_size = 22,
                 text_font_bold = true, bordersize = 1, radius = 6,
                 width = step_btn_w, height = seg_h,
                 callback = cb,

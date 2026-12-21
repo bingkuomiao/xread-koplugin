@@ -22,7 +22,7 @@ local M = {}
 --- 分段按钮类。face 可传 "cfont"/size 字符串或 face 对象；
 --- 同一面板内多次使用时建议只创建一次，按钮之间才能共用同一字体对象。
 function M.segButton(face)
-    local seg_face = face or Font:getFace("cfont", 15)
+    local seg_face = face or Font:getFace("cfont", 17)
     local SegButton = InputContainer:extend{
         text = nil, width = nil, height = nil, active = false, callback = nil,
         level_key = nil,
@@ -103,11 +103,11 @@ end
 --- 步进器「－ 值 ＋」。返回 box, value_widget。
 -- opts: btn_w、value_w、height、value(当前值)、suffix、on_change(delta)
 function M.stepper(opts)
-    local face_row = opts.face or Font:getFace("cfont", 17)
+    local face_row = opts.face or Font:getFace("cfont", 19)
     local btn_h = opts.height or Screen:scaleBySize(32)
     local function stepButton(text, delta)
         return Button:new{
-            text = text, text_font_face = "cfont", text_font_size = 20,
+            text = text, text_font_face = "cfont", text_font_size = 22,
             text_font_bold = true, bordersize = 1, radius = 6,
             width = opts.btn_w, height = btn_h,
             callback = function()

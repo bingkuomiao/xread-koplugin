@@ -22,11 +22,11 @@ function M.new(opts)
         content_w = inner_w - 2 * hpad,
         row_h = math.max(Screen:scaleBySize(44),
             math.min(Screen:scaleBySize(58), math.floor(sh * 0.05))),
-        face_title = Font:getFace("cfont", 22),
-        face_group = Font:getFace("cfont", 15),
-        face_row = Font:getFace("cfont", 17),
-        face_value = Font:getFace("cfont", 16),
-        face_hint = Font:getFace("smallinfofont", 13),
+        face_title = Font:getFace("cfont", 24),
+        face_group = Font:getFace("cfont", 17),
+        face_row = Font:getFace("cfont", 19),
+        face_value = Font:getFace("cfont", 18),
+        face_hint = Font:getFace("smallinfofont", 14),
     }
 end
 return M

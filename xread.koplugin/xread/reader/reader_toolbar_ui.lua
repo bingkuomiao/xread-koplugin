@@ -120,7 +120,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             progress_callback = nil,
         },
         actions = {
-            { icon = "toc", label = _("目录"), callback = function() self:showReaderCatalog() end },
+            { icon = "toc", label = _("目录"), direct = true, callback = function() self:showReaderCatalog() end },
             -- 「缓存」= 让后端把整本书缓存到服务器（cacheBookSSE, count=0）；
             -- 长按才换书。本地后续章节的预取仍由开书后的后台任务负责。
             { icon = "cache", label = _("缓存"), value = self:cacheHintText(book, chapters, index),

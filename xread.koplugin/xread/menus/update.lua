@@ -142,7 +142,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local PM = PanelMetrics.new{ W = W, sh = sh }
         local pad, inner_w, hpad, content_w, row_h =
             PM.pad, PM.inner_w, PM.hpad, PM.content_w, PM.row_h
-        row_h = math.min(row_h, Screen:scaleBySize(34))
+        row_h = math.min(row_h, Screen:scaleBySize(38))
         local face_title, face_group, face_row, face_value, face_hint =
             PM.face_title, PM.face_group, PM.face_row, PM.face_value, PM.face_hint
         local label_w = math.floor(content_w * 0.50)
@@ -153,7 +153,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             faces = { group = face_group, row = face_row, value = face_value },
             title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(4) },
         }
-        local SegButton = SettingRows.segButton(Font:getFace("cfont", 15))
+        local SegButton = SettingRows.segButton(Font:getFace("cfont", 17))
         local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
         local cur = self:bootTarget()
         local SHELF_LAYOUT_OPTIONS = {

@@ -28,7 +28,7 @@ main = read("main.lua")
 assert 'require("xread.core.queue_guard")' in main and "QueueGuard.setup()" in main, \
     "插件初始化未安装 UIManager 调度护栏"
 meta = read("_meta.lua")
-assert 'version = "0.8.10"' in meta, "版本号未推进到 0.7.94"
+assert 'version = "0.8.11"' in meta, "版本号未推进到 0.7.94"
 
 for rel in ("xread/home/gesture_bridge.lua", "xread/core/queue_guard.lua", "main.lua"):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",

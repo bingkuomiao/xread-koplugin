@@ -13,7 +13,7 @@ emu_settle 10
 emu_shot
 cp "$SHOT" "$EMU_LOG_DIR/${CASE_ID}_before_tap.png"
 
-emu_tap 242 329
+emu_tap 120 340
 emu_settle 8
 emu_shot
 assert_shot 20000

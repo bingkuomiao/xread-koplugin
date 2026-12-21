@@ -200,11 +200,11 @@ function MenuBuilder.layout()
     return {
         sw = sw, sh = sh, W = W, pad = pad,
         inner_w = inner_w, hpad = hpad, content_w = content_w, row_h = row_h,
-        face_title = Font:getFace("cfont", 22),
-        face_group = Font:getFace("cfont", 15),
-        face_row = Font:getFace("cfont", 17),
-        face_value = Font:getFace("cfont", 16),
-        face_hint = Font:getFace("smallinfofont", 13),
+        face_title = Font:getFace("cfont", 24),
+        face_group = Font:getFace("cfont", 17),
+        face_row = Font:getFace("cfont", 19),
+        face_value = Font:getFace("cfont", 18),
+        face_hint = Font:getFace("smallinfofont", 14),
     }
 end
 function MenuBuilder.panel_header(opts)
@@ -313,7 +313,7 @@ function SegItem:init()
 end
 function SegItem:buildSeg()
     local tw = TextWidget:new{
-        text = tostring(self.text or ""), face = Font:getFace("cfont", 15),
+        text = tostring(self.text or ""), face = Font:getFace("cfont", 17),
         bold = self.active == true, fgcolor = Blitbuffer.COLOR_BLACK,
     }
     local border = self.active and 3 or 1

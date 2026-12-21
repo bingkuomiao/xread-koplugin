@@ -71,6 +71,7 @@ M.type = {
     ["grid.title"] = {"smallinfofont", 11.2, 15.2, nil},
     ["grid.cover_title"] = {"cfont", 11.6, 16.5, nil},
     ["grid.pager"] = {"smallinfofont", 10.5, 14.5, nil},
+    ["catalog.pager"] = {"cfont", 14.2, 19.2, 11.4},
     ["grid.header_title"] = {"cfont", 16, 22, nil},
     ["grid.empty_title"] = {"smallinfofont", 11, 15, nil},
     -- 区块标题
@@ -111,21 +112,21 @@ M.type = {
     ["clock.time"] = {"cfont", 25, 34, 21},
     ["clock.date"] = {"smallinfofont", 10.2, 14, nil},
     -- 提示块
-    ["tip.title"] = {"cfont", 16.8, 21, nil},
-    ["tip.label"] = {"smallinfofont", 10.8, 14.8, nil},
+    ["tip.title"] = {"cfont", 18.4, 23, nil},
+    ["tip.label"] = {"smallinfofont", 12.2, 16.8, nil},
     -- 分页占位
     ["pager.gap"] = {"smallinfofont", 9, 12, nil},
     -- 阅读工具栏
-    ["toolbar.title"] = {"cfont", 17.2, 23.2, 14.4},
-    ["toolbar.action"] = {"cfont", 10.5, 13.8, 8.9},
-    ["toolbar.action_compact"] = {"cfont", 9.8, 12.8, 8.4},
-    ["toolbar.tab"] = {"cfont", 10.4, 13.8, 8.8},
-    ["toolbar.section"] = {"cfont", 13.7, 18, 11.3},
-    ["toolbar.location"] = {"cfont", 10.1, 13.3, 8.6},
-    ["toolbar.chapter"] = {"cfont", 10.3, 13.6, 8.7},
-    ["toolbar.menu_label"] = {"cfont", 10.8, 14.2, 9.1},
-    ["toolbar.menu_item"] = {"cfont", 11.2, 14.8, 9.5},
-    ["toolbar.menu_hint"] = {"cfont", 10.7, 14.1, 9},
+    ["toolbar.title"] = {"cfont", 19.2, 25.5, 16},
+    ["toolbar.action"] = {"cfont", 12.2, 16, 10.4},
+    ["toolbar.action_compact"] = {"cfont", 11.4, 14.8, 9.8},
+    ["toolbar.tab"] = {"cfont", 12.2, 16.2, 10.4},
+    ["toolbar.section"] = {"cfont", 15.8, 20.5, 13},
+    ["toolbar.location"] = {"cfont", 11.7, 15.4, 10},
+    ["toolbar.chapter"] = {"cfont", 12, 15.8, 10.2},
+    ["toolbar.menu_label"] = {"cfont", 12.5, 16.4, 10.6},
+    ["toolbar.menu_item"] = {"cfont", 12.8, 17, 11},
+    ["toolbar.menu_hint"] = {"cfont", 12.2, 16.2, 10.4},
 }
 --- 按角色取字号：Tokens.tf("list.title")。
 -- 角色名写错不该崩整屏：回落到 label 档，并留一行 warn 方便定位。

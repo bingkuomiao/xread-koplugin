@@ -86,11 +86,11 @@ function XRead:showMoreListPanel(title, items, opts)
     local W = flush and sw or math.min(sw - 80, 700)
     local pad = flush and (half and 0 or Screen:scaleBySize(18)) or math.floor(sw * 0.03)
     local inner_w = W - pad * 2
-    local face_title = Font:getFace("cfont", 22)
+    local face_title = Font:getFace("cfont", 24)
     -- 0.6.232：更多页行文字加粗加大一档（与插件管理页观感对齐，18 -> 20 + bold）
-    local face_row = Font:getFace("cfont", 20)
-    local face_row_small = Font:getFace("cfont", 14)
-    local face_hint = Font:getFace("smallinfofont", 13)
+    local face_row = Font:getFace("cfont", 21)
+    local face_row_small = Font:getFace("cfont", 15)
+    local face_hint = Font:getFace("smallinfofont", 14)
     local dialog  -- forward
     -- 统一关闭路径（✕ / 点空白 / 返回键 / 行点击）：清引用 + full 刷。
     -- 收敛到一处，既避免 four-copy 漂移，也保证 autotest 的 more_panel_reuse 语义。
