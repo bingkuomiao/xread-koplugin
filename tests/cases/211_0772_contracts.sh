@@ -40,7 +40,7 @@ for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sen
     assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
 
 meta = read("_meta.lua")
-assert 'version = "0.8.6"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.7"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/panels/dialog_card.lua", "xread/panels/message_box.lua",

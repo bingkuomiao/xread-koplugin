@@ -133,27 +133,26 @@ local function install_screensaver_guard()
     end
     local orig_show = runtime.orig_saver_show
     Screensaver.show = function(self, ...)
-        if runtime.enabled and runtime.hash ~= "" and runtime.loaded then
-            local suppress, screen = false
-            Safe.safe(function()
-                local dev = require("device")
-                screen = dev and dev.screen
-                suppress = screen and type(screen.refreshFull) == "function"
-                    and type(dev.isKindle) == "function" and dev:isKindle() == true
-                    and type(self.modeIsImage) == "function" and self:modeIsImage()
-                    and type(self.withBackground) == "function" and self:withBackground()
-            end)
-            local orig_refresh = suppress and screen.refreshFull or nil
-            if suppress then screen.refreshFull = function() end end
-            -- 0.7.107：PIN 页已显示时按休眠键，屏保本身必须放行（show_guard 只拦业务弹窗）。
-            runtime.allow_saver_show = true
-            local ok_show, res = Safe.probe(orig_show, self, ...)
-            runtime.allow_saver_show = false
-            if suppress then screen.refreshFull = orig_refresh end
-            if not ok_show then Plog.dlogw("pinlock", "saver show fail err=%s", tostring(res)) end
-            watch_saver_paint(self); return res
-        end
-        local res = orig_show(self, ...); watch_saver_paint(self); return res
+        local pin_on = runtime.enabled and runtime.hash ~= "" and runtime.loaded
+        -- 0.8.7：未开 PIN 也压制 Kindle 图片屏保绘制前的整屏刷白（与 PIN 守卫同源）。
+        local suppress, screen = false
+        Safe.safe(function()
+            local dev = require("device")
+            screen = dev and dev.screen
+            suppress = screen and type(screen.refreshFull) == "function"
+                and type(dev.isKindle) == "function" and dev:isKindle() == true
+                and type(self.modeIsImage) == "function" and self:modeIsImage()
+                and type(self.withBackground) == "function" and self:withBackground()
+        end)
+        local orig_refresh = suppress and screen.refreshFull or nil
+        if suppress then screen.refreshFull = function() end end
+        -- 0.7.107：PIN 页已显示时按休眠键，屏保本身必须放行（show_guard 只拦业务弹窗）。
+        if pin_on then runtime.allow_saver_show = true end
+        local ok_show, res = Safe.probe(orig_show, self, ...)
+        if pin_on then runtime.allow_saver_show = false end
+        if suppress then screen.refreshFull = orig_refresh end
+        if not ok_show then Plog.dlogw("pinlock", "saver show fail err=%s", tostring(res)) end
+        watch_saver_paint(self); return res
     end
 end
 local function close_held_screensaver()
