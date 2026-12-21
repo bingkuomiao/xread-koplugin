@@ -110,17 +110,17 @@ package.preload["ffi/util"] = function()
         end,
     }
 end
-package.preload["xread.xreadui.repaint"] = function()
+package.preload["xread.uikit.repaint"] = function()
     return {
         panel_mode = function() return "ui" end,
         setDirty = function() end,
         close = function(widget) if ui then ui:close(widget) end end,
     }
 end
-package.preload["xread.ui.pinlock_screen"] = function() return ScreenClass end
+package.preload["xread.panels.pinlock_screen"] = function() return ScreenClass end
 
 local PinLock = require("xread.core.pinlock")
-PinLock.set_ui{ repaint = require("xread.xreadui.repaint"), screen_class = ScreenClass }
+PinLock.set_ui{ repaint = require("xread.uikit.repaint"), screen_class = ScreenClass }
 local store = {}
 local p1 = new_plugin(store)
 PinLock.setup(p1)

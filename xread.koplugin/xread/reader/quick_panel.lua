@@ -1,10 +1,10 @@
 local Safe = require("xread.core.err").scope("quickpanel")
-local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
+local Layout = require("xread.panels.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/reader/quick_panel.lua（0.8.3 由 quick 层迁入 reader 层）
 -- 轻点屏幕中间呼出的浮动面板：圆角白卡 + 两条滑块（章节进度 / 字号）+ 3×4 图标网格。
-local UICommon        = require("xread.ui.ui_common")
-local Overlay         = require("xread.ui.overlay")
-local Prims           = require("xread.xreadui.ui_primitives")
+local UICommon        = require("xread.panels.ui_common")
+local Overlay         = require("xread.panels.overlay")
+local Prims           = require("xread.uikit.ui_primitives")
 local Blitbuffer      = require("ffi/blitbuffer")
 local Geom            = require("ui/geometry")
 local Font            = require("ui/font")
@@ -22,7 +22,7 @@ local InputContainer  = require("ui/widget/container/inputcontainer")
 local UIManager       = require("ui/uimanager")
 local _               = require("gettext")
 local T               = require("ffi/util").template
-local UiKit = require("xread.xreadui.ui_kit")
+local UiKit = require("xread.uikit.ui_kit")
 local QuickPanel = InputContainer:extend{
     book = nil,
     chapters = nil,
@@ -159,7 +159,7 @@ function GridCell:onTap()
 end
 -- ---------- 面板布局 ----------
 function QuickPanel.computeLayout()
-    -- 0.6.232：实现在 xread/ui/layout.lua（Layout.quick），这里只保留入口。
+    -- 0.6.232：实现在 xread/panels/layout.lua（Layout.quick），这里只保留入口。
     return Layout.quick()
 end
 local function buildQuickHeader(panel, L, cur, total)

@@ -5,8 +5,8 @@ local GestureRange = require("ui/gesturerange")
 local GestureBridge = require("xread.home.gesture_bridge")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local UIManager = require("ui/uimanager")
-local U = require("xread.xreadui.util")
-local UiScale = require("xread.xreadui.ui_scale")
+local U = require("xread.uikit.util")
+local UiScale = require("xread.uikit.ui_scale")
 local Cards = require("xread.home.cards")
 -- 0.6.282：从 miui/home_view.lua 拆出的首页事件层（原样搬运，逻辑不变）。
 local M = {}

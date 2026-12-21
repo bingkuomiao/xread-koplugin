@@ -1,14 +1,14 @@
 -- xread.koplugin/xread/menus/account.lua
 --
 -- 0.6.230：卡片骨架（字段行 / 编辑弹窗 / 标题行 ✕ / 分割线 / Modal）抽到
--- xread.ui.form_panel，这里只留「账号这三个字段 + 保存时同步登录态」。
+-- xread.panels.form_panel，这里只留「账号这三个字段 + 保存时同步登录态」。
 local _ = require("gettext")
-local MU = require("xread.xreadui.util")
+local MU = require("xread.uikit.util")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead
     function XRead:showAccountManage()
-        local FormPanel = require("xread.ui.form_panel")
+        local FormPanel = require("xread.panels.form_panel")
         local draft = self._account_draft
         if not draft then
             draft = {

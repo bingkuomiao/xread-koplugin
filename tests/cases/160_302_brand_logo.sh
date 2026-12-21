@@ -23,7 +23,7 @@ meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 302), f"版本号低于 0.6.302：{ver}"
 
-registry = read("xread/xreadui/icon_registry.lua")
+registry = read("xread/uikit/icon_registry.lua")
 assert "function Registry.asset" in registry, "icon_registry 缺少 Registry.asset（非 svg 资源取名入口）"
 i = registry.index("function Registry.asset")
 seg = registry[i:i + 400]
@@ -38,9 +38,9 @@ assert "title_logo_size" in layout, "首页没有推导 logo 边长"
 assert "HeaderSpec.logo_size(" in layout, "首页 logo 边长没有走 HeaderSpec 共用规格"
 assert "if title_logo_size<=0 then" in layout, "缺少 logo 不可用时的纯文本回退分支"
 
-# 0.7.6 顶栏布局共用化：边长推导搬到 xread/xreadui/header_spec.lua，
+# 0.7.6 顶栏布局共用化：边长推导搬到 xread/uikit/header_spec.lua，
 # 断言跟到新位置，避免实现再搬家时假红。
-spec = read("xread/xreadui/header_spec.lua")
+spec = read("xread/uikit/header_spec.lua")
 assert "function M.logo_size" in spec, "header_spec 缺少 logo_size 入口"
 assert 'M.measure("阅", title_face, true)' in spec, "logo 边长没有跟随中文字面大小"
 assert "height * .95" in spec, "logo 边长没有用标题行高封顶"
@@ -72,7 +72,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-seg = (root / "xread/xreadui/icon_registry.lua").read_text(encoding="utf-8")
+seg = (root / "xread/uikit/icon_registry.lua").read_text(encoding="utf-8")
 i = seg.index("local function image_widget")
 body = seg[i:i + 700]
 assert "is_icon = true" in body, "图标链没有 is_icon（夜间会二次反色或抖动）"

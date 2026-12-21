@@ -52,7 +52,7 @@ assert "M.DEFAULT_IDLE_MINUTES = 10" not in sleep, "默认自动休眠仍为 10 
 local_books = read("xread/quick/local_books.lua")
 assert "layout_mode = self:shelfLayoutMode()" in local_books, "本地书架未跟随书架布局设置"
 
-mp = read("xread/ui/more_panel.lua")
+mp = read("xread/panels/more_panel.lua")
 for token in (
     "local function panel_alive(w)",
     "UIManager:isWidgetShown(w)",
@@ -67,7 +67,7 @@ for rel in ("xread/home/home_screen.lua", "xread/host/shelf_ui.lua", "xread/quic
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/settings.lua", "xread/menus/update.lua", "xread/core/autosleep.lua",
-            "xread/quick/local_books.lua", "xread/ui/more_panel.lua",
+            "xread/quick/local_books.lua", "xread/panels/more_panel.lua",
             "xread/home/home_screen.lua", "xread/host/shelf_ui.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
@@ -109,16 +109,16 @@ package.preload["xread.core.perf"] = function()
     return { begin = function() end, finish = function() end }
 end
 package.preload["logger"] = function() return { info = function() end, dbg = function() end, warn = function() end } end
-package.preload["xread.xreadui.repaint"] = function() return {} end
+package.preload["xread.uikit.repaint"] = function() return {} end
 package.preload["ui/uimanager"] = function() return fake_ui end
 package.preload["device"] = function() return { screen = { getWidth = function() return 800 end, getHeight = function() return 1200 end } } end
 package.preload["xread.core.autotest"] = function() return { enabled = function() return false end, log = function() end, logf = function() end } end
-package.preload["xread.ui.ui_common"] = function() return { closeButtonSize = function() return 40 end } end
-package.preload["xread.xreadui.icon_registry"] = function() return { widget = function() return {} end } end
-package.preload["xread.ui.menu_builder"] = function() return {} end
+package.preload["xread.panels.ui_common"] = function() return { closeButtonSize = function() return 40 end } end
+package.preload["xread.uikit.icon_registry"] = function() return { widget = function() return {} end } end
+package.preload["xread.panels.menu_builder"] = function() return {} end
 package.preload["gettext"] = function() return function(s) return s end end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local MP = dofile(plugin_root .. "/xread/ui/more_panel.lua")
+local MP = dofile(plugin_root .. "/xread/panels/more_panel.lua")
 assert(type(MP.panel_alive) == "function", "缺少 panel_alive")
 local dead = { _xread_panel = true }
 assert(MP.panel_alive(dead) == false, "已不在窗口栈的面板被误判为存活")

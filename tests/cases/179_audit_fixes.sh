@@ -184,7 +184,7 @@ i_sig = cv.index('if sig ~= self._cache_sig then')
 seg = cv[i_sig:cv.index('self:_scheduleCacheTick()', i_sig)]
 check('self._cache_idle = 0' in seg, '目录签名变化未归零 _cache_idle')
 
-up = read('xread/xreadui/ui_primitives.lua')
+up = read('xread/uikit/ui_primitives.lua')
 check('Idle.frame() ~= LAST_TAP.frame' in up, 'TapBox 去重未收窄到同一输入帧')
 check('logger.warn("xread tap_cross blocked"' in up, 'TapBox 吞点击未升到 warn')
 il = read('xread/core/idle.lua')

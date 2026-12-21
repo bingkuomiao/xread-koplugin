@@ -26,7 +26,7 @@ def lines(rel):
     return read(rel).count("\n") + 1
 
 # 1) 组件本身
-p = "xread/ui/info_panel.lua"
+p = "xread/panels/info_panel.lua"
 assert os.path.exists(os.path.join(root, p)), "缺 ui/info_panel.lua"
 src = read(p)
 for fn in ("function M.new(spec)", "function InfoPanel:show()",
@@ -37,12 +37,12 @@ assert "return M" in src, "info_panel 不是模块"
 n = lines(p)
 assert n <= 200, f"info_panel {n} 行，超过 200（应只做组装）"
 # 版式必须复用既有度量，不许再抄一份行高/字号
-assert 'require("xread.ui.panel_metrics")' in src and 'require("xread.ui.menu_builder")' in src, \
+assert 'require("xread.panels.panel_metrics")' in src and 'require("xread.panels.menu_builder")' in src, \
     "info_panel 没有复用 panel_metrics / menu_builder"
 
 # 2) 关于本机改为声明式
 up = read("xread/menus/update.lua")
-assert 'require("xread.ui.info_panel")' in up, "关于本机没接 info_panel"
+assert 'require("xread.panels.info_panel")' in up, "关于本机没接 info_panel"
 about = up[up.index("function XRead:_showAboutPanel()"):up.index("function checkUpdateBest(updater)")]
 assert "MB.card_panel" not in about and "PanelMetrics.new" not in about, "关于本机仍自己拼版式"
 assert "value_widget" not in up, "仍有直接操作 value_widget 的刷新"
@@ -57,7 +57,7 @@ assert "strip_error_prefix" not in read("xread/core/local_util.lua"), "strip_err
 assert "local function probe(" not in read("xread/reader/reader_toolbar_ui.lua"), "toolbar.probe 死包装回流"
 hv = read("xread/home/home_view.lua")
 for dead in ('require("xread.core.autotest")', 'require("xread.home.gesture_bridge")',
-             'require("xread.xreadui.pager")', 'require("xread.xreadui.shelf_progress")',
+             'require("xread.uikit.pager")', 'require("xread.uikit.shelf_progress")',
              'local T = require("ffi/util").template'):
     assert dead not in hv, f"home_view 死 require 回流：{dead}"
 cards = read("xread/home/cards.lua")

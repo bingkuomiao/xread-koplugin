@@ -20,7 +20,7 @@ ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 274), f"版本号低于 0.6.274：{ver}"
 
 # ---- #1 书架几何同源 ----
-lay = read("xread/ui/layout.lua")
+lay = read("xread/panels/layout.lua")
 assert "function M.miui_shelf(num_books, mode)" in lay, "缺少 MiuiShelf 布局入口"
 assert "page_size = columns * rows" in lay, "miui_shelf 没有给出每页张数"
 assert "cover_w = cover_w, cover_h = cover_h" in lay, "miui_shelf 没给封面尺寸"
@@ -28,7 +28,7 @@ assert "cover_w = cover_w, cover_h = cover_h" in lay, "miui_shelf 没给封面�
 # 0.6.279：旧版书架入口已删，满屏书架几何只剩 Layout.miui_shelf 一条
 assert not (root / "xread/shelf_grid.lua").exists(), "旧版书架文件仍在包里"
 
-fsv = read("xread/xreadui/full_shelf_view.lua")
+fsv = read("xread/uikit/full_shelf_view.lua")
 assert "local L = Layout.miui_shelf(#(self.opts.books or {}), self.opts.layout_mode)" in fsv, \
     "书架视图没有用统一几何"
 assert "function GridShelfWidget:updateItem(index, book)" in fsv, "缺少单卡刷新 updateItem"

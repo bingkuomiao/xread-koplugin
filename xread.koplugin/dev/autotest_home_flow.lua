@@ -12,13 +12,13 @@ local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local BookFilter = require("xread.data.book_filter")
-local Layout = require("xread.ui.layout")
-local MiuiShelf = require("xread.xreadui.full_shelf_view")
+local Layout = require("xread.panels.layout")
+local MiuiShelf = require("xread.uikit.full_shelf_view")
 local MiuiHome = require("xread.home.home_view")
-local Repaint = require("xread.xreadui.repaint")
-local UiScale = require("xread.xreadui.ui_scale")
+local Repaint = require("xread.uikit.repaint")
+local UiScale = require("xread.uikit.ui_scale")
 local ReadingStats = require("xread.book.reading_stats")
-local ProgressToast = require("xread.ui.progress_toast")
+local ProgressToast = require("xread.panels.progress_toast")
 local Perf = require("xread.core.perf")
 local ActivityStatus = require("xread.core.activity_status")
 local WallClock = require("xread.core.wall_clock")
@@ -46,7 +46,7 @@ function M.install(env)
             -- 三档界面字号依次重建首页：验证 compact/standard/large 都不溢出、不崩。
             -- 这是 UiScale 唯一会改变全局几何的开关，改动布局常量时必须跑一遍。
             UIManager:scheduleIn(4, function()
-                local UiScale = require("xread.xreadui.ui_scale")
+                local UiScale = require("xread.uikit.ui_scale")
                 local modes = { "standard", "compact", "large" }
                 local i = 0
                 local step
@@ -110,7 +110,7 @@ function M.install(env)
                 self:removeBookFlow(book)
                 local box1 = self._remove_confirm_box
                 UIManager:scheduleIn(3, function()
-                    local box = require("xread.ui.message_box")
+                    local box = require("xread.panels.message_box")
                     box.close()   -- 与点「忽略」走同一条关闭路径
                     mark("flow=remove_twice closed1 showing="
                         .. tostring(UIManager:isWidgetShown(box1)))
@@ -603,7 +603,7 @@ function M.install(env)
                         author = "测试", totalChapterNum = 100, durChapterIndex = 10,
                     }
                 end
-                local BookMap = require("xread.xreadui.book_map")
+                local BookMap = require("xread.uikit.book_map")
                 local miui_books = BookMap.toShelfBooks(books, {})
                 local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shelf_layout.png"
                 local function shot(tag)
@@ -747,7 +747,7 @@ function M.install(env)
         elseif flow == "skeleton_view" then
             -- 0.7.84：恢复书架加载页只显示标题与提示，无下方占位竖线。
             UIManager:scheduleIn(4, function()
-                local Skeleton = require("xread.xreadui.skeleton")
+                local Skeleton = require("xread.uikit.skeleton")
                 local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_skeleton.png"
                 local skel = Skeleton.show()
                 UIManager:scheduleIn(1.2, function()
@@ -820,7 +820,7 @@ function M.install(env)
                     rebuild(pct)
                     UIManager:scheduleIn(2.2, function()
                         local view = self._home_view
-                        local want = require("xread.xreadui.icon_registry").batteryKey(pct)
+                        local want = require("xread.uikit.icon_registry").batteryKey(pct)
                         local got = view and view._header_battery_icon_key
                         results[#results + 1] = { pct = pct, got = got, want = want }
                         Autotest.logf("battery_icon_level pct=%s got=%s want=%s",
@@ -1104,7 +1104,7 @@ function M.install(env)
                     TimerA ~= nil and TimerB == nil
                     and TimerA == require("xread.core.timer")
                 )
-                local kit = require("xread.xreadui.ui_kit")
+                local kit = require("xread.uikit.ui_kit")
                 local metric_clamp = require("xread.core.metrics").clamp
                 local clamp_ok = (kit.clamp == nil) and type(metric_clamp) == "function"
                     and metric_clamp(5, 0, 3) == 3
@@ -1131,7 +1131,7 @@ function M.install(env)
                 inst._home_skip_skeleton = nil
                 mark("home_night_baseline ok=" .. tostring(ok0) .. " err=" .. tostring(e0))
                 UIManager:scheduleIn(2, function()
-                    local Skeleton = require("xread.xreadui.skeleton")
+                    local Skeleton = require("xread.uikit.skeleton")
                     local shown = 0
                     local orig = Skeleton.show
                     Skeleton.show = function(...)
@@ -1183,7 +1183,7 @@ function M.install(env)
                     mark("flow=shelf_cover_page_unit done verdict=FAIL reason=no_view")
                     return
                 end
-                local Layout = require("xread.ui.layout")
+                local Layout = require("xread.panels.layout")
                 local L = Layout.miui_shelf(#books)
                 local perpage = tonumber(view.perpage) or 0
                 local pages = tonumber(view.pages) or 0
@@ -1207,7 +1207,7 @@ function M.install(env)
             -- 0.7.89：目录翻页/倒序切换必须原地更新右侧列表，不重建整页（不再经 reopen）。
             UIManager:scheduleIn(3, function()
                 local CatalogView = require("xread.book.catalog_view")
-                local Repaint = require("xread.xreadui.repaint")
+                local Repaint = require("xread.uikit.repaint")
                 local chs = {}
                 for i = 1, 30 do chs[i] = { title = "第" .. i .. "章 原地翻页测试", url = "u" .. i } end
                 local cache_state = { [1] = "cached" }
@@ -1292,7 +1292,7 @@ function M.install(env)
             -- 重画时只刷到半行，旧底色留在屏幕上 —— 用户看到的「灰块残缺 / 只剩一条灰带」。
             UIManager:scheduleIn(3, function()
                 local CatalogView = require("xread.book.catalog_view")
-                local Repaint = require("xread.xreadui.repaint")
+                local Repaint = require("xread.uikit.repaint")
                 local chs = {}
                 for i = 1, 12 do
                     chs[i] = { title = "第" .. i .. "章 脏区测试", url = "u" .. i }
@@ -1483,7 +1483,7 @@ function M.install(env)
         elseif flow == "memory_info" then
             -- 内存档位与缓存策略快照（供 XREAD_MEM_TIER=low 的低内存路径验收）
             UIManager:scheduleIn(3, function()
-                local Memory = require("xread.xreadui.memory")
+                local Memory = require("xread.uikit.memory")
                 Memory.reset()
                 mark("flow=memory_info " .. Memory.describe())
             end)
@@ -1737,10 +1737,10 @@ function M.install(env)
                     return err
                 end
                 xpcall(function()
-                    local Tokens = require("xread.xreadui.tokens")
-                    local States = require("xread.xreadui.states")
-                    local Empty = require("xread.xreadui.empty_state")
-                    local Icons = require("xread.xreadui.icon_registry")
+                    local Tokens = require("xread.uikit.tokens")
+                    local States = require("xread.uikit.states")
+                    local Empty = require("xread.uikit.empty_state")
+                    local Icons = require("xread.uikit.icon_registry")
 
                     local f_ok = Tokens.font.caption < Tokens.font.label
                         and Tokens.font.label < Tokens.font.body
@@ -1814,8 +1814,8 @@ function M.install(env)
                     return err
                 end
                 xpcall(function()
-                    local Empty = require("xread.xreadui.empty_state")
-                    local Prims = require("xread.xreadui.ui_primitives")
+                    local Empty = require("xread.uikit.empty_state")
+                    local Prims = require("xread.uikit.ui_primitives")
                     local disabled = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), nil, {})
                     local normal = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), function() end, {})
                     local loading = Prims.button("›", UiScale.dp(40, 32, 52), UiScale.dp(40, 32, 52), function() end, { state = "loading" })
@@ -2337,7 +2337,7 @@ function M.install(env)
             -- → 按 box_geom 点「知道了」→ 断言同一 id 的 notice_closed 出现。
             UIManager:scheduleIn(6, function()
                 -- 首页可能先弹了「后端连不上」的 sticky 卡，会挡住这条提示，先清场
-                pcall(function() require("xread.ui.message_box").close() end)
+                pcall(function() require("xread.panels.message_box").close() end)
                 self:showInfo(_("提示框回归：这条提示不会自动消失，请点「知道了」关闭。"))
                 mark("flow=notice_demo shown")
             end)
@@ -2460,7 +2460,7 @@ function M.install(env)
                     mark(string.format("check_update ui_ok=%s dt=%.2f", tostring(dt < 1.0), dt))
                 end)
                 UIManager:scheduleIn(3.5, function()
-                    local Overlay = require("xread.ui.overlay")
+                    local Overlay = require("xread.panels.overlay")
                     local live = Overlay.live("message")
                     mark("check_update live=" .. tostring(live ~= nil)
                         .. " text=" .. tostring(self._last_notice_text or ""))
@@ -2474,8 +2474,8 @@ function M.install(env)
             -- 2) 单按钮宽 = 卡片内宽（左右边框之间），按下整块第三段；文字垂直居中；
             -- 3) 检查更新确认卡复用同一张卡原地切换出「忽略/升级」双按钮同样铺满半区。
             UIManager:scheduleIn(3, function()
-                local MessageBox = require("xread.ui.message_box")
-                local Overlay = require("xread.ui.overlay")
+                local MessageBox = require("xread.panels.message_box")
+                local Overlay = require("xread.panels.overlay")
                 local box1 = MessageBox.show{
                     title = "检查更新",
                     msg = "正在检查更新…",
@@ -2574,8 +2574,8 @@ function M.install(env)
         elseif flow == "update_dialog_fixed" then
             -- 0.7.95：检查更新三阶段（检查中/最新结果/新版本确认）共用同一张固定尺寸卡片。
             UIManager:scheduleIn(3, function()
-                local MessageBox = require("xread.ui.message_box")
-                local Overlay = require("xread.ui.overlay")
+                local MessageBox = require("xread.panels.message_box")
+                local Overlay = require("xread.panels.overlay")
                 local box = MessageBox.show{
                     title = "检查更新",
                     msg = "正在检查更新…",
@@ -2876,7 +2876,7 @@ function M.install(env)
             -- 0.6.210 旧包因 Overlay 把新卡自己 close 掉，出现 _closed=true 仍在屏，
             -- 两个按钮和 ✕ 全部失效。
             UIManager:scheduleIn(4, function()
-                local MB = require("xread.ui.message_box")
+                local MB = require("xread.panels.message_box")
                 local clicked = nil
                 local first = MB.confirm{
                     title = _("缓存书籍"),
@@ -2982,7 +2982,7 @@ function M.install(env)
             -- 按钮/✕ 再 close 会被 _closed 直接 return —— 检查更新弹窗永久卡在屏上。
             -- 断言：第一张点「知道了」后真正下屏；第二张 timeout 后也下屏。
             UIManager:scheduleIn(4, function()
-                local MB = require("xread.ui.message_box")
+                local MB = require("xread.panels.message_box")
                 local first = MB.show{
                     title = _("检查更新"),
                     msg = _("当前 0.6.210 已是最新版本"),
@@ -3018,7 +3018,7 @@ function M.install(env)
                 local GestureRange = require("ui/gesturerange")
                 local VerticalGroup = require("ui/widget/verticalgroup")
                 local Event = require("ui/event")
-                local Modal = require("xread.xreadui.modal")
+                local Modal = require("xread.uikit.modal")
                 local face = Font:getFace("cfont", 16)
                 local trap_calls = 0
                 local Trap = InputContainer:extend{ width = 120, height = 40 }
@@ -3198,7 +3198,7 @@ function M.install(env)
         elseif flow == "progress_first_paint_unit" then
             -- TC-69：进度卡第一次 setText 必须强制上屏，不能停在 show 时的 0。
             UIManager:scheduleIn(3, function()
-                local PT = require("xread.ui.progress_toast")
+                local PT = require("xread.panels.progress_toast")
                 local toast = PT.show(_("正在缓存到服务器：已处理 0 章"))
                 mark("progress_first_show=" .. tostring(UIManager:isWidgetShown(toast and toast.card)))
                 UIManager:scheduleIn(1, function()
@@ -3219,8 +3219,8 @@ function M.install(env)
             -- TC-70：同一个 Card 被 close 后复用重开，_closed 必须复位，
             -- 否则按钮/✕ 再 close 会被 _closed 直接 return，弹窗永久留在屏上。
             UIManager:scheduleIn(3, function()
-                local Card = require("xread.ui.dialog_card").Card
-                local Overlay = require("xread.ui.overlay")
+                local Card = require("xread.panels.dialog_card").Card
+                local Overlay = require("xread.panels.overlay")
                 local card = Card:new{ title = _("复用测试"), msg = _("第一帧") }
                 Overlay.show(card, { channel = "reuse", dismiss_cards = true })
                 mark("overlay_reuse_show=" .. tostring(UIManager:isWidgetShown(card)))
@@ -3245,7 +3245,7 @@ function M.install(env)
             -- 普通确认框：点弹窗外 = 取消并下屏；
             -- sticky 确认框（删除书籍/连不上服务器）：点外不能消失，必须点按钮。
             UIManager:scheduleIn(3, function()
-                local MB = require("xread.ui.message_box")
+                local MB = require("xread.panels.message_box")
                 local got1
                 local first = MB.confirm{
                     title = _("缓存书籍"), msg = _("普通确认框"),

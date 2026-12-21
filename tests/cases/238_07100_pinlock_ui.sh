@@ -16,7 +16,7 @@ def runtime_allow_guard_ok(pin):
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.110"
 
-screen = read("xread/ui/pinlock_screen.lua")
+screen = read("xread/panels/pinlock_screen.lua")
 for token in (
     "WallpaperBg", "self.wallpaper_bg", "bb:blitFrom", "self.bg_bb",
     'title = tostring(self.title or _("输入密码"))', "input_placeholder",
@@ -47,7 +47,7 @@ assert 'readSetting("screensaver_delay")' not in pin, "Screensaver.close 不应�
 assert runtime_allow_guard_ok(pin), "Screensaver.show 未放行屏幕保护控件（会露出首页）"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
+for rel in ("xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
             "xread/core/local_util.lua", "xread/core/updater.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

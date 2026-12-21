@@ -18,7 +18,7 @@ def read(rel): return (root / rel).read_text(encoding="utf-8")
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
-rp = read("xread/xreadui/repaint.lua")
+rp = read("xread/uikit/repaint.lua")
 for token in (
     "function M.catalog_mode()",
     "function M.disable_auto_full_refresh()",
@@ -36,12 +36,12 @@ assert cv.count("Repaint.catalog_mode()") >= 2, "目录刷新未全部走 Repain
 cat = read("xread/host/catalog.lua")
 assert "local mode = Repaint.catalog_mode()" in cat, "目录打开未走 Repaint.catalog_mode"
 
-mp = read("xread/ui/more_panel.lua")
+mp = read("xread/panels/more_panel.lua")
 assert "dim_backdrop = true" in mp, "更多面板未恢复全屏压暗"
 assert "dim_backdrop = not flush" not in mp, "更多面板仍按 flush 关闭压暗"
 
-for rel in ("xread/xreadui/repaint.lua", "xread/book/catalog_view.lua",
-            "xread/host/catalog.lua", "xread/ui/more_panel.lua"):
+for rel in ("xread/uikit/repaint.lua", "xread/book/catalog_view.lua",
+            "xread/host/catalog.lua", "xread/panels/more_panel.lua"):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
                         "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
@@ -58,7 +58,7 @@ package.preload["ui/uimanager"] = function() return { setDirty = function() end,
 package.preload["xread.core.timer"] = function() return { after = function() return "t" end, cancel = function() end } end
 package.preload["logger"] = function() return { info = function() end, dbg = function() end, warn = function() end } end
 package.preload["ui/geometry"] = function() return { new = function(self, t) return t end } end
-package.preload["xread.xreadui.modal_geometry"] = function() return {} end
+package.preload["xread.uikit.modal_geometry"] = function() return {} end
 local function scoped_safe(fn, ...)
     if type(fn) ~= "function" then return false end
     local ok, a = pcall(fn, ...)
@@ -79,7 +79,7 @@ package.preload["device"] = function()
     }
 end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/xreadui/repaint.lua")
+local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
 assert(R.catalog_mode() == "ui", "非墨水屏目录模式应为 ui")
 fake_eink = true
 fake_night = false

@@ -60,7 +60,7 @@ rp = read("xread/quick/reader_page.lua")
 assert "Footer.partialRegionForTextChange(footer, prev_text, new_text)" in rp, "reader_page 未按文本差异只刷页码区域"
 assert "footer:updateFooterText(false)" in rp, "reader_page 仍走整条页尾强制重绘"
 
-tb = read("xread/xreadui/reader_toolbar.lua")
+tb = read("xread/uikit/reader_toolbar.lua")
 for token in (
     "local text_changed=false",
     "if tostring(ref.text or \"\")==text then return false end",
@@ -81,7 +81,7 @@ assert "pcall" not in sl, "autosleep 不得裸 pcall"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/book/catalog_view.lua", "xread/host/catalog.lua", "xread/reader/reader_footer.lua",
-            "xread/quick/footer.lua", "xread/quick/reader_page.lua", "xread/xreadui/reader_toolbar.lua",
+            "xread/quick/footer.lua", "xread/quick/reader_page.lua", "xread/uikit/reader_toolbar.lua",
             "xread/core/autosleep.lua", "dev/autotest_home_flow.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

@@ -31,7 +31,7 @@ assert "UIManager:setDirty(dialog or \"all\", \"ui\")" not in cache, "缓存管�
 assert cache.count('Repaint.setDirty(dialog or "all", Repaint.panel_mode())') == 2, \
     "缓存管理原有两处原地改字契约被破坏"
 
-form = read("xread/ui/form_panel.lua")
+form = read("xread/panels/form_panel.lua")
 for token in ("function FieldRow:setValue(value)", "self.value_widget = value_w",
               "local rows_by_key = {}", "rows_by_key[f.key] = row",
               "row:setValue(shownFor(field))", "Repaint.setDirty(dialog or \"all\", Repaint.panel_mode())"):
@@ -71,16 +71,16 @@ for token in ("local now = on_tap()", "r:setValue(now and _(\"开\") or _(\"关\
 assert "self:showBookSettingsPanel()" not in bset, "书内设置仍关闭重开"
 assert "refreshDialog" not in bset, "书内设置仍残留关闭重开刷新函数"
 
-mb = read("xread/ui/menu_builder.lua")
+mb = read("xread/panels/menu_builder.lua")
 for token in ("self.label_widget = label_tw", "function ParamRow:setLabel(label)",
               "function ParamRow:setSelected(selected)",
               "frame.background = self.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE"):
     assert token in mb, "ParamRow 缺少原地更新标签/选中态能力: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/settings.lua", "xread/menus/cache.lua", "xread/ui/form_panel.lua",
+for rel in ("xread/menus/settings.lua", "xread/menus/cache.lua", "xread/panels/form_panel.lua",
             "xread/menus/update.lua", "xread/menus/server.lua",
-            "xread/book/book_settings_panel.lua", "xread/ui/menu_builder.lua"):
+            "xread/book/book_settings_panel.lua", "xread/panels/menu_builder.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

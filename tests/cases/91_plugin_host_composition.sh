@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 main = (root / 'main.lua').read_text(encoding='utf-8')
 host = (root / 'xread/core/plugin_host.lua').read_text(encoding='utf-8')
 util = (root / 'xread/core/local_util.lua').read_text(encoding='utf-8')
-feedback = (root / 'xread/ui/feedback.lua').read_text(encoding='utf-8')
+feedback = (root / 'xread/panels/feedback.lua').read_text(encoding='utf-8')
 shelf = (root / 'xread/book/bookshelf_view.lua').read_text(encoding='utf-8')
 meta = (root / '_meta.lua').read_text(encoding='utf-8')
 
@@ -83,7 +83,7 @@ check('local function reapSubProcess' not in main, 'reapSubProcess 仍在 main')
 check('local function readPluginVersion' not in main, 'readPluginVersion 仍在 main')
 check('function XRead:showInfo' not in main, 'showInfo 仍在 main')
 check('function XRead:openShelf' not in main, 'openShelf 仍在 main')
-check('require("xread.ui.feedback").attach(XRead' in main, 'main 未接入 feedback 门面')
+check('require("xread.panels.feedback").attach(XRead' in main, 'main 未接入 feedback 门面')
 check(main.index('feedback").attach') < main.index('function XRead:init()'), 'feedback 必须在 init 之前装配')
 
 for name in ('reapSubProcess', 'readPluginVersion', 'pageChapterIndex', 'chapterBlock',
@@ -101,7 +101,7 @@ check(vm and tuple(int(x) for x in vm.group(1).split('.')) >= (0, 6, 218), '版�
 # 0.6.242：装配动词全量收敛到 setup，install 只允许出现在非装配语义处（0 处）
 check(re.search(r'mount\(CORE_SPECS, \w+\(?env\)?, "core", "setup"\)', host),
       'host 未以 setup 装配 core')
-check('function M.set_mode(next_mode)' in (root / 'xread/xreadui/engine_progress.lua').read_text(encoding='utf-8'),
+check('function M.set_mode(next_mode)' in (root / 'xread/uikit/engine_progress.lua').read_text(encoding='utf-8'),
       'engine_progress 未把运行时模式设置器改名为 set_mode')
 prod_install = []
 for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
@@ -112,7 +112,7 @@ for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
         prod_install.append(str(_p.relative_to(root)))
 check(not prod_install, '仍有模块定义 M.install: ' + ','.join(prod_install))
 # 0.7.0：模块按层归位，这里用 (层, 模块名) 显式定位，不再拼 xread/{name}.lua
-for _layer, _cm in (('core', 'settings_log'), ('net', 'backend'), ('ui', 'more_panel'),
+for _layer, _cm in (('core', 'settings_log'), ('net', 'backend'), ('panels', 'more_panel'),
                     ('cache', 'cover_pipeline'), ('reader', 'reader_toolbar_ui')):
     _t = (root / f'xread/{_layer}/{_cm}.lua').read_text(encoding='utf-8')
     check('function M.setup(env)' in _t, f'{_cm} 未改为 setup(env)')

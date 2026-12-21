@@ -27,8 +27,8 @@ function M.setup(env)
         local VerticalGroup, HorizontalGroup, HorizontalSpan, VerticalSpan,
             FrameContainer, CenterContainer, LeftContainer, RightContainer,
             InputContainer, TextWidget, TextBoxWidget, Button, LineWidget,
-            GestureRange, Font, Blitbuffer, Geom, Modal = require("xread.ui.menu_panel").widgets()
-        local _sw, sh, W, pad, inner_w, hpad, content_w, row_h = require("xread.ui.menu_panel").dims()
+            GestureRange, Font, Blitbuffer, Geom, Modal = require("xread.panels.menu_panel").widgets()
+        local _sw, sh, W, pad, inner_w, hpad, content_w, row_h = require("xread.panels.menu_panel").dims()
         local face_title = Font:getFace("cfont", 22)
         local face_row = Font:getFace("cfont", 17)
         local face_seg = Font:getFace("cfont", 15)
@@ -40,8 +40,8 @@ function M.setup(env)
         local level = self:debugLogLevel()   -- "debug"|"normal"|"warn"|nil
         local test_running = false
         local test_gen = 0
-        -- 0.6.230：分段按钮收到 xread.ui.setting_rows（与缓存管理/设置页同一份实现）
-        local SettingRows = require("xread.ui.setting_rows")
+        -- 0.6.230：分段按钮收到 xread.panels.setting_rows（与缓存管理/设置页同一份实现）
+        local SettingRows = require("xread.panels.setting_rows")
         local SegButton = SettingRows.segButton(face_seg)
         local test_btn
         local status_tw    -- 连通性结论
@@ -181,7 +181,7 @@ function M.setup(env)
             if from_click and key == open_current then return end
             open_current = key
             self:saveSetting("open_progress", key)
-            Safe.safe(function() require("xread.xreadui.engine_progress").set_mode(key) end)
+            Safe.safe(function() require("xread.uikit.engine_progress").set_mode(key) end)
             if open_btn then open_btn:setActive(key == "hide") end
             paint()
         end

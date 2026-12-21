@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-122 0.6.230 账号 / 地址表单面板运行态
-# 背景：account.lua、server.lua 的卡片骨架整段搬进 xread.ui.form_panel，属于「面板重写」，
+# 背景：account.lua、server.lua 的卡片骨架整段搬进 xread.panels.form_panel，属于「面板重写」，
 # 只做静态契约断言不够——必须真的把面板开起来，确认行数、标题、无 Lua 报错。
 CASE_ID="122_account_form_panel"
 source "$(dirname "$0")/../lib/common.sh"

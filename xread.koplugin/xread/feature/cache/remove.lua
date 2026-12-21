@@ -5,7 +5,7 @@ local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local MessageBox = require("xread.ui.message_box")
+local MessageBox = require("xread.panels.message_box")
 local guard = require("xread.feature.cache.guard")
 local M = {}
 function M.setup(env)

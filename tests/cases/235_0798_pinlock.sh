@@ -36,7 +36,7 @@ for token in (
     assert token in pin, "pinlock.lua 缺少契约: %s" % token
 assert "pin_set len=%d" in pin and "pin_set pin=" not in pin, "日志可能回显明文 PIN"
 
-screen = read("xread/ui/pinlock_screen.lua")
+screen = read("xread/panels/pinlock_screen.lua")
 for token in (
     'name = "xread_pinlock"', "covers_fullscreen = true", "modal = true",
     "function PinLockScreen:onKeyPress", "function PinLockScreen:onKeyRepeat",
@@ -53,16 +53,16 @@ for token in (
 ):
     assert token in upd, "插件管理屏保区域缺少 PIN 配置: %s" % token
 
-mb = read("xread/ui/menu_builder.lua")
+mb = read("xread/panels/menu_builder.lua")
 assert "function ParamRow:setValue(value)" in mb, "ParamRow 缺少原地更新取值接口"
 sl = read("xread/core/settings_log.lua")
 assert "pinlock_hash = true" in sl and "pinlock_salt = true" in sl, "PIN 哈希/盐日志未脱敏"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in (
-    "xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
+    "xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
     "xread/core/autosleep.lua", "xread/menus/update.lua",
-    "xread/ui/menu_builder.lua", "xread/core/settings_log.lua",
+    "xread/panels/menu_builder.lua", "xread/core/settings_log.lua",
     "dev/autotest_home_flow.lua", "_meta.lua",
 ):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],

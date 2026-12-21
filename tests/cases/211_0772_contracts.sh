@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-card = read("xread/ui/dialog_card.lua")
+card = read("xread/panels/dialog_card.lua")
 assert "self._xread_refresh_mode = Repaint.panel_mode()" in card, "Card 未记录 panel_mode"
 assert 'Repaint.setDirty("all", mode or "ui", rect)' in card, "Card 重建未支持可配置模式"
 set_content = card[card.index("function Card:setContent"):card.index("function Card:setText")]
@@ -26,11 +26,11 @@ assert "Repaint.panel_mode()" in hide_btn, "hideButtons 未用 panel_mode 清底
 set_text = card[card.index("function Card:setText"):card.index("function Card:buttonCenter")]
 assert 'Repaint.panel_mode()' in set_text and '"ui"' in set_text, "setText 未按高度变化切换清底模式"
 
-mb = read("xread/ui/message_box.lua")
+mb = read("xread/panels/message_box.lua")
 assert "show_mode = box._xread_refresh_mode" in mb, "MessageBox 上屏未沿用 Card 模式"
 assert "repaint_mode = box._xread_refresh_mode" in mb, "MessageBox 清底未沿用 Card 模式"
 assert mb.count("repaint_mode = box._xread_refresh_mode") == 2, "toast 通道未沿用 Card 模式"
-pt = read("xread/ui/progress_toast.lua")
+pt = read("xread/panels/progress_toast.lua")
 assert "show_mode = card._xread_refresh_mode" in pt, "ProgressToast 上屏未沿用 Card 模式"
 assert "repaint_mode = card._xread_refresh_mode" in pt, "ProgressToast 清底未沿用 Card 模式"
 
@@ -43,8 +43,8 @@ meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/ui/dialog_card.lua", "xread/ui/message_box.lua",
-            "xread/ui/progress_toast.lua", "main.lua"):
+for rel in ("xread/panels/dialog_card.lua", "xread/panels/message_box.lua",
+            "xread/panels/progress_toast.lua", "main.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 

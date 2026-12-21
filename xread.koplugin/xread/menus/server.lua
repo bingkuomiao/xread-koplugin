@@ -9,8 +9,8 @@ local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local MessageBox = require("xread.ui.message_box")
-local Repaint = require("xread.xreadui.repaint")
+local MessageBox = require("xread.panels.message_box")
+local Repaint = require("xread.uikit.repaint")
 local M = {}
 local function split_address(addr)
     local s = tostring(addr or ""):gsub("%s", ""):gsub("：", ":"):gsub("／", "/")
@@ -67,7 +67,7 @@ function M.setup(env)
         })
     end
     function XRead:showServerManage()
-        local FormPanel = require("xread.ui.form_panel")
+        local FormPanel = require("xread.panels.form_panel")
         local draft = self._server_draft
         if not draft then
             local ip, port = self:serverAddressParts()

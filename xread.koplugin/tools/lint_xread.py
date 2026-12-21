@@ -3,7 +3,7 @@
 
 规则采用「基线棘轮」：存量违规记账，只禁止新增。
 
-R1  禁止在 xread/xreadui/repaint.lua 之外直接调用 UIManager:setDirty。
+R1  禁止在 xread/uikit/repaint.lua 之外直接调用 UIManager:setDirty。
     R1a 硬规则：repaint.lua 之外出现 setDirty(..., "full") 一律失败（走 Repaint.setDirty）。
     R1b 硬规则：setDirty(..., Repaint.full_mode()) 也失败（0.6.209 补的盲区）。
 R2  禁止 feature 模块之间互相 require（feature/* 只能依赖 ui/data/infra）。
@@ -236,9 +236,9 @@ def scan():
                 if m:
                     key = rel + '|' + re.sub(r'\s+', '', m.group(1))
                     calls[key] = calls.get(key, 0) + 1
-                    if '"full"' in m.group(1) and rel != 'xread/xreadui/repaint.lua':
+                    if '"full"' in m.group(1) and rel != 'xread/uikit/repaint.lua':
                         full_calls.append(f'{rel}:{i}: {line.strip()}')
-                    if 'Repaint.full_mode' in m.group(1) and rel != 'xread/xreadui/repaint.lua':
+                    if 'Repaint.full_mode' in m.group(1) and rel != 'xread/uikit/repaint.lua':
                         full_mode_calls.append(f'{rel}:{i}: {line.strip()}')
             # 0.6.230：R3 只统计进包代码。dev/ 是测试夹具与验收 flow，
             # 打包时整目录排除，把它们的 pcall 计入棘轮会让「加测试」误判成「加崩溃兜底」。

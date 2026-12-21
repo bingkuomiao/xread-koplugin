@@ -81,7 +81,7 @@ function M.run(ctx)
         elseif flow == "shelf_footer_cycle" then
             -- 0.6.272（#1）：单页书架的底部 ‹ › 要能回「我的首页」（on_swipe_back 被打到两次）
             UIManager:scheduleIn(4, function()
-                local MiuiShelf = require("xread.xreadui.full_shelf_view")
+                local MiuiShelf = require("xread.uikit.full_shelf_view")
                 local backs = 0
                 local v = MiuiShelf.show{
                     books = { { title = "自动测试书", author = "测试" } },
@@ -415,7 +415,7 @@ function M.run(ctx)
                         local ui = self._test_manage_ui
                         if ui and ui.set_open_progress then
                             ui.set_open_progress("hide", true)
-                            local EP = require("xread.xreadui.engine_progress")
+                            local EP = require("xread.uikit.engine_progress")
                             autotest_mark(string.format("tm_switch mode=%s saved=%s",
                                 tostring(EP.get_mode()),
                                 tostring(self:getSetting("open_progress", ""))))

@@ -30,8 +30,8 @@ for key, icon in (
     assert f'icon = "{icon}"' in more, f"{key} 未配置左侧图标 {icon}"
 assert more.count("chevron = true") >= 5, "更多面板未给每一行配置右侧箭头"
 
-panel = read("xread/ui/more_panel.lua")
-assert 'require("xread.xreadui.icon_registry")' in panel, "更多面板未接入图标库"
+panel = read("xread/panels/more_panel.lua")
+assert 'require("xread.uikit.icon_registry")' in panel, "更多面板未接入图标库"
 assert "chevron-right" in panel, "更多面板未绘制右侧箭头"
 assert "self.chevron" in panel, "更多面板行未支持 chevron 开关"
 
@@ -44,7 +44,7 @@ print("ui_226_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.226 界面契约未通过"
 
-for f in xread/ui/more_panel.lua xread/menus/more.lua xread/menus/test.lua; do
+for f in xread/panels/more_panel.lua xread/menus/more.lua xread/menus/test.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

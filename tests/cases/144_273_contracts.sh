@@ -28,7 +28,7 @@ ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 273), f"版本号低于 0.6.273：{ver}"
 
 # ---- #1 进度条开关：只能有一份 set_mode，且真的装补丁 ----
-ep = read("xread/xreadui/engine_progress.lua")
+ep = read("xread/uikit/engine_progress.lua")
 assert ep.count("function M.set_mode(") == 1, "engine_progress 里 set_mode 仍有重复定义"
 assert "ReaderRolling.showEngineProgress = patched" in ep, "补丁赋值丢失"
 assert "return ensure_installed()" in ep, "set_mode 没有调用 install"

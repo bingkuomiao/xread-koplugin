@@ -19,7 +19,7 @@ def read(rel): return (root / rel).read_text(encoding="utf-8")
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
-rp = read("xread/xreadui/repaint.lua")
+rp = read("xread/uikit/repaint.lua")
 for token in (
     "function M.transition_mode()",
     'if ok and eink then return "[partial]" end',
@@ -44,7 +44,7 @@ assert "local mode = Repaint.transition_mode()" in hv, "HomeView.unpark 未走 t
 assert "Repaint.setDirty(live_widget, Repaint.transition_mode())" in hv, "HomeView.resume 未走 transition_mode"
 assert "rebuilt and Repaint.full_mode()" not in hv, "HomeView 仍按 rebuilt 整屏 full"
 
-mp = read("xread/xreadui/modal.lua")
+mp = read("xread/uikit/modal.lua")
 for token in (
     "local dim_backdrop = opts.dim_backdrop ~= false",
     "if dim_backdrop then",
@@ -56,12 +56,12 @@ for token in (
 ):
     assert token in mp, "modal 缺少无遮罩/区域刷新契约: %s" % token
 
-ov = read("xread/ui/overlay.lua")
+ov = read("xread/panels/overlay.lua")
 assert 'Repaint.setDirty("all", "full")' not in ov, "overlay 解冻恢复仍是整屏 full"
 assert 'Repaint.setDirty("all", Repaint.transition_mode(), restore)' in ov, "overlay 解冻恢复未走局部非闪模式"
 assert "old_region = old and old._xread_refresh_region or nil" in ov, "overlay 未记录旧面板区域"
 
-mpan = read("xread/ui/more_panel.lua")
+mpan = read("xread/panels/more_panel.lua")
 assert "dim_backdrop = true" in mpan, "0.7.92 起更多/贴边面板需恢复全屏压暗"
 assert "dim_backdrop = not flush" not in mpan, "更多面板不能再关闭全屏压暗"
 
@@ -70,9 +70,9 @@ assert 'local mode = "full"' not in fh, "菜单关闭补刷仍固定 full"
 assert "Repaint.transition_mode" in fh, "菜单关闭补刷未走 transition_mode"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/xreadui/repaint.lua", "xread/home/home_view.lua", "xread/xreadui/modal.lua",
-            "xread/ui/overlay.lua", "xread/ui/more_panel.lua", "xread/feature/feature_home.lua",
-            "xread/core/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/ui/info_panel.lua"):
+for rel in ("xread/uikit/repaint.lua", "xread/home/home_view.lua", "xread/uikit/modal.lua",
+            "xread/panels/overlay.lua", "xread/panels/more_panel.lua", "xread/feature/feature_home.lua",
+            "xread/core/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/panels/info_panel.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
@@ -89,7 +89,7 @@ package.preload["ui/uimanager"] = function() return { setDirty = function() end,
 package.preload["xread.core.timer"] = function() return { after = function() return "t" end, cancel = function() end } end
 package.preload["logger"] = function() return { info = function() end, dbg = function() end, warn = function() end } end
 package.preload["ui/geometry"] = function() return { new = function(self, t) return t end } end
-package.preload["xread.xreadui.modal_geometry"] = function() return {} end
+package.preload["xread.uikit.modal_geometry"] = function() return {} end
 local function errsafe(m, op, ctx, fn, ...)
     if type(fn) ~= "function" then return false end
     local ok, a = pcall(fn, ...)
@@ -113,7 +113,7 @@ package.preload["device"] = function()
     return { hasEinkScreen = function() return fake_eink end }
 end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/xreadui/repaint.lua")
+local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
 assert(type(R.transition_mode) == "function", "缺少 Repaint.transition_mode")
 fake_eink = false
 assert(R.transition_mode() == "ui", "非墨水屏应保持 ui，实际=" .. tostring(R.transition_mode()))

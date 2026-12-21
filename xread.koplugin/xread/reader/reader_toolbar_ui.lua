@@ -1,10 +1,10 @@
 local logger = require("logger")
 local Context = require("xread.core.context")
 local Plog = require("xread.core.plog")
-local ReaderToolbar = require("xread.xreadui.reader_toolbar")
+local ReaderToolbar = require("xread.uikit.reader_toolbar")
 local ChapterNo = require("xread.core.chapter_no")
 local QuickPanel = require("xread.reader.quick_panel")
-local MessageBox = require("xread.ui.message_box")
+local MessageBox = require("xread.panels.message_box")
 local Device = require("device")
 local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
@@ -16,14 +16,14 @@ local SwipeGate = require("xread.core.swipe_gate")
 local WallClock = require("xread.core.wall_clock")
 local Paths = require("xread.core.paths")
 local ActivityStatus = require("xread.core.activity_status")
-local Overlay = require("xread.ui.overlay")
+local Overlay = require("xread.panels.overlay")
 local Night = require("xread.reader.reader_night")
 -- 0.6.270（诊断包 EX0017/EX0019）：下面 guard 里的 pageChapterIndex 在本文件里
 -- 从未定义，guard(nil, ...) 每次都抛 "not a function"，工具栏拿不到当前话。
 local LocalUtil = require("xread.core.local_util")
-local MU = require("xread.xreadui.util")
+local MU = require("xread.uikit.util")
 -- 0.7.66：顶栏昵称截断 / Wi-Fi 信息弹窗，与首页共用同一份实现
-local WifiInfo = require("xread.ui.wifi_info")
+local WifiInfo = require("xread.panels.wifi_info")
 local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
 local guard = Err.scope("toolbar", "toolbar.guard").safe

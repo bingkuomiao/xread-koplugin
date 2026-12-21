@@ -24,8 +24,8 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 more = read("xread/menus/more.lua")
-panel = read("xread/ui/more_panel.lua")
-modal = read("xread/xreadui/modal.lua")
+panel = read("xread/panels/more_panel.lua")
+modal = read("xread/uikit/modal.lua")
 main = read("main.lua")
 test = read("xread/menus/test.lua")
 diag = read("xread/core/diag.lua")
@@ -89,7 +89,7 @@ print("ui_224_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.224 界面与交互契约未通过"
 
-for f in xread/menus/more.lua xread/ui/more_panel.lua xread/xreadui/modal.lua main.lua \
+for f in xread/menus/more.lua xread/panels/more_panel.lua xread/uikit/modal.lua main.lua \
          xread/core/diag.lua xread/menus/test.lua xread/menus/update.lua \
          xread/feature/feature_quick_actions.lua xread/home/home_screen.lua xread/home/home_view.lua; do
     /opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile('$PLUGIN_SRC/$f'); os.exit(fn and 0 or 1)" \

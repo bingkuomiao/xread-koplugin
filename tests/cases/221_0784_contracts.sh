@@ -34,7 +34,7 @@ assert "MB.ctl_row(wall_label, wall_btn)" in upd, "同步按钮行未改用 MB.c
 assert "height = seg_h" in upd and "width = math.min(ctl_w, Screen:scaleBySize(120))" in upd, "同步按钮尺寸未对齐测试管理页"
 assert "local wall_btn = Button:new{" not in upd, "同步按钮仍保留旧 Button 实现"
 
-skel = read("xread/xreadui/skeleton.lua")
+skel = read("xread/uikit/skeleton.lua")
 assert "FrameContainer" not in skel and "cards" not in skel, "加载页仍残留占位卡/竖线实现"
 assert 'IconRegistry.asset("brand-x.png")' in skel, "加载页品牌 X 未使用首页同款 brand-x.png"
 assert 'IconRegistry.widget("brand-x"' in skel and 'fallback_text = "X"' in skel, "加载页品牌 logo 未装配或缺少 X 兜底"
@@ -44,7 +44,7 @@ assert 'UIManager:show(widget, "full")' in skel, "加载页刷新模式被改动
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/home/home_screen.lua", "xread/home/layout.lua",
-            "xread/menus/update.lua", "xread/xreadui/skeleton.lua",
+            "xread/menus/update.lua", "xread/uikit/skeleton.lua",
             "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

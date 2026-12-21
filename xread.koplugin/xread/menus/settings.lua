@@ -5,9 +5,9 @@ local Screen = require("device").screen
 local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
-local Repaint = require("xread.xreadui.repaint")
-local MenuBuilder = require("xread.ui.menu_builder")
-local MU = require("xread.xreadui.util")
+local Repaint = require("xread.uikit.repaint")
+local MenuBuilder = require("xread.panels.menu_builder")
+local MU = require("xread.uikit.util")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead
@@ -78,7 +78,7 @@ function M.setup(env)
         }
         local groupTitle, card = MB.group_title, MB.card
         local row = MB.row
-        local FormPanel = require("xread.ui.form_panel")
+        local FormPanel = require("xread.panels.form_panel")
         local function editText(title, initial, is_password, on_ok, extra)
             extra = type(extra) == "table" and extra or {}
             FormPanel.editField{

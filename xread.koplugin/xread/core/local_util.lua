@@ -523,7 +523,7 @@ end
 function M.init(env)
     SHARED = env.SHARED
     BOOK_DIR = Paths.bookDir()
-    -- core/local_util 通过组合根注入上层能力，保持 core 不反向 require cache/reader/xreadui。
+    -- core/local_util 通过组合根注入上层能力，保持 core 不反向 require cache/reader/uikit。
     chapterCacheModule = env.chapterCache
     comicLayoutModule = env.comicLayout
     repaintModule = env.repaint

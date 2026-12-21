@@ -38,7 +38,7 @@ assert "localMd5" in sync and ".md5" in sync, "md5 校验缺失"
 # 文件名清洗防穿越
 assert "function safeName" in sync and '"[^/\\\\]+$"' in sync, "文件名未清洗（路径穿越风险）"
 # 子进程只回传纯文本摘要：模块不 require 任何 UI 模块
-for ui in ("ui/uimanager", "ui/widget/", "xread.ui."):
+for ui in ("ui/uimanager", "ui/widget/", "xread.panels."):
     assert ui not in sync, "同步模块不应依赖 UI: %s" % ui
 
 # 2) 插件管理页入口：showBootManage 内有按钮，先关面板再触发 syncWallpapers

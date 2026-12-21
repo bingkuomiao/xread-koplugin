@@ -30,11 +30,11 @@ view = read("xread/home/home_view.lua") + "".join(
 assert 'end,self.opts.on_wifi,0)' in view, "WiFi 仍回退到书架快捷入口"
 assert 'self.opts.on_wifi or self.opts.on_quick_panel' not in view, "WiFi 仍有快捷入口回退"
 
-builder = read("xread/ui/menu_builder.lua")
+builder = read("xread/panels/menu_builder.lua")
 assert "function MenuBuilder.panel_header" in builder, "缺少统一标题分割线组件"
 assert "function MenuBuilder.card_panel" in builder, "缺少统一面板外壳"
 update = read("xread/menus/update.lua")
-assert 'require("xread.ui.info_panel")' in update, "关于面板未接统一只读信息卡组件"
+assert 'require("xread.panels.info_panel")' in update, "关于面板未接统一只读信息卡组件"
 assert 'title = _("版本更新")' in update, "关于本机标题未改为版本更新"
 assert "zip 为测试版本" in update and "tar.gz 为正式发布版本" in update, "更新包说明缺失"
 assert "不支持 tgz" not in update, "更新包说明仍残留“不支持 tgz”"
@@ -51,8 +51,8 @@ assert 'bookTypeMaps' in cache and '章节 %1 · 封面 %2 · 目录 %3' in cach
 stats = read("xread/book/reading_stats.lua")
 assert 'T(_("笔记 %1 条")' not in stats, "阅读记录仍统计笔记条数"
 assert "width = w, height = h" in stats and "width = w - scaled(6)" not in stats, "阅读记录页签未铺满内容卡宽度"
-# 0.6.232 布局统一到 xread/ui/layout.lua 的 M.stats(top_count)，断言随迁移改指向
-layout = read("xread/ui/layout.lua")
+# 0.6.232 布局统一到 xread/panels/layout.lua 的 M.stats(top_count)，断言随迁移改指向
+layout = read("xread/panels/layout.lua")
 assert "scaled(162)" in layout and "scaled(160)" in layout, "阅读记录概览/趋势高度被改动"
 assert "math.min(top_count or 0, 5)" in layout, "阅读记录排行上限不是 5 本（0.6.291 由 4 扩到 5）"
 assert "max_list_h = max_list_h" in layout, "阅读记录排行可用高度没回传给渲染侧（0.6.291）"
@@ -69,7 +69,7 @@ view = read("xread/home/home_view.lua") + "".join(
 # 0.6.276：首页页脚左灰右亮（第 0 页），不再 wrap 全亮
 assert "can_prev = false, can_next = true" in view, "首页翻页箭头未按第 0 页配置"
 assert "wrap = true" not in view, "首页翻页箭头仍是环形全亮"
-shelf = read("xread/xreadui/full_shelf_view.lua")
+shelf = read("xread/uikit/full_shelf_view.lua")
 assert "function GridShelfWidget:_prev()" in shelf and "function GridShelfWidget:_next()" in shelf, "书架首末页未接入首页"
 assert "self:_next()" in shelf and "self:_prev()" in shelf, "书架滑动未复用箭头翻页逻辑"
 # 0.6.276：末页右键不环回首页

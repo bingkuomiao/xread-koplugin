@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-card = read("xread/ui/dialog_card.lua")
+card = read("xread/panels/dialog_card.lua")
 # 根因：CenterContainer 不消费 dimen.x/y，_card_rect 若带 -top_ratio*sh 会整体上移 58px，
 # 导致旧/新矩形并集漏掉卡片底部，旧「取消」按钮留在屏上。
 build = card[card.index("function Card:_build"):card.index("function Card:_redrawAfterRebuild")]
@@ -33,18 +33,18 @@ set_text = card[card.index("function Card:setText"):card.index("function Card:bu
 assert 'local mode = (self._card_h ~= old_h) and Repaint.panel_mode() or "ui"' in set_text, \
     "setText 未按高度变化切 panel_mode"
 
-at = read("xread/ui/card_autotest.lua")
+at = read("xread/panels/card_autotest.lua")
 assert "-m.top_ratio * sh" not in at and "-m.top_ratio * Screen:getHeight()" not in at, \
     "card_autotest 仍使用失效 top_ratio 偏移"
 assert "math.floor((sh - card._card_h) / 2)" in at, "card_autotest 未按真实居中落点计算"
 
-info = read("xread/ui/info_panel.lua")
+info = read("xread/panels/info_panel.lua")
 assert 'Repaint.setDirty(d, "ui")' not in info and \
     ("Repaint.setDirty(d, Repaint.panel_mode())" in info or \
      "Repaint.setDirty(d, Repaint.panel_mode(), rect)" in info), \
     "InfoPanel 原地改字未使用 panel_mode"
 
-mbld = read("xread/ui/menu_builder.lua")
+mbld = read("xread/panels/menu_builder.lua")
 seg = mbld[mbld.index("function MenuBuilder.segmented"):]
 assert 'Repaint.setDirty(target, "ui")' not in seg and \
     "Repaint.setDirty(target, Repaint.panel_mode())" in seg, "分段按钮刷新未使用 panel_mode"
@@ -65,8 +65,8 @@ for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sen
 assert 'local Device       = require("device")' not in main, "main.lua 残留仅霍尔使用的 Device 依赖"
 assert 'local Screen       = Device.screen' not in main, "main.lua 残留仅霍尔使用的 Screen 依赖"
 
-for rel in ("xread/ui/dialog_card.lua", "xread/ui/card_autotest.lua", "xread/ui/info_panel.lua",
-            "xread/ui/menu_builder.lua", "xread/menus/cache.lua", "xread/menus/test.lua", "main.lua"):
+for rel in ("xread/panels/dialog_card.lua", "xread/panels/card_autotest.lua", "xread/panels/info_panel.lua",
+            "xread/panels/menu_builder.lua", "xread/menus/cache.lua", "xread/menus/test.lua", "main.lua"):
     txt = read(rel)
     for token in ("kindle_cover", "kindle_hall_effect_sensor_enabled", "onToggleHallSensor", "hasHallSensor"):
         assert token not in txt, "%s 残留 Kindle 锁屏/霍尔标识: %s" % (rel, token)
@@ -75,8 +75,8 @@ meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/ui/dialog_card.lua", "xread/ui/card_autotest.lua",
-            "xread/ui/info_panel.lua", "xread/ui/menu_builder.lua",
+for rel in ("xread/panels/dialog_card.lua", "xread/panels/card_autotest.lua",
+            "xread/panels/info_panel.lua", "xread/panels/menu_builder.lua",
             "xread/menus/cache.lua", "xread/menus/test.lua", "main.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

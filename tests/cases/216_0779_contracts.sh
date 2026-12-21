@@ -31,21 +31,21 @@ assert "本机 %d 张" not in boot and "从服务器同步壁纸" not in boot, "
 assert "Button:new" in boot and 'text = _("同步")' in boot, "壁纸行缺少右侧「同步」按钮"
 assert "self:syncWallpapers()" in boot, "同步按钮未触发 syncWallpapers"
 
-info = read("xread/ui/info_panel.lua")
+info = read("xread/panels/info_panel.lua")
 show = info[info.index("function InfoPanel:show()"):info.index("function InfoPanel:row(")]
 assert "if on_close then on_close(dialog) end" in show, "on_close 未以 dialog 参数调用"
 assert "UIManager:isWidgetShown(dialog)" not in show, "InfoPanel 组件层兜底未移除"
 assert 'local UIManager = require("ui/uimanager")' not in info, "InfoPanel 残留无用的 UIManager require"
 
-wifi = read("xread/ui/wifi_info.lua")
+wifi = read("xread/panels/wifi_info.lua")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, "我的网络弹窗未走业务自关"
 
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/diag.lua", "xread/menus/update.lua", "xread/ui/info_panel.lua",
-            "xread/ui/wifi_info.lua", "_meta.lua"):
+for rel in ("xread/core/diag.lua", "xread/menus/update.lua", "xread/panels/info_panel.lua",
+            "xread/panels/wifi_info.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

@@ -20,7 +20,7 @@ def read(rel): return (root / rel).read_text(encoding="utf-8")
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
-skel = read("xread/xreadui/skeleton.lua")
+skel = read("xread/uikit/skeleton.lua")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"
 assert 'IconRegistry.widget("brand-x"' in skel, "骨架页未装配品牌 logo 控件"
 assert 'fallback_text = "X"' in skel, "骨架页缺少 logo 缺失时 X 兜底"
@@ -60,7 +60,7 @@ for token in ("休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idl
     assert token in update, "插件管理页缺少休眠管理项: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/xreadui/skeleton.lua", "xread/core/autosleep.lua",
+for rel in ("xread/uikit/skeleton.lua", "xread/core/autosleep.lua",
             "xread/menus/settings.lua", "main.lua", "dev/autotest_home_flow.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

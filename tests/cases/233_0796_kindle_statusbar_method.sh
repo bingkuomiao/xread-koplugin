@@ -50,7 +50,7 @@ end
 package.preload["xread.core.err"] = function() return { scope = function() return scoped() end } end
 package.preload["xread.core.perf"] = function() return { begin = function() end, finish = function() end } end
 package.preload["logger"] = function() return { info = function() end, dbg = function() end, warn = function() end } end
-package.preload["xread.xreadui.repaint"] = function() return {} end
+package.preload["xread.uikit.repaint"] = function() return {} end
 package.preload["ui/uimanager"] = function() return { event_hook = { register = function() end } } end
 package.preload["xread.core.autotest"] = function() return { enabled = function() return false end, log = function() end, logf = function() end } end
 package.preload["gettext"] = function() return function(s) return s end end

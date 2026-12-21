@@ -39,15 +39,15 @@ qa = read("xread/feature/feature_quick_actions.lua")
 assert "cov:trim(32)" in qa, "关书/手动清理路径没有回收封面缓存"
 
 # ---------- ③ 面板度量只有一份 ----------
-assert (root / "xread/ui/panel_metrics.lua").exists(), "缺少 panel_metrics"
-pm = read("xread/ui/panel_metrics.lua")
+assert (root / "xread/panels/panel_metrics.lua").exists(), "缺少 panel_metrics"
+pm = read("xread/panels/panel_metrics.lua")
 assert "function M.new(opts)" in pm, "panel_metrics 没有构造入口"
 assert "math.floor(sh * 0.05)" in pm, "行高公式没有收口"
 upd = read("xread/menus/update.lua")
-assert "local PanelMetrics = require(\"xread.ui.panel_metrics\")" in upd, "update 没引 panel_metrics"
+assert "local PanelMetrics = require(\"xread.panels.panel_metrics\")" in upd, "update 没引 panel_metrics"
 # 0.6.284：关于本机改走 ui/info_panel，度量随之下沉；update 里只剩「加载管理」自建
 assert upd.count("PanelMetrics.new{ W = W, sh = sh }") == 1, "update 里应只剩加载管理一处度量"
-ip = read("xread/ui/info_panel.lua")
+ip = read("xread/panels/info_panel.lua")
 assert "PanelMetrics.new{ W = W, sh = sh }" in ip, "关于本机的度量没有下沉到 info_panel"
 assert "local row_h = math.max(Screen:scaleBySize(44)" not in ip, "行高公式又被抄进 info_panel"
 assert "local row_h = math.max(Screen:scaleBySize(44)" not in upd, "行高公式仍在面板里各写一份"

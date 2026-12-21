@@ -30,6 +30,6 @@ xread-koplugin/
 ## 0.7.0 结构约定
 
 - `xread/` 下按层分目录，**只有 `menus.lua`（菜单层合装入口）留在根**；新增模块先进对应层目录，不再往根上放。
-- 视觉层目录叫 `xreadui/`（0.7.0 前是 `miui/`），`require("xread.xreadui.xxx")`。
+- 通用视觉基础与渲染层目录叫 `uikit/`（原 `xreadui/` 改名），`require("xread.uikit.xxx")`；业务面板与弹层组件层目录叫 `panels/`（原 `ui/` 改名），`require("xread.panels.xxx")`。
 - `shared.lua` 只登记「决定阅读行为」的会话/UI 状态（59 个字段）；诊断追踪走 `core/trace.lua`。
 - 漫画判定统一走 `LocalUtil.isComic(book)`（只回 true/false、异常留 E 号），不要直接调 `isComicBook`。

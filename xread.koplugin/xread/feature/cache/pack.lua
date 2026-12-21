@@ -16,7 +16,7 @@ local M = {}
 local LOW_PARALLEL, NORMAL_PARALLEL = 2, 3
 local PARALLEL_IMAGES = NORMAL_PARALLEL
 local function parallel_limit()
-    local ok, Memory = guard(function() return require("xread.xreadui.memory") end)
+    local ok, Memory = guard(function() return require("xread.uikit.memory") end)
     if ok and Memory and type(Memory.is_low) == "function" then
         local ok_low, low = guard(function() return Memory.is_low() end)
         if ok_low then return low and LOW_PARALLEL or NORMAL_PARALLEL end

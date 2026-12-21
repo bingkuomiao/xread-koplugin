@@ -10,8 +10,8 @@ local Blitbuffer = require("ffi/blitbuffer")
 local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
-local MenuBuilder = require("xread.ui.menu_builder")
-local Repaint = require("xread.xreadui.repaint")
+local MenuBuilder = require("xread.panels.menu_builder")
+local Repaint = require("xread.uikit.repaint")
 local M = {}
 function M.show(self)
         if self._book_settings_dialog then

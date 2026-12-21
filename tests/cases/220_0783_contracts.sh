@@ -47,7 +47,7 @@ b0 = read("resources/icons/xread/battery.svg")
 assert len(re.findall(r'd="M\d+ 10v4"', b0)) == 3, "battery.svg 兜底仍应为三条竖线"
 
 # 3) 图标档位映射与三处接入
-icon = read("xread/xreadui/icon_registry.lua")
+icon = read("xread/uikit/icon_registry.lua")
 assert "function Registry.batteryLevel(value)" in icon, "缺少 batteryLevel"
 assert "function Registry.batteryKey(value)" in icon, "缺少 batteryKey"
 assert "pct <= 33" in icon and "pct <= 66" in icon, "33%/66% 分档阈值缺失"
@@ -62,19 +62,19 @@ hv = read("xread/home/home_view.lua")
 assert "battery_icon_changed" in hv, "首页电量跨档未触发布局重建"
 assert "IconRegistry.batteryKey(value)" in hv, "updateHeader 未计算新档位"
 
-tb = read("xread/xreadui/reader_toolbar.lua")
+tb = read("xread/uikit/reader_toolbar.lua")
 assert "IconRegistry.batteryKey(header.battery_label or \"\")" in tb, "正文顶栏未按电量选图标"
 assert tb.count('icon_ref_key = "battery"') == 2, "正文两条状态栏分支未都挂电池图标引用"
 assert "Ui.set_icon(battery_ref.widget,key,battery_ref.size" in tb, "正文电量跨档未原地替换图标"
 
-ui = read("xread/xreadui/ui_components.lua")
+ui = read("xread/uikit/ui_components.lua")
 assert "function Ui.set_icon(align_widget, value, size, opts)" in ui, "缺少 Ui.set_icon 原地替换图标"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/wallpaper_sync.lua", "xread/menus/update.lua",
-            "xread/xreadui/icon_registry.lua", "xread/xreadui/ui_components.lua",
+            "xread/uikit/icon_registry.lua", "xread/uikit/ui_components.lua",
             "xread/home/layout.lua", "xread/home/home_view.lua",
-            "xread/xreadui/reader_toolbar.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
+            "xread/uikit/reader_toolbar.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
@@ -148,7 +148,7 @@ package.loaded["ui/geometry"] = { new = function(self, o) return o end }
 package.loaded["ui/widget/container/widgetcontainer"] = {
     extend = function() return { new = function(self, o) return o end } end,
 }
-local I = require("xread.xreadui.icon_registry")
+local I = require("xread.uikit.icon_registry")
 local cases = { {"100%",3}, {"99%",3}, {"67%",3}, {"66%",2}, {"50%",2},
                 {"34%",2}, {"33%",1}, {"1%",1}, {"0%",0}, {"--%",nil} }
 for _, c in ipairs(cases) do
@@ -162,7 +162,7 @@ assert(I.batteryKey("0%") == "battery-0")
 assert(I.batteryKey("--%") == "battery")
 local oldwidget = I.widget
 I.widget = function(key, size) return { key = key, size = size } end
-local Ui = require("xread.xreadui.ui_components")
+local Ui = require("xread.uikit.ui_components")
 local holder = { [1] = { key = "old" } }
 assert(Ui.set_icon(holder, "battery-2", 20, {}))
 assert(holder[1].key == "battery-2" and holder[1].size == 20)

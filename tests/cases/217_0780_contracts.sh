@@ -39,12 +39,12 @@ assert "box:setContent{" in conf, "升级确认未复用检查更新卡片"
 assert "MessageBox.show{" in conf, "升级确认兜底未统一走 MessageBox.show"
 assert "candidate = self._update_check_box" in conf, "未接管仍在屏的检查更新卡片"
 
-card = read("xread/ui/dialog_card.lua")
+card = read("xread/panels/dialog_card.lua")
 rebuild = card[card.index("function Card:_redrawAfterRebuild"):card.index("function Card:setContent")]
 assert "self._xread_refresh_region = self._card_rect" in rebuild, \
     "setContent 重建后未同步关闭刷新区域（关窗残留根因）"
 
-overlay = read("xread/ui/overlay.lua")
+overlay = read("xread/panels/overlay.lua")
 assert "resumed_deferred = Repaint.resume_deferred() == true" in overlay, "Overlay 未记录 defer 接手状态"
 assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_region' in overlay \
     and 'Repaint.transition_mode()' in overlay, \
@@ -54,8 +54,8 @@ meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/update.lua", "xread/ui/dialog_card.lua",
-            "xread/ui/overlay.lua", "xread/ui/info_panel.lua", "_meta.lua"):
+for rel in ("xread/menus/update.lua", "xread/panels/dialog_card.lua",
+            "xread/panels/overlay.lua", "xread/panels/info_panel.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

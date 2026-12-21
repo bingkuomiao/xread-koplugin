@@ -1,8 +1,8 @@
 -- xread.koplugin/xread/home/hero_info.lua
 -- 0.6.281：从 main.lua 抽出的「首页 hero 数据组装」（原 XRead:_makeHeroInfo，112 行）。
 -- 只读书对象 + 封面路径，读写回调仍挂在传进来的 XRead 实例上，行为与原实现一致。
-local BookMap = require("xread.xreadui.book_map")
-local MiuiUtil = require("xread.xreadui.util")
+local BookMap = require("xread.uikit.book_map")
+local MiuiUtil = require("xread.uikit.util")
 local BookIntro = require("xread.book.book_intro")
 local CatalogView = require("xread.book.catalog_view")
 local LocalUtil = require("xread.core.local_util")

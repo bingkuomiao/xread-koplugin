@@ -13,7 +13,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
-modal = read("xread/xreadui/modal.lua")
+modal = read("xread/uikit/modal.lua")
 tap = modal[modal.index("function Overlay:onTap"):]
 assert "rect:contains(pos)" in tap and "request_close()" in tap, \
     "Modal 未按面板矩形判断外部点击"
@@ -68,10 +68,10 @@ acct = read("xread/menus/account.lua")
 assert "点右上角 ✕ 或弹窗外区域关闭并保存。" not in acct and "点空白处或按返回键关闭并保存。" not in acct, "账号管理应去掉最后一行关闭保存提示"
 
 for rel in (
-    "xread/xreadui/modal.lua", "xread/book/reading_stats.lua", "xread/menus/server.lua",
+    "xread/uikit/modal.lua", "xread/book/reading_stats.lua", "xread/menus/server.lua",
     "xread/menus/update.lua", "xread/menus/account.lua", "xread/menus/settings.lua",
     "xread/book/book_settings_panel.lua", "xread/feature/feature_home.lua",
-    "xread/xreadui/reader_toolbar.lua",
+    "xread/uikit/reader_toolbar.lua",
 ):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
                         "assert(loadfile([[%s]]))" % (root / rel)],

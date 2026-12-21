@@ -19,27 +19,27 @@ def chunk(s, start, end, from_start=0):
     return s[i:j]
 
 # 1) Wi-Fi 弹窗：标题「我的网络」+ 0.7.70 起走 InfoPanel 分组卡片（与关于本机一致）
-wifi = read("xread/ui/wifi_info.lua")
+wifi = read("xread/panels/wifi_info.lua")
 assert '_("我的网络")' in wifi, "Wi-Fi 弹窗标题不是「我的网络」"
 assert '"Wi-Fi 信息"' not in wifi, "Wi-Fi 弹窗仍残留旧标题"
-assert "require(\"xread.ui.info_panel\")" in wifi and "InfoPanel.new(M.spec(info)):show()" in wifi, \
+assert "require(\"xread.panels.info_panel\")" in wifi and "InfoPanel.new(M.spec(info)):show()" in wifi, \
     "Wi-Fi 弹窗未走 InfoPanel 分组卡片"
 assert 'title = _("网络信息")' not in wifi, "0.7.71 起 Wi-Fi 弹窗不应再有网络信息分组标题"
-mb = read("xread/ui/message_box.lua")
+mb = read("xread/panels/message_box.lua")
 assert "left_align = opts.left_align == true" in mb, "MessageBox 未透传 left_align"
-card = read("xread/ui/dialog_card.lua")
+card = read("xread/panels/dialog_card.lua")
 assert 'local LeftContainer = require("ui/widget/container/leftcontainer")' in card, "Card 未引入 LeftContainer"
 assert "left_align = false" in card, "Card 缺少 left_align 默认值"
 assert 'align = self.left_align and "left" or "center"' in card, "Card 未按 left_align 切换左对齐"
 assert "LeftContainer:new{" in card and "tw:getSize().h" in card, "Card 左对齐行未包裹 LeftContainer"
 
 # 2) 所有弹窗非提示类文字纯黑（提示/说明文字仍可灰）
-fp = read("xread/ui/form_panel.lua")
+fp = read("xread/panels/form_panel.lua")
 row = chunk(fp, "local function makeFieldRow", "function FieldRow:onTap")
 assert "fgcolor = Blitbuffer.COLOR_BLACK" in row, "账号/地址表单标签未改纯黑"
 assert not re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_GRAY", row), "账号/地址表单标签仍是灰色"
 
-mbld = read("xread/ui/menu_builder.lua")
+mbld = read("xread/panels/menu_builder.lua")
 gt = chunk(mbld, "function B.group_title", "--- 卡片内行与行之间")
 assert "fgcolor = Blitbuffer.COLOR_BLACK" in gt, "菜单分组标题未改纯黑"
 assert not re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_GRAY", gt), "菜单分组标题仍是灰色"
@@ -94,8 +94,8 @@ assert "container_height=%s->%s" in ft and "footer_geom_after" in ft, "页脚几
 
 # 语法校验
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/ui/wifi_info.lua", "xread/ui/message_box.lua", "xread/ui/dialog_card.lua",
-            "xread/ui/form_panel.lua", "xread/ui/menu_builder.lua",
+for rel in ("xread/panels/wifi_info.lua", "xread/panels/message_box.lua", "xread/panels/dialog_card.lua",
+            "xread/panels/form_panel.lua", "xread/panels/menu_builder.lua",
             "xread/menus/settings.lua", "xread/book/book_settings_panel.lua",
             "xread/menus/cache.lua", "xread/menus/update.lua", "xread/menus/server.lua",
             "xread/menus/test.lua", "xread/reader/quick_panel.lua", "xread/quick/footer.lua"):

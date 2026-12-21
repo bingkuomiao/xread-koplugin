@@ -26,7 +26,7 @@ assert "点击条目进入；点空白处返回。" not in more, "更多面板�
 assert "hide_title = true" not in more, "更多面板仍在隐藏标题"
 assert "showAboutPanel(true)" in more, "更多里的关于本机未要求贴边样式"
 
-panel = read("xread/ui/more_panel.lua")
+panel = read("xread/panels/more_panel.lua")
 assert "local edge = opts and opts.edge_panel == true" in panel, "未接入 edge_panel"
 assert "local flush = half or edge" in panel, "贴边模式未合并"
 assert "bordersize = flush and 0 or 2" in panel, "贴边面板仍有外框"
@@ -48,7 +48,7 @@ assert "Frontlight.state()" in load and "Toolbar.buildLightControl" in load, "�
 assert "MB.card_panel" in load, "加载管理未复用统一面板外壳"
 assert "edge = true" in load, "加载管理未使用贴边模式"
 assert "PM.row_h" in load, "加载管理行高未走统一 panel_metrics"
-pm = read("xread/ui/panel_metrics.lua")
+pm = read("xread/panels/panel_metrics.lua")
 assert "row_h = math.max(Screen:scaleBySize(44)" in pm, "panel_metrics 行高下界被改为非 44"
 assert "Screen:scaleBySize(58)" in pm, "panel_metrics 行高上界被改为非 58"
 
@@ -61,7 +61,7 @@ assert "function XRead:_showAboutPanel()" in update, "关于本机未改为分�
 main = read("main.lua")
 assert 'callback = function() self:showAboutPanel() end' in main, "KOReader 主菜单里的关于本机未保持默认居中"
 
-builder = read("xread/ui/menu_builder.lua")
+builder = read("xread/panels/menu_builder.lua")
 assert "function MenuBuilder.card_panel" in builder, "缺少统一面板外壳"
 assert "bordersize = edge and 0 or 2" in builder, "统一面板未按贴边模式去掉外框/圆角"
 assert "body_size.h + pad * 2 + 2" in builder, "统一面板未按内容收口高度"
@@ -75,7 +75,7 @@ print("ui_228_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.228 菜单契约未通过"
 
-for f in xread/menus/more.lua xread/menus/cache.lua xread/menus/test.lua xread/menus/update.lua xread/ui/more_panel.lua main.lua; do
+for f in xread/menus/more.lua xread/menus/cache.lua xread/menus/test.lua xread/menus/update.lua xread/panels/more_panel.lua main.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

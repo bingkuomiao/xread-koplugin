@@ -15,8 +15,8 @@ check_file() {
 check_file xread/feature/feature_open_html.lua
 check_file xread/feature/feature_mem_guard.lua
 check_file xread/cache/chapter_state.lua
-check_file xread/ui/layout.lua
-check_file xread/ui/menu_panel.lua
+check_file xread/panels/layout.lua
+check_file xread/panels/menu_panel.lua
 check_file xread/menus/prelude.lua
 
 # 1) main.lua 行数上限 3000，且已不再内联 _openHtmlSeamless 的 200+ 行实现
@@ -31,15 +31,15 @@ fi
 
 # 2) layout：4 个布局实现 + 唯一 clamp
 for fn in catalog quick stats shelf; do
-    grep -q "function M.$fn(" "$PLUG/xread/ui/layout.lua" || fail "layout.lua 缺 M.$fn"
+    grep -q "function M.$fn(" "$PLUG/xread/panels/layout.lua" || fail "layout.lua 缺 M.$fn"
 done
 # 0.8.4：clamp 唯一实现下沉到 xread/core/metrics.lua（纯函数叶子），其余模块只委托
 grep -q 'function M.clamp(' "$PLUG/xread/core/metrics.lua" || fail "metrics.lua 缺 M.clamp"
-grep -q 'M.clamp = Metrics.clamp' "$PLUG/xread/ui/layout.lua" || fail "layout 未委托 metrics.clamp"
+grep -q 'M.clamp = Metrics.clamp' "$PLUG/xread/panels/layout.lua" || fail "layout 未委托 metrics.clamp"
 n=$(grep -rln 'if v < a then v = a end' "$PLUG/xread" 2>/dev/null | grep -v 'xread/core/metrics.lua' | wc -l)
 [ "$n" -eq 0 ] || fail "clamp 内联实现仍有 $n 处"
-! grep -q 'M.clamp' "$PLUG/xread/xreadui/ui_kit.lua" || fail "ui_kit 又出现 clamp 入口（0.6.277 已删）"
-grep -q 'require("xread.core.metrics").clamp' "$PLUG/xread/xreadui/ui_scale.lua" || fail "ui_scale 未委托 core.metrics.clamp"
+! grep -q 'M.clamp' "$PLUG/xread/uikit/ui_kit.lua" || fail "ui_kit 又出现 clamp 入口（0.6.277 已删）"
+grep -q 'require("xread.core.metrics").clamp' "$PLUG/xread/uikit/ui_scale.lua" || fail "ui_scale 未委托 core.metrics.clamp"
 
 # 3) 菜单：头部收敛 + cache/test 重复窗口 ≤5
 for f in cache test; do

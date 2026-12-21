@@ -12,10 +12,10 @@ local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local MiuiHome = require("xread.home.home_view")
-local MessageBox = require("xread.ui.message_box")
+local MessageBox = require("xread.panels.message_box")
 local Perf = require("xread.core.perf")
-local ProgressToast = require("xread.ui.progress_toast")
-local Repaint = require("xread.xreadui.repaint")
+local ProgressToast = require("xread.panels.progress_toast")
+local Repaint = require("xread.uikit.repaint")
 local PinLock = require("xread.core.pinlock"); local Net = require("xread.net.api")
 local Err = require("xread.core.err")
 local guard = Err.scope("update", "update.guard").safe
@@ -98,10 +98,10 @@ local HorizontalSpan = require("ui/widget/horizontalspan")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local Blitbuffer = require("ffi/blitbuffer")
-local MenuBuilder = require("xread.ui.menu_builder")
-local SettingRows = require("xread.ui.setting_rows")
+local MenuBuilder = require("xread.panels.menu_builder")
+local SettingRows = require("xread.panels.setting_rows")
 local Font = require("ui/font")
-local PanelMetrics = require("xread.ui.panel_metrics")
+local PanelMetrics = require("xread.panels.panel_metrics")
 local Frontlight = require("xread.core.frontlight")
 local AutoSleep = require("xread.core.autosleep")
 local Screen = Device.screen
@@ -276,7 +276,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         }
         local light = Frontlight.state()
         local light_supported = light ~= nil
-        local Toolbar = require("xread.xreadui.reader_toolbar")
+        local Toolbar = require("xread.uikit.reader_toolbar")
         local light_h = math.max(row_h, Screen:scaleBySize(52))
         local light_ctl = Toolbar.buildLightControl{
             enabled = light_supported,
@@ -733,7 +733,7 @@ install_about = function(XRead, env)
             Repaint.close(dialog)
             UIManager:nextTick(fn)
         end
-        local Panel = require("xread.ui.info_panel").new{
+        local Panel = require("xread.panels.info_panel").new{
             title = _("关于本机"),
             edge = edge,
             groups = {

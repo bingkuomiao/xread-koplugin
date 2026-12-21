@@ -31,7 +31,7 @@ assert "MiuiShelf.show{" in block, "本地书架分支没找到 MiuiShelf.show"
 assert "on_swipe_back" in block, "本地书架没传 on_swipe_back（底部 ‹ › 回不了首页）"
 assert "on_back" in block, "本地书架 on_back 丢了"
 
-shelf = read("xread/xreadui/full_shelf_view.lua")
+shelf = read("xread/uikit/full_shelf_view.lua")
 assert "function GridShelfWidget:_go_home()" in shelf
 assert "self.opts.on_swipe_back" in shelf, "full_shelf_view 不再按 on_swipe_back 决定箭头行为"
 

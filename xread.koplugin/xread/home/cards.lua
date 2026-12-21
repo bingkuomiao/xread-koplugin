@@ -15,12 +15,12 @@ local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
-local U = require("xread.xreadui.util")
-local ShelfProgress = require("xread.xreadui.shelf_progress")
-local UiScale = require("xread.xreadui.ui_scale")
-local Tokens = require("xread.xreadui.tokens")
-local Ui = require("xread.xreadui.ui_components")
-local Prims = require("xread.xreadui.ui_primitives")
+local U = require("xread.uikit.util")
+local ShelfProgress = require("xread.uikit.shelf_progress")
+local UiScale = require("xread.uikit.ui_scale")
+local Tokens = require("xread.uikit.tokens")
+local Ui = require("xread.uikit.ui_components")
+local Prims = require("xread.uikit.ui_primitives")
 local Err = require("xread.core.err")
 -- 0.6.282：首页卡片构建器（从 miui/home_view.lua 原样搬出，行为不变）。
 -- 只做「给定数据 + 尺寸 -> widget」，不碰 HomeWidget 的实例状态。
@@ -1077,7 +1077,7 @@ local function category_tabs(tabs, width, height, on_more)
     return row
 end
 local function empty_section(width, height, text, callback)
-    local ok_empty, Empty = guard(require, "xread.xreadui.empty_state")
+    local ok_empty, Empty = guard(require, "xread.uikit.empty_state")
     if ok_empty and Empty and height and height >= UiScale.dp(180, 160, 240) then
         local widget = Empty.build("shelf", { width = width, height = height })
         return tappable(width, height, widget, callback)

@@ -19,7 +19,7 @@ def read(rel):
                               for f in sorted(os.listdir(qdir))))
     return open(os.path.join(plugin, rel), encoding="utf-8").read()
 
-mb = read("xread/ui/message_box.lua")
+mb = read("xread/panels/message_box.lua")
 i_cancel = mb.index('text = opts.cancel_text or _("忽略")')
 i_ok = mb.index('text = opts.ok_text or "确定"')
 assert i_cancel < i_ok, "MessageBox.confirm 按钮顺序不是「忽略在左、功能按钮在右」"

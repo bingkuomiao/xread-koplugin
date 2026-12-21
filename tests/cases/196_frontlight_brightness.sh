@@ -30,7 +30,7 @@ assert "enabled = light_supported" in update and "本机不支持亮度调节。
 assert "Frontlight.state()" in update and "Toolbar.buildLightControl" in update, "亮度调节未接入前光探测/控件"
 assert "require(\"xread.core.frontlight\")" in update, "update 未接入 frontlight 模块"
 
-_, toolbar = read("xread/xreadui/reader_toolbar.lua")
+_, toolbar = read("xread/uikit/reader_toolbar.lua")
 assert "function M.buildLightControl(opts)" in toolbar, "缺少亮度滑条控件构造入口"
 assert "circle_icon_button(\"minus\"" in toolbar and "circle_icon_button(\"plus\"" in toolbar, "亮度控件缺少 +/- 圆形按钮"
 

@@ -34,10 +34,10 @@ xread-koplugin/
                          cache_ops / comic_open）+ 共用的 pack（漫画三件套）与 guard
       quick/             阅读期快捷操作：翻页、页脚、漫画、本地书、阅读记录入口
       menus/             菜单与面板装配：more / account / server / settings / cache / update
-      ui/                面板基础件：layout、info_panel、form_panel、menu_builder、overlay、
-                         dialog_card、message_box、more_panel、progress_toast
-      xreadui/           xread 自绘视觉层（0.7.0 由 miui/ 改名）：tokens、图标、组件、
-                         书架/首页/工具栏视图、engine_progress（开书进度条重定位）
+      panels/            业务面板与弹层组件层：layout、info_panel、form_panel、menu_builder、overlay、
+                         dialog_card、message_box、more_panel、progress_toast、setting_rows 等
+      uikit/             通用视觉基础与渲染层：tokens、图标、组件原语、repaint、阅读器/首页视图、
+                         engine_progress（开书进度条重定位）
       menus.lua          菜单层合装入口（xread/ 根下唯一的散文件）
     dev/                 autotest 注入（boot / flows / home_flow）；只留在仓库，不进发布包
     resources/           图标资源（80 个文件）

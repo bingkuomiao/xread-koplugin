@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-st = (root / "xread/xreadui/states.lua").read_text(encoding="utf-8")
+st = (root / "xread/uikit/states.lua").read_text(encoding="utf-8")
 start = st.index('elseif state == "disabled" then')
 block = st[start:start + 400]
 assert 'if kind ~= "ghost" then bg_role = bg_role or "surface_alt" end' in block, \
@@ -21,7 +21,7 @@ assert 'if kind ~= "ghost" then bg_role = bg_role or "surface_alt" end' in block
 assert "ghost" in block, "disabled 分支没区分 ghost"
 
 # 箭头必须仍是 ghost（改回 secondary 就又会有底）
-pg = (root / "xread/xreadui/pager.lua").read_text(encoding="utf-8")
+pg = (root / "xread/uikit/pager.lua").read_text(encoding="utf-8")
 assert 'kind = "ghost"' in pg, "分页箭头不再是 ghost kind"
 assert "Prims.button(glyph, arrow_w, height" in pg, "分页箭头没走 Prims.button"
 

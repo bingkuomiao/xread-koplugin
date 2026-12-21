@@ -1,7 +1,7 @@
 #!/bin/bash
 # TC-206 0.7.66 顶栏设备状态：Wi-Fi 纯图标 + 点击弹窗看信息 / 实际电量 / 默认字号 23
 # 1) ActivityStatus 统一读电量（PowerDevice:getCapacity）与网络明细（wifi_info）；
-# 2) 首页 header 与正文顶栏的 Wi-Fi 都只画图标、点开走同一份 xread/ui/wifi_info 弹窗，
+# 2) 首页 header 与正文顶栏的 Wi-Fi 都只画图标、点开走同一份 xread/panels/wifi_info 弹窗，
 #    不再把 SSID 铺在图标右边（那样昵称两侧间距会被网络名长短拉歪）；
 # 3) 正文默认字号 FONT_SIZE_DEFAULT = 23。
 CASE_ID="206_device_status_header"
@@ -25,7 +25,7 @@ assert '"ffi/netinfo"' in status, "网络明细未走 KOReader ffi/netinfo"
 assert "getCapacity" in status, "电量未走 PowerDevice:getCapacity"
 
 # 0.7.66：Wi-Fi 信息弹窗只有一份实现，首页与正文共用
-wifi = read("xread/ui/wifi_info.lua")
+wifi = read("xread/panels/wifi_info.lua")
 assert "function M.show()" in wifi, "Wi-Fi 信息弹窗缺少 show"
 assert "function M.texts(" in wifi, "Wi-Fi 信息弹窗缺少可单测的文案组装"
 assert "function M.spec(" in wifi, "Wi-Fi 信息弹窗缺少 InfoPanel 分组描述"
@@ -50,7 +50,7 @@ rt = read("xread/reader/reader_toolbar_ui.lua")
 assert "dev_status.battery_text" in rt, "正文顶栏未用真实电量"
 assert "wifi_callback = function() WifiInfo.show() end" in rt, "正文 Wi-Fi 图标没有接到信息弹窗"
 assert "wifi_label" not in rt, "正文顶栏仍传 wifi_label（SSID 不该进顶栏）"
-toolbar = read("xread/xreadui/reader_toolbar.lua")
+toolbar = read("xread/uikit/reader_toolbar.lua")
 assert 'label = header.wifi_label' not in toolbar, "正文顶栏仍在显示 Wi-Fi 名称"
 assert toolbar.count('{icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function"') == 2, \
     "正文 Wi-Fi 不是纯图标（有/无蓝牙两条分支都要改）"
@@ -82,7 +82,7 @@ package.loaded["ffi/netinfo"] = {
     new = function() return { retrieve = function() return {} end, free = function() end } end,
 }
 -- 弹窗底座依赖 ffi/util（要 libkoreader-lfs），单测只验文案：把提示卡换成空实现
-package.loaded["xread.ui.message_box"] = { show = function() return true end }
+package.loaded["xread.panels.message_box"] = { show = function() return true end }
 -- 0.7.92：repaint 依赖 ui/geometry 计算合并矩形；单测不加载 KOReader 整套 dbg 链，给空实现
 package.loaded["ui/geometry"] = { new = function(_, o) return o end }
 local A = require("xread.core.activity_status")
@@ -101,7 +101,7 @@ package.loaded["device"] = {
 }
 print("nobatt=" .. tostring(A.battery_text()))
 -- 弹窗文案：主信息是网络名，明细是状态/接口/IP/MAC
-local W = require("xread.ui.wifi_info")
+local W = require("xread.panels.wifi_info")
 local head, note = W.texts({ on = true, connected = true, ssid = "MyHomeWiFi", iface = "wlan0",
     ipv4 = "192.168.1.8", mac = "aa:bb:cc:dd:ee:ff" })
 print("card head=" .. tostring(head) .. " note=" .. tostring(note):gsub("\n", "|"))

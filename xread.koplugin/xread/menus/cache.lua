@@ -1,7 +1,7 @@
 -- xread.koplugin/xread/menus/cache.lua
 local Safe = require("xread.core.err").scope("cache")
 local M, P = {}, require("xread.menus.prelude")
-local MessageBox = require("xread.ui.message_box")
+local MessageBox = require("xread.panels.message_box")
 local ComicCache = require("xread.cache.comic_cache")
 local Paths = require("xread.core.paths")
 local Err = require("xread.core.err")
@@ -30,8 +30,8 @@ function M.setup(env)
         local VerticalGroup, HorizontalGroup, HorizontalSpan, VerticalSpan,
             FrameContainer, CenterContainer, LeftContainer, RightContainer,
             InputContainer, TextWidget, TextBoxWidget, Button, LineWidget,
-            GestureRange, Font, Blitbuffer, Geom, Modal = require("xread.ui.menu_panel").widgets()
-        local _sw, sh, W, pad, inner_w, hpad, content_w, row_h = require("xread.ui.menu_panel").dims()
+            GestureRange, Font, Blitbuffer, Geom, Modal = require("xread.panels.menu_panel").widgets()
+        local _sw, sh, W, pad, inner_w, hpad, content_w, row_h = require("xread.panels.menu_panel").dims()
         local label_w = math.floor(content_w * 0.54)
         local ctl_w = math.max(1, content_w - label_w)
         local face_title = Font:getFace("cfont", 22)
@@ -60,7 +60,7 @@ function M.setup(env)
         }
         local groupTitle = MB.group_title
         local card, ctlRow = MB.card, MB.ctl_row
-        local SettingRows = require("xread.ui.setting_rows")
+        local SettingRows = require("xread.panels.setting_rows")
         local SegButton = SettingRows.segButton(Font:getFace("cfont", 15))
         local step_btn_w = Screen:scaleBySize(46)
         local value_w = Screen:scaleBySize(62)

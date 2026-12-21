@@ -14,7 +14,7 @@ def read(rel): return (root / rel).read_text(encoding="utf-8")
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.110"
 
-screen = read("xread/ui/pinlock_screen.lua")
+screen = read("xread/panels/pinlock_screen.lua")
 for token in (
     "WallpaperBg", "self.wallpaper_bg", "bb:blitFrom", "self.bg_bb",
     'title = tostring(self.title or _("输入密码"))', "input_placeholder",
@@ -47,7 +47,7 @@ assert "saver_held" in pin and "close_held_screensaver" in pin, "唤醒未保持
 assert "UIManager:show(screen, mode, region)" in pin and "local region = nil" in pin and 'local mode = "full"' in pin and "Repaint.on_after_paint" in pin, "唤醒锁屏必须整屏 full 刷新并在屏保绘制后保留壁纸底图"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
+for rel in ("xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
             "xread/core/local_util.lua", "xread/core/updater.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

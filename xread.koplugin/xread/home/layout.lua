@@ -11,18 +11,18 @@ local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local Widget = require("ui/widget/widget")
-local U = require("xread.xreadui.util")
-local Config = require("xread.xreadui.config")
-local UiScale = require("xread.xreadui.ui_scale")
-local HeaderSpec = require("xread.xreadui.header_spec")
-local Tokens = require("xread.xreadui.tokens")
-local Ui = require("xread.xreadui.ui_components")
-local HeaderLayout = require("xread.xreadui.home_header_layout")
-local IconRegistry = require("xread.xreadui.icon_registry")
-local Memory = require("xread.xreadui.memory")
-local Pager = require("xread.xreadui.pager")
+local U = require("xread.uikit.util")
+local Config = require("xread.uikit.config")
+local UiScale = require("xread.uikit.ui_scale")
+local HeaderSpec = require("xread.uikit.header_spec")
+local Tokens = require("xread.uikit.tokens")
+local Ui = require("xread.uikit.ui_components")
+local HeaderLayout = require("xread.uikit.home_header_layout")
+local IconRegistry = require("xread.uikit.icon_registry")
+local Memory = require("xread.uikit.memory")
+local Pager = require("xread.uikit.pager")
 local Perf = require("xread.core.perf")
-local Prims = require("xread.xreadui.ui_primitives")
+local Prims = require("xread.uikit.ui_primitives")
 local fixed_frame = Prims.frame
 local Cards = require("xread.home.cards")
 -- 0.6.282：从 miui/home_view.lua 拆出的首页布局层（原样搬运，逻辑不变）。
@@ -266,7 +266,7 @@ function M._render_grid(self, children, m, x, y, width, height, books, on_open, 
     end
     return rows * card_h + math.max(0, rows - 1) * row_gap
 end
--- 0.6.279：分页条实现收敛到 xread/xreadui/pager.lua（首页与书架共用一条）。
+-- 0.6.279：分页条实现收敛到 xread/uikit/pager.lua（首页与书架共用一条）。
 -- 首页 = 书架第 0 页：页码恒为 1/1，左右可用性由调用点显式覆盖，且不显示页码。
 local function page_footer(width, height, page, pages, on_page, opts)
     opts = opts or {}

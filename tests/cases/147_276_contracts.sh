@@ -29,7 +29,7 @@ assert view.count("can_prev = false, can_next = true") == 2, \
     "首页两处页脚没有都按「第 0 页」配置（左灰右亮）"
 assert "wrap = true" not in view, "首页页脚仍在用环形全亮"
 # 0.6.279：显式覆盖逻辑已收口到 pager.lua（首页 page_footer 只是转发）
-pager = read("xread/xreadui/pager.lua")
+pager = read("xread/uikit/pager.lua")
 assert "opts.can_prev ~= nil" in pager and "opts.can_next ~= nil" in pager, \
     "分页条不支持显式覆盖左右可用性"
 assert "Pager.footer(" in view, "首页 page_footer 没有走 pager.lua"
@@ -42,7 +42,7 @@ assert 'self:showBookshelf("last"' not in home, "首页左箭头仍在跳书架�
 assert '"no_prev_page"' in home, "首页没有上一页时未走静默分支"
 
 # ---------- ② 书架：末页右键不环回，只能左键退回第 0 页 ----------
-shelf = read("xread/xreadui/full_shelf_view.lua")
+shelf = read("xread/uikit/full_shelf_view.lua")
 assert "已经是末页，右键/向左滑都没有下一页" in shelf, "末页右键仍会环回首页"
 seg = shelf.split("function GridShelfWidget:_next()")[1][:260]
 assert "_go_home()" not in seg, "_next 末页仍在调 _go_home"

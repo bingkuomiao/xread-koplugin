@@ -24,7 +24,7 @@ home = read("xread/home/home_screen.lua")
 assert ('to_shelf first' in home or 'to_shelf direct' in home), "首页第一下滑未改为直进完整书架"
 assert "to_home page=" not in home, "首页仍在先翻自己的分页"
 
-panel = read("xread/ui/more_panel.lua")
+panel = read("xread/panels/more_panel.lua")
 assert "hide_title" in panel, "更多面板未支持标题开关"
 assert "local edge_margin = flush and 0" in panel, "贴边面板仍有外边距"
 assert "local W = flush and sw" in panel, "贴边面板未贴左右边"
@@ -39,7 +39,7 @@ assert 'label = _("插件管理")' in more and "showBootManage()" in more, "「�
 
 # 0.6.227 起「加载管理 / 缓存管理 / 测试管理 / 更多」统一走 menu_builder 的 card_panel，
 # 贴边几何在 menu_builder 收成一处：edge=true → 无边框 / 无外边距 / 顶部对齐。
-mb = read("xread/ui/menu_builder.lua")
+mb = read("xread/panels/menu_builder.lua")
 assert "local edge = opts.edge == true" in mb, "card_panel 未集中处理 edge 贴边"
 assert "bordersize = edge and 0 or 2" in mb, "edge 面板仍有外框"
 assert 'align = edge and "top" or nil' in mb, "edge 面板未顶部对齐"

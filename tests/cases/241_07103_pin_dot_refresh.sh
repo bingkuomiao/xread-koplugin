@@ -14,7 +14,7 @@ def read(rel): return (root / rel).read_text(encoding="utf-8")
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.110"
 
-screen = read("xread/ui/pinlock_screen.lua")
+screen = read("xread/panels/pinlock_screen.lua")
 for token in (
     "WallpaperBg", "self.wallpaper_bg", "bb:blitFrom", "self.bg_bb",
     'title = tostring(self.title or _("输入密码"))', "input_placeholder",
@@ -50,7 +50,7 @@ assert "old_text .. \" ●\"" in screen, "未识别密码追加圆点"
 assert "Repaint.setDirty(self, Repaint.panel_mode(), region)" in screen, "输入刷新未使用精确区域"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
+for rel in ("xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
             "xread/core/local_util.lua", "xread/core/updater.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

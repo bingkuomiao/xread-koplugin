@@ -19,7 +19,7 @@ plugin = sys.argv[1]
 def read(rel):
     return open(os.path.join(plugin, rel), encoding="utf-8").read()
 
-dialog = read("xread/ui/dialog_card.lua")
+dialog = read("xread/panels/dialog_card.lua")
 assert "function Card:setContent(opts)" in dialog, "Card 缺少原地 setContent 接口"
 assert "box:setContent" in read("xread/menus/update.lua"), "检查更新未原地更新卡片"
 assert "local action_w = self.card_w" in dialog, "按钮未铺满卡片内宽（第三段整行）"

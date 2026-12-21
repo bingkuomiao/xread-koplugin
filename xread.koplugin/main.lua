@@ -27,14 +27,14 @@ local ChapterCache = require("xread.cache.chapter_cache")
 local WallClock = require("xread.core.wall_clock")
 local wallClock = WallClock.now
 local MetaCache = require("xread.cache.meta_cache")
-local Repaint = require("xread.xreadui.repaint")
+local Repaint = require("xread.uikit.repaint")
 local HeroInfo = require("xread.home.hero_info")
 local BookExport = require("xread.book.book_export")
 local BackendProbe = require("xread.net.backend_probe")
-local ProgressToast = require("xread.ui.progress_toast")
-local EngineProgress = require("xread.xreadui.engine_progress")
+local ProgressToast = require("xread.panels.progress_toast")
+local EngineProgress = require("xread.uikit.engine_progress")
 local ActivityStatus = require("xread.core.activity_status")
-local MessageBox = require("xread.ui.message_box")
+local MessageBox = require("xread.panels.message_box")
 local QueueGuard = require("xread.core.queue_guard")
 local XRead = WidgetContainer:extend{
     name = "xread",
@@ -138,7 +138,7 @@ require("xread.core.plugin_host").mount_core{
     MessageBox = MessageBox,
     ActivityStatus = ActivityStatus,
 }
-require("xread.ui.feedback").attach(XRead, {
+require("xread.panels.feedback").attach(XRead, {
     reapSubProcessAsync = reapSubProcessAsync,
 })
 function XRead:init()
@@ -233,8 +233,8 @@ function XRead:init()
         restoreEndPopup()
     end
     SHARED.fm = self
-    guard(function() require("xread.core.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.ui.pinlock_screen") } end)
-    guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.ui.layout") } end)
+    guard(function() require("xread.core.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.panels.pinlock_screen") } end)
+    guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.panels.layout") } end)
     guard(function() require("xread.core.autosleep").setup(self) end)
     guard(function() self:applyBootTarget() end)
     guard(function() self:warmup() end)

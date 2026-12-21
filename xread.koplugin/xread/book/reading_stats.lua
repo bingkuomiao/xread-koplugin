@@ -1,14 +1,14 @@
 local Safe = require("xread.core.err").scope("readingstats")
-local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
+local Layout = require("xread.panels.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/book/reading_stats.lua
 -- 阅读记录（Overall 统计弹窗，自绘统计页样式）：
 -- Week / Month / Year / Total 四个范围、总时长与四项小统计、
 -- 阅读时长趋势柱状图、读得最多的书 Top 榜。
 -- 数据：KOReader 自带 statistics.sqlite3 + 插件自己的阅读会话记录（兜底）。
-local UICommon        = require("xread.ui.ui_common")
+local UICommon        = require("xread.panels.ui_common")
 local Perf = require("xread.core.perf")
-local Repaint         = require("xread.xreadui.repaint")
-local Prims           = require("xread.xreadui.ui_primitives")
+local Repaint         = require("xread.uikit.repaint")
+local Prims           = require("xread.uikit.ui_primitives")
 local Blitbuffer      = require("ffi/blitbuffer")
 local Geom            = require("ui/geometry")
 local Font            = require("ui/font")
@@ -32,7 +32,7 @@ local InputContainer  = require("ui/widget/container/inputcontainer")
 local logger          = require("logger")
 local _               = require("gettext")
 local T               = require("ffi/util").template
-local UiKit = require("xread.xreadui.ui_kit")
+local UiKit = require("xread.uikit.ui_kit")
 -- 分章 TXT 名（贪欢_5 / 妖神记_7）归并成书名
 -- 0.6.268（#4）：本插件把每章正文写成 <16 位 stem>_<章号>.html/.cbz，KOReader 统计库里
 -- 就留下 d95c06c7ed9d2263 这种哈希标题，混进「读得最多的书」。有 <stem>.name 侧车
@@ -219,7 +219,7 @@ local function smallCard(w, h, inner)
 end
 -- ---------- 布局 ----------
 function ReadingStats.computeLayout(top_count)
-    -- 0.6.232：实现在 xread/ui/layout.lua（Layout.stats），这里只保留入口。
+    -- 0.6.232：实现在 xread/panels/layout.lua（Layout.stats），这里只保留入口。
     return Layout.stats(top_count)
 end
 local function loadData()

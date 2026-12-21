@@ -2,7 +2,7 @@
 # TC-121 0.6.230 表单/设置行收口契约
 # 断言：
 #   1) 版本 >= 0.6.230；
-#   2) 共享骨架存在：xread/ui/form_panel.lua（show/editField/metrics）、xread/ui/setting_rows.lua（segButton/group/stepper）；
+#   2) 共享骨架存在：xread/panels/form_panel.lua（show/editField/metrics）、xread/panels/setting_rows.lua（segButton/group/stepper）；
 #   3) 骨架已落地：account/server 不再各自声明 FieldRow / InputDialog；cache/test 不再各自声明 SegButton 类；
 #   4) 8 行重复窗口（进包代码）：total <= 75，account<->server == 0；
 #   5) lint：pcall <= 680、setDirty <= 40、raw_full == 0。
@@ -33,10 +33,10 @@ m = re.search(r'version\s*=\s*"([\d.]+)"', meta)
 ver = tuple(int(x) for x in m.group(1).split(".")) if m else (0,)
 check(ver >= (0, 6, 230), f"版本号 >= 0.6.230（当前 {m.group(1) if m else '?'}）")
 
-fp = root / "xread/ui/form_panel.lua"
-sr = root / "xread/ui/setting_rows.lua"
-check(fp.exists(), "xread/ui/form_panel.lua 存在")
-check(sr.exists(), "xread/ui/setting_rows.lua 存在")
+fp = root / "xread/panels/form_panel.lua"
+sr = root / "xread/panels/setting_rows.lua"
+check(fp.exists(), "xread/panels/form_panel.lua 存在")
+check(sr.exists(), "xread/panels/setting_rows.lua 存在")
 fps = io.open(fp, encoding="utf-8").read() if fp.exists() else ""
 srs = io.open(sr, encoding="utf-8").read() if sr.exists() else ""
 for name in ("function M.metrics", "function M.editField", "function M.show"):

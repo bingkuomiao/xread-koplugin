@@ -63,7 +63,7 @@ local CORE_SPECS = {
     },
     {
         name = "more_panel",
-        module = "xread.ui.more_panel",
+        module = "xread.panels.more_panel",
         deps = { "XRead", "SHARED" },
     },
     {

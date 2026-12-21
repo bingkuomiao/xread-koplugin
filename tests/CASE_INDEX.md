@@ -203,7 +203,7 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 
 - **为什么补 93**：0.6.217 修「正文工具栏首页先收面板露出正文再回首页」。93 真实呼出工具栏并调用首页按钮，覆盖 `Toolbar:_activate(direct=true)` 的冻结上屏、跳过 DialogTransition、建首页后一次提交，避免只测 `closeBookToHome()` 而漏掉按钮入口。
 - **为什么补 92**：0.6.217 修复漫画首开 90s 轮询在用户已打开下一本书后仍弹「漫画下载失败」并可能把旧书切回来的现场。92 用静态断言钉住 `open_ctx` 令牌、`still_current()` 校验位置、旧文案清除和 `releaseReadingState` 失效，避免以后新增轮询分支又绕开保护。
-- **为什么补 91**：0.6.216 把 `main.lua` 的私有工具、提示门面、书架入口拆到 `xread/core/local_util.lua`、`xread/ui/feedback.lua`、`xread/book/bookshelf_view.lua`，并把 5 个核心基础设施模块收进 `xread/core/plugin_host.lua`。这类拆分最容易出现的回归不是业务逻辑，而是“main 仍偷偷 install”“抽出的函数反向依赖 main 私有 local”“版本读取路径随文件移动失效”。91 用静态断言把这三类钉住，并强制 `main.lua ≤3200`，避免后续批次把行数再涨回去。
+- **为什么补 91**：0.6.216 把 `main.lua` 的私有工具、提示门面、书架入口拆到 `xread/core/local_util.lua`、`xread/panels/feedback.lua`、`xread/book/bookshelf_view.lua`，并把 5 个核心基础设施模块收进 `xread/core/plugin_host.lua`。这类拆分最容易出现的回归不是业务逻辑，而是“main 仍偷偷 install”“抽出的函数反向依赖 main 私有 local”“版本读取路径随文件移动失效”。91 用静态断言把这三类钉住，并强制 `main.lua ≤3200`，避免后续批次把行数再涨回去。
 
 ### 0.6.218 批次 2（feature_menus 规格拆分）
 

@@ -5,13 +5,13 @@ local Timer = require("xread.core.timer")
 local Plog = require("xread.core.plog")
 local _ = require("gettext")
 local BookFilter = require("xread.data.book_filter")
-local Layout = require("xread.ui.layout")
+local Layout = require("xread.panels.layout")
 local ReadingStats = require("xread.book.reading_stats")
 local HomeDate = require("xread.home.home_date")
 local ActivityStatus = require("xread.core.activity_status")
-local WifiInfo = require("xread.ui.wifi_info")
+local WifiInfo = require("xread.panels.wifi_info")
 local MiuiHome = require("xread.home.home_view")
-local BookMap = require("xread.xreadui.book_map")
+local BookMap = require("xread.uikit.book_map")
 local Perf = require("xread.core.perf")
 -- 依赖倒置：首页层把顶栏原地更新能力注册给 core/activity_status，core 不再反向 require home。
 ActivityStatus.set_home_updater(MiuiHome.update_header)
@@ -30,7 +30,7 @@ function M.setup(env)
         -- 0.6.212：首次进入首页且无首页实例时先给一帧骨架屏，下一拍再同步构建；翻页/刷新/返回已有首页走原路径。
         if not self._home_view and not self._home_skip_skeleton
             and not self._home_skeleton_pending then
-            local Skeleton = require("xread.xreadui.skeleton")
+            local Skeleton = require("xread.uikit.skeleton")
             if Skeleton then
                 local skel = Skeleton.show()
                 self._home_skeleton_pending = true

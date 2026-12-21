@@ -23,14 +23,14 @@
   "xread/reader/quick_panel.lua|self,\"ui\"": 2,
   "xread/quick/reader_page.lua|footer,\"ui\"": 1,
   "xread/reader/reader_toolbar_ui.lua|panel,function()return\"ui\",panel.panel_dimenend": 1,
-  "xread/ui/dialog_card.lua|\"all\",mode": 1,
-  "xread/xreadui/full_shelf_view.lua|self,\"ui\"": 2,
-  "xread/xreadui/home_view.lua|live_widget,\"ui\"": 1,
-  "xread/xreadui/home_view.lua|self,function()return\"ui\",regionend": 5,
-  "xread/xreadui/reader_toolbar.lua|self,function()return\"ui\",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3))end": 3,
-  "xread/xreadui/reader_toolbar.lua|self.owner,function()return\"ui\",Skin.expand_region(region,Skin.dp(2,2,3))end": 1,
-  "xread/xreadui/repaint.lua|\"all\",M.full_mode()": 5,
-  "xread/xreadui/repaint.lua|target,mode,region": 1,
-  "xread/xreadui/ui_primitives.lua|self,\"ui\"": 2
+  "xread/panels/dialog_card.lua|\"all\",mode": 1,
+  "xread/uikit/full_shelf_view.lua|self,\"ui\"": 2,
+  "xread/uikit/home_view.lua|live_widget,\"ui\"": 1,
+  "xread/uikit/home_view.lua|self,function()return\"ui\",regionend": 5,
+  "xread/uikit/reader_toolbar.lua|self,function()return\"ui\",Skin.expand_region(self.panel_dimen,Skin.dp(2,2,3))end": 3,
+  "xread/uikit/reader_toolbar.lua|self.owner,function()return\"ui\",Skin.expand_region(region,Skin.dp(2,2,3))end": 1,
+  "xread/uikit/repaint.lua|\"all\",M.full_mode()": 5,
+  "xread/uikit/repaint.lua|target,mode,region": 1,
+  "xread/uikit/ui_primitives.lua|self,\"ui\"": 2
  }
 }

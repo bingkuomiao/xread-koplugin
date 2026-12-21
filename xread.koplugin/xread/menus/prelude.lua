@@ -11,7 +11,7 @@ M.util        = require("util")
 M.logger      = require("logger")
 M._           = require("gettext")
 M.T           = require("ffi/util").template
-M.UICommon    = require("xread.ui.ui_common")
-M.Repaint     = require("xread.xreadui.repaint")
-M.MenuBuilder = require("xread.ui.menu_builder")
+M.UICommon    = require("xread.panels.ui_common")
+M.Repaint     = require("xread.uikit.repaint")
+M.MenuBuilder = require("xread.panels.menu_builder")
 return M

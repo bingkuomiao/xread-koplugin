@@ -23,12 +23,12 @@ perf = read("xread/core/perf.lua")
 for fn in ("function M.now_ms()", "function M.add(key, ms, note)", "function M.flush(key, note)"):
     assert fn in perf, f"Perf 缺少聚合接口：{fn}"
 
-shelf = read("xread/xreadui/full_shelf_view.lua")
+shelf = read("xread/uikit/full_shelf_view.lua")
 for key in ("shelf_build_header", "shelf_build_cards", "shelf_build_footer", "shelf_card", "shelf_card_image"):
     assert key in shelf, f"书架缺少分段计时 {key}"
 assert 'perf = "shelf_card_image"' in shelf, "封面造图未指定 shelf_card_image 计时标签"
 assert 'Perf.flush("shelf_card_image")' in shelf, "封面解码聚合未输出"
-prims = read("xread/xreadui/ui_primitives.lua")
+prims = read("xread/uikit/ui_primitives.lua")
 assert 'if opts.perf then' in prims and 'Perf.add(opts.perf' in prims, "ui_primitives.cover 未按 opts.perf 记造图耗时"
 
 # 0.6.286：书架九宫格已搬进 xread/host/shelf_ui.lua
@@ -47,7 +47,7 @@ print("ui_227_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.227 契约未通过"
 
-for f in xread/core/perf.lua xread/xreadui/full_shelf_view.lua xread/home/home_screen.lua main.lua; do
+for f in xread/core/perf.lua xread/uikit/full_shelf_view.lua xread/home/home_screen.lua main.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

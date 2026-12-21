@@ -10,7 +10,7 @@
 local Safe = require("xread.core.err").scope("featureopenhtml")
 local M = { name = "open_html" }
 local Plog = require("xread.core.plog")
-local MessageBox = require("xread.ui.message_box")
+local MessageBox = require("xread.panels.message_box")
 local Trace = require("xread.core.trace")
 local Timer = require("xread.core.timer")
 --- ctx 需要：Context / Perf / Repaint / SHARED / UIManager / Autotest /

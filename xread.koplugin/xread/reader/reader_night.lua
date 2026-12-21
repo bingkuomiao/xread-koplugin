@@ -5,7 +5,7 @@
 -- 而持有整个 XRead；下沉后按「模块函数 + self」调用，方法数 -7。
 local Context = require("xread.core.context")
 local Autotest = require("xread.core.autotest")
-local Repaint = require("xread.xreadui.repaint")
+local Repaint = require("xread.uikit.repaint")
 local UIManager = require("ui/uimanager")
 local Screen = require("device").screen
 local Err = require("xread.core.err")

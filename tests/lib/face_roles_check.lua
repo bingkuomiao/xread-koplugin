@@ -45,8 +45,8 @@ package.preload["ffi/blitbuffer"] = function()
     }
 end
 
-local UiScale = require("xread.xreadui.ui_scale")
-local Tokens = require("xread.xreadui.tokens")
+local UiScale = require("xread.uikit.ui_scale")
+local Tokens = require("xread.uikit.tokens")
 
 local fails, checks = 0, 0
 local function ok(cond, msg)
@@ -60,9 +60,9 @@ end
 -- ---------- 1. 视图层不得再有字面量 face(...) ----------
 -- 允许：tokens.lua（唯一来源）、ui_scale.lua（实现）、thought_face_factory.lua（字体工厂）
 local ALLOW = {
-    ["xread/xreadui/tokens.lua"] = true,
-    ["xread/xreadui/ui_scale.lua"] = true,
-    ["xread/xreadui/thought_face_factory.lua"] = true,
+    ["xread/uikit/tokens.lua"] = true,
+    ["xread/uikit/ui_scale.lua"] = true,
+    ["xread/uikit/thought_face_factory.lua"] = true,
 }
 local literal_calls, scanned = 0, 0
 local p = io.popen('cd "' .. src_root .. '" && find . -name "*.lua" | sort')

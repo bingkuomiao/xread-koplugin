@@ -20,10 +20,10 @@ root = Path(sys.argv[1])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-info = read("xread/ui/info_panel.lua")
+info = read("xread/panels/info_panel.lua")
 
 # 根因前提：CloseButton 的 onTap 调 callback 后 return true 吞掉 tap
-uc = read("xread/ui/ui_common.lua")
+uc = read("xread/panels/ui_common.lua")
 cbtn = uc[uc.index("function CloseButton:onTap()"):]
 assert "self.callback()" in cbtn and "return true" in cbtn, "CloseButton 未吞掉 tap（根因前提变化）"
 
@@ -34,7 +34,7 @@ assert "if on_close then on_close(dialog) end" in show, "业务 on_close 未以 
 assert "UIManager:isWidgetShown(dialog)" not in show, "InfoPanel 组件层仍残留兜底"
 assert "if on_close then on_close() end" not in show, "旧无参 on_close 调用未移除"
 
-wifi = read("xread/ui/wifi_info.lua")
+wifi = read("xread/panels/wifi_info.lua")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, \
     "我的网络未按业务自关模式传 on_close"
 
@@ -47,7 +47,7 @@ assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
 
 # 语法
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/ui/info_panel.lua", "xread/ui/ui_common.lua", "_meta.lua"):
+for rel in ("xread/panels/info_panel.lua", "xread/panels/ui_common.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

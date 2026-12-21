@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 ui = (root / "xread" / "reader" / "reader_toolbar_ui.lua").read_text(encoding="utf-8")
-# 0.7.0：视觉层 miui/ 改名 xreadui/
-tb = (root / "xread" / "xreadui" / "reader_toolbar.lua").read_text(encoding="utf-8")
+# 0.7.0：视觉层 miui/ 改名 uikit/
+tb = (root / "xread" / "uikit" / "reader_toolbar.lua").read_text(encoding="utf-8")
 
 assert "self:closeBookToHome(true)" in ui, "首页回调未走 direct 分支"
 assert "_xread_direct" not in ui and "_xread_direct" not in tb, "仍在使用函数字段标记（Lua function 不能索引）"

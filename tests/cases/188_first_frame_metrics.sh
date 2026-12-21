@@ -26,7 +26,7 @@ def check(cond, msg):
         sys.exit(1)
 
 # ① repaint 钩子：必须包在 UIManager._repaint 上，且冻结期（_repaint 被短路）不算上屏
-rp = read("xread/xreadui/repaint.lua")
+rp = read("xread/uikit/repaint.lua")
 check("function M.on_after_paint(cb)" in rp, "repaint 没有上屏完成钩子 on_after_paint")
 check(("UIManager._repaint = function(...)" in rp) or ("UIManager._repaint = wrapper" in rp),
       "钩子没有包在 UIManager._repaint 上")

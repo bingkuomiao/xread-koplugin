@@ -90,7 +90,7 @@ xread-koplugin/
 ├── tests/                        # 全量回归 163 个 case
 └── xread.koplugin/
     ├── main.lua / _meta.lua
-    ├── xread/                    # 业务分层（core / net / cache / book / data / host / home / reader / session / feature / quick / menus / ui / xreadui）
+    ├── xread/                    # 业务分层（core / net / cache / book / data / host / home / reader / session / feature / quick / menus / ui / uikit）
     ├── dev/                      # autotest 注入，不进发布包
     └── tools/                    # release.sh / build_release.py / lint.sh
 ```

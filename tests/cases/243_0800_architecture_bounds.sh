@@ -14,29 +14,29 @@ root = Path(sys.argv[1])
 
 # 全层允许依赖矩阵：按架构意图声明，不按现状兜底；新增跨层边必须改矩阵并评审。
 # core/data 是纯叶子基础设施；net/cache 只能向下依赖 core/data；
-# reader 只能用 core/ui/xreadui，不能直连 book/net；业务装配层才允许调用多个业务域。
+# reader 只能用 core/panels/uikit，不能直连 book/net；业务装配层才允许调用多个业务域。
 ALLOWED = {
     "core":    {"core", "data"},
     "data":    {"core", "data"},
     "net":     {"core", "data", "net"},
     "cache":   {"core", "data", "cache"},
-    "xreadui": {"core", "ui", "xreadui"},
-    "ui":      {"core", "ui", "xreadui"},
-    "book":    {"core", "data", "ui", "xreadui", "book"},
-    "reader":  {"core", "data", "ui", "xreadui", "reader"},
-    "home":    {"core", "data", "ui", "xreadui", "book", "home"},
-    "quick":   {"core", "data", "ui", "xreadui", "book", "reader", "home", "quick"},
-    "menus":   {"core", "data", "cache", "net", "home", "ui", "xreadui", "menus"},
-    "feature": {"core", "data", "book", "cache", "home", "menus", "quick", "reader", "ui", "xreadui", "feature"},
-    "session": {"core", "data", "cache", "net", "reader", "ui", "xreadui", "session"},
-    "host":    {"core", "data", "book", "cache", "reader", "ui", "xreadui", "host"},
+    "uikit":   {"core", "panels", "uikit"},
+    "panels":  {"core", "panels", "uikit"},
+    "book":    {"core", "data", "panels", "uikit", "book"},
+    "reader":  {"core", "data", "panels", "uikit", "reader"},
+    "home":    {"core", "data", "panels", "uikit", "book", "home"},
+    "quick":   {"core", "data", "panels", "uikit", "book", "reader", "home", "quick"},
+    "menus":   {"core", "data", "cache", "net", "home", "panels", "uikit", "menus"},
+    "feature": {"core", "data", "book", "cache", "home", "menus", "quick", "reader", "panels", "uikit", "feature"},
+    "session": {"core", "data", "cache", "net", "reader", "panels", "uikit", "session"},
+    "host":    {"core", "data", "book", "cache", "reader", "panels", "uikit", "host"},
 }
 # 组合根 main 负责启动与装配，允许接触所有层。
 ALL_LAYERS = set(ALLOWED) | {"main"}
 ALLOWED["main"] = set(ALL_LAYERS)
 
-# ui <-> xreadui 仍是历史双向引用，先锁定现有边数，清理一条就必须同步收紧上限。
-PAIR_RATCHETS = {("ui", "xreadui"): 17, ("xreadui", "ui"): 4}
+# panels <-> uikit 仍是历史双向引用，先锁定现有边数，清理一条就必须同步收紧上限。
+PAIR_RATCHETS = {("panels", "uikit"): 17, ("uikit", "panels"): 4}
 pair_counts = Counter()
 
 # 组合根是唯一的动态按名装配入口；其余文件的字符串模块名也必须满足依赖矩阵。
@@ -66,15 +66,15 @@ for path in prod_files:
         dep_layer = parts[1] if len(parts) > 1 else ""
         if dep_layer not in ALLOWED[layer]:
             violations.append(f"{layer} 跨层依赖越界: {rel}->{dep}")
-        if layer in ("ui", "xreadui") and dep_layer in ("ui", "xreadui") and layer != dep_layer:
+        if layer in ("panels", "uikit") and dep_layer in ("panels", "uikit") and layer != dep_layer:
             pair_counts[(layer, dep_layer)] += 1
 
 for pair, cap in PAIR_RATCHETS.items():
     actual = pair_counts.get(pair, 0)
     if actual > cap:
-        violations.append(f"ui<->xreadui 边数上涨: {pair[0]}->{pair[1]} {actual} > {cap}")
+        violations.append(f"panels<->uikit 边数上涨: {pair[0]}->{pair[1]} {actual} > {cap}")
     elif actual < cap:
-        violations.append(f"ui<->xreadui 边数已下降，请同步收紧棘轮: {pair[0]}->{pair[1]} {actual} < {cap}")
+        violations.append(f"panels<->uikit 边数已下降，请同步收紧棘轮: {pair[0]}->{pair[1]} {actual} < {cap}")
 
 # 全层动态字符串穿透扫描：跳过静态 require(...)，其余字符串模块名必须落在来源层允许矩阵内。
 for path in prod_files:

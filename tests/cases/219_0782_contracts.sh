@@ -31,13 +31,13 @@ assert '_("4x4布局")' in upd and '_("3x3布局")' in upd, "缺少 4x4布局 / 
 assert '_("每页 4 行 4 列")' in upd and '_("每页 3 行 3 列")' in upd, "缺少行列说明"
 assert 'self:saveSetting("shelf_layout", key)' in upd, "选择书架布局未持久化"
 
-lay = read("xread/ui/layout.lua")
+lay = read("xread/panels/layout.lua")
 assert "function M.shelf_grid(mode)" in lay, "缺少书架网格模式归一函数"
 assert '["3x3"] = 3' in lay, "缺少 3x3 网格尺寸"
 assert "function M.miui_shelf(num_books, mode)" in lay, "miui_shelf 未接收布局模式"
 assert "local columns, rows = M.shelf_grid(mode)" in lay, "miui_shelf 未按模式同步行列"
 
-fsv = read("xread/xreadui/full_shelf_view.lua")
+fsv = read("xread/uikit/full_shelf_view.lua")
 assert "Layout.miui_shelf(#(self.opts.books or {}), self.opts.layout_mode)" in fsv, \
     "书架视图未使用 layout_mode"
 assert "self.perpage = columns * rows" in fsv, "每页张数未按行列计算"
@@ -53,8 +53,8 @@ cp = read("xread/cache/cover_pipeline.lua")
 assert "Layout.miui_shelf(#books, self:shelfLayoutMode())" in cp, "后台补封面未跟随布局设置"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/settings_log.lua", "xread/menus/update.lua", "xread/ui/layout.lua",
-            "xread/xreadui/full_shelf_view.lua", "xread/book/bookshelf_view.lua",
+for rel in ("xread/core/settings_log.lua", "xread/menus/update.lua", "xread/panels/layout.lua",
+            "xread/uikit/full_shelf_view.lua", "xread/book/bookshelf_view.lua",
             "xread/host/shelf_ui.lua", "xread/cache/cover_pipeline.lua",
             "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],

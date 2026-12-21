@@ -1,6 +1,6 @@
 local Safe = require("xread.core.err").scope("catalogview")
 local LocalUtil = require("xread.core.local_util")
-local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
+local Layout = require("xread.panels.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/book/catalog_view.lua
 -- 自绘目录页：左侧书籍信息，右侧章节列表，底部分页。
 local Autotest = require("xread.core.autotest")
@@ -32,9 +32,9 @@ local FocusManager  = require("ui/widget/focusmanager")
 local util          = require("util")
 local _             = require("gettext")
 local T             = require("ffi/util").template
-local UiKit = require("xread.xreadui.ui_kit")
-local Repaint = require("xread.xreadui.repaint")
-local Pager = require("xread.xreadui.pager")
+local UiKit = require("xread.uikit.ui_kit")
+local Repaint = require("xread.uikit.repaint")
+local Pager = require("xread.uikit.pager")
 local CatalogView = FocusManager:extend{
     -- 0.7.64：插件自有窗口标记（退出时由 XRead:onExit 一并关闭）。
     _xread_owned = true,
@@ -246,7 +246,7 @@ function ChapterRow:onUnfocus()
     return true
 end
 function CatalogView.computeLayout()
-    -- 0.6.232：实现在 xread/ui/layout.lua（Layout.catalog），这里只保留入口。
+    -- 0.6.232：实现在 xread/panels/layout.lua（Layout.catalog），这里只保留入口。
     return Layout.catalog()
 end
 -- 小黑按钮（白字），用于“去底部”。

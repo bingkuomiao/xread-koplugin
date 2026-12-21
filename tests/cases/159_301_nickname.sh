@@ -17,7 +17,7 @@ meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 301), f"版本号低于 0.6.301：{ver}"
 
-util = read("xread/xreadui/util.lua")
+util = read("xread/uikit/util.lua")
 assert 'require("gettext")' in util, "util.lua 没有引入 gettext，限制文案会取到 nil"
 assert "NICKNAME_MAX_WIDTH = 6" in util, "缺少 6 单位（3 汉字）上限常量"
 assert "function U.display_width" in util, "缺少 display_width 宽度判据"
@@ -28,24 +28,24 @@ assert "NICKNAME_HEADER_CHARS = 3" in util, "缺少顶栏昵称 3 字常量"
 assert "function U.nickname_header_text" in util, "缺少顶栏昵称截断函数"
 assert 'U.NICKNAME_HEADER_SAMPLE = "阅阅阅"' in util, "顶栏昵称占位样本不是三个汉字"
 
-form = read("xread/ui/form_panel.lua")
+form = read("xread/panels/form_panel.lua")
 assert "if opts.validate and not opts.validate(v) then" in form, \
     "editField 没有在确定时校验（不合法应保留弹窗）"
 assert "validate = field.validate" in form, "字段表单没有把 validate 透传给 editField"
 assert "invalid_text" in form, "字段表单没有透传 invalid_text"
 
 settings = read("xread/menus/settings.lua")
-assert 'local MU = require("xread.xreadui.util")' in settings, "设置页没有引用宽度判据"
+assert 'local MU = require("xread.uikit.util")' in settings, "设置页没有引用宽度判据"
 assert "validate = extra.validate" in settings, "设置页 editText 没有透传 validate"
 assert "validate = MU.nickname_width_ok" in settings, "设置页昵称行没有加长度校验"
 
 account = read("xread/menus/account.lua")
-assert 'local MU = require("xread.xreadui.util")' in account, "账号管理没有引用宽度判据"
+assert 'local MU = require("xread.uikit.util")' in account, "账号管理没有引用宽度判据"
 i = account.index('key = "nickname"')
 seg = account[i:i + 400]
 assert "validate = MU.nickname_width_ok" in seg, "账号管理昵称字段没有加长度校验"
 
-toolbar = read("xread/xreadui/reader_toolbar.lua")
+toolbar = read("xread/uikit/reader_toolbar.lua")
 # 0.7.4：昵称改成单行，与首页顶栏共用同一字号与宽度口径
 ok_nick = toolbar.count('nickname = true, face_token = U.NICKNAME_HEADER_FACE')
 all_nick = toolbar.count('nickname_label or "", enabled = true')
@@ -75,18 +75,18 @@ assert "U.NICKNAME_HEADER_FACE" in util and "U.NICKNAME_HEADER_RATIO" in util, \
 assert "function U.nickname_cell_width" in util, "util 缺少 nickname_cell_width"
 
 # 0.7.6：顶栏规格与排布都只留一份；两页各自只描述条目，不再各写一套公式
-spec = read("xread/xreadui/header_spec.lua")
+spec = read("xread/uikit/header_spec.lua")
 for fn in ("icon_size", "inner_pad", "icon_gap", "hit_width",
            "top_pad", "row_height", "measure", "logo_size", "brand_width", "title_face"):
     assert f"function M.{fn}(" in spec, f"header_spec 缺少共用规格 {fn}"
-toolbar_src = read("xread/xreadui/reader_toolbar.lua")
+toolbar_src = read("xread/uikit/reader_toolbar.lua")
 for name, src in (("首页", layout), ("正文", toolbar_src)):
-    assert 'require("xread.xreadui.header_spec")' in src, f"{name}顶栏没有引用共用规格"
+    assert 'require("xread.uikit.header_spec")' in src, f"{name}顶栏没有引用共用规格"
     for fn in ("row_height", "top_pad", "brand_width", "icon_size", "hit_width"):
         assert f"HeaderSpec.{fn}(" in src, f"{name}顶栏没有走共用规格 {fn}"
     assert "UiScale.dp(42, 42, 58)" not in src and "Skin.dp(42, 42, 58)" not in src, \
         f"{name}顶栏还留着本地行高公式（会与另一页分叉）"
-arrange = read("xread/xreadui/home_header_layout.lua")
+arrange = read("xread/uikit/home_header_layout.lua")
 assert "function M.arrange(available,items,min_gap,opts)" in arrange, "排布没有收成共用算法"
 for opt in ("no_drop", "shrink", "last_fills"):
     assert f"opts.{opt}" in arrange, f"共用排布缺少边界策略 {opt}"
@@ -116,9 +116,9 @@ mkdir -p "$UNIT/libs"
 cat > "$UNIT/libs/libkoreader-lfs.lua" <<'EOF'
 return {}
 EOF
-ln -sfn "$PLUGIN_SRC/xread/xreadui" "$UNIT/xread/xreadui"
+ln -sfn "$PLUGIN_SRC/xread/uikit" "$UNIT/xread/uikit"
 cat > "$UNIT/run.lua" <<'EOF'
-local U = require("xread.xreadui.util")
+local U = require("xread.uikit.util")
 local function eq(got, want, name)
     if got ~= want then print("UNIT FAIL " .. name .. " got=" .. tostring(got) .. " want=" .. tostring(want)); os.exit(1) end
     print("UNIT OK " .. name)

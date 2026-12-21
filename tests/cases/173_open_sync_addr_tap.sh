@@ -145,7 +145,7 @@ dg = read('xread/core/diag.lua')
 check('http://192.168.31.65:7777' in dg, '诊断上传兜底地址未跟进当前后端')
 
 # ---------- ③ 点击穿透护栏 ----------
-up = read('xread/xreadui/ui_primitives.lua')
+up = read('xread/uikit/ui_primitives.lua')
 check('local function cross_tap_blocked(gx, gy, now)' in up, '缺少跨控件点击去重')
 check('local CROSS_TAP_WINDOW = 0.15' in up, '跨控件去重窗口不是 0.15s')
 check('if Idle.frame() ~= LAST_TAP.frame then return false end' in up,

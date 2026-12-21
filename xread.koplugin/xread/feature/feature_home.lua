@@ -1,7 +1,7 @@
 -- xread.koplugin/xread/home.lua
 local Safe = require("xread.core.err").scope("featurehome")
 local Context = require("xread.core.context")
-local MessageBox = require("xread.ui.message_box")
+local MessageBox = require("xread.panels.message_box")
 local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
 local Event = require("ui/event")
@@ -9,10 +9,10 @@ local Screen = require("device").screen
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local Layout = require("xread.ui.layout")
+local Layout = require("xread.panels.layout")
 local MiuiHome = require("xread.home.home_view")
-local Repaint = require("xread.xreadui.repaint")
-local ProgressToast = require("xread.ui.progress_toast")
+local Repaint = require("xread.uikit.repaint")
+local ProgressToast = require("xread.panels.progress_toast")
 local ActivityStatus = require("xread.core.activity_status")
 local Err = require("xread.core.err")
 local WallClock = require("xread.core.wall_clock")
@@ -498,7 +498,7 @@ function M.setup(env)
                 Repaint.debounce("home.menu_close_repaint", 0.4, tick)
                 return
             end
-            local ok, Repaint = Err.safe("misc", "home.repaint.load", nil, require, "xread.xreadui.repaint")
+            local ok, Repaint = Err.safe("misc", "home.repaint.load", nil, require, "xread.uikit.repaint")
             local mode = "ui"
             if ok and Repaint and Repaint.transition_mode then
                 Safe.safe(function() mode = Repaint.transition_mode() end)
@@ -732,7 +732,7 @@ function M.setup(env)
                         end
                         UIManager:nextTick(function()
                             if not found or #found == 0 then
-                                local ok_e, Empty = Err.safe("misc", "home.empty.load", nil, require, "xread.xreadui.empty_state")
+                                local ok_e, Empty = Err.safe("misc", "home.empty.load", nil, require, "xread.uikit.empty_state")
                                 if ok_e and Empty then
                                     local dialog
                                     dialog = Empty.dialog("search", {

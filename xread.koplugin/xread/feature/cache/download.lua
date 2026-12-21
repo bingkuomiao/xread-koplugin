@@ -10,8 +10,8 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 local ffiutil = require("ffi/util")
 local BookExport = require("xread.book.book_export")
-local ProgressToast = require("xread.ui.progress_toast")
-local MessageBox = require("xread.ui.message_box")
+local ProgressToast = require("xread.panels.progress_toast")
+local MessageBox = require("xread.panels.message_box")
 local Err = require("xread.core.err")
 local Paths = require("xread.core.paths")
 local XUtil = require("xread.core.util")
@@ -202,7 +202,7 @@ function M.setup(env)
             -- 先关掉上面那条「正在准备目录…」：Trapper:clear() 会把它从窗口栈上摘掉，
             -- 否则它会一直压在进度框上面（看着像进度框没出来、旧的提示一直不消失）。
             Trapper:clear()
-            -- 进度框：只建一次，文字原地刷新（见 xread/ui/progress_toast.lua 里的说明）。
+            -- 进度框：只建一次，文字原地刷新（见 xread/panels/progress_toast.lua 里的说明）。
             -- 原来是每轮 Trapper:info(nil) —— 它会新建一个空文字 InfoMessage，
             -- 真机上就是「进度框不停闪 + 反复出现空框」。
             -- 0.7.68：建卡前先读一次本任务的进度文件，把真实进度直接建进首帧卡里，

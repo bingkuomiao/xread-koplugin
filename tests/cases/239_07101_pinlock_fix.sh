@@ -14,7 +14,7 @@ def read(rel): return (root / rel).read_text(encoding="utf-8")
 meta = read("_meta.lua")
 assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.110"
 
-screen = read("xread/ui/pinlock_screen.lua")
+screen = read("xread/panels/pinlock_screen.lua")
 for token in (
     "WallpaperBg", "self.wallpaper_bg", "bb:blitFrom", "self.bg_bb",
     'title = tostring(self.title or _("输入密码"))', "input_placeholder",
@@ -44,7 +44,7 @@ for token in (
 assert "close_screen(kind == \"config\", mode)" in pin, "on_suspend 未关闭已显示的锁屏"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/pinlock.lua", "xread/ui/pinlock_screen.lua",
+for rel in ("xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
             "xread/core/local_util.lua", "xread/core/updater.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

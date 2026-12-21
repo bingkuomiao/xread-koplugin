@@ -15,7 +15,7 @@
 -- 子进程只碰 socket/文件；失败静默（简介缺失不是错误，不能弹窗打扰阅读）。
 local Safe = require("xread.core.err").scope("bookintro")
 local Subproc = require("xread.core.subproc")
-local MiuiUtil = require("xread.xreadui.util")
+local MiuiUtil = require("xread.uikit.util")
 local logger = require("logger")
 local M = {}
 -- 首页卡片简介区大约 5 行；400 字足够，再多也截断。

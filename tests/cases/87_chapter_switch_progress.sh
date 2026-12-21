@@ -14,7 +14,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 # 0.6.287：切章链路已搬进 xread/session/open_chapter.lua
 main = (root / "xread" / "session" / "open_chapter.lua").read_text(encoding="utf-8")
-toast = (root / "xread/ui/progress_toast.lua").read_text(encoding="utf-8")
+toast = (root / "xread/panels/progress_toast.lua").read_text(encoding="utf-8")
 
 assert "function XRead:_beginChapterSwitch(book, chapters, index)" in main, "缺少切章进度入口"
 assert "local toast_delay = is_comic and 1.2 or 0.15" in main, "漫画/小说延迟分支缺失（漫画 1.2s 才提示，小说 0.15s）"
