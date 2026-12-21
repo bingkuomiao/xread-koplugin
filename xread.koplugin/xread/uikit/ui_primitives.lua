@@ -1,8 +1,8 @@
--- 共享 widget 原语：可点击容器、偏移容器、圆角封面、定尺白框。
--- 各视图统一复用；reader_skin.lua 的 fixed_frame 默认背景不同，单独保留。
+-- 共享 widget 原语：可点击容器、偏移容器、圆角封面、定尺白框。 各视图统一复用；reader_skin.lua 的 fixed_frame 默认背景不同，单独保留。
 local Safe = require("xread.core.err").scope("uiprimitives")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
+local ffi = require("ffi")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local FrameContainer = require("ui/widget/container/framecontainer")
@@ -29,8 +29,7 @@ M.OffsetContainer = OffsetContainer
 function M.offset(x_off, y_off, child)
     return OffsetContainer:new{x_off = x_off, y_off = y_off, child}
 end
--- ---------- 可点击容器 ----------
--- 支持 dimen 已知或 width/height + widget 居中；0.7.13 起同帧跨控件防穿透。
+-- ---------- 可点击容器 ---------- 支持 dimen 已知或 width/height + widget 居中；0.7.13 起同帧跨控件防穿透。
 local LAST_TAP = { at = 0, x = -1, y = -1, frame = -1 }
 local CROSS_TAP_WINDOW = 0.15
 local function cross_tap_blocked(gx, gy, now)
@@ -156,59 +155,86 @@ function M.rounded_image(width, height, radius, ink_boost, child)
         child,
     }
 end
--- ---------- 封面图：首页/书架共用；0.8.1 增加 normal 档缩放 BB 有界 LRU ----------
--- 旧实现每次重建卡片都重新解码封面（书架首屏 16 张约 95ms），既慢又耗电；
--- 低内存档不缓存，保持直解直放。
+-- ---------- 封面图：首页/书架共用；normal 档内存 LRU + 原始灰度 BB8 旁路缓存 ---------- 0.8.5：冷启动封面灰度 PNG 直解为 BB8，并落 <png>.<w>x<h>.bb8 旁路；低内存不存内存 LRU。
 local cover_cache, cover_seq, cover_count = {}, 0, 0
 local function cover_cache_limit() return Memory.is_low() and 0 or 32 end
 local function cover_sig(path)
     local a = lfs.attributes(path)
-    return a and (tostring(a.modification or 0) .. ":" .. tostring(a.size or 0)) or nil
+    return a and (tostring(a.modification or 0) .. ":" .. tostring(a.size or 0)) or nil,
+        tonumber(a and a.modification or 0) or 0
 end
-local function cover_release(key)
-    cover_cache[key] = nil
-    cover_count = cover_count - 1
-end
+local function cover_release(key) cover_cache[key] = nil; cover_count = cover_count - 1 end
 local function cover_cached(path, width, height, sig)
     local key = path .. "\0" .. tostring(width) .. "x" .. tostring(height)
     local entry = cover_cache[key]
     if entry and entry.sig == sig then
-        cover_seq = cover_seq + 1
-        entry.seq = cover_seq
-        return ImageWidget:new{
-            image = entry.bb, image_disposable = false,
-            width = width, height = height, use_legacy_image_scaling = false,
-        }, key
+        cover_seq = cover_seq + 1; entry.seq = cover_seq
+        return ImageWidget:new{image = entry.bb, image_disposable = false,
+            width = width, height = height, use_legacy_image_scaling = false}, key
     end
     if entry then cover_release(key) end
     return nil, key
+end
+local function cover_raw_path(path, width, height) return path .. "." .. width .. "x" .. height .. ".bb8" end
+local function cover_raw_load(path, width, height, mtime)
+    local rp = cover_raw_path(path, width, height)
+    local a = lfs.attributes(rp)
+    if not a or tonumber(a.size or -1) ~= width * height or tonumber(a.modification or 0) < mtime then return nil end
+    local f = io.open(rp, "rb"); if not f then return nil end
+    local data = f:read("*a"); f:close()
+    if not data or #data ~= width * height then return nil end
+    local ok, bb = Safe.safe(function() return Blitbuffer.fromstring(width, height, Blitbuffer.TYPE_BB8, data, width) end)
+    return ok and bb or nil
+end
+local function cover_raw_save(path, width, height, bb)
+    if not bb or bb:getWidth() ~= width or bb:getHeight() ~= height or bb:getType() ~= Blitbuffer.TYPE_BB8 or bb.stride ~= width then return end
+    local f = io.open(cover_raw_path(path, width, height), "wb"); if not f then return end
+    f:write(ffi.string(bb.data, width * height)); f:close()
+end
+local png_mod
+local function cover_gray_bb(path, width, height)
+    if png_mod == nil then local ok, mod = Safe.probe(require, "ffi/png"); png_mod = ok and mod or false end
+    if not png_mod then return nil end
+    local ok, bb = Safe.safe(function()
+        local okd, d = png_mod.decodeFromFile(path, 1)
+        if not okd or not d then return nil end
+        if d.ncomp ~= 1 or d.width ~= width or d.height ~= height then
+            Safe.safe(function() ffi.C.free(d.data) end); return nil
+        end
+        local b = Blitbuffer.new(d.width, d.height, Blitbuffer.TYPE_BB8, d.data, d.width)
+        b:setAllocated(1); return b
+    end)
+    return ok and bb or nil
 end
 function M.cover(path, width, height, opts)
     opts = opts or {}
     path = tostring(path or "")
     if path == "" then return nil end
-    local Perf
-    local t0
-    if opts.perf then
-        Perf = require("xread.core.perf")
-        t0 = Perf.now_ms()
-    end
+    local Perf, t0
+    if opts.perf then Perf = require("xread.core.perf"); t0 = Perf.now_ms() end
     local use_cache = cover_cache_limit() > 0
-    local sig = use_cache and cover_sig(path) or nil
+    local all_sig, mtime = cover_sig(path)
+    local sig = use_cache and all_sig or nil
     local image, key
     if sig then image, key = cover_cached(path, width, height, sig) end
     local ok, created_ok = true, image ~= nil
     if not image then
-        ok = Safe.safe(function()
-            image = ImageWidget:new{
-                file = path,
-                width = width,
-                height = height,
-                use_legacy_image_scaling = false,
-                file_do_cache = false,
-            }
-            image:getSize()
-        end)
+        local bb = cover_raw_load(path, width, height, mtime)
+        if not bb then bb = cover_gray_bb(path, width, height); if bb then cover_raw_save(path, width, height, bb) end end
+        if bb then
+            local keep = sig and key
+            ok = Safe.safe(function()
+                image = ImageWidget:new{image = bb, image_disposable = not keep, width = width, height = height, use_legacy_image_scaling = false}
+                image:getSize()
+            end)
+            if not image then Safe.safe(function() bb:free() end) end
+        end
+        if not image then
+            ok = Safe.safe(function()
+                image = ImageWidget:new{file = path, width = width, height = height, use_legacy_image_scaling = false, file_do_cache = false}
+                image:getSize(); cover_raw_save(path, width, height, image._bb)
+            end)
+        end
         if ok and image and sig and key then
             local limit = cover_cache_limit()
             while cover_count >= limit do
@@ -231,13 +257,10 @@ function M.cover(path, width, height, opts)
         return nil
     end
     if Perf then Perf.add(opts.perf, Perf.now_ms() - t0, created_ok and "cached" or "ok") end
-    return M.rounded_image(width, height, Tokens.rd("md", 5, 13),
-        tonumber(opts.ink_boost) or .08,
+    return M.rounded_image(width, height, Tokens.rd("md", 5, 13), tonumber(opts.ink_boost) or .08,
         CenterContainer:new{dimen = Geom:new{w = width, h = height}, image})
 end
--- ---------- 定尺白框 ----------
--- 尺寸写死的 FrameContainer：宽度不受内容影响，内容居中。
--- options: bordersize / padding / margin / radius / background / color
+-- ---------- 定尺白框 ---------- 尺寸写死的 FrameContainer：宽度不受内容影响，内容居中。 options: bordersize / padding / margin / radius / background / color
 function M.frame(width, height, options, content)
     options = options or {}
     local border = tonumber(options.bordersize) or 0
@@ -260,9 +283,7 @@ function M.frame(width, height, options, content)
         },
     }
 end
--- ---------- 三态按钮 ----------
--- 以前的 text_button 只有白底 + 回调，页码到头（callback=nil）看起来仍是可点的；
--- 加载态也没有任何反馈。这里用 tokens + states 直接画，三态可区分。
+-- ---------- 三态按钮 ---------- 以前的 text_button 只有白底 + 回调，页码到头（callback=nil）看起来仍是可点的； 加载态也没有任何反馈。这里用 tokens + states 直接画，三态可区分。
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local Repaint = require("xread.uikit.repaint")
@@ -327,7 +348,7 @@ function Button:onTapSelect()
     end)
     return true
 end
---- opts: kind / state / mode / face / bordersize / radius
+-- - opts: kind / state / mode / face / bordersize / radius
 function M.button(label, width, height, callback, opts)
     opts = opts or {}
     local state = opts.state
