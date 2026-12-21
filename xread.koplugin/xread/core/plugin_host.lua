@@ -74,7 +74,7 @@ local CORE_SPECS = {
     {
         name = "reader_toolbar_ui",
         module = "xread.reader.reader_toolbar_ui",
-        deps = { "XRead", "SHARED", "fileSize" },
+        deps = { "XRead", "SHARED", "fileSize", "BackendProbe" },
     },
 }
 local function build_env(env, keys)

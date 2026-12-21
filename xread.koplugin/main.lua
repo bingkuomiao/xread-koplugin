@@ -171,7 +171,7 @@ function XRead:init()
     util.makePath(BOOK_DIR)
     self.cover_cache = CoverCache:new(BOOK_DIR .. "/covers",
         self:getSetting("address", "http://192.168.31.51:7777"),
-        function() return SHARED.client end)
+        function() return SHARED.client end, Client.request)
     self.chapter_cache = ChapterCache:new(BOOK_DIR .. "/chapters")
     ChapterCache.setOnPut(function(_book, _index)
         self:_notifyCatalogCache()

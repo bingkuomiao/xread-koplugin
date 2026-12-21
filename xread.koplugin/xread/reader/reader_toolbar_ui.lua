@@ -2,7 +2,7 @@ local logger = require("logger")
 local Context = require("xread.core.context")
 local Plog = require("xread.core.plog")
 local ReaderToolbar = require("xread.xreadui.reader_toolbar")
-local CatalogView = require("xread.book.catalog_view")
+local ChapterNo = require("xread.core.chapter_no")
 local QuickPanel = require("xread.reader.quick_panel")
 local MessageBox = require("xread.ui.message_box")
 local Device = require("device")
@@ -28,12 +28,17 @@ local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
 local guard = Err.scope("toolbar", "toolbar.guard").safe
 local wallClock = WallClock.now
+local function posLabel(chapters, index, total, is_comic)
+    local no, tot = ChapterNo.pos(chapters, index, total)
+    return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))
+end
 local M = {}
 function M.setup(env)
     local XRead = env.XRead; local _showLegacyQuickPanel
     local SHARED = env.SHARED
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
+    local BackendProbe = env.BackendProbe
 -- ---------- 第三步：自绘阅读工具栏（视觉层，数据仍走 xread） ----------
 -- 用 xread 自有状态构造阅读工具栏的 opts；读什么/跳到哪全部走 xread。
 function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
@@ -46,7 +51,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         local ch = chapters[index]
         local t = ch and (ch.title or ch.name)
         if t and tostring(t) ~= "" then
-            local ok, label = guard(function() return CatalogView.chapterLabel(t) end)
+            local ok, label = guard(function() return ChapterNo.label(t) end)
             if ok and label and label ~= "" then return tostring(label) end
             return tostring(t)
         end
@@ -102,7 +107,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             time_label = os.date("%H:%M"),
             battery_label = battery_label,
             chapter_label = chapterLabel(),
-            location_label = CatalogView.posLabel(chapters, index, total, SHARED.is_comic),
+            location_label = posLabel(chapters, index, total, SHARED.is_comic),
             progress_label = tostring(percent) .. "%",
             -- 0.7.66：点 Wi-Fi 图标 → 网络信息弹窗（与首页 header 同一份实现）
             wifi_callback = function() WifiInfo.show() end,
@@ -270,8 +275,7 @@ function XRead:showMiuiToolbar()
             return
         end
         -- 未知状态只用异步探活补一次，绝不在 UI 线程同步打 health。
-        local ok_bp, BackendProbe = guard(function() return require("xread.net.backend_probe") end)
-        if not ok_bp or not BackendProbe or type(self.backendAddress) ~= "function" then
+        if type(BackendProbe) ~= "table" or type(self.backendAddress) ~= "function" then
             guard(function() ActivityStatus.setBase(ActivityStatus.statusText(nil), nil) end)
             guard(function() ActivityStatus.refresh() end)
             return

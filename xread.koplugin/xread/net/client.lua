@@ -12,6 +12,7 @@ if json.reason ~= "builtin" then
 end
 local Client = {}
 Client.__index = Client
+Client.request = Net.request
 Client.DEFAULT_TIMEOUT = 8
 local function urlencode(str)
     if not str then return "" end

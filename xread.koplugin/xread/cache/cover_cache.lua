@@ -6,7 +6,6 @@
 --   · 本地 EPUB 内嵌封面：/reader3/localEpubAsset?bookUrl=<编码>&path=<编码>（需有效 token）
 -- 缓存 key 带尺寸，界面改版后不会误用旧的小图。
 local Safe = require("xread.core.err").scope("covercache")
-local Net = require("xread.net.api")
 local ltn12 = require("ltn12")
 local md5 = require("ffi/sha2").md5
 local util = require("util")
@@ -16,10 +15,10 @@ local CoverIndex = require("xread.cache.cover_index")
 local CoverCache = {}
 CoverCache.__index = CoverCache
 --- @param client_getter function|nil 延迟返回已登录 client（封面鉴权参数 / 401 重登）
-function CoverCache:new(cache_dir, base_url, client_getter)
+function CoverCache:new(cache_dir, base_url, client_getter, request)
     util.makePath(cache_dir)
     local o = setmetatable({
-        dir = cache_dir, base_url = base_url, client_getter = client_getter,
+        dir = cache_dir, base_url = base_url, client_getter = client_getter, request = request,
         cover_index = CoverIndex.new(cache_dir),
     }, self)
     return o
@@ -148,14 +147,14 @@ function CoverCache:removeBook(book)
     if #targets > 0 then self.cover_index:invalidate() end
     return #targets
 end
-local function fetch(url)
+local function fetch(url, request)
+    if not request then return nil, "no request" end
     local chunks = {}
-    -- 封面走懒加载队列，一张卡太久会拖累翻页交互：单张 8s。
-    -- 超时由 http_client 统一管理（结束后必定恢复全局值，原来这里手写
-    -- saved/restore，一旦 http.request 抛错就永久把全局 TIMEOUT 改成 8）。
+    -- 封面走懒加载队列，一张卡太久会拖累翻页交互：单张 8s；超时由 http_client
+    -- 统一管理（结束后必定恢复全局值，原来手写 saved/restore 抛错会永久改 TIMEOUT）。
     -- 带 Referer 绕过部分站点的防盗链
     local referer = url:match("^(%w+://[^/]+)")
-    local ok, code = Net.request({
+    local ok, code = request({
         url = url,
         sink = ltn12.sink.table(chunks),
         headers = {
@@ -259,7 +258,7 @@ end
 function CoverCache:fetchViaProxy(url, _retried)
     local api_url, err = self:coverApiUrl(url)
     if not api_url then return nil, err end
-    local data, ferr, body = fetch(api_url)
+    local data, ferr, body = fetch(api_url, self.request)
     local needs_login = ferr == "HTTP 401" or ferr == "HTTP 403"
         or (ferr == "HTTP 400" and tostring(body or ""):find("NEED_LOGIN", 1, true) ~= nil)
     if not data and needs_login and not _retried then
@@ -300,7 +299,7 @@ function CoverCache:fetchRaw(book, url)
     local data, ferr = self:fetchViaProxy(source)
     -- 网络书兜底：后端代理不可用时直连原 URL（本地相对路径无法直连）。
     if not data and source:sub(1, 4):lower() == "http" then
-        data, ferr = fetch(source)
+        data, ferr = fetch(source, self.request)
     end
     if not data then return nil, ferr end
     if not isSupportedImage(data) then return nil, "unsupported image format" end

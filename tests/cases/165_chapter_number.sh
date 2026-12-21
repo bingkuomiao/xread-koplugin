@@ -107,11 +107,14 @@ assert "tostring(dur + 1)" not in hero, "hero 卡片仍在直出 dur + 1"
 assert "CatalogView.chapterPos(hero_chapters, dur + 1, total)" in hero, "hero 章号没走 chapterPos"
 assert "CatalogView.totalNo(hero_chapters, total)" in hero, "hero「共 N 话」没走 totalNo"
 
-# 页尾 / 菜单栏必须仍然走 posLabel（本次不许被改坏）
+# 页尾 / 菜单栏必须仍然走 posLabel（本次不许被改坏）；正文工具栏已改为本地封装 + core.chapter_no
 for rel, needle in (("xread/quick/reader_page.lua", "CatalogView.posLabel("),
-                    ("xread/reader/reader_toolbar_ui.lua", "CatalogView.posLabel(")):
+                    ("xread/reader/reader_toolbar_ui.lua", "posLabel(chapters, index, total, SHARED.is_comic)")):
     txt = (root / rel).read_text(encoding="utf-8")
     assert needle in txt, f"{rel} 丢了 posLabel 调用"
+tb = (root / "xread/reader/reader_toolbar_ui.lua").read_text(encoding="utf-8")
+assert "xread.book.catalog_view" not in tb, "正文工具栏又直连 book.catalog_view"
+assert 'require("xread.core.chapter_no")' in tb, "正文工具栏未走统一章号模块"
 PY
 
 case_finish
