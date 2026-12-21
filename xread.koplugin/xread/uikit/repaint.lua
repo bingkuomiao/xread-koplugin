@@ -147,6 +147,16 @@ function M.transition_mode()
     if ok and eink then return "[partial]" end
     return "ui"
 end
+local _home_night
+function M.home_transition_mode()
+    -- 0.8.8：夜间反色下 [partial] 清不掉日间/正文残影，回首页及昼夜切换必须 full。
+    local forced = os.getenv("XREAD_REPAINT_MODE")
+    if forced == "full" or forced == "ui" or forced == "partial" or forced == "[partial]" or forced == "fast" then return forced end
+    local ok, eink = guard(function() local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true end); if not (ok and eink) then return "ui" end
+    local night = false; guard(function() local s = require("device").screen; night = (s and s.night_mode) and true or false end)
+    local changed = _home_night ~= nil and _home_night ~= night; _home_night = night
+    if night or changed then return M.full_mode() end; return M.transition_mode()
+end
 function M.setDirty(target, mode, region)
     if type(mode) == "function" then
         local raw = mode

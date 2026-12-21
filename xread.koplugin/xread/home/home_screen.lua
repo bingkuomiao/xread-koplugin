@@ -287,15 +287,12 @@ function M.setup(env)
             on_wifi = function() WifiInfo.show() end,
             on_sync = function() self:showServerManage() end,
         }
-        -- 单实例：数据已就绪，建新首页前先收掉旧首页。
-        -- 反复「首页 → 书架 → 返回」会把旧首页留在窗口栈里叠出多份，
-        -- 多份首页各自带时钟/连接检测/封面重试，越用越卡，且返回时会看到旧帧。
+        -- 单实例：数据就绪后建新首页前先收掉旧首页，避免反复「首页 → 书架 → 返回」叠出多份旧首页。
         if self._home_view and not self._home_view._miu_closed then
             self:_stopHomeTicker()
             Safe.safe(function() UIManager:close(self._home_view) end)
         end
-        -- 只关 _home_view 不够：HomeView 内部 live_widget 可能指向另一个仍在栈里的
-        -- 首页实例，show 会原地更新它并返回；若它被文件管理器盖住，首页就永远出不来。
+        -- 只关 _home_view 不够：HomeView 内部 live_widget 可能指向另一个仍在栈里的首页实例，show 会原地更新它并返回；若它被文件管理器盖住，首页就永远出不来。
         Safe.safe(function() MiuiHome.close() end)
         self._home_view = nil
         seg("before_show")

@@ -10,7 +10,7 @@ source "$(dirname "$0")/../lib/common.sh"
 case_begin "TC-139 首页冷开漫画牌上无首页残留"
 
 PORT=7791
-export XREAD_COMIC_PORT=$PORT XREAD_COMIC_PAGES=12 XREAD_SLOW_MS=1500
+export XREAD_COMIC_PORT=$PORT XREAD_COMIC_PAGES=12 XREAD_SLOW_MS=4000
 comic_src_start $PORT || { case_finish; exit 1; }
 
 export XREAD_COMIC_SRC="http://127.0.0.1:$PORT"

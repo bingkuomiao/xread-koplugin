@@ -72,7 +72,7 @@ for rel in ("xread/panels/dialog_card.lua", "xread/panels/card_autotest.lua", "x
         assert token not in txt, "%s 残留 Kindle 锁屏/霍尔标识: %s" % (rel, token)
 
 meta = read("_meta.lua")
-assert 'version = "0.8.7"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.9"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/panels/dialog_card.lua", "xread/panels/card_autotest.lua",

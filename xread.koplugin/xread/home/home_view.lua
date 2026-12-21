@@ -125,8 +125,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
     elseif kind == "content" then region = self.content_dimen
     elseif kind == "page" then region = self.dimen
     else
-        -- 未分区的整页更新（例如 showHome 原地刷新）也走 ui 区域刷新；
-        -- 不再无条件整屏 full（e-ink 每次 full 都是一次黑闪）。
+        -- 未分区的整页更新（例如 showHome 原地刷新）也走 ui 区域刷新，不再无条件整屏 full。
         Repaint.setDirty(self, "ui", self.dimen)
         return
     end
@@ -632,7 +631,8 @@ function HomeWidget:onCloseWidget()
     if live_widget == self then live_widget = nil end
     if self.opts and self.opts.on_close then Cards.guard(self.opts.on_close, self) end
 end
-local HomeView = {}local function stacked_home_widgets()
+local HomeView = {}
+local function stacked_home_widgets()
     local rows = {}
     for _, window in ipairs(UIManager._window_stack or {}) do
         local widget = window and window.widget or nil
@@ -708,18 +708,14 @@ function HomeView.unpark(skip_dirty,opts)
         live_widget._miu_last_interaction_at=0
     end
     if live_widget._metrics_cache then live_widget:_register_top_swipe(live_widget._metrics_cache) end
-    -- 鼠标指针在这几帧里看不见。非 e-ink 降到 ui（整屏照样重画，但不走全刷波形）。
-    -- 0.7.90：e-ink 回首页走非闪整屏（[partial]），不再 full 反相黑屏；
-    -- 模拟器仍 ui（强制 XREAD_REPAINT_MODE 时沿用强制值）。
-    local mode = Repaint.transition_mode()
+    -- 0.8.8：e-ink 回首页夜间/昼夜切换走 full 清残影，日间维持非闪 [partial]；模拟器仍 ui。
+    local mode = Repaint.home_transition_mode()
     if skip_dirty~=true then Repaint.setDirty(live_widget, mode)
     elseif rebuilt then Repaint.setDirty(live_widget, mode) end
     Cards.guard(function() logger.info("[XRead][HomePaint] mode=" .. mode .. " rebuilt=" .. tostring(rebuilt)) end)
     return true
 end
--- FileManager is recreated after ReaderUI closes so KOReader's docless
--- plugins (including Gesture Manager) remain alive beneath XRead. Move the
--- already-built home above that native base without closing/rebuilding it.
+-- FileManager is recreated after ReaderUI closes so KOReader's docless plugins (including Gesture Manager) remain alive beneath XRead. Move the already-built home above that native base without closing/rebuilding it.
 function HomeView.raise(skip_dirty)
     HomeView.prune_duplicates()
     if not HomeView.is_shown() then return false end
@@ -761,7 +757,7 @@ function HomeView.resume(opts)
     if live_widget._metrics_cache then live_widget:_register_top_swipe(live_widget._metrics_cache) end
     -- Resume never reorders UIManager._window_stack. If the long-sleep visual
     -- geometry is stale, rebuild this existing widget in place and repaint it.
-    Repaint.setDirty(live_widget, Repaint.transition_mode())
+    Repaint.setDirty(live_widget, Repaint.home_transition_mode())
     return true
 end
 function HomeView.close(full_refresh)
@@ -856,9 +852,7 @@ function HomeView.show(opts, refresh_kind)
     widget._miu_resume_waiting_interaction=false
     live_widget = widget
     -- 强制时才按强制波形上屏，用来出三档对照基线。
-    local force = os.getenv("XREAD_REPAINT_MODE")
-    local show_mode = "ui"
-    if force == "full" or force == "ui" or force == "partial" then show_mode = force end
+    local show_mode = Repaint.home_transition_mode()
     UIManager:show(widget, show_mode, widget.dimen)
     Cards.guard(function()
         logger.info("[XRead][HomePaint] mode=" .. show_mode .. " gen=" .. tostring(home_generation))

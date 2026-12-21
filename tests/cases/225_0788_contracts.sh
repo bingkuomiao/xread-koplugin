@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.7"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.9"' in meta, "版本号未推进到 0.7.92"
 
 skel = read("xread/uikit/skeleton.lua")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"

@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.7"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.9"' in meta, "版本号未推进到 0.7.92"
 
 rp = read("xread/uikit/repaint.lua")
 for token in (
@@ -40,8 +40,9 @@ assert "M.full_mode()" not in settle_body, "full_if_changed settle 仍在使用�
 assert rp.count('M.setDirty("all", M.transition_mode())') >= 2, "resume/settle 未全部切到 transition_mode"
 
 hv = read("xread/home/home_view.lua")
-assert "local mode = Repaint.transition_mode()" in hv, "HomeView.unpark 未走 transition_mode"
-assert "Repaint.setDirty(live_widget, Repaint.transition_mode())" in hv, "HomeView.resume 未走 transition_mode"
+assert "local mode = Repaint.home_transition_mode()" in hv, "HomeView.unpark 未走昼夜感知切换模式"
+assert "Repaint.setDirty(live_widget, Repaint.home_transition_mode())" in hv, "HomeView.resume 未走昼夜感知切换模式"
+assert "local show_mode = Repaint.home_transition_mode()" in hv, "HomeView.show 未走昼夜感知切换模式"
 assert "rebuilt and Repaint.full_mode()" not in hv, "HomeView 仍按 rebuilt 整屏 full"
 
 mp = read("xread/uikit/modal.lua")
