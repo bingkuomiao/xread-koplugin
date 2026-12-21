@@ -28,7 +28,7 @@ local IconRegistry = require("xread.uikit.icon_registry")
 local HeaderLayout = require("xread.uikit.home_header_layout")
 local U = require("xread.uikit.util")
 local Repaint = require("xread.uikit.repaint")
-local Overlay = require("xread.panels.overlay")
+local Overlay = require("xread.uikit.overlay")
 local Err = require("xread.core.err")
 local Screen = Device.screen
 local live_toolbar

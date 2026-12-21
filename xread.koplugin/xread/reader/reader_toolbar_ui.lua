@@ -13,10 +13,9 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 local Perf = require("xread.core.perf")
 local SwipeGate = require("xread.core.swipe_gate")
-local WallClock = require("xread.core.wall_clock")
 local Paths = require("xread.core.paths")
 local ActivityStatus = require("xread.core.activity_status")
-local Overlay = require("xread.panels.overlay")
+local Overlay = require("xread.uikit.overlay")
 local Night = require("xread.reader.reader_night")
 -- 0.6.270（诊断包 EX0017/EX0019）：下面 guard 里的 pageChapterIndex 在本文件里
 -- 从未定义，guard(nil, ...) 每次都抛 "not a function"，工具栏拿不到当前话。
@@ -27,7 +26,7 @@ local WifiInfo = require("xread.panels.wifi_info")
 local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
 local guard = Err.scope("toolbar", "toolbar.guard").safe
-local wallClock = WallClock.now
+local wallClock = Timer.now
 local function posLabel(chapters, index, total, is_comic)
     local no, tot = ChapterNo.pos(chapters, index, total)
     return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))

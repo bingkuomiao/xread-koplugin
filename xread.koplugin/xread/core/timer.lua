@@ -77,4 +77,17 @@ end
 function M.live(key)
     return tasks[key] ~= nil
 end
+--- 0.8.13：wall_clock 合并进统一计时模块，去掉 9 处重复 require 边。
+--- os.clock() 是 CPU 时间，等待 I/O/绘图时几乎不走；ffiutil.gettime() 才是墙钟。
+function M.now()
+    local ffiutil = require("ffi/util")
+    local ok, sec, usec = Safe.safe(function()
+        local s, u = ffiutil.gettime()
+        return s, u
+    end)
+    if ok and sec then
+        return (tonumber(sec) or 0) + (tonumber(usec) or 0) / 1000000
+    end
+    return os.time()
+end
 return M

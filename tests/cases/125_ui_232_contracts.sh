@@ -15,7 +15,7 @@ check_file() {
 check_file xread/feature/feature_open_html.lua
 check_file xread/feature/feature_mem_guard.lua
 check_file xread/cache/chapter_state.lua
-check_file xread/panels/layout.lua
+check_file xread/uikit/layout.lua
 check_file xread/panels/menu_panel.lua
 check_file xread/menus/prelude.lua
 
@@ -31,11 +31,11 @@ fi
 
 # 2) layout：4 个布局实现 + 唯一 clamp
 for fn in catalog quick stats shelf; do
-    grep -q "function M.$fn(" "$PLUG/xread/panels/layout.lua" || fail "layout.lua 缺 M.$fn"
+    grep -q "function M.$fn(" "$PLUG/xread/uikit/layout.lua" || fail "layout.lua 缺 M.$fn"
 done
 # 0.8.4：clamp 唯一实现下沉到 xread/core/metrics.lua（纯函数叶子），其余模块只委托
 grep -q 'function M.clamp(' "$PLUG/xread/core/metrics.lua" || fail "metrics.lua 缺 M.clamp"
-grep -q 'M.clamp = Metrics.clamp' "$PLUG/xread/panels/layout.lua" || fail "layout 未委托 metrics.clamp"
+grep -q 'M.clamp = Metrics.clamp' "$PLUG/xread/uikit/layout.lua" || fail "layout 未委托 metrics.clamp"
 n=$(grep -rln 'if v < a then v = a end' "$PLUG/xread" 2>/dev/null | grep -v 'xread/core/metrics.lua' | wc -l)
 [ "$n" -eq 0 ] || fail "clamp 内联实现仍有 $n 处"
 ! grep -q 'M.clamp' "$PLUG/xread/uikit/ui_kit.lua" || fail "ui_kit 又出现 clamp 入口（0.6.277 已删）"

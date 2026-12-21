@@ -27,7 +27,7 @@ assert "require(\"xread.panels.info_panel\")" in wifi and "InfoPanel.new(M.spec(
 assert 'title = _("网络信息")' not in wifi, "0.7.71 起 Wi-Fi 弹窗不应再有网络信息分组标题"
 mb = read("xread/panels/message_box.lua")
 assert "left_align = opts.left_align == true" in mb, "MessageBox 未透传 left_align"
-card = read("xread/panels/dialog_card.lua")
+card = read("xread/uikit/dialog_card.lua")
 assert 'local LeftContainer = require("ui/widget/container/leftcontainer")' in card, "Card 未引入 LeftContainer"
 assert "left_align = false" in card, "Card 缺少 left_align 默认值"
 assert 'align = self.left_align and "left" or "center"' in card, "Card 未按 left_align 切换左对齐"
@@ -94,7 +94,7 @@ assert "container_height=%s->%s" in ft and "footer_geom_after" in ft, "页脚几
 
 # 语法校验
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/wifi_info.lua", "xread/panels/message_box.lua", "xread/panels/dialog_card.lua",
+for rel in ("xread/panels/wifi_info.lua", "xread/panels/message_box.lua", "xread/uikit/dialog_card.lua",
             "xread/panels/form_panel.lua", "xread/panels/menu_builder.lua",
             "xread/menus/settings.lua", "xread/book/book_settings_panel.lua",
             "xread/menus/cache.lua", "xread/menus/update.lua", "xread/menus/server.lua",

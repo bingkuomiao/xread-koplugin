@@ -17,7 +17,7 @@ local TextWidget = require("ui/widget/textwidget")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local LineWidget = require("ui/widget/linewidget")
 local GestureRange = require("ui/gesturerange")
-local UICommon = require("xread.panels.ui_common")
+local UICommon = require("xread.uikit.ui_common")
 local Repaint = require("xread.uikit.repaint")
 local M = {}
 function M.metrics(max_w)

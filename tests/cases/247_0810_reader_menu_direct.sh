@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.12"' in meta, "版本号未推进到 0.8.10"
+assert 'version = "0.8.13"' in meta, "版本号未推进到 0.8.10"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert "{ x = 0, y = 2/5, w = 1, h = 1/5, act = 0 }" in ui, "中部点击区未缩为 1/5"

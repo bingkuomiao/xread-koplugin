@@ -1,11 +1,11 @@
 local Safe = require("xread.core.err").scope("readingstats")
-local Layout = require("xread.panels.layout")   -- 0.6.232：布局统一实现
+local Layout = require("xread.uikit.layout")   -- 0.6.232：布局统一实现
 -- xread.koplugin/xread/book/reading_stats.lua
 -- 阅读记录（Overall 统计弹窗，自绘统计页样式）：
 -- Week / Month / Year / Total 四个范围、总时长与四项小统计、
 -- 阅读时长趋势柱状图、读得最多的书 Top 榜。
 -- 数据：KOReader 自带 statistics.sqlite3 + 插件自己的阅读会话记录（兜底）。
-local UICommon        = require("xread.panels.ui_common")
+local UICommon        = require("xread.uikit.ui_common")
 local Perf = require("xread.core.perf")
 local Repaint         = require("xread.uikit.repaint")
 local Prims           = require("xread.uikit.ui_primitives")
@@ -219,7 +219,7 @@ local function smallCard(w, h, inner)
 end
 -- ---------- 布局 ----------
 function ReadingStats.computeLayout(top_count)
-    -- 0.6.232：实现在 xread/panels/layout.lua（Layout.stats），这里只保留入口。
+    -- 0.6.232：实现在 xread/uikit/layout.lua（Layout.stats），这里只保留入口。
     return Layout.stats(top_count)
 end
 local function loadData()

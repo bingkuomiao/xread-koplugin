@@ -3,13 +3,13 @@
 local Perf = require("xread.core.perf")
 local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")
-local Layout = require("xread.panels.layout")
+local Layout = require("xread.uikit.layout")
 local BookFilter = require("xread.data.book_filter")
 local Timer = require("xread.core.timer")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local SHARED = require("xread.core.shared")
-local wallClock = require("xread.core.wall_clock").now
+local wallClock = Timer.now
 local logger = require("logger")
 local M = {}
 function M.setup(env)

@@ -14,13 +14,14 @@ root = Path(sys.argv[1])
 
 # 全层允许依赖矩阵：按架构意图声明，不按现状兜底；新增跨层边必须改矩阵并评审。
 # core/data 是纯叶子基础设施；net/cache 只能向下依赖 core/data；
+# uikit 是纯 UI 基础层（只依赖 core 与自身，不得反向依赖 panels/业务层）；
 # reader 只能用 core/panels/uikit，不能直连 book/net；业务装配层才允许调用多个业务域。
 ALLOWED = {
     "core":    {"core", "data"},
     "data":    {"core", "data"},
     "net":     {"core", "data", "net"},
     "cache":   {"core", "data", "cache"},
-    "uikit":   {"core", "panels", "uikit"},
+    "uikit":   {"core", "uikit"},
     "panels":  {"core", "panels", "uikit"},
     "book":    {"core", "data", "panels", "uikit", "book"},
     "reader":  {"core", "data", "panels", "uikit", "reader"},
@@ -35,8 +36,9 @@ ALLOWED = {
 ALL_LAYERS = set(ALLOWED) | {"main"}
 ALLOWED["main"] = set(ALL_LAYERS)
 
-# panels <-> uikit 仍是历史双向引用，先锁定现有边数，清理一条就必须同步收紧上限。
-PAIR_RATCHETS = {("panels", "uikit"): 17, ("uikit", "panels"): 4}
+# 0.8.13 架构收敛第九批：6 个通用 UI 基础模块迁入 uikit 后 uikit→panels 反向边清零；
+# panels→uikit 因迁入模块的调用点留在 panels（表单/菜单/提示/进度卡）由 17 增至 19，锁定上限。
+PAIR_RATCHETS = {("panels", "uikit"): 19, ("uikit", "panels"): 0}
 pair_counts = Counter()
 
 # 组合根是唯一的动态按名装配入口；其余文件的字符串模块名也必须满足依赖矩阵。

@@ -18,7 +18,7 @@ plugin = sys.argv[1]
 def read(rel):
     return open(os.path.join(plugin, rel), encoding="utf-8").read()
 
-card = read("xread/panels/dialog_card.lua")
+card = read("xread/uikit/dialog_card.lua")
 assert "reserve_note = false" in card, "Card 缺少 reserve_note 固定说明行高度选项"
 assert "elseif note_reserve > 0 then" in card and "math.floor(note_reserve / 2)" in card, "Card 无 note 预留空白未上下均分，主文案不垂直居中"
 

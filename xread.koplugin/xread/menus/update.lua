@@ -142,7 +142,8 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         local PM = PanelMetrics.new{ W = W, sh = sh }
         local pad, inner_w, hpad, content_w, row_h =
             PM.pad, PM.inner_w, PM.hpad, PM.content_w, PM.row_h
-        row_h = math.min(row_h, Screen:scaleBySize(38))
+        -- 0.8.13：字号放大到 19 后行高保持 34（不随 38 撑高），否则整页内容超出一屏底部被裁。
+        row_h = math.min(row_h, Screen:scaleBySize(34))
         local face_title, face_group, face_row, face_value, face_hint =
             PM.face_title, PM.face_group, PM.face_row, PM.face_value, PM.face_hint
         local label_w = math.floor(content_w * 0.50)

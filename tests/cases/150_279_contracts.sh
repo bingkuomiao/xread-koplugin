@@ -59,7 +59,7 @@ for rel in ("xread/book/bookshelf_view.lua", "xread/cache/cover_pipeline.lua", "
     assert "GridShelf." not in t, f"{rel} 仍调 GridShelf"
 assert "XREAD_SHELF_LEGACY" not in read("xread/book/bookshelf_view.lua"), "旧版回退开关仍在"
 assert "function XRead:showShelfGrid" not in read("xread/cache/cover_pipeline.lua"), "showShelfGrid 仍在"
-layout = read("xread/panels/layout.lua")
+layout = read("xread/uikit/layout.lua")
 assert "function M.shelf(" in layout and "function M.miui_shelf(" in layout, "布局入口丢了"
 
 print("contracts_279=1")

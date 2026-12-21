@@ -1,6 +1,6 @@
 -- 统一提示 / 确认框（MessageBox）。
 --
--- 渲染已收敛到唯一底座 xread/panels/dialog_card.lua 的 Card（Dialog Kit 三槽位：
+-- 渲染已收敛到唯一底座 xread/uikit/dialog_card.lua 的 Card（Dialog Kit 三槽位：
 -- head 标题+右上✕ / body msg浓墨+note弱化 / actions 横线+等分按钮+竖线）。
 -- 本模块只保留「提示/确认框」的生命周期语义：单实例、sticky 置顶不被后台顶掉、
 -- timeout 自动关闭、confirm 的主/次按钮与回调、autotest box_geom 坐标。
@@ -11,8 +11,8 @@
 --   MessageBox.show{ title="失败", msg="连接超时", note="（服务器无响应）", buttons={…} }
 --   MessageBox.confirm{ text="…", ok_text="删除", callback=function(ok) … end }
 local Safe = require("xread.core.err").scope("messagebox")
-local DialogCard = require("xread.panels.dialog_card")
-local Overlay = require("xread.panels.overlay")
+local DialogCard = require("xread.uikit.dialog_card")
+local Overlay = require("xread.uikit.overlay")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local _ = require("gettext")

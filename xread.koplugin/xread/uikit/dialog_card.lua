@@ -21,9 +21,9 @@ local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
 local ok_size, Size = Safe.probe(require, "ui/size")
 if not ok_size or type(Size) ~= "table" then Size = nil end
-local UICommon = require("xread.panels.ui_common")
-local CardText = require("xread.panels.card_text")
-local CardAutotest = require("xread.panels.card_autotest")
+local UICommon = require("xread.uikit.ui_common")
+local CardText = require("xread.uikit.card_text")
+local CardAutotest = require("xread.uikit.card_autotest")
 local Repaint = require("xread.uikit.repaint")
 local Timer = require("xread.core.timer")
 local M = {}

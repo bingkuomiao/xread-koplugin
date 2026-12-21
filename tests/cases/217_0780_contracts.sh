@@ -28,7 +28,7 @@ boot = up[up.index("function XRead:showBootManage()"):]
 btn = boot[boot.index("local wall_btn = SegButton:new"):boot.index("row = MB.ctl_row" if "row = MB.ctl_row" in boot else "rows[#rows + 1] = MB.card({ MB.ctl_row")]
 assert 'height = seg_h' in btn, "同步按钮高度未对齐测试管理页 SegButton"
 assert "scaleBySize(120)" in btn, "同步按钮宽度未对齐测试管理页 SegButton(120)"
-assert "SettingRows.segButton(Font:getFace(\"cfont\", 15))" in boot, "同步按钮字体未对齐测试管理页(cfont 15)"
+assert "SettingRows.segButton(Font:getFace(\"cfont\", 17))" in boot, "同步按钮字体未对齐测试管理页(cfont 17，0.8.11 字号放大)"
 assert "MB.ctl_row(wall_label, wall_btn)" in boot, "同步按钮行未复用测试管理页 MB.ctl_row"
 
 chk = up[up.index("function XRead:checkForUpdateInteractive()"):up.index("function XRead:confirmUpdate")]
@@ -39,23 +39,23 @@ assert "box:setContent{" in conf, "升级确认未复用检查更新卡片"
 assert "MessageBox.show{" in conf, "升级确认兜底未统一走 MessageBox.show"
 assert "candidate = self._update_check_box" in conf, "未接管仍在屏的检查更新卡片"
 
-card = read("xread/panels/dialog_card.lua")
+card = read("xread/uikit/dialog_card.lua")
 rebuild = card[card.index("function Card:_redrawAfterRebuild"):card.index("function Card:setContent")]
 assert "self._xread_refresh_region = self._card_rect" in rebuild, \
     "setContent 重建后未同步关闭刷新区域（关窗残留根因）"
 
-overlay = read("xread/panels/overlay.lua")
+overlay = read("xread/uikit/overlay.lua")
 assert "resumed_deferred = Repaint.resume_deferred() == true" in overlay, "Overlay 未记录 defer 接手状态"
 assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_region' in overlay \
     and 'Repaint.transition_mode()' in overlay, \
     "Overlay 接手 defer 后未按旧∪新面板矩形 + transition_mode 刷新（0.7.90 防整屏反相）"
 
 meta = read("_meta.lua")
-assert 'version = "0.8.12"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.13"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/update.lua", "xread/panels/dialog_card.lua",
-            "xread/panels/overlay.lua", "xread/panels/info_panel.lua", "_meta.lua"):
+for rel in ("xread/menus/update.lua", "xread/uikit/dialog_card.lua",
+            "xread/uikit/overlay.lua", "xread/panels/info_panel.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

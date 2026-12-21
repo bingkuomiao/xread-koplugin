@@ -12,7 +12,7 @@ local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local BookFilter = require("xread.data.book_filter")
-local Layout = require("xread.panels.layout")
+local Layout = require("xread.uikit.layout")
 local MiuiShelf = require("xread.uikit.full_shelf_view")
 local MiuiHome = require("xread.home.home_view")
 local Repaint = require("xread.uikit.repaint")
@@ -21,7 +21,7 @@ local ReadingStats = require("xread.book.reading_stats")
 local ProgressToast = require("xread.panels.progress_toast")
 local Perf = require("xread.core.perf")
 local ActivityStatus = require("xread.core.activity_status")
-local WallClock = require("xread.core.wall_clock")
+local WallClock = require("xread.core.timer")
 
 local Trace = require("xread.core.trace")
 local M = {}
@@ -1183,7 +1183,7 @@ function M.install(env)
                     mark("flow=shelf_cover_page_unit done verdict=FAIL reason=no_view")
                     return
                 end
-                local Layout = require("xread.panels.layout")
+                local Layout = require("xread.uikit.layout")
                 local L = Layout.miui_shelf(#books)
                 local perpage = tonumber(view.perpage) or 0
                 local pages = tonumber(view.pages) or 0
@@ -2460,7 +2460,7 @@ function M.install(env)
                     mark(string.format("check_update ui_ok=%s dt=%.2f", tostring(dt < 1.0), dt))
                 end)
                 UIManager:scheduleIn(3.5, function()
-                    local Overlay = require("xread.panels.overlay")
+                    local Overlay = require("xread.uikit.overlay")
                     local live = Overlay.live("message")
                     mark("check_update live=" .. tostring(live ~= nil)
                         .. " text=" .. tostring(self._last_notice_text or ""))
@@ -2475,7 +2475,7 @@ function M.install(env)
             -- 3) 检查更新确认卡复用同一张卡原地切换出「忽略/升级」双按钮同样铺满半区。
             UIManager:scheduleIn(3, function()
                 local MessageBox = require("xread.panels.message_box")
-                local Overlay = require("xread.panels.overlay")
+                local Overlay = require("xread.uikit.overlay")
                 local box1 = MessageBox.show{
                     title = "检查更新",
                     msg = "正在检查更新…",
@@ -2575,7 +2575,7 @@ function M.install(env)
             -- 0.7.95：检查更新三阶段（检查中/最新结果/新版本确认）共用同一张固定尺寸卡片。
             UIManager:scheduleIn(3, function()
                 local MessageBox = require("xread.panels.message_box")
-                local Overlay = require("xread.panels.overlay")
+                local Overlay = require("xread.uikit.overlay")
                 local box = MessageBox.show{
                     title = "检查更新",
                     msg = "正在检查更新…",
@@ -3219,8 +3219,8 @@ function M.install(env)
             -- TC-70：同一个 Card 被 close 后复用重开，_closed 必须复位，
             -- 否则按钮/✕ 再 close 会被 _closed 直接 return，弹窗永久留在屏上。
             UIManager:scheduleIn(3, function()
-                local Card = require("xread.panels.dialog_card").Card
-                local Overlay = require("xread.panels.overlay")
+                local Card = require("xread.uikit.dialog_card").Card
+                local Overlay = require("xread.uikit.overlay")
                 local card = Card:new{ title = _("复用测试"), msg = _("第一帧") }
                 Overlay.show(card, { channel = "reuse", dismiss_cards = true })
                 mark("overlay_reuse_show=" .. tostring(UIManager:isWidgetShown(card)))

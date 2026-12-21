@@ -20,7 +20,7 @@ ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 274), f"版本号低于 0.6.274：{ver}"
 
 # ---- #1 书架几何同源 ----
-lay = read("xread/panels/layout.lua")
+lay = read("xread/uikit/layout.lua")
 assert "function M.miui_shelf(num_books, mode)" in lay, "缺少 MiuiShelf 布局入口"
 assert "page_size = columns * rows" in lay, "miui_shelf 没有给出每页张数"
 assert "cover_w = cover_w, cover_h = cover_h" in lay, "miui_shelf 没给封面尺寸"

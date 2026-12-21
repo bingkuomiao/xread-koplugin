@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.12"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.13"' in meta, "版本号未推进到 0.7.92"
 
 rp = read("xread/uikit/repaint.lua")
 for token in (
@@ -57,7 +57,7 @@ for token in (
 ):
     assert token in mp, "modal 缺少无遮罩/区域刷新契约: %s" % token
 
-ov = read("xread/panels/overlay.lua")
+ov = read("xread/uikit/overlay.lua")
 assert 'Repaint.setDirty("all", "full")' not in ov, "overlay 解冻恢复仍是整屏 full"
 assert 'Repaint.setDirty("all", Repaint.transition_mode(), restore)' in ov, "overlay 解冻恢复未走局部非闪模式"
 assert "old_region = old and old._xread_refresh_region or nil" in ov, "overlay 未记录旧面板区域"
@@ -72,7 +72,7 @@ assert "Repaint.transition_mode" in fh, "菜单关闭补刷未走 transition_mod
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/uikit/repaint.lua", "xread/home/home_view.lua", "xread/uikit/modal.lua",
-            "xread/panels/overlay.lua", "xread/panels/more_panel.lua", "xread/feature/feature_home.lua",
+            "xread/uikit/overlay.lua", "xread/panels/more_panel.lua", "xread/feature/feature_home.lua",
             "xread/menus/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/panels/info_panel.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

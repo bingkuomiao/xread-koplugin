@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.12"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.13"' in meta, "版本号未推进到 0.7.92"
 
 settings = read("xread/menus/settings.lua")
 assert "休眠管理" not in settings, "首页设置页仍残留休眠管理"
@@ -113,7 +113,7 @@ package.preload["xread.uikit.repaint"] = function() return {} end
 package.preload["ui/uimanager"] = function() return fake_ui end
 package.preload["device"] = function() return { screen = { getWidth = function() return 800 end, getHeight = function() return 1200 end } } end
 package.preload["xread.core.autotest"] = function() return { enabled = function() return false end, log = function() end, logf = function() end } end
-package.preload["xread.panels.ui_common"] = function() return { closeButtonSize = function() return 40 end } end
+package.preload["xread.uikit.ui_common"] = function() return { closeButtonSize = function() return 40 end } end
 package.preload["xread.uikit.icon_registry"] = function() return { widget = function() return {} end } end
 package.preload["xread.panels.menu_builder"] = function() return {} end
 package.preload["gettext"] = function() return function(s) return s end end

@@ -1,6 +1,6 @@
 -- 长任务进度提示（整本缓存 / 整本导出 / 进度同步 / 更新安装）。
 --
--- 渲染已收敛到唯一底座 xread/panels/dialog_card.lua 的 Card（与提示/确认框同一套
+-- 渲染已收敛到唯一底座 xread/uikit/dialog_card.lua 的 Card（与提示/确认框同一套
 -- Dialog Kit 三槽位：白底 2px 黑边圆角卡片 + 按钮栏横线/竖线）。
 -- 与提示框的区别只有两点：show_close=false（过程态，无 ✕）、文字用 setText
 -- 原地刷新（不重建 widget，进度数字每轮更新也不闪）。
@@ -18,8 +18,8 @@
 --   ProgressToast.aborted() / confirmed() / close()
 local Safe = require("xread.core.err").scope("progresstoast")
 local Autotest = require("xread.core.autotest")
-local DialogCard = require("xread.panels.dialog_card")
-local Overlay = require("xread.panels.overlay")
+local DialogCard = require("xread.uikit.dialog_card")
+local Overlay = require("xread.uikit.overlay")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local _ = require("gettext")

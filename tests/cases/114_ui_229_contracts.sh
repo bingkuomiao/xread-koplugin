@@ -51,8 +51,8 @@ assert 'bookTypeMaps' in cache and '章节 %1 · 封面 %2 · 目录 %3' in cach
 stats = read("xread/book/reading_stats.lua")
 assert 'T(_("笔记 %1 条")' not in stats, "阅读记录仍统计笔记条数"
 assert "width = w, height = h" in stats and "width = w - scaled(6)" not in stats, "阅读记录页签未铺满内容卡宽度"
-# 0.6.232 布局统一到 xread/panels/layout.lua 的 M.stats(top_count)，断言随迁移改指向
-layout = read("xread/panels/layout.lua")
+# 0.6.232 布局统一到 xread/uikit/layout.lua 的 M.stats(top_count)，断言随迁移改指向
+layout = read("xread/uikit/layout.lua")
 assert "scaled(162)" in layout and "scaled(160)" in layout, "阅读记录概览/趋势高度被改动"
 assert "math.min(top_count or 0, 5)" in layout, "阅读记录排行上限不是 5 本（0.6.291 由 4 扩到 5）"
 assert "max_list_h = max_list_h" in layout, "阅读记录排行可用高度没回传给渲染侧（0.6.291）"

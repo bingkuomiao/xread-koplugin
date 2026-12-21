@@ -3,7 +3,7 @@
 -- 所以放在同一模块里，log_tap 不再是 main.lua 的局部状态。
 local logger = require("logger")
 local util = require("util")
-local WallClock = require("xread.core.wall_clock")
+local WallClock = require("xread.core.timer")
 local Paths = require("xread.core.paths")
 local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")

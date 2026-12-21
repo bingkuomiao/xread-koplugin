@@ -23,7 +23,7 @@ def read(rel):
 info = read("xread/panels/info_panel.lua")
 
 # 根因前提：CloseButton 的 onTap 调 callback 后 return true 吞掉 tap
-uc = read("xread/panels/ui_common.lua")
+uc = read("xread/uikit/ui_common.lua")
 cbtn = uc[uc.index("function CloseButton:onTap()"):]
 assert "self.callback()" in cbtn and "return true" in cbtn, "CloseButton 未吞掉 tap（根因前提变化）"
 
@@ -43,11 +43,11 @@ assert "Repaint.setDirty(d, Repaint.panel_mode(), rect)" in info, "InfoPanel 原
 
 # 版本号
 meta = read("_meta.lua")
-assert 'version = "0.8.12"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.13"' in meta, "版本号未推进到 0.7.92"
 
 # 语法
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/info_panel.lua", "xread/panels/ui_common.lua", "_meta.lua"):
+for rel in ("xread/panels/info_panel.lua", "xread/uikit/ui_common.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

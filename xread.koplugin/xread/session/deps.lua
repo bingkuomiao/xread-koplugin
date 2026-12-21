@@ -52,5 +52,5 @@ D.readable_error = LocalUtil.readable_error
 D.readable_error_parts = LocalUtil.readable_error_parts
 D.reapSubProcess = LocalUtil.reapSubProcess
 D.reapSubProcessAsync = LocalUtil.reapSubProcessAsync
-D.wallClock = require("xread.core.wall_clock").now
+D.wallClock = require("xread.core.timer").now
 return D

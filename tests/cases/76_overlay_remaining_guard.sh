@@ -21,7 +21,7 @@ toolbar = read("xread/uikit/reader_toolbar.lua")
 main = read("main.lua")
 # 0.6.287：目录页入口已从 main 搬到 xread/host/catalog.lua，弹层断言改指该文件
 catalog = read("xread/host/catalog.lua")
-overlay = read("xread/panels/overlay.lua")
+overlay = read("xread/uikit/overlay.lua")
 
 # 快捷面板：关闭走 Overlay，show 也不再直接 UIManager:show(panel)
 assert 'Overlay.close(self, { channel = "quick_panel" })' in quick
@@ -49,7 +49,7 @@ print("overlay_remaining=3")
 PY
 [ "$?" -eq 0 ] || fail "剩余弹层未完成迁移"
 
-for f in xread/reader/quick_panel.lua xread/reader/reader_toolbar_ui.lua xread/uikit/reader_toolbar.lua xread/panels/overlay.lua main.lua; do
+for f in xread/reader/quick_panel.lua xread/reader/reader_toolbar_ui.lua xread/uikit/reader_toolbar.lua xread/uikit/overlay.lua main.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

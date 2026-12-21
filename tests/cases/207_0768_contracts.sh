@@ -38,7 +38,7 @@ assert "d._xread_refresh_mode = panel_mode" in modal, "Modal 未记录面板刷�
 assert "show_mode = panel_mode" in modal, "Modal 未用 panel_mode 上屏"
 assert "Repaint.after(" not in code(modal), "Modal 关闭仍在补 Repaint.after 整屏 full"
 
-overlay = read("xread/panels/overlay.lua")
+overlay = read("xread/uikit/overlay.lua")
 assert "if opts.commit ~= false then Repaint.commit() end" not in overlay, "Overlay show 后仍默认整屏 full commit"
 assert "Repaint.resume_deferred()" in overlay, "Overlay 未解冻 defer 关闭（会由 watchdog 补整屏 full）"
 assert 'if opts.show_mode == nil then opts.show_mode = opts.repaint_mode or "ui" end' in overlay, "Overlay 未默认 ui 上屏"
@@ -55,7 +55,7 @@ assert "dismissable = false" in toast, "进度卡仍可点外关闭"
 assert "block_back = true" in toast, "进度卡返回键仍可收卡"
 assert "Repaint.after(" not in code(toast), "ProgressToast 关窗仍补 Repaint.after（连闪两下）"
 
-card = read("xread/panels/dialog_card.lua")
+card = read("xread/uikit/dialog_card.lua")
 redraw = card[card.index("function Card:_redrawAfterRebuild"):card.index("function Card:setContent")]
 assert '"full"' not in redraw, "Card 重建仍会用整屏 full"
 assert 'Repaint.setDirty("all", mode or "ui", rect)' in code(redraw), "Card 重建未按卡片区域可配置刷新"
@@ -86,8 +86,8 @@ assert "download_start stem=%s task=%s init=%d/%d" in dl, "缺少下载开始验
 # 语法校验
 import subprocess
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/modal.lua", "xread/panels/overlay.lua", "xread/uikit/repaint.lua",
-            "xread/panels/progress_toast.lua", "xread/panels/dialog_card.lua",
+for rel in ("xread/uikit/modal.lua", "xread/uikit/overlay.lua", "xread/uikit/repaint.lua",
+            "xread/panels/progress_toast.lua", "xread/uikit/dialog_card.lua",
             "xread/feature/cache/download.lua", "xread/reader/reader_toolbar_ui.lua",
             "xread/home/home_view.lua", "xread/book/book_export.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)

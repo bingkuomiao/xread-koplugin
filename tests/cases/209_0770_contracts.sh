@@ -64,7 +64,7 @@ assert "d._xread_refresh_mode = panel_mode" in modal, "Modal 未记录面板刷�
 assert "show_mode = panel_mode" in modal and "repaint_mode = panel_mode" in modal, "Modal 未用 panel_mode 上屏/标脏"
 assert "UIManager:close(d, clean_mode" in modal, "Modal 兜底关闭未用清底模式"
 assert 'Repaint.setDirty("all", clean_mode' in modal, "Modal 关闭标脏未用清底模式"
-overlay = read("xread/panels/overlay.lua")
+overlay = read("xread/uikit/overlay.lua")
 assert "widget._xread_refresh_mode" in overlay, "Overlay.close 未沿用面板模式"
 assert 'opts.repaint_mode or "ui"' in overlay, "Overlay.show 未接受 repaint_mode"
 for rel in ("xread/book/book_settings_panel.lua", "xread/menus/cache.lua",
@@ -100,7 +100,7 @@ for rel in ("xread/panels/wifi_info.lua", "xread/feature/feature_font.lua",
             "xread/book/book_settings_panel.lua", "xread/reader/reader_toolbar_ui.lua",
             "xread/reader/quick_panel.lua", "xread/feature/feature_book_settings.lua",
             "xread/uikit/engine_progress.lua", "xread/uikit/repaint.lua",
-            "xread/uikit/modal.lua", "xread/panels/overlay.lua",
+            "xread/uikit/modal.lua", "xread/uikit/overlay.lua",
             "xread/menus/cache.lua", "xread/menus/server.lua",
             "xread/menus/settings.lua", "xread/panels/form_panel.lua",
             "xread/uikit/full_shelf_view.lua",

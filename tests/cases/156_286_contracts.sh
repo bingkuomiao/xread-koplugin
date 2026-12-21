@@ -113,7 +113,7 @@ for key in ("catalog.jump_debounce", "catalog.switch_fallback"):
     assert key in cat, f"catalog 丢了定时器键 {key}"
 
 # ---------- 5) 搬走后 main 的死 require 已清 ----------
-for line in ('local Layout = require("xread.panels.layout")',
+for line in ('local Layout = require("xread.uikit.layout")',
              'local MiuiShelf = require("xread.uikit.full_shelf_view")',
              'local BookMap = require("xread.uikit.book_map")',
              'local CatalogView = require("xread.book.catalog_view")'):

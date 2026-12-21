@@ -1,0 +1,59 @@
+#!/bin/bash
+# TC-250 0.8.13：架构收敛第九批（uikit 基础层收口 / 死模块清理 / 计时模块合并 / 插件管理行高适配）
+CASE_ID="250_0813_arch_convergence"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-250 0.8.13 架构收敛第九批"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import subprocess, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+def read(rel):
+    return (root / rel).read_text(encoding="utf-8")
+
+META = read("_meta.lua")
+assert 'version = "0.8.13"' in META, "版本号未推进到 0.8.13"
+
+moved = ("layout", "ui_common", "overlay", "dialog_card", "card_text", "card_autotest")
+for name in moved:
+    assert (root / "xread/uikit" / (name + ".lua")).is_file(), "uikit 缺少迁移模块: " + name
+    assert not (root / "xread/panels" / (name + ".lua")).exists(), "panels 仍残留旧路径: " + name
+
+old_strings = ["xread.panels." + n for n in moved] + ["xread/panels/" + n + ".lua" for n in moved]
+for p in list(root.glob("xread/**/*.lua")) + [root / "main.lua"]:
+    text = p.read_text(encoding="utf-8", errors="ignore")
+    for needle in old_strings:
+        assert needle not in text, f"{p.relative_to(root)} 仍引用旧模块 {needle}"
+
+for p in root.glob("xread/uikit/**/*.lua"):
+    text = p.read_text(encoding="utf-8", errors="ignore")
+    assert 'xread.panels.' not in text and 'xread/panels/' not in text, f"uikit 仍反向依赖 panels: {p.relative_to(root)}"
+
+assert not (root / "xread/menus/json.lua").exists(), "死模块 menus/json.lua 未删除"
+assert not (root / "xread/core/wall_clock.lua").exists(), "已合并的 core/wall_clock.lua 未删除"
+for p in list(root.glob("xread/**/*.lua")) + [root / "main.lua", root / "dev/autotest_home_flow.lua"]:
+    text = p.read_text(encoding="utf-8", errors="ignore")
+    assert "xread.core.wall_clock" not in text, f"{p.relative_to(root)} 仍引用 wall_clock"
+
+timer = read("xread/core/timer.lua")
+assert "function M.now()" in timer and "ffiutil.gettime()" in timer, "core/timer 未承接墙钟 now()"
+
+up = read("xread/menus/update.lua")
+assert 'row_h = math.min(row_h, Screen:scaleBySize(34))' in up, "插件管理行高未回收到 34（一屏放不下）"
+assert 'SettingRows.segButton(Font:getFace("cfont", 17))' in up, "同步按钮字号未保持 17"
+
+lj = "/opt/koreader/lib/koreader/luajit"
+for rel in tuple("xread/uikit/%s.lua" % n for n in moved) + (
+        "xread/core/timer.lua", "xread/menus/update.lua", "main.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
+
+print("arch_0813=1 moved=6 dead_removed=2 timer_now=1")
+PY
+[ "$?" -eq 0 ] || fail "0.8.13 架构收敛契约未通过"
+
+case_finish

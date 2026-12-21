@@ -1,4 +1,4 @@
--- xread.koplugin/xread/panels/overlay.lua
+-- xread.koplugin/xread/uikit/overlay.lua
 --
 -- 六套浮层（提示卡、进度卡、模态面板、更多面板、目录、快捷面板）渲染内容各不相同，
 -- 但「上屏」这一步逐字重复：单实例替换、与卡片注册表互斥、show 前清底、show 后
@@ -42,7 +42,7 @@ function M.close(widget, opts)
         live_by_channel[channel] = nil
     end
     if opts.untrack ~= false then
-        Safe.safe(function() require("xread.panels.dialog_card").untrack(widget) end)
+        Safe.safe(function() require("xread.uikit.dialog_card").untrack(widget) end)
     end
     widget._closed = true
     local close_mode = widget._xread_refresh_mode or "ui"
@@ -99,7 +99,7 @@ function M.show(widget, opts)
         -- 关键：新 widget 在 Card:init 时已经进注册表，若这里不把它作为 keep，
         -- dismissAll 会立刻把它自己 close 掉（_closed=true）。随后仍然 show，
         -- 得到一张「已关闭」的卡：按钮/✕ 再调 close() 会被 _closed 直接 return，
-        Safe.safe(function() require("xread.panels.dialog_card").dismissAll(widget, true) end)
+        Safe.safe(function() require("xread.uikit.dialog_card").dismissAll(widget, true) end)
     end
     -- 0.7.68：非整页弹层不再默认整屏 full（e-ink 每次 full 都是一次黑闪）：
     --   · baseline 仅显式要求时提交（整屏面板清底用）；
@@ -117,7 +117,7 @@ function M.show(widget, opts)
     if widget._closed then
         widget._closed = false
         Err.safe("ui", "overlay.retrack", nil,
-            function() require("xread.panels.dialog_card").track(widget) end)
+            function() require("xread.uikit.dialog_card").track(widget) end)
     end
     if opts.show_mode == nil then opts.show_mode = opts.repaint_mode or "ui" end
     -- 卡片（MessageBox/ProgressToast）只画中间一块白卡，不带整屏遮罩：

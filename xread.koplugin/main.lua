@@ -24,7 +24,7 @@ local Paths        = require("xread.core.paths")
 local Client = require("xread.net.client")
 local CoverCache = require("xread.cache.cover_cache")
 local ChapterCache = require("xread.cache.chapter_cache")
-local WallClock = require("xread.core.wall_clock")
+local WallClock = require("xread.core.timer")
 local wallClock = WallClock.now
 local MetaCache = require("xread.cache.meta_cache")
 local Repaint = require("xread.uikit.repaint")
@@ -234,7 +234,7 @@ function XRead:init()
     end
     SHARED.fm = self
     guard(function() require("xread.menus.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.panels.pinlock_screen") } end)
-    guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.panels.layout") } end)
+    guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.uikit.layout") } end)
     guard(function() require("xread.menus.autosleep").setup(self) end)
     guard(function() self:applyBootTarget() end)
     guard(function() self:warmup() end)
