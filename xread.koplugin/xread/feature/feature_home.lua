@@ -396,18 +396,14 @@ function M.setup(env)
         return false
     end
     function XRead:openReaderMenuFromHome()
-        -- 直接调菜单对象的 onShowMenu：以前广播 Event("ShowMenu")，
         local function top_widget()
             local stack = UIManager._window_stack or {}
             local last = stack[#stack]
             return last and last.widget or nil
         end
-        -- 返回首页后 Context/SHARED.ui 可能仍指着已经关闭的 ReaderUI；此时真正
-        -- 还活着的是 KOReader 新建的 FileManager。必须把它也放进候选，否则点
-        -- 「阅读X」会一直落到下面的兜底提示。
+        -- 返回首页后 Context/SHARED.ui 可能仍指着已关闭的 ReaderUI；真正还活着的是 FileManager，必须也进候选。
         local ok_fm, FileManager = Safe.probe(require, "apps/filemanager/filemanager")
         local fm_inst = ok_fm and FileManager and FileManager.instance or nil
-        -- 启动目标直接进「我的首页」时，进程里可能从没建过 FileManager，
         local fm_ready = fm_inst and type(fm_inst.menu) == "table"
             and type(fm_inst.menu.onShowMenu) == "function"
         if ok_fm and FileManager and not fm_ready then
@@ -419,9 +415,7 @@ function M.setup(env)
         local function add_candidate(ui)
             if type(ui) ~= "table" then return end
             local menu = type(ui.menu) == "table" and ui.menu or nil
-            -- 已退出窗口栈的 ReaderUI 即使 document 还没释放，它的 ReaderMenu
-            -- 也没有可挂载的页面；调用只会静默失败。FileManagerMenu 没有
-            -- readermenu，不受这条影响。
+            -- 已退出窗口栈的 ReaderUI（即使 document 未释放）调 ReaderMenu 只会静默失败；FileManagerMenu 不受影响。
             local reader_menu = menu and tostring(menu.name or ""):lower():find("readermenu", 1, true)
             if reader_menu and not Context.in_stack(ui) then
                 logger.dbg("xread menu candidate skip off-stack ReaderUI")
@@ -478,9 +472,7 @@ function M.setup(env)
                 end
             end
         end
-        -- 全部失败时给一条看得见的提示。以前这里兜底再弹一次「更多」面板，
-        -- 而调用方往往就是「更多」面板里的「系统管理」：面板关了又开出同一个，
-        -- 屏幕上毫无变化 —— 用户看到的就是「点系统管理没反应」。
+        -- 全部失败时给一条可见提示；不重弹「更多」，否则会像点系统管理没反应。
         if Autotest.enabled() then Autotest.log("header_title fallback notice") end
         MessageBox.toast(_("系统菜单暂时打不开，请稍后再试"), 3)
     end
@@ -495,6 +487,14 @@ function M.setup(env)
             if ticks > 62 then return end          -- 0.4s × 62 ≈ 25s
             local still_open = type(menu) == "table" and menu.menu_container ~= nil
             if still_open then
+                Repaint.debounce("home.menu_close_repaint", 0.4, tick)
+                return
+            end
+            local home = self._home_view
+            if home and home._miu_closed then return end
+            local stack = UIManager._window_stack or {}
+            local top = stack[#stack] and stack[#stack].widget
+            if home and top and top ~= home then
                 Repaint.debounce("home.menu_close_repaint", 0.4, tick)
                 return
             end

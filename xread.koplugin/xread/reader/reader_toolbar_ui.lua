@@ -168,13 +168,13 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         },
         typeset = {
             font = {
-                label = _("字号"), value = fontLabel(),
+                label = _("字号"), value = fontLabel(), direct = true,
                 callback = function() self:showBookSettingsPanel() end,
                 on_decrease = function() self:changeFontSize(-1); return fontLabel() end,
                 on_increase = function() self:changeFontSize(1); return fontLabel() end,
             },
             spacing = {
-                label = _("行距"), value = spacingLabel(),
+                label = _("行距"), value = spacingLabel(), direct = true,
                 callback = function() self:showBookSettingsPanel() end,
                 on_decrease = function() self:changeLineSpacing(-10); return spacingLabel() end,
                 on_increase = function() self:changeLineSpacing(10); return spacingLabel() end,
@@ -193,7 +193,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             { icon = "refresh", label = _("刷新"),
               callback = function() self:refreshCurrentChapter() end },
             { icon = "sync", label = _("切换"), callback = function() self:switchBookSource() end },
-            { icon = "settings", label = _("设置"), callback = function() self:showBookSettingsPanel() end },
+            { icon = "settings", label = _("设置"), direct = true, callback = function() self:showBookSettingsPanel() end },
         },
     }
     return opts
@@ -413,7 +413,7 @@ function _showLegacyQuickPanel(self)
         show_mode = "ui",
     })
 end
--- ---------- 阅读点击分区：上 1/3 上一页、下 1/3 下一页、中间 1/3 调出配置菜单 ----------
+-- ---------- 阅读点击分区：上下各 2/5 翻页、中间 1/5 调出配置菜单 ----------
 -- 翻页分区方案：act -1=上一页 0=呼出工具栏 1=下一页
 -- mode key 存设置 page_mode，翻页管理页展示同款描述
 -- 四种方案都固定拆成 4 个分区、铺满整屏、id 不变（切方案只是重新注册覆盖旧矩形）
@@ -421,34 +421,34 @@ local PAGE_MODES = {
     default = { label = _("上下分区 · 点中间呼出工具栏"),
         desc = _("上点上一页 · 下点下一页"),
         zones = {
-            { x = 0, y = 0, w = 1/2, h = 1/3, act = -1 },
-            { x = 1/2, y = 0, w = 1/2, h = 1/3, act = -1 },
-            { x = 0, y = 1/3, w = 1, h = 1/3, act = 0 },
-            { x = 0, y = 2/3, w = 1, h = 1/3, act = 1 },
+            { x = 0, y = 0, w = 1/2, h = 2/5, act = -1 },
+            { x = 1/2, y = 0, w = 1/2, h = 2/5, act = -1 },
+            { x = 0, y = 2/5, w = 1, h = 1/5, act = 0 },
+            { x = 0, y = 3/5, w = 1, h = 2/5, act = 1 },
         } },
     left_right = { label = _("左右分区 · 点中间呼出工具栏"),
         desc = _("左点上一页 · 右点下一页"),
         zones = {
-            { x = 0, y = 0, w = 1/3, h = 1, act = -1 },
-            { x = 1/3, y = 0, w = 1/3, h = 1, act = 0 },
-            { x = 2/3, y = 0, w = 1/6, h = 1, act = 1 },
-            { x = 5/6, y = 0, w = 1/6, h = 1, act = 1 },
+            { x = 0, y = 0, w = 2/5, h = 1, act = -1 },
+            { x = 2/5, y = 0, w = 1/5, h = 1, act = 0 },
+            { x = 3/5, y = 0, w = 1/5, h = 1, act = 1 },
+            { x = 4/5, y = 0, w = 1/5, h = 1, act = 1 },
         } },
     top_left = { label = _("左上分区 · 点中间呼出工具栏"),
         desc = _("左上点上一页 · 其余点下一页"),
         zones = {
-            { x = 0, y = 0, w = 1/2, h = 1/3, act = -1 },
-            { x = 1/2, y = 0, w = 1/2, h = 1/3, act = 1 },
-            { x = 0, y = 1/3, w = 1, h = 1/3, act = 0 },
-            { x = 0, y = 2/3, w = 1, h = 1/3, act = 1 },
+            { x = 0, y = 0, w = 1/2, h = 2/5, act = -1 },
+            { x = 1/2, y = 0, w = 1/2, h = 2/5, act = 1 },
+            { x = 0, y = 2/5, w = 1, h = 1/5, act = 0 },
+            { x = 0, y = 3/5, w = 1, h = 2/5, act = 1 },
         } },
     top_right = { label = _("右上分区 · 点中间呼出工具栏"),
         desc = _("右上点上一页 · 其余点下一页"),
         zones = {
-            { x = 0, y = 0, w = 1/2, h = 1/3, act = 1 },
-            { x = 1/2, y = 0, w = 1/2, h = 1/3, act = -1 },
-            { x = 0, y = 1/3, w = 1, h = 1/3, act = 0 },
-            { x = 0, y = 2/3, w = 1, h = 1/3, act = 1 },
+            { x = 0, y = 0, w = 1/2, h = 2/5, act = 1 },
+            { x = 1/2, y = 0, w = 1/2, h = 2/5, act = -1 },
+            { x = 0, y = 2/5, w = 1, h = 1/5, act = 0 },
+            { x = 0, y = 3/5, w = 1, h = 2/5, act = 1 },
         } },
 }
 -- 实际拿到 nil，点首页设置直接 pairs(nil) 崩溃。导出唯一表，禁止再复制。

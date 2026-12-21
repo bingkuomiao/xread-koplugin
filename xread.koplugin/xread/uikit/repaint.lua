@@ -402,6 +402,10 @@ function M.screen_fingerprint()
     if not ok then return nil, tostring(res) end
     return res, why
 end
+local function input_frame()
+    local ok, n = probe(function() return require("xread.core.idle").frame() end)
+    return ok and tonumber(n) or nil
+end
 function M.full_if_changed(key, delay, baseline)
     key = tostring(key or "")
     if key == "" then return end
@@ -416,8 +420,10 @@ function M.full_if_changed(key, delay, baseline)
             _watch[key] = st
         end
     end
+    if st.frame == nil then st.frame = input_frame() end
     M.debounce(key, delay, function()
         if _watch[key] ~= st then return end
+        if st.frame ~= nil and input_frame() ~= st.frame then st.skipped = st.skipped + 1; return end
         local h = M.screen_fingerprint()
         if h == nil or st.base == nil then
             if h ~= nil then st.base = h end

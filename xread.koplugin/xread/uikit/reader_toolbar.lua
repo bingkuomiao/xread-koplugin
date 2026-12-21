@@ -366,7 +366,7 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
     local tap = TapBox:new{
         dimen = Geom:new{w = width, h = height},
         enabled = enabled,
-        callback = function() activate(entry.callback, entry.label or "功能") end,
+        callback = function() activate(entry.callback, entry.label or "功能", entry.direct == true) end,
         hold_callback = entry.hold_callback and function() hold_activate(entry.hold_callback, entry.label or "功能") end or nil,
     }
     tap[1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, content}
@@ -402,18 +402,13 @@ function Toolbar:_activate(action, label, direct)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
     self.action_locked = true
     logger.info("[XRead][ReaderToolbar] tapped", tostring(label or "unknown"))
-    -- 0.6.217：direct=true 的动作（目前只有「首页」）不再走 _close → after_close
-    -- 的「先关面板、两拍后再执行」链路。那样用户会先看到面板收起、正文露出，
-    -- 然后才切首页。这里先以 repaint=false 摘掉面板，并由 onCloseWidget 跳过
-    -- DialogTransition 的旧画面恢复；action 内部会建好首页再关 ReaderUI，
-    -- 最后统一 Repaint.commit，一次落到首页。
+    -- direct=true（首页、设置类面板）先以 repaint=false 摘面板并跳过 after_close；冻屏执行 action，再 resume 一次整体上屏。
     if direct == true and type(action) == "function" then
         self.pending_action = nil
         self.closed = true
         self._xread_skip_transition = true
+        DialogTransition.cancel_pending(); Repaint.cancel_paint("dialog.restore")
         if live_toolbar == self then live_toolbar = nil end
-        -- 冻结上屏：摘面板、建首页、关 ReaderUI 都在屏不刷的状态下完成，
-        -- 最后 resume 一次整屏 full，直接把首页画出来，中间不出现正文帧。
         local freeze_gen = Repaint.suspend_render(3)
         Overlay.close(self, { channel = "toolbar", repaint = false })
         local ok, err = Err.safe("ui", "reader_toolbar.home_direct",
@@ -615,7 +610,7 @@ function Toolbar:_content_row(root, entries, x, y, width, height)
         root[#root + 1] = OffsetContainer:new{
             x_off = cell_x, y_off = y,
             plain_action_item(entry, actual_w, height,
-                function(action, label) self:_activate(action, label) end,
+                function(action, label, direct) self:_activate(action, label, direct) end,
                 function(action, label) self:_activate_hold(action, label) end),
         }
     end
@@ -631,7 +626,7 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
     local label_tap = TapBox:new{
         dimen = Geom:new{w = label_w, h = height},
         enabled = type(setting.callback) == "function",
-        callback = function() self:_activate(setting.callback, setting.label or "设置") end,
+        callback = function() self:_activate(setting.callback, setting.label or "设置", setting.direct == true) end,
     }
     -- 内缩，「字号/行距」文字左边缘就与上下图标行的首格图标左边缘齐平）。
     -- 默认仍居中，其它调用点行为不变。
@@ -770,7 +765,7 @@ function Toolbar:_device_row(root, entries, x, y, width, height)
             -- 与上一行图标行同款渲染：原来这行用小图标 + 小字，和上面 5 个大图标
             -- 上下对照显得参差不齐；统一视觉重量后整块更整齐。
             plain_action_item(entry, actual_w, height,
-                function(action, label) self:_activate(action, label) end,
+                function(action, label, direct) self:_activate(action, label, direct) end,
                 function(action, label) self:_activate_hold(action, label) end),
         }
     end
