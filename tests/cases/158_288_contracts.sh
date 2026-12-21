@@ -53,16 +53,16 @@ assert "local Ctx = env.Ctx" in cat, "catalog 没接住 env.Ctx"
 for fn in ("chapterCacheState", "_notifyCatalogCache"):
     assert ("function XRead:%s(" % fn) not in mc, f"main 又把 {fn} 写回来了"
     assert ("function XRead:%s(" % fn) in cat, f"catalog 里没有 {fn}"
-assert 'require("xread.feature.feature_chapter_state")' not in mc, "main 又静态 require 了 feature_chapter_state"
+assert 'require("xread.cache.chapter_state")' not in mc, "main 又静态 require 了 chapter_state"
 # catalog 里必须是懒加载（加载期不引 feature 层，避免装配顺序坑）
 assert "local function chapterState()" in cat, "catalog 没有 chapterState 懒加载器"
 # 0.7.0：0.6.298 起 state() 多带一个「这本书是不是漫画」的第五参，
-# 断言改成前缀匹配，只关心「必须经 Ctx 交给 feature_chapter_state」这件事。
+# 断言改成前缀匹配，只关心「必须经 Ctx 交给 chapter_state」这件事。
 assert "chapterState().state(self, Ctx, book, i, chapters" in cat, "chapterCacheState 没走 Ctx"
 assert "chapterState().notify(self, Ctx)" in cat, "_notifyCatalogCache 没走 Ctx"
-# 静态 require 面里不许出现 feature_chapter_state（只有函数体内 require）
-assert not re.search(r'^local \w+ = require\("xread\.feature_chapter_state"\)', cat, re.M), \
-    "catalog 在加载期静态 require 了 feature_chapter_state"
+# 静态 require 面里不许出现 chapter_state（只有函数体内 require）
+assert not re.search(r'^local \w+ = require\("xread\.chapter_state"\)', cat, re.M), \
+    "catalog 在加载期静态 require 了 chapter_state"
 
 # ---------- 4) 五条夹具用例必须脱网 ----------
 FIXTURED = ["02_reading_open", "04_catalog", "12_catalog_jump_footer",

@@ -15,7 +15,7 @@ local Client = require("xread.net.client"); local Net = require("xread.net.api")
 local Repaint = require("xread.xreadui.repaint")
 local BookFilter = require("xread.data.book_filter")
 local SHARED = require("xread.core.shared")
-local EngineProgress = require("xread.reader.engine_progress")
+local EngineProgress = require("xread.xreadui.engine_progress")
 local Screen = require("device").screen
 local lfs = require("libs/libkoreader-lfs")
 local LocalUtil = require("xread.core.local_util")

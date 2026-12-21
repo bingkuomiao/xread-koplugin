@@ -20,7 +20,7 @@
   "xread/menus/cache.lua|dialogor\"all\",\"ui\"": 2,
   "xread/menus/settings.lua|\"all\",\"ui\"": 1,
   "xread/menus/test.lua|dialog,\"ui\"": 1,
-  "xread/quick/quick_panel.lua|self,\"ui\"": 2,
+  "xread/reader/quick_panel.lua|self,\"ui\"": 2,
   "xread/quick/reader_page.lua|footer,\"ui\"": 1,
   "xread/reader/reader_toolbar_ui.lua|panel,function()return\"ui\",panel.panel_dimenend": 1,
   "xread/ui/dialog_card.lua|\"all\",mode": 1,

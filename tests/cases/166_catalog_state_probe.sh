@@ -21,7 +21,7 @@ package.loaded["xread.cache.comic_cache"] = {
 }
 package.loaded["xread.core.paths"] = { bookDir = function() return "/tmp/xread-probe" end }
 
-local Fs = require("xread.feature.feature_chapter_state")
+local Fs = require("xread.cache.chapter_state")
 
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 
@@ -90,7 +90,7 @@ assert host.count("function(i, is_comic) return self:chapterCacheState(book, i, 
 assert "function XRead:chapterCacheState(book, i, chapters, is_comic)" in host, \
     "chapterCacheState 没转发 is_comic"
 
-fs = (root / "xread/feature/feature_chapter_state.lua").read_text(encoding="utf-8")
+fs = (root / "xread/cache/chapter_state.lua").read_text(encoding="utf-8")
 assert "function M.state(self, ctx, book, i, chapters, is_comic)" in fs, "state 签名没加 is_comic"
 
 cc = (root / "xread/cache/chapter_cache.lua").read_text(encoding="utf-8")

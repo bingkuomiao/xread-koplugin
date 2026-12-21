@@ -39,14 +39,14 @@ bsp = read("xread/book/book_settings_panel.lua")
 assert "22, 23, 24" in bsp, "字号预设列表未加入 23"
 rt = read("xread/reader/reader_toolbar_ui.lua")
 assert rt.count("local font_size = 23") == 2, "工具栏字号兜底未全部改为 23"
-qp = read("xread/quick/quick_panel.lua")
+qp = read("xread/reader/quick_panel.lua")
 assert "font_size = 23" in qp and "font_size or 23" in qp, "快捷面板字号兜底未改为 23"
 
 # ③ 引擎加载进度默认隐藏
 fbs = read("xread/feature/feature_book_settings.lua")
 assert 'getSetting("open_progress", "hide")' in fbs, "openProgressMode 默认值不是 hide"
 assert 'if v ~= "center" then v = "hide" end' in fbs, "openProgressMode 非法值回退不是 hide"
-ep = read("xread/reader/engine_progress.lua")
+ep = read("xread/xreadui/engine_progress.lua")
 assert 'local mode = "hide"' in ep, "engine_progress 模块默认不是 hide"
 assert 'v = "hide"' in ep, "engine_progress 非法值回退不是 hide"
 main = read("main.lua")
@@ -98,8 +98,8 @@ assert "xread.feature.feature_kindle_cover" not in main, "不应新增 feature_k
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/ui/wifi_info.lua", "xread/feature/feature_font.lua",
             "xread/book/book_settings_panel.lua", "xread/reader/reader_toolbar_ui.lua",
-            "xread/quick/quick_panel.lua", "xread/feature/feature_book_settings.lua",
-            "xread/reader/engine_progress.lua", "xread/xreadui/repaint.lua",
+            "xread/reader/quick_panel.lua", "xread/feature/feature_book_settings.lua",
+            "xread/xreadui/engine_progress.lua", "xread/xreadui/repaint.lua",
             "xread/xreadui/modal.lua", "xread/ui/overlay.lua",
             "xread/menus/cache.lua", "xread/menus/server.lua",
             "xread/menus/settings.lua", "xread/ui/form_panel.lua",

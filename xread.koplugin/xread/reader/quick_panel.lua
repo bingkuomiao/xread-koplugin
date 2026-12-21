@@ -1,6 +1,7 @@
 local Safe = require("xread.core.err").scope("quickpanel")
 local Layout = require("xread.ui.layout")   -- 0.6.232：布局统一实现
--- xread.koplugin/xread/quick/quick_panel.lua
+-- xread.koplugin/xread/reader/quick_panel.lua
+-- 0.8.2 架构收敛第五批：从 quick 层迁入 reader 层（正文中部轻点浮层），解除 reader↔quick 层间反向依赖。
 -- 轻点屏幕中间呼出的浮动面板（自绘样式）：
 -- 圆角白卡 + 两条滑块（章节进度 / 字号）+ 3×4 图标网格。
 local UICommon        = require("xread.ui.ui_common")

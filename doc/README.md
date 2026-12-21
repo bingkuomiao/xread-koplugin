@@ -20,14 +20,14 @@ xread-koplugin/
       core/              零件层：plugin_host（装配面）、poll / timer / plog / paths / json、
                          err / util / zh_convert，以及 shared（状态契约）与 trace（诊断追踪）
       net/               网络层：client（reader3 请求）、api、backend、backend_probe、async_http、http_client
-      cache/             缓存层：chapter_cache、comic_cache、cover_cache、cover_pipeline、meta_cache
+      cache/             缓存层：chapter_cache、chapter_state、comic_cache、cover_cache、cover_pipeline、meta_cache
       data/              数据层：json_cache.lua（缓存基类）、book_filter.lua（书籍类型过滤纯函数）
       host/              shelf_ui.lua / catalog.lua（书架与目录宿主）
       book/              书与视图：bookshelf_view、catalog_view、book_export、
                          book_intro、book_settings_panel、reading_stats
       home/              首页：layout / cards / home_screen / home_date / home_ticker
       reader/            阅读器侧：reader_footer / reader_night / reader_toolbar_ui /
-                         comic_layout / comic_plate / engine_progress
+                         quick_panel（正文中部快捷面板） / comic_layout / comic_plate
       session/           开书链路：open_book / open_chapter / prefetch / bg_cache
       feature/           功能适配层：feature_*（9 个，各自 expose setup）；
                          feature/cache/ 是书本缓存链路的四个装配块（remove / download /
@@ -37,7 +37,7 @@ xread-koplugin/
       ui/                面板基础件：layout、info_panel、form_panel、menu_builder、overlay、
                          dialog_card、message_box、more_panel、progress_toast
       xreadui/           xread 自绘视觉层（0.7.0 由 miui/ 改名）：tokens、图标、组件、
-                         书架/首页/工具栏视图
+                         书架/首页/工具栏视图、engine_progress（开书进度条重定位）
       menus.lua          菜单层合装入口（xread/ 根下唯一的散文件）
     dev/                 autotest 注入（boot / flows / home_flow）；只留在仓库，不进发布包
     resources/           图标资源（80 个文件）
@@ -116,7 +116,7 @@ cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
 
 | 限制 | 原因 | 影响 |
 | --- | --- | --- |
-| 章数 > 800 的长篇，目录灰底只按分片体积判断，不校验章节身份 | `feature_chapter_state.lua` 在 `#chapters > 800` 时把 url 置空；带 url 时 `chapter_cache:has` 要 `io.open` 读首行，几千章逐行 open 在 KPW3 上是秒级 | 目录重排 / 换源过的长篇，同序号的旧分片可能仍显示「已缓存」（灰底虚报）；点进去会重新抓取，正文不受影响 |
+| 章数 > 800 的长篇，目录灰底只按分片体积判断，不校验章节身份 | `chapter_state.lua` 在 `#chapters > 800` 时把 url 置空；带 url 时 `chapter_cache:has` 要 `io.open` 读首行，几千章逐行 open 在 KPW3 上是秒级 | 目录重排 / 换源过的长篇，同序号的旧分片可能仍显示「已缓存」（灰底虚报）；点进去会重新抓取，正文不受影响 |
 | 后台预取写分片不会即时刷新目录灰底 | 预取在 fork 子进程里，拿不到主进程 UI；0.6.298 起子进程写前直接摘掉 onPut 回调 | 灰底随轮询推进（活跃期 2s，静止 20s 后降为 4s），最多延迟一拍；累计静止 160s 自停后，需要一次翻页或重开目录才会继续 |
 
 ## 文档索引

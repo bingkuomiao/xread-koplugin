@@ -29,7 +29,7 @@ assert "self:close()" in stap and "card.dimen:contains" not in stap, \
     "阅读记录整屏页未支持点页面空白关闭"
 assert "function ReadingStats:onGesture" in stats and "self.ges_events = {}" in stats, \
     "阅读记录仍用 Tap 事件广播，空白点击会误触页签"
-qp = read("xread/quick/quick_panel.lua")
+qp = read("xread/reader/quick_panel.lua")
 assert "function QuickPanel:onGesture" in qp and "self.ges_events = {}" in qp, \
     "快捷面板仍用 Tap 事件广播，点空白会误触子控件"
 

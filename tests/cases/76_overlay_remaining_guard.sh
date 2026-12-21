@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-quick = read("xread/quick/quick_panel.lua")
+quick = read("xread/reader/quick_panel.lua")
 ui = read("xread/reader/reader_toolbar_ui.lua")
 toolbar = read("xread/xreadui/reader_toolbar.lua")
 main = read("main.lua")
@@ -49,7 +49,7 @@ print("overlay_remaining=3")
 PY
 [ "$?" -eq 0 ] || fail "剩余弹层未完成迁移"
 
-for f in xread/quick/quick_panel.lua xread/reader/reader_toolbar_ui.lua xread/xreadui/reader_toolbar.lua xread/ui/overlay.lua main.lua; do
+for f in xread/reader/quick_panel.lua xread/reader/reader_toolbar_ui.lua xread/xreadui/reader_toolbar.lua xread/ui/overlay.lua main.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

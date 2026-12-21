@@ -243,11 +243,11 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, o
     })
 end
 -- ---------- 章节缓存状态 / 目录灰底（0.6.288 从 main 下沉） ----------
--- 判定与刷新逻辑在 xread/feature/feature_chapter_state.lua（0.6.232 拆的）。这里只留委托，
+-- 判定与刷新逻辑在 xread/cache/chapter_state.lua（0.6.232 拆的）。这里只留委托，
 -- 与原来 main 里那两段逐字等价；区别是 ctx 由 env.Ctx 传入而不是读 main 的局部表。
 -- 懒加载：本文件加载期不 require feature 层，避免装配顺序与环形依赖。
 local function chapterState()
-    return require("xread.feature.feature_chapter_state")
+    return require("xread.cache.chapter_state")
 end
 -- 目录页预加载高亮：第 i 章正在后台缓存时返回 "active"
 function XRead:chapterCacheState(book, i, chapters, is_comic)

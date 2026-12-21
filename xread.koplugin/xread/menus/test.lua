@@ -181,7 +181,7 @@ function M.setup(env)
             if from_click and key == open_current then return end
             open_current = key
             self:saveSetting("open_progress", key)
-            Safe.safe(function() require("xread.reader.engine_progress").set_mode(key) end)
+            Safe.safe(function() require("xread.xreadui.engine_progress").set_mode(key) end)
             if open_btn then open_btn:setActive(key == "hide") end
             paint()
         end

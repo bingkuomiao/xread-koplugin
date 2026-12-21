@@ -72,7 +72,7 @@ tst = read("xread/menus/test.lua")
 assert "local HINT_FG = Blitbuffer.COLOR_BLACK" in tst, "测试管理状态/级别仍用灰色"
 assert "fgcolor = Blitbuffer.COLOR_GRAY," not in tst, "测试管理日志路径仍是灰色"
 
-qp = read("xread/quick/quick_panel.lua")
+qp = read("xread/reader/quick_panel.lua")
 counter = chunk(qp, "local counter = TextWidget:new{", "local close_w")
 assert "fgcolor = Blitbuffer.COLOR_BLACK" in counter, "快捷面板页码未改纯黑"
 assert not re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_GRAY", counter), "快捷面板页码仍是灰色"
@@ -98,7 +98,7 @@ for rel in ("xread/ui/wifi_info.lua", "xread/ui/message_box.lua", "xread/ui/dial
             "xread/ui/form_panel.lua", "xread/ui/menu_builder.lua",
             "xread/menus/settings.lua", "xread/book/book_settings_panel.lua",
             "xread/menus/cache.lua", "xread/menus/update.lua", "xread/menus/server.lua",
-            "xread/menus/test.lua", "xread/quick/quick_panel.lua", "xread/quick/footer.lua"):
+            "xread/menus/test.lua", "xread/reader/quick_panel.lua", "xread/quick/footer.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0769_contracts=1")

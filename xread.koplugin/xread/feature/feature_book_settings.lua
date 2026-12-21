@@ -87,7 +87,7 @@ function M.setup(env)
     -- KOReader 核心在加载/渲染超过 2 秒时画一条进度条，位置固定在屏幕左上角。
     -- 开书慢时（首次只有一章、要等后端与 crengine）它会长时间挂在首页上，
     -- 观感像残影/故障。这里给两种落点：居中显示 / 隐藏（0.7.70 起默认隐藏）。
-    -- 实现见 xread/reader/engine_progress.lua（替换 ReaderRolling.showEngineProgress）。
+    -- 实现见 xread/xreadui/engine_progress.lua（替换 ReaderRolling.showEngineProgress）。
     function XRead:openProgressMode()
         local v = tostring(self:getSetting("open_progress", "hide") or "hide")
         if v ~= "center" then v = "hide" end

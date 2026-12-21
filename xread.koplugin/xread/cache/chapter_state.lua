@@ -1,4 +1,5 @@
--- xread/feature/feature_chapter_state.lua
+-- xread.koplugin/xread/cache/chapter_state.lua
+-- 0.8.2 架构收敛第五批：从 feature 层迁入 cache 层，宿主目录页不再反向依赖 feature。
 -- 0.6.232：从 main.lua 拆出的「章节缓存状态判定 + 目录灰底刷新」（原
 -- XRead:chapterCacheState / XRead:_notifyCatalogCache）。两者只服务于目录页着色，
 -- 与文档打开流程无关，拆出后 main.lua 只留委托。

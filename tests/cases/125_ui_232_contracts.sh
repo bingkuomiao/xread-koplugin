@@ -14,7 +14,7 @@ check_file() {
 }
 check_file xread/feature/feature_open_html.lua
 check_file xread/feature/feature_mem_guard.lua
-check_file xread/feature/feature_chapter_state.lua
+check_file xread/cache/chapter_state.lua
 check_file xread/ui/layout.lua
 check_file xread/ui/menu_panel.lua
 check_file xread/menus/prelude.lua

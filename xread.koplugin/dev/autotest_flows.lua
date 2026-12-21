@@ -415,7 +415,7 @@ function M.run(ctx)
                         local ui = self._test_manage_ui
                         if ui and ui.set_open_progress then
                             ui.set_open_progress("hide", true)
-                            local EP = require("xread.reader.engine_progress")
+                            local EP = require("xread.xreadui.engine_progress")
                             autotest_mark(string.format("tm_switch mode=%s saved=%s",
                                 tostring(EP.get_mode()),
                                 tostring(self:getSetting("open_progress", ""))))

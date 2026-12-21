@@ -1,4 +1,5 @@
--- xread.koplugin/xread/reader/engine_progress.lua
+-- xread.koplugin/xread/xreadui/engine_progress.lua
+-- 0.8.2 架构收敛第五批：从 reader 层迁入 xreadui 视觉层，菜单不再跨层依赖 reader。
 -- 「开书 / 换章」引擎加载进度条的重定位。
 --
 -- 背景：这条进度条不是插件画的，而是 KOReader 核心的

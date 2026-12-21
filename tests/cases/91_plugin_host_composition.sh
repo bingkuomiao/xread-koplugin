@@ -101,7 +101,7 @@ check(vm and tuple(int(x) for x in vm.group(1).split('.')) >= (0, 6, 218), '版�
 # 0.6.242：装配动词全量收敛到 setup，install 只允许出现在非装配语义处（0 处）
 check(re.search(r'mount\(CORE_SPECS, \w+\(?env\)?, "core", "setup"\)', host),
       'host 未以 setup 装配 core')
-check('function M.set_mode(next_mode)' in (root / 'xread/reader/engine_progress.lua').read_text(encoding='utf-8'),
+check('function M.set_mode(next_mode)' in (root / 'xread/xreadui/engine_progress.lua').read_text(encoding='utf-8'),
       'engine_progress 未把运行时模式设置器改名为 set_mode')
 prod_install = []
 for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
