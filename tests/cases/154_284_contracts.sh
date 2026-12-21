@@ -55,8 +55,8 @@ for label in ("插件版本", "后端版本", "固件版本", "检查更新"):
 # 3) 死代码回流闸
 assert "strip_error_prefix" not in read("xread/core/local_util.lua"), "strip_error_prefix 死函数回流"
 assert "local function probe(" not in read("xread/reader/reader_toolbar_ui.lua"), "toolbar.probe 死包装回流"
-hv = read("xread/xreadui/home_view.lua")
-for dead in ('require("xread.core.autotest")', 'require("xread.xreadui.gesture_bridge")',
+hv = read("xread/home/home_view.lua")
+for dead in ('require("xread.core.autotest")', 'require("xread.home.gesture_bridge")',
              'require("xread.xreadui.pager")', 'require("xread.xreadui.shelf_progress")',
              'local T = require("ffi/util").template'):
     assert dead not in hv, f"home_view 死 require 回流：{dead}"

@@ -58,7 +58,7 @@ assert "IconRegistry.batteryKey(battery)" in layout, "首页 header 未按电量
 assert "Ui.icon(battery_icon_key" in layout, "首页 header 未使用 battery_icon_key"
 assert "_header_battery_icon_key=battery_icon_key" in layout, "首页未记录电池图标档位"
 
-hv = read("xread/xreadui/home_view.lua")
+hv = read("xread/home/home_view.lua")
 assert "battery_icon_changed" in hv, "首页电量跨档未触发布局重建"
 assert "IconRegistry.batteryKey(value)" in hv, "updateHeader 未计算新档位"
 
@@ -73,7 +73,7 @@ assert "function Ui.set_icon(align_widget, value, size, opts)" in ui, "缺少 Ui
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/wallpaper_sync.lua", "xread/menus/update.lua",
             "xread/xreadui/icon_registry.lua", "xread/xreadui/ui_components.lua",
-            "xread/home/layout.lua", "xread/xreadui/home_view.lua",
+            "xread/home/layout.lua", "xread/home/home_view.lua",
             "xread/xreadui/reader_toolbar.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

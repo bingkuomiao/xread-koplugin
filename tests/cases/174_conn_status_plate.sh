@@ -38,7 +38,7 @@ package.loaded["ui/uimanager"] = {
     end,
 }
 package.loaded["logger"] = { warn = function() end, info = function() end, dbg = function() end }
-package.loaded["xread.xreadui.home_view"] = {
+package.loaded["xread.home.home_view"] = {
     -- 生产实现是 HomeView.update_header(self, opts)：Safe.safe 不传 self，
     -- 所以这层桩要兼容「(opts)」与「(self, opts)」两种调用形态。
     update_header = function(a, b) note((b or a) and (b or a).sync_text) end,

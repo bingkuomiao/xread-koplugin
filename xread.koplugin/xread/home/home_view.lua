@@ -94,7 +94,7 @@ local function set_region_dirty(self, region)
         self._miu_occluded_stale = true
         return false
     end
-    UIManager:setDirty(self, function() return "ui", region end)
+    Repaint.setDirty(self, "ui", region)
     return true
 end
 function HomeWidget:_mark_dirty(kind, previous_region)
@@ -143,7 +143,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
             -- First surface uses the normal UI waveform so tab/source/page
             -- switching is responsive. A coalesced full cleanup runs only after
             -- the user stops switching, preserving final e-ink quality.
-            UIManager:setDirty(self,function() return "ui",region end)
+            Repaint.setDirty(self,"ui",region)
             local clean_region=region:copy()
             -- 低内存档（KPW3 等）用更长的补刷窗口：快速连切多个页签时把多次
             -- full 补刷合并成一次，少一次黑闪；补刷本身保留以清残影。
@@ -167,7 +167,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
             -- 统一交给 Repaint.debounce，连撤销次数一起记进 stats。
             Repaint.debounce("home.clean." .. tostring(self), clean_delay, task)
         else
-            UIManager:setDirty(self,function() return "ui",region end)
+            Repaint.setDirty(self,"ui",region)
         end
     else
         Repaint.setDirty(self, "ui", self.dimen or nil)
@@ -746,7 +746,7 @@ function HomeView.raise(skip_dirty)
         end
     end
     table.insert(stack, insert_at, window)
-    if skip_dirty~=true then UIManager:setDirty(live_widget, "ui") end
+    if skip_dirty~=true then Repaint.setDirty(live_widget, "ui") end
     return true
 end
 function HomeView.resume(opts)

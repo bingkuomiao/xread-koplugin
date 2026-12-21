@@ -33,7 +33,7 @@ for name in ("dlog", "dlogw", "dlogd", "tlog", "tlogd"):
     seg = seg[:seg.find("end")]
     assert ("emit(" in seg) or ("trace(" in seg), f"{name} 没走统一出口"
 
-hv = read("xread/xreadui/home_view.lua")
+hv = read("xread/home/home_view.lua")
 assert 'require("xread.home.cards")' in hv, "home_view 未接入 cards 模块"
 assert "local Cards = require" in hv, "cards 未做本地别名"
 assert "Cards.hero_card(" in (hv + read("xread/home/layout.lua")), "卡片调用未改走 Cards"
@@ -60,7 +60,7 @@ print("p_282_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.282 结构契约未通过"
 
-for f in xread/core/plog.lua xread/home/cards.lua xread/home/layout.lua xread/home/events.lua xread/xreadui/home_view.lua; do
+for f in xread/core/plog.lua xread/home/cards.lua xread/home/layout.lua xread/home/events.lua xread/home/home_view.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

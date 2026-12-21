@@ -107,7 +107,7 @@ for key in ("open_book.comic_guard", "open_chapter.switch_toast",
 # ---------- 7) 顺手修的两个存量 nil 崩溃不许回退 ----------
 assert "openHtmlModule().open(Mod232.ctx, self, path, after_open)" in main, \
     "OpenHtml 懒加载被改回裸调用（0.6.287 前的存量 nil 崩溃）"
-assert 'require("xread.xreadui.home_view").update_hero(hero2)' in read("xread/xreadui/hero_info.lua"), \
+assert 'require("xread.home.home_view").update_hero(hero2)' in read("xread/home/hero_info.lua"), \
     "hero_info 的 MiuiHome 懒加载被改回裸调用"
 
 print("session=%d deps=%d main=%d" % (len(mods), nlines(deps), n))

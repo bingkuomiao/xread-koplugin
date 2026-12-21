@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 LEGACY_CORE_EDGES = set()
 
 # 表现层不允许依赖功能装配层。
-UI_FORBIDDEN = {"feature", "menus", "session", "host"}
+UI_FORBIDDEN = {"feature", "menus", "session", "host", "book", "quick", "home", "reader", "net", "cache", "data"}
 # 基础设施层不允许反向依赖表现/页面/流程层。
 INFRA_FORBIDDEN = {"ui", "xreadui", "feature", "menus", "session", "host", "quick", "home", "reader"}
 

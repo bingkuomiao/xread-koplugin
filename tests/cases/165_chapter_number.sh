@@ -98,7 +98,7 @@ assert "CatalogView.chapterPos(chapters, dur + 1, total)" in cv, "目录左栏�
 assert "CatalogView.totalNo(chapters" in cv, "目录页头总数没走 totalNo"
 assert "CatalogView.chapterLabel(ch.title)" in cv, "目录行标题没归一章号"
 
-hero = (root / "xread/xreadui/hero_info.lua").read_text(encoding="utf-8")
+hero = (root / "xread/home/hero_info.lua").read_text(encoding="utf-8")
 # 0.7.17：原断言写的是 `"dur + 1)" in hero`，但 0.6.297 起源码就是
 # `chapterPos(hero_chapters, dur + 1, total)` —— 子串带右括号永远匹配不上，
 # 本用例自那时起就挂在静态段（和 TC-48 一样属于「改了没复跑」的欠账）。

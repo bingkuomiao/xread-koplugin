@@ -1,4 +1,4 @@
--- xread.koplugin/xread/xreadui/hero_info.lua
+-- xread.koplugin/xread/home/hero_info.lua
 -- 0.6.281：从 main.lua 抽出的「首页 hero 数据组装」（原 XRead:_makeHeroInfo，112 行）。
 -- 只读书对象 + 封面路径，读写回调仍挂在传进来的 XRead 实例上，行为与原实现一致。
 local BookMap = require("xread.xreadui.book_map")
@@ -10,8 +10,7 @@ local Autotest = require("xread.core.autotest")
 local Err = require("xread.core.err")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local Common = require("xread.quick.common")
-local guard = Common.guard
+local guard = Err.scope("home", "home.hero").safe
 local M = {}
 local Perf = require("xread.core.perf")
 local Timer = require("xread.core.timer")
@@ -73,7 +72,7 @@ function M.build(self, hero_book, cover_paths)
                     -- 0.6.287：这里原本直呼 MiuiHome 却没 require（home_view 反向 require 本模块，
                     -- 直接写在文件头会成环），改成按下即取。
                     guard(function()
-                        require("xread.xreadui.home_view").update_hero(hero2)
+                        require("xread.home.home_view").update_hero(hero2)
                     end)
                 end
             end)

@@ -65,7 +65,7 @@ for rel, needle in points.items():
         bad("%s 的进度落盘没有传 chapters" % rel)
 
 # ④ hero 优先读落盘字段，门禁是 durChapterNoAt==dur，且保留 chapterPos 回退分支
-hero = read("xread/xreadui/hero_info.lua")
+hero = read("xread/home/hero_info.lua")
 if "tonumber(hero_book.durChapterNoAt) == dur" not in hero:
     bad("hero 未校验 durChapterNoAt==dur（云同步改章会错配）")
 if "landed_no or CatalogView.chapterPos" not in hero:

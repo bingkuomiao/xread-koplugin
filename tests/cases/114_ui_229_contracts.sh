@@ -25,7 +25,7 @@ ticker = read("xread/home/home_ticker.lua")
 assert 'HomeDate.format()' in ticker, "分钟心跳未同步农历日期"
 
 # 0.6.282：首页布局拆到 xread/home/layout.lua，WiFi 图标绑定随之搬家
-view = read("xread/xreadui/home_view.lua") + "".join(
+view = read("xread/home/home_view.lua") + "".join(
     read("xread/home/" + f) for f in sorted(os.listdir(os.path.join(plugin, "xread/home"))) if f.endswith(".lua"))
 assert 'end,self.opts.on_wifi,0)' in view, "WiFi 仍回退到书架快捷入口"
 assert 'self.opts.on_wifi or self.opts.on_quick_panel' not in view, "WiFi 仍有快捷入口回退"
@@ -64,7 +64,7 @@ home = read("xread/home/home_screen.lua")
 # 0.6.276：首页是书架第 0 页，左箭头没有上一页，不再跳「书架末页」
 assert 'self:showBookshelf("last"' not in home, "首页左箭头仍在跳书架末页"
 assert 'Plog.dlog("home_shelf_page", "to_shelf first")' in home, "首页右箭头未接书架第 1 页"
-view = read("xread/xreadui/home_view.lua") + "".join(
+view = read("xread/home/home_view.lua") + "".join(
     read("xread/home/" + f) for f in sorted(os.listdir(os.path.join(plugin, "xread/home"))) if f.endswith(".lua"))
 # 0.6.276：首页页脚左灰右亮（第 0 页），不再 wrap 全亮
 assert "can_prev = false, can_next = true" in view, "首页翻页箭头未按第 0 页配置"

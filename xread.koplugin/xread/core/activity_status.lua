@@ -27,7 +27,7 @@ local function cancel_clear_timer()
     end
 end
 local function home_update(text)
-    local ok, HomeView = Safe.probe(require, "xread.xreadui.home_view")
+    local ok, HomeView = Safe.probe(require, "xread.home.home_view")
     if not ok or not HomeView then return end
     Safe.safe(HomeView.update_header, { sync_text = text })
 end

@@ -23,7 +23,7 @@ for fn in ("function M.avail(", "function M.arrowWidth(", "function M.footer("):
     assert fn in pager, f"pager.lua 缺 {fn}"
 assert "page < pages" in pager, "分页条没有末页判据"
 # 0.6.282：页脚装配已迁到 xread/home/layout.lua
-view = read("xread/xreadui/home_view.lua") + read("xread/home/layout.lua")
+view = read("xread/home/home_view.lua") + read("xread/home/layout.lua")
 assert "Pager.footer(" in view, "首页没走 pager"
 assert view.count("show_page = false") >= 2, "首页两处调用点没有关掉页码"
 assert '"‹"' not in view and '"›"' not in view, "首页仍在自己画箭头"
@@ -31,7 +31,7 @@ shelf = read("xread/xreadui/full_shelf_view.lua")
 assert "Pager.footer(" in shelf, "书架没走 pager"
 assert '"‹"' not in shelf and '"›"' not in shelf, "书架仍在自己画箭头"
 assert "Tokens.tf(\"grid.pager\")" not in shelf, "书架的页码文案没进 pager"
-for rel in ("xread/xreadui/home_view.lua", "xread/xreadui/full_shelf_view.lua"):
+for rel in ("xread/home/home_view.lua", "xread/xreadui/full_shelf_view.lua"):
     t = read(rel)
     assert "math.floor(Screen:getWidth() * 0.20)" not in t, f"{rel} 仍在自算箭头宽度"
 
@@ -39,7 +39,7 @@ for rel in ("xread/xreadui/home_view.lua", "xread/xreadui/full_shelf_view.lua"):
 prim = read("xread/xreadui/ui_primitives.lua")
 assert "function M.cover(" in prim, "ui_primitives 缺 cover"
 assert "Tokens.rd(\"md\", 5, 13)" in prim, "封面的圆角不再在唯一实现里"
-assert "cover_do_cache()" in prim, "封面没有按内存策略决定是否进图缓存"
+assert "cover_cache_limit()" in prim, "封面没有按内存策略决定是否进本地封面缓存"
 # 0.6.282：首页卡片构建器搬到 xread/home/cards.lua，封面入口跟着走
 hv = read("xread/home/cards.lua")
 assert "Prims.cover(" in hv and "ImageWidget:new" not in hv.split("local function image_widget")[0], \

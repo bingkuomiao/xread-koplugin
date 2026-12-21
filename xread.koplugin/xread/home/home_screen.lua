@@ -10,7 +10,7 @@ local ReadingStats = require("xread.book.reading_stats")
 local HomeDate = require("xread.home.home_date")
 local ActivityStatus = require("xread.core.activity_status")
 local WifiInfo = require("xread.ui.wifi_info")
-local MiuiHome = require("xread.xreadui.home_view")
+local MiuiHome = require("xread.home.home_view")
 local BookMap = require("xread.xreadui.book_map")
 local Perf = require("xread.core.perf")
 -- 0.6.260：首页「本周统计」跨重建复用（TTL 60s，见构建主体）

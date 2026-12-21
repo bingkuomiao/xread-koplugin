@@ -13,7 +13,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 
 def read(rel):
-    if rel.endswith("xreadui/home_view.lua"):
+    if rel.endswith("home/home_view.lua"):
         hdir = root / "xread" / "home"
         return ((root / rel).read_text(encoding="utf-8") + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(hdir.glob("*.lua"))))
@@ -32,7 +32,7 @@ diag = read("xread/core/diag.lua")
 update = read("xread/menus/update.lua")
 quick = read("xread/feature/feature_quick_actions.lua")
 home = read("xread/home/home_screen.lua")
-home_view = read("xread/xreadui/home_view.lua")
+home_view = read("xread/home/home_view.lua")
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 225), f"版本号低于 0.6.225：{ver}"
@@ -91,7 +91,7 @@ PY
 
 for f in xread/menus/more.lua xread/ui/more_panel.lua xread/xreadui/modal.lua main.lua \
          xread/core/diag.lua xread/menus/test.lua xread/menus/update.lua \
-         xread/feature/feature_quick_actions.lua xread/home/home_screen.lua xread/xreadui/home_view.lua; do
+         xread/feature/feature_quick_actions.lua xread/home/home_screen.lua xread/home/home_view.lua; do
     /opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile('$PLUGIN_SRC/$f'); os.exit(fn and 0 or 1)" \
         || fail "$f 语法检查失败"
 done

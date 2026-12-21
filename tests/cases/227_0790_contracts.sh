@@ -39,7 +39,7 @@ settle_body = func_body(rp, "function M.full_if_changed")
 assert "M.full_mode()" not in settle_body, "full_if_changed settle 仍在使用整屏 full_mode"
 assert rp.count('M.setDirty("all", M.transition_mode())') >= 2, "resume/settle 未全部切到 transition_mode"
 
-hv = read("xread/xreadui/home_view.lua")
+hv = read("xread/home/home_view.lua")
 assert "local mode = Repaint.transition_mode()" in hv, "HomeView.unpark 未走 transition_mode"
 assert "Repaint.setDirty(live_widget, Repaint.transition_mode())" in hv, "HomeView.resume 未走 transition_mode"
 assert "rebuilt and Repaint.full_mode()" not in hv, "HomeView 仍按 rebuilt 整屏 full"
@@ -70,7 +70,7 @@ assert 'local mode = "full"' not in fh, "菜单关闭补刷仍固定 full"
 assert "Repaint.transition_mode" in fh, "菜单关闭补刷未走 transition_mode"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/xreadui/repaint.lua", "xread/xreadui/home_view.lua", "xread/xreadui/modal.lua",
+for rel in ("xread/xreadui/repaint.lua", "xread/home/home_view.lua", "xread/xreadui/modal.lua",
             "xread/ui/overlay.lua", "xread/ui/more_panel.lua", "xread/feature/feature_home.lua",
             "xread/core/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/ui/info_panel.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],

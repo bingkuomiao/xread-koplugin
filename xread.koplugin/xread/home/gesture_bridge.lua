@@ -46,7 +46,7 @@ local function stabilize_xread_root()
             or UIManager._exit_code ~= nil then return end
         local ok_reader, ReaderUI = Safe.probe(require, "apps/reader/readerui")
         if ok_reader and ReaderUI and ReaderUI.instance and ReaderUI.instance.document then return end
-        local ok_home, HomeView = Safe.probe(require, "xread.xreadui.home_view")
+        local ok_home, HomeView = Safe.probe(require, "xread.home.home_view")
         if ok_home and HomeView and HomeView.is_shown and HomeView.is_shown() then
             HomeView.raise()
         end

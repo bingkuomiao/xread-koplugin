@@ -979,7 +979,7 @@ function M.run(ctx)
                     local FM, ReaderUI, Home = nil, nil, nil
                     pcall(function() FM = require("apps/filemanager/filemanager") end)
                     pcall(function() ReaderUI = require("apps/reader/readerui") end)
-                    pcall(function() Home = require("xread.xreadui.home_view") end)
+                    pcall(function() Home = require("xread.home.home_view") end)
                     local fm_inst = FM and FM.instance or nil
                     local fm_shown = fm_inst and UIManager:isWidgetShown(fm_inst) and true or false
                     local reader_nil = not (ReaderUI and ReaderUI.instance)

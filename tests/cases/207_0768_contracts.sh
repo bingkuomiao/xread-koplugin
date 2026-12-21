@@ -89,7 +89,7 @@ lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/xreadui/modal.lua", "xread/ui/overlay.lua", "xread/xreadui/repaint.lua",
             "xread/ui/progress_toast.lua", "xread/ui/dialog_card.lua",
             "xread/feature/cache/download.lua", "xread/reader/reader_toolbar_ui.lua",
-            "xread/xreadui/home_view.lua", "xread/book/book_export.lua"):
+            "xread/home/home_view.lua", "xread/book/book_export.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0768_contracts=1")

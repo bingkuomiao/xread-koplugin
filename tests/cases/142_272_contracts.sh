@@ -69,14 +69,14 @@ assert "function Client:getBookInfo(" in client, "client 没加 getBookInfo"
 
 # 0.6.281：首页 hero 抽到 miui/hero_info.lua，简介补全的 require 随之下沉，
 # main.lua 里那份成了死引用（0.6.284 已清），断言改指真正使用的地方。
-assert 'local BookIntro = require("xread.book.book_intro")' in read("xread/xreadui/hero_info.lua"), \
+assert 'local BookIntro = require("xread.book.book_intro")' in read("xread/home/hero_info.lua"), \
     "hero_info 没有引入 book_intro"
-hero = read("xread/xreadui/hero_info.lua")
+hero = read("xread/home/hero_info.lua")
 hero = hero[:6000]
 assert "BookIntro.ensure(" in hero, "首页 hero 没有在简介为空时发起补全"
 # 0.6.287：hero_info 里原本直呼 MiuiHome 却没 require（真机上是个 nil 崩溃），
 # 改成按下即取的同模块调用；断言跟着认新写法。
-assert 'require("xread.xreadui.home_view").update_hero(hero2)' in hero, "补到简介后没有刷「最近阅读」卡"
+assert 'require("xread.home.home_view").update_hero(hero2)' in hero, "补到简介后没有刷「最近阅读」卡"
 
 print("contracts OK: 1/2/3 三条均已落地")
 PY

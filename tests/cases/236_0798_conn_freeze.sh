@@ -30,7 +30,7 @@ package.loaded["ui/uimanager"] = { unschedule = function() end, scheduleIn = fun
 end }
 package.loaded["logger"] = { warn = function() end, info = function() end, dbg = function() end }
 package.loaded["xread.core.plog"] = { dlog = function() end }
-package.loaded["xread.xreadui.home_view"] = { update_header = function(a, b)
+package.loaded["xread.home.home_view"] = { update_header = function(a, b)
     note((b or a) and (b or a).sync_text)
 end }
 package.loaded["xread.core.shared"] = { panel = nil }

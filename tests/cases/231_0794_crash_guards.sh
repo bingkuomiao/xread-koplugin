@@ -15,7 +15,7 @@ for p in root.rglob("*.lua"):
     text = p.read_text(encoding="utf-8", errors="ignore")
     assert "xSafe" not in text, "残留未定义全局 xSafe: %s" % p.relative_to(root)
 
-gb = read("xread/xreadui/gesture_bridge.lua")
+gb = read("xread/home/gesture_bridge.lua")
 assert "local ok_action, consumed = Safe.safe(function()" in gb, \
     "GestureBridge.dispatch 仍未走局部 Safe.safe"
 assert "local ok_base, consumed = Safe.safe(function()" in gb, \
@@ -30,7 +30,7 @@ assert 'require("xread.core.queue_guard")' in main and "QueueGuard.setup()" in m
 meta = read("_meta.lua")
 assert 'version = "0.8.2"' in meta, "版本号未推进到 0.7.94"
 
-for rel in ("xread/xreadui/gesture_bridge.lua", "xread/core/queue_guard.lua", "main.lua"):
+for rel in ("xread/home/gesture_bridge.lua", "xread/core/queue_guard.lua", "main.lua"):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
                         "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

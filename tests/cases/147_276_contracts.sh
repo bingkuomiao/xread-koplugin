@@ -23,7 +23,7 @@ assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 276), f"版本号低于 0
 
 # ---------- ① 首页 = 第 0 页：左灰右亮，左滑不做事，PgBack 不动作 ----------
 # 0.6.282：首页拆成 cards/layout/events 三层，页脚与手势分别落在 layout/events
-view = (read("xread/xreadui/home_view.lua") + read("xread/home/layout.lua")
+view = (read("xread/home/home_view.lua") + read("xread/home/layout.lua")
         + read("xread/home/events.lua"))
 assert view.count("can_prev = false, can_next = true") == 2, \
     "首页两处页脚没有都按「第 0 页」配置（左灰右亮）"
@@ -67,7 +67,7 @@ assert "function CatalogView.countLabel(total, is_comic)" in cat, "缺少统一�
 assert "共 %1 话" in cat and "共 %1 章" in cat, "计数文案没有话/章两套"
 assert "LocalUtil.isComic(self.book)" in cat, "目录页头未按漫画判定取单位"
 # 0.6.281：hero 数据组装已从 main.lua 抽到 miui/hero_info.lua
-hero_info = read("xread/xreadui/hero_info.lua")
+hero_info = read("xread/home/hero_info.lua")
 assert "local hero_comic = LocalUtil.isComic(hero_book)" in hero_info, "首页卡片未判定漫画"
 assert 'T(hero_comic and _("第 %1 话") or _("第 %1 章")' in hero_info, "首页卡片仍在写死「章」"
 # 0.6.297 起总数走 CatalogView.totalNo 归一（排除无编号条目），再交给 countLabel
