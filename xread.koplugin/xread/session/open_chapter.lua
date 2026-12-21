@@ -158,7 +158,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             end
         end
     end
-    self:traceStart(book, index, land or "open")
+    SHARED.traceStart(book, index, land or "open")
     Perf.begin("open_at_chapter")
     Perf.mark("at_begin")
     Perf.finish("open_book")

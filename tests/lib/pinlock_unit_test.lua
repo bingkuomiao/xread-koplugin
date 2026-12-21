@@ -119,7 +119,7 @@ package.preload["xread.uikit.repaint"] = function()
 end
 package.preload["xread.panels.pinlock_screen"] = function() return ScreenClass end
 
-local PinLock = require("xread.core.pinlock")
+local PinLock = require("xread.menus.pinlock")
 PinLock.set_ui{ repaint = require("xread.uikit.repaint"), screen_class = ScreenClass }
 local store = {}
 local p1 = new_plugin(store)

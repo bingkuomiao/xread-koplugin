@@ -762,7 +762,7 @@ function M.install(env)
         elseif flow == "autosleep_probe" then
             -- 0.7.88：启动后确认休眠控制器已接管（原生 AutoSuspend 或兜底定时器）。
             UIManager:scheduleIn(4, function()
-                local AutoSleep = require("xread.core.autosleep")
+                local AutoSleep = require("xread.menus.autosleep")
                 local st = AutoSleep.debug_state()
                 Autotest.logf(
                     "flow=autosleep_probe mode=%s native=%s native_enabled=%s timer=%s cover_supported=%s cover_enabled=%s",
@@ -1568,11 +1568,11 @@ function M.install(env)
                         book = Trace.open_trace_book, chap = Trace.open_trace_chap,
                         seq = Trace.trace_seq,
                     }
-                    local id1 = self:traceStart({ name = "unit_book" }, 7, "unit")
-                    local l1 = self:_traceLine("open.request", "reason=unit")
-                    local l2 = self:_traceLine("open.written", "cost_ms=12")
-                    local l3 = self:_traceLine("open.show", "path=switch reuse=true cost_ms=3")
-                    local l4 = self:_traceLine("sync.submit", "zero=0 via=open")
+                    local id1 = require("xread.core.shared").traceStart({ name = "unit_book" }, 7, "unit")
+                    local l1 = require("xread.core.plog").traceLine("open.request", "reason=unit")
+                    local l2 = require("xread.core.plog").traceLine("open.written", "cost_ms=12")
+                    local l3 = require("xread.core.plog").traceLine("open.show", "path=switch reuse=true cost_ms=3")
+                    local l4 = require("xread.core.plog").traceLine("sync.submit", "zero=0 via=open")
                     local same = true
                     for _i, l in ipairs({ l1, l2, l3, l4 }) do
                         if not l:find("trace=" .. tostring(id1), 1, true) then same = false end
@@ -1585,7 +1585,7 @@ function M.install(env)
                         and (l1:find("chap=7", 1, true) ~= nil)
                     local cost = l2:find("cost_ms=12", 1, true) ~= nil
                         and l3:find("cost_ms=3", 1, true) ~= nil
-                    local id2 = self:traceStart({ name = "unit_book" }, 8, "unit2")
+                    local id2 = require("xread.core.shared").traceStart({ name = "unit_book" }, 8, "unit2")
                     local bumped = (id2 ~= id1)
                     Trace.open_trace, Trace.open_trace_t0 = saved.trace, saved.t0
                     Trace.open_trace_book, Trace.open_trace_chap = saved.book, saved.chap
@@ -1603,7 +1603,7 @@ function M.install(env)
             -- 包由用例脚本用 python3 现场造：旧版本包 / 包名与包内版本不符 / 含 .. 穿越条目。
             UIManager:scheduleIn(3, function()
                 pcall(function()
-                    local Updater = require("xread.core.updater")
+                    local Updater = require("xread.menus.updater")
                     local lfs = require("libs/libkoreader-lfs")
                     local root = os.getenv("XREAD_UPDATER_ROOT") or "/tmp/xr_updater_root/"
                     local up = Updater:new{ plugin_root = root }
@@ -1641,7 +1641,7 @@ function M.install(env)
             local Err = require("xread.core.err")
             UIManager:scheduleIn(3, function()
                 Err.safe("misc", "test.channel", nil, function()
-                    local Updater = require("xread.core.updater")
+                    local Updater = require("xread.menus.updater")
                     local stable_ch = Updater.channelOf("0.6.207")
                     local beta_ch = Updater.channelOf("0.6.207-beta1")
                     local st_rej = not Updater.channelAllows("stable", "0.6.207-beta1")
@@ -2000,7 +2000,7 @@ function M.install(env)
             -- 旧实现按绝对路径处理，plugin_root 是相对路径时会去 mkdir "/plugins/..."，
             -- 父目录不存在 → 建目录失败，表现就是「新增子目录里的文件全部『无法写入』」。
             UIManager:scheduleIn(2, function()
-                local Updater = require("xread.core.updater")
+                local Updater = require("xread.menus.updater")
                 local lfs = require("libs/libkoreader-lfs")
                 local function check(tag, path)
                     local ok = false
@@ -2092,13 +2092,13 @@ function M.install(env)
             end)
         elseif flow == "update_install_async" then
             -- 0.7.19：更新安装改子进程；主线程只轮询进度/结果，失败原因是原文不是 E 号。
-            local orig_updater = package.loaded["xread.core.updater"]
+            local orig_updater = package.loaded["xread.menus.updater"]
             local orig_restart = UIManager.restartKOReader
             local socket = require("socket")
             local child_marker = "/tmp/xr_update_async_child"
             os.remove(child_marker)
             local function install_fake(apply_fn)
-                package.loaded["xread.core.updater"] = {
+                package.loaded["xread.menus.updater"] = {
                     new = function()
                         return { apply = apply_fn, applyLocalPackage = apply_fn }
                     end,
@@ -2113,7 +2113,7 @@ function M.install(env)
                 local t0 = socket.gettime()
                 self:applyUpdateFlow({ package = "fake.zip", version = "9.9.9" })
                 local call_dt = socket.gettime() - t0
-                package.loaded["xread.core.updater"] = orig_updater
+                package.loaded["xread.menus.updater"] = orig_updater
                 local tries = 0
                 local function wait_fail()
                     tries = tries + 1
@@ -2135,7 +2135,7 @@ function M.install(env)
                         local t1 = socket.gettime()
                         self:applyUpdateFlow({ package = "fake.zip", version = "9.9.9" })
                         local call_dt2 = socket.gettime() - t1
-                        package.loaded["xread.core.updater"] = orig_updater
+                        package.loaded["xread.menus.updater"] = orig_updater
                         local running = self._update_installing == true
                         local tries2 = 0
                         local function wait_ok()
@@ -3436,7 +3436,7 @@ function M.install(env)
             -- 0.7.98：PIN 锁屏端到端：休眠锁定 -> 唤醒全屏锁屏 -> 拦截弹窗/按键 ->
             -- 错码提示 -> 正确解锁回原页 -> 修改密码 -> 验证后关闭。
             UIManager:scheduleIn(3, function()
-                local PinLock = require("xread.core.pinlock")
+                local PinLock = require("xread.menus.pinlock")
                 local ok_flow, err_flow = pcall(function()
                     local results = {}
                     local function check(name, cond)

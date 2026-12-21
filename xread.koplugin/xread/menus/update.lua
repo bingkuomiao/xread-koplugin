@@ -16,7 +16,7 @@ local MessageBox = require("xread.panels.message_box")
 local Perf = require("xread.core.perf")
 local ProgressToast = require("xread.panels.progress_toast")
 local Repaint = require("xread.uikit.repaint")
-local PinLock = require("xread.core.pinlock"); local Net = require("xread.net.api")
+local PinLock = require("xread.menus.pinlock"); local Net = require("xread.net.api")
 local Err = require("xread.core.err")
 local guard = Err.scope("update", "update.guard").safe
 local checkUpdateBest
@@ -35,7 +35,7 @@ local function childUpdateCheck(self, result_path)
     local ok, res, res_err = guard(function()
         local client = self.client
         client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
-        local updater = require("xread.core.updater"):new{ client = client, net = Net }
+        local updater = require("xread.menus.updater"):new{ client = client, net = Net }
         local manifest, info = checkUpdateBest(updater)
         return { ok = true, manifest = manifest, info = info }
     end)
@@ -78,7 +78,7 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
         end
     end
     local ok, manifest, info = guard(function()
-        local updater = require("xread.core.updater"):new{ client = plugin.client, net = Net }
+        local updater = require("xread.menus.updater"):new{ client = plugin.client, net = Net }
         plugin.client:syncSettings(function(k, d) return plugin:getSetting(k, d) end)
         return checkUpdateBest(updater)
     end)
@@ -102,8 +102,8 @@ local MenuBuilder = require("xread.panels.menu_builder")
 local SettingRows = require("xread.panels.setting_rows")
 local Font = require("ui/font")
 local PanelMetrics = require("xread.panels.panel_metrics")
-local Frontlight = require("xread.core.frontlight")
-local AutoSleep = require("xread.core.autosleep")
+local Frontlight = require("xread.menus.frontlight")
+local AutoSleep = require("xread.menus.autosleep")
 local Screen = Device.screen
 local M = {}
 local install_boot, install_update_check, install_about, install_apply
@@ -508,7 +508,7 @@ install_update_check = function(XRead, env)
     local function runUpdateCheckSyncLegacy(self)
         Trapper:wrap(function()
             local ok, updater = guard(function()
-                return require("xread.core.updater"):new{ client = self.client, net = Net }
+                return require("xread.menus.updater"):new{ client = self.client, net = Net }
             end)
             if not ok then Trapper:clear() return end
             if not self.client.accessToken then
@@ -581,7 +581,7 @@ install_about = function(XRead, env)
         self._about_panel_loading = true
         self._about_panel_edge = edge_panel == true
         Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end)
-        local updater = require("xread.core.updater"):new{ client = self.client, net = Net }
+        local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }
         local plugin_v = updater:getLocalVersion() or _("未知")
         local fw = nil
         guard(function()
@@ -714,7 +714,7 @@ install_about = function(XRead, env)
         local plugin_v = tostring(info.plugin_v or "?")
         if plugin_v ~= "?" and not plugin_v:match("^v") then plugin_v = "v" .. plugin_v end
         if plugin_v ~= "?"
-                and require("xread.core.updater").channelOf(plugin_v) == "beta"
+                and require("xread.menus.updater").channelOf(plugin_v) == "beta"
                 and not plugin_v:lower():find("beta", 1, true) then
             plugin_v = plugin_v .. " beta"
         end
@@ -868,7 +868,7 @@ install_apply = function(XRead, env)
             if reason:find("没有检查可用的最新版本", 1, true) then
                 logger.warn("xread update check no package:", tostring(reason))
                 local ok_u, updater = guard(function()
-                    return require("xread.core.updater"):new{ client = self.client, net = Net }
+                    return require("xread.menus.updater"):new{ client = self.client, net = Net }
                 end)
                 local local_v = ok_u and updater and updater:getLocalVersion() or nil
                 show_result(local_v and T(_("当前 %1 已是最新版本"), tostring(local_v))
@@ -1017,7 +1017,7 @@ install_apply = function(XRead, env)
         local ok, res, res_err = guard(function()
             local client = plugin.client
             client:syncSettings(function(k, d) return plugin:getSetting(k, d) end, { detach = true })
-            local updater = require("xread.core.updater"):new{ client = client, net = Net }
+            local updater = require("xread.menus.updater"):new{ client = client, net = Net }
             local changed, skipped
             if manifest.local_file then
                 changed, skipped = updater:applyLocalPackage(manifest, on_progress)
@@ -1135,7 +1135,7 @@ install_apply = function(XRead, env)
             end, 600)
         if started then return end
         self:runQuiet(function()
-            local updater = require("xread.core.updater"):new{ client = self.client, net = Net }
+            local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }
             local last_t = 0
             local last_text
             local function on_progress_sync(done, total, path)

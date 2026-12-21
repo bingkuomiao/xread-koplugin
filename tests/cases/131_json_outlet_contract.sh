@@ -33,7 +33,7 @@ for f in root.rglob("*.lua"):
         bad.append(rel)
 assert not bad, "以下文件绕过统一出口直接 require(\"json\")：" + ", ".join(sorted(bad))
 
-for rel in ["xread/net/client.lua", "xread/core/updater.lua",
+for rel in ["xread/net/client.lua", "xread/menus/updater.lua",
             "xread/data/json_cache.lua", "xread/menus/update.lua"]:
     txt = (root / rel).read_text(encoding="utf-8")
     assert 'require("xread.core.json")' in txt, rel + " 未走统一 JSON 出口"

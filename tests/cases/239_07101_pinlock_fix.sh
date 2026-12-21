@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.110"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.110"
 
 screen = read("xread/panels/pinlock_screen.lua")
 for token in (
@@ -31,7 +31,7 @@ assert "self.dimen.x, self.dimen.y = x, y" in screen, "KeyButton 排版后未更
 assert 'Repaint.setDirty(self, Repaint.panel_mode())\n' not in screen, \
     "输入刷新仍存在整屏 setDirty，会每输一位闪屏"
 
-pin = read("xread/core/pinlock.lua")
+pin = read("xread/menus/pinlock.lua")
 for token in (
     "capture_bg()", "Screen.bb:copy()", "release_bg()", "bg_bb = runtime.bg_bb",
     "input_display(flow)", 'placeholder = runtime.input == ""',
@@ -44,8 +44,8 @@ for token in (
 assert "close_screen(kind == \"config\", mode)" in pin, "on_suspend 未关闭已显示的锁屏"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
-            "xread/core/local_util.lua", "xread/core/updater.lua"):
+for rel in ("xread/menus/pinlock.lua", "xread/panels/pinlock_screen.lua",
+            "xread/core/local_util.lua", "xread/menus/updater.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

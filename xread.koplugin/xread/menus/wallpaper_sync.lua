@@ -1,7 +1,7 @@
--- xread/core/wallpaper_sync.lua
+-- xread/menus/wallpaper_sync.lua
 -- 0.7.76：把后端 WebDAV 的 /wallpaper 目录同步到本机 <data>/xread/wallpaper/。
 --
--- 通道沿用 core/updater.lua 的 getWebdavFileList / getWebdavFile（带 accessToken、
+-- 通道沿用 menus/updater.lua 的 getWebdavFileList / getWebdavFile（带 accessToken、
 -- 401/403 自动重登），只换目录名（/plugin → /wallpaper）与筛选（更新包 → 图片）。
 -- 纯逻辑模块，不碰 UI；壁纸二进制在调用方子进程内直接写盘，本模块只把
 -- 图片字节交回（table.concat 的二进制安全字符串），由调用方落盘。

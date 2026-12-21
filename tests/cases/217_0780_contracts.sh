@@ -51,7 +51,7 @@ assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_regi
     "Overlay 接手 defer 后未按旧∪新面板矩形 + transition_mode 刷新（0.7.90 防整屏反相）"
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/panels/dialog_card.lua",

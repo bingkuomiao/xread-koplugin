@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.92"
 
 skel = read("xread/uikit/skeleton.lua")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"
@@ -27,7 +27,7 @@ assert 'fallback_text = "X"' in skel, "骨架页缺少 logo 缺失时 X 兜底"
 assert 'text = "阅读"' in skel and "HorizontalGroup:new{" in skel, "骨架页标题未按「阅读 + 品牌 logo」组合"
 assert 'text = "阅读X"' not in skel.split('if not title then')[0], "骨架页正常路径仍直接渲染纯文字 阅读X"
 
-sleep = read("xread/core/autosleep.lua")
+sleep = read("xread/menus/autosleep.lua")
 for token in (
     "function M.setup(plugin)",
     "function M.suspend_now",
@@ -49,7 +49,7 @@ for token in (
 assert "pcall" not in sleep, "autosleep 不得裸 pcall"
 
 main = read("main.lua")
-assert 'require("xread.core.autosleep").setup(self)' in main, "main.lua 未接入 autosleep.setup"
+assert 'require("xread.menus.autosleep").setup(self)' in main, "main.lua 未接入 autosleep.setup"
 for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "onToggleHallSensor", "hasHallSensor"):
     assert token not in main, "main.lua 不应重新内联霍尔代码: %s" % token
 
@@ -60,7 +60,7 @@ for token in ("休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idl
     assert token in update, "插件管理页缺少休眠管理项: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/skeleton.lua", "xread/core/autosleep.lua",
+for rel in ("xread/uikit/skeleton.lua", "xread/menus/autosleep.lua",
             "xread/menus/settings.lua", "main.lua", "dev/autotest_home_flow.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
@@ -135,7 +135,7 @@ package.preload["apps/filemanager/filemanager"] = function() return FM end
 package.preload["apps/reader/readerui"] = function() return Reader end
 
 package.path = plugin_root .. "/?.lua;" .. package.path
-local AS = dofile(plugin_root .. "/xread/core/autosleep.lua")
+local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
 
 assert(AS.timeout_seconds(nil) == 900, "默认空闲阈值不是 15 分钟")
 assert(AS.timeout_seconds(10) == 900, "旧 10 分钟设置未归一为 15 分钟")

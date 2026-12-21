@@ -92,7 +92,7 @@ function M.run(ctx)
                         c:login(tostring(st:readSetting("username") or ""),
                             tostring(st:readSetting("password") or ""))
                     end)
-                    return require("xread.core.updater"):new{ client = c, net = Net }
+                    return require("xread.menus.updater"):new{ client = c, net = Net }
                 end)
                 if not ok then
                     Autotest.log("update init failed: " .. tostring(updater))
@@ -138,7 +138,7 @@ function M.run(ctx)
         -- checkLocal 自动发现并安装（不联网）
         autotest_go(function()
             self:runQuiet(function()
-                local updater = require("xread.core.updater"):new{ client = self.client, net = Net }
+                local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }
                 local manifest, info = updater:checkLocal()
                 if not manifest then
                     Autotest.log("localupdate: no newer local package")

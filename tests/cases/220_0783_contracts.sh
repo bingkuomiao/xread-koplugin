@@ -20,10 +20,10 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.92"
 
 # 1) 壁纸同步严格镜像
-sync = read("xread/core/wallpaper_sync.lua")
+sync = read("xread/menus/wallpaper_sync.lua")
 assert "local function removePath(p)" in sync, "缺少递归删除函数 removePath"
 assert "removePath(path)" in sync, "同步清理未调用 removePath"
 assert "result.removed = result.removed + 1" in sync, "未统计删除数量 removed"
@@ -71,7 +71,7 @@ ui = read("xread/uikit/ui_components.lua")
 assert "function Ui.set_icon(align_widget, value, size, opts)" in ui, "缺少 Ui.set_icon 原地替换图标"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/wallpaper_sync.lua", "xread/menus/update.lua",
+for rel in ("xread/menus/wallpaper_sync.lua", "xread/menus/update.lua",
             "xread/uikit/icon_registry.lua", "xread/uikit/ui_components.lua",
             "xread/home/layout.lua", "xread/home/home_view.lua",
             "xread/uikit/reader_toolbar.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
@@ -120,7 +120,7 @@ package.loaded["xread.net.api"] = {
     end,
 }
 package.loaded["ffi/MD5"] = { sumFile = function() return "0" end }
-local Sync = require("xread.core.wallpaper_sync")
+local Sync = require("xread.menus.wallpaper_sync")
 local r = Sync:new{ net = package.loaded["xread.net.api"] }:sync{ timeout = 1 }
 assert(r.ok == true, "壁纸同步返回失败: " .. tostring(r.err))
 assert(r.downloaded == 1 and r.skipped == 1 and r.failed == 0, "同步计数错误")

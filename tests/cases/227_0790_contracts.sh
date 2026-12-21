@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.92"
 
 rp = read("xread/uikit/repaint.lua")
 for token in (
@@ -72,7 +72,7 @@ assert "Repaint.transition_mode" in fh, "菜单关闭补刷未走 transition_mod
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/uikit/repaint.lua", "xread/home/home_view.lua", "xread/uikit/modal.lua",
             "xread/panels/overlay.lua", "xread/panels/more_panel.lua", "xread/feature/feature_home.lua",
-            "xread/core/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/panels/info_panel.lua"):
+            "xread/menus/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/panels/info_panel.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.92"
 
 settings = read("xread/menus/settings.lua")
 assert "休眠管理" not in settings, "首页设置页仍残留休眠管理"
@@ -34,7 +34,7 @@ assert "{ 0, 5, 10, 15, 30 }" not in upd, "自动休眠仍包含 10 分钟选项
 opt_line = next(l for l in upd.splitlines() if "IDLE_OPTIONS =" in l)
 assert "10" not in opt_line, "自动休眠选项行仍含 10 分钟"
 
-sleep = read("xread/core/autosleep.lua")
+sleep = read("xread/menus/autosleep.lua")
 for token in (
     "M.DEFAULT_IDLE_MINUTES = 15",
     "function M.normalize_minutes(value)",
@@ -66,7 +66,7 @@ for rel in ("xread/home/home_screen.lua", "xread/host/shelf_ui.lua", "xread/quic
     assert "hideKindleStatusBar" in read(rel), "%s 未调用 Kindle 状态栏隐藏" % rel
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/settings.lua", "xread/menus/update.lua", "xread/core/autosleep.lua",
+for rel in ("xread/menus/settings.lua", "xread/menus/update.lua", "xread/menus/autosleep.lua",
             "xread/quick/local_books.lua", "xread/panels/more_panel.lua",
             "xread/home/home_screen.lua", "xread/host/shelf_ui.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
@@ -142,7 +142,7 @@ package.loaded["device"] = nil
 package.preload["device"] = function() return device_mod end
 package.preload["xread.core.timer"] = function() return { after = function() end, cancel = function() end } end
 package.preload["xread.core.plog"] = function() return { dlog = function() end, dlogw = function() end } end
-local AS = dofile(plugin_root .. "/xread/core/autosleep.lua")
+local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
 assert(AS.hide_kindle_statusbar(true) == true, "Kindle 状态栏隐藏应返回成功")
 assert(#exec_cmds == 1, "未执行 Kindle 状态栏隐藏命令")
 local cmd = exec_cmds[1]

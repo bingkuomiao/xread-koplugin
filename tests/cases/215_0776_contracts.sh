@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-sync = read("xread/core/wallpaper_sync.lua")
+sync = read("xread/menus/wallpaper_sync.lua")
 update = read("xread/menus/update.lua")
 wallpaper = read("xread/menus/update_wallpaper.lua")
 meta = read("_meta.lua")
@@ -55,10 +55,10 @@ assert "function XRead:syncWallpapers()" in wallpaper, "syncWallpapers 流程缺
 flow = wallpaper[wallpaper.index("function XRead:syncWallpapers()"):]
 assert "childSyncWallpapers" in flow and "Subproc.start" in flow, "未走子进程下载"
 assert "ProgressToast.show" in flow and "finish(" in flow, "缺少进度/结果提示"
-assert "xread.core.wallpaper_sync" in flow, "流程未调用同步模块"
+assert "xread.menus.wallpaper_sync" in flow, "流程未调用同步模块"
 
 # 3) 版本号
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.92"
 
 print("0776_contracts=1")
 PY

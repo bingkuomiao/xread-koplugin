@@ -30,7 +30,7 @@ function M.setup(XRead, env, deps)
                 client:syncSettings(function(k, d) return plugin:getSetting(k, d) end,
                     { detach = true })
             end
-            local Sync = require("xread.core.wallpaper_sync"):new{ client = client, net = Net }
+            local Sync = require("xread.menus.wallpaper_sync"):new{ client = client, net = Net }
             return Sync:sync{ on_progress = on_progress, timeout = 30 }
         end)
         local payload
@@ -117,7 +117,7 @@ function M.setup(XRead, env, deps)
             if client and client.syncSettings then
                 client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
             end
-            local Sync = require("xread.core.wallpaper_sync"):new{ client = client, net = Net }
+            local Sync = require("xread.menus.wallpaper_sync"):new{ client = client, net = Net }
             local res = Sync:sync{ timeout = 20 }
             if res.ok then finish(true, res) else finish(false, res) end
         end)

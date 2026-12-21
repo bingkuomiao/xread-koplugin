@@ -309,7 +309,7 @@ end
 -- 目标：一条 `trace=<id> op=<op> book=<slug> chap=<n> k=v` 的行就能把
 -- open.request → open.written → open.show / sync.submit 串起来，grep 一个 id 即可。
 -- 所有字段固定顺序，脚本可直接 split；不改变原有 dlog(tag, ...) 的调用语义。
-function XRead:traceStart(book, index, reason)
+local function traceStart(book, index, reason)
     local n = (Trace.trace_seq or 0) + 1
     Trace.trace_seq = n
     local id = string.format("%s.%03d", os.date("%H%M%S"), n % 1000)
@@ -322,7 +322,7 @@ function XRead:traceStart(book, index, reason)
     Plog.tlog("open.request", "reason=%s", tostring(reason or "open"))
     return id
 end
-function XRead:_traceLine(op, fmt, ...)
+local function traceLine(op, fmt, ...)
     local extra = ""
     if select("#", ...) > 0 and fmt then
         local ok, s = guard(string.format, fmt, ...)
@@ -335,6 +335,9 @@ function XRead:_traceLine(op, fmt, ...)
         tostring(Trace.open_trace_book or "-"), tonumber(Trace.open_trace_chap) or 0,
         extra)
 end
-Plog.set(XRead)  -- 0.6.255：dlog/tlog 家族出口登记（方法已下沉 core/plog）
+SHARED.traceStart = traceStart
+M.traceStart = traceStart
+M.traceLine = traceLine
+Plog.set(XRead, { traceLine = traceLine })  -- 0.6.255：dlog/tlog 家族出口登记（方法已下沉 core/plog）
 end
 return M

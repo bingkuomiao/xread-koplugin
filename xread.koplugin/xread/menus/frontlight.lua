@@ -1,4 +1,4 @@
--- xread.koplugin/xread/core/frontlight.lua
+-- xread.koplugin/xread/menus/frontlight.lua
 -- 屏幕亮度（前光）能力探测与读写统一入口（0.7.28）。
 -- Kindle 前光机型由 KOReader Device/PowerD 提供接口：Device:hasFrontlight()、
 -- powerd.fl_min/fl_max、powerd:frontlightIntensity()、powerd:setIntensity()。

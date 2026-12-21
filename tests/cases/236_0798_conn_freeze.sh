@@ -77,7 +77,7 @@ def need(cond, msg):
         sys.exit(1)
 
 meta = read("_meta.lua")
-need('version = "0.8.4"' in meta, "版本号未推进到 0.7.98")
+need('version = "0.8.5"' in meta, "版本号未推进到 0.7.98")
 
 bk = read("xread/net/backend.lua")
 s = bk.index("function XRead:_syncCredentials(")
@@ -114,7 +114,7 @@ need("client:health()" not in tb, "正文工具栏仍在 UI 线程同步 health"
 need("BackendProbe.check(addr, 2.5" in tb, "正文工具栏未知状态未改异步探活")
 need("ActivityStatus.statusText(self._health_ok)" in tb, "正文工具栏未知状态仍被强制当作已连接")
 
-sl = read("xread/core/autosleep.lua")
+sl = read("xread/menus/autosleep.lua")
 need("plugin._conn_seq = (tonumber(plugin._conn_seq) or 0) + 1" in sl, "休眠未作废在飞探活")
 need('plugin:refreshConnStatus("resume' in sl, "唤醒未走统一探活入口")
 need("attempt < 3" in sl, "唤醒探活未保留前两次失败为连接中")

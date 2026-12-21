@@ -12,9 +12,9 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.96"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.96"
 
-sleep = read("xread/core/autosleep.lua")
+sleep = read("xread/menus/autosleep.lua")
 for token in (
     "local function is_kindle_device()",
     'if type(Device.isKindle) == "function" then',
@@ -76,7 +76,7 @@ device_mod = {
 package.loaded["device"] = nil
 package.preload["device"] = function() return device_mod end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local AS = dofile(plugin_root .. "/xread/core/autosleep.lua")
+local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
 
 assert(AS.hide_kindle_statusbar(true) == true, "方法式 isKindle=true 时隐藏应成功")
 assert(device_method_calls >= 1, "未调用 Device:isKindle() 方法")

@@ -1,4 +1,4 @@
--- xread/core/autosleep.lua
+-- xread/menus/autosleep.lua
 -- 0.7.88：把「空闲自动休眠 / 盒盖休眠」补齐到 Kindle 原生的顺手程度。
 --
 -- 约定：
@@ -38,7 +38,7 @@ local function clock()
     return os.time()
 end
 local function pinlock_module()
-    local ok, mod = Safe.probe(require, "xread.core.pinlock")
+    local ok, mod = Safe.probe(require, "xread.menus.pinlock")
     if ok and type(mod) == "table" then return mod end
     return nil
 end

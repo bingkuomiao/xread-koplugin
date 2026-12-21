@@ -16,16 +16,16 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.98"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.98"
 
-sleep = read("xread/core/autosleep.lua")
+sleep = read("xread/menus/autosleep.lua")
 for token in (
-    '"xread.core.pinlock"', "pinlock_module()",
+    '"xread.menus.pinlock"', "pinlock_module()",
     "pin.on_suspend()", "pin.on_resume()", "pin.setup(plugin)",
 ):
     assert token in sleep, "autosleep 未接入 PIN 锁屏: %s" % token
 
-pin = read("xread/core/pinlock.lua")
+pin = read("xread/menus/pinlock.lua")
 for token in (
     'require("ffi/sha2")', "sha2.sha256", "pinlock_salt", "pinlock_hash",
     "pinlock_locked", "MAX_ATTEMPTS = 5", "COOLDOWN_SECONDS = 30",
@@ -60,8 +60,8 @@ assert "pinlock_hash = true" in sl and "pinlock_salt = true" in sl, "PIN 哈希/
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in (
-    "xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
-    "xread/core/autosleep.lua", "xread/menus/update.lua",
+    "xread/menus/pinlock.lua", "xread/panels/pinlock_screen.lua",
+    "xread/menus/autosleep.lua", "xread/menus/update.lua",
     "xread/panels/menu_builder.lua", "xread/core/settings_log.lua",
     "dev/autotest_home_flow.lua", "_meta.lua",
 ):

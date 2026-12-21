@@ -28,13 +28,13 @@ assert 'title = _("插件管理")' in update, "改名后的插件管理页标题
 assert 'MB.group_title(_("亮度调节"))' in update, "插件管理页缺少「亮度调节」区域"
 assert "enabled = light_supported" in update and "本机不支持亮度调节。" in update, "无前光设备未展示亮度调节禁用态"
 assert "Frontlight.state()" in update and "Toolbar.buildLightControl" in update, "亮度调节未接入前光探测/控件"
-assert "require(\"xread.core.frontlight\")" in update, "update 未接入 frontlight 模块"
+assert "require(\"xread.menus.frontlight\")" in update, "update 未接入 frontlight 模块"
 
 _, toolbar = read("xread/uikit/reader_toolbar.lua")
 assert "function M.buildLightControl(opts)" in toolbar, "缺少亮度滑条控件构造入口"
 assert "circle_icon_button(\"minus\"" in toolbar and "circle_icon_button(\"plus\"" in toolbar, "亮度控件缺少 +/- 圆形按钮"
 
-path, fl = read("xread/core/frontlight.lua")
+path, fl = read("xread/menus/frontlight.lua")
 assert "Device:hasFrontlight()" in fl, "未用 Device:hasFrontlight 判断机型支持"
 assert "powerd.fl_min" in fl and "powerd.fl_max" in fl, "未读取前光档位范围"
 assert "setIntensity" in fl and "updateResumeFrontlightState" in fl, "未调用前光设置/状态同步"
@@ -72,7 +72,7 @@ fake.hasFrontlight = function() return fake.has end
 fake.getPowerDevice = function() return fake.powerd end
 package.loaded["device"] = fake
 
-local FL = require("xread.core.frontlight")
+local FL = require("xread.menus.frontlight")
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 local function eq(a, b, msg)
     if a ~= b then fail(string.format("%s（实际 %s，期望 %s）", msg, tostring(a), tostring(b))) end

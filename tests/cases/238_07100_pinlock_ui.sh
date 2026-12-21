@@ -14,7 +14,7 @@ def runtime_allow_guard_ok(pin):
     return pin.index("runtime.allow_saver_show = true") < pin.index("Safe.probe(orig_show") < pin.index("runtime.allow_saver_show = false")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.4"' in meta, "版本号未推进到 0.7.110"
+assert 'version = "0.8.5"' in meta, "版本号未推进到 0.7.110"
 
 screen = read("xread/panels/pinlock_screen.lua")
 for token in (
@@ -32,7 +32,7 @@ assert "digit_btn(" not in screen, "旧版大矩形按键模板仍在"
 assert 'Repaint.setDirty(self, Repaint.panel_mode())\n' not in screen, \
     "输入刷新仍存在整屏 setDirty，会每输一位闪屏"
 
-pin = read("xread/core/pinlock.lua")
+pin = read("xread/menus/pinlock.lua")
 for token in (
     "capture_bg()", "Screen.bb:copy()", "release_bg()", "bg_bb = runtime.bg_bb",
     "input_display(flow)", 'placeholder = runtime.input == ""',
@@ -47,8 +47,8 @@ assert 'readSetting("screensaver_delay")' not in pin, "Screensaver.close 不应�
 assert runtime_allow_guard_ok(pin), "Screensaver.show 未放行屏幕保护控件（会露出首页）"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/pinlock.lua", "xread/panels/pinlock_screen.lua",
-            "xread/core/local_util.lua", "xread/core/updater.lua"):
+for rel in ("xread/menus/pinlock.lua", "xread/panels/pinlock_screen.lua",
+            "xread/core/local_util.lua", "xread/menus/updater.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
