@@ -39,12 +39,12 @@ function M.setup(env)
         local content_w = inner_w - 2 * hpad
         local row_h = math.max(Screen:scaleBySize(44),
             math.min(Screen:scaleBySize(58), math.floor(sh * 0.05)))
-        local face_title = Font:getFace("cfont", 22)
-        local face_group = Font:getFace("cfont", 15)
-        local face_row = Font:getFace("cfont", 17)
-        local face_value = Font:getFace("cfont", 16)
-        local face_hint = Font:getFace("smallinfofont", 13)
-        local face_desc = Font:getFace("cfont", 13)
+        local face_title = Font:getFace("cfont", 24)
+        local face_group = Font:getFace("cfont", 17)
+        local face_row = Font:getFace("cfont", 19)
+        local face_value = Font:getFace("cfont", 18)
+        local face_hint = Font:getFace("smallinfofont", 14)
+        local face_desc = Font:getFace("cfont", 15)
         local dialog  -- forward
         local function saveDraft()
             local old_username = self:getSetting("username", "")
