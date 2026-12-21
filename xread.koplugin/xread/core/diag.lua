@@ -393,7 +393,8 @@ function Diag.uploadTarget(path, plugin)
     return target
 end
 --- 上传诊断包到 WebDAV 目录（PUT）。未配置时返回 false, "未配置"。
-function Diag.upload(path, plugin)
+--- request：网络请求函数（由调用方注入 xread.net.api.request），core 不反向依赖 net 层。
+function Diag.upload(path, plugin, request)
     if not path then return false, "no file" end
     local url, target, auth, cfg_err = uploadTargetOf(path, plugin)
     -- 0.6.224：失败时也把后端目标路径带回去，设置页不再只能显示前端本地文件。
@@ -403,9 +404,9 @@ function Diag.upload(path, plugin)
     if not f then return fail("open failed") end
     local data = f:read("*a") or ""
     f:close()
+    if type(request) ~= "function" then return fail("网络模块未就绪") end
     local ltn12 = require("ltn12")
     local Err = dep("xread.core.err")
-    local Net = dep("xread.net.api")
     -- 统一发请求：PUT 带 zip 正文，MKCOL 发空正文。
     -- @return ok, code, err_text（网络层错误时 code 为 nil，err_text 是原因）
     local function send(method, req_url, body)
@@ -423,7 +424,7 @@ function Diag.upload(path, plugin)
             source = ltn12.source.string(body)
         end
         local ok_req, res, res_err = Err.safe("misc", "diag.upload", { url = req_url }, function()
-            return { Net.request({
+            return { request({
                 url = req_url, method = method,
                 headers = headers,
                 source = source,

@@ -1,6 +1,6 @@
 -- 操作状态通道：把「更新中 / 同步中 / 缓存中 / 下载中 …」显示在两处顶部状态栏的 同步图标文字上（首页 header 的 sync_text、正文快捷面板的 sync_label），
 -- 让后台过程无需再弹微提示卡也能被看见。  设计要点： · 进程内单例：书架实例与阅读器实例共享同一份状态（和 shared.lua 同理）。
---   · 只改文字、不重建控件：首页走 HomeView.update_header（原地 setText），
+--   · 只改文字、不重建控件：首页由 home 层注入顶栏更新回调（原地 setText），
 --     正文只改 header.sync_label 并在面板展开时 updateFromOptions，收起时不复活面板。
 --   · 空闲时回落到 base（已连接 / 已断开），由外部心跳维护 base。 · 纯显示通道，失败/结果类提示仍走 showInfo，不在本模块处理。
 --   · 「最短展示时长」：状态即使很快结束也至少亮 MIN_HOLD 秒，避免一闪而过 看不到（同步/后台缓存可能几百毫秒就跑完）。
@@ -15,6 +15,7 @@ local base           -- 连接状态文字（已连接 / 已断开 / 连接中�
 local network_ready  -- 网络是否联通：true=已连接，false=已断开/连接中，nil=未知
 local set_time       -- 最近一次「从空闲进入操作态」的墙钟时间
 local clear_timer    -- 待执行的延迟清除（最短时长未到时排队）
+local home_updater   -- 首页层注入的顶栏原地更新回调（依赖倒置，避免 core 反向依赖 home）
 local function now()
     local ok, socket = Safe.probe(require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
@@ -26,10 +27,13 @@ local function cancel_clear_timer()
         clear_timer = nil
     end
 end
+--- 首页层注册「原地更新顶栏」回调；core 不感知具体页面模块。
+function M.set_home_updater(fn)
+    home_updater = type(fn) == "function" and fn or nil
+end
 local function home_update(text)
-    local ok, HomeView = Safe.probe(require, "xread.home.home_view")
-    if not ok or not HomeView then return end
-    Safe.safe(HomeView.update_header, { sync_text = text })
+    if type(home_updater) ~= "function" then return end
+    Safe.safe(home_updater, { sync_text = text })
 end
 local function reader_update(text)
     local ok, SHARED = Safe.probe(require, "xread.core.shared")

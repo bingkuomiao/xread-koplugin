@@ -36,6 +36,7 @@ end }
 package.loaded["xread.core.shared"] = { panel = nil }
 
 local AS = require("xread.core.activity_status")
+AS.set_home_updater(package.loaded["xread.home.home_view"].update_header)
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 
 if AS.statusText(nil) ~= "连接中" then fail("statusText(nil) 仍不是连接中: " .. tostring(AS.statusText(nil))) end

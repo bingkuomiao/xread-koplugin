@@ -4,7 +4,7 @@ local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
 local Plog = require("xread.core.plog")
 local _ = require("gettext")
-local BookFilter = require("xread.book.book_filter")
+local BookFilter = require("xread.data.book_filter")
 local Layout = require("xread.ui.layout")
 local ReadingStats = require("xread.book.reading_stats")
 local HomeDate = require("xread.home.home_date")
@@ -13,6 +13,8 @@ local WifiInfo = require("xread.ui.wifi_info")
 local MiuiHome = require("xread.home.home_view")
 local BookMap = require("xread.xreadui.book_map")
 local Perf = require("xread.core.perf")
+-- 依赖倒置：首页层把顶栏原地更新能力注册给 core/activity_status，core 不再反向 require home。
+ActivityStatus.set_home_updater(MiuiHome.update_header)
 -- 0.6.260：首页「本周统计」跨重建复用（TTL 60s，见构建主体）
 local _week_stats_cache, _week_stats_at
 local logger = require("logger")

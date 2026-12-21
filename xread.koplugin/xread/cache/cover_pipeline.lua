@@ -5,7 +5,7 @@ local lfs = require("libs/libkoreader-lfs")
 local Timer = require("xread.core.timer")
 local Poll = require("xread.core.poll")
 local Perf = require("xread.core.perf")
-local BookFilter = require("xread.book.book_filter")
+local BookFilter = require("xread.data.book_filter")
 local M, Layout = {}
 function M.set_ui(d) Layout = (d and d.layout) or Layout end
 function M.setup(env)

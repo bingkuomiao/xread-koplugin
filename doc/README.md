@@ -21,9 +21,9 @@ xread-koplugin/
                          err / util / zh_convert，以及 shared（状态契约）与 trace（诊断追踪）
       net/               网络层：client（reader3 请求）、api、backend、backend_probe、async_http、http_client
       cache/             缓存层：chapter_cache、comic_cache、cover_cache、cover_pipeline、meta_cache
-      data/              json_cache.lua（缓存基类）
+      data/              数据层：json_cache.lua（缓存基类）、book_filter.lua（书籍类型过滤纯函数）
       host/              shelf_ui.lua / catalog.lua（书架与目录宿主）
-      book/              书与视图：bookshelf_view、catalog_view、book_export、book_filter、
+      book/              书与视图：bookshelf_view、catalog_view、book_export、
                          book_intro、book_settings_panel、reading_stats
       home/              首页：layout / cards / home_screen / home_date / home_ticker
       reader/            阅读器侧：reader_footer / reader_night / reader_toolbar_ui /

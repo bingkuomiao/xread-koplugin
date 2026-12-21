@@ -17,7 +17,7 @@ LEGACY_CORE_EDGES = set()
 # 表现层不允许依赖功能装配层。
 UI_FORBIDDEN = {"feature", "menus", "session", "host", "book", "quick", "home", "reader", "net", "cache", "data"}
 # 基础设施层不允许反向依赖表现/页面/流程层。
-INFRA_FORBIDDEN = {"ui", "xreadui", "feature", "menus", "session", "host", "quick", "home", "reader"}
+INFRA_FORBIDDEN = {"ui", "xreadui", "feature", "menus", "session", "host", "quick", "home", "reader", "book"}
 
 core_edges = set()
 core_seen = set()
@@ -44,6 +44,22 @@ for path in sorted(root.glob("xread/**/*.lua")):
         elif layer in ("net", "cache", "data"):
             if dep_layer in INFRA_FORBIDDEN:
                 violations.append(f"{layer} 反向依赖页面/流程层: {rel}->{dep}")
+
+# core 也不得用 Safe.probe/dep 等动态字符串 require 穿透到非 core/data 层；
+# 组合根 plugin_host 负责按名装配各层模块，是唯一白名单。
+CORE_DYNAMIC_ALLOW = {"xread/core/plugin_host.lua"}
+for path in sorted(root.glob("xread/core/**/*.lua")):
+    rel = path.relative_to(root).as_posix()
+    if rel in CORE_DYNAMIC_ALLOW:
+        continue
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    for lineno, line in enumerate(text.splitlines(), 1):
+        code = line.split("--", 1)[0]
+        for m in re.finditer(r"xread[.][a-z_]+[.][A-Za-z0-9_.]+", code):
+            dep = m.group(0)
+            dep_layer = dep.split(".")[1]
+            if dep_layer not in ("core", "data"):
+                violations.append(f"core 动态穿透到其他层: {rel}:{lineno}->{dep}")
 
 # 白名单必须与现状精确一致；已清理的边应同步删除，避免变成隐形技术债。
 stale = sorted(LEGACY_CORE_EDGES - core_seen)

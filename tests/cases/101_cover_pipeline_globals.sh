@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 p = root / "xread" / "cache" / "cover_pipeline.lua"
 s = p.read_text(encoding="utf-8")
 assert "xread.shelf_grid" not in s, "封面管线仍引用已删除的 shelf_grid"
-assert 'local BookFilter = require("xread.book.book_filter")' in s, "封面管线缺 BookFilter require"
+assert 'local BookFilter = require("xread.data.book_filter")' in s, "封面管线缺 BookFilter require"
 print("cover_pipeline_requires=1")
 PY
 [ "$?" -eq 0 ] || fail "封面管线 require 不完整"

@@ -11,7 +11,7 @@ local Screen = require("device").screen
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local BookFilter = require("xread.book.book_filter")
+local BookFilter = require("xread.data.book_filter")
 local Layout = require("xread.ui.layout")
 local MiuiShelf = require("xread.xreadui.full_shelf_view")
 local MiuiHome = require("xread.home.home_view")
@@ -2961,7 +2961,7 @@ function M.install(env)
                 }
                 local ok_run, ok_up, msg = pcall(function()
                     local D = require("xread.core.diag")
-                    return D.upload(path, plugin)
+                    return D.upload(path, plugin, require("xread.net.api").request)
                 end)
                 package.loaded["xread.net.http_client"] = old_http
                 package.loaded["xread.core.err"] = old_err
