@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.1"' in meta, "版本号未推进到 0.7.110"
+assert 'version = "0.8.2"' in meta, "版本号未推进到 0.7.110"
 
 cv = read("xread/book/catalog_view.lua")
 for token in (
@@ -25,6 +25,8 @@ for token in (
     "local list_top_gap = scaled(4)",
     "local list_region = Geom:new{",
     "x = L.left_w + L.divider, y = list_top,",
+    "local header_actual_h = right_header:getSize().h",
+    "local bottom_line_y = list_top_y + list_body_h",
 ):
     assert token in cv, "catalog_view 缺少目录局部刷新契约: %s" % token
 assert '"(上一页)"' not in cv and '"(下一页)"' not in cv, "目录底栏仍保留旧文字按钮"
@@ -32,6 +34,19 @@ assert 'self._page_info_text = footer_bar[2] and footer_bar[2][1]' in cv, "页�
 assert "w = L.screen_w, h = L.footer_h" not in cv, "目录底栏仍在整条/整屏宽度刷新"
 assert 'Repaint.setDirty(self, "ui", footer_region)' not in cv, "目录翻页仍刷新整条底栏"
 assert "function CatalogView:setPage(new_page, new_order)" in cv
+btn = read("xread/xreadui/ui_primitives.lua")
+assert 'UIManager:widgetRepaint(self, self.dimen.x, self.dimen.y)' in btn, "自定义按钮点击未重绘自身"
+assert 'Repaint.setDirty(nil, "ui", self.dimen:copy())' in btn, "自定义按钮点击未按局部区域刷新"
+assert 'UIManager:setDirty(self, "ui")' not in btn, "自定义按钮点击仍整窗标脏"
+assert "VerticalSpan:new{ width = bottom_gap }" in cv, "左栏底部未与列表底部分割线对齐"
+for token in (
+    "self._swipe_region = Geom:new{",
+    'CatalogSwipe = { GestureRange:new{ ges = "swipe", range = self._swipe_region } }',
+    "function CatalogView:onCatalogSwipe(_, ges)",
+    'if dir == "west" or dir == "east" then',
+    'local target = (tonumber(self.page) or 1) + (dir == "north" and -1 or 1)',
+):
+    assert token in cv, "目录滑动手势契约缺失: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/book/catalog_view.lua", "dev/autotest_home_flow.lua"):

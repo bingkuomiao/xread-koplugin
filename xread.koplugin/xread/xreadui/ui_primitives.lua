@@ -11,7 +11,7 @@ local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Widget = require("ui/widget/widget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-local U = require("xread.xreadui.util")
+local ffiutil = require("ffi/util")
 local ImageWidget = require("ui/widget/imagewidget")
 local Memory = require("xread.xreadui.memory")
 local Tokens = require("xread.xreadui.tokens")
@@ -78,7 +78,7 @@ function TapBox:onTapSelect(_, ges)
     end
     if self.enabled == false then return true end
     -- 用墙上时钟做双击防抖（os.clock 在 UI 卡住时几乎不走）。
-    local now = U.now()
+    local now = ffiutil.gettime()
     local gx = tonumber(ges and ges.pos and ges.pos.x) or tonumber(self.dimen.x) or 0
     local gy = tonumber(ges and ges.pos and ges.pos.y) or tonumber(self.dimen.y) or 0
     if cross_tap_blocked(gx, gy, now) then
@@ -104,7 +104,7 @@ function TapBox:onHoldReleaseSelect()
     if not self._hold_handled then return false end
     self._hold_handled = false
     local window = tonumber(self.debounce) or 0
-    if window > 0 then self._tap_block_until = U.now() + window end
+    if window > 0 then self._tap_block_until = ffiutil.gettime() + window end
     return true
 end
 M.TapBox = TapBox
@@ -265,6 +265,7 @@ end
 -- 加载态也没有任何反馈。这里用 tokens + states 直接画，三态可区分。
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
+local Repaint = require("xread.xreadui.repaint")
 local Button = InputContainer:extend{
     width = 1, height = 1,
     kind = "secondary", state = "normal", mode = nil,
@@ -316,10 +317,12 @@ function Button:onTapSelect()
     if not self.callback then return true end
     -- 先亮 100ms 再执行回调：e-ink 上能看到按压反馈，又不会让翻页明显变慢。
     self._pressed = true
-    UIManager:setDirty(self, "ui")
+    if self.dimen.x and self.dimen.y then UIManager:widgetRepaint(self, self.dimen.x, self.dimen.y) end
+    Repaint.setDirty(nil, "ui", self.dimen:copy())
     Timer.fire("ui", 0.10, function()
         self._pressed = false
-        UIManager:setDirty(self, "ui")
+        if self.dimen.x and self.dimen.y then UIManager:widgetRepaint(self, self.dimen.x, self.dimen.y) end
+        Repaint.setDirty(nil, "ui", self.dimen:copy())
         if self.callback then self.callback(self.dimen:copy()) end
     end)
     return true

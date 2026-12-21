@@ -234,6 +234,7 @@ function XRead:init()
     end
     SHARED.fm = self
     guard(function() require("xread.core.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.ui.pinlock_screen") } end)
+    guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.ui.layout") } end)
     guard(function() require("xread.core.autosleep").setup(self) end)
     guard(function() self:applyBootTarget() end)
     guard(function() self:warmup() end)

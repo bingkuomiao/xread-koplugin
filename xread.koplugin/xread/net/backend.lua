@@ -1,13 +1,12 @@
 local Safe = require("xread.core.err").scope("backend")
-local Repaint = require("xread.xreadui.repaint")
-local ProgressToast = require("xread.ui.progress_toast")
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local Trapper = require("ui/trapper")
 local Autotest = require("xread.core.autotest")
-local M = {}
+local M, Repaint, ProgressToast = {}
+function M.set_ui(d) Repaint, ProgressToast = (d and d.repaint) or Repaint, (d and d.progress_toast) or ProgressToast end
 function M.setup(env)
     local XRead = env.XRead
     local BackendProbe = env.BackendProbe

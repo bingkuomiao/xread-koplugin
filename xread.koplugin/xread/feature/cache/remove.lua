@@ -3,8 +3,6 @@
 -- 0.7.2：从 feature_book_cache.lua 的 install_remove 整块搬出，方法仍挂在 XRead 上，行为不变。
 local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
-local util = require("util")
-local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local MessageBox = require("xread.ui.message_box")
@@ -46,9 +44,7 @@ function M.setup(env)
                     if del_ok then
                         -- 清本地：章节分片目录 + 目录缓存 + 整本缓存文件 + 封面缓存
                         guard(function()
-                            local util = require("util")
-                            local dir = self.chapter_cache:dirFor(book)
-                            if lfs.attributes(dir, "mode") == "directory" then util.purgeDir(dir) end
+                            self.chapter_cache:remove(book)
                             self.meta_cache:removeChapters(book)
                             removeBookCacheFiles(book)
                             if self.cover_cache and self.cover_cache.removeBook then

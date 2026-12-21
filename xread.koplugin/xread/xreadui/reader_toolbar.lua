@@ -980,6 +980,7 @@ function Toolbar:onTapDismiss(_, ges)
     if self._swallow_dismiss then return true end
     local pos = ges and ges.pos
     if pos and (pos.y < 0 or pos.y > self.panel_h or pos.x < 0 or pos.x > self.panel_dimen.w) then
+        logger.info("[XRead][ReaderToolbar] dismiss tap", "x=" .. tostring(pos.x), "y=" .. tostring(pos.y), "panel_h=" .. tostring(self.panel_h))
         return self:_close()
     end
     -- 0.7.92：点面板内部空白不关闭，并吞掉事件避免落到下层正文触发翻页。

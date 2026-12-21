@@ -109,42 +109,24 @@ end
 function CatalogView.totalNo(chapters, total)
     return ChapterNo.total(chapters, total)
 end
--- 目录章节行：Kindle E-Ink 灰度递进三态（参考 toc-kit/styles/components.css）。 只写白天源色；夜间由系统整屏反色，正好得到设计稿的「反色」效果。
---   · 普通：白底黑字，常规字重，章节号浅灰 · 已就绪 active/cached：中深灰底(0x66) + 反白字加粗——下载中与已缓存同色
---   · 当前 / 选中：黑底反白字加粗 + 左侧指示条 + 「在读」标签——最强焦点 灰度递进：白(0xFF) → 中深灰(0x66) → 黑(0x00)。
+-- 目录行四态白天源色（夜间整屏反色后自动对应，视觉重量同步减一档）：
+-- 在读 0x77 底反白字 + 0x55 细边；正在下 0xBB 底黑字；已缓存 0xDD 底黑字；普通白底黑字。
+-- 色阶 0x77 → 0xBB → 0xDD → 0xFF；夜间反色后为 0x88 / 0x44 / 0x22 / 黑底，层次不变。
 local ChapterRow = InputContainer:extend{
     text = nil, width = nil, height = nil, gap = 0,
     chapter_index = nil,      -- 对应 chapters 的真实下标，供局部刷新查状态
     is_current = false, is_selected = false, cache_state = nil, callback = nil,
 }
--- 目录四态（0.6.295 把 active 从 cached 里拆出来，白天）：
---   · current / selected（在读）：中灰底(0x66) + 反白字加粗 + 指示条 +「在读」
---   · active（正在下）：深灰底(0x99) + 黑字，无指示条无标签
---   · cached（已缓存）：浅灰底(0xBB) + 黑字，无指示条无标签
---   · 普通：白底黑字
--- 0.6.295（#1）：active 原来和 cached 同为 0xBB，后台每缓存完一章，目录里只是
--- 「同一块浅灰往下挪一格」，用户看不到「这一章正在下」，观感就是灰块乱跳、样式不连贯。
--- 拆成 0x99 后：正在下比已缓存深一档，灰块推进时能看出「深灰→浅灰」的落定过程。
--- 实际色阶：0x66 → 0x99 差 0x33，0x99 → 0xBB 只差 0x22，0xBB → 白差 0x44——
--- 不是等距，正在下与已缓存的区分度靠的是「反色时的对比」而不是等距排列。
--- （0.6.297 只更正注释，不动配色：换 0x88 才真正等距，但会改观感，等用户定。）
--- 夜间不另设调色板：KOReader 的夜间模式是对整帧做反色，白天这四档反色后分别是
--- 0x99 底黑字 / 0x66 底白字 / 0x44 底白字 / 黑底白字，层次仍然拉开（在读最亮、
--- 正在下次之、缓存再次、普通最暗），所以只要把白天四档定准，夜晚自动对应。
 function ChapterRow:colors()
     if self.is_current or self.is_selected then
-        -- 在读：中灰底反白（原来纯黑底，整块太重），细边框勾轮廓
-        return Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_4
+        return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_5
     end
     if self.cache_state == "active" then
-        -- 正在下：深灰底黑字，比已缓存深一档，边界与底色同色保持圆角干净
-        return Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9
-    end
-    if self.cache_state == "cached" then
-        -- 已缓存：浅灰底黑字
         return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B
     end
-    -- 普通：白底黑字
+    if self.cache_state == "cached" then
+        return Blitbuffer.COLOR_GRAY_D, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D
+    end
     return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D
 end
 -- 状态变化时就地重建行内容（供局部刷新调用，避免整页重建黑闪）。 只重建 widget 树，不改 dimen/ges_events，所以不影响焦点与点击。
@@ -325,6 +307,43 @@ function CatalogView:init()
     if self.cache_fn then
         self._cache_sig = self:_cacheSignature()
     end
+    -- 右栏：书名 + 跳末页 + 章节列表
+    local name_widget = TextWidget:new{
+        text = _("目录"),
+        face = Font:getFace("tfont", scaled(16)),
+        bold = true,
+        max_width = L.right_w - scaled(140),
+    }
+    -- 右上「共 N 章」计数（toc-kit 的 .toc__count），弱化灰色。
+    -- 0.6.297：页头总数与左栏/页尾同口径——最后一条的编号（无编号条目不计），
+    -- 解析不到才回退后端 totalChapterNum。
+    local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
+    -- 0.6.298：漫画判定是「整本书」的量，一屏 12 行结果恒定。这里算一次存到视图上，
+    -- 每行的 cache_fn 直接传值（state() 不再逐行 stat）。页头「共 N 话/章」也用这一份。
+    -- 0.7.17：计算已上移到 init 开头（必须早于 _cacheSignature），这里只复用。
+    local count_widget = TextWidget:new{
+        text = CatalogView.countLabel(total_chapters, is_comic),
+        face = Font:getFace("cfont", scaled(12)),
+        fgcolor = Blitbuffer.COLOR_GRAY_6,
+        max_width = scaled(120),
+    }
+    local header_fill = math.max(scaled(8),
+        L.right_w - name_widget:getSize().w - count_widget:getSize().w - scaled(24))
+    local right_header = FrameContainer:new{
+        bordersize = 0, padding = 0, margin = 0,
+        background = Blitbuffer.COLOR_WHITE,
+        width = L.right_w, height = L.right_header_h,
+        HorizontalGroup:new{
+            name_widget,
+            HorizontalSpan:new{ width = header_fill },
+            count_widget,
+        },
+    }
+    local list_top_gap = scaled(4)   -- 0.7.108：列表首行与顶部黑色分割线留出间距，不再贴线重合
+    local header_actual_h = right_header:getSize().h
+    local list_body_h = math.max(1, L.page_size * L.row_h)
+    local list_top_y = L.header_h + header_actual_h + 1 + list_top_gap
+    local bottom_line_y = list_top_y + list_body_h; local bottom_tail = math.max(0, L.body_h - bottom_line_y - 1)
     -- 左栏：封面 + 书名 + 作者 + 进度 + 书架按钮
     local inner_left_w = L.left_w - 2 * L.pad
     local cover_w = inner_left_w - scaled(12)
@@ -373,7 +392,6 @@ function CatalogView:init()
             },
         }
     end
-    local title_h = title_line_h * 2
     local title_widget = VerticalGroup:new{
         align = "center",
         titleLine(title_line1),
@@ -441,14 +459,12 @@ function CatalogView:init()
         HorizontalSpan:new{ width = scaled(10) },
         order_btn,
     }
-    -- 封面顶部留出一点空隙（下移），并计入占用高度
-    local cover_top_gap = scaled(10)
-    local used = cover_top_gap + cover_h + scaled(12) + title_h + scaled(8)
-        + author_widget:getSize().h + scaled(4) + progress_widget:getSize().h
-        + scaled(14) + btn_h
-    local filler = math.max(scaled(4), L.body_h - 2 * L.pad - used - scaled(18))
+    local cover_top_gap = header_actual_h; local bottom_gap = L.body_h - bottom_line_y
+    local used = cover_top_gap + cover_widget:getSize().h + scaled(12) + title_widget:getSize().h + scaled(8)
+        + author_widget:getSize().h + scaled(4) + progress_widget:getSize().h + left_buttons:getSize().h
+    local filler = math.max(scaled(4), L.body_h - used - bottom_gap)
     local left_frame = FrameContainer:new{
-        bordersize = 0, padding = L.pad, margin = 0,
+        bordersize = 0, padding = 0, padding_left = L.pad, padding_right = L.pad, margin = 0,
         background = Blitbuffer.COLOR_WHITE,
         width = L.left_w, height = L.body_h,
         VerticalGroup:new{
@@ -463,6 +479,7 @@ function CatalogView:init()
             progress_widget,
             VerticalSpan:new{ width = filler },
             left_buttons,
+            VerticalSpan:new{ width = bottom_gap },
         },
     }
     -- 固定左栏占位，避免内容略高把整个底栏顶出屏幕。
@@ -472,40 +489,7 @@ function CatalogView:init()
     }
     -- 中缝
     local divider_widget = LineWidget:new{
-        dimen = Geom:new{ w = 1, h = L.body_h },
-        background = Blitbuffer.COLOR_BLACK,
-    }
-    -- 右栏：书名 + 跳末页 + 章节列表
-    local name_widget = TextWidget:new{
-        text = _("目录"),
-        face = Font:getFace("tfont", scaled(16)),
-        bold = true,
-        max_width = L.right_w - scaled(140),
-    }
-    -- 右上「共 N 章」计数（toc-kit 的 .toc__count），弱化灰色。
-    -- 0.6.297：页头总数与左栏/页尾同口径——最后一条的编号（无编号条目不计），
-    -- 解析不到才回退后端 totalChapterNum。
-    local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
-    -- 0.6.298：漫画判定是「整本书」的量，一屏 12 行结果恒定。这里算一次存到视图上，
-    -- 每行的 cache_fn 直接传值（state() 不再逐行 stat）。页头「共 N 话/章」也用这一份。
-    -- 0.7.17：计算已上移到 init 开头（必须早于 _cacheSignature），这里只复用。
-    local count_widget = TextWidget:new{
-        text = CatalogView.countLabel(total_chapters, is_comic),
-        face = Font:getFace("cfont", scaled(12)),
-        fgcolor = Blitbuffer.COLOR_GRAY_6,
-        max_width = scaled(120),
-    }
-    local header_fill = math.max(scaled(8),
-        L.right_w - name_widget:getSize().w - count_widget:getSize().w - scaled(24))
-    local right_header = FrameContainer:new{
-        bordersize = 0, padding = 0, margin = 0,
-        background = Blitbuffer.COLOR_WHITE,
-        width = L.right_w, height = L.right_header_h,
-        HorizontalGroup:new{
-            name_widget,
-            HorizontalSpan:new{ width = header_fill },
-            count_widget,
-        },
+        dimen = Geom:new{ w = 1, h = L.body_h }, background = Blitbuffer.COLOR_BLACK,
     }
     local chapter_rows = {}
     local chapter_count = #chapters
@@ -548,18 +532,12 @@ function CatalogView:init()
         chapter_rows[#chapter_rows + 1] = row
         pos = pos + 1
     end
-    -- 0.6.271（#4）：CenterContainer 会把「比可视区矮」的 grid 垂直居中，所以只把
-    -- center_off 改成 0 是没用的（末页仍然居中，真机就是这样）。这里在 grid 下面补
-    -- 一段弹性空白，把包裹后的高度撑满可视区，CenterContainer 无差可居，grid 就
-    -- 真正从顶部起排。
-    local list_top_gap = scaled(4)   -- 0.7.108：列表首行与顶部黑色分割线留出间距，不再贴线重合
-    self._list_top_gap = list_top_gap
-    local list_body_h = math.max(1, L.body_h - L.right_header_h - 1 - list_top_gap)
+    -- 末页 grid 也撑满可视区，保持从顶部起排（0.6.271 #4）。
+    self._list_top_gap, self._list_body_h, self._header_actual_h = list_top_gap, list_body_h, header_actual_h
     local grid_filler = math.max(0, list_body_h - #chapter_rows * L.row_h)
     local grid_filler_span = VerticalSpan:new{ width = grid_filler }
     self._grid_filler = grid_filler_span
-    self._list_body_h = list_body_h
-    -- 章节区底色比格子深一档：格子之间露出来的那条就是缝。
+    -- 章节区底色比格子深一档：格子之间露出来的那条就是缝；末行下方补底部分割线。
     local right = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
         background = Blitbuffer.COLOR_GRAY_E,
@@ -567,16 +545,14 @@ function CatalogView:init()
         VerticalGroup:new{
             align = "left",
             right_header,
-            LineWidget:new{
-                dimen = Geom:new{ w = L.right_w, h = 1 },
-                background = Blitbuffer.COLOR_BLACK,
-            },
+            LineWidget:new{ dimen = Geom:new{ w = L.right_w, h = 1 }, background = Blitbuffer.COLOR_BLACK },
             VerticalSpan:new{ width = list_top_gap },
             CenterContainer:new{
                 dimen = Geom:new{ w = L.right_w, h = list_body_h },
-                VerticalGroup:new{ align = "left", grid,
-                    grid_filler_span },
+                VerticalGroup:new{ align = "left", grid, grid_filler_span },
             },
+            LineWidget:new{ dimen = Geom:new{ w = L.right_w, h = 1 }, background = Blitbuffer.COLOR_BLACK },
+            VerticalSpan:new{ width = bottom_tail },
         },
     }
     -- 0.7.108：底栏改用与「我的书架」同一套 Pager.footer（‹ 1 / N › 无边框箭头 + 页码）
@@ -586,8 +562,7 @@ function CatalogView:init()
             self:onPageChanged(self.page + delta)
         end,
         { can_prev = self.page > 1, can_next = self.page < page_count })
-    local info_w = scaled(96)
-    local info_h = scaled(34)
+    local info_w, info_h = scaled(96), scaled(34)
     local footer_y = L.header_h + L.body_h
     self._footer_info_region = Geom:new{
         x = math.floor((L.screen_w - info_w) / 2),
@@ -623,13 +598,13 @@ function CatalogView:init()
     -- 预加载高亮：状态变化时局部刷新变化的行（而非整页重建 + full 刷）。 记录列表区几何，供 _refreshCacheRows 计算脏行区域。
     self._layout = L
     self._chapter_rows = chapter_rows
-    do
-        -- 右侧列表在 CenterContainer 内垂直居中；算出 grid 顶部绝对 y 与左边界 x。
-        -- 0.6.265（#1）：末页 grid 比可视区矮时原来居中，改成始终从顶部起排。
-        local center_off = 0
-        self._list_top_y = L.header_h + L.right_header_h + 1 + list_top_gap + center_off
-        self._list_x = L.left_w + L.divider
-    end
+    self._list_x = L.left_w + L.divider
+    self._list_top_y = list_top_y
+    -- 右侧目录区域滑动：上滑上一页，下滑下一页，左/右滑退出目录页。
+    self._swipe_region = Geom:new{ x = self._list_x, y = L.header_h, w = L.right_w, h = L.body_h }
+    self.ges_events = {
+        CatalogSwipe = { GestureRange:new{ ges = "swipe", range = self._swipe_region } },
+    }
     if self.cache_fn then
         -- 0.6.299：签名在建行前就算过了（见上面 self._cache_sig 那行），这里不再重算。
         self._cache_idle = 0
@@ -829,10 +804,11 @@ function CatalogView:setPage(new_page, new_order)
     self._cache_idle = 0
     if not self:_fillPageRows() then return false end
     local list_gap = self._list_top_gap or scaled(4)
-    local list_top = self._list_top_y or (L.header_h + L.right_header_h + 1 + list_gap)
+    local header_h = self._header_actual_h or L.right_header_h
+    local list_top = self._list_top_y or (L.header_h + header_h + 1 + list_gap)
     local list_region = Geom:new{
         x = L.left_w + L.divider, y = list_top, w = L.right_w,
-        h = self._list_body_h or math.max(1, L.body_h - L.right_header_h - 1 - list_gap),
+        h = self._list_body_h or math.max(1, L.page_size * L.row_h),
     }
     Repaint.setDirty(self, function() return Repaint.catalog_mode(), list_region end)
     if self.page ~= old_page and self._footer_info_region then
@@ -886,6 +862,18 @@ end
 function CatalogView:onPageChanged(new_page)
     local ok = self:setPage(new_page, self.order)
     if not ok and self.on_page_changed then self.on_page_changed(new_page) end
+    return true
+end
+function CatalogView:onCatalogSwipe(_, ges)
+    local dir = ges and ges.direction
+    if dir == "west" or dir == "east" then
+        if not self._closed and self.on_back then self.on_back() end
+        return true
+    end
+    if dir ~= "north" and dir ~= "south" then return false end
+    local target = (tonumber(self.page) or 1) + (dir == "north" and -1 or 1)
+    if target < 1 or target > (self.page_count or 1) then return true end
+    self:onPageChanged(target)
     return true
 end
 -- 目录页是整屏覆盖层，显式刷白，避免 e-ink 局部刷新留下文件管理器残影。

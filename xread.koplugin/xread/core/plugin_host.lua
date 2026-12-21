@@ -101,11 +101,18 @@ local function mount(specs, env, tag, verb)
             end
         end
         local ok_install, err = Err.safe("misc", "host." .. verb, nil, mod[verb], deps)
+        if ok_install then spec.instance = mod end
         if not ok_install then
             error(string.format("plugin_host: %s %s failed: %s", verb, spec.name, tostring(err)))
         end
     end
     return tag
+end
+function M.set_ui_hooks(h)
+    for _i, spec in ipairs(CORE_SPECS) do
+        local mod = spec.instance
+        if mod and mod.set_ui then mod.set_ui{ repaint = h and h.repaint, progress_toast = h and h.progress_toast, layout = h and h.layout } end
+    end
 end
 --- 装配核心基础设施模块。必须在 XRead:init() 之前调用：
 --- settings_log 的 initLogTap 是 init 的第一件事，backend 提供探活/鉴权入口。

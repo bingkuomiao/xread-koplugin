@@ -63,11 +63,13 @@ assert "function M.set_hint(text)" in plate, "加载牌没有 set_hint"
 cat = read("xread/book/catalog_view.lua")
 row = cat[cat.index("function ChapterRow:colors()"):]
 row = row[:1400]
-assert "return Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_4" in row, \
-    "在读项不是中灰底反白"
+assert "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_5" in row, \
+    "在读项不是浅中灰底反白"
 assert "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B" in row, \
-    "已缓存项不是浅灰底黑字"
-assert "Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE" in row, "在读项配色被改坏"
+    "正在下项不是浅灰底黑字"
+assert "return Blitbuffer.COLOR_GRAY_D, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D" in row, \
+    "已缓存项不是更浅灰底黑字"
+assert "Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE" not in row, "在读项仍过深"
 
 # ---- #4 检查更新失败要解释 ----
 up = read("xread/menus/update.lua")

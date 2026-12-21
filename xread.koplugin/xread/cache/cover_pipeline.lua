@@ -6,8 +6,8 @@ local Timer = require("xread.core.timer")
 local Poll = require("xread.core.poll")
 local Perf = require("xread.core.perf")
 local BookFilter = require("xread.book.book_filter")
-local Layout = require("xread.ui.layout")
-local M = {}
+local M, Layout = {}
+function M.set_ui(d) Layout = (d and d.layout) or Layout end
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED

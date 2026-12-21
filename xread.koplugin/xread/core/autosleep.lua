@@ -115,6 +115,7 @@ local function collect_native()
     local out, seen = {}, {}
     local function add(p)
         if type(p) == "table" and not seen[p] then
+            if p.name == "autosuspend" and type(p.task) ~= "function" and type(p.kindle_task) ~= "function" then return end
             seen[p] = true
             out[#out + 1] = p
         end

@@ -1212,11 +1212,12 @@ function M.install(env)
                 for i = 1, 30 do chs[i] = { title = "第" .. i .. "章 原地翻页测试", url = "u" .. i } end
                 local cache_state = { [1] = "cached" }
                 local reopened = false
+                local backs = 0
                 local v = CatalogView:new{
                     book = { name = "原地翻页书", author = "作者" },
                     chapters = chs, dur_index = 1, page = 1, order = "asc", back_label = "返回",
                     cache_fn = function(i) return cache_state[i] end,
-                    on_select = function() end, on_back = function() end,
+                    on_select = function() end, on_back = function() backs = backs + 1 end,
                     on_order_toggle = function() end,
                     on_page_changed = function() reopened = true end,
                 }
@@ -1240,6 +1241,25 @@ function M.install(env)
                 local first_after_turn = v._chapter_rows and v._chapter_rows[1] and v._chapter_rows[1].chapter_index
                 local ok_order = pcall(function() return v:setPage(1, "desc") end)
                 local first_after_desc = v._chapter_rows and v._chapter_rows[1] and v._chapter_rows[1].chapter_index
+                local sw_north_edge = v:onCatalogSwipe(nil, { direction = "north" })
+                local page_after_edge = v.page
+                local sw_south = v:onCatalogSwipe(nil, { direction = "south" })
+                local page_after_south = v.page
+                local sw_north = v:onCatalogSwipe(nil, { direction = "north" })
+                local page_after_north = v.page
+                local sw_west = v:onCatalogSwipe(nil, { direction = "west" })
+                local sw_east = v:onCatalogSwipe(nil, { direction = "east" })
+                local sw_bad = v:onCatalogSwipe(nil, { direction = "diag" })
+                local sr = v._swipe_region
+                local gse = v.ges_events and v.ges_events.CatalogSwipe and v.ges_events.CatalogSwipe[1]
+                local swipe_ok = sw_north_edge and page_after_edge == 1
+                    and sw_south and page_after_south == 2
+                    and sw_north and page_after_north == 1
+                    and sw_west and sw_east and backs == 2 and sw_bad == false
+                    and sr and sr.x == L.left_w + L.divider and sr.y == L.header_h
+                    and sr.w == L.right_w and sr.h == L.body_h
+                    and gse and gse.ges == "swipe" and gse.range == sr
+                    and not sr:contains({ x = 0, y = 0, w = 1, h = 1 })
                 Repaint.setDirty = orig
                 local pass = ok_turn and ok_order and not reopened
                     and v._grid == old_grid
@@ -1251,18 +1271,19 @@ function M.install(env)
                     and v._order_btn and v._order_btn.text == "正序"
                     and list_call ~= nil and list_call.m == Repaint.catalog_mode()
                     and list_call.r.x == L.left_w + L.divider
-                    and list_call.r.y == L.header_h + L.right_header_h + 1 + (v._list_top_gap or 0)
-                    and list_call.r.h == L.body_h - L.right_header_h - 1 - (v._list_top_gap or 0)
+                    and list_call.r.y == v._list_top_y
+                    and list_call.r.h == v._list_body_h
                     and v._page_info_text and v._page_buttons and #v._page_buttons == 2
                     and v._page_info_text.text == "1 / " .. tostring(pages)
                     and v._page_buttons[1].state == "disabled"
                     and v._page_buttons[2].state == "normal"
                     and footer_call ~= nil and footer_call.r.x >= L.left_w + L.divider
                     and footer_call.r.w <= L.right_w and footer_call.r.h < L.footer_h
+                    and swipe_ok
                 mark(string.format(
-                    "flow=catalog_page_inplace_unit done reused=%s first=%s desc_first=%s reopened=%s list=%s footer=%s pages=%d verdict=%s",
+                    "flow=catalog_page_inplace_unit done reused=%s first=%s desc_first=%s swipe=%s reopened=%s list=%s footer=%s pages=%d verdict=%s",
                     tostring(v._grid == old_grid), tostring(first_after_turn), tostring(first_after_desc),
-                    tostring(reopened), tostring(list_call ~= nil), tostring(footer_call ~= nil), pages,
+                    tostring(swipe_ok), tostring(reopened), tostring(list_call ~= nil), tostring(footer_call ~= nil), pages,
                     pass and "PASS" or "FAIL"))
             end)
         elseif flow == "catalog_row_dirty_unit" then

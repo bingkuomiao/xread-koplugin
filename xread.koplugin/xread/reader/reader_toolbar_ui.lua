@@ -1,3 +1,4 @@
+local logger = require("logger")
 local Context = require("xread.core.context")
 local Plog = require("xread.core.plog")
 local ReaderToolbar = require("xread.xreadui.reader_toolbar")
@@ -323,6 +324,7 @@ end
 -- 0.6.267：quick panel 缺装配只告警一次，避免每次点中部都刷一条
 local _qp_missing_warned = false
 function XRead:showQuickPanel()
+    logger.info("[XRead][ReaderToolbar] center tap", "guard=" .. tostring(SHARED._quick_panel_guard == true), "panel=" .. tostring(SHARED.panel ~= nil), "open=" .. tostring(ReaderToolbar.isOpen and ReaderToolbar.isOpen() or false))
     -- 下一 tick 就解除。原来用 os.clock() 量 0.12s/0.6s——那是 CPU 时间，
     -- 界面空闲时窗口被拉长到几十秒，用户连点「中部」呼不出面板、面板也收不起。
     if SHARED._quick_panel_guard then return end
