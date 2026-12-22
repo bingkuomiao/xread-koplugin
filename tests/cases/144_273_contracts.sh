@@ -43,8 +43,8 @@ assert "菜单会在打开后自动显示" in tb, "牌上没有给点按回执"
 main = read("main.lua")
 # 0.6.287：openBook 已搬进 xread/session/open_book.lua
 ob_src = read("xread/session/open_book.lua")
-ob = ob_src.index("function XRead:openBook(")
-nxt = ob_src.find("\nfunction XRead:", ob)
+ob = ob_src.index("api.openBook = function(self, book, opts)")
+nxt = ob_src.find("\napi.", ob)
 body = ob_src[ob:nxt if nxt > 0 else len(ob_src)]
 assert "on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end" in body, \
     "openBook 的加载牌没有走统一入口"

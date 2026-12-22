@@ -39,13 +39,13 @@ assert "self.opts.on_swipe_back" in shelf, "full_shelf_view 不再按 on_swipe_b
 main = read("main.lua")
 # 0.6.287：openBook / _cancelOpenBook 已搬进 xread/session/open_book.lua
 ob_src = read("xread/session/open_book.lua")
-ob = ob_src.index("function XRead:openBook(")
+ob = ob_src.index("api.openBook = function(self, book, opts)")
 # _cancelOpenBook 在 openBook 之前，不能用它当右边界；取 openBook 之后的下一个方法定义
-nxt = ob_src.find("\nfunction XRead:", ob)
+nxt = ob_src.find("\napi.", ob)
 ob_body = ob_src[ob:nxt if nxt > 0 else len(ob_src)]
 assert "ComicPlate.show{" in ob_body, "openBook 没有在点下去时就上漫画加载牌"
 assert "isComic(book) and not cached_first" in ob_body, "立即上牌的前置条件丢了"
-assert "ComicPlate.close" in ob_src[ob_src.index("function XRead:_cancelOpenBook("):][:600], \
+assert "ComicPlate.close" in ob_src[ob_src.index("api._cancelOpenBook = function(self)"):][:600], \
     "取消开书没有关掉加载牌"
 
 ticker = read("xread/home/home_ticker.lua")

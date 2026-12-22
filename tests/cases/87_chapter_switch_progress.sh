@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 main = (root / "xread" / "session" / "open_chapter.lua").read_text(encoding="utf-8")
 toast = (root / "xread/panels/progress_toast.lua").read_text(encoding="utf-8")
 
-assert "function XRead:_beginChapterSwitch(book, chapters, index)" in main, "缺少切章进度入口"
+assert "api._beginChapterSwitch = function(self, book, chapters, index)" in main, "缺少切章进度入口"
 assert "local toast_delay = is_comic and 1.2 or 0.15" in main, "漫画/小说延迟分支缺失（漫画 1.2s 才提示，小说 0.15s）"
 # 0.6.287：新文件不许裸 scheduleIn，改成 Timer.after 具名键（语义不变：仍是 toast_delay 后出现）
 assert 'Timer.after(Timer.key_for(self, "open_chapter.switch_toast"), toast_delay' in main, \
@@ -30,10 +30,10 @@ assert 'T(_("正在加载第 %1 章"), tostring(index))' in main, "小说章节�
 assert 'title_text:match("^第[0-9一二三四五六七八九十百千万零〇两]+[话章节回卷]")' in main, "未识别标题自带第N话"
 assert "正在加载第 %1 章" in main, "缺少切章等待文案"
 assert "_finish_switch()" in main, "openAtChapter 的 after_open 未收进度卡"
-assert "ack = true" in main.split("function XRead:_beginChapterSwitch", 1)[1].split("function XRead:openAtChapter", 1)[0], "切章卡底部未统一为「知道了」"
+assert "ack = true" in main.split("api._beginChapterSwitch = function(self, book, chapters, index)", 1)[1].split("api.openAtChapter = function(self, book, chapters, index, after_open, land)", 1)[0], "切章卡底部未统一为「知道了」"
 assert "function M.close_if(key)" in toast, "ProgressToast 缺少 close_if"
 assert "live.key == key" in toast, "close_if 未校验 key"
-assert "取消" not in main.split("function XRead:_beginChapterSwitch", 1)[1].split("function", 1)[0], "切章卡不应提供假取消按钮"
+assert "取消" not in main.split("api._beginChapterSwitch = function(self, book, chapters, index)", 1)[1].split("function", 1)[0], "切章卡不应提供假取消按钮"
 assert "chapter_switch_finish" in main, "缺少切章完成锚点"
 assert "chapter_switch_text=%s" in main, "缺少切章文案验收锚点"
 print("chapter_switch_progress=1")

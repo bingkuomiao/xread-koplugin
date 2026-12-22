@@ -14,17 +14,18 @@ local fileSize, hotReload, autotest_now = D.fileSize, D.hotReload, D.autotest_no
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
 local Trace = require("xread.core.trace")
-local M = { start = nil }
+local M, api = { start = nil }, {}
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
+    SHARED.services.open_chapter = api
     -- 后台静默缓存的启动实现在 bg_cache 里，经 bg_state 注册；这里只做转发，
     -- 保持正文 startBg{...} 的写法不变（与 286-C 的 stop_impl 同一套路）。
     local function startBg(job)
         local fn = BG.start_impl
         if fn then return fn(job) end
     end
-function XRead:_beginChapterSwitch(book, chapters, index)
+api._beginChapterSwitch = function(self, book, chapters, index)
     local token = {}
     self._chapter_switch_token = token
     local key = "chapter_switch"
@@ -111,7 +112,7 @@ function XRead:_beginChapterSwitch(book, chapters, index)
     end)
     return finish
 end
-function XRead:openAtChapter(book, chapters, index, after_open, land)
+api.openAtChapter = function(self, book, chapters, index, after_open, land)
     -- 首页/书架双击、目录双击会重复走到这里，两次 switchDocument 会抢同一个 ReaderUI。
     -- 这类合法快速操作一并吞掉（用户点了没反应）；0.6s 仍能拦住真实双击。
     local _open_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
@@ -128,7 +129,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     self._open_chapter_key, self._open_chapter_at = _open_key, _open_now
     -- 0.6.214：切章等待卡片 + 落定后相邻章预取。after_open 仍只执行一次，
     -- 先收进度卡，再跑调用方原回调，避免回调异常把卡片永久留在屏幕上。
-    local _finish_switch = self:_beginChapterSwitch(book, chapters, index)
+    local _finish_switch = api._beginChapterSwitch(self, book, chapters, index)
     local _user_after_open = after_open
     -- 0.6.214（rev2）：相邻章预取改由阅读进度触发，落定后不再起 2s/6s 定时器。
     -- 当前章每页的页码变化都会走 _maybePrefetchAdjacentByPage。
@@ -402,14 +403,14 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     -- 一个字都没有时不要打开空白文档，直接提示（比黑屏可诊断）
     if contig_end < index then
         self:showInfo(_("正文获取失败，请稍后重试或切换书源"))
-        self:_closeSwitchOverlay()
+        SHARED.services.open_book._closeSwitchOverlay(self)
         return
     end
     local path = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. index .. ".html"
     local f = io.open(path, "w")
     if not f then
         self:showInfo(_("无法写入缓存文件"))
-        self:_closeSwitchOverlay()
+        SHARED.services.open_book._closeSwitchOverlay(self)
         return
     end
     local wrote = f:write(table.concat(parts))
@@ -419,7 +420,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     if not wrote then
         Safe.probe(os.remove, path)
         self:showInfo(_("写入缓存失败（可能磁盘已满）"))
-        self:_closeSwitchOverlay()
+        SHARED.services.open_book._closeSwitchOverlay(self)
         return
     end
     SHARED.book, SHARED.chapters, SHARED.index = book, chapters, index
@@ -503,7 +504,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             if jump_to then
                 Timer.after(Timer.key_for(self, "open_chapter.autotest_jump"), 0.8, function()
                     local _jt = XUtil.resolveReadableIndex(chapters, jump_to, 1) or jump_to
-                    self:openAtChapter(book, chapters, _jt, nil, "start")
+                    api.openAtChapter(self, book, chapters, _jt, nil, "start")
                 end)
             end
         end
@@ -526,10 +527,10 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
     self:_openHtmlSeamless(path, after_open)
     if ph_skip then
         Plog.dlogw("placeholder_open", "index=%d path=%s", index, tostring(path))
-        self:_watchPlaceholderFill(book, chapters, index, path)
+        api._watchPlaceholderFill(self, book, chapters, index, path)
     end
 end
-function XRead:_watchPlaceholderFill(book, chapters, index, path, tries)
+api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
     tries = (tries or 0) + 1
     if tries > 240 then
         Plog.dlogw("placeholder_fill", "give_up index=%s tries=%d", tostring(index), tries)
@@ -554,11 +555,11 @@ function XRead:_watchPlaceholderFill(book, chapters, index, path, tries)
         -- 0.7.22（P1）：占位补正文的重开不能被 0.6s 同章去重吞掉
         -- （占位页开得快、缓存落得也快时，重开可能落在窗口内 → 占位页卡死）。
         self._open_chapter_key, self._open_chapter_at = nil, 0
-        self:openAtChapter(book, chapters, index, nil, "start")
+        api.openAtChapter(self, book, chapters, index, nil, "start")
         return
     end
     Timer.after(Timer.key_for(self, "open_chapter.placeholder_fill"), 0.5, function()
-        self:_watchPlaceholderFill(book, chapters, index, path, tries + 1)
+        api._watchPlaceholderFill(self, book, chapters, index, path, tries + 1)
     end)
 end
 end

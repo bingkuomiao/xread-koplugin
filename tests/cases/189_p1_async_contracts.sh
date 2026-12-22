@@ -29,7 +29,7 @@ assert "ph_skip = true" in oc, "占位先行没有置 ph_skip"
 assert "timeout = 10" in oc, "无 fork 回退的同步兜底被误删"
 
 # --- _watchPlaceholderFill：认漫画标记 + 清去重键 ---
-fill = oc[oc.find("function XRead:_watchPlaceholderFill"):]
+fill = oc[oc.find("api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)"):]
 fill = fill[:fill.find("Timer.after(Timer.key_for(self, \"open_chapter.placeholder_fill\"")]
 assert "comic_mark" in fill, "_watchPlaceholderFill 不认漫画标记"
 assert "isComic(book)" in fill, "_watchPlaceholderFill 没判 isComic"
@@ -37,16 +37,16 @@ assert "self._open_chapter_key, self._open_chapter_at = nil, 0" in fill, \
     "占位补正文重开前没清 0.6s 去重键"
 
 # --- open_book：空目录异步 ---
-assert "function XRead:_fetchChapterListAsync(book, cb)" in ob, "缺少 _fetchChapterListAsync"
-fn = ob[ob.find("function XRead:_fetchChapterListAsync(book, cb)"):]
-fn = fn[:fn.find("function XRead:openBook(book, opts)")]
+assert "api._fetchChapterListAsync = function(self, book, cb)" in ob, "缺少 _fetchChapterListAsync"
+fn = ob[ob.find("api._fetchChapterListAsync = function(self, book, cb)"):]
+fn = fn[:fn.find("api.openBook = function(self, book, opts)")]
 assert "runInSubProcess" in fn, "空目录异步没有走子进程"
 assert "client:getChapterList(book)" in fn, "子进程没有调 getChapterList"
 assert "cache:putChapters(book, list)" in fn, "子进程没有写 meta_cache"
 assert "D.Poll.every(0.2" in fn, "空目录异步没有轮询 meta_cache"
 assert "cache:getChapters(book, nil)" in fn, "轮询没有读 meta_cache"
 
-assert "self:_fetchChapterListAsync(book, function(list)" in ob, "continueOpen 没有走异步目录拉取"
+assert "api._fetchChapterListAsync(self, book, function(list)" in ob, "continueOpen 没有走异步目录拉取"
 assert "chs = self.client:getChapterList(book)" not in ob, "continueOpen 仍有同步 getChapterList"
 print("p1_async_contracts=1")
 PY

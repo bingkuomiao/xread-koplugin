@@ -2246,7 +2246,7 @@ function M.install(env)
                     return { { bookUrl = book.bookUrl, durChapterIndex = 1 } }
                 end
                 UIManager:scheduleIn(0.15, function() timer_ticked = true end)
-                self:openBook(book)
+                SHARED.services.open_book.openBook(self, book)
                 mark(string.format("cloud_progress_async call_dt=%.3f", socket.gettime() - t0))
                 UIManager:scheduleIn(3.0, function()
                     if not restored then
@@ -2281,7 +2281,7 @@ function M.install(env)
                     if pick then break end
                 end
                 if not pick then mark("flow=offline_catalog verdict=FAIL reason=no_cached_book") return end
-                self:openBook(pick, { index = pick_i })
+                SHARED.services.open_book.openBook(self, pick, { index = pick_i })
                 UIManager:scheduleIn(5, function()
                     local v = self._catalog_view
                     local ok = v and not v._miu_closed

@@ -166,7 +166,7 @@ function M.build(self, hero_book, cover_paths, SHARED)
     -- 经典（无仪表盘）布局仍按原来的字段读，保持向后兼容
     hero.source_line = hero.last_chap_line
     hero.last_read_text = ""
-    hero.on_tap = function() self:openBook(hero_book) end
+    hero.on_tap = function() SHARED.services.open_book.openBook(self, hero_book) end
     -- 右上角改为「刷新最近阅读」按钮
     hero.on_refresh = function() SHARED.services.home.refreshRecentBook(self) end
     sp("tail")

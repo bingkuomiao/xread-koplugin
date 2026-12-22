@@ -337,7 +337,7 @@ function M.setup(env)
                 Autotest.logf("switch_source ok=1 from=%s to=%s",
                     tostring(book.origin or ""), tostring(found_source and found_source.bookSourceUrl or ""))
             end
-            self:openAtChapter(found_book, new_chapters, new_index)
+            SHARED.services.open_chapter.openAtChapter(self, found_book, new_chapters, new_index)
         end)
     end
     -- 翻页 / 换章监听：ReaderUI:handleEvent 会遍历自身数组里的 widget 调 onXxx， 往数组里注册一个小模块即可收到 PageUpdate /

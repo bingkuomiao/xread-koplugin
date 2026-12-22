@@ -96,7 +96,7 @@ def check(cond, msg):
 
 # ---------- ① 开书进度优先级 ----------
 ob = read('xread/session/open_book.lua')
-check('function XRead:openBook(book, opts)' in ob, 'openBook 未接受 opts（显式目标章）')
+check('api.openBook = function(self, book, opts)' in ob, 'openBook 未接受 opts（显式目标章）')
 check('local explicit = tonumber(opts and opts.index)' in ob, 'openBook 未解析显式 index')
 check('local start = explicit or ((tonumber(book.durChapterIndex) or 0) + 1)' in ob,
       '起始章未优先取显式 index')

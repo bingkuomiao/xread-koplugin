@@ -148,7 +148,7 @@ function M.setup(env)
             end
             UIManager:nextTick(function()
                 SHARED.services.backend.runQuiet(owner, function()
-                    owner:openAtChapter(SHARED.book, SHARED.chapters, target, nil, "end")
+                    SHARED.services.open_chapter.openAtChapter(owner, SHARED.book, SHARED.chapters, target, nil, "end")
                 end)
             end)
             return true

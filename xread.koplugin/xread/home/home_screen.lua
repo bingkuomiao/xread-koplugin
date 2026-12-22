@@ -260,7 +260,7 @@ function M.setup(env)
             -- 0.6.296：数据区（本周阅读/时长/打卡）单独进阅读记录；
             -- 原来 body 回调也写成 on_local_stats，整张卡都跳本地书架。
             on_stats_page = function() SHARED.services.reading_ops.showReadingStats(self) end,
-            on_open_book = function(mbook) self:openBook(mbook._xread_book) end,
+            on_open_book = function(mbook) SHARED.services.open_book.openBook(self, mbook._xread_book) end,
             -- 长按封面 = 从书架移除（原来弹目录页，和短按进书重复了）
             on_hold_book = function(mbook) SHARED.services.cache_ops.removeBookFlow(self, mbook._xread_book) end,
             on_shelf_page = function(delta)

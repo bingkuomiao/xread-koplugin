@@ -86,7 +86,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         layout_mode = shelf_mode,
         refresh_mode = Repaint.home_transition_mode(),
         on_select = function(mbook)
-            self:openBook(mbook._xread_book)
+            SHARED.services.open_book.openBook(self, mbook._xread_book)
         end,
         on_hold = function(mbook)
             -- 长按封面 = 移除书籍；目录页由短按进书后从正文菜单打开

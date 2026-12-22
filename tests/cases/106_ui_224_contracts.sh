@@ -69,7 +69,7 @@ assert ("Paths.debugLogPath()" in test or "self:debugLogPath()" in test), \
 # 3) 进度卡三段式统一「知道了」，点击后静默继续
 # 0.6.287：切章链路已搬进 xread/session/open_chapter.lua
 open_ch = read("xread/session/open_chapter.lua")
-assert "ack = true" in open_ch.split("function XRead:_beginChapterSwitch", 1)[1].split("function XRead:openAtChapter", 1)[0], "切章进度卡未开启 ack"
+assert "ack = true" in open_ch.split("api._beginChapterSwitch = function(self, book, chapters, index)", 1)[1].split("api.openAtChapter = function(self, book, chapters, index, after_open, land)", 1)[0], "切章进度卡未开启 ack"
 assert "ack = true" in quick.split("正在切换书源", 1)[1].split("local pos", 1)[0], "切源进度卡未开启 ack"
 assert "ack = true" in update.split("正在下载更新包", 1)[1].split("local changed", 1)[0], "更新进度卡未开启 ack"
 assert "点击只收起卡片" in open_ch, "切章 ack 的静默继续语义未写明"

@@ -192,7 +192,7 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
                 Plog.dlogd("catalog_locate", "i=%d page=%d same_doc=1", i, page)
                 self._catalog_view = nil
                 guard(function() Overlay.close(view, { channel = "catalog" }) end)
-                local finish_switch = self:_beginChapterSwitch(book, chapters, i)
+                local finish_switch = SHARED.services.open_chapter._beginChapterSwitch(self, book, chapters, i)
                 UIManager:nextTick(function()
                     guard(function() ui:handleEvent(Event:new("GotoPage", page)) end)
                     guard(function() SHARED.services.reader_page.refreshReaderChrome(self) end)

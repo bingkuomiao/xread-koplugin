@@ -11,7 +11,7 @@ local Paths, ComicPlate, Repaint, SHARED, isComic, autotest_now = D.Paths, D.Com
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
 local Subproc = require("xread.core.subproc")
-local M = { start = nil }
+local M, api = { start = nil }, {}
 -- 0.7.19：开书云同步（云端读到哪一章）改子进程异步拉取。
 -- 旧实现 fetchCloudChapterIndex 在主线程同步 getBookshelf（4s 超时），后端慢一点
 -- 就白占 UI 线程；现在和预取当前章同款：fork 子进程拉书架、按行写临时文件，
@@ -139,7 +139,8 @@ end
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
-function XRead:_cancelOpenBook()
+    SHARED.services.open_book = api
+api._cancelOpenBook = function(self)
     self._opening_book = false
     self._open_cloud_gate = nil
     -- 0.6.272（#2）：点下去就先上了漫画加载牌，登录失败/目录为空这些取消路径
@@ -157,7 +158,7 @@ end
 -- （timeout 12s），后端慢/弱网会把 UI 线程冻住。请求丢子进程（与 _bgFetchChapters
 -- 同一套请求体：getChapterList → meta_cache:putChapters），主线程每 0.2s 轮询
 -- meta_cache（最长 15s）；成功 cb(chapters)，失败/超时 cb(nil)。无 fork 的老环境退回同步。
-function XRead:_fetchChapterListAsync(book, cb)
+api._fetchChapterListAsync = function(self, book, cb)
     local client, cache = self.client, self.meta_cache
     local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
         local ok, list = Err.probe("misc", "open_book.get_chapters", function()
@@ -199,7 +200,7 @@ end
 --- 开书。
 --- @param book 书架记录（带 durChapterIndex 等）
 --- @param opts 可选：opts.index = 明确要开的 1 基章节号（调用方已定章节时传）
-function XRead:openBook(book, opts)
+api.openBook = function(self, book, opts)
     -- 0.7.13：开书目标章优先级 = 调用方显式指定 > 云端更靠后 > 本地进度。
     -- 真机缺陷（12-14 22:45）：点封面打开《妖神记》，加载牌写着「第354话1」（内部 592），
     -- 打开后却是「第32话 蝴蝶」——云端书架进度还停在旧设备留下的 32，而这里只要
@@ -366,7 +367,7 @@ function XRead:openBook(book, opts)
         local function openWith(list)
             if not list or #list == 0 then
                 self:showInfo(_("目录为空"))
-                self:_cancelOpenBook()
+                api._cancelOpenBook(self)
                 return
             end
             local st = start
@@ -383,7 +384,7 @@ function XRead:openBook(book, opts)
             return
         end
         -- 0.7.22（P1）：空目录不再在 UI 线程同步 getChapterList，改子进程拉 + 轮询缓存
-        self:_fetchChapterListAsync(book, function(list)
+        api._fetchChapterListAsync(self, book, function(list)
             if self._open_generation ~= open_gen then return end
             if list and #list > 0 then chapters = list end
             SHARED.services.backend.runQuiet(self, function() openWith(list) end)
@@ -395,7 +396,7 @@ function XRead:openBook(book, opts)
             local login_ok = false
             SHARED.services.backend.runQuiet(self, function()
                 login_ok = SHARED.services.backend.ensureLogin(self)
-                if not login_ok then self:_cancelOpenBook() end
+                if not login_ok then api._cancelOpenBook(self) end
             end)
             if not login_ok then return end
         end
@@ -483,7 +484,7 @@ function XRead:openBook(book, opts)
     -- 需要联网：先 2.5s 探活。地址不通时立刻提示，不再让点书毫无反应地卡半分钟。
     SHARED.services.backend.withBackend(self, proceed, {
         on_fail = function(reason)
-            self:_cancelOpenBook()
+            api._cancelOpenBook(self)
             -- 0.7.19 离网兜底：目录有缓存时仍把目录页打开。已缓存的章照常可读（走缓存直开），
             -- 未缓存的章点了走占位页等联网。旧行为是直接取消，用户离线点一本目录早已
             -- 缓存的书只得到一张「服务异常」，本地缓存白存着用不上。
@@ -508,7 +509,7 @@ function XRead:openBook(book, opts)
         end,
     })
 end
-function XRead:_closeSwitchOverlay()
+api._closeSwitchOverlay = function(self)
     local overlay = self._switch_overlay
     if overlay then
         self._switch_overlay = nil

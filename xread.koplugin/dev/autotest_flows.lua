@@ -1086,7 +1086,7 @@ function M.run(ctx)
                     autotest_mark("flow=night_global_base toggled global=" .. tostring(global_after_home))
                     UIManager:scheduleIn(2, function()
                         if saved_book then
-                            pcall(function() self:openBook(saved_book) end)
+                            pcall(function() SHARED.services.open_book.openBook(self, saved_book) end)
                         end
                         UIManager:scheduleIn(12, function()
                             local g0 = Night.globalNightOn()
@@ -1173,7 +1173,7 @@ function M.run(ctx)
                 end
                 autotest_mark("flow=defer_probe start cur=" .. tostring(cur)
                     .. " target=" .. tostring(target))
-                self:openAtChapter(book, chapters, target, nil, "start")
+                SHARED.services.open_chapter.openAtChapter(self, book, chapters, target, nil, "start")
                 local n = 0
                 local function wait_done()
                     n = n + 1
@@ -1311,7 +1311,7 @@ function M.run(ctx)
                 if nchap > 0 then target = math.max(1, math.min(nchap, target)) end
                 local book, chapters = SHARED.book, SHARED.chapters
                 if book and chapters then
-                    self:openAtChapter(book, chapters, target)
+                    SHARED.services.open_chapter.openAtChapter(self, book, chapters, target)
                     UIManager:scheduleIn(8, function()
                         dump("after_jump_" .. tostring(target))
                         autotest_mark("flow=diag_chapter done")
@@ -1651,7 +1651,7 @@ function M.run(ctx)
                     (doc0:match("[^/\\]+$") or doc0), tostring(SHARED.is_comic),
                     path, tostring(self.chapter_cache:has(book, idx)))
                 SHARED.is_comic, SHARED.comic_layout = nil, nil   -- 模拟重启进程
-                pcall(function() self:openAtChapter(book, SHARED.chapters, idx, nil) end)
+                pcall(function() SHARED.services.open_chapter.openAtChapter(self, book, SHARED.chapters, idx, nil) end)
                 UIManager:scheduleIn(10, function()
                     local ui = SHARED.ui or self.ui
                     local doc = tostring(ui and ui.document and ui.document.file)
@@ -1939,10 +1939,10 @@ function M.run(ctx)
                         for i = 1, #chapters do tch[i] = chapters[i] end
                         tch[#tch + 1] = { title = "第4话 提示去重夹具", url = "fixture://land-ch-4" }
                         local tindex = #tch
-                        local f1 = self:_beginChapterSwitch(book, tch, tindex)
+                        local f1 = SHARED.services.open_chapter._beginChapterSwitch(self, book, tch, tindex)
                         UIManager:scheduleIn(1.6, function()
                             pcall(function() f1() end)
-                            local f2 = self:_beginChapterSwitch(book, tch, tindex)
+                            local f2 = SHARED.services.open_chapter._beginChapterSwitch(self, book, tch, tindex)
                             UIManager:scheduleIn(1.6, function()
                                 pcall(function() f2() end)
                                 ProgressToast.show = orig_show
@@ -1969,7 +1969,7 @@ function M.run(ctx)
                         -- 真机上 SHARED.ui 一直是 nil（插件从没赋值），这里也置空，
                         -- 否则「页脚用自己那份 ui」这条会被测试环境的便利变量掩盖。
                         use_foot_page = true
-                        self:openAtChapter(book, chapters, 2, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                             UIManager:scheduleIn(1.6, function()
                                 ui_live = SHARED.ui or (self and self.ui)
                                 SHARED.ui = nil
@@ -2038,9 +2038,9 @@ function M.run(ctx)
                                 UIManager:scheduleIn(0.15, function() watch_lock((tonumber(tries) or 0) + 1) end)
                             end
                         end
-                        self:openAtChapter(book, chapters, 3, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 3, function()
                             UIManager:scheduleIn(1.6, function()
-                                self:openAtChapter(book, chapters, 2, function()
+                                SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                                     UIManager:scheduleIn(1.6, function()
                                         arms[#arms + 1] = "-"
                                         SHARED.services.catalog.jumpToChapterFromCatalog(self, nil, book, chapters, 3)
@@ -2089,13 +2089,13 @@ function M.run(ctx)
                         end)
                     end
                     local function phase_end_landing()
-                        self:openAtChapter(book, chapters, 1, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
                             UIManager:scheduleIn(0.25, function() stray(-1) end)
                             -- 0.6.229（新增覆盖）：1.35s 的残余翻页。旧锁 1.25s 就解锁，
                             -- 真机上这一下直接把 16/16 推成 15/16（日志 20:02:27）。
                             UIManager:scheduleIn(1.35, function() stray(-1) end)
                             laterAt("jump_end", 1, 3, 2.8, function()
-                                self:openAtChapter(book, chapters, 2, function()
+                                SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                                     UIManager:scheduleIn(1.6, function()
                                         record("open_ch2", 2, 1, phase_fwd_cross)
                                     end)
@@ -2104,12 +2104,12 @@ function M.run(ctx)
                         end, "end")
                     end
                     local function phase_jump3()
-                        self:openAtChapter(book, chapters, 3, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 3, function()
                             UIManager:scheduleIn(0.25, function() stray(1) end)
                             later("jump_start3", 3, 1, phase_end_landing)
                         end, "start")
                     end
-                    self:openAtChapter(book, chapters, 1, function()
+                    SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
                         -- 落点锁期间来一次残余向前翻页，必须仍停在章首。
                         UIManager:scheduleIn(0.25, function() stray(1) end)
                         later("jump_start1", 1, 1, phase_jump3)
@@ -2224,7 +2224,7 @@ function M.run(ctx)
 
                     local function phase_prev_bridge()
                         -- 文档本身就是从第 2 章开始拼的：首屏再往前翻必须走 prev_bridge。
-                        self:openAtChapter(book, chapters, 2, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                             UIManager:scheduleIn(2.2, function()
                                 if not check("jump_start2", 2, chapterStart(2)) then
                                     return fail_now("jump_start2")
@@ -2263,7 +2263,7 @@ function M.run(ctx)
                     end
 
                     local function phase_jump_end()
-                        self:openAtChapter(book, chapters, 2, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                             UIManager:scheduleIn(2.2, function()
                                 local want = chapterEnd(2)
                                 if want < 2 then return fail_now("ch2_too_short") end
@@ -2275,7 +2275,7 @@ function M.run(ctx)
                         end, "end")
                     end
 
-                    self:openAtChapter(book, chapters, 1, function()
+                    SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
                         UIManager:scheduleIn(2.2, function()
                             if not check("jump_start1", 1, chapterStart(1)) then
                                 return fail_now("jump_start1")
@@ -2586,7 +2586,7 @@ function M.run(ctx)
 
                     -- E：跳第3章落章首，章内前后翻，再往前跨章
                     phaseE = function()
-                        self:openAtChapter(book, chapters, 3, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 3, function()
                             UIManager:scheduleIn(3.0, function()
                                 ui_live = self.ui
                                 local pgno, ms = snap(back)
@@ -2635,7 +2635,7 @@ function M.run(ctx)
                         end, "start")
                     end
 
-                    self:openAtChapter(book, chapters, 1, function()
+                    SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
                         UIManager:scheduleIn(3.0, function()
                             ui_live = self.ui
                             local pgno, ms = snap(fwd)
@@ -2810,7 +2810,7 @@ function M.run(ctx)
                     end
 
                     phase_jump = function()
-                        self:openAtChapter(book, chapters, 2, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                             UIManager:scheduleIn(2.8, function()
                                 local pg = pageNo()
                                 addf("j_start idx=%d p=%d foot=%s", tonumber(SHARED.index) or 0, pg, foot())
@@ -2849,7 +2849,7 @@ function M.run(ctx)
                         end, "start")
                     end
 
-                    self:openAtChapter(book, chapters, 1, function()
+                    SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
                         UIManager:scheduleIn(2.8, function()
                             ui_live = self.ui
                             local pg = pageNo()
@@ -2958,7 +2958,7 @@ function M.run(ctx)
                         end)
                     end
 
-                    self:openAtChapter(book, chapters, 1, function()
+                    SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
                         UIManager:scheduleIn(2.8, function()
                             ui_live = self.ui
                             local pg = pageNo()
@@ -3104,7 +3104,7 @@ function M.run(ctx)
                         addf("pos_comic=%s", CV.posLabel(chapters, 1, 3, true))
                         addf("pos_text=%s", CV.posLabel(
                             { { title = "第420章 归途" }, { title = "第421章 夜" } }, 2, 2, false))
-                        self:openAtChapter(book, chapters, 3, function()
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, 3, function()
                             UIManager:scheduleIn(2.4, function()
                                 addf("open3 p=1")
                                 shot("open3")
@@ -3335,7 +3335,7 @@ function M.run(ctx)
                 UIManager:scheduleIn(2, function()
                     sample("home")
                     local b = (os.getenv("XREAD_CYCLE_SKIP_OPEN") == "1") and nil or (book or SHARED.book)
-                    if b then Err.probe("misc", "cycle.open", function() self:openBook(b) end) end
+                    if b then Err.probe("misc", "cycle.open", function() SHARED.services.open_book.openBook(self, b) end) end
                     UIManager:scheduleIn(6, function()
                         sample("tick")
                         step()
@@ -3427,7 +3427,7 @@ function M.run(ctx)
                 end)
                 UIManager:scheduleIn(2, function()
                     local b = book or SHARED.book
-                    if b then Err.probe("misc", "cycle.open", function() self:openBook(b) end) end
+                    if b then Err.probe("misc", "cycle.open", function() SHARED.services.open_book.openBook(self, b) end) end
                     UIManager:scheduleIn(5, function()
                         sample("tick")
                         step()

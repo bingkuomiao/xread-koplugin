@@ -324,7 +324,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
     -- 「点一次书进不去，多点几次缓存命中走同步路径才行」）。这里用轻量 pcall 兜底即可。
     local function doOpen()
         local ok, err_id, err_text = guard(function()
-            self:openAtChapter(book, chapters, index, after_open, land)
+            SHARED.services.open_chapter.openAtChapter(self, book, chapters, index, after_open, land)
         end)
         if not ok then
             -- 0.7.19：第二个返回值是 E 号，弹给用户的必须是第三个人话原文

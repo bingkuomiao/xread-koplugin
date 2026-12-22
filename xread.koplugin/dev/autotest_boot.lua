@@ -228,7 +228,7 @@ function M.run(ctx)
                 UIManager:scheduleIn(4, function()
                     Autotest.log("opentime: entry=" .. entry
                         .. " book=" .. tostring(pick.name) .. " t0=" .. autotest_now())
-                    self:openBook(pick)
+                    SHARED.services.open_book.openBook(self, pick)
                 end)
             end)
         end)
@@ -346,7 +346,7 @@ function M.run(ctx)
                                 tostring(ok and type(chapters) == "table" and #chapters or -1))
                         end
                         if ok and chapters and #chapters > 0 then
-                            self:openAtChapter(books[bi], chapters,
+                            SHARED.services.open_chapter.openAtChapter(self, books[bi], chapters,
                                 math.max(1, math.min((tonumber(books[bi].durChapterIndex) or 0) + 1, #chapters)))
                             Autotest.log("mode=open done")
                             return
