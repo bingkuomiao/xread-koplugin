@@ -5,7 +5,6 @@ local Context = require("xread.core.context")
 local Device = require("device")
 local Err = require("xread.core.err")
 local MessageBox = require("xread.panels.message_box")
-local MiuiHome = require("xread.home.home_view")
 local Plog = require("xread.core.plog")
 local ReadingStats = require("xread.book.reading_stats")
 local Repaint = require("xread.uikit.repaint")
@@ -525,7 +524,7 @@ function M.setup(env)
                 -- 只重排窗口栈 + ui 刷新）。 原来无条件 close(FM)：FM 是全屏 widget，拆除时 KOReader 会排一次整屏 full， 在
                 -- SDL/桌面上就是回首页那一下白闪，鼠标指针在这几帧里看不见。
                 local raised = false
-                guard(function() raised = MiuiHome.raise() end)
+                guard(function() raised = view:raise_window() end)
                 if not raised then
                     local FM = nil
                     guard(function() FM = require("apps/filemanager/filemanager") end)

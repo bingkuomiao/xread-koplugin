@@ -117,7 +117,7 @@ for _layer, _cm in (('core', 'settings_log'), ('net', 'backend'), ('panels', 'mo
     _t = (root / f'xread/{_layer}/{_cm}.lua').read_text(encoding='utf-8')
     check('function M.setup(env)' in _t, f'{_cm} 未改为 setup(env)')
 for _layer, _sm in (('book', 'bookshelf_view'), ('home', 'home_screen'),
-                    ('home', 'home_ticker'), ('book', 'book_settings_panel')):
+                    ('home', 'home_ticker'), ('panels', 'book_settings_panel')):
     _t = (root / f'xread/{_layer}/{_sm}.lua').read_text(encoding='utf-8')
     check('function M.setup(env)' in _t, f'{_sm} 未改为 setup(env)')
 _t = (root / 'xread/home/home_screen.lua').read_text(encoding='utf-8')

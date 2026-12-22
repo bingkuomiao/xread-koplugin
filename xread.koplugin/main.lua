@@ -391,6 +391,7 @@ Mod232.ctx = {
 require("xread.core.plugin_host").mount_features{
     XRead = XRead, SHARED = SHARED, LocalUtil = LocalUtil,
     BackendProbe = BackendProbe, Ctx = Mod232.ctx,
+    Net = require("xread.net.api"), AsyncHttp = require("xread.net.async_http"),
     PAGE_MODES = require("xread.reader.reader_toolbar_ui").PAGE_MODES,
 }
 return XRead

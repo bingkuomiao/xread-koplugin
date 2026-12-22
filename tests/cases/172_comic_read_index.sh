@@ -16,7 +16,7 @@ package.path = os.getenv("XREAD_LUA_PATH") .. "/?.lua;"
     .. K .. "/lib/koreader/common/?.lua;" .. K .. "/lib/koreader/?.lua;" .. package.path
 package.cpath = K .. "/lib/koreader/?.so;" .. K .. "/lib/koreader/libs/?.so;" .. package.cpath
 package.loaded["logger"] = { warn = function() end, info = function() end, err = function() end, dbg = function() end }
-local RI = require("xread.core.comic_read_index")
+local RI = require("xread.data.comic_read_index")
 local lfs = require("libs/libkoreader-lfs")
 
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end

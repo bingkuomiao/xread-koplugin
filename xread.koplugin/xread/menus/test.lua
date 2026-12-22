@@ -295,8 +295,8 @@ function M.setup(env)
                 res.packed = true
                 res.path = path
                 if can_upload then
-                    local ok_net, NetApi = Safe.probe(require, "xread.net.api")
-                    local up_ok, up_msg, up_target = Dc.upload(path, self, ok_net and NetApi and NetApi.request or nil)
+                    local NetApi = env.Net
+                    local up_ok, up_msg, up_target = Dc.upload(path, self, NetApi and NetApi.request or nil)
                     res.up_ok = up_ok and true or false
                     res.up_msg = tostring(up_msg or "")
                     res.up_target = up_target and tostring(up_target) or ""

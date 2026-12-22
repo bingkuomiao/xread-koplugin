@@ -57,8 +57,8 @@ assert "更多 → 更新 → 本地安装" not in upd, "权限失败提示仍�
 
 for rel, old, new in (
     ("xread/menus/settings.lua", "点空白处或按返回键关闭并保存；", "点右上角 ✕ 或弹窗外区域关闭并保存；"),
-    ("xread/book/book_settings_panel.lua", "点击选择；点空白处返回。", "点击选择；点右上角 ✕ 或弹窗外区域返回。"),
-    ("xread/book/book_settings_panel.lua", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或弹窗外区域关闭。"),
+    ("xread/panels/book_settings_panel.lua", "点击选择；点空白处返回。", "点击选择；点右上角 ✕ 或弹窗外区域返回。"),
+    ("xread/panels/book_settings_panel.lua", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或弹窗外区域关闭。"),
     ("xread/feature/feature_home.lua", "点击条目加入书架；点空白处返回。", "点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。"),
 ):
     text = read(rel)
@@ -70,7 +70,7 @@ assert "点右上角 ✕ 或弹窗外区域关闭并保存。" not in acct and "
 for rel in (
     "xread/uikit/modal.lua", "xread/book/reading_stats.lua", "xread/menus/server.lua",
     "xread/menus/update.lua", "xread/menus/account.lua", "xread/menus/settings.lua",
-    "xread/book/book_settings_panel.lua", "xread/feature/feature_home.lua",
+    "xread/panels/book_settings_panel.lua", "xread/feature/feature_home.lua",
     "xread/uikit/reader_toolbar.lua",
 ):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",

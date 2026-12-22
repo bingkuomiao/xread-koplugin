@@ -1,11 +1,11 @@
 #!/bin/bash
-# TC-256 0.8.19：「关于本机」新增只读设备信息区（Kindle 型号 / Kindle 固件 / 屏幕分辨率）
+# TC-256 0.8.20：「关于本机」新增只读设备信息区（Kindle 型号 / Kindle 固件 / 屏幕分辨率）
 # 约束：只读展示，不出现任何重启/关机功能；新增分组后 7 行全部可见。
 set -u
 CASE_ID="256_0819_device_info"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-256 0.8.19 关于本机设备信息区"
+case_begin "TC-256 0.8.20 关于本机设备信息区"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import sys
@@ -14,7 +14,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.19"' in meta, "版本号未推进到 0.8.19"
+assert 'version = "0.8.20"' in meta, "版本号未推进到 0.8.20"
 upd = read("xread/menus/update.lua")
 assert 'title = _("设备信息")' in upd, "关于本机缺少「设备信息」分组"
 for label in ("Kindle 型号", "Kindle 固件", "屏幕分辨率"):
@@ -29,7 +29,7 @@ for bad in ("reboot", "powerOff", "restartKindle", "shutdown"):
     assert bad not in about.lower(), f"关于本机出现禁止的重启/关机实现：{bad}"
 print("device_info_contract=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.19 设备信息契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.20 设备信息契约未通过"
 
 export XREAD_SHOT_PATH="$EMU_LOG_DIR/256_device_info.png"
 emu_start "home" "about_device_info"

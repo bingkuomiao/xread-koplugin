@@ -103,8 +103,8 @@ grep -q 'local idx = anchor + k' xread/feature/cache/comic_open.lua \
     || fail "跳章裁剪未以稳定锚点算保护窗口"
 
 # 0.7.10 待做二（方案B）：全局回收按所有书窗口保护 + 本地话号文件。
-[ -f xread/core/comic_read_index.lua ] || fail "缺少本地话号文件模块 comic_read_index.lua"
-grep -q 'xread_comic_read.json' xread/core/comic_read_index.lua \
+[ -f xread/data/comic_read_index.lua ] || fail "缺少本地话号文件模块 comic_read_index.lua"
+grep -q 'xread_comic_read.json' xread/data/comic_read_index.lua \
     || fail "本地话号文件路径不对"
 grep -q 'extend_global_protect' xread/feature/cache/comic_open.lua \
     || fail "trimComicCache 未把全局所有书的窗口并入 protect"

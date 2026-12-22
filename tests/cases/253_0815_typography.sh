@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-253 0.8.19：非正文字体样式审计与层级优化契约
+# TC-253 0.8.20：非正文字体样式审计与层级优化契约
 CASE_ID="253_0815_typography"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-253 0.8.19 非正文字体样式层级"
+case_begin "TC-253 0.8.20 非正文字体样式层级"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, subprocess
@@ -13,7 +13,7 @@ root = Path(os.environ["PLUGIN_SRC"])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.19"' in read("_meta.lua"), "版本号未推进到 0.8.19"
+assert 'version = "0.8.20"' in read("_meta.lua"), "版本号未推进到 0.8.20"
 
 fp = read("xread/panels/form_panel.lua")
 row = fp[fp.index("local function makeFieldRow"):fp.index("function FieldRow:onTap")]
@@ -77,6 +77,6 @@ for rel in ("xread/panels/form_panel.lua", "xread/panels/more_panel.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("typography=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.19 字体层级契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.20 字体层级契约未通过"
 
 case_finish

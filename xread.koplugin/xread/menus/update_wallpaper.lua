@@ -1,8 +1,8 @@
 -- xread.koplugin/xread/menus/update_wallpaper.lua
 -- 0.7.92：从 menus/update.lua 拆出的屏保壁纸同步（子进程/进度/结果回收）。
-local Net = require("xread.net.api"); local M = {}
+local Net; local M = {}
 function M.setup(XRead, env, deps)
-    local Subproc = deps.Subproc
+    local Subproc = deps.Subproc; Net = env.Net
     local json_update = deps.json_update
     local ProgressToast = deps.ProgressToast
     local Trapper = deps.Trapper

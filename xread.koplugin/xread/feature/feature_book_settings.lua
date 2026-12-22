@@ -185,6 +185,6 @@ function M.setup(env)
         self:rewriteZhConvertNow()
     end
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
-    require("xread.book.book_settings_panel").setup(env)
+    require("xread.panels.book_settings_panel").setup(env)
 end
 return M

@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.19"' in meta, "版本号未推进到 0.7.110"
+assert 'version = "0.8.20"' in meta, "版本号未推进到 0.7.110"
 
 settings = read("xread/menus/settings.lua")
 for token in ("address_row:setValue", "port_row:setValue", "nickname_row:setValue",
@@ -63,7 +63,7 @@ for token in ("function BookRow:setChecked(checked)", "self.mark_widget = mark",
 assert "self:_showShelfManageDialog(books, selected, new_page or page)" not in server, \
     "书架管理勾选/翻页仍整页重建"
 
-bset = read("xread/book/book_settings_panel.lua")
+bset = read("xread/panels/book_settings_panel.lua")
 for token in ("local now = on_tap()", "r:setValue(now and _(\"开\") or _(\"关\"))",
               "font_face_row:setValue", "font_size_row:setValue",
               "local function repaintDialog()", "Repaint.setDirty(dialog or \"all\", Repaint.panel_mode())"):
@@ -80,7 +80,7 @@ for token in ("self.label_widget = label_tw", "function ParamRow:setLabel(label)
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/settings.lua", "xread/menus/cache.lua", "xread/panels/form_panel.lua",
             "xread/menus/update.lua", "xread/menus/server.lua",
-            "xread/book/book_settings_panel.lua", "xread/panels/menu_builder.lua"):
+            "xread/panels/book_settings_panel.lua", "xread/panels/menu_builder.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

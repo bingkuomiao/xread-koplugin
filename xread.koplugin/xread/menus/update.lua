@@ -15,7 +15,8 @@ local MessageBox = require("xread.panels.message_box")
 local Perf = require("xread.core.perf")
 local ProgressToast = require("xread.panels.progress_toast")
 local Repaint = require("xread.uikit.repaint")
-local PinLock = require("xread.menus.pinlock"); local Net = require("xread.net.api")
+local PinLock = require("xread.menus.pinlock")
+local Net, AsyncHttp
 local Err = require("xread.core.err")
 local guard = Err.scope("update", "update.guard").safe
 local checkUpdateBest
@@ -107,7 +108,7 @@ local Screen = Device.screen
 local M = {}
 local install_boot, install_update_check, install_about, install_apply
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; Net, AsyncHttp = env.Net, env.AsyncHttp
     local BOOT_TARGETS = {
         { key = "home",     label = _("我的首页"), desc = nil },
         { key = "shelf",    label = _("我的书架"), desc = nil },
@@ -643,7 +644,6 @@ install_about = function(XRead, env)
             end
         end
         Timer.after("menu.update.about_slow_hint", 4, slow_hint)
-        local AsyncHttp = require("xread.net.async_http")
         local url = self.client:apiUrl("getVersionUpdate")
         AsyncHttp.get(url, { timeout = 22 }, function(err, code, body)
             Timer.cancel("menu.update.about_slow_hint")

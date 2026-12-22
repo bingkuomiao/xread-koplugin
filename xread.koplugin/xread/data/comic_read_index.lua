@@ -1,4 +1,4 @@
--- xread.koplugin/xread/core/comic_read_index.lua
+-- xread.koplugin/xread/data/comic_read_index.lua
 -- 0.7.10：漫画「每本书最近读到第几话」的本地轻量记录。
 -- 目的：trimGlobal 全局回收时按「所有书的最近窗口」保护，避免别的书包被按 mtime 误删、
 -- 下次进书要重下。不依赖 shelf（可能被服务端进度覆盖/过期），关书与开书落点各写一次。

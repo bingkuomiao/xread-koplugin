@@ -10,7 +10,7 @@ cd "$PLUGIN_SRC" || { fail "无法进入 $PLUGIN_SRC"; case_finish; exit 0; }
 grep -q 'function M.current(owner)' xread/core/context.lua || fail "Context 缺少 current(owner) 统一读取入口"
 
 # 0.7.0：模块按层归位，这里改成显式相对路径，别再拼 xread/$f.lua
-for f in reader/reader_toolbar_ui book/book_settings_panel feature/feature_home \
+for f in reader/reader_toolbar_ui panels/book_settings_panel feature/feature_home \
          feature/feature_book_settings menus/update; do
     grep -q 'Context.current(self)' "xread/$f.lua" || fail "$f.lua 未使用 Context.current(self)"
 done

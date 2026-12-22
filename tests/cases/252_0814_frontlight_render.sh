@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-252 0.8.19：模拟有前光机型，正文阅读工具栏渲染前光按钮并点击关闭前光
+# TC-252 0.8.20：模拟有前光机型，正文阅读工具栏渲染前光按钮并点击关闭前光
 CASE_ID="252_0814_frontlight_render"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-252 0.8.19 正文工具栏前光按钮运行时验证"
+case_begin "TC-252 0.8.20 正文工具栏前光按钮运行时验证"
 
 emu_start "open" "panel_frontlight"
 emu_wait_mark "mode=open done" 180

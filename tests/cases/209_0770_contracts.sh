@@ -35,7 +35,7 @@ assert "MessageBox.show{" not in wifi, "仍走旧的 MessageBox 单段文案"
 # ② 默认正文字号 23
 font = read("xread/feature/feature_font.lua")
 assert "local FONT_SIZE_DEFAULT = 23" in font, "FONT_SIZE_DEFAULT 不是 23"
-bsp = read("xread/book/book_settings_panel.lua")
+bsp = read("xread/panels/book_settings_panel.lua")
 assert "22, 23, 24" in bsp, "字号预设列表未加入 23"
 rt = read("xread/reader/reader_toolbar_ui.lua")
 assert rt.count("local font_size = 23") == 2, "工具栏字号兜底未全部改为 23"
@@ -67,12 +67,12 @@ assert 'Repaint.setDirty("all", clean_mode' in modal, "Modal 关闭标脏未用�
 overlay = read("xread/uikit/overlay.lua")
 assert "widget._xread_refresh_mode" in overlay, "Overlay.close 未沿用面板模式"
 assert 'opts.repaint_mode or "ui"' in overlay, "Overlay.show 未接受 repaint_mode"
-for rel in ("xread/book/book_settings_panel.lua", "xread/menus/cache.lua",
+for rel in ("xread/panels/book_settings_panel.lua", "xread/menus/cache.lua",
             "xread/menus/server.lua", "xread/menus/settings.lua", "xread/panels/form_panel.lua"):
     s = read(rel)
     assert 'Repaint.close(dialog, "ui")' not in s, "%s 仍显式用 ui 关闭大面板" % rel
     assert 'setDirty("all", "ui")' not in s, "%s 仍显式用 ui 标脏大面板" % rel
-for rel in ("xread/book/book_settings_panel.lua", "xread/menus/cache.lua",
+for rel in ("xread/panels/book_settings_panel.lua", "xread/menus/cache.lua",
             "xread/menus/settings.lua", "xread/panels/form_panel.lua"):
     assert "Repaint.panel_mode()" in read(rel), "%s 重建未用 panel_mode" % rel
 
@@ -97,7 +97,7 @@ assert "xread.feature.feature_kindle_cover" not in main, "不应新增 feature_k
 # 语法校验
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/panels/wifi_info.lua", "xread/feature/feature_font.lua",
-            "xread/book/book_settings_panel.lua", "xread/reader/reader_toolbar_ui.lua",
+            "xread/panels/book_settings_panel.lua", "xread/reader/reader_toolbar_ui.lua",
             "xread/reader/quick_panel.lua", "xread/feature/feature_book_settings.lua",
             "xread/uikit/engine_progress.lua", "xread/uikit/repaint.lua",
             "xread/uikit/modal.lua", "xread/uikit/overlay.lua",

@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.7.59**，241 个文件（其中 Lua 154 个；`xread/` 下 152 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.20**，241 个文件（其中 Lua 154 个；`xread/` 下 152 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -21,10 +21,11 @@ xread-koplugin/
                          err / util / zh_convert，以及 shared（状态契约）与 trace（诊断追踪）
       net/               网络层：client（reader3 请求）、api、backend、backend_probe、async_http、http_client
       cache/             缓存层：chapter_cache、chapter_state、comic_cache、cover_cache、cover_pipeline、meta_cache
-      data/              数据层：json_cache.lua（缓存基类）、book_filter.lua（书籍类型过滤纯函数）
+      data/              数据层：json_cache.lua（缓存基类）、book_filter.lua（书籍类型过滤纯函数）、
+                         comic_read_index.lua（漫画本地话号数据）
       host/              shelf_ui.lua / catalog.lua（书架与目录宿主）
       book/              书与视图：bookshelf_view、catalog_view、book_export、
-                         book_intro、book_settings_panel、reading_stats
+                         book_intro、reading_stats
       home/              首页：layout / cards / home_screen / home_date / home_ticker
       reader/            阅读器侧：reader_footer / reader_night / reader_toolbar_ui /
                          quick_panel（正文中部快捷面板） / comic_layout / comic_plate
@@ -35,7 +36,7 @@ xread-koplugin/
       quick/             阅读期快捷操作：翻页、页脚、漫画、本地书、阅读记录入口
       menus/             菜单与面板装配：more / account / server / settings / cache / update
       panels/            业务面板与弹层组件层：layout、info_panel、form_panel、menu_builder、overlay、
-                         dialog_card、message_box、more_panel、progress_toast、setting_rows 等
+                         dialog_card、message_box、more_panel、progress_toast、setting_rows、book_settings_panel 等
       uikit/             通用视觉基础与渲染层：tokens、图标、组件原语、repaint、阅读器/首页视图、
                          engine_progress（开书进度条重定位）
       menus.lua          菜单层合装入口（xread/ 根下唯一的散文件）
@@ -45,6 +46,7 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+0.8.20 第十一批架构收敛：menus→net、quick→home、book→panels、core→data 清零，全仓内部依赖边降至 680；`core` 仅允许依赖自身，`net`/`reader`/`book`/`quick`/`menus` 按实际依赖收紧矩阵。
 
 ## 安装
 

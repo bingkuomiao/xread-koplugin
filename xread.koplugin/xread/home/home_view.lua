@@ -716,34 +716,33 @@ function HomeView.unpark(skip_dirty,opts)
     return true
 end
 -- FileManager is recreated after ReaderUI closes so KOReader's docless plugins (including Gesture Manager) remain alive beneath XRead. Move the already-built home above that native base without closing/rebuilding it.
-function HomeView.raise(skip_dirty)
-    HomeView.prune_duplicates()
-    if not HomeView.is_shown() then return false end
+function HomeWidget:raise_window(skip_dirty)
+    if self._miu_closed or not UIManager:isWidgetShown(self) then return false end
     local stack = UIManager._window_stack or {}
     local window, index
     for i = #stack, 1, -1 do
-        if stack[i] and stack[i].widget == live_widget then
-            window, index = stack[i], i
-            break
-        end
+        if stack[i] and stack[i].widget == self then window, index = stack[i], i; break end
     end
     if not window then return false end
     table.remove(stack, index)
     local insert_at = 1
-    -- Match UIManager:show ordering for a standard non-modal widget: below
-    -- modal dialogs/toasts, above the uppermost normal page.
     for i = #stack, 0, -1 do
         local top = stack[i]
         if top and top.widget and top.widget.toast then
-            -- Keep looking below the toast group.
         elseif not top or not top.widget or not top.widget.modal then
-            insert_at = i + 1
-            break
+            insert_at = i + 1; break
         end
     end
     table.insert(stack, insert_at, window)
-    if skip_dirty~=true then Repaint.setDirty(live_widget, "ui") end
+    if skip_dirty~=true then Repaint.setDirty(self, "ui") end
     return true
+end
+function HomeView.raise(skip_dirty)
+    HomeView.prune_duplicates()
+    if live_widget and not live_widget._miu_closed and UIManager:isWidgetShown(live_widget) then
+        return live_widget:raise_window(skip_dirty)
+    end
+    return false
 end
 function HomeView.resume(opts)
     if not HomeView.is_shown() then return false end

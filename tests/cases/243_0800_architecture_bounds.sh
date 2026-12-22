@@ -17,17 +17,17 @@ root = Path(sys.argv[1])
 # uikit 是纯 UI 基础层（只依赖 core 与自身，不得反向依赖 panels/业务层）；
 # reader 只能用 core/panels/uikit，不能直连 book/net；业务装配层才允许调用多个业务域。
 ALLOWED = {
-    "core":    {"core", "data"},
+    "core":    {"core"},
     "data":    {"core", "data"},
-    "net":     {"core", "data", "net"},
+    "net":     {"core", "net"},
     "cache":   {"core", "data", "cache"},
     "uikit":   {"core", "uikit"},
     "panels":  {"core", "panels", "uikit"},
-    "book":    {"core", "data", "panels", "uikit", "book"},
-    "reader":  {"core", "data", "panels", "uikit", "reader"},
+    "book":    {"core", "data", "uikit", "book"},
+    "reader":  {"core", "panels", "uikit", "reader"},
     "home":    {"core", "data", "uikit", "book", "home"},
-    "quick":   {"core", "data", "panels", "uikit", "book", "reader", "home", "quick"},
-    "menus":   {"core", "data", "cache", "net", "panels", "uikit", "menus"},
+    "quick":   {"core", "data", "panels", "uikit", "book", "reader", "quick"},
+    "menus":   {"core", "cache", "panels", "uikit", "menus"},
     "feature": {"core", "data", "book", "cache", "home", "menus", "quick", "reader", "panels", "uikit", "feature"},
     "session": {"core", "data", "cache", "net", "reader", "panels", "uikit", "session"},
     "host":    {"core", "data", "book", "cache", "reader", "panels", "uikit", "host"},
@@ -36,9 +36,10 @@ ALLOWED = {
 ALL_LAYERS = set(ALLOWED) | {"main"}
 ALLOWED["main"] = set(ALL_LAYERS)
 
-# 0.8.19 架构收敛第十批：menus→home（update 直接检查 self._home_view）与 home→panels（WifiInfo 经 Ctx 注入）清零；
-# panels→uikit 因迁入模块的调用点留在 panels（表单/菜单/提示/进度卡）由 17 增至 19，锁定上限。
-PAIR_RATCHETS = {("panels", "uikit"): 19, ("uikit", "panels"): 0}
+# 0.8.20 架构收敛第十一批：menus→net（Net/AsyncHttp 经组合根注入）、quick→home（self._home_view:raise_window）、
+# book→panels（book_settings_panel 迁 panels）、core→data（comic_read_index 迁 data）清零；
+# net/reader 的 data 允许项一并移除；panels→uikit 因 book_settings_panel 归位 panels 由 19 增至 20，锁定上限。
+PAIR_RATCHETS = {("panels", "uikit"): 20, ("uikit", "panels"): 0}
 pair_counts = Counter()
 
 # 组合根是唯一的动态按名装配入口；其余文件的字符串模块名也必须满足依赖矩阵。

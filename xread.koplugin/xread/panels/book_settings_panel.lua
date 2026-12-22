@@ -1,4 +1,4 @@
--- xread.koplugin/xread/book/book_settings_panel.lua
+-- xread.koplugin/xread/panels/book_settings_panel.lua
 local Safe = require("xread.core.err").scope("booksettingspanel")
 local Context = require("xread.core.context")
 local SHARED = require("xread.core.shared")
