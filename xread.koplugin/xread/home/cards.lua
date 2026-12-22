@@ -45,7 +45,7 @@ local INK = {
     on_current= Blitbuffer.COLOR_WHITE,       -- 当前项上的字/指示条
     loading   = Blitbuffer.COLOR_LIGHT_GRAY,  -- 加载/轨道：中灰 #CCC
     on_loading= Blitbuffer.COLOR_GRAY_2,      -- 加载项文字：高对比
-    muted     = Blitbuffer.COLOR_GRAY_6,      -- 辅助信息（#666，e-ink 可读）
+    muted     = Blitbuffer.COLOR_GRAY_3,      -- 辅助信息（#333，真机灰度更清晰）
     border    = Blitbuffer.COLOR_GRAY_D,      -- 常规边框
     border_strong = Blitbuffer.COLOR_GRAY_6,  -- 强边框/分隔线
     gap       = Blitbuffer.COLOR_GRAY_E,      -- 间隙
@@ -371,11 +371,11 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local latest_line = U.trim(tostring(book.latest_line or ""))
     local last_chap_line = U.trim(tostring(book.last_chap_line or book.last_read_text or ""))
     local rows = {
-        { text = author_line, fgcolor = Blitbuffer.COLOR_GRAY_4 },
-        { text = origin_line, fgcolor = Blitbuffer.COLOR_GRAY_5 },
-        { text = latest_line, fgcolor = Blitbuffer.COLOR_GRAY_5 },
-        { text = progress_line, fgcolor = Blitbuffer.COLOR_GRAY_4 },
-        { text = last_chap_line, fgcolor = Blitbuffer.COLOR_GRAY_5 },
+        { text = author_line, fgcolor = Blitbuffer.COLOR_GRAY_2 },
+        { text = origin_line, fgcolor = Blitbuffer.COLOR_GRAY_3 },
+        { text = latest_line, fgcolor = Blitbuffer.COLOR_GRAY_3 },
+        { text = progress_line, fgcolor = Blitbuffer.COLOR_GRAY_2 },
+        { text = last_chap_line, fgcolor = Blitbuffer.COLOR_GRAY_3 },
     }
     -- 详情块不要越过封面下边缘：行数多、空间紧时先压行间距（而不是让文字顶出去）。
     -- 封面底边：封面顶端对齐书名后，底边 = cover_top + cover_h（原来按居中估算）。
@@ -665,7 +665,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
             local w=(i==7) and math.max(1,area_w-x) or cell_w
             group[#group+1]=OffsetContainer:new{x_off=x,y_off=0,
                 Ui.text(labels[i],w,label_h,Tokens.tf("calendar.weekday"),
-                    {bold=false,fgcolor=Blitbuffer.COLOR_GRAY_5,halign='center',alignment='center'})}
+                    {bold=false,fgcolor=Blitbuffer.COLOR_GRAY_3,halign='center',alignment='center'})}
             local day=days[i] or {}
             local checked=stats.available~=false and (tonumber(day.seconds) or 0)>=threshold and day.future~=true
             local diameter=math.max(3, math.min(math.floor(cell_w*.41), math.floor(mark_h*.58)))

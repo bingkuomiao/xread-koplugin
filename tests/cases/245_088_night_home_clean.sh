@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.17"' in meta, "版本号未推进到 0.8.8"
+assert 'version = "0.8.18"' in meta, "版本号未推进到 0.8.8"
 
 rp = read("xread/uikit/repaint.lua")
 for token in (

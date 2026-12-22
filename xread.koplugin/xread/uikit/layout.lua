@@ -78,15 +78,15 @@ function M.stats(top_count)
     local pad = scaled(24)
     local inner_w = card_w - 2 * pad
     local content_w = inner_w
-    local header_h = scaled(56)
-    local tabs_h = scaled(48)
+    local header_h = scaled(50)
+    local tabs_h = scaled(44)
     -- 0.6.229：排行榜由 3 本扩到 4 本；保留原来的区域高度与行距，不靠压缩间距硬塞。
     -- 0.6.291：整屏下排名区还剩大量留白，行距放宽 14dp，并把上限提到 5 本；
     -- 条目高度 item_h 同步按「文字+进度条+行距」实测口径算，空间不够时自动少放。
     -- 0.6.291：总览卡/趋势卡原先各留了约一半空白，收窄后把高度让给排行榜
     -- 0.7.37：概览卡实测内容高约需 162dp，原 150dp 会令底部统计行压出卡片边框。
-    local overview_h = scaled(162)
-    local trend_h = scaled(160)
+    local overview_h = scaled(150)
+    local trend_h = scaled(148)
     -- 整屏撑满：内容区 = 屏幕高度 - 标题 - 页签。排名区按「条目真实高度」算，
     -- 剩下多少就留多少白（不再把行距强行拉大，实测拉大后内容会溢出卡片底部、
     -- 第 4 名被裁掉）。卡片本身盖满整屏，所以底部留白是整页底色，不是弹窗缝隙。

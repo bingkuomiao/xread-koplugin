@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-249 0.8.17：同类页字号补齐（设置/地址管理/账号表单/阅读记录）
+# TC-249 0.8.18：同类页字号补齐（设置/地址管理/账号表单/阅读记录）
 CASE_ID="249_0812_remaining_fonts"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-249 0.8.17 同类页字号补齐"
+case_begin "TC-249 0.8.18 同类页字号补齐"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -41,11 +41,11 @@ for needle in (
 
 stats = read("xread/book/reading_stats.lua")
 for needle in (
-    'face = Font:getFace("tfont", scaled(22))',
-    'face = Font:getFace("cfont", scaled(16))',
-    'face = Font:getFace("tfont", scaled(32))',
+    'face = Font:getFace("tfont", scaled(19))',
     'face = Font:getFace("cfont", scaled(14))',
-    'face = Font:getFace("cfont", scaled(15))',
+    'face = Font:getFace("tfont", scaled(26))',
+    'face = Font:getFace("cfont", scaled(12))',
+    'face = Font:getFace("cfont", scaled(13))',
 ):
     assert needle in stats, "阅读记录字号未放大: %s" % needle
 
@@ -57,6 +57,6 @@ for rel in ("xread/menus/settings.lua", "xread/menus/server.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0812_remaining_fonts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.17 同类页字号契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.18 同类页字号契约未通过"
 
 case_finish

@@ -385,7 +385,7 @@ function ReadingStats:init()
     -- 会把 ✕ 顶出卡片边框）
     local title_tw = TextWidget:new{
         text = _("阅读记录"),
-        face = Font:getFace("tfont", scaled(22)),
+        face = Font:getFace("tfont", scaled(19)),
         fgcolor = Blitbuffer.COLOR_BLACK,
     }
     local header = FrameContainer:new{
@@ -454,7 +454,7 @@ function ReadingStats:buildTabs()
                 dimen = Geom:new{ w = w, h = h },
                 TextWidget:new{
                     text = labels[i],
-                    face = Font:getFace("cfont", scaled(16)),
+                    face = Font:getFace("cfont", scaled(14)),
                     fgcolor = selected and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK,
                 },
             },
@@ -513,7 +513,7 @@ function ReadingStats:buildContent()
     -- 总览卡
     local big = TextWidget:new{
         text = fmtDuration(total_sec),
-        face = Font:getFace("tfont", scaled(32)),
+        face = Font:getFace("tfont", scaled(26)),
         fgcolor = Blitbuffer.COLOR_BLACK,
     }
     local overview_w = card_inner_w
@@ -526,11 +526,11 @@ function ReadingStats:buildContent()
     local slot = math.floor(overview_w / #stat_items)
     for i = 1, #stat_items do
         stat_row[#stat_row + 1] = CenterContainer:new{
-            dimen = Geom:new{ w = slot, h = scaled(30) },
+            dimen = Geom:new{ w = slot, h = scaled(26) },
             TextWidget:new{
                 text = stat_items[i],
-                face = Font:getFace("cfont", scaled(14)),
-                fgcolor = Blitbuffer.COLOR_GRAY_6,
+                face = Font:getFace("cfont", scaled(12)),
+                fgcolor = Blitbuffer.COLOR_GRAY_3,
                 max_width = slot - scaled(4),
             },
         }
@@ -544,24 +544,24 @@ function ReadingStats:buildContent()
             FrameContainer:new{
                 bordersize = 0, padding = 0,
                 -- bottom 对齐时大字号的下沿留白更多，底部补白把标签抬到同一基线
-                padding_bottom = scaled(17),
+                padding_bottom = scaled(13),
                 TextWidget:new{
                     text = _("总阅读时长"),
-                    face = Font:getFace("cfont", scaled(14)),
-                    fgcolor = Blitbuffer.COLOR_GRAY_6,
+                    face = Font:getFace("cfont", scaled(12)),
+                    fgcolor = Blitbuffer.COLOR_GRAY_3,
                 },
             },
         },
-        VerticalSpan:new{ width = scaled(5) },
+        VerticalSpan:new{ width = scaled(4) },
         TextWidget:new{
             text = T(_("共 %1 天有阅读记录"), tostring(day_count)),
-            face = Font:getFace("cfont", scaled(13)),
-            fgcolor = Blitbuffer.COLOR_GRAY_6,
+            face = Font:getFace("cfont", scaled(12)),
+            fgcolor = Blitbuffer.COLOR_GRAY_3,
         },
-        VerticalSpan:new{ width = scaled(8) },
+        VerticalSpan:new{ width = scaled(6) },
         LineWidget:new{ dimen = Geom:new{ w = overview_w, h = 1 },
                         background = Blitbuffer.COLOR_GRAY_D },
-        VerticalSpan:new{ width = scaled(8) },
+        VerticalSpan:new{ width = scaled(6) },
         stat_row,
     }
     local overview = smallCard(L.inner_w, L.overview_h, overview_inner)
@@ -572,18 +572,18 @@ function ReadingStats:buildContent()
         if (b.value or 0) > max_value then max_value = b.value end
     end
     local chart_w = card_inner_w
-    local chart_h = scaled(68)
+    local chart_h = scaled(60)
     local chart = BarChart:new{ width = chart_w, height = chart_h,
                                 bars = bars, max_value = max_value }
     local labels = HorizontalGroup:new{ align = "center" }
     local lslot = math.floor(chart_w / math.max(1, #bars))
     for _i, b in ipairs(bars) do
         labels[#labels + 1] = CenterContainer:new{
-            dimen = Geom:new{ w = lslot, h = scaled(24) },
+            dimen = Geom:new{ w = lslot, h = scaled(20) },
             TextWidget:new{
                 text = b.label or "",
-                face = Font:getFace("cfont", scaled(12)),
-                fgcolor = Blitbuffer.COLOR_GRAY_6,
+                face = Font:getFace("cfont", scaled(11)),
+                fgcolor = Blitbuffer.COLOR_GRAY_3,
                 max_width = lslot - scaled(2),
             },
         }
@@ -593,17 +593,17 @@ function ReadingStats:buildContent()
         HorizontalGroup:new{
             TextWidget:new{
                 text = _("阅读时长趋势"),
-                face = Font:getFace("tfont", scaled(17)),
+                face = Font:getFace("tfont", scaled(15)),
                 fgcolor = Blitbuffer.COLOR_BLACK,
             },
             HorizontalSpan:new{ width = scaled(10) },
             TextWidget:new{
                 text = T(_("最高 %1"), fmtDuration(max_value)),
-                face = Font:getFace("cfont", scaled(13)),
-                fgcolor = Blitbuffer.COLOR_GRAY_6,
+                face = Font:getFace("cfont", scaled(11)),
+                fgcolor = Blitbuffer.COLOR_GRAY_3,
             },
         },
-        VerticalSpan:new{ width = scaled(8) },
+        VerticalSpan:new{ width = scaled(6) },
         chart,
         labels,
     }
@@ -619,13 +619,13 @@ function ReadingStats:buildContent()
     local top_max = (top[1] and top[1].sec > 0) and top[1].sec or 1
     local list_title = TextWidget:new{
         text = _("读得最多的书 · 累计"),
-        face = Font:getFace("tfont", scaled(17)),
+        face = Font:getFace("tfont", scaled(15)),
         fgcolor = Blitbuffer.COLOR_BLACK,
     }
     local list_inner = VerticalGroup:new{
         align = "left",
         list_title,
-        VerticalSpan:new{ width = scaled(6) },
+        VerticalSpan:new{ width = scaled(5) },
     }
     local row_w = card_inner_w
     -- smallCard 的 padding + 边框；预算用「排名区可用高度」，不再按条目常量硬算
@@ -635,8 +635,8 @@ function ReadingStats:buildContent()
     if #top == 0 then
         local empty = TextWidget:new{
             text = _("暂无阅读记录，读一会儿书再来看看吧"),
-            face = Font:getFace("cfont", scaled(14)),
-            fgcolor = Blitbuffer.COLOR_GRAY_6,
+            face = Font:getFace("cfont", scaled(12)),
+            fgcolor = Blitbuffer.COLOR_GRAY_3,
         }
         list_inner[#list_inner + 1] = empty
         head_h = head_h + empty:getSize().h
@@ -647,16 +647,16 @@ function ReadingStats:buildContent()
     for _i, item in ipairs(top) do
         local name = TextWidget:new{
             text = tostring(_i) .. ". " .. item.name,
-            face = Font:getFace("cfont", scaled(15)),
+            face = Font:getFace("cfont", scaled(13)),
             fgcolor = Blitbuffer.COLOR_BLACK,
             max_width = math.floor(row_w * 0.68),
         }
         local dur = TextWidget:new{
             text = fmtDuration(item.sec),
-            face = Font:getFace("cfont", scaled(13)),
-            fgcolor = Blitbuffer.COLOR_GRAY_6,
+            face = Font:getFace("cfont", scaled(11)),
+            fgcolor = Blitbuffer.COLOR_GRAY_3,
         }
-        local row_h = name:getSize().h + scaled(3) + scaled(6) + scaled(6)
+        local row_h = name:getSize().h + scaled(2) + scaled(5) + scaled(5)
         if used + row_h > avail then break end
         used = used + row_h
         rows[#rows + 1] = { name = name, dur = dur, ratio = item.sec / top_max }
@@ -676,11 +676,11 @@ function ReadingStats:buildContent()
                     row_w - r.name:getSize().w - r.dur:getSize().w) },
                 r.dur,
             },
-            VerticalSpan:new{ width = scaled(3) },
-            BarLine:new{ width = row_w - scaled(7), height = scaled(6),
+            VerticalSpan:new{ width = scaled(2) },
+            BarLine:new{ width = row_w - scaled(7), height = scaled(5),
                          ratio = r.ratio },
-            -- 行间留白：基础 6 + 自适应出来的 row_gap（0~14dp）
-            VerticalSpan:new{ width = scaled(6) + row_gap },
+            -- 行间留白：基础 5 + 自适应出来的 row_gap（0~14dp）
+            VerticalSpan:new{ width = scaled(5) + row_gap },
         }
     end
     do

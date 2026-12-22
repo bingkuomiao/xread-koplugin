@@ -36,7 +36,7 @@ ALLOWED = {
 ALL_LAYERS = set(ALLOWED) | {"main"}
 ALLOWED["main"] = set(ALL_LAYERS)
 
-# 0.8.17 架构收敛第十批：menus→home（update 直接检查 self._home_view）与 home→panels（WifiInfo 经 Ctx 注入）清零；
+# 0.8.18 架构收敛第十批：menus→home（update 直接检查 self._home_view）与 home→panels（WifiInfo 经 Ctx 注入）清零；
 # panels→uikit 因迁入模块的调用点留在 panels（表单/菜单/提示/进度卡）由 17 增至 19，锁定上限。
 PAIR_RATCHETS = {("panels", "uikit"): 19, ("uikit", "panels"): 0}
 pair_counts = Counter()
