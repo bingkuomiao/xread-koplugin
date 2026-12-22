@@ -651,7 +651,7 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
 end
 function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     typeset = type(typeset) == "table" and typeset or {}
-    --   上一行「目录/缓存/下载/删除/书架」与下一行「夜晚/刷新/切换/设置」都是
+    --   上一行「目录/缓存/下载/删除/书架」与下一行「夜晚/前光/刷新/切换/设置」都是
     --   5 等分格、图标在格内居中，所以首格图标左边缘 = x + cell/2 - icon/2，
     --   末格图标右边缘 = x + width - (cell/2 - icon/2)。
     --   字号行原来直接平分整行（从 x 到 x+width），label 居中、末尾「+」圆圈

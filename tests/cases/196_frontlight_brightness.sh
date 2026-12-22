@@ -27,18 +27,19 @@ assert old_hint not in update, "关于本机仍残留旧提示文案"
 assert 'title = _("插件管理")' in update, "改名后的插件管理页标题不对"
 assert 'MB.group_title(_("亮度调节"))' in update, "插件管理页缺少「亮度调节」区域"
 assert "enabled = light_supported" in update and "本机不支持亮度调节。" in update, "无前光设备未展示亮度调节禁用态"
-assert "Frontlight.state()" in update and "Toolbar.buildLightControl" in update, "亮度调节未接入前光探测/控件"
-assert "require(\"xread.menus.frontlight\")" in update, "update 未接入 frontlight 模块"
+assert "Frontlight.frontlight_state()" in update and "Toolbar.buildLightControl" in update, "亮度调节未接入前光探测/控件"
+assert "require(\"xread.core.activity_status\")" in update, "update 未接入 ActivityStatus 前光能力"
 
 _, toolbar = read("xread/uikit/reader_toolbar.lua")
 assert "function M.buildLightControl(opts)" in toolbar, "缺少亮度滑条控件构造入口"
 assert "circle_icon_button(\"minus\"" in toolbar and "circle_icon_button(\"plus\"" in toolbar, "亮度控件缺少 +/- 圆形按钮"
 
-path, fl = read("xread/menus/frontlight.lua")
+path, fl = read("xread/core/activity_status.lua")
 assert "Device:hasFrontlight()" in fl, "未用 Device:hasFrontlight 判断机型支持"
-assert "powerd.fl_min" in fl and "powerd.fl_max" in fl, "未读取前光档位范围"
+assert "fl_min" in fl and "fl_max" in fl, "未读取前光档位范围"
 assert "setIntensity" in fl and "updateResumeFrontlightState" in fl, "未调用前光设置/状态同步"
-assert "pcall" not in fl, "frontlight 不应裸用 pcall（走 core.err Safe.safe）"
+assert "frontlight_toggle" in fl, "缺少前光开关能力"
+assert "pcall" not in fl, "前光能力不应裸用 pcall（走 core.err Safe.safe）"
 print("contract=OK")
 PY
 [ "$?" -eq 0 ] || fail "0.7.28 契约检查未通过"
@@ -50,6 +51,8 @@ package.path = os.getenv("XREAD_LUA_PATH") .. "/?.lua;"
     .. K .. "/lib/koreader/common/?.lua;" .. K .. "/lib/koreader/?.lua;" .. package.path
 package.cpath = K .. "/lib/koreader/?.so;" .. K .. "/lib/koreader/libs/?.so;" .. package.cpath
 package.loaded["logger"] = { warn = function() end, info = function() end, err = function() end, dbg = function() end }
+package.loaded["gettext"] = function(s) return s end
+package.loaded["ui/uimanager"] = { scheduleIn = function() end, unschedule = function() end }
 
 local fake = {
     has = true,
@@ -72,35 +75,45 @@ fake.hasFrontlight = function() return fake.has end
 fake.getPowerDevice = function() return fake.powerd end
 package.loaded["device"] = fake
 
-local FL = require("xread.menus.frontlight")
+local FL = require("xread.core.activity_status")
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 local function eq(a, b, msg)
     if a ~= b then fail(string.format("%s（实际 %s，期望 %s）", msg, tostring(a), tostring(b))) end
 end
 
-local st = FL.state()
+local st = FL.frontlight_state()
 assert(st, "有前光设备应返回状态")
 eq(st.min, 0, "min 档位")
 eq(st.max, 24, "max 档位")
 eq(st.value, 5, "当前亮度")
-eq(FL.set(st, 30), 24, "超过上限应夹到 max")
+assert(FL.frontlight_is_on(st) == true, "有亮度时前光应为开启")
+eq(FL.frontlight_set(st, 30), 24, "超过上限应夹到 max")
 eq(fake.intensity, 24, "应调用 setIntensity(24)")
 eq(st.value, 24, "state.value 应同步")
-eq(FL.set(st, -3), 0, "低于下限应夹到 min")
-eq(FL.set(st, 12.6), 13, "小数应四舍五入")
+eq(FL.frontlight_set(st, -3), 0, "低于下限应夹到 min")
+eq(FL.frontlight_set(st, 12.6), 13, "小数应四舍五入")
 eq(fake.resume, 3, "每次设置后应 updateResumeFrontlightState")
 fake.fail_set = true
-eq(FL.set(st, 10), false, "setIntensity 异常应安全返回 false")
+eq(FL.frontlight_set(st, 10), false, "setIntensity 异常应安全返回 false")
 eq(st.value, 13, "异常时不应改坏 state.value")
 
+fake.fail_set = false
+eq(FL.frontlight_toggle(), false, "无原生关灯接口时 toggle 应能关灯并返回 false")
+eq(fake.intensity, 0, "关灯应把亮度置到 min")
+eq(FL.frontlight_is_on(), false, "关灯后状态应为关闭")
+eq(FL.frontlight_toggle(), true, "再次 toggle 应恢复开启并返回 true")
+eq(fake.intensity, 13, "开灯应恢复关灯前亮度")
+eq(st.value, 13, "state.value 保持最近一次有效值")
+
 fake.has = false
-eq(FL.state(), nil, "无前光设备应返回 nil")
+eq(FL.frontlight_state(), nil, "无前光设备应返回 nil")
+eq(FL.frontlight_toggle(), nil, "无前光设备 toggle 应返回 nil")
 fake.has = true
 fake.powerd.fl_max = 0
-eq(FL.state(), nil, "档位范围无效应返回 nil")
+eq(FL.frontlight_state(), nil, "档位范围无效应返回 nil")
 fake.powerd.fl_max = 24
 fake.powerd.setIntensity = nil
-eq(FL.state(), nil, "缺少 setIntensity 应返回 nil")
+eq(FL.frontlight_state(), nil, "缺少 setIntensity 应返回 nil")
 io.write("OK\n")
 LUA
 

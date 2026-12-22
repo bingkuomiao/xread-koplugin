@@ -102,7 +102,7 @@ local MenuBuilder = require("xread.panels.menu_builder")
 local SettingRows = require("xread.panels.setting_rows")
 local Font = require("ui/font")
 local PanelMetrics = require("xread.panels.panel_metrics")
-local Frontlight = require("xread.menus.frontlight")
+local Frontlight = require("xread.core.activity_status")
 local AutoSleep = require("xread.menus.autosleep")
 local Screen = Device.screen
 local M = {}
@@ -275,7 +275,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
-        local light = Frontlight.state()
+        local light = Frontlight.frontlight_state()
         local light_supported = light ~= nil
         local Toolbar = require("xread.uikit.reader_toolbar")
         local light_h = math.max(row_h, Screen:scaleBySize(52))
@@ -288,7 +288,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             value = light and light.value or 0,
             on_change = function(target, phase)
                 if not light then return false end
-                local actual = Frontlight.set(light, target)
+                local actual = Frontlight.frontlight_set(light, target)
                 if actual == false then return false end
                 if phase == "commit" and Autotest.enabled() then
                     Autotest.logf("boot_manage_light value=%s", tostring(actual))

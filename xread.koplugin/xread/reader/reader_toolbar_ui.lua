@@ -80,22 +80,20 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     -- 0.7.65：电池实际电量 + 当前 Wi-Fi 名称，与首页顶栏共用 ActivityStatus 读数。
     local dev_status = ActivityStatus.device_status()
     local battery_label = dev_status.battery_text or "--%"
-    -- 昵称跟在「首页」按钮后单独占一格：拼进 home_label 时昵称一长就折行，
-    -- 看着像「首页」和昵称挤在一起。第二行标题位显示书名，左下格显示当前章节名。
-    -- 0.7.66：昵称最多三个中文字符（与首页 header 同一份截断规则）。
+    local light = ActivityStatus.frontlight_state()
+    -- 昵称单独占格（与首页同规则最多三字）；第二行显示书名，左下格显示章节名。
     local nickname = tostring(self:getSetting("nickname", "") or "")
     if nickname == "" then nickname = tostring(self:getSetting("username", "") or "") end
     if nickname == "" then nickname = _("书友") end
     nickname = MU.nickname_header_text(nickname)
     if nickname == "" then nickname = _("书友") end
-    -- 0.6.278：文案走统一出口；未知（未探测）时沿用「已连接」的历史显示，不改观感。
+    -- 文案统一走 ActivityStatus；未探测时沿用「已连接」。
     local health_text = ActivityStatus.statusText(self._health_ok)
     if Autotest.enabled() then
         Autotest.logf("title_probe toolbar=%s", tostring(chapterLabel()))
     end
+    -- 工具栏「首页」直返：direct=true 跳过关闭过渡两拍延迟。
     local function go_home()
-        -- 0.6.217：工具栏「首页」直返。Toolbar 对首页按钮传入 direct=true，
-        -- 跳过 DialogTransition 的两拍延迟：不先收面板露出正文，再回首页。
         self:closeBookToHome(true)
     end
     local opts = {
@@ -108,7 +106,6 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             chapter_label = chapterLabel(),
             location_label = posLabel(chapters, index, total, SHARED.is_comic),
             progress_label = tostring(percent) .. "%",
-            -- 0.7.66：点 Wi-Fi 图标 → 网络信息弹窗（与首页 header 同一份实现）
             wifi_callback = function() WifiInfo.show() end,
             sync_label = health_text,
             sync_callback = function() self:syncProgress() end,
@@ -120,12 +117,10 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
         },
         actions = {
             { icon = "toc", label = _("目录"), direct = true, callback = function() self:showReaderCatalog() end },
-            -- 「缓存」= 让后端把整本书缓存到服务器（cacheBookSSE, count=0）；
-            -- 长按才换书。本地后续章节的预取仍由开书后的后台任务负责。
+            -- 「缓存」= 服务器缓存整本书（长按换书）；本地预取由开书后台任务负责。
             { icon = "cache", label = _("缓存"), value = self:cacheHintText(book, chapters, index),
                 callback = function()
-                    -- 缓存多少章由「设置 → 缓存管理 → 服务器缓存预加载章节数」决定；
-                    -- 用户把 50/100/全部 全部取消（不缓存）时，这里先引导去首页设置。
+                    -- 缓存深度由「设置 → 缓存管理」决定；未选时引导去设置。
                     local count = self:cacheDepthCount()
                     if count == nil then
                         MessageBox.show{
@@ -159,9 +154,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
                     }
                 end,
                 hold_callback = function() self:chooseBookToCache() end },
-            -- 「下载」= 把整本书导出 EPUB 到 Kindle/KOReader 本地文档目录
             { icon = "download", label = _("下载"), callback = function() self:downloadBookToDevice(book) end },
-            -- 正文里的「删除」= 删除当前这本书（后端书架 + 本地缓存）
             { icon = "trash", label = _("删除"), callback = function() self:removeBookFlow(book) end },
             { icon = "library", label = _("书架"), callback = function() self:closeBookToShelf() end },
         },
@@ -180,15 +173,16 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             },
         },
         device_actions = {
-            -- 正文夜晚只管当前这本书：月亮=这本书日间，太阳=这本书夜晚。
-            -- 它不切换 Screen 的整屏反色，所以菜单和弹出页保持原样。
+            -- 夜晚只管当前书（月亮=日间，太阳=夜晚），不反色整屏；刷新=重载当前章+全屏重绘。
             { icon = Night.bookNightOn(self) and "sun" or "night",
               label = _("夜晚"), callback = function() Night.toggleBookNightMode(self) end },
-            -- 「刷新」= 重载当前章节 + 全屏重绘。原来只 setDirty("all","full")，
-            -- 没有任何数据动作，用户点了看不出区别（只当残影清除用）。
-            -- 现在会热重载当前章文件：后台追加的新章节、被换源替换过的正文
-            -- 都能立刻看到；漫画/EPUB 这类整本打包的格式不重载（重新解析
-            -- 整本要好几秒），只做全屏重绘。实现见 refreshCurrentChapter。
+            -- 前光开关：无前光机型禁用置灰，五按钮与上一行 5 列逐列对齐。
+            { icon = "frontlight", label = _("前光"), active = light ~= nil and light.on == true,
+              enabled = light ~= nil,
+              callback = function()
+                  local on = ActivityStatus.frontlight_toggle()
+                  if Autotest.enabled() then Autotest.logf("toolbar_frontlight on=%s", tostring(on)) end
+              end },
             { icon = "refresh", label = _("刷新"),
               callback = function() self:refreshCurrentChapter() end },
             { icon = "sync", label = _("切换"), callback = function() self:switchBookSource() end },

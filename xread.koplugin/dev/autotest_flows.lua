@@ -52,6 +52,24 @@ function M.run(ctx)
                 self:showQuickPanel()
                 autotest_mark("flow=panel done")
             end)
+        elseif flow == "panel_frontlight" then
+            UIManager:scheduleIn(4, function()
+                local Device = require("device")
+                local fake = { intensity = 8, on = true }
+                local powerd = {
+                    fl_min = 0, fl_max = 24,
+                    frontlightIntensity = function() return fake.on and fake.intensity or 0 end,
+                    isFrontlightOn = function() return fake.on end,
+                    setIntensity = function(_, v) fake.intensity = v; fake.on = v > 0 end,
+                    turnOffFrontlight = function() fake.on = false; return true end,
+                    turnOnFrontlight = function() fake.on = true; return true end,
+                    updateResumeFrontlightState = function() end,
+                }
+                Device.hasFrontlight = function() return true end
+                Device.getPowerDevice = function() return powerd end
+                self:showQuickPanel()
+                autotest_mark("flow=panel_frontlight done")
+            end)
         elseif flow == "catalog" then
             UIManager:scheduleIn(4, function()
                 self:showReaderCatalog()

@@ -44,7 +44,7 @@ load = update[start:(end if end > start else start + 6000)]
 assert 'MB.group_title(_("开机界面"))' in load, "插件管理未使用分组标题"
 assert 'title = _("插件管理")' in load, "插件管理面板标题未改名"
 assert 'MB.group_title(_("亮度调节"))' in load, "插件管理缺少亮度调节区域"
-assert "Frontlight.state()" in load and "Toolbar.buildLightControl" in load, "亮度调节未接入能力探测与滑条控件"
+assert "Frontlight.frontlight_state()" in load and "Toolbar.buildLightControl" in load, "亮度调节未接入能力探测与滑条控件"
 assert "MB.card_panel" in load, "加载管理未复用统一面板外壳"
 assert "edge = true" in load, "加载管理未使用贴边模式"
 assert "PM.row_h" in load, "加载管理行高未走统一 panel_metrics"

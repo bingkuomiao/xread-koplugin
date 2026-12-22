@@ -1,12 +1,10 @@
--- 操作状态通道：把「更新中 / 同步中 / 缓存中 / 下载中 …」显示在两处顶部状态栏的 同步图标文字上（首页 header 的 sync_text、正文快捷面板的 sync_label），
--- 让后台过程无需再弹微提示卡也能被看见。  设计要点： · 进程内单例：书架实例与阅读器实例共享同一份状态（和 shared.lua 同理）。
---   · 只改文字、不重建控件：首页由 home 层注入顶栏更新回调（原地 setText），
---     正文只改 header.sync_label 并在面板展开时 updateFromOptions，收起时不复活面板。
---   · 空闲时回落到 base（已连接 / 已断开），由外部心跳维护 base。 · 纯显示通道，失败/结果类提示仍走 showInfo，不在本模块处理。
---   · 「最短展示时长」：状态即使很快结束也至少亮 MIN_HOLD 秒，避免一闪而过 看不到（同步/后台缓存可能几百毫秒就跑完）。
+-- 操作状态通道（进程内单例）：把「更新中/同步中/缓存中/下载中…」显示在首页 header
+-- sync_text 与正文快捷面板 sync_label；只改文字不重建控件，空闲回落 base。
+-- 纯显示通道，失败提示仍走 showInfo；状态至少亮 MIN_HOLD 秒，避免一闪而过。
 local Safe = require("xread.core.err").scope("activitystatus")
 local _ = require("gettext")
 local UIManager = require("ui/uimanager")
+local Device = require("device")
 local M = {}
 -- 操作状态最短展示时长（秒）。到点前 clear 只取消「逻辑状态」，显示仍保留。
 local MIN_HOLD = 1.2
@@ -237,7 +235,6 @@ end
 function M.battery_text()
     local level
     Safe.probe(function()
-        local Device = require("device")
         if Device and Device.hasBattery and Device:hasBattery() then
             local powerd = Device.getPowerDevice and Device:getPowerDevice() or nil
             if powerd and powerd.getCapacity then level = powerd:getCapacity() end
@@ -309,5 +306,77 @@ function M.wifi_info()
         Safe.safe(function() ni:free() end)
     end)
     return info
+end
+-- ---------- 前光能力 / 亮度 / 开关（原 menus/frontlight 并入） ----------
+local fl_last_level
+local function fl_clamp(v, lo, hi)
+    v = tonumber(v) or lo
+    return v < lo and lo or (v > hi and hi or v)
+end
+--- 返回前光状态 { powerd, min, max, value, on }，不支持/异常返回 nil。
+function M.frontlight_state()
+    local ok, st = Safe.safe(function()
+        if not Device or type(Device.hasFrontlight) ~= "function" or not Device:hasFrontlight() then return nil end
+        local p = type(Device.getPowerDevice) == "function" and Device:getPowerDevice() or nil
+        if not p then return nil end
+        local lo, hi = tonumber(p.fl_min), tonumber(p.fl_max)
+        if not lo or not hi or hi <= lo then return nil end
+        if type(p.frontlightIntensity) ~= "function" or type(p.setIntensity) ~= "function" then return nil end
+        local value = fl_clamp(p:frontlightIntensity(), lo, hi)
+        local on
+        if type(p.isFrontlightOn) == "function" then
+            local ok_on, v = Safe.safe(function() return p:isFrontlightOn() end)
+            if ok_on then on = v and true or false end
+        end
+        if on == nil then on = value > lo end
+        if on and value > lo then fl_last_level = value end
+        return { powerd = p, min = lo, max = hi, value = value, on = on }
+    end)
+    return ok and st or nil
+end
+function M.frontlight_is_on(st)
+    st = type(st) == "table" and st or M.frontlight_state()
+    return type(st) == "table" and st.on == true
+end
+--- 设置亮度；返回实际生效值（失败 false），目标夹到 [min, max]。
+function M.frontlight_set(st, target)
+    if type(st) ~= "table" or not st.powerd then return false end
+    local lo, hi = tonumber(st.min) or 0, tonumber(st.max) or 100
+    if hi <= lo then return false end
+    local value = math.floor((tonumber(target) or lo) + 0.5)
+    value = value < lo and lo or (value > hi and hi or value)
+    local ok, actual = Safe.safe(function()
+        st.powerd:setIntensity(value)
+        if type(st.powerd.updateResumeFrontlightState) == "function" then st.powerd:updateResumeFrontlightState() end
+        return tonumber(st.powerd:frontlightIntensity()) or value
+    end)
+    if not ok then return false end
+    actual = fl_clamp(actual, lo, hi)
+    st.value, st.on = actual, actual > lo
+    if st.on then fl_last_level = actual end
+    return actual
+end
+--- 打开/关闭前光；返回切换后是否开启，不支持或失败返回 nil。
+function M.frontlight_toggle()
+    local st = M.frontlight_state()
+    if not st then return nil end
+    local p, lo, hi = st.powerd, st.min, st.max
+    local target = fl_last_level
+    if not target or target <= lo or target > hi then
+        target = math.min(hi, lo + math.max(1, math.floor((hi - lo) * .25 + 0.5)))
+    end
+    local ok, on = Safe.safe(function()
+        if st.on then
+            if type(p.turnOffFrontlight) == "function" then
+                if p:turnOffFrontlight() == false then return nil end
+            else p:setIntensity(lo) end
+        elseif type(p.turnOnFrontlight) == "function" then
+            if p:turnOnFrontlight() == false then p:setIntensity(target) end
+        else p:setIntensity(target) end
+        if type(p.updateResumeFrontlightState) == "function" then p:updateResumeFrontlightState() end
+        return not st.on
+    end)
+    if not ok then return nil end
+    return on
 end
 return M
