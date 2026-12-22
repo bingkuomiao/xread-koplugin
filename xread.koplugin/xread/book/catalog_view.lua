@@ -319,8 +319,6 @@ function CatalogView:init()
     -- 解析不到才回退后端 totalChapterNum。
     local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
     -- 0.6.298：漫画判定是「整本书」的量，一屏 12 行结果恒定。这里算一次存到视图上，
-    -- 每行的 cache_fn 直接传值（state() 不再逐行 stat）。页头「共 N 话/章」也用这一份。
-    -- 0.7.17：计算已上移到 init 开头（必须早于 _cacheSignature），这里只复用。
     local count_widget = TextWidget:new{
         text = CatalogView.countLabel(total_chapters, is_comic),
         face = Font:getFace("cfont", scaled(12)),
@@ -344,7 +342,6 @@ function CatalogView:init()
     local list_body_h = math.max(1, L.page_size * L.row_h)
     local list_top_y = L.header_h + header_actual_h + 1 + list_top_gap
     local bottom_line_y = list_top_y + list_body_h; local bottom_tail = math.max(0, L.body_h - bottom_line_y - 1)
-    -- 左栏：封面 + 书名 + 作者 + 进度 + 书架按钮
     local inner_left_w = L.left_w - 2 * L.pad
     local cover_w = inner_left_w - scaled(12)
     local cover_h = math.floor(cover_w / 0.75 + 0.5)
@@ -397,7 +394,6 @@ function CatalogView:init()
         titleLine(title_line1),
         titleLine(title_line2),
     }
-    -- 作者行只留作者名（用户要求去掉「作者」二字）：这一行位置固定、 下面紧跟「已读 3 / 269 章」，不加标签也不会认错成别的信息。
     local author_name = tostring(self.book.author or "")
     if author_name == "" then author_name = "—" end
     local author_widget = TextWidget:new{
@@ -408,13 +404,7 @@ function CatalogView:init()
     }
     local total = tonumber(self.book.totalChapterNum) or #chapters
     local dur = tonumber(self.dur_index) or 0
-    -- 0.6.292：dur 是后端 0-based 下标（第 1 章 = 0），直接显示会整体少一章。
-    -- 0.6.297：再把「下标」改成「章号」——目录里夹着「停更通知/小剧场/请假条」这类
-    -- 无编号条目时，下标会比标题编号大（《姻缘宝典》读到第194话，下标已到 196，
-    -- 左栏就写成了「已读 196/458」）。分母同口径改成最后一条的编号（453），
-    -- 与页尾/菜单栏的「第 194 / 453 话」完全一致。在读高亮仍用 0-based 的 dur（行位置）。
     local dur_read, dur_total = CatalogView.chapterPos(chapters, dur + 1, total)
-    -- 紧凑格式「已读 126/803」：KPW3 左栏很窄，带空格和「章」的三位数版本 （已读 126 / 803 章）会被截成「已读 126 / 8…」。去空格/去「章」并降一号字。
     local progress_widget = TextWidget:new{
         text = T(_("已读 %1/%2"), tostring(dur_read), tostring(dur_total)),
         face = Font:getFace("cfont", scaled(12)),
@@ -423,22 +413,17 @@ function CatalogView:init()
     }
     local btn_w = inner_left_w
     local btn_h = scaled(36)
-    -- 从书架进来时是“书架/目录”，从阅读器里呼出时是“返回/目录”
     local back_label = self.back_label or _("书架")
-    -- 返回按钮旁边放「目录」按钮（跳目录第一页），两个按钮平分宽度
     local half_btn_w = math.max(scaled(40), math.floor((btn_w - scaled(10)) / 2))
     local back_btn = flat_button{
         text = back_label, width = half_btn_w, height = btn_h,
         text_font_size = scaled(15), bordersize = 1, radius = scaled(6),
-        -- 透明无底黑字（flat_button 会清掉 frame 底色）
         callback = function() if self.on_back then self.on_back() end end,
     }
-    -- 「倒序 / 正序」：按钮上写的是「点一下会切到的方向」， 正序时显示「倒序」，倒序时显示「正序」，点了列表立刻翻过来。
     local order_btn = flat_button{
         text = (self.order == "desc") and _("正序") or _("倒序"),
         width = btn_w - half_btn_w - scaled(10), height = btn_h,
         text_font_size = scaled(15), bordersize = 1, radius = scaled(6),
-        -- 透明无底黑字（flat_button 会清掉 frame 底色）
         callback = function()
             if self.on_order_toggle then
                 self.on_order_toggle(self.order == "desc" and "asc" or "desc")
@@ -482,19 +467,16 @@ function CatalogView:init()
             VerticalSpan:new{ width = bottom_gap },
         },
     }
-    -- 固定左栏占位，避免内容略高把整个底栏顶出屏幕。
     local left = CenterContainer:new{
         dimen = Geom:new{ w = L.left_w, h = L.body_h },
         left_frame,
     }
-    -- 中缝
     local divider_widget = LineWidget:new{
         dimen = Geom:new{ w = 1, h = L.body_h }, background = Blitbuffer.COLOR_BLACK,
     }
     local chapter_rows = {}
     local chapter_count = #chapters
     local order = (self.order == "desc") and "desc" or "asc"
-    -- 倒序时列表从最后一章往前排。pos 是「当前排序下的第几章」， 换算回 chapters 的真实下标后再取标题 / 缓存状态 / 跳转目标。
     local function bookIndex(pos)
         if order == "desc" then return chapter_count - pos + 1 end
         return pos
@@ -506,12 +488,8 @@ function CatalogView:init()
     while pos <= last do
         local bi = bookIndex(pos)
         local ch = chapters[bi] or {}
-        -- 标题不再追加「· 预加载中」：三态靠底色 + 字重区分 （下载中=中灰粗字 / 已缓存=深灰粗字反白 / 当前章=黑底+指示条+「在读」）。
-        -- 0.6.297：目录行也走统一章号（「第四百二十章」→「第420章」），
-        -- 和菜单栏中格/页尾的「第 420 / …」不会各显示一套编号。
         local label = CatalogView.chapterLabel(ch.title)
         if label == "" then label = T(_("第 %1 章"), tostring(bi)) end
-        -- 0.6.299：直接取本页快照，不再逐行 cache_fn（签名那份已经算好了）
         local cache_state = self._cache_states and self._cache_states[bi] or nil
         local row = ChapterRow:new{
             text = label,
@@ -523,7 +501,6 @@ function CatalogView:init()
             is_selected = (selected ~= nil and bi == selected),
             cache_state = cache_state,
             callback = function()
-                -- 点中的这一章立刻记为「打算跳转的章节」，让它单独加粗； 当前章由 is_current 负责，其它普通章保持常规字重。
                 self.selected_index = bi
                 if self.on_select then self.on_select(bi) end
             end,
@@ -532,12 +509,10 @@ function CatalogView:init()
         chapter_rows[#chapter_rows + 1] = row
         pos = pos + 1
     end
-    -- 末页 grid 也撑满可视区，保持从顶部起排（0.6.271 #4）。
     self._list_top_gap, self._list_body_h, self._header_actual_h = list_top_gap, list_body_h, header_actual_h
     local grid_filler = math.max(0, list_body_h - #chapter_rows * L.row_h)
     local grid_filler_span = VerticalSpan:new{ width = grid_filler }
     self._grid_filler = grid_filler_span
-    -- 章节区底色比格子深一档：格子之间露出来的那条就是缝；末行下方补底部分割线。
     local right = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
         background = Blitbuffer.COLOR_GRAY_E,
@@ -555,7 +530,6 @@ function CatalogView:init()
             VerticalSpan:new{ width = bottom_tail },
         },
     }
-    -- 0.7.108：底栏改用与「我的书架」同一套 Pager.footer（‹ 1 / N › 无边框箭头 + 页码）
     local footer_bar = Pager.footer(L.screen_w, L.footer_h, self.page, page_count,
         function(delta)
             if self._closed then return end
@@ -595,27 +569,21 @@ function CatalogView:init()
     local focus_rows = { { back_btn, order_btn }, chapter_rows, self._page_buttons }
     self.layout = focus_rows
     self._focus_rows = focus_rows
-    -- 预加载高亮：状态变化时局部刷新变化的行（而非整页重建 + full 刷）。 记录列表区几何，供 _refreshCacheRows 计算脏行区域。
     self._layout = L
     self._chapter_rows = chapter_rows
     self._list_x = L.left_w + L.divider
     self._list_top_y = list_top_y
-    -- 右侧目录区域滑动：上滑上一页，下滑下一页，左/右滑退出目录页。
     self._swipe_region = Geom:new{ x = self._list_x, y = L.header_h, w = L.right_w, h = L.body_h }
     self.ges_events = {
         CatalogSwipe = { GestureRange:new{ ges = "swipe", range = self._swipe_region } },
     }
     if self.cache_fn then
-        -- 0.6.299：签名在建行前就算过了（见上面 self._cache_sig 那行），这里不再重算。
         self._cache_idle = 0
         self:_scheduleCacheTick()
     end
     Perf.finish("catalog_build", "rows=" .. tostring(self._page_size or 0))
 end
 function CatalogView:_cacheSignature()
-    -- 0.6.299：循环下沉到 xread/core/cache_states.lua（纯函数、可单测）。
-    -- 这里算出来的 states 同时供建行与 _refreshCacheRows 使用——签名说变了的行，
-    -- 刷色时拿到的就是同一个值，不会出现「签名变了但刷色又算出别的」。
     local chapters = self.chapters or {}
     local page_size = self._page_size or 12
     local book_is_comic = self._book_is_comic
@@ -626,17 +594,10 @@ function CatalogView:_cacheSignature()
     self._cache_states = states
     return sig
 end
--- 预加载高亮的轮询：开书后 2s 一拍（对当前页各行一次 state()），静止 20s 后降到 4s，
--- 累计静止 160s 自停——目录页常开着不动时不该一直唤醒主线程；翻页/重开目录会重建视图，
--- 轮询自然恢复。时间策略在 xread/core/cache_tick.lua（0.6.300 从「2s×80 拍」改成按秒计）。
--- 缓存状态变化时，只就地重建变化的那几行并局部刷新，不再整页重建 + full 刷。 这样灰底块从一章移到下一章时只有两行闪一下，用户能看清「下载中→已缓存」的推进；
--- 也避免整页黑闪把它盖过去（KPW3 上尤其明显）。 坐标算不准 / 行没记下标时返回 false，让调用方回退到整页重建（保底）。
 function CatalogView:_refreshCacheRows()
     if not self.cache_fn or not self._chapter_rows then return false end
     local L = self._layout
     if not L then return false end
-    -- 0.6.298（M1）：只测不改。XREAD_PERF=1 时打一行——这一轮看了几行、重建了几个行组件、
-    -- 重建共花多少 ms、脏区多大。用来判断「只换色不重建」到底值不值，不靠猜。
     local perf_on = Perf.on()
     if perf_on then Perf.begin("catalog_refresh") end
     local n_rebuild, ms_rebuild = 0, 0
@@ -645,10 +606,6 @@ function CatalogView:_refreshCacheRows()
     for idx, row in ipairs(self._chapter_rows) do
         local bi = row.chapter_index
         if not bi then return false end
-        -- 0.6.299：优先用签名那份快照；没有（外部直接调）才回退到 cache_fn。
-        -- 0.7.17：快照存在时 nil 就是结论（「本行没缓存」），不能再 `or` 去现场重算。
-        -- Lua 表里 nil 与「无此键」不可区分，原来的 or 链让未缓存行（一屏多数）每拍
-        -- 都重跑 cache_fn/io.open，0.6.299 的「一屏只算一次」在刷新路径上等于没落地。
         local state
         if self._cache_states then
             state = self._cache_states[bi]
@@ -666,27 +623,16 @@ function CatalogView:_refreshCacheRows()
         if changed then
             n_rebuild = n_rebuild + 1
             dirty = true
-            -- 该行在列表中的绝对 y：列表顶 + (第几行-1)*行高。
-            -- 0.6.274（#2）：原来按 (行高+gap) 递推，gap 只在行内留白、并不参与排布，
-            -- 于是第 n 行的脏区往下偏 (n-1)*gap：灰块被裁成半条、露出一截旧底，
-            -- 就是用户反复看到的「目录项样式残留」。这里必须只乘行高。
             local y = self._list_top_y + (idx - 1) * L.row_h
             min_y = math.min(min_y, y)
             max_y = math.max(max_y, y + L.row_h)
         end
     end
     if not dirty then return true end  -- 状态没变（签名误报），无需刷
-    -- 集合变化的行区域，做一次区域 full 刷：只闪这几行，清掉灰底块残影。
-    -- 0.6.271（#3）：原来只按 cell_w + 行高刷，右侧和上下边缘落在脏区之外，留下的
-    -- 旧像素就是用户看到的「灰块残缺」（真机 28/30/31 行边上一条白）。改成整列宽、
-    -- 上下各多留一个 gap，保证一整行连同缝隙一起重画。
-    -- 0.6.274（#2）：整列宽 + 上下各让出一个行内留白，保证灰块（含圆角、右侧留白、
-    -- 行间那条缝）一起重画；行高与排布对上之后，脏区正好落在整行上。
     local region = Geom:new{
         x = self._list_x, y = math.max(0, min_y - L.gap),
         w = L.right_w, h = math.max(1, (max_y - min_y) + 2 * L.gap),
     }
-    -- KOReader 区域刷必须走函数返回 mode+region（第三个参数直接传不生效）。
     Repaint.setDirty(self, function() return Repaint.catalog_mode(), region end)
     if perf_on then
         Perf.finish("catalog_refresh", string.format(
@@ -695,9 +641,6 @@ function CatalogView:_refreshCacheRows()
     end
     return true
 end
--- 0.7.89：页面/倒序切换原地更新右侧列表与底栏页码，不再关闭重开整页。
--- 左栏封面/书名/作者/已读、右上标题条与中缝保持原控件和原像素，只把右侧列表区域
--- 按一整块标脏（e-ink 区域 full 刷），彻底避免翻目录页时整屏重建黑闪/残影。
 function CatalogView:_fillPageRows()
     local chapters = self.chapters or {}
     local L = self._layout
@@ -818,41 +761,29 @@ function CatalogView:setPage(new_page, new_order)
 end
 function CatalogView:_scheduleCacheTick()
     self._cache_tick_key = self._cache_tick_key or ("catalog.cache_tick." .. tostring(self))
-    -- 0.6.300：静止越久、间隔越宽（2s → 4s），但累计静止时间仍以 160s 为上限。
     local interval_this = CacheTick.interval(self._cache_idle or 0)
     Timer.after(self._cache_tick_key, interval_this, function()
         if self._closed then return end
         local sig = self:_cacheSignature()
         if sig ~= self._cache_sig then
             self._cache_sig = sig
-            -- 0.7.18（P2）：有变化就把静止计时归零（cache_tick 注释约定）。
-            -- 否则静止接近 160s 时来一次「正在下→已缓存」，下一拍就自停，
-            -- 灰底可能永远停在「正在下」。
             self._cache_idle = 0
-            -- 优先局部刷新；失败则回退到整页重建回调（保底，兼容旧行为）。
             if not self:_refreshCacheRows() then
                 local cb = self.on_cache_changed
                 if cb then Safe.safe(cb, self.page) end
             end
-            -- 0.6.295（#3）：原来这里直接 return，轮询「一次变化即永久停摆」，
-            -- 之后全靠 ChapterCache.setOnPut → _notifyCatalogCache 兜底。一旦状态变化
-            -- 不走 put（外部清缓存 / 分片身份校验翻转 / 切书重进），目录灰底就停在上一拍。
-            -- 回退分支里的 on_cache_changed 会整页重建并关掉本视图，此时必须停。
             if self._closed then return end
             self:_scheduleCacheTick()
             return
         end
-        -- 0.6.300：按「秒」累计静止时长（间隔会变，不能数拍）。
         self._cache_idle = (self._cache_idle or 0) + interval_this
         if CacheTick.should_stop(self._cache_idle) then return end
         self:_scheduleCacheTick()
     end)
 end
--- 关闭/被覆盖时停掉预加载高亮的轮询
 function CatalogView:onCloseWidget()
     self._closed = true
     if self._cache_tick_key then Timer.cancel(self._cache_tick_key) end
-    -- 目录页每次翻页都整页重建，旧页的封面 Blitbuffer 归 widget 所有， 不在这里回收就会一直堆着（翻几十页后低内存设备明显变卡）。
     UiKit.release_tree(self[1])
 end
 function CatalogView:onClose()
@@ -876,7 +807,6 @@ function CatalogView:onCatalogSwipe(_, ges)
     self:onPageChanged(target)
     return true
 end
--- 目录页是整屏覆盖层，显式刷白，避免 e-ink 局部刷新留下文件管理器残影。
 function CatalogView:paintTo(bb, x, y)
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, Blitbuffer.COLOR_WHITE)
     FocusManager.paintTo(self, bb, x, y)

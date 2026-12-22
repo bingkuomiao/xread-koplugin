@@ -141,8 +141,12 @@ function M.install(env)
                 self:showAboutPanel()
                 UIManager:scheduleIn(1.5, function()
                     local panel = self._about_panel
-                    local groups = panel and panel.spec and panel.spec.groups
-                    local row = groups and groups[2] and groups[2].rows and groups[2].rows[1]
+                    local row
+                    for _, g in ipairs((panel and panel.spec and panel.spec.groups) or {}) do
+                        for _, r in ipairs(g.rows or {}) do
+                            if r.arrow and type(r.on_tap) == "function" then row = r end
+                        end
+                    end
                     if not (row and type(row.on_tap) == "function") then
                         Autotest.log("about_check_update tap_missing")
                         UIManager:quit()
@@ -211,6 +215,23 @@ function M.install(env)
                         end)
                     end
                 end
+            end)
+        elseif flow == "about_device_info" then
+            UIManager:scheduleIn(6, function()
+                self:showAboutPanel()
+                UIManager:scheduleIn(3, function()
+                    local info = self._about_info or {}
+                    local panel = self._about_panel
+                    local dialog = panel and panel.dialog
+                    Autotest.log("about_device_model=" .. tostring(info.model))
+                    Autotest.log("about_device_firmware=" .. tostring(info.kindle_fw))
+                    Autotest.log("about_device_res=" .. tostring(info.screen_res))
+                    Autotest.log("about_device_rows=" .. tostring(dialog and dialog.info_row_count))
+                    local shot = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_about_device_info.png"
+                    pcall(function() Screen.bb:writePNG(shot) end)
+                    Autotest.log("shot=" .. shot)
+                    mark("flow=about_device_info done")
+                end)
             end)
         elseif flow == "settings" then
             -- 0.6.184 回归：设置页不再有「滑动操作」区块（手势管理已下线）

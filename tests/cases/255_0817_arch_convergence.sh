@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-255 0.8.18 架构收敛第十批：menus→home 与 home→panels 跨层边清零 + 层矩阵收紧
+# TC-255 0.8.19 架构收敛第十批：menus→home 与 home→panels 跨层边清零 + 层矩阵收紧
 CASE_ID="255_0817_arch_convergence"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-255 0.8.18 架构收敛第十批"
+case_begin "TC-255 0.8.19 架构收敛第十批"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.18"' in meta, "版本号未推进到 0.8.18"
+assert 'version = "0.8.19"' in meta, "版本号未推进到 0.8.19"
 
 upd = read("xread/menus/update.lua")
 assert 'xread.home' not in upd, "menus/update 仍直接依赖 home 层"
@@ -41,6 +41,6 @@ for rel in ("main.lua", "xread/menus/update.lua", "xread/home/home_screen.lua", 
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0817_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.18 架构契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.19 架构契约未通过"
 
 case_finish

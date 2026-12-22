@@ -596,7 +596,9 @@ install_about = function(XRead, env)
                 fw = require("version"):getCurrentRevision()
             end)
         end
-        self._about_info = { plugin_v = plugin_v, server_v = nil, fw = fw or _("未知") }
+        local model_v, kindle_fw, screen_res = updater:getDeviceInfo()
+        self._about_info = { plugin_v = plugin_v, server_v = nil, fw = fw or _("未知"),
+            model = model_v, kindle_fw = kindle_fw, screen_res = screen_res }
         UIManager:nextTick(function()
             self._about_panel_loading = false
             self:_showAboutPanel()
@@ -712,6 +714,9 @@ install_about = function(XRead, env)
         local fw_text = tostring(info.fw or "?")
         local fw_show = fw_text:match("^([^_]+)") or fw_text
         local plugin_v = tostring(info.plugin_v or "?")
+        local model_show = tostring(info.model or _("未知"))
+        local kfw_show = tostring(info.kindle_fw or _("未知"))
+        local res_show = tostring(info.screen_res or _("未知"))
         if plugin_v ~= "?" and not plugin_v:match("^v") then plugin_v = "v" .. plugin_v end
         if plugin_v ~= "?"
                 and require("xread.menus.updater").channelOf(plugin_v) == "beta"
@@ -737,6 +742,14 @@ install_about = function(XRead, env)
             title = _("关于本机"),
             edge = edge,
             groups = {
+                {
+                    title = _("设备信息"),
+                    rows = {
+                        { label = _("Kindle 型号"), value = model_show },
+                        { label = _("Kindle 固件"), value = kfw_show },
+                        { label = _("屏幕分辨率"), value = res_show },
+                    },
+                },
                 {
                     title = _("版本信息"),
                     rows = {

@@ -2,6 +2,8 @@ local ltn12 = require("ltn12")
 local json = require("xread.core.json")   -- 0.6.259：统一出口（内置 json 缺 decode 时回退 dkjson）
 local md5lib = require("ffi/MD5")     -- md5.sumFile(filename) -> hex string
 local lfs = require("libs/libkoreader-lfs")
+local Device = require("device")
+local _ = require("gettext")
 local XUtil = require("xread.core.util")
 local logger = require("logger")
 local DataStorage = require("datastorage")
@@ -662,5 +664,53 @@ function Updater:check()
         skipped = 0,
         via = "list",
     }
+end
+local function kindleModel(raw, is_kindle)
+    raw = tostring(raw or "")
+    if raw == "" then return _("未知") end
+    if not is_kindle then return raw end
+    local s = raw:gsub("^Kindle", "")
+    s = s:gsub("PaperWhite", "Paperwhite "):gsub("Oasis", "Oasis ")
+        :gsub("Scribe", "Scribe "):gsub("Basic", "入门版 ")
+        :gsub("ColorSoft", "Colorsoft "):gsub("Voyage", "Voyage ")
+        :gsub("DXG", "DX Graphite"):gsub("Touch", "Touch"):gsub("(%d)SE$", "%1 SE")
+    s = s:gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+    return s ~= "" and ("Kindle " .. s) or "Kindle"
+end
+local function kindleFirmware()
+    for _, path in ipairs({ "/etc/prettyversion.txt", "/etc/version.txt", "/etc/pretty-version", "/etc/version" }) do
+        local line
+        guard(function()
+            local f = io.open(path, "r")
+            if not f then return end
+            line = f:read("*l")
+            f:close()
+        end)
+        if type(line) == "string" and line ~= "" then
+            line = line:gsub("^Kindle%s+", ""):gsub("^System Software Version:%s*", "")
+                :gsub("^%s+", ""):gsub("%s+$", "")
+            if line ~= "" then return line end
+        end
+    end
+    return _("未知")
+end
+function Updater:getDeviceInfo()
+    local raw, is_kindle = "", false
+    guard(function()
+        raw = tostring(Device:info() or Device.model or "")
+        if type(Device.isKindle) == "function" then is_kindle = Device:isKindle() == true
+        else is_kindle = Device.isKindle == true end
+    end)
+    if raw == "" then raw = _("未知") end
+    local fw = is_kindle and kindleFirmware() or _("非 Kindle")
+    local sw, sh, dpi = 0, 0, nil
+    guard(function()
+        sw, sh = Device.screen:getWidth(), Device.screen:getHeight()
+        if type(Device.screen.getDPI) == "function" then dpi = Device.screen:getDPI() end
+    end)
+    local res = (sw > 0 and sh > 0) and (tostring(sw) .. " × " .. tostring(sh)) or _("未知")
+    local d = tonumber(dpi)
+    if d and d > 0 then res = res .. string.format(" · %d PPI", math.floor(d + .5)) end
+    return kindleModel(raw, is_kindle), fw, res
 end
 return Updater
