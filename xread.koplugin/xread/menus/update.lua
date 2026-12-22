@@ -1,6 +1,5 @@
 -- xread.koplugin/xread/menus/update.lua
-local Context = require("xread.core.context")
-local Autotest = require("xread.core.autotest")
+local Context = require("xread.core.context"); local Autotest = require("xread.core.autotest")
 local json_update = require("xread.core.json")
 local UIManager = require("ui/uimanager")
 local Subproc = require("xread.core.subproc")
@@ -11,7 +10,7 @@ local util = require("util")
 local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
-local MiuiHome = require("xread.home.home_view")
+local function home_shown(self) local w = self and self._home_view; return w ~= nil and not w._miu_closed and UIManager:isWidgetShown(w) end
 local MessageBox = require("xread.panels.message_box")
 local Perf = require("xread.core.perf")
 local ProgressToast = require("xread.panels.progress_toast")
@@ -429,7 +428,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                 end
                 self:openShelf()
             else
-                if MiuiHome.is_shown() then return end
+                if home_shown(self) then return end
                 self:openHome()
             end
         end
@@ -440,7 +439,7 @@ install_update_check = function(XRead, env)
     local SHARED = env.SHARED
     function XRead:_notifyUpdateWhenHomeReady(attempt)
         attempt = tonumber(attempt) or 0
-        if SHARED.open_path or self._opening_book or not MiuiHome.is_shown() then
+        if SHARED.open_path or self._opening_book or not home_shown(self) then
             self._update_pending_notice = true
             return
         end

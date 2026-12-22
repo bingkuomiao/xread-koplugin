@@ -25,9 +25,9 @@ ALLOWED = {
     "panels":  {"core", "panels", "uikit"},
     "book":    {"core", "data", "panels", "uikit", "book"},
     "reader":  {"core", "data", "panels", "uikit", "reader"},
-    "home":    {"core", "data", "panels", "uikit", "book", "home"},
+    "home":    {"core", "data", "uikit", "book", "home"},
     "quick":   {"core", "data", "panels", "uikit", "book", "reader", "home", "quick"},
-    "menus":   {"core", "data", "cache", "net", "home", "panels", "uikit", "menus"},
+    "menus":   {"core", "data", "cache", "net", "panels", "uikit", "menus"},
     "feature": {"core", "data", "book", "cache", "home", "menus", "quick", "reader", "panels", "uikit", "feature"},
     "session": {"core", "data", "cache", "net", "reader", "panels", "uikit", "session"},
     "host":    {"core", "data", "book", "cache", "reader", "panels", "uikit", "host"},
@@ -36,7 +36,7 @@ ALLOWED = {
 ALL_LAYERS = set(ALLOWED) | {"main"}
 ALLOWED["main"] = set(ALL_LAYERS)
 
-# 0.8.16 架构收敛第九批：6 个通用 UI 基础模块迁入 uikit 后 uikit→panels 反向边清零；
+# 0.8.17 架构收敛第十批：menus→home（update 直接检查 self._home_view）与 home→panels（WifiInfo 经 Ctx 注入）清零；
 # panels→uikit 因迁入模块的调用点留在 panels（表单/菜单/提示/进度卡）由 17 增至 19，锁定上限。
 PAIR_RATCHETS = {("panels", "uikit"): 19, ("uikit", "panels"): 0}
 pair_counts = Counter()

@@ -386,6 +386,7 @@ Mod232.ctx = {
     UIManager = UIManager, Autotest = Autotest, autotest_now = autotest_now,
     wallClock = wallClock, guard = guard,
     bookCacheStem = bookCacheStem, isComicBook = isComicBook, isComic = isComic,
+    WifiInfo = require("xread.panels.wifi_info"),
 }
 require("xread.core.plugin_host").mount_features{
     XRead = XRead, SHARED = SHARED, LocalUtil = LocalUtil,

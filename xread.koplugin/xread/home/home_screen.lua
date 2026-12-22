@@ -9,7 +9,6 @@ local Layout = require("xread.uikit.layout")
 local ReadingStats = require("xread.book.reading_stats")
 local HomeDate = require("xread.home.home_date")
 local ActivityStatus = require("xread.core.activity_status")
-local WifiInfo = require("xread.panels.wifi_info")
 local MiuiHome = require("xread.home.home_view")
 local BookMap = require("xread.uikit.book_map")
 local Perf = require("xread.core.perf")
@@ -284,7 +283,7 @@ function M.setup(env)
             on_header_title = function() self:openReaderMenuFromHome() end,
             -- 点昵称区域 → 账号管理；点 Wi-Fi 图标 → Wi-Fi 信息弹窗；点连接状态 → 地址管理
             on_account = function() self:showAccountManage() end,
-            on_wifi = function() WifiInfo.show() end,
+            on_wifi = function() env.Ctx.WifiInfo.show() end,
             on_sync = function() self:showServerManage() end,
         }
         -- 单实例：数据就绪后建新首页前先收掉旧首页，避免反复「首页 → 书架 → 返回」叠出多份旧首页。

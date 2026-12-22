@@ -1,0 +1,46 @@
+#!/bin/bash
+# TC-255 0.8.17 架构收敛第十批：menus→home 与 home→panels 跨层边清零 + 层矩阵收紧
+CASE_ID="255_0817_arch_convergence"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-255 0.8.17 架构收敛第十批"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+def read(rel): return (root / rel).read_text(encoding="utf-8")
+
+meta = read("_meta.lua")
+assert 'version = "0.8.17"' in meta, "版本号未推进到 0.8.17"
+
+upd = read("xread/menus/update.lua")
+assert 'xread.home' not in upd, "menus/update 仍直接依赖 home 层"
+assert "local function home_shown(self)" in upd and "self._home_view" in upd, "update 未改查 self._home_view"
+assert upd.count("home_shown(self)") == 3, "update 的首页显示判断未全部替换"
+assert "MiuiHome" not in upd, "update 仍残留 MiuiHome 引用"
+
+home = read("xread/home/home_screen.lua")
+assert 'xread.panels.wifi_info' not in home, "home_screen 仍直接 require panels.wifi_info"
+assert "env.Ctx.WifiInfo.show()" in home, "home_screen 未经 Ctx 注入获取 WifiInfo"
+
+main = read("main.lua")
+assert 'WifiInfo = require("xread.panels.wifi_info")' in main, "组合根 main 未注入 WifiInfo"
+host = read("xread/core/plugin_host.lua")
+assert 'deps = { "XRead", "SHARED", "BackendProbe", "Ctx" }' in host, "feature_home 依赖声明缺少 Ctx"
+
+t243 = (root.parent / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding="utf-8")
+assert '"home":    {"core", "data", "uikit", "book", "home"}' in t243, "243 的 home 层矩阵未移除 panels"
+assert '"menus":   {"core", "data", "cache", "net", "panels", "uikit", "menus"}' in t243, "243 的 menus 层矩阵未移除 home"
+t58 = (root.parent / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
+assert "len(edges) <= 682" in t58, "58 依赖边棘轮未收紧到 682"
+
+lj = "/opt/koreader/lib/koreader/luajit"
+for rel in ("main.lua", "xread/menus/update.lua", "xread/home/home_screen.lua", "xread/core/plugin_host.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+    assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
+print("0817_contracts=1")
+PY
+[ "$?" -eq 0 ] || fail "0.8.17 架构契约未通过"
+
+case_finish

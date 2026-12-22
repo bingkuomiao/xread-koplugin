@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-254 0.8.16：退出 KOReader 恢复 Kindle 状态栏；前光开关双图标；四格电池图标与 25% 分档
+# TC-254 0.8.17：退出 KOReader 恢复 Kindle 状态栏；前光开关双图标；四格电池图标与 25% 分档
 CASE_ID="254_0816_fixes"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-254 0.8.16 退出首页修复 / 前光图标 / 四格电池"
+case_begin "TC-254 0.8.17 退出首页修复 / 前光图标 / 四格电池"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import re, subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.16"' in meta, "版本号未推进到 0.8.16"
+assert 'version = "0.8.17"' in meta, "版本号未推进到 0.8.17"
 
 # 1) 退出 KOReader 时恢复 Kindle 状态栏 / pillow
 main = read("main.lua")
@@ -73,7 +73,7 @@ for rel in ("main.lua", "xread/menus/autosleep.lua", "xread/uikit/icon_registry.
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0816_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.16 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.17 静态契约未通过"
 
 LUA_TEST="/tmp/xread_0816_restore_test.lua"
 cat > "$LUA_TEST" <<'LUA'
@@ -137,7 +137,7 @@ assert(#exec_cmds == 0, "非 Kindle 设备执行了恢复命令")
 os.execute = orig_exec
 print("0816_unit=1")
 LUA
-/opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "0.8.16 退出恢复状态栏单测未通过"
+/opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "0.8.17 退出恢复状态栏单测未通过"
 [ -f "$LUA_TEST" ] && rm -f "$LUA_TEST"
 
 case_finish

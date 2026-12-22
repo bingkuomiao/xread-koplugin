@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-250 0.8.16：架构收敛第九批（uikit 基础层收口 / 死模块清理 / 计时模块合并 / 插件管理行高适配）
+# TC-250 0.8.17：架构收敛第九批（uikit 基础层收口 / 死模块清理 / 计时模块合并 / 插件管理行高适配）
 CASE_ID="250_0813_arch_convergence"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-250 0.8.16 架构收敛第九批"
+case_begin "TC-250 0.8.17 架构收敛第九批"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -15,7 +15,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 META = read("_meta.lua")
-assert 'version = "0.8.16"' in META, "版本号未推进到 0.8.16"
+assert 'version = "0.8.17"' in META, "版本号未推进到 0.8.17"
 
 moved = ("layout", "ui_common", "overlay", "dialog_card", "card_text", "card_autotest")
 for name in moved:
@@ -54,6 +54,6 @@ for rel in tuple("xread/uikit/%s.lua" % n for n in moved) + (
 
 print("arch_0813=1 moved=6 dead_removed=2 timer_now=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.16 架构收敛契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.17 架构收敛契约未通过"
 
 case_finish
