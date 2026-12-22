@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.38"' in meta, "版本号未推进到 0.8.21"
+assert 'version = "0.8.39"' in meta, "版本号未推进到 0.8.21"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert '{ icon = "toc", label = _("目录"), direct = true' in ui, "目录入口未走 direct 直达"

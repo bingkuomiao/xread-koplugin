@@ -13,7 +13,7 @@ root = Path(os.environ["PLUGIN_SRC"])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.38"' in read("_meta.lua"), "版本号未推进到 0.8.21"
+assert 'version = "0.8.39"' in read("_meta.lua"), "版本号未推进到 0.8.21"
 
 fp = read("xread/panels/form_panel.lua")
 row = fp[fp.index("local function makeFieldRow"):fp.index("function FieldRow:onTap")]

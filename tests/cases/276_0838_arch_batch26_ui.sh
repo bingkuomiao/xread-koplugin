@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-276 0.8.38：架构第二十六批（home_ticker 2 + reader_page chrome 1 服务化）+ 目录/书架返回修复
+# TC-276 0.8.39：架构第二十六批（home_ticker 2 + reader_page chrome 1 服务化）+ 目录/书架返回修复
 CASE_ID="276_0838_arch_batch26_ui"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-276 0.8.38 架构第二十六批与 UI 修复"
+case_begin "TC-276 0.8.39 架构第二十六批与 UI 修复"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.38\"" in read("_meta.lua"), "版本号未推进到 0.8.38"
+assert "version = \"0.8.39\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
 
 # 1) 第二十六批：home_ticker / reader_page 服务化
 ht = read("xread/home/home_ticker.lua")
@@ -32,7 +32,7 @@ assert "SHARED.services.reader_page.refreshReaderChrome(self)" in read("xread/qu
 svc = set()
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
     svc |= set(re.findall(r"SHARED\.services\.([a-z_]+)\s*=", p.read_text(encoding="utf-8")))
-assert "home_ticker" in svc and "reader_page" in svc and len(svc) == 22, "服务命名空间异常: %d %s" % (len(svc), sorted(svc))
+assert "home_ticker" in svc and "reader_page" in svc and len(svc) >= 22, "服务命名空间异常: %d %s" % (len(svc), sorted(svc))
 
 # 2) 目录页：普通态恢复 0.8.31 样式，间距 5，底板加深
 cv = read("xread/book/catalog_view.lua")
@@ -64,15 +64,15 @@ assert "SHARED.services.update = api" in read("xread/menus/update.lua"), "0.8.37
 
 # 4) 棘轮与语法
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 55" in t58, "58 棘轮未收紧到 675/55"
+assert "len(edges) <= 675" in t58 and "methods <= 47" in t58, "58 棘轮未收紧到 675/55"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/quick/reader_page.lua",
             "xread/book/catalog_view.lua", "xread/uikit/layout.lua",
             "xread/uikit/full_shelf_view.lua", "xread/host/shelf_ui.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
-print("arch_batch26_0838=1 xread_methods<=55 edges<=675 services=22")
+print("arch_batch26_0838=1 xread_methods<=47 edges<=675 services=22")
 PY
-[ "$?" -eq 0 ] || fail "0.8.38 架构第二十六批与 UI 契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.39 架构第二十六批与 UI 契约未通过"
 
 case_finish

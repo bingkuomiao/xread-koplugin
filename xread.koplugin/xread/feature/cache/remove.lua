@@ -104,10 +104,10 @@ function M.setup(env)
         end
         if self._home_view and not self._home_view._miu_closed then
             self._home_refresh_at = 0
-            if type(self._rebuildHomeNow) == "function" then
-                guard(function() self:_rebuildHomeNow() end)
+            if type(SHARED.services.home.rebuildHomeNow) == "function" then
+                guard(function() SHARED.services.home.rebuildHomeNow(self) end)
             else
-                guard(function() self:_refreshHomeIfOpen() end)
+                guard(function() SHARED.services.home.refreshHomeIfOpen(self) end)
             end
         end
     end

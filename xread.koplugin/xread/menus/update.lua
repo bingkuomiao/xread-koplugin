@@ -440,7 +440,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
                 SHARED.services.shelf.openShelf(self)
             else
                 if home_shown(self) then return end
-                self:openHome()
+                SHARED.services.home.openHome(self)
             end
         end
         Timer.after("menu.update.boot_start", 0.05, function() go(1) end)

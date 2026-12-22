@@ -1861,7 +1861,7 @@ function M.install(env)
         elseif flow == "search_panel" then
             -- 搜索加书入口：只验 UI（输入框 + 取消/搜索按钮），不发请求。
             UIManager:scheduleIn(5, function()
-                local ok = pcall(function() self:searchAndAddBook() end)
+                local ok = pcall(function() SHARED.services.home.searchAndAddBook(self) end)
                 mark("flow=search_panel done ok=" .. tostring(ok))
                 -- 留足时间让测试先截图再关闭（之前 3s 关掉，截图只剩首页）
                 UIManager:scheduleIn(14, function()
@@ -1893,7 +1893,7 @@ function M.install(env)
             -- 这里不点屏幕，用 openReaderMenuFromHome() 开菜单，4s 后调菜单自己的
             -- onCloseFileManagerMenu() 关闭，断言随后出现 menu_close_repaint 标记。
             UIManager:scheduleIn(6, function()
-                self:openReaderMenuFromHome()
+                SHARED.services.home.openReaderMenuFromHome(self)
                 mark("flow=menu_watch_unit opened")
                 UIManager:scheduleIn(4, function()
                     local ui = (SHARED.fm and SHARED.fm.ui) or self.ui
@@ -1908,7 +1908,7 @@ function M.install(env)
             -- no_push=true：走完「探活 → 登录 → 拉远端 → 逐本比较」全链路，
             -- 但不写服务器进度（自动用例不能改用户真实数据）。
             UIManager:scheduleIn(4, function()
-                self:syncProgressFromHome({ no_push = true })
+                SHARED.services.home.syncProgressFromHome(self, { no_push = true })
                 -- 同步在协程里跑网络，给足时间再打完成标记
                 UIManager:scheduleIn(14, function()
                     mark("flow=home_sync done")
@@ -1969,7 +1969,7 @@ function M.install(env)
             -- 用例断言：出现 refresh_tap（按钮真的被按下）+ update_tap done，
             -- 且全程没有 connecting_toast。
             UIManager:scheduleIn(4, function()
-                local actions = self:buildHomeActions()
+                local actions = SHARED.services.home.buildHomeActions(self)
                 local cb = actions and actions[1] and actions[1].callback
                 if not cb then
                     mark("flow=update_tap no_action")
@@ -3418,11 +3418,11 @@ function M.install(env)
             local function actions()
                 local list = {
                     { "refresh", function()
-                        local acts = self:buildHomeActions()
+                        local acts = SHARED.services.home.buildHomeActions(self)
                         if acts and acts[1] and acts[1].callback then acts[1].callback() end
                     end },
-                    { "search", function() self:searchAndAddBook() end },
-                    { "sync", function() self:syncProgressFromHome() end },
+                    { "search", function() SHARED.services.home.searchAndAddBook(self) end },
+                    { "sync", function() SHARED.services.home.syncProgressFromHome(self) end },
                     { "night_on", function() Night.toggleNightMode(self) end },
                     { "night_off", function() Night.toggleNightMode(self) end },
                     { "settings", function() self:showSettings() end },
@@ -3430,7 +3430,7 @@ function M.install(env)
                                         { "shelf_title", function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end },
                     { "quick_panel", function() SHARED.services.shelf.openShelf(self) end },
                     { "more_panel", function() self:showMorePanel() end },
-                    { "reader_menu", function() self:openReaderMenuFromHome() end },
+                    { "reader_menu", function() SHARED.services.home.openReaderMenuFromHome(self) end },
                     { "account", function() self:showAccountManage() end },
                     { "server_manage", function() SHARED.services.server.showServerManage(self) end },
                 }

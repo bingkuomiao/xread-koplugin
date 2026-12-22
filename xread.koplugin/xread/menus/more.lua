@@ -7,7 +7,7 @@ function M.setup(env)
         -- 「系统管理」= KOReader 自身菜单入口；「插件管理」= 开机界面/书架布局/休眠/亮度/壁纸。
         -- 0.7.30：图标互换——「系统管理」用缩小型 KOReader 图标 ko-reader，「插件管理」沿用 puzzle。
         self:showMoreListPanel(_("更多设置"), {
-            { label = _("系统管理"), icon = "ko-reader", chevron = true, callback = function() self:openReaderMenuFromHome() end },
+            { label = _("系统管理"), icon = "ko-reader", chevron = true, callback = function() SHARED.services.home.openReaderMenuFromHome(self) end },
             { label = _("插件管理"), icon = "puzzle", chevron = true, callback = function() SHARED.services.boot.showBootManage(self) end },
             { label = _("缓存管理"), icon = "cache", chevron = true, callback = function() self:showCacheManage() end },
             { label = _("测试管理"), icon = "diagnostics", chevron = true, callback = function() self:showTestManage() end },

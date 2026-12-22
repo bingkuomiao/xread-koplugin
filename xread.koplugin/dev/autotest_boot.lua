@@ -66,7 +66,7 @@ function M.run(ctx)
     end
     if autotest == "home" then
         autotest_go(function()
-            self:openHome()
+            SHARED.services.home.openHome(self)
             Autotest.log("mode=home done")
             -- Batch 4 诊断：合并器计数与内存档位直接进日志，自动用例和真机
             -- 都能据此确认「去抖/额度」是否真的生效（e-ink 耗时在 WSL 测不出）

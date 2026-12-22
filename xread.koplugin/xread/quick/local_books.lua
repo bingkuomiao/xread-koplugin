@@ -210,7 +210,7 @@ function M.setup(env)
         -- 「返回」= 关掉本地阅读页 + 回到我的首页（不是回退到下面的旧画面）
         self._local_back = function()
             closeView()
-            self:openHome()
+            SHARED.services.home.openHome(self)
         end
         view = MiuiShelf.show{
             books = miui_books,

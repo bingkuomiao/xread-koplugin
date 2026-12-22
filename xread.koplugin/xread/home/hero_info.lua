@@ -14,7 +14,7 @@ local guard = Err.scope("home", "home.hero").safe
 local M = {}
 local Perf = require("xread.core.perf")
 local Timer = require("xread.core.timer")
-function M.build(self, hero_book, cover_paths)
+function M.build(self, hero_book, cover_paths, SHARED)
     local sp = Perf.seg("hero_parts")
     local hero = BookMap.toShelfBooks({ hero_book }, cover_paths)[1]
     sp("bookmap")
@@ -168,7 +168,7 @@ function M.build(self, hero_book, cover_paths)
     hero.last_read_text = ""
     hero.on_tap = function() self:openBook(hero_book) end
     -- 右上角改为「刷新最近阅读」按钮
-    hero.on_refresh = function() self:refreshRecentBook() end
+    hero.on_refresh = function() SHARED.services.home.refreshRecentBook(self) end
     sp("tail")
     Perf.flush_parts("hero_parts.")
     return hero

@@ -62,7 +62,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                 Timer.after(Timer.key_for(self, "shelf.return_home"), 1.2, function()
                     if self._opening_book or SHARED.open_path then return end
                     if self._home_view ~= home or home._miu_closed then return end
-                    guard(function() self:_refreshHomeIfOpen() end)
+                    guard(function() SHARED.services.home.refreshHomeIfOpen(self) end)
                 end)
             else
                 -- 首页已不在栈里：先建好新首页（新页压在书架之上），

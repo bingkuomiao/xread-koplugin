@@ -34,7 +34,7 @@ more = read("xread/menus/more.lua")
 assert "_(\"更多设置\")" in more, "「更多」标题未改为“更多设置”"
 assert "hide_title = true" not in more, "「更多」仍在隐藏标题"
 assert "half_screen = true" in more, "「更多」未走半屏"
-assert 'label = _("系统管理")' in more and "openReaderMenuFromHome()" in more, "「系统管理」入口未指向原系统菜单"
+assert 'label = _("系统管理")' in more and "SHARED.services.home.openReaderMenuFromHome(self)" in more, "「系统管理」入口未指向原系统菜单"
 assert 'label = _("插件管理")' in more and "SHARED.services.boot.showBootManage(self)" in more, "「插件管理」入口未指向开机/亮度管理页"
 
 # 0.6.227 起「加载管理 / 缓存管理 / 测试管理 / 更多」统一走 menu_builder 的 card_panel，

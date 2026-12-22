@@ -268,7 +268,7 @@ function XRead:addToMainMenu(menu_items)
         sub_item_table = {
             {
                 text = _("我的首页"),
-                callback = function() self:openHome() end,
+                callback = function() SHARED.services.home.openHome(self) end,
             },
             {
                 text = _("我的书架"),
@@ -367,7 +367,7 @@ function XRead:warmup()
     end)
 end
 function XRead:_makeHeroInfo(hero_book, cover_paths)
-    return HeroInfo.build(self, hero_book, cover_paths)
+    return HeroInfo.build(self, hero_book, cover_paths, SHARED)
 end
 local function openHtmlModule()
     return require("xread.feature.feature_open_html")

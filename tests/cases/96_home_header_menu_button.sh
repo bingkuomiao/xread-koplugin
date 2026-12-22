@@ -29,7 +29,7 @@ assert "FileManager:showFiles()" in home, "无 FileManager 实例时未补建菜
 # 运行流程必须真实覆盖「工具栏首页直返 -> 阅读X」。
 assert 'flow == "home_btn_toolbar_menu"' in flows, "缺少首页直返后点阅读X的自动流程"
 assert "tb:_activate(cb, \"首页\", true)" in flows, "未真实点击工具栏首页"
-assert "self:openReaderMenuFromHome()" in flows, "未调用阅读X按钮回调"
+assert "SHARED.services.home.openReaderMenuFromHome(self)" in flows, "未调用阅读X按钮回调"
 assert "flow=home_btn_toolbar_menu shown=" in flows, "缺少菜单显示状态标记"
 print("home_header_menu_button=1")
 PY

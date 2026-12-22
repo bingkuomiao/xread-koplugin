@@ -247,7 +247,7 @@ function M.setup(env)
             shelf_total = #books,
             shelf_page = page,
             shelf_pages = total_pages,
-            home_actions = self:buildHomeActions(),
+            home_actions = SHARED.services.home.buildHomeActions(self),
             tabs = {},
             shelf_subtabs = {},
             show_local_stats = true,
@@ -280,7 +280,7 @@ function M.setup(env)
             on_quick_panel = function() SHARED.services.shelf.openShelf(self) end,
             on_menu = function() self:showMorePanel() end,
             -- 点左上角「阅读X」标题呼出 KOReader 菜单（首页/书架/阅读记录…入口所在）
-            on_header_title = function() self:openReaderMenuFromHome() end,
+            on_header_title = function() SHARED.services.home.openReaderMenuFromHome(self) end,
             -- 点昵称区域 → 账号管理；点 Wi-Fi 图标 → Wi-Fi 信息弹窗；点连接状态 → 地址管理
             on_account = function() self:showAccountManage() end,
             on_wifi = function() env.Ctx.WifiInfo.show() end,

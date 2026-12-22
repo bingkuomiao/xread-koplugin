@@ -63,7 +63,7 @@ function M.setup(env)
             saveDraft()
             self._settings_draft = nil
             closeSelf()
-            self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
+            SHARED.services.home.refreshHomeIfOpen(self)   -- 昵称改动实时反映到首页
             SHARED.services.backend.flushConnStatus(self, "settings_page")
         end
         local function repaintDialog()

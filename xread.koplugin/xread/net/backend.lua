@@ -438,7 +438,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
                     if not still_current() then return end
                     if ok_shelf and type(books) == "table" and #books > 0 then
                         self.meta_cache:putShelf(books)
-                        self:_refreshHomeIfOpen()
+                        SHARED.services.home.refreshHomeIfOpen(self)
                     end
                     clearSwitching()
                 end)

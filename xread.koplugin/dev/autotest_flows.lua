@@ -580,7 +580,7 @@ function M.run(ctx)
                     self.ui:onHome()
                     UIManager:scheduleIn(2, function()
                         local home_night = nil
-                        for idx, entry in ipairs(self:buildHomeActions()) do
+                        for idx, entry in ipairs(SHARED.services.home.buildHomeActions(self)) do
                             if tostring(entry.label) == tostring(_("夜晚")) then
                                 home_night = entry.callback
                                 break
@@ -590,7 +590,7 @@ function M.run(ctx)
                         autotest_mark("flow=night_seq home1 done")
                         UIManager:scheduleIn(2, function()
                             local home_night2 = nil
-                            for idx2, entry in ipairs(self:buildHomeActions()) do
+                            for idx2, entry in ipairs(SHARED.services.home.buildHomeActions(self)) do
                                 if tostring(entry.label) == tostring(_("夜晚")) then
                                     home_night2 = entry.callback
                                     break
@@ -718,11 +718,11 @@ function M.run(ctx)
             local function actions()
                 local list = {
                     { "refresh", function()
-                        local acts = self:buildHomeActions()
+                        local acts = SHARED.services.home.buildHomeActions(self)
                         if acts and acts[1] and acts[1].callback then acts[1].callback() end
                     end },
-                    { "search", function() self:searchAndAddBook() end },
-                    { "sync", function() self:syncProgressFromHome() end },
+                    { "search", function() SHARED.services.home.searchAndAddBook(self) end },
+                    { "sync", function() SHARED.services.home.syncProgressFromHome(self) end },
                     { "night_on", function() Night.toggleNightMode(self) end },
                     { "night_off", function() Night.toggleNightMode(self) end },
                     { "settings", function() self:showSettings() end },
@@ -730,7 +730,7 @@ function M.run(ctx)
                                         { "shelf_title", function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end },
                     { "quick_panel", function() SHARED.services.shelf.openShelf(self) end },
                     { "more_panel", function() self:showMorePanel() end },
-                    { "reader_menu", function() self:openReaderMenuFromHome() end },
+                    { "reader_menu", function() SHARED.services.home.openReaderMenuFromHome(self) end },
                     { "account", function() self:showAccountManage() end },
                     { "server_manage", function() SHARED.services.server.showServerManage(self) end },
                 }
@@ -858,7 +858,7 @@ function M.run(ctx)
                     -- 等首页真正建好后再走 header 的「阅读X」回调。
                     UIManager:scheduleIn(8, function()
                         self._last_home_menu = nil
-                        self:openReaderMenuFromHome()
+                        SHARED.services.home.openReaderMenuFromHome(self)
                         autotest_mark("flow=home_btn_toolbar_menu invoked")
                         UIManager:scheduleIn(3, function()
                             local menu = self._last_home_menu
@@ -899,7 +899,7 @@ function M.run(ctx)
                     autotest_mark("flow=home_btn_toolbar_menu_fast returned")
                     UIManager:scheduleIn(1, function()
                         self._last_home_menu = nil
-                        self:openReaderMenuFromHome()
+                        SHARED.services.home.openReaderMenuFromHome(self)
                         autotest_mark("flow=home_btn_toolbar_menu_fast invoked")
                         UIManager:scheduleIn(3, function()
                             local menu = self._last_home_menu
@@ -946,7 +946,7 @@ function M.run(ctx)
                         SHARED.fm = nil
                         SHARED.ui = nil
                         self._last_home_menu = nil
-                        self:openReaderMenuFromHome()
+                        SHARED.services.home.openReaderMenuFromHome(self)
                         autotest_mark("flow=home_btn_toolbar_menu_nofm invoked")
                         UIManager:scheduleIn(3, function()
                             local menu = self._last_home_menu
@@ -988,7 +988,7 @@ function M.run(ctx)
                         self:showMorePanel()
                         UIManager:scheduleIn(1, function()
                             self._last_home_menu = nil
-                            self:openReaderMenuFromHome()
+                            SHARED.services.home.openReaderMenuFromHome(self)
                             autotest_mark("flow=home_more_plugin invoked")
                             UIManager:scheduleIn(3, function()
                                 local menu = self._last_home_menu
@@ -1075,7 +1075,7 @@ function M.run(ctx)
                         tostring(home_shown), tostring(ss_ok),
                         tostring(pre_global), tostring(pre_book)))
                     local home_night = nil
-                    for idx_home, entry in ipairs(self:buildHomeActions()) do
+                    for idx_home, entry in ipairs(SHARED.services.home.buildHomeActions(self)) do
                         if tostring(entry.label) == tostring(_("夜晚")) then
                             home_night = entry.callback
                             break

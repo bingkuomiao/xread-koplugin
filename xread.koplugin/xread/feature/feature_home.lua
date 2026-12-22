@@ -153,12 +153,11 @@ local function syncRemoteOrder(client, remote, local_books)
     return false, nil
 end
 function M.setup(env)
-    local XRead = env.XRead; local _watchMenuCloseRepaint
-    local SHARED = env.SHARED
+    local XRead = env.XRead; local _watchMenuCloseRepaint; local SHARED = env.SHARED; local api = SHARED.services.home or {}; SHARED.services.home = api
     SHARED.scheduleSilentOrderSync = function(plugin, delay)
         scheduleSilentOrderSync(plugin, delay)
     end
-    function XRead:openHome()
+    api.openHome = function(self)
         SHARED.scheduleSilentOrderSync(self, 0.5)
         if not (Context.current(self) and Context.current(self).document) then
             self:releaseReadingState("open_home", true)
@@ -190,14 +189,14 @@ function M.setup(env)
         if ok and socket and socket.gettime then return socket.gettime() end
         return os.time()
     end
-    function XRead:_rebuildHomeNow()
+    api.rebuildHomeNow = function(self)
         if self._opening_book or SHARED.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         self._home_rebuild_at = precise_now()
         Err.safe("misc", "home.show", nil, function() self:showHome(self._home_shelf_page or 1) end)
     end
-    function XRead:_refreshHomeIfOpen()
+    api.refreshHomeIfOpen = function(self)
         if self._opening_book or SHARED.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
@@ -207,12 +206,12 @@ function M.setup(env)
         if elapsed < HOME_REBUILD_MIN_INTERVAL then
             -- 刚重建过：撤销上一个待执行的合并重建，按最新状态再排一次
             Repaint.debounce("home.rebuild", HOME_REBUILD_MIN_INTERVAL - elapsed, function()
-                self:_rebuildHomeNow()
+                api.rebuildHomeNow(self)
             end)
             return
         end
         Repaint.cancel("home.rebuild")
-        self:_rebuildHomeNow()
+        api.rebuildHomeNow(self)
     end
     local function loginAsync(plugin, address, username, password, cb)
         local done = false
@@ -300,7 +299,7 @@ function M.setup(env)
     end
     SHARED.fetchShelfAsync = fetchShelfAsync
     -- 最近阅读卡片右上角刷新：只更新 hero 一张卡；网络请求放子进程，不阻塞首页。
-    function XRead:refreshRecentBook()
+    api.refreshRecentBook = function(self)
         if Autotest.enabled() then
             Autotest.log("hero_refresh tapped shown=" .. tostring(MiuiHome.is_shown()))
         end
@@ -345,7 +344,7 @@ function M.setup(env)
             local updated = MiuiHome.update_hero(hero)
             if not updated then
                 -- 几何变化导致局部刷新失败：退回整页重建兜底
-                Err.safe("misc", "home.refresh", nil, function() self:_refreshHomeIfOpen() end)
+                Err.safe("misc", "home.refresh", nil, function() api.refreshHomeIfOpen(self) end)
             end
         end)
     end
@@ -395,7 +394,7 @@ function M.setup(env)
         end
         return false
     end
-    function XRead:openReaderMenuFromHome()
+    api.openReaderMenuFromHome = function(self)
         local function top_widget()
             local stack = UIManager._window_stack or {}
             local last = stack[#stack]
@@ -633,7 +632,7 @@ function M.setup(env)
             on_fail = function() deliver({ ok = false, why = "net" }) end })
     end
     -- 首页「同步」：把插件本地记录的书籍进度推到后端。
-    function XRead:syncProgressFromHome(opts)
+    api.syncProgressFromHome = function(self, opts)
         if self._sync_home_pending then return end
         local _sync_now = WallClock.now()
         if (_sync_now - (self._sync_home_at or 0)) < 2.0 then
@@ -686,14 +685,14 @@ function M.setup(env)
                         if pushed > 0 then MessageBox.toast(T(_("已同步 %1 本"), tostring(pushed)), 3) end
                     end
                     Repaint.debounce("home.sync.refresh", 0.01, function()
-                        Err.safe("misc", "home.refresh2", nil, function() self:_refreshHomeIfOpen() end); finish_sync() end)
+                        Err.safe("misc", "home.refresh2", nil, function() api.refreshHomeIfOpen(self) end); finish_sync() end)
                 end)
             end)
         end, { on_fail = finish_sync })
         if not accepted then finish_sync() end
     end
     -- 搜书并加入书架：按书名搜启用书源，结果点一下即 saveBook
-    function XRead:searchAndAddBook()
+    api.searchAndAddBook = function(self)
         local _search_now = WallClock.now()
         if (_search_now - (self._search_dialog_at or 0)) < 2.0 then
             return
@@ -778,7 +777,7 @@ function M.setup(env)
         end)
     end
     -- 首页中部功能按钮排（更新/搜索/同步/夜晚/设置）
-    function XRead:buildHomeActions()
+    api.buildHomeActions = function(self)
         return {
             { icon_key = "refresh", label = _("更新"), callback = function()
                 if self._home_update_pending then return end
@@ -805,7 +804,7 @@ function M.setup(env)
                                     and not (self._shelf_view and not self._shelf_view._miu_closed) then
                                     self:showHome(self._home_shelf_page or 1)
                                 elseif self._home_view and not self._home_view._miu_closed then
-                                    self:_refreshHomeIfOpen()
+                                    api.refreshHomeIfOpen(self)
                                 end
                             elseif not self._opening_book and not SHARED.open_path then
                                 if not (self._shelf_view and not self._shelf_view._miu_closed) then
@@ -824,8 +823,8 @@ function M.setup(env)
                 end, { on_fail = done })
                 if not started then done() end
             end },
-            { icon_key = "search", label = _("搜索"), callback = function() self:searchAndAddBook() end },
-            { icon_key = "sync", label = _("同步"), callback = function() self:syncProgressFromHome() end },
+            { icon_key = "search", label = _("搜索"), callback = function() api.searchAndAddBook(self) end },
+            { icon_key = "sync", label = _("同步"), callback = function() api.syncProgressFromHome(self) end },
             {
                 -- 首页夜晚：月亮=当前日间（点击进夜晚），太阳=当前夜晚（点击回日间）
                 icon_key = (function()
