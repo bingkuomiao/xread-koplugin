@@ -54,7 +54,7 @@ local function placeholder(width, height, title, author, top_inset)
     if author ~= "" then
         body[#body + 1] = Ui.text(U.utf8_truncate(author, 18, "…"),
             math.max(1, content_w - UiScale.dp(4, 3, 7)), math.max(1, content_h - title_h),
-            Tokens.tf("list.author"), { fgcolor = Blitbuffer.COLOR_DARK_GRAY })
+            Tokens.tf("list.author"), { fgcolor = Blitbuffer.COLOR_GRAY_6 })
     end
     return fixed_frame(width, height, {
         bordersize = UiScale.line("thin"), radius = Tokens.rd("md", 5, 13),
@@ -255,7 +255,7 @@ function GridShelfWidget:_build(keep_page)
         title_inner[#title_inner + 1] = HorizontalSpan:new{width = UiScale.dp(7, 5, 10)}
         title_inner[#title_inner + 1] = TextWidget:new{
             text = T(_("共 %1 本"), tostring(math.floor(count))),
-            face = Tokens.tf("list.header_count"), fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            face = Tokens.tf("list.header_count"), fgcolor = Blitbuffer.COLOR_GRAY_6,
         }
     end
     local title_widget = Ui.align(title_inner, title_w, header_h, "left", "center")

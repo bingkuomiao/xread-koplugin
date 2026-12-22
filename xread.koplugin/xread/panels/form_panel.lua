@@ -44,7 +44,7 @@ local function makeFieldRow(face_row)
         local hpad = Screen:scaleBySize(14)
         local lw = Screen:scaleBySize(110)
         local label_w = TextWidget:new{
-            text = self.label, face = face_row,
+            text = self.label, face = face_row, bold = true,
             fgcolor = Blitbuffer.COLOR_BLACK,
             max_width = lw,
         }
@@ -187,7 +187,7 @@ function M.show(opts)
         rows[#rows + 1] = HorizontalSpan:new{ width = m.gap }
         rows[#rows + 1] = TextBoxWidget:new{
             text = hint, face = m.face_hint, width = m.inner_w,
-            fgcolor = Blitbuffer.COLOR_GRAY,
+            fgcolor = Blitbuffer.COLOR_GRAY_6,
         }
     end
     local card = VerticalGroup:new{ align = "left" }

@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.14"' in meta, "版本号未推进到 0.8.9"
+assert 'version = "0.8.15"' in meta, "版本号未推进到 0.8.9"
 
 cv = read("xread/book/catalog_view.lua")
 assert "LIST_GAP_BG" not in cv, "catalog_view.lua 仍残留 0.8.6 的 LIST_GAP_BG 底板变量"

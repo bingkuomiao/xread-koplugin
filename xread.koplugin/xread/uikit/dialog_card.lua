@@ -241,12 +241,12 @@ function Card:_build()
     end
     local header_h = header:getSize().h
     local body = VerticalGroup:new{ align = self.left_align and "left" or "center" }
-    local function addLines(str, face, bold)
+    local function addLines(str, face, bold, fgcolor)
         local lines = CardText.wrapText(str, face, inner_w)
         for _i, line in ipairs(lines) do
             local tw = TextWidget:new{
                 text = (line == "" and " " or line), face = face, bold = bold,
-                fgcolor = C_FG, max_width = inner_w,
+                fgcolor = fgcolor or C_FG, max_width = inner_w,
             }
             if self.left_align then
                 -- 0.7.69：Wi-Fi 信息等卡片内容按行左对齐（旧实现 Centered 居中排版）。
@@ -272,7 +272,7 @@ function Card:_build()
     end
     if self.note and self.note ~= "" then
         body[#body + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_MSG_NOTE) }
-        addLines(self.note, face_note, false)
+        addLines(self.note, face_note, false, Blitbuffer.COLOR_GRAY_5)
     elseif note_reserve > 0 then
         body[#body + 1] = VerticalSpan:new{ width = note_reserve - math.floor(note_reserve / 2) }
     end

@@ -241,7 +241,7 @@ function PinLockScreen:init()
     if status == nil or status == "" then status = " " end
     self.status_text = tostring(status)
     self.status_tw = TextWidget:new{ text = self.status_text, face = Font:getFace("cfont", 16), bold = false,
-        fgcolor = Blitbuffer.COLOR_DARK_GRAY, max_width = inner_w }
+        fgcolor = Blitbuffer.COLOR_GRAY_6, max_width = inner_w }
     self.status_holder = LeftContainer:new{ dimen = Geom:new{ w = inner_w, h = status_h }, self.status_tw }
     local card_x = math.floor((sw - card_w) / 2)
     local card_y = math.floor((sh - self.card_h) / 2)

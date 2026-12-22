@@ -45,7 +45,7 @@ local INK = {
     on_current= Blitbuffer.COLOR_WHITE,       -- 当前项上的字/指示条
     loading   = Blitbuffer.COLOR_LIGHT_GRAY,  -- 加载/轨道：中灰 #CCC
     on_loading= Blitbuffer.COLOR_GRAY_2,      -- 加载项文字：高对比
-    muted     = Blitbuffer.COLOR_DARK_GRAY,   -- 辅助信息
+    muted     = Blitbuffer.COLOR_GRAY_6,      -- 辅助信息（#666，e-ink 可读）
     border    = Blitbuffer.COLOR_GRAY_D,      -- 常规边框
     border_strong = Blitbuffer.COLOR_GRAY_6,  -- 强边框/分隔线
     gap       = Blitbuffer.COLOR_GRAY_E,      -- 间隙
@@ -184,10 +184,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local pad = math.max(UiScale.dp(7, 6, 12), math.min(UiScale.dp(11, 9, 16), math.floor(math.min(frame_w, frame_h) * .027)))
     local inner_w = math.max(1, frame_w - pad * 2)
     local inner_h = math.max(1, frame_h - pad * 2)
-    -- beta.24: the title owns a real two-line slot and the recent-reading
-    -- cover uses the visible shelf cover as its minimum target.  This avoids
-    -- the old situation where the hero cover could still look smaller than a
-    -- normal bookshelf cover on some Kindle geometries.
+    -- 书名保留两行槽位；封面以书架封面为最小基准，避免旧版偏小。
     local section_gap = UiScale.dp(4, 3, 6)
     local title_face = Tokens.tf(mini and "hero.title_mini"
         or (compact and "hero.title_compact" or "hero.title"))
@@ -209,8 +206,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     -- 简介至少留三行的位置：详情行变多、字号变大之后，简介不能只剩一条缝。
     local intro_h = math.max(UiScale.dp(42, 38, 58), math.floor(inner_h * .17))
     local body_h = math.max(1, inner_h - intro_h - section_gap - bar_h)
-    -- 右上角刷新按钮（替代原「历史 ›」）：热区比图标略大一点，
-    -- 电子墨水屏上手指落点偏差大，26dp 常常点不中。
+    -- 右上角刷新按钮热区略大于图标，便于手触命中。
     local history_h = UiScale.dp(30, 26, 38)
     local history_w = book.on_refresh and UiScale.dp(32, 28, 42) or 0
     -- 顶栏（「最近阅读」+ 刷新）只有一个行高：图标和文字同高、同顶线，
@@ -293,13 +289,13 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     -- 会被挤成「三国之蜀汉我做」+「主」，第二行只剩一个字。
     local title_w = math.max(1, text_w)
     local info = OverlapGroup:new{dimen = Geom:new{w = text_w, h = info_h}, allow_mirroring = false}
-    local function info_line(text, y, bold)
+    local function info_line(text, y, bold, fgcolor)
         if text == "" then return end
         -- 详情行是固定单行 + 省略号，用 TextWidget 直出，省掉 TextBoxWidget 多行排版。
         info[#info + 1] = OffsetContainer:new{x_off = 0, y_off = y, Ui.text(text, text_w, line_h,
             Tokens.tf(mini and "hero.info_mini" or "hero.info"), {
                 bold = bold == true, alignment = "left", halign = "left",
-                fgcolor = Blitbuffer.COLOR_BLACK,
+                fgcolor = fgcolor or Blitbuffer.COLOR_BLACK,
             })}
     end
     -- 「最近阅读」标签：和右上角刷新按钮同一行、同一行高，横坐标 0 与封面左边缘对齐。
@@ -316,12 +312,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         local eyebrow_face = Tokens.tf(mini and "hero.eyebrow_mini" or "hero.eyebrow")
         local text_avail = math.max(1, label_w - mark_w - gap)
         local eyebrow_row = HorizontalGroup:new{align = "center"}
-        -- 旧实现把竖线放进 CenterContainer 做几何居中：块高 label_h*.62（≈11.8dp）
-        -- 在 label_h（≈19dp）里居中后，底部落到 ~0.8*label_h；而文字按字体 baseline
-        -- 排版，墨迹底只到 ~0.5*label_h，两者下边缘差出一大截（真机约 13px）。
-        -- 现在直接读文字控件算好的 baseline / line_height_px 来定位竖线，让它覆盖
-        -- 文字的实际墨迹带（底 ≈ baseline + 少量 descent，高 ≈ 0.85em），
-        -- 这样不同 dpi / mini 模式下竖线和文字始终上下齐平。
+        -- 竖线按文字 baseline/行高定位，贴合实际墨迹带，兼容不同 dpi / mini 模式。
         local eyebrow_text = TextBoxWidget:new{
             text = "最近阅读", face = eyebrow_face, bold = true,
             width = text_avail, height = label_h, height_adjust = false,
@@ -380,11 +371,11 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local latest_line = U.trim(tostring(book.latest_line or ""))
     local last_chap_line = U.trim(tostring(book.last_chap_line or book.last_read_text or ""))
     local rows = {
-        { text = author_line, bold = true },
-        { text = origin_line, bold = false },
-        { text = latest_line, bold = false },
-        { text = progress_line, bold = true },
-        { text = last_chap_line, bold = false },
+        { text = author_line, fgcolor = Blitbuffer.COLOR_GRAY_4 },
+        { text = origin_line, fgcolor = Blitbuffer.COLOR_GRAY_5 },
+        { text = latest_line, fgcolor = Blitbuffer.COLOR_GRAY_5 },
+        { text = progress_line, fgcolor = Blitbuffer.COLOR_GRAY_4 },
+        { text = last_chap_line, fgcolor = Blitbuffer.COLOR_GRAY_5 },
     }
     -- 详情块不要越过封面下边缘：行数多、空间紧时先压行间距（而不是让文字顶出去）。
     -- 封面底边：封面顶端对齐书名后，底边 = cover_top + cover_h（原来按居中估算）。
@@ -401,7 +392,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local rows_bottom = intro_top
     for _i, row in ipairs(rows) do
         if row.text ~= "" then
-            info_line(row.text, rows_bottom, row.bold)
+            info_line(row.text, rows_bottom, false, row.fgcolor)
             rows_bottom = rows_bottom + line_h + meta_gap
         end
     end
@@ -674,7 +665,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
             local w=(i==7) and math.max(1,area_w-x) or cell_w
             group[#group+1]=OffsetContainer:new{x_off=x,y_off=0,
                 Ui.text(labels[i],w,label_h,Tokens.tf("calendar.weekday"),
-                    {bold=true,halign='center',alignment='center'})}
+                    {bold=false,fgcolor=Blitbuffer.COLOR_GRAY_5,halign='center',alignment='center'})}
             local day=days[i] or {}
             local checked=stats.available~=false and (tonumber(day.seconds) or 0)>=threshold and day.future~=true
             local diameter=math.max(3, math.min(math.floor(cell_w*.41), math.floor(mark_h*.58)))
@@ -965,7 +956,7 @@ local function home_action_icon(icon, width, height, enabled)
     return Ui.icon(icon, width, height, size, {
         icon_key = icon,
         face = UiScale.iconFace("cfont", 20, 27, 17),
-        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
     })
 end
 local function action_button(entry, width, height)
@@ -983,7 +974,7 @@ local function action_button(entry, width, height)
                 text = tostring(entry.label or ""),
                 face = Tokens.tf("action.label"),
                 bold = true,
-                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
             },
         },
     }

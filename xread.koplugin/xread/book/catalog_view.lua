@@ -145,9 +145,9 @@ function ChapterRow:rebuild()
     local title_face = Font:getFace("cfont", scaled(15))
     -- 章节号字色：四态用状态前景色（active 深灰底 / cached 浅灰底，均为黑字），普通浅灰。
     local no_fg = (is_cur or is_active or is_cached) and fg or Blitbuffer.COLOR_GRAY_6
-    -- 三态一律粗字（active/cached/current），普通章常规字重。
-    local no_bold = is_cur or is_active or is_cached
-    local title_bold = is_cur or is_active or is_cached
+    -- 状态用底色 + 字重区分：当前/下载中粗体，已缓存常规字重，避免整页发重。
+    local no_bold = is_cur or is_active
+    local title_bold = is_cur or is_active
     -- 右侧标记：只有当前章「在读」；active/cached 无标签，保持单一焦点。
     local mark_text = is_cur and _("在读") or nil
     -- 章节号不设 max_width，取自然宽度，保证「第121章」完整显示。
@@ -374,7 +374,7 @@ function CatalogView:init()
                 TextWidget:new{
                     text = _("无封面"),
                     face = Font:getFace("cfont", scaled(16)),
-                    fgcolor = Blitbuffer.COLOR_GRAY_B,
+                    fgcolor = Blitbuffer.COLOR_DARK_GRAY,
                 },
             },
         }

@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-251 0.8.14：正文阅读工具栏最后一行「夜晚」后新增前光开关，五按钮与上一行逐列对齐
+# TC-251 0.8.15：正文阅读工具栏最后一行「夜晚」后新增前光开关，五按钮与上一行逐列对齐
 CASE_ID="251_0814_frontlight_toolbar"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-251 0.8.14 正文工具栏前光开关"
+case_begin "TC-251 0.8.15 正文工具栏前光开关"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, re, subprocess
@@ -14,7 +14,7 @@ def read(rel):
     return (plugin / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.14"' in meta, "版本号未推进到 0.8.14"
+assert 'version = "0.8.15"' in meta, "版本号未推进到 0.8.15"
 assert not (plugin / "xread/menus/frontlight.lua").exists(), "前光旧模块未并入 core/activity_status"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
@@ -53,7 +53,7 @@ for rel in ("xread/reader/reader_toolbar_ui.lua", "xread/uikit/reader_toolbar.lu
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("frontlight_toolbar=1 labels=5")
 PY
-[ "$?" -eq 0 ] || fail "0.8.14 前光开关静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.15 前光开关静态契约未通过"
 
 TMPLUA=$(mktemp /tmp/xread_fl_native_XXXX.lua)
 cat >"$TMPLUA" <<'LUA'

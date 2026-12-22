@@ -279,7 +279,7 @@ function XRead:showMoreListPanel(title, items, opts)
         card[#card + 1] = HorizontalSpan:new{ width = Screen:scaleBySize(14) }
         card[#card + 1] = TextBoxWidget:new{
             text = opts.hint, face = face_hint,
-            width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY,
+            width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY_6,
         }
     end
     local ok_card_size, card_size = Safe.safe(function() return card:getSize() end)

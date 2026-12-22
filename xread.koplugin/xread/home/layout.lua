@@ -291,7 +291,7 @@ local function dashboard_clock_card(width, height, time_text, date_text)
         })
     local date_box = Ui.textbox(tostring(date_text or ""), inner_w, date_h,
         Tokens.tf("clock.date"), {
-            bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
+            bold = false, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_GRAY_5,
             height_overflow_show_ellipsis = true,
         })
     local card = dashboard_frame(width, height, pad,
@@ -342,7 +342,7 @@ local function dashboard_week_cells(stats, width, height)
         marks[#marks + 1] = CenterContainer:new{dimen = Geom:new{w = cell_w, h = mark_h}, mark}
         labels[#labels + 1] = Ui.text(DASH_WEEKDAY[index], cell_w, label_h,
             Tokens.tf("calendar.weekday"), {
-                bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
+                bold = false, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_GRAY_5,
             })
         if index < 7 then
             marks[#marks + 1] = HorizontalSpan:new{width = gap}
@@ -390,7 +390,7 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
             }),
         Ui.text(caption, inner_w, caption_h,
             Tokens.tf("dash.caption"), {
-                bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
+                bold = false, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_GRAY_6,
             }),
         Ui.text(main_text, inner_w, main_h,
             Tokens.tf("dash.value"), {
@@ -398,7 +398,7 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
             }),
         Ui.textbox(secondary, inner_w, secondary_h,
             Tokens.tf("dash.secondary"), {
-                bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
+                bold = false, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_GRAY_5,
                 height_overflow_show_ellipsis = true,
             }),
     }

@@ -36,7 +36,7 @@ ALLOWED = {
 ALL_LAYERS = set(ALLOWED) | {"main"}
 ALLOWED["main"] = set(ALL_LAYERS)
 
-# 0.8.14 架构收敛第九批：6 个通用 UI 基础模块迁入 uikit 后 uikit→panels 反向边清零；
+# 0.8.15 架构收敛第九批：6 个通用 UI 基础模块迁入 uikit 后 uikit→panels 反向边清零；
 # panels→uikit 因迁入模块的调用点留在 panels（表单/菜单/提示/进度卡）由 17 增至 19，锁定上限。
 PAIR_RATCHETS = {("panels", "uikit"): 19, ("uikit", "panels"): 0}
 pair_counts = Counter()

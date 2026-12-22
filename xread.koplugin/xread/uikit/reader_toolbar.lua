@@ -47,7 +47,7 @@ local function icon_box(icon, width, height, enabled, size)
     return Ui.icon(tostring(icon or ""), width, height, math.min(width, height, size or Skin.dp(22, 19, 30)), {
         icon_key = tostring(icon or ""),
         face = Tokens.tf("toolbar.title"),
-        fgcolor = enabled ~= false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+        fgcolor = enabled ~= false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
     })
 end
 local function circle_icon_button(icon, width, height, enabled, align)
@@ -304,7 +304,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
             height_adjust = true,
             height_overflow_show_ellipsis = true,
             alignment = text_align,
-            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
         }
     else
         label_widget = TextWidget:new{
@@ -313,7 +313,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
             bold = bold,
             max_width = text_w,
             truncate_with_ellipsis = true,
-            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
         }
     end
     local label_box = Ui.align(label_widget, text_w, height, text_align, "center")
@@ -360,7 +360,7 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
         centered_text(entry.label or "", width, label_h,
             Tokens.tf("toolbar.tab"), {
                 bold = entry.active == true,
-                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
             }),
     }
     local tap = TapBox:new{
@@ -584,7 +584,8 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
     local location_text = fit_line(tostring(header.location_label or "当前阅读位置"), middle_w,
         location_face, false)
     local location_box=Ui.text(location_text, middle_w, height,
-        location_face, {alignment = "center", halign = "center", bold = false})
+        location_face, {alignment = "center", halign = "center", bold = false,
+            fgcolor = Blitbuffer.COLOR_GRAY_5})
     if location_box and location_box[1] then self._text_refs.location=location_box[1] end
     local location = TapBox:new{dimen = Geom:new{w = middle_w, h = height}, enabled = false}
     location[1] = location_box
@@ -684,7 +685,7 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
         text = tostring(math.floor((tonumber(setting.value) or 0) + .5)),
         face = Tokens.tf("toolbar.menu_item"),
         bold = true,
-        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
     }
     local label_content = HorizontalGroup:new{
         align = "center",
@@ -914,7 +915,7 @@ function Toolbar:updateFromOptions(opts)
         if key~=battery_ref.key then
             if Ui.set_icon(battery_ref.widget,key,battery_ref.size,{
                 face=Tokens.tf("toolbar.title"),
-                fgcolor=battery_ref.enabled~=false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+                fgcolor=battery_ref.enabled~=false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
             }) then
                 battery_ref.key=key
                 icon_changed=true

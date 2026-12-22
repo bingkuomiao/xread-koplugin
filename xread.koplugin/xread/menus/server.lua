@@ -203,7 +203,7 @@ function M.setup(env)
         hint_tb = TextBoxWidget:new{
             text = T(_("已选 %1 本 · 第 %2 / %3 页"), sel_count, page, page_count)
                 .. _("　点条目勾选/取消；点卡片外或「返回」关闭"),
-            face = face_hint, width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY,
+            face = face_hint, width = inner_w, fgcolor = Blitbuffer.COLOR_GRAY_6,
         }
         local function updateHint()
             local n = 0

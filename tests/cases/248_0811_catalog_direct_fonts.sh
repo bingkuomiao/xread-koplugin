@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-248 0.8.14：目录直达不闪、目录页码放大、首页/更多子页/正文工具栏字号放大
+# TC-248 0.8.15：目录直达不闪、目录页码放大、首页/更多子页/正文工具栏字号放大
 CASE_ID="248_0811_catalog_direct_fonts"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-248 0.8.14 目录直达与字号放大"
+case_begin "TC-248 0.8.15 目录直达与字号放大"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.14"' in meta, "版本号未推进到 0.8.14"
+assert 'version = "0.8.15"' in meta, "版本号未推进到 0.8.15"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert '{ icon = "toc", label = _("目录"), direct = true' in ui, "目录入口未走 direct 直达"
@@ -52,6 +52,6 @@ for rel in ("xread/uikit/tokens.lua", "xread/uikit/pager.lua", "xread/book/catal
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0811_catalog_direct_fonts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.14 目录直达与字号放大契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.15 目录直达与字号放大契约未通过"
 
 case_finish
