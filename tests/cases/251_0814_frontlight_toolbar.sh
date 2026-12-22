@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-251 0.8.15：正文阅读工具栏最后一行「夜晚」后新增前光开关，五按钮与上一行逐列对齐
+# TC-251 0.8.16：正文阅读工具栏最后一行「夜晚」后新增前光开关，五按钮与上一行逐列对齐
 CASE_ID="251_0814_frontlight_toolbar"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-251 0.8.15 正文工具栏前光开关"
+case_begin "TC-251 0.8.16 正文工具栏前光开关"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, re, subprocess
@@ -14,7 +14,7 @@ def read(rel):
     return (plugin / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.15"' in meta, "版本号未推进到 0.8.15"
+assert 'version = "0.8.16"' in meta, "版本号未推进到 0.8.16"
 assert not (plugin / "xread/menus/frontlight.lua").exists(), "前光旧模块未并入 core/activity_status"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
@@ -25,11 +25,12 @@ assert m, "未找到 device_actions 定义"
 block = m.group(1)
 labels = re.findall(r'label = _\("([^"]+)"\)', block)
 assert labels == ["夜晚", "前光", "刷新", "切换", "设置"], f"最后一行按钮顺序不对: {labels}"
-assert 'icon = "frontlight"' in block, "前光按钮图标缺失"
+assert 'icon_on = "frontlight-on"' in block and 'icon_off = "frontlight-off"' in block, "前光按钮未区分开关图标"
 assert 'active = light ~= nil and light.on == true' in block, "前光按钮未反映开启态"
 assert "enabled = light ~= nil" in block, "无前光机型未禁用前光按钮"
 
 tb = read("xread/uikit/reader_toolbar.lua")
+assert "entry.active == true and entry.icon_on" in tb and "entry.icon_off" in tb, "工具栏未按 active 切换前光开关图标"
 assert "local item_w = math.floor(width / 5)" in tb, "设备行未按 5 列布局"
 assert "if count >= 5 then item_w = math.floor(width / count) end" in tb, "5 项时未按整行等分"
 assert "夜晚/前光/刷新/切换/设置" in tb, "工具栏布局注释未同步五按钮"
@@ -53,7 +54,7 @@ for rel in ("xread/reader/reader_toolbar_ui.lua", "xread/uikit/reader_toolbar.lu
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("frontlight_toolbar=1 labels=5")
 PY
-[ "$?" -eq 0 ] || fail "0.8.15 前光开关静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.16 前光开关静态契约未通过"
 
 TMPLUA=$(mktemp /tmp/xread_fl_native_XXXX.lua)
 cat >"$TMPLUA" <<'LUA'

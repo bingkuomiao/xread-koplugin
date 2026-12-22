@@ -2,9 +2,9 @@
 # TC-220 0.7.86：
 # ① 插件管理「同步」按钮严格镜像：下载后删除本地 wallpaper 目录中不在远端图片
 #    清单里的旧图片/文件/子目录，结果回传 removed 数量并在完成提示中展示。
-# ② 顶栏电池图标按实际电量分 4 档（3/2/1/0 条竖线，对应 >66% / 34~66% / 1~33% / 0%），
+# ② 顶栏电池图标按实际电量分 5 档（4/3/2/1/0 条竖线，对应 >75% / 51~75% / 26~50% / 1~25% / 0%），
 #    首页与正文顶栏同源；电量跨档时首页 header 与正文工具栏原地换图标。
-# ③ 模拟器实跑：100% / 66% / 33% / 0% 首页电池图标档位正确，updateHeader 100→66 即时切档。
+# ③ 模拟器实跑：100% / 75% / 50% / 25% / 0% 首页电池图标档位正确，updateHeader 100→75 即时切档。
 # ④ 版本号推进到 0.7.88。
 CASE_ID="220_0783_contracts"
 source "$(dirname "$0")/../lib/common.sh"
@@ -20,7 +20,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.15"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.16"' in meta, "版本号未推进到 0.7.92"
 
 # 1) 壁纸同步严格镜像
 sync = read("xread/menus/wallpaper_sync.lua")
@@ -39,18 +39,18 @@ assert "tostring(result.removed or 0)" in wallpaper, "完成提示未读取 remo
 assert "并删除本机多余文件" in update, "插件管理页说明未同步严格镜像语义"
 
 # 2) 电池分档图标资源
-for level in range(4):
+for level in range(5):
     svg = read(f"resources/icons/xread/battery-{level}.svg")
-    bars = len(re.findall(r'd="M\d+ 10v4"', svg))
+    bars = len(re.findall(r'd="M[\d.]+ 10v4"', svg))
     assert bars == level, f"battery-{level}.svg 竖线数量 {bars} != {level}"
 b0 = read("resources/icons/xread/battery.svg")
-assert len(re.findall(r'd="M\d+ 10v4"', b0)) == 3, "battery.svg 兜底仍应为三条竖线"
+assert len(re.findall(r'd="M[\d.]+ 10v4"', b0)) == 4, "battery.svg 兜底应改为四条竖线"
 
 # 3) 图标档位映射与三处接入
 icon = read("xread/uikit/icon_registry.lua")
 assert "function Registry.batteryLevel(value)" in icon, "缺少 batteryLevel"
 assert "function Registry.batteryKey(value)" in icon, "缺少 batteryKey"
-assert "pct <= 33" in icon and "pct <= 66" in icon, "33%/66% 分档阈值缺失"
+assert "pct <= 25" in icon and "pct <= 50" in icon and "pct <= 75" in icon, "25%/50%/75% 分档阈值缺失"
 assert "battery-0" in icon or '"battery-" .. tostring(level)' in icon, "未映射到 battery-N 图标"
 
 layout = read("xread/home/layout.lua")
@@ -149,15 +149,16 @@ package.loaded["ui/widget/container/widgetcontainer"] = {
     extend = function() return { new = function(self, o) return o end } end,
 }
 local I = require("xread.uikit.icon_registry")
-local cases = { {"100%",3}, {"99%",3}, {"67%",3}, {"66%",2}, {"50%",2},
-                {"34%",2}, {"33%",1}, {"1%",1}, {"0%",0}, {"--%",nil} }
+local cases = { {"100%",4}, {"99%",4}, {"76%",4}, {"75%",3}, {"51%",3},
+                {"50%",2}, {"26%",2}, {"25%",1}, {"1%",1}, {"0%",0}, {"--%",nil} }
 for _, c in ipairs(cases) do
     local got = I.batteryLevel(c[1])
     assert(got == c[2], tostring(c[1]) .. " got " .. tostring(got) .. " want " .. tostring(c[2]))
 end
-assert(I.batteryKey("100%") == "battery-3")
-assert(I.batteryKey("66%") == "battery-2")
-assert(I.batteryKey("33%") == "battery-1")
+assert(I.batteryKey("100%") == "battery-4")
+assert(I.batteryKey("75%") == "battery-3")
+assert(I.batteryKey("50%") == "battery-2")
+assert(I.batteryKey("25%") == "battery-1")
 assert(I.batteryKey("0%") == "battery-0")
 assert(I.batteryKey("--%") == "battery")
 local oldwidget = I.widget
@@ -186,14 +187,15 @@ emu_wait_mark "flow=battery_icon_levels done" 180
 assert_no_fatal
 emu_stop
 
-grep -q 'battery_icon_level pct=100% got=battery-3 want=battery-3' "$EMU_LOG" || fail "100% 应为三格图标"
-grep -q 'battery_icon_level pct=66% got=battery-2 want=battery-2' "$EMU_LOG" || fail "66% 应为两格图标"
-grep -q 'battery_icon_level pct=33% got=battery-1 want=battery-1' "$EMU_LOG" || fail "33% 应为一格图标"
+grep -q 'battery_icon_level pct=100% got=battery-4 want=battery-4' "$EMU_LOG" || fail "100% 应为四格图标"
+grep -q 'battery_icon_level pct=75% got=battery-3 want=battery-3' "$EMU_LOG" || fail "75% 应为三格图标"
+grep -q 'battery_icon_level pct=50% got=battery-2 want=battery-2' "$EMU_LOG" || fail "50% 应为两格图标"
+grep -q 'battery_icon_level pct=25% got=battery-1 want=battery-1' "$EMU_LOG" || fail "25% 应为一格图标"
 grep -q 'battery_icon_level pct=0% got=battery-0 want=battery-0' "$EMU_LOG" || fail "0% 应为空格图标"
-grep -q 'battery_icon_update from=100% to=66% got=battery-2 want=battery-2' "$EMU_LOG" \
-    || fail "updateHeader 100%→66% 未即时切换到两格图标"
+grep -q 'battery_icon_update from=100% to=75% got=battery-3 want=battery-3' "$EMU_LOG" \
+    || fail "updateHeader 100%→75% 未即时切换到三格图标"
 grep -q 'flow=battery_icon_levels done .*verdict=PASS' "$EMU_LOG" || fail "电池图标流程未通过"
-for pct in 100 66 33 0; do
+for pct in 100 75 50 25 0; do
     shot="$EMU_LOG_DIR/220_battery_${pct}.png"
     [ -s "$shot" ] || fail "缺少电池档位截图 $shot"
     sz=$(stat -c %s "$shot")

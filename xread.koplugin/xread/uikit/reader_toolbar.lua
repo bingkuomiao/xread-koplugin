@@ -216,12 +216,8 @@ local function fit_two_lines(text, width, face, bold)
     if rest == "" then return first end
     return first .. "\n" .. fit_line(rest, width, face, bold, true)
 end
--- 0.7.4：顶栏共用度量。用户要求「首页和正文最上面一行完全一致，包括位置」，
--- 所以这里不再另立一套尺寸，全部取首页 header 的同一组值（home/layout.lua:_build_header）：
--- 图标 dp(20,18,28)、图标与文字间距 dp(3,2,5)、左右内边距 dp(3,2,5)、
--- 触控格 dp(38,32,48)、文字字体 tip.label。
--- 之前这里是 dp(29,25,38) 图标 + dp(6,5,9) 内边距 + toolbar.action(10.5)，
--- 每格都比首页大一圈，整行被推右 16px，昵称和 Wi-Fi 全部错位。
+-- 0.7.4：顶栏度量与首页 header 同源（见 home/layout.lua:_build_header），
+-- 避免工具栏与首页昵称 / Wi-Fi 水平错位。
 local function header_icon_size() return HeaderSpec.icon_size() end
 local function header_inner_pad() return HeaderSpec.inner_pad() end
 local function header_icon_gap() return HeaderSpec.icon_gap() end
@@ -349,7 +345,10 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
     local base_icon_size = math.min(Skin.dp(31, 27, 40), math.floor(icon_h * .80))
     local icon_scale = math.max(.75, math.min(1.35, tonumber(entry.icon_scale) or 1))
     local icon_size = math.min(math.floor(icon_h * .94), math.floor(base_icon_size * icon_scale + .5))
-    local icon_widget = icon_box(entry.icon or entry.icon_key, width, icon_h, enabled, icon_size)
+    local icon_key = entry.icon or entry.icon_key
+    if entry.active == true and entry.icon_on then icon_key = entry.icon_on
+    elseif entry.icon_off then icon_key = entry.icon_off end
+    local icon_widget = icon_box(icon_key, width, icon_h, enabled, icon_size)
     local nudge = tonumber(entry.icon_nudge_y) or 0
     if nudge ~= 0 then
         icon_widget = OffsetContainer:new{x_off = 0, y_off = math.floor(nudge), icon_widget}
@@ -652,15 +651,8 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
 end
 function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     typeset = type(typeset) == "table" and typeset or {}
-    --   上一行「目录/缓存/下载/删除/书架」与下一行「夜晚/前光/刷新/切换/设置」都是
-    --   5 等分格、图标在格内居中，所以首格图标左边缘 = x + cell/2 - icon/2，
-    --   末格图标右边缘 = x + width - (cell/2 - icon/2)。
-    --   字号行原来直接平分整行（从 x 到 x+width），label 居中、末尾「+」圆圈
-    --   顶到右边缘，于是「字号」比上下图标更靠左、「+」比上下图标更靠右。
-    --   这里按同样的半格内缩 edge = (cell - icon)/2 收进左右边界，并把 label
-    --   改为左对齐（见 _stepper），使两个字行的可见左右边缘与上下图标齐平。
-    -- 0.7.32：行距组 label 与字号组一样左对齐，使「文字到减号」的间距完全一致；
-    --   组间留白加大，保证两个控件组仍是清晰的整体。
+    -- 与「目录/缓存/下载/删除/书架」及「夜晚/前光/刷新/切换/设置」5 等分格逐列对齐：
+-- 按半格 edge=(cell-icon)/2 内缩，组间留白；label 左对齐（见 _stepper）。
     local cell = math.floor(width / 5)
     local icon = math.min(Skin.dp(31, 27, 40), math.floor(height * .80))
     local edge = math.max(0, math.floor((cell - icon) / 2))

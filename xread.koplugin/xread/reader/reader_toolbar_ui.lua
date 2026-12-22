@@ -177,8 +177,8 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             { icon = Night.bookNightOn(self) and "sun" or "night",
               label = _("夜晚"), callback = function() Night.toggleBookNightMode(self) end },
             -- 前光开关：无前光机型禁用置灰，五按钮与上一行 5 列逐列对齐。
-            { icon = "frontlight", label = _("前光"), active = light ~= nil and light.on == true,
-              enabled = light ~= nil,
+            { icon = "frontlight-off", icon_on = "frontlight-on", icon_off = "frontlight-off",
+              label = _("前光"), active = light ~= nil and light.on == true, enabled = light ~= nil,
               callback = function()
                   local on = ActivityStatus.frontlight_toggle()
                   if Autotest.enabled() then Autotest.logf("toolbar_frontlight on=%s", tostring(on)) end

@@ -81,9 +81,8 @@ function Registry.path(value)
     if key == "" then return nil end
     return icon_root .. key .. ".svg"
 end
--- 0.7.83：电池图标按实际电量分 4 档（三格竖线）。
--- 33% / 66% / 100% 分别对应 1 / 2 / 3 条竖线；0% 为只有外框的 0 档；
--- 未知（"--%" 或非数字）返回 nil，用原 battery.svg（三格）兜底。
+-- 0.8.16：电池图标按实际电量分 5 档（4/3/2/1/0 条竖线，每格 25%）；0% 空框，
+-- 未知（"--%" 或非数字）用 battery.svg（四格）兜底。
 function Registry.batteryLevel(value)
     local pct
     if type(value) == "number" then pct = value end
@@ -93,9 +92,10 @@ function Registry.batteryLevel(value)
     if not pct or pct ~= pct then return nil end
     if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
     if pct <= 0 then return 0 end
-    if pct <= 33 then return 1 end
-    if pct <= 66 then return 2 end
-    return 3
+    if pct <= 25 then return 1 end
+    if pct <= 50 then return 2 end
+    if pct <= 75 then return 3 end
+    return 4
 end
 function Registry.batteryKey(value)
     local level = Registry.batteryLevel(value)

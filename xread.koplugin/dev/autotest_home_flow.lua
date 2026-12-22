@@ -775,11 +775,11 @@ function M.install(env)
                 UIManager:quit()
             end)
         elseif flow == "battery_icon_levels" then
-            -- 0.7.83：顶栏电池图标按电量分档（100%=3条，66%=2条，33%=1条，0%=0条），
+            -- 0.8.16：顶栏电池图标分 5 档（100%=4条，75%=3条，50%=2条，25%=1条，0%=0条），
             -- 并验证 updateHeader 电量跨档时图标即时切换。
             UIManager:scheduleIn(6, function()
                 local orig = ActivityStatus.device_status
-                local levels = { "100%", "66%", "33%", "0%" }
+                local levels = { "100%", "75%", "50%", "25%", "0%" }
                 local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_battery.png"
                 local results = {}
                 local idx = 0
@@ -827,13 +827,13 @@ function M.install(env)
                             pct, tostring(got), tostring(want))
                         shot(pct:gsub("%%", ""))
                         if idx == 1 and view then
-                            view:updateHeader{ battery_text = "66%" }
+                            view:updateHeader{ battery_text = "75%" }
                             UIManager:scheduleIn(0.8, function()
                                 local key2 = view and view._header_battery_icon_key
-                                Autotest.logf("battery_icon_update from=100%% to=66%% got=%s want=battery-2",
+                                Autotest.logf("battery_icon_update from=100%% to=75%% got=%s want=battery-3",
                                     tostring(key2))
-                                if key2 ~= "battery-2" then
-                                    results[#results + 1] = { pct = "update66", got = key2, want = "battery-2" }
+                                if key2 ~= "battery-3" then
+                                    results[#results + 1] = { pct = "update75", got = key2, want = "battery-3" }
                                 end
                                 UIManager:scheduleIn(0.6, step)
                             end)

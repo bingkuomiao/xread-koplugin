@@ -129,6 +129,12 @@ function XRead:onExit()
             if UIManager:isWidgetShown(w) then UIManager:close(w) end
         end)
     end
+    -- 0.8.16：退出回 Kindle 前恢复状态栏 / pillow，避免系统首页整体上移裁掉顶部。
+    Safe.safe(function()
+        if type(self.showKindleStatusBar) == "function" then return self:showKindleStatusBar() end
+        local ok, AS = Safe.probe(require, "xread.menus.autosleep")
+        if ok and type(AS) == "table" then AS.show_kindle_statusbar() end
+    end)
 end
 require("xread.core.plugin_host").mount_core{
     XRead = XRead,

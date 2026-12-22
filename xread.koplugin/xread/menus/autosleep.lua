@@ -75,9 +75,7 @@ local function powerd()
     if ok2 and type(p2) == "table" then return p2 end
     return nil
 end
---- 0.7.91：隐藏 Kindle 原生状态栏（左上时间 / 右上 Wi-Fi）。KOReader 在部分固件
---- 或唤醒后，系统状态栏服务会重新画到插件全屏页顶部；这里用官方 lipc 接口硬关
---- pillow / 隐藏 default_status_bar，并停掉独立的 statusbar upstart 任务。
+--- 0.7.91：Kindle 启动/唤醒后用 lipc 关掉原生状态栏（hideMe + disable + stop）。
 local hide_bar_last = 0
 local function is_kindle_device()
     if not Device then return false end
@@ -102,6 +100,20 @@ function M.hide_kindle_statusbar(force)
     }, "; ")
     local ok = Safe.probe(function() os.execute(cmd) end)
     Plog.dlog("autosleep", "kindle_bar_hide ok=%s", tostring(ok))
+    return ok
+end
+--- 0.8.16：退出 KOReader 回 Kindle 前恢复状态栏 / pillow，避免首页上移裁切顶部。
+function M.show_kindle_statusbar()
+    if not is_kindle_device() then return false end
+    hide_bar_last = 0
+    local cmd = table.concat({
+        "lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1",
+        "if [ -f /etc/upstart/statusbar.conf ]; then start statusbar >/dev/null 2>&1; fi",
+        "lipc-set-prop com.lab126.pillow interrogatePillow '{\"pillowId\": \"default_status_bar\", \"function\": \"nativeBridge.showMe();\"}' >/dev/null 2>&1",
+        "true",
+    }, "; ")
+    local ok = Safe.probe(function() os.execute(cmd) end)
+    Plog.dlog("autosleep", "kindle_bar_restore ok=%s", tostring(ok))
     return ok
 end
 local function screensaver_ui_present()
@@ -452,6 +464,9 @@ function M.setup(plugin)
                 if type(a) == "boolean" then force = a end
                 return M.hide_kindle_statusbar(force)
             end
+        end
+        if type(plugin.showKindleStatusBar) ~= "function" then
+            plugin.showKindleStatusBar = function() return M.show_kindle_statusbar() end
         end
     end
     -- 0.7.98：接入 PIN 锁屏（FM / ReaderUI 两个实例重复调用时由 PinLock 自行同步设置）。
