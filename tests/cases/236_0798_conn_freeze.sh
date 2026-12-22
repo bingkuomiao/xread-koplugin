@@ -29,6 +29,11 @@ package.loaded["ui/uimanager"] = { unschedule = function() end, scheduleIn = fun
     if fn then fn() end
 end }
 package.loaded["logger"] = { warn = function() end, info = function() end, dbg = function() end }
+package.loaded["device"] = {
+    hasKeys = function() return false end,
+    hasBattery = function() return false end,
+    hasFrontlight = function() return false end,
+}
 package.loaded["xread.core.plog"] = { dlog = function() end }
 package.loaded["xread.home.home_view"] = { update_header = function(a, b)
     note((b or a) and (b or a).sync_text)

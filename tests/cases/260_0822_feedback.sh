@@ -57,10 +57,11 @@ lay = read("xread/home/layout.lua")
 dash = lay[lay.index("local function dashboard_stats_card"):lay.index("function M._build_dashboard")]
 assert "local caption_widget" in dash and "caption_text = TextWidget:new" in dash, "本周阅读标题未改为带图标行"
 assert "background = Blitbuffer.COLOR_GRAY_4" in dash, "本周阅读竖条颜色未与最近阅读一致"
-assert "UiScale.dp(8, 7, 11)" in dash and "mark_h" in dash, "本周阅读竖条高度未对齐最近阅读"
+assert "local mark_w = UiScale.dp(3, 2, 4)" in dash and "local mark_h = UiScale.dp(10, 9, 13)" in dash, "本周阅读竖条尺寸未对齐最近阅读"
 assert "if available then" in dash, "无数据时本周阅读不应显示竖条"
 hero = cards[cards.index("eyebrow_row = HorizontalGroup:new"):cards.index("recent_label = eyebrow_row")]
 assert "background = INK.current" in hero and "current   = Blitbuffer.COLOR_GRAY_4" in cards, "最近阅读竖条基准改变"
+assert "local mark_w = UiScale.dp(3, 2, 4)" in cards and "local mark_h = UiScale.dp(10, 9, 13)" in cards, "最近阅读竖条尺寸基准改变"
 
 # 7) 段落缩进自动纠正：HTML 段落统一由 CSS 2em 控制，源文本自带的半角/全角缩进先剔除
 lu = read("xread/core/local_util.lua")
@@ -73,10 +74,10 @@ assert "p { text-indent: 0 !important; }" in fbs, "关闭段落缩进样式被�
 # 8) 目录管理设置：正文设置新增「目录管理」区域与两种方向（radio 样式），目录滑动按设置执行
 bsp = read("xread/panels/book_settings_panel.lua")
 assert 'groupTitle(_("目录管理"))' in bsp, "设置页缺少目录管理区域"
-for txt in ('_("上划上一页")', '_("下划上一页")', '_("下划下一页")', '_("上划下一页")'):
+for txt in ('_("上滑翻页")', '_("下滑翻页")'):
     assert txt in bsp, f"缺少目录管理选项文案：{txt}"
-assert 'setLabel((up and "● " or "○ ") .. _("上划上一页"))' in bsp, "目录管理首行选中态未更新"
-assert 'setLabel((not up and "● " or "○ ") .. _("下划上一页"))' in bsp, "目录管理次行选中态未更新"
+assert 'setLabel((up and "● " or "○ ") .. _("上滑翻页"))' in bsp, "目录管理首行选中态未更新"
+assert 'setLabel((not up and "● " or "○ ") .. _("下滑翻页"))' in bsp, "目录管理次行选中态未更新"
 assert "setSelected(up)" in bsp and "setSelected(not up)" in bsp, "目录管理选中行未同步灰底"
 assert 'saveSetting("catalog_swipe", mode)' in bsp, "目录管理设置未持久化"
 cv = read("xread/book/catalog_view.lua")

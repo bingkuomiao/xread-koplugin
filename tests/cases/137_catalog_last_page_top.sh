@@ -35,7 +35,7 @@ px = im.load()
 x0 = int(w * 0.30) + 4
 xc = (x0 + w - 8) // 2
 def is_row(v):  return v >= 250
-def is_gap(v):  return 225 <= v <= 245
+def is_gap(v):  return 210 <= v <= 240   # 0.8.34 起目录项底色加深为约 221
 start = int(h * 0.06)          # 跳过「目录 / 共 N 章」标题带
 first = None
 for y in range(start, h):

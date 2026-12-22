@@ -47,7 +47,7 @@ for token in (
 
 upd = read("xread/menus/update.lua")
 for token in (
-    'MB.group_title(_("屏保"))', 'MB.row(_("密码锁屏")', 'MB.row(_("修改密码")',
+    'MB.group_title(_("屏保管理"))', 'MB.row(_("密码锁屏")', 'MB.row(_("修改密码")',
     "PinLock.open_setup(self", 'after_verify = "disable"', 'after_verify = "enable"',
     "syncPinRows()", "pin_row:setValue", "Repaint.setDirty(dialog, Repaint.panel_mode())",
 ):

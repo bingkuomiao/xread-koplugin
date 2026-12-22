@@ -17,10 +17,10 @@ bsp = read("xread/panels/book_settings_panel.lua")
 assert 'groupTitle(_("目录管理"))' in bsp, "设置页目录分组未改名目录管理"
 assert 'groupTitle(_("目录翻页"))' not in bsp, "设置页仍保留旧目录翻页分组名"
 assert 'face_desc = Font:getFace("cfont", 15)' in bsp, "目录管理右侧描述字号缺失"
-for txt in ('_("上划上一页")', '_("下划上一页")', '_("下划下一页")', '_("上划下一页")'):
+for txt in ('_("上滑翻页")', '_("下滑翻页")'):
     assert txt in bsp, f"目录管理缺选项文案：{txt}"
-assert 'setLabel((up and "● " or "○ ") .. _("上划上一页"))' in bsp, "目录管理首行未用 radio 样式"
-assert 'setLabel((not up and "● " or "○ ") .. _("下划上一页"))' in bsp, "目录管理次行未用 radio 样式"
+assert 'setLabel((up and "● " or "○ ") .. _("上滑翻页"))' in bsp, "目录管理首行未用 radio 样式"
+assert 'setLabel((not up and "● " or "○ ") .. _("下滑翻页"))' in bsp, "目录管理次行未用 radio 样式"
 assert "setSelected(up)" in bsp and "setSelected(not up)" in bsp, "目录管理选中行未同步"
 assert "selected = catalog_swipe_up" in bsp and "selected = not catalog_swipe_up" in bsp, "目录管理初始选中底色缺失"
 assert 'saveSetting("catalog_swipe", mode)' in bsp, "目录管理未持久化"
@@ -29,8 +29,8 @@ assert "点右上角 ✕ 或页面空白处关闭。" in bsp, "正文设置页�
 
 upd = read("xread/menus/update.lua")
 assert 'group_title(_("屏保管理"))' in upd, "插件管理屏保区域未改名屏保管理"
-assert '_("后端壁纸")' in upd, "插件管理后端壁纸文件未改名后端壁纸"
-assert '_("后端壁纸文件")' not in upd, "插件管理仍保留旧后端壁纸文件名称"
+assert '_("后端壁纸文件")' in upd, "插件管理缺少后端壁纸文件标签"
+assert '_("后端壁纸")' not in upd, "插件管理壁纸标签不应改名"
 assert "fullscreen = true" in upd, "插件管理未传 fullscreen"
 
 mb = read("xread/panels/menu_builder.lua")

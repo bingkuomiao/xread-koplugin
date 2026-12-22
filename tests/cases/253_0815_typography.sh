@@ -47,9 +47,10 @@ assert "COLOR_GRAY_6" not in stats and "COLOR_GRAY_5" not in stats, "阅读记�
 assert "Tokens.tf(\"dash.caption\"), {\n                bold = false" in lay, "仪表盘说明行仍粗体"
 
 tb = read("xread/uikit/reader_toolbar.lua")
-assert "COLOR_BLACK or Blitbuffer.COLOR_GRAY," not in tb, "正文工具栏禁用态仍用 #AAA"
-assert "COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" in tb, "正文工具栏禁用态未改为可读灰 #888"
-assert "fgcolor = Blitbuffer.COLOR_GRAY_5" in tb, "工具栏章节位置文字未降为次级灰"
+assert tb.count("COLOR_BLACK or Blitbuffer.COLOR_GRAY") >= 6, "正文工具栏禁用态未保持 #AAA 灰"
+assert "COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" not in tb, "正文工具栏禁用态仍残留旧 #888"
+assert "fgcolor = Blitbuffer.COLOR_GRAY_5" not in tb, "工具栏章节位置文字仍为旧次级灰"
+assert "location_box=Ui.text(location_text, middle_w, height," in tb and "fgcolor = Blitbuffer.COLOR_BLACK})" in tb, "工具栏章节位置未保持纯黑高对比"
 
 for rel in ("xread/panels/more_panel.lua", "xread/menus/server.lua"):
     s = read(rel)

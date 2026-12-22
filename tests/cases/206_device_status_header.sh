@@ -41,7 +41,7 @@ assert "self.opts.wifi_text" not in layout, "首页 header 仍在顶栏渲染 SS
 home = read("xread/home/home_screen.lua")
 assert "wifi_text = dev_status.wifi_text" not in home, "首页初始 opts 仍带 wifi_text（SSID 不该进顶栏）"
 assert "battery_text = dev_status.battery_text" in home, "首页初始 opts 未带 battery_text"
-assert "on_wifi = function() WifiInfo.show() end" in home, "首页 Wi-Fi 图标没有接到信息弹窗"
+assert "on_wifi = function() env.Ctx.WifiInfo.show() end" in home, "首页 Wi-Fi 图标没有接到信息弹窗"
 ticker = read("xread/home/home_ticker.lua")
 assert "ActivityStatus.device_status()" in ticker and "updateHeader(patch)" in ticker, "首页心跳未刷新电量"
 assert "patch.wifi_text" not in ticker, "首页心跳仍在按 SSID 重排顶栏"
@@ -95,10 +95,8 @@ local off = A.device_status()
 print("offwifi=" .. tostring(off.wifi_text))
 local offinfo = A.wifi_info()
 print("offinfo on=" .. tostring(offinfo.on) .. " ssid=[" .. tostring(offinfo.ssid) .. "]")
-package.loaded["device"] = {
-    hasBattery = function() return true end,
-    getPowerDevice = function() return { getCapacity = function() return nil end } end,
-}
+-- activity_status 在 require 时已捕获 device 表，这里必须就地改同一张表
+package.loaded["device"].getPowerDevice = function() return { getCapacity = function() return nil end } end
 print("nobatt=" .. tostring(A.battery_text()))
 -- 弹窗文案：主信息是网络名，明细是状态/接口/IP/MAC
 local W = require("xread.panels.wifi_info")

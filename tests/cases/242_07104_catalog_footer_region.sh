@@ -44,7 +44,9 @@ for token in (
     'CatalogSwipe = { GestureRange:new{ ges = "swipe", range = self._swipe_region } }',
     "function CatalogView:onCatalogSwipe(_, ges)",
     'if dir == "west" or dir == "east" then',
-    'local target = (tonumber(self.page) or 1) + (dir == "north" and -1 or 1)',
+    'local step = (dir == "north") and -1 or 1',
+    'if self.swipe_reverse == true then step = -step end',
+    'local target = (tonumber(self.page) or 1) + step',
 ):
     assert token in cv, "目录滑动手势契约缺失: %s" % token
 

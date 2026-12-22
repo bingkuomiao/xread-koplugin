@@ -28,7 +28,7 @@ assert "self.opts and self.opts.shelf_columns" in layout, "首页网格列数未
 assert "columns ~= 3 and columns ~= 4" in layout, "首页网格列数未限定 3/4"
 
 upd = read("xread/menus/update.lua")
-assert "SettingRows.segButton(Font:getFace(\"cfont\", 15))" in upd, "同步按钮字体/组件未对齐测试管理页"
+assert "SettingRows.segButton(Font:getFace(\"cfont\", 17))" in upd, "同步按钮字体/组件未对齐测试管理页"
 assert 'SegButton:new{' in upd and 'text = _("同步")' in upd, "同步按钮未改用 SegButton"
 assert "MB.ctl_row(wall_label, wall_btn)" in upd, "同步按钮行未改用 MB.ctl_row"
 assert "height = seg_h" in upd and "width = math.min(ctl_w, Screen:scaleBySize(120))" in upd, "同步按钮尺寸未对齐测试管理页"

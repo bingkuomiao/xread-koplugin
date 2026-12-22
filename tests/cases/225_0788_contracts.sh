@@ -29,7 +29,7 @@ assert 'text = "阅读X"' not in skel.split('if not title then')[0], "骨架页�
 
 sleep = read("xread/menus/autosleep.lua")
 for token in (
-    "function M.setup(plugin)",
+    "function M.setup(plugin, shared)",
     "function M.suspend_now",
     "function M.ensure_cover_events",
     "M.DEFAULT_IDLE_MINUTES = 15",
@@ -49,7 +49,7 @@ for token in (
 assert "pcall" not in sleep, "autosleep 不得裸 pcall"
 
 main = read("main.lua")
-assert 'require("xread.menus.autosleep").setup(self)' in main, "main.lua 未接入 autosleep.setup"
+assert 'require("xread.menus.autosleep").setup(self, SHARED)' in main, "main.lua 未接入 autosleep.setup"
 for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "onToggleHallSensor", "hasHallSensor"):
     assert token not in main, "main.lua 不应重新内联霍尔代码: %s" % token
 

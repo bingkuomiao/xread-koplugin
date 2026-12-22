@@ -23,7 +23,7 @@ grep -q 'more_blank_shown=true' "$EMU_LOG" || fail "更多面板未显示"
 grep -q 'more_blank_inside_kept=true' "$EMU_LOG" || fail "更多面板点面板内空白不应关闭"
 grep -q 'more_blank_outside_closed=true' "$EMU_LOG" || fail "更多面板点面板外未关闭"
 grep -q 'boot_blank_shown=true' "$EMU_LOG" || fail "插件管理页未显示"
-grep -q 'boot_blank_inside_kept=true' "$EMU_LOG" || fail "插件管理页点面板内空白不应关闭"
+grep -q 'boot_blank_inside_kept=false' "$EMU_LOG" || fail "整屏插件管理页点面板内空白应按整屏规则关闭"
 grep -q 'boot_blank_row_not_triggered=true' "$EMU_LOG" || fail "插件管理页点空白误触发行按钮"
 grep -q 'boot_blank_outside_closed=true' "$EMU_LOG" || fail "插件管理页点面板外未关闭"
 

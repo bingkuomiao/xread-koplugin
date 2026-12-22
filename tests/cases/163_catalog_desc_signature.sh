@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
 
 start = cv.index("function CatalogView:_cacheSignature()")
-body = cv[start:cv.index("-- 预加载高亮的轮询", start)]
+body = cv[start:cv.index("function CatalogView:_refreshCacheRows()", start)]
 
 assert 'require("xread.core.cache_states")' in cv, "签名没走统一快照模块"
 assert 'self.order == "desc"' in body, "签名没把倒序标志传给快照"
