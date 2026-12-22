@@ -22,7 +22,7 @@ cat "$SRC/xread/feature/feature_quick_actions.lua" "$SRC"/xread/quick/*.lua > "$
     || fail "local_util 没有 docSpanFromToc 实现"
 grep -q 'M.docSpanFromToc = docSpanFromToc' "$SRC/xread/core/local_util.lua" \
     || fail "docSpanFromToc 未导出"
-[ "$(grep -c '_syncDocSpanFromToc()' "$QA_SRC")" -ge 3 ] \
+[ "$(grep -c '_syncDocSpanFromToc(self)' "$QA_SRC")" -ge 3 ] \
     || fail "_syncDocSpanFromToc 调用点不足（应在刷新/就绪/落点三处）"
 grep -q 'local last_ch = math.max(tonumber(SHARED.doc_last) or 0, tonumber(SHARED.index) or 0)' \
     "$QA_SRC" || fail "续章起点没有取 max(doc_last, 当前章)"

@@ -1,16 +1,14 @@
 -- xread/feature/feature_mem_guard.lua
--- 0.6.232：从 main.lua 拆出的内存水位线逻辑（原 XRead:memGuard / XRead:memGuardTick）。
+-- 0.6.232：从 main.lua 拆出的内存水位线逻辑（原 XRead:memGuard）。
 -- 背景：Lua 堆只在「开书/关书」这种大动作后才会自然回落，长时间读书时封面解码、
 -- 目录分段缓存、正文 HTML 会一路涨；真机 512MB 机型上主要表现为越读越卡。
 -- 两条线：soft 只做一次 full GC + 章节缓存降到半额度；hard 再加清 KOReader
 -- ImageCache + SHARED.cover_paths（会重下封面，但换来可用性）。
--- 只做「贵但偶发」的动作，不进热路径；调用点是开书完成、关书回首页、以及每 20 次翻章。
+-- 只做「贵但偶发」的动作，不进热路径；调用点是开书完成、关书回首页。
 local M = { name = "mem_guard" }
 local Plog = require("xread.core.plog")
 M.SOFT_MB = 180
 M.HARD_MB = 260
-M.TICK_EVERY = 20
-local ticks = 0
 --- 返回 (heap_mb, acted)。act 表示是否真的做过回收。
 --- soft_override / hard_override 只给验收用（26_mem_guard_unit 需要把阈值压到 MB 级），
 --- 生产调用点永远不传，仍然读设置。
@@ -64,11 +62,5 @@ function M.guard_now(self, ctx, tag, soft_override, hard_override)
     Plog.dlogw("mem_guard", "tag=%s heap=%.0f->%.0fMB soft=%d hard=%d acted=%s",
         tostring(tag), before, collectgarbage("count") / 1024, soft, hard, tostring(acted))
     return collectgarbage("count") / 1024, acted
-end
---- 每翻 M.TICK_EVERY 章轻量检查一次，避免每次跳章都算一遍堆。
-function M.guard_tick(self, ctx, tag)
-    ticks = ticks + 1
-    if ticks % M.TICK_EVERY ~= 0 then return end
-    self:memGuard(tostring(tag or "tick"))
 end
 return M

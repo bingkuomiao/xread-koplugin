@@ -199,7 +199,7 @@ function M.open(ctx, self, path, after_open)
         end
         resume_tries = resume_tries + 1
         if shown or resume_tries > 60 then
-            guard(function() self:memGuard("open") end)
+            guard(function() SHARED.services.mem_guard.guard(self, "open") end)
             resumeAndThen()
         else
             Timer.fire("open_html", 0.05, waitReaderShown)

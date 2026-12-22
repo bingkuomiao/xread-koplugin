@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-247 0.8.10：正文中部点击区缩至 1/5、首开 settle 输入帧防护、设置直达不露正文
+# TC-247 0.8.10：正文中部呼出区 1/5→1/4（0.8.35）、首开 settle 输入帧防护、设置直达不露正文
 CASE_ID="247_0810_reader_menu_direct"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -12,11 +12,12 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.8.10"
+assert 'version = "0.8.' in meta, "版本号未推进"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
-assert "{ x = 0, y = 2/5, w = 1, h = 1/5, act = 0 }" in ui, "中部点击区未缩为 1/5"
-assert "{ x = 0, y = 2/5, w = 1, h = 1/3, act = 0 }" not in ui, "仍残留 1/3 中部点击区"
+assert "{ x = 0, y = 3/8, w = 1, h = 1/4, act = 0 }" in ui, "中部呼出区未调整为 1/4"
+assert "{ x = 0, y = 2/5, w = 1, h = 1/5, act = 0 }" not in ui, "仍残留 1/5 中部呼出区"
+assert "{ x = 0, y = 2/5, w = 1, h = 1/3, act = 0 }" not in ui, "仍残留 1/3 中部呼出区"
 assert 'label = _("设置"), direct = true' in ui, "设置入口未走 direct 直达"
 assert 'label = _("字号"), value = fontLabel(), direct = true' in ui, "字号入口未走 direct 直达"
 assert 'label = _("行距"), value = spacingLabel(), direct = true' in ui, "行距入口未走 direct 直达"

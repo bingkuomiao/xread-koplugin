@@ -17,7 +17,7 @@ local Turn = require("xread.quick.turn")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead
-    local SHARED = env.SHARED
+    local SHARED = env.SHARED; local api = {}
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
     local function shallowCopyTable(t)
@@ -29,7 +29,7 @@ function M.setup(env)
     end
     -- - 恢复被本插件改写的 footer 设置（关闭 xread 书时调用） 因为不再写 G_reader_settings，恢复只是把实例字段换回原表， 防止同一 ReaderUI
     -- 实例复用（reloadDocument 等）时残留定制样式。
-    function XRead:_restoreReaderFooter()
+    function api._restoreReaderFooter(self)
         local orig = self._footer_orig_settings
         if not orig then return end
         self._footer_orig_settings = nil
@@ -72,7 +72,7 @@ function M.setup(env)
             Footer.footerUpdate(self, true)   -- 0.6.129：统一出口
         end)
     end
-    function XRead:_applyReaderFooter()
+    function api._applyReaderFooter(self)
         local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
         if not footer or not footer.settings then
             if Autotest.enabled() then
@@ -313,7 +313,7 @@ function M.setup(env)
         if want ~= nil and footer.mode ~= want then return true end
         return false
     end
-    function XRead:ensureReaderFooterVisible()
+    function api.ensureReaderFooterVisible(self)
         if not (Context.current(self) and Context.current(self).document) then return false end
         -- 「页尾页码」在正文设置里被关掉时不再强行显示
         if self:getSetting("reader_footer", "1") == "0" then return false end
@@ -322,12 +322,12 @@ function M.setup(env)
         guard(function()
             before = tostring(Context.current(self).view.footer and Context.current(self).view.footer.mode)
         end)
-        guard(function() self:_applyReaderFooter() end)
+        guard(function() api._applyReaderFooter(self) end)
         Plog.dlog("footer_guard", "restore footer mode_before=%s", tostring(before))
         return true
     end
     -- 0.7.109：去掉常驻 1.5s 轮询看门狗，改在 applyFooterMode 入口纠偏，零定时器开销。
-    function XRead:_startFooterGuard()
+    function api._startFooterGuard(self)
         local guard_off = os.getenv("XREAD_FOOTER_GUARD") == "0"
         if Autotest.enabled() then Autotest.log("footer_guard " .. (guard_off and "disabled" or "start")) end
         if guard_off then return end
@@ -357,7 +357,7 @@ function M.setup(env)
     -- 扫描 TXT 正文里的 "== 章节标题 ==" 行，构建 页码->章节 映射并注入 KOReader TOC。 HTML 正文：crengine 从 h2 自动生成原生
     -- TOC，无需注入；纯 TXT 才走扫描注入。 0.6.236：用屏上文档自己的 TOC 校正「这一份 html 到底含哪几章」。
     -- 不修的话本批末章续章会从「已经在本文件里的下一章」重开一份新 html（读过的又出现）， 页脚的 first/last 也会和屏上文档对不上（正文 534、页尾 533 这类）。
-    function XRead:_syncDocSpanFromToc()
+    function api._syncDocSpanFromToc(self)
         local ui = Context.current(self)
         local doc = ui and ui.document
         if not (doc and doc.file and SHARED.txt_path == doc.file) or SHARED.is_comic then return end
@@ -369,7 +369,7 @@ function M.setup(env)
         Plog.dlog("doc_span", "first=%d last=%d file=%s", f, l,
             tostring(doc.file:match("[^/\\]+$")))
     end
-    function XRead:_injectTocFromText()
+    function api._injectTocFromText(self)
         local ui = Context.current(self)
         local doc = ui and ui.document
         if not (doc and ui.toc) then return end
@@ -390,7 +390,7 @@ function M.setup(env)
             end
             if #cleaned > 0 then
                 ui.toc.toc = cleaned
-                self:_syncDocSpanFromToc()
+                api._syncDocSpanFromToc(self)
                 Footer.footerUpdate(self, true)   -- 0.6.129：ReaderUI:init 阶段不再单独刷页尾
             end
             if Autotest.enabled() then
@@ -438,7 +438,7 @@ function M.setup(env)
             elseif #items > 0 then
                 guard(function()
                     ui.toc.toc = items
-                    self:_syncDocSpanFromToc()
+                    api._syncDocSpanFromToc(self)
                     Footer.footerUpdate(self, true)   -- 0.6.129：统一出口
                     if Autotest.enabled() then
                         Autotest.log("toc injected: " .. tostring(#items))
@@ -448,6 +448,7 @@ function M.setup(env)
         end
         Timer.after("quick.toc_scan", 1.5, function() scan(1) end)
     end
+    SHARED.services.reader_footer = api
     -- open_path / ui.document 都已清空再调用，避免换章窗口误伤。
 end
 return M

@@ -31,16 +31,18 @@ local function posLabel(chapters, index, total, is_comic)
     local no, tot = ChapterNo.pos(chapters, index, total)
     return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))
 end
-local M = {}
+local M, api = {}, {}
 function M.setup(env)
     local XRead = env.XRead; local _showLegacyQuickPanel
+    local onReaderTapZone, onReaderFooterGuard
     local SHARED = env.SHARED
+    SHARED.services.page_mode = api
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
     local BackendProbe = env.BackendProbe
 -- ---------- 第三步：自绘阅读工具栏（视觉层，数据仍走 xread） ----------
 -- 用 xread 自有状态构造阅读工具栏的 opts；读什么/跳到哪全部走 xread。
-function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
+local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
     local total = #chapters
     local percent = total > 0 and math.floor(index / total * 100 + 0.5) or 0
     local name = book.name or _("未知书籍")
@@ -81,6 +83,31 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
     local dev_status = ActivityStatus.device_status()
     local battery_label = dev_status.battery_text or "--%"
     local light = ActivityStatus.frontlight_state()
+    local is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading)
+    -- 最后一行：夜晚 / 前光 / 刷新 / 书源（本地书置灰）/ 设置。
+    -- 前光/书源：不可用时禁用置灰；五按钮与上一行 5 列逐列对齐。
+    local device_actions = {
+        -- 夜晚只管当前书（月亮=日间，太阳=夜晚），不反色整屏；刷新=重载当前章+全屏重绘。
+        { icon = Night.bookNightOn(self) and "sun" or "night",
+          label = _("夜晚"), active = Night.bookNightOn(self), callback = function() Night.toggleBookNightMode(self) end },
+        { icon = "frontlight-off", icon_on = "frontlight-on", icon_off = "frontlight-off",
+          label = _("前光"), active = light ~= nil and light.on == true, enabled = light ~= nil,
+          callback = function()
+              local on = ActivityStatus.frontlight_toggle()
+              if Autotest.enabled() then Autotest.logf("toolbar_frontlight on=%s", tostring(on)) end
+          end },
+        { icon = "refresh", label = _("刷新"),
+          callback = function() SHARED.services.reading_ops.refreshCurrentChapter(self) end },
+    }
+    device_actions[#device_actions + 1] = {
+        icon = "sync", label = _("书源"), enabled = not is_local_book,
+        callback = function()
+            if not is_local_book then SHARED.services.reading_ops.switchBookSource(self) end
+        end,
+    }
+    device_actions[#device_actions + 1] = {
+        icon = "settings", label = _("设置"), direct = true, callback = function() self:showBookSettingsPanel() end,
+    }
     -- 昵称单独占格（与首页同规则最多三字）；第二行显示书名，左下格显示章节名。
     local nickname = tostring(self:getSetting("nickname", "") or "")
     if nickname == "" then nickname = tostring(self:getSetting("username", "") or "") end
@@ -108,7 +135,7 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             progress_label = tostring(percent) .. "%",
             wifi_callback = function() WifiInfo.show() end,
             sync_label = health_text,
-            sync_callback = function() self:syncProgress() end,
+            sync_callback = function() SHARED.services.reading_ops.syncProgress(self) end,
             home_callback = go_home,
             more_callback = function() self:showMorePanel() end,
             book_callback = nil,
@@ -116,12 +143,12 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
             progress_callback = nil,
         },
         actions = {
-            { icon = "toc", label = _("目录"), direct = true, callback = function() self:showReaderCatalog() end },
+            { icon = "toc", label = _("目录"), direct = true, callback = function() SHARED.services.catalog.showReaderCatalog(self) end },
             -- 「缓存」= 服务器缓存整本书（长按换书）；本地预取由开书后台任务负责。
-            { icon = "cache", label = _("缓存"), value = self:cacheHintText(book, chapters, index),
+            { icon = "cache", label = _("缓存"), value = SHARED.services.bg_cache.cacheHintText(self, book, chapters, index),
                 callback = function()
                     -- 缓存深度由「设置 → 缓存管理」决定；未选时引导去设置。
-                    local count = self:cacheDepthCount()
+                    local count = SHARED.services.cache_admin.cacheDepthCount(self)
                     if count == nil then
                         MessageBox.show{
                             msg = _("请设置服务器预缓存章节数"),
@@ -149,45 +176,30 @@ function XRead:buildMiuiToolbarOptions(book, chapters, index, font_size)
                         note = note,
                         ok_text = _("缓存"),
                         callback = function(ok)
-                            if ok then self:doCacheBook(book, count) end
+                            if ok then SHARED.services.cache_ops.doCacheBook(self, book, count) end
                         end,
                     }
                 end,
-                hold_callback = function() self:chooseBookToCache() end },
-            { icon = "download", label = _("下载"), callback = function() self:downloadBookToDevice(book) end },
-            { icon = "trash", label = _("删除"), callback = function() self:removeBookFlow(book) end },
+                hold_callback = function() SHARED.services.cache_ops.chooseBookToCache(self) end },
+            { icon = "download", label = _("下载"), callback = function() SHARED.services.cache_ops.downloadBookToDevice(self, book) end },
+            { icon = "trash", label = _("删除"), callback = function() SHARED.services.cache_ops.removeBookFlow(self, book) end },
             { icon = "library", label = _("书架"), callback = function() self:closeBookToShelf() end },
         },
         typeset = {
             font = {
                 label = _("字号"), value = fontLabel(), direct = true,
                 callback = function() self:showBookSettingsPanel() end,
-                on_decrease = function() self:changeFontSize(-1); return fontLabel() end,
-                on_increase = function() self:changeFontSize(1); return fontLabel() end,
+                on_decrease = function() SHARED.services.reading_ops.changeFontSize(self, -1); return fontLabel() end,
+                on_increase = function() SHARED.services.reading_ops.changeFontSize(self, 1); return fontLabel() end,
             },
             spacing = {
                 label = _("行距"), value = spacingLabel(), direct = true,
                 callback = function() self:showBookSettingsPanel() end,
-                on_decrease = function() self:changeLineSpacing(-10); return spacingLabel() end,
-                on_increase = function() self:changeLineSpacing(10); return spacingLabel() end,
+                on_decrease = function() SHARED.services.reading_ops.changeLineSpacing(self, -10); return spacingLabel() end,
+                on_increase = function() SHARED.services.reading_ops.changeLineSpacing(self, 10); return spacingLabel() end,
             },
         },
-        device_actions = {
-            -- 夜晚只管当前书（月亮=日间，太阳=夜晚），不反色整屏；刷新=重载当前章+全屏重绘。
-            { icon = Night.bookNightOn(self) and "sun" or "night",
-              label = _("夜晚"), callback = function() Night.toggleBookNightMode(self) end },
-            -- 前光开关：无前光机型禁用置灰，五按钮与上一行 5 列逐列对齐。
-            { icon = "frontlight-off", icon_on = "frontlight-on", icon_off = "frontlight-off",
-              label = _("前光"), active = light ~= nil and light.on == true, enabled = light ~= nil,
-              callback = function()
-                  local on = ActivityStatus.frontlight_toggle()
-                  if Autotest.enabled() then Autotest.logf("toolbar_frontlight on=%s", tostring(on)) end
-              end },
-            { icon = "refresh", label = _("刷新"),
-              callback = function() self:refreshCurrentChapter() end },
-            { icon = "sync", label = _("切换"), callback = function() self:switchBookSource() end },
-            { icon = "settings", label = _("设置"), direct = true, callback = function() self:showBookSettingsPanel() end },
-        },
+        device_actions = device_actions,
     }
     return opts
 end
@@ -247,7 +259,7 @@ function XRead:showMiuiToolbar()
             font_size = tonumber(f.configurable.font_size) or font_size
         end
     end)
-    local opts = self:buildMiuiToolbarOptions(book, chapters, index, font_size)
+    local opts = buildMiuiToolbarOptions(self, book, chapters, index, font_size)
     local panel, err = ReaderToolbar.show(opts, "xread-" .. tostring(SHARED.open_path or "reader"))
     Perf.finish("quick_panel", "ok=" .. tostring(panel ~= nil))
     if not panel then
@@ -268,16 +280,16 @@ function XRead:showMiuiToolbar()
             return
         end
         -- 未知状态只用异步探活补一次，绝不在 UI 线程同步打 health。
-        if type(BackendProbe) ~= "table" or type(self.backendAddress) ~= "function" then
+        if type(BackendProbe) ~= "table" or type(SHARED.services.backend) ~= "table" or type(SHARED.services.backend.backendAddress) ~= "function" then
             guard(function() ActivityStatus.setBase(ActivityStatus.statusText(nil), nil) end)
             guard(function() ActivityStatus.refresh() end)
             return
         end
-        local addr = self:backendAddress()
+        local addr = SHARED.services.backend.backendAddress(self)
         local seq = tonumber(self._conn_seq) or 0
         BackendProbe.check(addr, 2.5, function(ok)
             if (tonumber(self._conn_seq) or 0) ~= seq then return end
-            if self:backendAddress() ~= addr then return end
+            if SHARED.services.backend.backendAddress(self) ~= addr then return end
             if not panel or panel.closed then return end
             local next_healthy = ok and true or false
             self._health_ok = next_healthy
@@ -287,7 +299,6 @@ function XRead:showMiuiToolbar()
             guard(function() ActivityStatus.refresh() end)
         end)
     end)
-    -- 兼容旧缓存回显机制：toolbar 把提示写到“位置”一栏
     panel.setCacheHint = function(_, text)
         local header = panel.opts and panel.opts.header
         if header then
@@ -369,30 +380,30 @@ function _showLegacyQuickPanel(self)
         chapters = chapters,
         index = index,
         font_size = font_size,
-        cache_hint = self:cacheHintText(book, chapters, index),
-        on_catalog = function() self:showReaderCatalog() end,
+        cache_hint = SHARED.services.bg_cache.cacheHintText(self, book, chapters, index),
+        on_catalog = function() SHARED.services.catalog.showReaderCatalog(self) end,
         on_cache = function()
             local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
             if max_chapters < 1 then max_chapters = 1 end
             if max_chapters > 200 then max_chapters = 200 end
-            local ok, msg = self:startCacheMore(max_chapters)
+            local ok, msg = SHARED.services.bg_cache.startCacheMore(self, max_chapters)
             if not ok then panel:setCacheHint(msg) end
         end,
-        on_stats = function() self:showReadingStats() end,
+        on_stats = function() SHARED.services.reading_ops.showReadingStats(self) end,
         -- 正文菜单里的夜晚按钮只作用于当前书籍，不影响菜单/弹出页
         on_night = function() Night.toggleBookNightMode(self) end,
-        on_prev_chapter = function() self:jumpChapter(-1) end,
-        on_next_chapter = function() self:jumpChapter(1) end,
+        on_prev_chapter = function() SHARED.services.reading_ops.jumpChapter(self, -1) end,
+        on_next_chapter = function() SHARED.services.reading_ops.jumpChapter(self, 1) end,
         on_seek_chapter = function(ratio)
             local target = math.max(1, math.min(#chapters,
                 math.floor(ratio * #chapters + 0.5)))
-            if target ~= index then self:jumpToChapter(target) end
+            if target ~= index then SHARED.services.reading_ops.jumpToChapter(self, target) end
         end,
-        on_reload = function() self:reloadCurrent() end,
-        on_sync = function() self:syncProgress() end,
+        on_reload = function() SHARED.services.reading_ops.reloadCurrent(self) end,
+        on_sync = function() SHARED.services.reading_ops.syncProgress(self) end,
         on_settings = function() self:showSettings() end,
         on_shelf = function() self:closeBookToShelf() end,
-        on_font = function(delta) self:changeFontSize(delta) end,
+        on_font = function(delta) SHARED.services.reading_ops.changeFontSize(self, delta) end,
         on_close = function()
             if SHARED.panel == panel then SHARED.panel = nil end
         end,
@@ -406,7 +417,7 @@ function _showLegacyQuickPanel(self)
         show_mode = "ui",
     })
 end
--- ---------- 阅读点击分区：上下各 2/5 翻页、中间 1/5 调出配置菜单 ----------
+-- ---------- 阅读点击分区：上下各 3/8 翻页、中间 1/4 调出配置菜单 ----------
 -- 翻页分区方案：act -1=上一页 0=呼出工具栏 1=下一页
 -- mode key 存设置 page_mode，翻页管理页展示同款描述
 -- 四种方案都固定拆成 4 个分区、铺满整屏、id 不变（切方案只是重新注册覆盖旧矩形）
@@ -414,43 +425,43 @@ local PAGE_MODES = {
     default = { label = _("上下分区 · 点中间呼出工具栏"),
         desc = _("上点上一页 · 下点下一页"),
         zones = {
-            { x = 0, y = 0, w = 1/2, h = 2/5, act = -1 },
-            { x = 1/2, y = 0, w = 1/2, h = 2/5, act = -1 },
-            { x = 0, y = 2/5, w = 1, h = 1/5, act = 0 },
-            { x = 0, y = 3/5, w = 1, h = 2/5, act = 1 },
+            { x = 0, y = 0, w = 1/2, h = 3/8, act = -1 },
+            { x = 1/2, y = 0, w = 1/2, h = 3/8, act = -1 },
+            { x = 0, y = 3/8, w = 1, h = 1/4, act = 0 },
+            { x = 0, y = 5/8, w = 1, h = 3/8, act = 1 },
         } },
     left_right = { label = _("左右分区 · 点中间呼出工具栏"),
         desc = _("左点上一页 · 右点下一页"),
         zones = {
-            { x = 0, y = 0, w = 2/5, h = 1, act = -1 },
-            { x = 2/5, y = 0, w = 1/5, h = 1, act = 0 },
-            { x = 3/5, y = 0, w = 1/5, h = 1, act = 1 },
-            { x = 4/5, y = 0, w = 1/5, h = 1, act = 1 },
+            { x = 0, y = 0, w = 3/8, h = 1, act = -1 },
+            { x = 3/8, y = 0, w = 1/4, h = 1, act = 0 },
+            { x = 5/8, y = 0, w = 3/16, h = 1, act = 1 },
+            { x = 13/16, y = 0, w = 3/16, h = 1, act = 1 },
         } },
     top_left = { label = _("左上分区 · 点中间呼出工具栏"),
         desc = _("左上点上一页 · 其余点下一页"),
         zones = {
-            { x = 0, y = 0, w = 1/2, h = 2/5, act = -1 },
-            { x = 1/2, y = 0, w = 1/2, h = 2/5, act = 1 },
-            { x = 0, y = 2/5, w = 1, h = 1/5, act = 0 },
-            { x = 0, y = 3/5, w = 1, h = 2/5, act = 1 },
+            { x = 0, y = 0, w = 1/2, h = 3/8, act = -1 },
+            { x = 1/2, y = 0, w = 1/2, h = 3/8, act = 1 },
+            { x = 0, y = 3/8, w = 1, h = 1/4, act = 0 },
+            { x = 0, y = 5/8, w = 1, h = 3/8, act = 1 },
         } },
     top_right = { label = _("右上分区 · 点中间呼出工具栏"),
         desc = _("右上点上一页 · 其余点下一页"),
         zones = {
-            { x = 0, y = 0, w = 1/2, h = 2/5, act = 1 },
-            { x = 1/2, y = 0, w = 1/2, h = 2/5, act = -1 },
-            { x = 0, y = 2/5, w = 1, h = 1/5, act = 0 },
-            { x = 0, y = 3/5, w = 1, h = 2/5, act = 1 },
+            { x = 0, y = 0, w = 1/2, h = 3/8, act = 1 },
+            { x = 1/2, y = 0, w = 1/2, h = 3/8, act = -1 },
+            { x = 0, y = 3/8, w = 1, h = 1/4, act = 0 },
+            { x = 0, y = 5/8, w = 1, h = 3/8, act = 1 },
         } },
 }
 -- 实际拿到 nil，点首页设置直接 pairs(nil) 崩溃。导出唯一表，禁止再复制。
 M.PAGE_MODES = PAGE_MODES
-function XRead:currentPageMode()
+function api.currentPageMode(self)
     local mode = tostring(self:getSetting("page_mode", "default") or "default")
     return PAGE_MODES[mode] and mode or "default"
 end
-function XRead:setupCenterTap()
+function api.setupCenterTap(self)
     if not Device:isTouchDevice() then return end
     local ui = Context.current(self)
     if not ui or not ui.document or not ui.registerTouchZones then return end
@@ -465,7 +476,7 @@ function XRead:setupCenterTap()
         if ui:checkRegisterTouchZone(id) then overrides[#overrides + 1] = id end
     end
     -- 按翻页管理选中的方案注册分区（id 不变，重新注册即覆盖旧方案）
-    local mode = PAGE_MODES[self:currentPageMode()] or PAGE_MODES.default
+    local mode = PAGE_MODES[api.currentPageMode(self)] or PAGE_MODES.default
     local zone_ids = { "xread_tap_top_left", "xread_tap_top_right",
         "xread_tap_middle", "xread_tap_bottom" }
     for i, z in ipairs(mode.zones) do
@@ -476,7 +487,7 @@ function XRead:setupCenterTap()
                 ges = "tap",
                 screen_zone = { ratio_x = z.x, ratio_y = z.y, ratio_w = z.w, ratio_h = z.h },
                 overrides = overrides,
-                handler = function(ges) return self:onReaderTapZone(ges, act) end,
+                handler = function(ges) return onReaderTapZone(self, ges, act) end,
             },
         })
     end
@@ -491,7 +502,7 @@ function XRead:setupCenterTap()
             ges = "tap",
             screen_zone = { ratio_x = 0, ratio_y = 0.93, ratio_w = 1, ratio_h = 0.07 },
             overrides = overrides,
-            handler = function(ges) return self:onReaderFooterGuard(ges) end,
+            handler = function(ges) return onReaderFooterGuard(self, ges) end,
         },
     })
     --   · 右滑（east）= 打开目录弹出页
@@ -541,7 +552,7 @@ function XRead:setupCenterTap()
 end
 -- 只有“从阅读X打开的书”才接管点击分区，普通 TXT/EPUB 不受影响
 -- act: -1 上一页 / 0 呼出工具栏 / 1 下一页
-function XRead:onReaderTapZone(ges, act)
+function onReaderTapZone(self, ges, act)
     local doc = Context.current(self) and Context.current(self).document
     if not doc or not doc.file then return false end
     -- 只认领阅读X打开的书（正文文件都在 BOOK_DIR 下）；非 xread 书不拦截
@@ -577,20 +588,20 @@ function XRead:onReaderTapZone(ges, act)
 end
 -- 页尾条点击：吞掉原生「切底栏模式」的点击，再把底栏按设置纠正回来。
 -- 底栏在「正文设置 → 页面管理 → 页尾页码」里被关掉时不动它，尊重用户设置。
-function XRead:onReaderFooterGuard(ges)
+function onReaderFooterGuard(self, ges)
     if not (Context.current(self) and Context.current(self).document) then return false end
     if self:getSetting("reader_footer", "1") == "0" then return false end
-    guard(function() self:ensureReaderFooterVisible() end)
+    guard(function() SHARED.services.reader_footer.ensureReaderFooterVisible(self) end)
     return true
 end
 -- 打开阅读器内的目录弹窗（右滑触发）。
 -- 阅读X 的书有自己的一套目录页（能显示缓存状态、在读高亮），优先用它；
 -- 本地书架导入的 epub 没有 SHARED.book/chapters，退回 KOReader 原生目录弹窗。
-function XRead:openReaderToc()
+local function openReaderToc(self)
     local doc = Context.current(self) and Context.current(self).document
     local book, chapters = SHARED.book, SHARED.chapters
     if book and chapters and doc and doc.file == SHARED.txt_path then
-        self:showReaderCatalog()
+        SHARED.services.catalog.showReaderCatalog(self)
         return true
     end
     local toc = Context.current(self) and Context.current(self).toc
@@ -615,10 +626,6 @@ function XRead:onReaderSwipe(ges, edge)
     local is_shelf = (SHARED.txt_path == file) or (SHARED.book ~= nil and file:find(BOOK_DIR, 1, true) ~= nil)
     if not (is_local or is_shelf) then return false end
     local from = is_local and "local" or "shelf"
-    -- 原来 mode="double"：第一次划动只弹「再划一次以确认」并把动作吞掉，
-    -- 用户觉得这是「弹窗打断动作」。现在直接用 edge 语义（只认左右边缘竖条，
-    -- 一次即执行）；连划确认的 toast 分支保留但不会走到（mode 不再是 double），
-    -- 便于将来需要时切回。
     local mode = "edge"
     if mode == "off" then return false end
     -- 旧确认只对同一本书有效：换书/重开后不能沿用（否则新书第一划就直接执行）
@@ -641,7 +648,7 @@ function XRead:onReaderSwipe(ges, edge)
             Plog.dlog("swipe_toc", "dir=east from=%s edge=%s file=%s",
                 from, tostring(edge), file:match("[^/\\]+$") or file)
         end)
-        return self:openReaderToc()
+        return openReaderToc(self)
     end
     guard(function()
         Plog.dlog("swipe_close", "dir=west from=%s edge=%s file=%s",

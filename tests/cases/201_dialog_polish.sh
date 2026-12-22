@@ -31,11 +31,11 @@ assert "background = nil" in dialog and "paintRoundedRect" in dialog, "三段式
 assert "corner_radius = math.max(0, m.radius - m.border)" in dialog, "按钮按下黑底未按卡片圆角裁剪"
 
 update = read("xread/menus/update.lua")
-seg = update[update.index("function XRead:checkForUpdateInteractive"):update.index("function XRead:confirmUpdate")]
+seg = update[update.index("function api.checkForUpdateInteractive"):update.index("function api.confirmUpdate")]
 assert "ProgressToast.show" not in seg, "检查更新仍先弹独立进度卡"
 assert "MessageBox.show{" in seg, "检查更新过程卡未走统一 MessageBox"
 assert "box:setContent{" in seg, "检查更新结果卡未原地 setContent"
-assert "function XRead:confirmUpdate(existing_box)" in update, "confirmUpdate 未支持复用已有卡片"
+assert "function api.confirmUpdate(self, existing_box)" in update, "confirmUpdate 未支持复用已有卡片"
 assert "can_reuse" in update and "existing_box" in update, "确认卡未复用检查更新卡片"
 print("static_contracts=1")
 PY

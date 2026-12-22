@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-251 0.8.20：正文阅读工具栏最后一行「夜晚」后新增前光开关，五按钮与上一行逐列对齐
+# TC-251 0.8.21：正文阅读工具栏最后一行「夜晚」后新增前光开关，五按钮与上一行逐列对齐
 CASE_ID="251_0814_frontlight_toolbar"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-251 0.8.20 正文工具栏前光开关"
+case_begin "TC-251 0.8.21 正文工具栏前光开关"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, re, subprocess
@@ -14,26 +14,29 @@ def read(rel):
     return (plugin / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.8.20"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.8.21"
 assert not (plugin / "xread/menus/frontlight.lua").exists(), "前光旧模块未并入 core/activity_status"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert "ActivityStatus.frontlight_state()" in ui, "正文工具栏未探测前光状态"
 assert "ActivityStatus.frontlight_toggle()" in ui, "正文工具栏未接入前光开关"
-m = re.search(r"device_actions\s*=\s*\{(.*?)\n\s{8}\},\n", ui, re.S)
-assert m, "未找到 device_actions 定义"
-block = m.group(1)
+assert "LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading)" in ui, "正文工具栏未识别本地书"
+start = ui.index("local device_actions = {")
+end = ui.index("-- 昵称单独占格", start)
+block = ui[start:end]
 labels = re.findall(r'label = _\("([^"]+)"\)', block)
-assert labels == ["夜晚", "前光", "刷新", "切换", "设置"], f"最后一行按钮顺序不对: {labels}"
+assert labels == ["夜晚", "前光", "刷新", "书源", "设置"], f"最后一行按钮顺序不对: {labels}"
 assert 'icon_on = "frontlight-on"' in block and 'icon_off = "frontlight-off"' in block, "前光按钮未区分开关图标"
 assert 'active = light ~= nil and light.on == true' in block, "前光按钮未反映开启态"
 assert "enabled = light ~= nil" in block, "无前光机型未禁用前光按钮"
+assert 'icon = "sync", label = _("书源"), enabled = not is_local_book' in block, "本地书书源按钮未保留并置灰"
+assert "if not is_local_book then\n        device_actions" not in block, "本地书仍在隐藏书源按钮"
 
 tb = read("xread/uikit/reader_toolbar.lua")
 assert "entry.active == true and entry.icon_on" in tb and "entry.icon_off" in tb, "工具栏未按 active 切换前光开关图标"
 assert "local item_w = math.floor(width / 5)" in tb, "设备行未按 5 列布局"
 assert "if count >= 5 then item_w = math.floor(width / count) end" in tb, "5 项时未按整行等分"
-assert "夜晚/前光/刷新/切换/设置" in tb, "工具栏布局注释未同步五按钮"
+assert "夜晚/前光/刷新/书源/设置" in tb, "工具栏布局注释未同步五按钮"
 width, x = 720, 20
 cell = width // 5
 centers_top = [x + i * cell + cell / 2 for i in range(5)]
@@ -54,7 +57,7 @@ for rel in ("xread/reader/reader_toolbar_ui.lua", "xread/uikit/reader_toolbar.lu
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("frontlight_toolbar=1 labels=5")
 PY
-[ "$?" -eq 0 ] || fail "0.8.20 前光开关静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.21 前光开关静态契约未通过"
 
 TMPLUA=$(mktemp /tmp/xread_fl_native_XXXX.lua)
 cat >"$TMPLUA" <<'LUA'

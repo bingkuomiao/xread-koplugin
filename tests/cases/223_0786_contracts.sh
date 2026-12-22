@@ -15,14 +15,14 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.7.92"
 
 upd = read("xread/menus/update.lua")
-assert "function XRead:refreshHomeForShelfLayout()" in upd, "缺少首页布局即时刷新方法"
-assert "self:refreshHomeForShelfLayout()" in upd, "布局切换回调未调用首页即时刷新"
-idx = upd.find("self:refreshHomeForShelfLayout()")
+assert "function api.refreshHomeForShelfLayout(self)" in upd, "缺少首页布局即时刷新方法"
+assert "SHARED.services.boot.refreshHomeForShelfLayout(self)" in upd, "布局切换回调未调用首页即时刷新"
+idx = upd.find("SHARED.services.boot.refreshHomeForShelfLayout(self)")
 assert idx > 0 and "refreshBootManage()" in upd[idx:idx + 220], "布局切换后未局部刷新插件管理"
-assert "Repaint.close(dialog)\n                    UIManager:nextTick(function()\n                        self:refreshHomeForShelfLayout()" not in upd, "布局切换仍关闭重开插件管理"
+assert "Repaint.close(dialog)\n                    UIManager:nextTick(function()\n                        SHARED.services.boot.refreshHomeForShelfLayout(self)" not in upd, "布局切换仍关闭重开插件管理"
 
 layout = read("xread/home/layout.lua")
 assert "force_cols" in layout, "_grid_geometry 未支持固定列数基线"

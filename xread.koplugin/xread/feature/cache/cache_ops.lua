@@ -18,11 +18,12 @@ local guard = require("xread.feature.cache.guard")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead
+    local SHARED = env.SHARED; local api = SHARED.services.cache_ops or {}; SHARED.services.cache_ops = api
     local BOOK_DIR = Paths.bookDir()
     local bookCacheStem = env.bookCacheStem
     local readable_error = env.readable_error
     local reapSubProcess = env.reapSubProcess
-    function XRead:removeBookFlow(book)
+    function api.removeBookFlow(self, book)
         -- 防重入改看确认框是否开着（见 _confirmRemoveBook），框一关就恢复。
         if book then
             if Autotest.enabled() then
@@ -30,7 +31,7 @@ function M.setup(env)
                     tostring(book.name or ""))
                 Autotest.flush()
             end
-            self:_confirmRemoveBook(book)
+            SHARED.services.cache_ops._confirmRemoveBook(self, book)
             return
         end
         local ok, books = guard(function() return self.client:getBookshelf() end)
@@ -42,7 +43,7 @@ function M.setup(env)
         for _i, b in ipairs(books) do
             items[#items + 1] = {
                 text = (b.name or "?") .. "　" .. (b.author or ""),
-                callback = function() self:_confirmRemoveBook(b) end,
+                callback = function() SHARED.services.cache_ops._confirmRemoveBook(self, b) end,
             }
         end
         UIManager:show(Menu:new{
@@ -53,11 +54,11 @@ function M.setup(env)
         })
     end
     -- ---------- 整本预缓存（后端） ----------
-    function XRead:chooseBookToCache()
+    function api.chooseBookToCache(self)
         -- 0.7.19：原来在 UI 线程裸调 self.client:getBookshelf()（无探活、无守卫）：
         -- 无网时冻到超时后抛错，连错误提示都没有。改成先探活再走后台协程，失败给原因。
-        self:withBackend(function()
-            self:runQuiet(function()
+        SHARED.services.backend.withBackend(self, function()
+            SHARED.services.backend.runQuiet(self, function()
                 local ok, books, books_err = guard(function() return self.client:getBookshelf() end)
                 if not ok or type(books) ~= "table" then
                     local why = readable_error(tostring(books_err or books or ""))
@@ -79,7 +80,7 @@ function M.setup(env)
                                 note = _("缓存后阅读秒开，失败会提示。"),
                                 ok_text = _("缓存"),
                                 callback = function(ok)
-                                    if ok then self:doCacheBook(book) end
+                                    if ok then SHARED.services.cache_ops.doCacheBook(self, book) end
                                 end,
                             }
                         end,
@@ -94,10 +95,10 @@ function M.setup(env)
             end)
         end)
     end
-    function XRead:doCacheBook(book, count)
+    function api.doCacheBook(self, book, count)
         -- 未设置缓存章节数（50/100/全部 全取消）= 不缓存，先提示去首页设置
         local wanted = tonumber(count)
-        if wanted == nil then wanted = self:cacheDepthCount() end
+        if wanted == nil then wanted = SHARED.services.cache_admin.cacheDepthCount(self) end
         if wanted == nil then
             MessageBox.show{
                 msg = _("请设置服务器预缓存章节数"),

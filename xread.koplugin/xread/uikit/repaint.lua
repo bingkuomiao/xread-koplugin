@@ -343,7 +343,7 @@ function M.suspend_render(timeout)
     perf("suspend_render gen=%d", gen)
     return gen
 end
-function M.resume_render(gen)
+function M.resume_render(gen, mode_override)
     if not _freeze.active then return false end
     if gen and _freeze.gen ~= gen then return false end
     _freeze.active = false
@@ -352,7 +352,7 @@ function M.resume_render(gen)
         UIManager._repaint = _freeze.orig_repaint
     end
     guard(function() UIManager._refresh_stack = {} end)
-    local mode = M.transition_mode()
+    local mode = mode_override or M.transition_mode()
     M.setDirty("all", mode)
     perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode))
     return true

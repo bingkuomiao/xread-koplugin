@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.7.92"
 
 cv = read("xread/book/catalog_view.lua")
 for token in (
@@ -71,8 +71,8 @@ for token in (
 sl = read("xread/menus/autosleep.lua")
 for token in (
     "M.RESUME_PROBE_KEY",
-    "if type(plugin.clearBackendDown) == \"function\" then plugin:clearBackendDown() end",
-    "plugin:refreshConnStatus(",
+    "backend.clearBackendDown(plugin)",
+    "backend.refreshConnStatus(plugin, ",
     "schedule_resume_retry(attempt)",
     "Safe.safe(function() resume_reconnect(1) end)",
 ):
@@ -141,13 +141,15 @@ local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
 local p = { ui = {}, _settings = {}, clears = 0, calls = {}, keeps = {}, probe_ok = false }
 function p:getSetting(k, d) local v = self._settings[k]; if v == nil then return d end return v end
 function p:saveSetting(k, v) self._settings[k] = v end
-function p:clearBackendDown() self.clears = self.clears + 1 end
-function p:refreshConnStatus(reason, on_done, keep)
-    self.calls[#self.calls + 1] = reason
-    self.keeps[#self.keeps + 1] = keep
-    if type(on_done) == "function" then on_done(self.probe_ok) end
+local backend = {}
+function backend.clearBackendDown(plugin) plugin.clears = plugin.clears + 1 end
+function backend.refreshConnStatus(plugin, reason, on_done, keep)
+    plugin.calls[#plugin.calls + 1] = reason
+    plugin.keeps[#plugin.keeps + 1] = keep
+    if type(on_done) == "function" then on_done(plugin.probe_ok) end
 end
-AS.setup(p)
+local shared = { services = { backend = backend } }
+AS.setup(p, shared)
 AS.onResume()
 assert(p.clears == 1, "onResume 未清后端失败冷却")
 assert(p.calls[1] == "resume", "onResume 未立即发起后端探活")

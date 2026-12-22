@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.7.110"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.7.110"
 
 settings = read("xread/menus/settings.lua")
 for token in ("address_row:setValue", "port_row:setValue", "nickname_row:setValue",
@@ -47,7 +47,7 @@ for token in ("local items, boot_rows, boot_labels = {}, {}, {}",
               "rr:setLabel((hit and \"● \" or \"○ \") .. layout_labels[k])",
               "cur_idle = next_idle", "idle_row:setValue(idle_text(cur_idle))",
               "cover_row:setValue(cover_on_now and _(\"开启\") or _(\"关闭\"))",
-              "self:refreshHomeForShelfLayout()", "refreshBootManage()",
+              "SHARED.services.boot.refreshHomeForShelfLayout(self)", "refreshBootManage()",
               "Repaint.setDirty(dialog, Repaint.panel_mode())"):
     assert token in upd, "插件管理缺少原地刷新契约: %s" % token
 assert "self:showBootManage()" not in upd, "插件管理仍关闭重开面板"
@@ -60,7 +60,8 @@ for token in ("function BookRow:setChecked(checked)", "self.mark_widget = mark",
               "row:setChecked(selected[url] == true)", "updateHint()",
               "Repaint.setDirty(dialog, Repaint.panel_mode())"):
     assert token in server, "书架管理缺少原地刷新契约: %s" % token
-assert "self:_showShelfManageDialog(books, selected, new_page or page)" not in server, \
+assert "api._showShelfManageDialog(self, books, selected, new_page or page)" not in server \
+    and "self:_showShelfManageDialog(books, selected, new_page or page)" not in server, \
     "书架管理勾选/翻页仍整页重建"
 
 bset = read("xread/panels/book_settings_panel.lua")

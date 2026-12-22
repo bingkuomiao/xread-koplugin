@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-253 0.8.20：非正文字体样式审计与层级优化契约
+# TC-253 0.8.21：非正文字体样式审计与层级优化契约
 CASE_ID="253_0815_typography"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-253 0.8.20 非正文字体样式层级"
+case_begin "TC-253 0.8.21 非正文字体样式层级"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, subprocess
@@ -13,7 +13,7 @@ root = Path(os.environ["PLUGIN_SRC"])
 def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.20"' in read("_meta.lua"), "版本号未推进到 0.8.20"
+assert 'version = "0.8.38"' in read("_meta.lua"), "版本号未推进到 0.8.21"
 
 fp = read("xread/panels/form_panel.lua")
 row = fp[fp.index("local function makeFieldRow"):fp.index("function FieldRow:onTap")]
@@ -30,16 +30,16 @@ assert "COLOR_GRAY_B" not in cover, "无封面占位字仍用极浅灰"
 assert "fgcolor = Blitbuffer.COLOR_DARK_GRAY" in cover, "无封面占位字未改为可读灰"
 
 cards = read("xread/home/cards.lua")
-assert "muted     = Blitbuffer.COLOR_GRAY_3" in cards, "首页辅助信息未加深到 #333"
-assert "{ text = author_line, fgcolor = Blitbuffer.COLOR_GRAY_2 }" in cards, "Hero 作者行灰度不够深"
-assert "{ text = origin_line, fgcolor = Blitbuffer.COLOR_GRAY_3 }" in cards, "Hero 元信息灰度未加深"
+assert "muted     = Blitbuffer.COLOR_BLACK" in cards, "首页辅助信息未统一为纯黑"
+assert "{ text = author_line, fgcolor = Blitbuffer.COLOR_BLACK }" in cards, "Hero 作者行未统一为纯黑"
+assert "{ text = origin_line, fgcolor = Blitbuffer.COLOR_BLACK }" in cards, "Hero 元信息未统一为纯黑"
 assert "info_line(row.text, rows_bottom, false, row.fgcolor)" in cards, "Hero 详情行仍粗体"
-assert "bold=false,fgcolor=Blitbuffer.COLOR_GRAY_3,halign='center'" in cards, "经典首页星期行灰度未加深"
-assert "Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" in cards, "首页禁用按钮仍用极浅灰"
-assert "enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY" not in cards, "首页仍有 #AAA 禁用态"
+assert "bold=false,fgcolor=Blitbuffer.COLOR_BLACK,halign='center'" in cards, "经典首页星期行未统一为纯黑"
+assert "Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" not in cards, "首页禁用按钮仍有灰色字"
 
 lay = read("xread/home/layout.lua")
-assert "bold = false, alignment = \"center\", halign = \"center\", fgcolor = Blitbuffer.COLOR_GRAY_3" in lay
+assert "bold = false, alignment = \"center\", halign = \"center\", fgcolor = Blitbuffer.COLOR_BLACK" in lay
+assert "fgcolor = Blitbuffer.COLOR_GRAY_3" not in lay, "首页仍有灰字"
 assert lay.count("bold = false") >= 4, "首页时钟日期/星期/仪表盘辅助行字重未减负"
 assert "COLOR_GRAY_5" not in lay and "COLOR_GRAY_6" not in lay, "首页仪表盘仍有偏浅灰字"
 stats = read("xread/book/reading_stats.lua")
@@ -77,6 +77,6 @@ for rel in ("xread/panels/form_panel.lua", "xread/panels/more_panel.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("typography=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.20 字体层级契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.21 字体层级契约未通过"
 
 case_finish

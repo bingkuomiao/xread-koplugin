@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.20**，241 个文件（其中 Lua 154 个；`xread/` 下 152 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.38**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -14,7 +14,7 @@ xread-koplugin/
   doc/                 文档目录：README / 热更新说明 / WSL1·WSL2 测试指南 / 开书进度与输入治理 / 漫画缓存改造方案 / 开书与开漫画性能分析 / 性能优化总结
   tests/               全量回归：cases + lib + perf（reports 不入库）
   xread.koplugin/      插件源码
-    main.lua             入口装配（463 行）：只挂菜单、生命周期与转发
+    main.lua             入口装配（395 行）：只挂菜单、生命周期与转发
     _meta.lua            版本号唯一来源
     xread/
       core/              零件层：plugin_host（装配面）、poll / timer / plog / paths / json、
@@ -41,12 +41,38 @@ xread-koplugin/
                          engine_progress（开书进度条重定位）
       menus.lua          菜单层合装入口（xread/ 根下唯一的散文件）
     dev/                 autotest 注入（boot / flows / home_flow）；只留在仓库，不进发布包
-    resources/           图标资源（80 个文件）
+    resources/           图标资源（87 个文件）
     tools/               release.sh（一次出两包）、build_release.py、lint.sh
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
-0.8.20 第十一批架构收敛：menus→net、quick→home、book→panels、core→data 清零，全仓内部依赖边降至 680；`core` 仅允许依赖自身，`net`/`reader`/`book`/`quick`/`menus` 按实际依赖收紧矩阵。
+
+0.8.37 第二十五批架构收敛（更新/启动管理服务化）：`menus/update.lua` 剩余 10 个 `XRead:` 方法迁入 `SHARED.services.boot`（`refreshHomeForShelfLayout`、`showBootManage`）与新建 `SHARED.services.update`（`_notifyUpdateWhenHomeReady`、`notifyUpdateAvailable`、`quietUpdateCheck`、`showAboutPanel`、`_showAboutPanel`、`checkForUpdateInteractive`、`confirmUpdate`、`applyUpdateFlow`）；`main.lua`、`home/home_screen.lua`、`menus/more.lua`、`menus/update.lua` 内部及 dev flow 全部改为显式服务调用，旧 `XRead:` 方法式调用清零，插件管理壁纸标签修正为「后端壁纸文件」。生产 Lua 158 文件 / 39983 行（≤40000，余量 17），`menus/update.lua` 1186 行，服务总数 20，`XRead:` 方法 58（较 180 减少 122），静态依赖边 675、环 0、全层矩阵 violations=0；lint 全通过；`TC-58` 收紧 675/58，`TC-94` 菜单期望方法 15→5，新增 TC-275 并同步 40 个遗留版本断言到 0.8.37；定向静态/运行时复测通过；tar.gz/zip 与 sidecar md5 两次构建一致 REPRODUCIBLE（stamp `20261223-0143`），NAS 与飞书 koplugin 已归档回拉校验，架构文档更新为 `xread-0.8.37-架构分析.md`。
+
+0.8.36 目录样式与夜间返回首页修复：① 目录页章节项间距 `scaled(7)`→`scaled(6)`，在读/聚焦/已缓存/普通四态整体加深一档（普通行聚焦底色 `COLOR_GRAY_D`），并修复 `onUnfocus` 把颜色表误赋给 `frame.background` 的问题；② 修复夜间正文工具栏点「首页」返回后首页下半区操作栏/书架残缺：`Repaint.resume_render(gen, mode_override)` 增加可选最终模式，工具栏直返「首页」传入 `Repaint.home_transition_mode()`，避免 `closeBookToHome` 的夜间 `full` 刷新被冻屏队列清空后降级为 `[partial]`；③ 诊断包定位 `menus/update.lua` 的 `install_about` 缺少 `local SHARED = env.SHARED` 导致 `fetchAboutServerVersion` 定时回调访问 `SHARED` 报 nil，已补齐捕获。生产 Lua 158 文件 / 40000 行（上限 40000），`XRead:` 方法 68、依赖边 675、服务 19，lint 全通过；新增 TC-274 并同步 TC-273/TC-59，定向验证通过；tar.gz/zip 与 sidecar md5 两次构建一致 REPRODUCIBLE。
+
+0.8.35 真机 UI 六项反馈修复与呼出区 1/4：设置页翻页管理选项切换局部刷新去整页闪烁；首页「最近阅读/本周阅读」黑色竖条尺寸统一；正文工具栏章号/可用项文字改纯黑并激活加粗；目录管理文案改为上滑/下滑翻页且目录行距 5→7、普通行分隔线 `COLOR_GRAY_9` 并统一 1px 边框；正文中部呼出菜单点击区域由 1/5 扩为 1/4。
+
+0.8.34 返回链路根因修复与冗余回退（第二十三批清理）：真机日志确认 v0.8.33 正文点「书架」后误跳首页的根因是 `menus/update.lua` 的 `applyBootTarget` 使用 per-instance `_boot_applied`，ReaderUI/FileManager 新建插件实例后重启 boot_target 并调用 `openHome()` 覆盖书架；本版改为进程级 `SHARED.boot_target_started`（已在 `core/shared.lua` 登记），启动目标全进程仅应用一次。同步回退 v0.8.33 基于错误推断加入的跨实例 `MiuiHome` 同步、`live_home(shelf)` 栈顶扫描 + 重试、`_home_force_full` 整屏刷新三组冗余改动，`host/shelf_ui.lua` 返回/关闭逻辑恢复 0.8.32 简单路径，保留 `SHARED.services.shelf` 服务签名（68 方法 / 19 服务 / 675 静态边 / 158 文件 / 39999 行，lint 全通过）；新增 TC-272，以 `XREAD_AUTOTEST_BOOT=1` 强制开启 boot_target 路径，验证开书→工具栏书架后 boot_target 只执行 1 次且书架后不再被 HomePaint 覆盖；回退冗余逻辑后首页顶栏/hero 空白问题恢复。
+0.8.33 第二十二批架构收敛 + 返回首页现场修复：`book/bookshelf_view.lua` 的 `showBookshelf`、`openShelf`、`_refreshShelfInBackground` 与 `host/shelf_ui.lua` 的 `showMiuiShelfGrid`、`showBookCatalog` 共 5 个书架构建/刷新/展示方法统一迁入 `SHARED.services.shelf`；5 个方法迁出 `XRead`（73→68，累计较 180 减少 112），服务总数 18→19，调用方与服务内互调全部显式经 `SHARED.services.shelf`，未新增静态依赖边；生产 Lua 158 文件 / 40000 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0；新增 TC-271 守护本批契约。同批现场修复：跨插件实例统一取 `SHARED.home_view`/存活书架，`showMiuiShelfGrid` 开关新书架时同时关闭旧实例残留书架；`returnToHome` 仅在顶层可见首页存在时直接返回，否则保留书架、跳过骨架同步重建首页并重试，成功后才关闭书架；返回首页按 `Repaint.full_mode()` 整屏提交并在 1.2s 重建时继续强制整屏，修复返回「我的首页」后顶栏左侧/hero 大面积空白与书架闪现后误跳首页、短暂出现「正在恢复书架…」的问题；`closeBookToHome` 同步设置整屏刷新标记。`feature/cache/cache_ops.lua` 3 个整本缓存与删除流程方法（`removeBookFlow`、`chooseBookToCache`、`doCacheBook`）、`feature/cache/remove.lua` 2 个删书确认/书架刷新方法（`_confirmRemoveBook`、`_refreshShelvesAfterRemove`）与 `feature/cache/download.lua` 的 `downloadBookToDevice` 统一迁入 `SHARED.services.cache_ops`；6 个方法迁出 `XRead`（79→73，累计较 180 减少 107），服务总数 17→18，调用方与 dev flow 全部显式经服务取用，服务内互调改走 `api.*`，未新增静态依赖边；生产 Lua 158 文件 / 39999 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0；新增 TC-270 守护本批契约。同批修复：首页骨架条件排除阅读中与书架页，`shelf_ui.returnToHome` 兜底同步构建首页且跳过骨架，`closeBookToShelf` 设置 0.6s 书架返回防误触窗口，修复正文点「首页/书架」出现「正在恢复书架…」以及点书架先回书架后误跳首页的问题。
+
+0.8.31 第二十批架构收敛 + 现场修复：`menus/server.lua` 4 个管理入口（页面管理、服务器/地址管理、书架管理、书架管理对话框）并入既有 `SHARED.services.server`，`cache/cover_pipeline.lua` 4 个封面流水线方法（异步取封面、缺封面队列、重试循环启停）并入既有 `SHARED.services.cover`；8 个方法迁出 `XRead`（87→79，累计较 180 减少 101），服务总数保持 17，调用方与 dev flow 全部显式经服务取用，服务内互调改走 `api.*`，未新增静态依赖边；生产 Lua 158 文件 / 39999 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0；新增 TC-269 守护本批契约。同批修复：壁纸同步完成提示改为「删除 N 张」；首页构建与返回书架前强制清理遗留启动骨架，修复正文点「首页/书架」卡在「正在恢复书架…」的异常。
+
+0.8.30 第十九批架构收敛：`net/backend.lua` 16 个连接/鉴权方法（地址解析、连接状态推送/刷新/落盘、后端不可用降级提示、请求守卫、鉴权持久化/恢复/清理、登录与凭据同步）迁入 `SHARED.services.backend`；16 个方法迁出 `XRead`（103→87，累计较 180 减少 93），调用方全部显式经 `SHARED.services` 取用，服务内互调改走 `api.*`，未新增静态依赖边；生产 Lua 158 文件 / 39997 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0；新增 TC-268 守护本批契约。
+
+0.8.29 第十八批架构收敛：目录宿主 6 个方法（阅读器目录、点章合帧、目录跳章、书架目录、章节缓存状态、目录灰底通知）迁入 `SHARED.services.catalog`，章节预取族 6 个方法（最近书目录预取、上一章预热、相邻章预取、按页进度预取、当前章正文预取、开章预取入口）迁入 `SHARED.services.prefetch`；12 个方法迁出 `XRead`（115→103），调用方全部显式经 `SHARED.services` 取用，服务内互调改走 `api.*`，未新增静态依赖边；生产 Lua 158 文件 / 39998 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0。
+
+0.8.28 第十七批架构收敛：阅读期动作 9 个方法（阅读记录、字号/行距、上下/指定跳章、重载/刷新、手动同步、换源）迁入 `SHARED.services.reading_ops`，本地书链路 6 个方法（打开本地书、退出回首页钩子、本地书架条目/封面/列表、删书确认）迁入 `SHARED.services.local_books`；15 个方法迁出 `XRead`（130→115），调用方全部显式经 `SHARED.services` 取用，服务内互调改走 `api.*`，未新增静态依赖边；生产 Lua 158 文件 / 39996 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0。
+
+0.8.27 第十六批架构收敛：页脚恢复/应用/目录注入 6 个方法迁入 `SHARED.services.reader_footer`，漫画换章桥/落点锁 4 个方法迁入 `SHARED.services.comic_landing`，后台补章队列 `_bgFetchChapters` / `startCacheMore` 并入既有的 `SHARED.services.bg_cache`；12 个方法迁出 `XRead`（142→130），调用方全部显式经 `SHARED.services` 取用，未新增静态依赖边；生产 Lua 158 文件 / 39996 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0。
+
+0.8.26 第十五批架构收敛：引入统一 `SHARED.services` 服务命名空间（`settings_log` / `book_settings` / `font` / `cache_admin` / `bg_cache` / `page_mode` / `server` / `boot` / `mem_guard` / `cover`），Plog 去掉 `host:_logWrite` 兼容兜底，17 个跨层方法迁出 `XRead`（159→142）；生产 Lua 158 文件 / 39995 行（≤40000），内部依赖边保持 675，`panels↔uikit` 保持 19/0，全层矩阵 violations=0。
+
+0.8.25 第十四批架构收敛：日志能力迁入服务表（Plog 增加显式 writer 钩子），书内设置动作迁入服务表，清理 `quick/reading_ops.lua` 未使用的 `quick.turn` 依赖与死局部函数；生产 Lua 158 文件 / 39994 行（≤40000），内部依赖边收紧至 675，`XRead:` 方法数 159，`panels↔uikit` 保持 19/0，全层矩阵 violations=0。
+
+0.8.22 真机反馈八项：关于本机「屏幕分辨率」改「屏幕信息」；本地书正文工具栏保留「书源」并与前光同款置灰；换源确认去掉当前阅读行、精简提示；进度卡「知道了」改为即时收起；首页「我的书架 共 N 本」数量恢复灰色；仪表盘「本周阅读」增加与 hero 最近阅读一致的黑块竖条；段落缩进由 CSS 统一 2em 并自动剔除源文本自带的半角/全角缩进（无则补、过多则纠正）；正文设置新增「目录翻页」区域，可选「上划上一页，下划下一页 / 下划上一页，上划下一页」。
+
+0.8.21 第十二批架构收敛：quick→book 清零（`BookExport`/`ReadingStats` 由组合根经 `Ctx` 注入，`reader_page` 位置文案改用 `core.chapter_no`），全仓内部依赖边降至 677；`quick` 依赖矩阵移除 `book`，`XRead` 方法数维持 180 上限。上一批（0.8.20 第十一批）已完成 menus→net、quick→home、book→panels、core→data 清零。
 
 ## 安装
 
@@ -58,7 +84,7 @@ xread-koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器。WSL1（无 VT-x）见 `doc/WSL1模拟测试指南.md`，WSL2 见 `doc/WSL2模拟测试指南.md`。
 
-仓库自带全量回归：`tests/` 下 **166 个 case**，其中 164 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
+仓库自带全量回归：`tests/` 下 **272 个 case**，其中 270 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
 
 ```bash
 cd tests

@@ -13,6 +13,8 @@
 -- 方法仍挂在同一个 XRead 类上，装配顺序与原 install_* 调用顺序一致。
 local M = {}
 function M.setup(env)
+    -- 0.8.21（架构第十二批）：先初始化 local_index，注入组合根的 BookExport。
+    require("xread.quick.local_index").init(env)
     require("xread.quick.local_books").setup(env)
     require("xread.quick.reading_ops").setup(env)
     require("xread.quick.reader_page").setup(env)

@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-257 0.8.20 架构收敛第十一批：menus→net / quick→home / book→panels / core→data 清零
+# TC-257 0.8.21 架构收敛第十一批：menus→net / quick→home / book→panels / core→data 清零
 CASE_ID="257_0820_arch_convergence"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-257 0.8.20 架构收敛第十一批"
+case_begin "TC-257 0.8.21 架构收敛第十一批"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.8.20"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.8.21"
 
 # 1) menus -> net 清零：组合根注入 Net / AsyncHttp
 upd = read("xread/menus/update.lua")
@@ -43,11 +43,11 @@ assert 'require("xread.panels.book_settings_panel")' in read("xread/feature/feat
 # 4) 矩阵与棘轮
 t243 = (root.parent / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding="utf-8")
 for needle in ('"core":    {"core"}', '"net":     {"core", "net"}', '"reader":  {"core", "panels", "uikit", "reader"}',
-               '"book":    {"core", "data", "uikit", "book"}', '"quick":   {"core", "data", "panels", "uikit", "book", "reader", "quick"}',
-               '"menus":   {"core", "cache", "panels", "uikit", "menus"}', '("panels", "uikit"): 20'):
+               '"book":    {"core", "data", "uikit", "book"}', '"quick":   {"core", "data", "panels", "uikit", "reader", "quick"}',
+               '"menus":   {"core", "cache", "panels", "uikit", "menus"}', '("panels", "uikit"): 19'):
     assert needle in t243, "243 矩阵/棘轮未更新: " + needle
 t58 = (root.parent / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 680" in t58, "58 依赖边棘轮未收紧到 680"
+assert "len(edges) <= 675" in t58, "58 依赖边棘轮未收紧到 675"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/core/plugin_host.lua", "xread/menus/update.lua",
@@ -58,6 +58,6 @@ for rel in ("main.lua", "xread/core/plugin_host.lua", "xread/menus/update.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0820_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.20 架构收敛契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.21 架构收敛契约未通过"
 
 case_finish

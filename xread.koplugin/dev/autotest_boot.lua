@@ -137,7 +137,7 @@ function M.run(ctx)
         -- 本地包热更新验收：把规范命名的 zip/tar.gz/tgz 放到插件目录内，
         -- checkLocal 自动发现并安装（不联网）
         autotest_go(function()
-            self:runQuiet(function()
+            SHARED.services.backend.runQuiet(self, function()
                 local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }
                 local manifest, info = updater:checkLocal()
                 if not manifest then
@@ -169,7 +169,7 @@ function M.run(ctx)
         -- 前置：插件目录内放一个更高版本的本地包；确认框由测试脚本点击
         autotest_go(function()
             Autotest.log("mode=updateui start")
-            self:checkForUpdateInteractive()
+            SHARED.services.update.checkForUpdateInteractive(self)
         end)
     elseif autotest == "healthui" then
         -- UI 验收：测试连接的成功/失败回执长什么样
@@ -180,13 +180,13 @@ function M.run(ctx)
     elseif autotest == "shelfback" then
         -- 验收：首页 → 书架 → 点返回，是否真的回到首页（且首页只有一份）
         autotest_go(function()
-            self:runQuiet(function()
-                if not self:ensureLogin() then return end
+            SHARED.services.backend.runQuiet(self, function()
+                if not SHARED.services.backend.ensureLogin(self) then return end
                 local books = autotest_books(self)
                 if not books or #books == 0 then return end
                 self:showHome(1)
                 UIManager:scheduleIn(3, function()
-                    self:openShelf()
+                    SHARED.services.shelf.openShelf(self)
                     UIManager:scheduleIn(4, function()
                         local shelf = SHARED.shelf_view
                         Autotest.log("shelfback: shelf_open="
@@ -206,8 +206,8 @@ function M.run(ctx)
     elseif autotest == "opentime" then
         -- 验收：开书耗时（XREAD_AUTOTEST_ENTRY=home|shelf），用于对比两个入口
         autotest_go(function()
-            self:runQuiet(function()
-                if not self:ensureLogin() then return end
+            SHARED.services.backend.runQuiet(self, function()
+                if not SHARED.services.backend.ensureLogin(self) then return end
                 local books = autotest_books(self)
                 if not books or #books == 0 then return end
                 books = BookFilter.filterReadable(books)
@@ -223,7 +223,7 @@ function M.run(ctx)
                 if entry == "home" then
                     self:showHome(1)
                 else
-                    self:showBookshelf(1, books)
+                    SHARED.services.shelf.showBookshelf(self, 1, books)
                 end
                 UIManager:scheduleIn(4, function()
                     Autotest.log("opentime: entry=" .. entry
@@ -234,8 +234,8 @@ function M.run(ctx)
         end)
     elseif autotest == "shelf" or autotest == "open" then
         autotest_go(function()
-            self:runQuiet(function()
-                if not self:ensureLogin() then return end
+            SHARED.services.backend.runQuiet(self, function()
+                if not SHARED.services.backend.ensureLogin(self) then return end
                 local books = autotest_books(self)
                 if not books or #books == 0 then return end
                 -- 「这本是不是漫画」：漫画章节最常见的写法是「第N话」，
@@ -282,7 +282,7 @@ function M.run(ctx)
                         books[1], books[pick_shelf] = books[pick_shelf], books[1]
                     end
                     Autotest.log("shelf_pick first=" .. tostring(books[1].name))
-                    self:showBookshelf(1, books)
+                    SHARED.services.shelf.showBookshelf(self, 1, books)
                     Autotest.log("mode=shelf done")
                 else
                     -- 可用 XREAD_AUTOTEST_BOOK 指定书名子串，避免测试撞上坏书/漫画

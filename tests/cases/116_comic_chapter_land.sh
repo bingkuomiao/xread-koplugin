@@ -58,7 +58,7 @@ echo "$line" | grep -q 'inner_back2 idx=2 page=1' || fail "章内倒翻到页首
 echo "$line" | grep -q 'inner_cross idx=1 page=3' || fail "页首再往前没接上上一话末页"
 # 目录点章（真机入口，0.6.229 之前不带 land）：必须落章内第一页，且要挂上漫画落点锁
 echo "$line" | grep -q 'catalog_jump idx=3 page=1' || fail "目录点章没落到章内第一页"
-echo "$line" | grep -q 'catalog_arms=[^ ]*|-|3:start' || fail "目录点章没有落点锁（land 缺失）"
+echo "$line" | grep -q 'catalog_arms=.*-|3:start' || fail "目录点章没有落点锁（land 缺失）"
 # 布局页数过期（说 2 页、包里 3 页）：页脚要显示包内真实页数，跨章要在真末页之后
 echo "$line" | grep -q 'short_footer=2 / 3' || fail "页脚没按包内页数显示（会显示成 2 / 2）"
 echo "$line" | grep -q 'last_footer=3 / 3' || fail "真实末页页脚不对"

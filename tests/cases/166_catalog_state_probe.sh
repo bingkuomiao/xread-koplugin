@@ -85,9 +85,9 @@ assert "cache_fn(bi) or" not in cv and 'cache_fn and cache_fn(bi) or ""' not in 
     "仍有不带 is_comic 的 cache_fn 调用"
 
 host = (root / "xread/host/catalog.lua").read_text(encoding="utf-8")
-assert host.count("function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end") == 2, \
-    "两处 cache_fn 闭包没都带上 is_comic"
-assert "function XRead:chapterCacheState(book, i, chapters, is_comic)" in host, \
+assert host.count("function(i, is_comic) return SHARED.services.catalog.chapterCacheState(self, book, i, chapters, is_comic) end") == 1, \
+    "cache_fn 闭包没带上 is_comic"
+assert "function api.chapterCacheState(self, book, i, chapters, is_comic)" in host, \
     "chapterCacheState 没转发 is_comic"
 
 fs = (root / "xread/cache/chapter_state.lua").read_text(encoding="utf-8")

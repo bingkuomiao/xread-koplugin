@@ -30,6 +30,7 @@ local MetaCache = require("xread.cache.meta_cache")
 local Repaint = require("xread.uikit.repaint")
 local HeroInfo = require("xread.home.hero_info")
 local BookExport = require("xread.book.book_export")
+local ReadingStats = require("xread.book.reading_stats")
 local BackendProbe = require("xread.net.backend_probe")
 local ProgressToast = require("xread.panels.progress_toast")
 local EngineProgress = require("xread.uikit.engine_progress")
@@ -145,7 +146,7 @@ require("xread.core.plugin_host").mount_core{
     ActivityStatus = ActivityStatus,
 }
 require("xread.panels.feedback").attach(XRead, {
-    reapSubProcessAsync = reapSubProcessAsync,
+    reapSubProcessAsync = reapSubProcessAsync, SHARED = SHARED,
 })
 function XRead:init()
     Perf.begin("plugin_init")
@@ -153,7 +154,7 @@ function XRead:init()
     Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
     SHARED.plugin = self
-    guard(function() self:initLogTap() end)
+    guard(function() SHARED.services.settings_log.initLogTap(self) end)
     guard(function() Perf.stall_watch() end)
     Perf.mark("boot_settings")
     local U = require("xread.menus.updater")
@@ -166,7 +167,7 @@ function XRead:init()
     end
     Perf.mark("boot_channel")
     guard(function()
-        EngineProgress.set_mode(self.openProgressMode and self:openProgressMode() or "hide")
+        EngineProgress.set_mode(SHARED.services.book_settings.openProgressMode(self))
         if Autotest.enabled() then
             Autotest.log("open_progress mode=" .. tostring(EngineProgress.get_mode())
                 .. " installed=" .. tostring(EngineProgress.installed()))
@@ -180,9 +181,9 @@ function XRead:init()
         function() return SHARED.client end, Client.request)
     self.chapter_cache = ChapterCache:new(BOOK_DIR .. "/chapters")
     ChapterCache.setOnPut(function(_book, _index)
-        self:_notifyCatalogCache()
+        SHARED.services.catalog._notifyCatalogCache(self)
     end)
-    SHARED.catalog_cache_notify = function() self:_notifyCatalogCache() end
+    SHARED.catalog_cache_notify = function() SHARED.services.catalog._notifyCatalogCache(self) end
     self.meta_cache = MetaCache:new(BOOK_DIR .. "/meta")
     self._scheduleIdle = ChapterCache.scheduleIdle
     self.meta_cache.on_order_dirty = function()
@@ -197,7 +198,7 @@ function XRead:init()
     self.client = SHARED.client
     SHARED.settings = self.settings
     Perf.mark("boot_caches")
-    self.client.auth_sink = function() self:_persistAuthState() end
+    self.client.auth_sink = function() SHARED.services.backend._persistAuthState(self) end
     guard(function()
         local cid = tostring(self:getSetting("client_id", "") or "")
         if cid == "" then
@@ -209,7 +210,7 @@ function XRead:init()
             self.meta_cache:applyServerProgress(tostring(book and (book.bookUrl or book.name) or ""), p)
         end
     end)
-    guard(function() self:_restoreAuthState() end)
+    guard(function() SHARED.services.backend._restoreAuthState(self) end)
     self.ui.menu:registerToMainMenu(self)
     self:hookMenuOrder()
     Perf.mark("boot_menu")
@@ -217,7 +218,7 @@ function XRead:init()
         Context.set_ui(self.ui, "reader_init")
         SHARED.open_path = self.ui.document.file
         if SHARED.txt_path == self.ui.document.file then disableEndPopup() end
-        self:setupCenterTap()
+        SHARED.services.page_mode.setupCenterTap(self)
         local flow_env = os.getenv("XREAD_AUTOTEST_FLOW")
         if flow_env and flow_env ~= "" then
             local ok_flow, AutotestFlows = Err.safe("misc", "autotest.reader.load", nil,
@@ -241,8 +242,8 @@ function XRead:init()
     SHARED.fm = self
     guard(function() require("xread.menus.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.panels.pinlock_screen") } end)
     guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.uikit.layout") } end)
-    guard(function() require("xread.menus.autosleep").setup(self) end)
-    guard(function() self:applyBootTarget() end)
+    guard(function() require("xread.menus.autosleep").setup(self, SHARED) end)
+    guard(function() SHARED.services.boot.applyBootTarget(self) end)
     guard(function() self:warmup() end)
     guard(function() SHARED.scheduleSilentOrderSync(self, 2.0) end)
     local autotest = os.getenv("XREAD_AUTOTEST")
@@ -271,15 +272,15 @@ function XRead:addToMainMenu(menu_items)
             },
             {
                 text = _("我的书架"),
-                callback = function() self:openShelf() end,
+                callback = function() SHARED.services.shelf.openShelf(self) end,
             },
             {
                 text = _("本地书架"),
-                callback = function() self:showLocalBooks() end,
+                callback = function() SHARED.services.local_books.showLocalBooks(self) end,
             },
             {
                 text = _("地址管理"),
-                callback = function() self:showServerManage() end,
+                callback = function() SHARED.services.server.showServerManage(self) end,
             },
             {
                 text = _("账号管理"),
@@ -287,7 +288,7 @@ function XRead:addToMainMenu(menu_items)
             },
             {
                 text = _("关于本机"),
-                callback = function() self:showAboutPanel() end,
+                callback = function() SHARED.services.update.showAboutPanel(self) end,
             },
         },
     }
@@ -298,7 +299,7 @@ function XRead:testConnection(opts)
     opts = opts or {}
     local on_result = opts.on_result
     local quiet = opts.quiet == true
-    local addr = display_address(self:backendAddress())
+    local addr = display_address(SHARED.services.backend.backendAddress(self))
     local t0 = now_ms()
     local function report(ok, short, full, note)
         if type(on_result) == "function" then
@@ -311,7 +312,7 @@ function XRead:testConnection(opts)
             self:showInfo(full)
         end
     end
-    local started = self:withBackend(function()
+    local started = SHARED.services.backend.withBackend(self, function()
         local ok, res, res_text = guard(function() return self.client:health({ timeout = 3 }) end)
         local ms = math.floor(now_ms() - t0 + 0.5)
         local good = ok and type(res) == "table" and res.isSuccess ~= false
@@ -319,7 +320,7 @@ function XRead:testConnection(opts)
             logger.info("xread health ok", ms, "ms")
             Plog.dlog("test_conn", "OK addr=%s ms=%s", tostring(addr), tostring(ms))
             self._health_ok = true
-            self:clearBackendDown()
+            SHARED.services.backend.clearBackendDown(self)
             guard(function() ActivityStatus.setBase(ActivityStatus.statusText(true), true) end)
             report(true,
                 T(_("已连接 · %1 ms"), tostring(ms)),
@@ -339,8 +340,8 @@ function XRead:testConnection(opts)
         reason = readable_error(reason)
         logger.warn("xread health failed:", reason)
         Plog.dlogw("test_conn", "FAIL addr=%s reason=%s", tostring(addr), tostring(reason))
-        self:markBackendDown(reason)
-        self:pushConnStatus(false)
+        SHARED.services.backend.markBackendDown(self, reason)
+        SHARED.services.backend.pushConnStatus(self, false)
         report(false,
             T(_("连接失败：%1"), reason),
             T(_("连接失败：%1"), addr), reason)
@@ -375,19 +376,16 @@ function XRead:_openHtmlSeamless(path, after_open)
     return openHtmlModule().open(Mod232.ctx, self, path, after_open)
 end
 local MemGuard = require("xread.feature.feature_mem_guard")
-function XRead:memGuard(tag, soft_override, hard_override)
-    return MemGuard.guard_now(self, Mod232.ctx, tag, soft_override, hard_override)
-end
-function XRead:memGuardTick(tag)
-    return MemGuard.guard_tick(self, Mod232.ctx, tag)
-end
 Mod232.ctx = {
     Context = Context, Perf = Perf, Repaint = Repaint, SHARED = SHARED,
     UIManager = UIManager, Autotest = Autotest, autotest_now = autotest_now,
     wallClock = wallClock, guard = guard,
     bookCacheStem = bookCacheStem, isComicBook = isComicBook, isComic = isComic,
+    -- 0.8.21（架构第十二批）：quick 层依赖的 book 模块由组合根经 Ctx 注入，不断 quick→book 反向边。
+    BookExport = BookExport, ReadingStats = ReadingStats,
     WifiInfo = require("xread.panels.wifi_info"),
 }
+SHARED.services.mem_guard = { guard = function(self, tag, soft, hard) return MemGuard.guard_now(self, Mod232.ctx, tag, soft, hard) end }
 require("xread.core.plugin_host").mount_features{
     XRead = XRead, SHARED = SHARED, LocalUtil = LocalUtil,
     BackendProbe = BackendProbe, Ctx = Mod232.ctx,

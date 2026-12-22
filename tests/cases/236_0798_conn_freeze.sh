@@ -77,10 +77,10 @@ def need(cond, msg):
         sys.exit(1)
 
 meta = read("_meta.lua")
-need('version = "0.8.20"' in meta, "版本号未推进到 0.7.98")
+need('version = "0.8.38"' in meta, "版本号未推进到 0.7.98")
 
 bk = read("xread/net/backend.lua")
-s = bk.index("function XRead:_syncCredentials(")
+s = bk.index("function api._syncCredentials(self, ")
 e = bk.index("\nend\nend\nreturn M", s)
 sync_block = bk[s:e]
 need("self.client:login" not in sync_block, "_syncCredentials 仍在 UI 线程同步 client:login")
@@ -88,8 +88,8 @@ need("self.client:getBookshelf" not in sync_block, "_syncCredentials 仍在 UI �
 for token in ("SHARED.loginAsync", "SHARED.fetchShelfAsync", "still_current", "self._auth_seq",
               "self._conn_seq", 'Timer.fire("net", 0.35'):
     need(token in sync_block, "异步凭据同步缺少契约: " + token)
-need("if self:backendAddress() ~= addr then return end" in bk, "refreshConnStatus 未校验地址变更")
-need("function XRead:pushConnStatus(ready)" in bk, "缺少 pushConnStatus 唯一写入口")
+need("if api.backendAddress(self) ~= addr then return end" in bk, "refreshConnStatus 未校验地址变更")
+need("function api.pushConnStatus(self, ready)" in bk, "缺少 pushConnStatus 唯一写入口")
 
 fh = read("xread/feature/feature_home.lua")
 need("local function loginAsync(plugin, address, username, password, cb)" in fh, "缺少子进程异步登录入口")
@@ -106,7 +106,7 @@ need("return self.client:getBookshelf()" not in hs, "home_screen 仍有同步 ge
 need("ActivityStatus.statusText(sync_ready)" in hs, "首页顶栏未走统一状态文案出口")
 
 ht = read("xread/home/home_ticker.lua")
-need("probe_seq" in ht and "self:backendAddress() ~= probe_addr" in ht, "首页心跳未丢弃旧地址迟到探活")
+need("probe_seq" in ht and "SHARED.services.backend.backendAddress(self) ~= probe_addr" in ht, "首页心跳未丢弃旧地址迟到探活")
 need("self._conn_pending or self._auth_switching" in ht, "首页心跳在切换登录/探活期间仍重复探活")
 
 tb = read("xread/reader/reader_toolbar_ui.lua")
@@ -116,7 +116,7 @@ need("ActivityStatus.statusText(self._health_ok)" in tb, "正文工具栏未知�
 
 sl = read("xread/menus/autosleep.lua")
 need("plugin._conn_seq = (tonumber(plugin._conn_seq) or 0) + 1" in sl, "休眠未作废在飞探活")
-need('plugin:refreshConnStatus("resume' in sl, "唤醒未走统一探活入口")
+need('backend.refreshConnStatus(plugin, "resume' in sl, "唤醒未走统一探活入口")
 need("attempt < 3" in sl, "唤醒探活未保留前两次失败为连接中")
 need(">= 3 then return end" in sl, "唤醒探活未限制为三次尝试")
 

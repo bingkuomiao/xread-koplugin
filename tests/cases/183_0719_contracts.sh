@@ -29,7 +29,7 @@ assert tuple(int(x) for x in ver.split(".")) >= (0, 7, 19), f"版本号低于 0.
 # ---- 1 标题统一「服务异常」 ----
 be = read("xread/net/backend.lua")
 need(be, 'title = opts.title or _("服务异常")', "showBackendIssue 默认标题不是「服务异常」")
-need(be, 'showBackendIssue{ title = _("服务异常")', "notifyBackendDown 标题不是「服务异常」")
+need(be, 'api.showBackendIssue(self, { title = _("服务异常")', "notifyBackendDown 标题不是「服务异常」")
 assert '_("无法连接后端")' not in be, "backend.lua 仍残留「无法连接后端」标题"
 assert '_("连不上服务器")' not in be, "backend.lua 仍残留「连不上服务器」标题"
 
@@ -37,13 +37,13 @@ assert '_("连不上服务器")' not in be, "backend.lua 仍残留「连不上�
 up = read("xread/menus/update.lua")
 need(up, "local function runUpdateCheckAsync(plugin, on_done, timeout_s)", "缺少异步检查更新函数")
 need(up, 'msg = _("正在检查更新…")', "检查更新没有即时进度提示")
-assert "function XRead:checkForUpdateInteractive()" in up, "缺少交互检查更新入口"
-i = up.index("function XRead:checkForUpdateInteractive()")
+assert "function api.checkForUpdateInteractive(self)" in up, "缺少交互检查更新入口"
+i = up.index("function api.checkForUpdateInteractive(self)")
 body = up[i:i + 6000]
-need(body, "self:withBackend(", "检查更新未走后端探活守卫")
+need(body, "SHARED.services.backend.withBackend(self, ", "检查更新未走后端探活守卫")
 need(body, "runUpdateCheckAsync(self, on_result, 25)", "检查更新未用子进程/超时包装")
 need(body, "box:setContent{", "检查更新结果卡未原地刷新")
-need(body, "self:confirmUpdate(reuse_box)", "升级确认未复用检查更新卡片")
+need(body, "SHARED.services.update.confirmUpdate(self, reuse_box)", "升级确认未复用检查更新卡片")
 # 0.7.67：检查中卡片即为三段式（带「取消」按钮），取消后晚到结果/失败不再另弹新窗
 need(body, 'text = _("取消")', "检查中弹窗缺三段式「取消」按钮")
 need(body, "if cancelled then return", "取消后晚到结果未静默丢弃")
@@ -74,7 +74,7 @@ assert "_test_manage_ui" in tst, "测试管理面板缺失"
 ob = read("xread/session/open_book.lua")
 need(ob, "offline_catalog", "openBook 离线目录兜底日志缺失")
 need(ob, 'not tostring(reason):match("^E[A-Z]%d%d%d%d$")', "离线兜底未排除 E 码原因")
-need(ob, 'self:showCatalog(book, chapters, start - 1, 1, nil, nil, {', "离线兜底未打开目录页")
+need(ob, 'SHARED.services.catalog.showCatalog(self, book, chapters, start - 1, 1, nil, nil, {', "离线兜底未打开目录页")
 need(ob, 'back_label = _("返回")', "离线目录未与阅读器内目录同款（缺「返回」按钮）")
 cat = read("xread/host/catalog.lua")
 assert cat.count("CatalogView:new{") == 1, "目录页存在多套 CatalogView 构建（应统一走 openCatalogView）"
@@ -121,17 +121,17 @@ assert "note = tostring(books)" not in bv, "书架失败卡 note 仍可能显示
 cc = read("xread/cache/cover_cache.lua")
 need(cc, "local ok, result, result_text = Safe.safe(", "封面解码失败未取原文")
 sv = read("xread/menus/server.lua")
-i = sv.index("function XRead:showShelfManage()")
+i = sv.index("function api.showShelfManage(self)")
 body = sv[i:i + 1400]
-need(body, "self:withBackend(", "书架管理未探活直接同步请求")
+need(body, "SHARED.services.backend.withBackend(self, ", "书架管理未探活直接同步请求")
 need(body, "readable_error(tostring(books_err or books or \"\"))", "书架管理失败未给具体原因")
 i = sv.index("local function doMoveGroup()")
 body = sv[i:i + 1800]
-need(body, "self:withBackend(", "移动分组未探活")
+need(body, "SHARED.services.backend.withBackend(self, ", "移动分组未探活")
 co = read("xread/feature/cache/cache_ops.lua")
-i = co.index("function XRead:chooseBookToCache()")
+i = co.index("function api.chooseBookToCache(self)")
 body = co[i:i + 2200]
-need(body, "self:withBackend(", "选择缓存书籍未探活（裸同步 getBookshelf）")
+need(body, "SHARED.services.backend.withBackend(self, ", "选择缓存书籍未探活（裸同步 getBookshelf）")
 need(body, "guard(function() return self.client:getBookshelf() end)", "选择缓存书籍未加异常守卫")
 
 # ---- 8 更新安装与开书云同步异步化（0.7.19 第三轮） ----

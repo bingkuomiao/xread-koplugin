@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-254 0.8.20：退出 KOReader 恢复 Kindle 状态栏；前光开关双图标；四格电池图标与 25% 分档
+# TC-254 0.8.21：退出 KOReader 恢复 Kindle 状态栏；前光开关双图标；四格电池图标与 25% 分档
 CASE_ID="254_0816_fixes"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-254 0.8.20 退出首页修复 / 前光图标 / 四格电池"
+case_begin "TC-254 0.8.21 退出首页修复 / 前光图标 / 四格电池"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import re, subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.8.20"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.8.21"
 
 # 1) 退出 KOReader 时恢复 Kindle 状态栏 / pillow
 main = read("main.lua")
@@ -45,9 +45,11 @@ fl_off = read("resources/icons/xread/frontlight-off.svg")
 night = read("resources/icons/xread/night.svg")
 assert fl_on != fl_off, "前光开 / 关图标仍相同"
 assert fl_on != night and fl_off != night, "前光图标仍与夜晚图标相同"
-assert "M12 3V1" in fl_on and "M4 4 20 20" not in fl_on, "前光开启图标缺少光芒"
-assert "M4 4 20 20" in fl_off and "M12 3V1" not in fl_off, "前光关闭图标缺少斜杠"
-assert fl == fl_on, "frontlight.svg 未同步为开启灯泡图标"
+assert "M12 1.2v1.3" in fl_on and "M4 4 20 20" not in fl_on, "前光开启图标缺少光芒"
+assert "M12 1.2v1.3" not in fl_off and "M4 4 20 20" not in fl_off, "前光关闭图标应为无斜线普通灯泡"
+assert fl == fl_off, "frontlight.svg 未同步为关闭灯泡图标"
+for svg in (fl, fl_on, fl_off):
+    assert 'viewBox="0 0 24 24"' in svg and "a6.7 6.7" in svg, "前光灯泡未加胖到统一图标体量"
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert 'icon_on = "frontlight-on"' in ui and 'icon_off = "frontlight-off"' in ui, "前光按钮未配置开关双图标"
 tb = read("xread/uikit/reader_toolbar.lua")
@@ -73,7 +75,7 @@ for rel in ("main.lua", "xread/menus/autosleep.lua", "xread/uikit/icon_registry.
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0816_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.20 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.21 静态契约未通过"
 
 LUA_TEST="/tmp/xread_0816_restore_test.lua"
 cat > "$LUA_TEST" <<'LUA'
@@ -137,7 +139,7 @@ assert(#exec_cmds == 0, "非 Kindle 设备执行了恢复命令")
 os.execute = orig_exec
 print("0816_unit=1")
 LUA
-/opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "0.8.20 退出恢复状态栏单测未通过"
+/opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "0.8.21 退出恢复状态栏单测未通过"
 [ -f "$LUA_TEST" ] && rm -f "$LUA_TEST"
 
 case_finish

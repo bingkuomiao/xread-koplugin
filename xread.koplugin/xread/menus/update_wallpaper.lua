@@ -57,7 +57,7 @@ function M.setup(XRead, env, deps)
             ProgressToast.close()
             Trapper:clear()
             if ok then
-                local msg = T(_("同步完成：新增 %1 张，跳过 %2 张，删除多余 %3 个，失败 %4 张。"),
+                local msg = T(_("同步完成：新增 %1 张，跳过 %2 张，删除 %3 张，失败 %4 张。"),
                     tostring(result.downloaded or 0), tostring(result.skipped or 0),
                     tostring(result.removed or 0), tostring(result.failed or 0))
                 self:showInfo{ msg = msg }
@@ -112,7 +112,7 @@ function M.setup(XRead, env, deps)
             end
         end
         -- 退化：无子进程能力时同步跑（可能短暂阻塞，但保证有结论）
-        self:runQuiet(function()
+        env.SHARED.services.backend.runQuiet(self, function()
             local client = self.client
             if client and client.syncSettings then
                 client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })

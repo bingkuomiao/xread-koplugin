@@ -6,11 +6,10 @@ local ActivityStatus = require("xread.core.activity_status")
 local HomeDate = require("xread.home.home_date")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
-    local SHARED = env.SHARED
+    local SHARED = env.SHARED; local api = SHARED.services.home_ticker or {}; SHARED.services.home_ticker = api
     local BackendProbe = env.BackendProbe
-    function XRead:_startHomeTicker(view)
-        self:_stopHomeTicker()
+    api.startHomeTicker = function(self, view)
+        api.stopHomeTicker(self)
         if not view then return end
         local rounds = 0
         local overlay_retry = 0   -- 被遮罩挡住的探活最多重试 6 次（约 30s），之后回正常节奏
@@ -87,7 +86,7 @@ function M.setup(env)
             -- 4 分钟一轮，真机就出现「后端早恢复了，顶部还挂着已断开，进书才被
             -- 正文工具栏纠正」；断线期间每轮补一次，恢复最多滞后一拍（约 1 分钟）。
             if rounds % 4 == 1 or self._health_ok ~= true then
-                if not self:_backendUsable() then
+                if not SHARED.services.backend._backendUsable(self) then
                     -- 已知连不上：不再发请求，直接按「已断开」显示，等冷却窗口过去再自动重试。
                     self._health_ok = false
                     Safe.safe(function() ActivityStatus.setBase(ActivityStatus.statusText(false), false) end)
@@ -97,18 +96,18 @@ function M.setup(env)
                         -- 已有统一探活/切换登录在飞：等那一份结论，禁止两条探活互相覆盖。
                     else
                         -- 非阻塞 TCP 探活；回调必须核对地址与代次，旧地址的迟到结果直接丢弃。
-                        local probe_addr = self:backendAddress()
+                        local probe_addr = SHARED.services.backend.backendAddress(self)
                         local probe_seq = tonumber(self._conn_seq) or 0
                         BackendProbe.check(probe_addr, 2.5, function(ok)
                             if (tonumber(self._conn_seq) or 0) ~= probe_seq then return end
-                            if self:backendAddress() ~= probe_addr then return end
+                            if SHARED.services.backend.backendAddress(self) ~= probe_addr then return end
                             if self._conn_pending then return end
                             self._health_ok = ok and true or false
                             Safe.safe(function()
                                 ActivityStatus.setBase(ActivityStatus.statusText(self._health_ok), self._health_ok)
                             end)
                             -- 之前连通过、这次却连不上：给一次不遮挡的软提示。
-                            if not ok then self:notifyBackendSoftDownOnce() end
+                            if not ok then SHARED.services.backend.notifyBackendSoftDownOnce(self) end
                         end)
                     end
                 else
@@ -133,7 +132,7 @@ function M.setup(env)
         -- 先立刻测一次连接
         Timer.after(Timer.key_for(self, "tick"), 0.5, tick)
     end
-    function XRead:_stopHomeTicker()
+    api.stopHomeTicker = function(self)
         if self._home_timer then
             Timer.cancel(Timer.key_for(self, "tick"))
             self._home_timer = nil

@@ -149,12 +149,12 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
             if _base_after then Safe.safe(_base_after) end
             if isComic(book) then
                 -- 漫画换章后连续点击/滑动还有残余翻页事件，单靠一次 GotoPage 会被推走。
-                self:_armComicLanding(index, land)
+                SHARED.services.comic_landing._armComicLanding(self, index, land)
             end
             if land == "end" then
-                guard(function() self:_landingAtChapterEnd(index) end)
+                guard(function() SHARED.services.comic_landing._landingAtChapterEnd(self, index) end)
             else
-                guard(function() self:_landingAtChapterStart(index, true) end)
+                guard(function() SHARED.services.comic_landing._landingAtChapterStart(self, index, true) end)
             end
         end
     end
@@ -283,7 +283,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
         -- watch 侧认 isComic 改走漫画通道）。没有 fork 的老环境保留原同步兜底。
         local defer_ok = false
         guard(function()
-            self:_prefetchCurrentContent(book, chapters, index, true)
+            SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, index, true)
             local k = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
             defer_ok = SHARED._prefetch_tasks and SHARED._prefetch_tasks[k] ~= nil
         end)
@@ -511,7 +511,7 @@ function XRead:openAtChapter(book, chapters, index, after_open, land)
 -- 首页/书架留在窗口栈当底衬：ReaderUI 是 covers_fullscreen 的，盖上去不会被画出来；先关掉会露一帧文件管理器
 -- （真机表现为点书闪一下 xread_books 目录）；返回时直接复用，也不用重取书架。
 -- 正文点「上一章」时缓存命中直接拼进文档秒开；失败静默，下次开书再补。
-    self:_precachePrevChapter(book, chapters, index)
+    SHARED.services.prefetch._precachePrevChapter(self, book, chapters, index)
     UIManager:nextTick(function()
         local n, freed = cleanupOldBatches(book, index)
         if n > 0 then

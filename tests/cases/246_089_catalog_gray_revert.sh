@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-246 0.8.9：回退目录页右侧 0xF4 浅灰底纹，恢复 Blitbuffer.COLOR_GRAY_E（0xEE）底板
+# TC-246 0.8.9：回退目录页右侧 0xF4 浅灰底纹，恢复并加深 Blitbuffer.COLOR_GRAY_D（0xDD）底板
 CASE_ID="246_089_catalog_gray_revert"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -12,14 +12,14 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.8.9"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.8.9"
 
 cv = read("xread/book/catalog_view.lua")
 assert "LIST_GAP_BG" not in cv, "catalog_view.lua 仍残留 0.8.6 的 LIST_GAP_BG 底板变量"
 assert "colorFromRGBA(0xF4" not in cv, "catalog_view.lua 仍残留 0xF4 浅灰底板特判"
-assert "background = Blitbuffer.COLOR_GRAY_E," in cv, "目录右侧底板未回退到 Blitbuffer.COLOR_GRAY_E"
-assert "background = Blitbuffer.COLOR_GRAY_E," in cv.split("local right = FrameContainer:new{", 1)[1][:300], \
-    "目录右侧 FrameContainer 底板未恢复 COLOR_GRAY_E"
+assert "background = Blitbuffer.COLOR_GRAY_D," in cv, "目录右侧底板未加深到 Blitbuffer.COLOR_GRAY_D"
+assert "background = Blitbuffer.COLOR_GRAY_D," in cv.split("local right = FrameContainer:new{", 1)[1][:300], \
+    "目录右侧 FrameContainer 底板未加深 COLOR_GRAY_D"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / "xread/book/catalog_view.lua")],

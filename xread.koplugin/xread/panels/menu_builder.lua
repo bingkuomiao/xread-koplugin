@@ -19,6 +19,18 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
 local MenuBuilder = {}
+local function no_bar_scroll(body, w, h)
+    local ok, ScrollableContainer = Safe.probe(require, "ui/widget/container/scrollablecontainer")
+    if not ok or not ScrollableContainer then return nil end
+    local NoBar = ScrollableContainer:extend{}; function NoBar:initState()
+        ScrollableContainer.initState(self)
+        self._v_scroll_bar, self._h_scroll_bar = nil, nil
+        self._crop_w, self._crop_h, self._crop_dx = self.dimen.w, self.dimen.h, 0
+        self._max_scroll_offset_x = 0
+        self._max_scroll_offset_y = math.max(0, self[1]:getSize().h - self.dimen.h)
+    end
+    return NoBar:new{ dimen = Geom:new{ w = w, h = h }, body }
+end
 local Divider = Widget:extend{
     line_w = 1, inset_left = 0, inset_right = 0,
     color = Blitbuffer.COLOR_GRAY_D,
@@ -33,11 +45,7 @@ function Divider:paintTo(bb, x, y)
     end
 end
 function MenuBuilder.divider(width, inset_left, inset_right)
-    return Divider:new{
-        line_w = width or 1,
-        inset_left = inset_left or 0,
-        inset_right = inset_right or 0,
-    }
+    return Divider:new{ line_w = width or 1, inset_left = inset_left or 0, inset_right = inset_right or 0 }
 end
 function MenuBuilder.new(spec)
     local B = {}
@@ -53,17 +61,12 @@ function MenuBuilder.new(spec)
     B.label_w, B.ctl_w = label_w, ctl_w
     function B.group_title(text)
         local vg = VerticalGroup:new{ align = "left" }
-        vg[#vg + 1] = VerticalSpan:new{ width = title.gap_top or 0 }
-        vg[#vg + 1] = TextWidget:new{
-            text = text,
-            face = faces.group,
-            bold = true,
-            fgcolor = Blitbuffer.COLOR_BLACK,
-            max_width = title.max_width or inner_w,
-        }
-        if (title.gap_bottom or 0) > 0 then
-            vg[#vg + 1] = VerticalSpan:new{ width = title.gap_bottom }
-        end
+        local gap_top = title.gap_top or 0
+        if gap_top > 0 then vg[#vg + 1] = VerticalSpan:new{ width = gap_top } end
+        vg[#vg + 1] = TextWidget:new{ text = text, face = faces.group, bold = true,
+            fgcolor = Blitbuffer.COLOR_BLACK, max_width = title.max_width or inner_w }
+        local gap_bottom = title.gap_bottom or 0
+        if gap_bottom > 0 then vg[#vg + 1] = VerticalSpan:new{ width = gap_bottom } end
         return vg
     end
     --- 卡片内行与行之间的 1px 分隔线（左右各留 hpad）。
@@ -132,8 +135,7 @@ function MenuBuilder.new(spec)
     end
     function ParamRow:setValue(value)
         self.value = value
-        local value_text = tostring(value or "")
-        if self.arrow then value_text = value_text .. "   ›" end
+        local value_text = tostring(value or "") .. (self.arrow and "   ›" or "")
         if self.value_widget then self.value_widget:setText(value_text) end
     end
     function ParamRow:setLabel(label)
@@ -143,9 +145,7 @@ function MenuBuilder.new(spec)
     function ParamRow:setSelected(selected)
         self.selected = selected == true
         local frame = self[1]
-        if frame then
-            frame.background = self.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE
-        end
+        if frame then frame.background = self.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE end
     end
     function ParamRow:paintTo(bb, x, y)
         if not self._pos_logged then
@@ -160,6 +160,7 @@ function MenuBuilder.new(spec)
                 end
             end)
         end
+        self._screen_rect = Geom:new{ x = math.floor(x), y = math.floor(y), w = self.dimen.w, h = self.height or self.dimen.h }
         return InputContainer.paintTo(self, bb, x, y)
     end
     B.ParamRow = ParamRow
@@ -188,24 +189,20 @@ function MenuBuilder.new(spec)
     B.card_panel = MenuBuilder.card_panel
     return B
 end
-function MenuBuilder.layout()
+function MenuBuilder.layout(opts)
+    local fullscreen = type(opts) == "table" and opts.fullscreen == true
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local W = math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))
-    local pad = Screen:scaleBySize(18)
+    local W = fullscreen and sw or math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))
+    local pad = Screen:scaleBySize(fullscreen and 24 or 18)
     local inner_w = W - pad * 2
     local hpad = Screen:scaleBySize(16)
     local content_w = inner_w - 2 * hpad
-    local row_h = math.max(Screen:scaleBySize(44),
-        math.min(Screen:scaleBySize(58), math.floor(sh * 0.05)))
-    return {
-        sw = sw, sh = sh, W = W, pad = pad,
+    local row_h = math.max(Screen:scaleBySize(44), math.min(Screen:scaleBySize(58), math.floor(sh * 0.05)))
+    return { sw = sw, sh = sh, W = W, pad = pad,
         inner_w = inner_w, hpad = hpad, content_w = content_w, row_h = row_h,
-        face_title = Font:getFace("cfont", 24),
-        face_group = Font:getFace("cfont", 17),
-        face_row = Font:getFace("cfont", 19),
-        face_value = Font:getFace("cfont", 18),
-        face_hint = Font:getFace("smallinfofont", 14),
-    }
+        face_title = Font:getFace("cfont", 24), face_group = Font:getFace("cfont", 17),
+        face_row = Font:getFace("cfont", 19), face_value = Font:getFace("cfont", 18),
+        face_hint = Font:getFace("smallinfofont", 14) }
 end
 function MenuBuilder.panel_header(opts)
     local inner_w = opts.inner_w
@@ -225,12 +222,9 @@ function MenuBuilder.panel_header(opts)
     local top_pad = opts.top_pad or 0
     if top_pad > 0 then box[#box + 1] = VerticalSpan:new{ width = top_pad } end
     local row = HorizontalGroup:new{ align = "center",
-        HorizontalSpan:new{ width = title_left },
-        title_tw, HorizontalSpan:new{ width = stretch },
+        HorizontalSpan:new{ width = title_left }, title_tw, HorizontalSpan:new{ width = stretch },
         UICommon.closeButtonAtEdge(opts.on_close, opts.close_edge or opts.pad or 0, close_w) }
-    if right_margin > 0 then
-        row[#row + 1] = HorizontalSpan:new{ width = right_margin }
-    end
+    if right_margin > 0 then row[#row + 1] = HorizontalSpan:new{ width = right_margin } end
     box[#box + 1] = row
     if opts.divider ~= false then
         box[#box + 1] = VerticalSpan:new{ width = opts.gap_top or Screen:scaleBySize(14) }
@@ -247,10 +241,10 @@ function MenuBuilder.panel_header(opts)
 end
 function MenuBuilder.card_panel(opts)
     local inner_w, pad, sh = opts.inner_w, opts.pad, opts.sh
-    local line_left = opts.line_left
-    if line_left == nil then line_left = -pad end
-    local line_right = opts.line_right
-    if line_right == nil then line_right = -pad end
+    local fullscreen = opts.fullscreen == true
+    local vpad = fullscreen and Screen:scaleBySize(12) or pad
+    local line_left = opts.line_left or -pad
+    local line_right = opts.line_right or -pad
     local header = MenuBuilder.panel_header{
         title = opts.title, inner_w = inner_w, pad = pad,
         face_title = opts.face_title, on_close = opts.on_close,
@@ -263,45 +257,40 @@ function MenuBuilder.card_panel(opts)
     local box = VerticalGroup:new{ align = "left", header, opts.rows }
     local panel_h = opts.panel_h
     local ok_size, body_size = Safe.safe(function() return box:getSize() end)
-    if not panel_h then
-        panel_h = ok_size and body_size and (body_size.h + pad * 2 + 2)
-            or math.floor(sh * 0.56)
-        panel_h = math.min(sh, panel_h)
+    if fullscreen then panel_h = sh
+    elseif not panel_h then
+        panel_h = math.min(sh, ok_size and body_size and (body_size.h + pad * 2 + 2) or math.floor(sh * 0.56))
     end
-    local max_body_h = math.max(1, panel_h - pad * 2)
+    local max_body_h = math.max(1, panel_h - vpad * 2)
     local body = box
     if ok_size and body_size and body_size.h > max_body_h then
-        local ok_sc, ScrollableContainer = Safe.probe(require, "ui/widget/container/scrollablecontainer")
-        if ok_sc and ScrollableContainer then
-            body = ScrollableContainer:new{
-                dimen = Geom:new{ w = inner_w, h = max_body_h },
-                _show_v_scrollbar = true,
-                _show_h_scrollbar = false,
-                box,
-            }
+        local sc = fullscreen and no_bar_scroll(box, inner_w, max_body_h)
+        if not sc then
+            local ok_sc, ScrollableContainer = Safe.probe(require, "ui/widget/container/scrollablecontainer")
+            if ok_sc and ScrollableContainer then
+                sc = ScrollableContainer:new{ dimen = Geom:new{ w = inner_w, h = max_body_h },
+                    _show_v_scrollbar = not fullscreen, _show_h_scrollbar = false, box }
+            end
         end
+        if sc then body = sc end
     end
-    local edge = opts.edge == true
+    local edge = opts.edge == true or fullscreen
     local W = opts.W or inner_w + pad * 2
-    local frame = FrameContainer:new{
-        bordersize = edge and 0 or 2, radius = edge and 0 or 8,
-        padding = pad,
-        background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK,
-        body,
+    local frame = fullscreen and FrameContainer:new{
+        bordersize = 0, radius = 0, padding = 0, padding_left = pad, padding_right = pad,
+        padding_top = vpad, padding_bottom = vpad,
+        background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK, body,
+    } or FrameContainer:new{
+        bordersize = edge and 0 or 2, radius = edge and 0 or 8, padding = pad,
+        background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK, body,
     }
     frame.width, frame.height = W, panel_h
     local base_get_size = FrameContainer.getSize
-    frame.getSize = function(self)
-        base_get_size(self)
-        return Geom:new{ w = W, h = panel_h }
-    end
+    frame.getSize = function(self) base_get_size(self); return Geom:new{ w = W, h = panel_h } end
     local Modal = require("xread.uikit.modal")
-    return Modal.show{
-        frame = frame,
-        align = edge and "top" or nil,
-        margin = edge and 0 or Screen:scaleBySize(12),
-        on_close = opts.on_close,
-    }
+    return Modal.show{ frame = frame, align = edge and "top" or nil,
+        margin = edge and 0 or Screen:scaleBySize(12), on_close = opts.on_close,
+        fullscreen_blank_close = fullscreen, dim_backdrop = not fullscreen }
 end
 local SegItem = InputContainer:extend{
     text = nil, key = nil, width = nil, height = nil, active = false, on_tap = nil,
@@ -373,38 +362,50 @@ function MenuBuilder.segmented(opts)
 end
 function MenuBuilder.show_panel(opts)
     local inner_w, pad, sh = opts.inner_w, opts.pad, opts.sh
+    local fullscreen = opts.fullscreen == true
+    local vpad = fullscreen and Screen:scaleBySize(12) or pad
     local card_box = VerticalGroup:new{ align = "left" }
-    local title_tw = TextWidget:new{
-        text = opts.title or "", face = opts.face_title, bold = true,
-        fgcolor = Blitbuffer.COLOR_BLACK,
-    }
+    local title_tw = TextWidget:new{ text = opts.title or "", face = opts.face_title,
+        bold = true, fgcolor = Blitbuffer.COLOR_BLACK }
     local close_w = UICommon.closeButtonSize()
-    local stretch = inner_w - title_tw:getSize().w - close_w - (opts.title_extra or 0)
-    if stretch < 0 then stretch = 0 end
-    card_box[#card_box + 1] = HorizontalGroup:new{ align = "center",
-        title_tw, HorizontalSpan:new{ width = stretch },
-        UICommon.closeButtonAtEdge(opts.on_close, pad, close_w) }
+    local close_btn = UICommon.closeButtonAtEdge(opts.on_close, pad, close_w)
+    local stretch = math.max(0, inner_w - title_tw:getSize().w - close_w - pad - (opts.title_extra or 0))
+    card_box[#card_box + 1] = HorizontalGroup:new{ align = "center", title_tw,
+        HorizontalSpan:new{ width = stretch }, close_btn }
     card_box[#card_box + 1] = opts.rows
     local body = card_box
-    local max_body_h = sh - pad * 2 - Screen:scaleBySize(48)
+    local max_body_h = fullscreen and math.max(1, sh - vpad * 2)
+        or (sh - pad * 2 - Screen:scaleBySize(48))
     local ok_size, card_size = Safe.safe(function() return card_box:getSize() end)
     if ok_size and card_size and tonumber(card_size.h) and card_size.h > max_body_h then
-        local ok_scroll, ScrollableContainer = Safe.probe(require, "ui/widget/container/scrollablecontainer")
-        if ok_scroll and ScrollableContainer then
-            body = ScrollableContainer:new{
-                dimen = Geom:new{ w = inner_w, h = math.max(1, max_body_h) },
-                _show_v_scrollbar = true,
-                _show_h_scrollbar = not opts.hide_h_scrollbar,
-                card_box,
-            }
+        local sc = fullscreen and no_bar_scroll(card_box, inner_w, max_body_h)
+        if not sc then
+            local ok_scroll, ScrollableContainer = Safe.probe(require, "ui/widget/container/scrollablecontainer")
+            if ok_scroll and ScrollableContainer then
+                sc = ScrollableContainer:new{ dimen = Geom:new{ w = inner_w, h = math.max(1, max_body_h) },
+                    _show_v_scrollbar = not fullscreen,
+                    _show_h_scrollbar = not fullscreen and not opts.hide_h_scrollbar, card_box }
+            end
         end
+        if sc then body = sc end
     end
-    local frame = FrameContainer:new{
+    local sw = Screen:getWidth()
+    local frame = fullscreen and FrameContainer:new{
+        bordersize = 0, radius = 0, padding = 0, padding_left = pad, padding_right = pad,
+        padding_top = vpad, padding_bottom = vpad,
+        background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK, body,
+    } or FrameContainer:new{
         bordersize = 2, radius = 8, padding = pad,
-        background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK,
-        body,
+        background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK, body,
     }
+    if fullscreen then
+        frame.width, frame.height = sw, sh
+        local base_get_size = FrameContainer.getSize
+        frame.getSize = function(self) base_get_size(self); return Geom:new{ w = sw, h = sh } end
+    end
     local Modal = require("xread.uikit.modal")
-    return Modal.show{ frame = frame, on_close = opts.on_close }
+    return Modal.show{ frame = frame, on_close = opts.on_close, align = fullscreen and "top" or nil,
+        margin = fullscreen and 0 or nil, fullscreen_blank_close = fullscreen,
+        dim_backdrop = not fullscreen }
 end
 return MenuBuilder

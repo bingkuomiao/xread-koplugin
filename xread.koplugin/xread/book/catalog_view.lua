@@ -52,6 +52,7 @@ local CatalogView = FocusManager:extend{
     on_order_toggle = nil,    -- function(next_order) 点倒序/正序按钮时切顺序
     selected_index = nil,     -- 刚点选、正在跳转的章节（1 基，chapters 真实下标）
     on_page_changed = nil,
+    swipe_reverse = false,   -- 0.8.22：false=上划上一页/下划下一页；true=下划上一页/上划下一页
     cache_fn = nil,          -- function(chapter_index) → "active" | "cached" | nil
     on_cache_changed = nil,  -- function(page) 状态变化时重建页面
 }
@@ -109,9 +110,6 @@ end
 function CatalogView.totalNo(chapters, total)
     return ChapterNo.total(chapters, total)
 end
--- 目录行四态白天源色（夜间整屏反色后自动对应，视觉重量同步减一档）：
--- 在读 0x77 底反白字 + 0x55 细边；正在下 0xBB 底黑字；已缓存 0xDD 底黑字；普通白底黑字。
--- 色阶 0x77 → 0xBB → 0xDD → 0xFF；夜间反色后为 0x88 / 0x44 / 0x22 / 黑底，层次不变。
 local ChapterRow = InputContainer:extend{
     text = nil, width = nil, height = nil, gap = 0,
     chapter_index = nil,      -- 对应 chapters 的真实下标，供局部刷新查状态
@@ -231,7 +229,7 @@ function ChapterRow:onTap()
     return true
 end
 function ChapterRow:onFocus()
-    -- 只给普通章（白底）加聚焦底色；三态（黑/深灰/中灰底）都不能被覆盖。
+    -- 只给普通章（浅灰底）加聚焦底色；三态（黑/深灰/中灰底）都不能被覆盖。
     local special = self.is_current or self.is_selected
         or self.cache_state == "active" or self.cache_state == "cached"
     if not special then
@@ -241,7 +239,8 @@ function ChapterRow:onFocus()
     return true
 end
 function ChapterRow:onUnfocus()
-    self.frame.background = (self:colors())
+    local bg = self:colors()
+    self.frame.background = bg
     UIManager:setDirty(self, "ui")
     return true
 end
@@ -314,7 +313,7 @@ function CatalogView:init()
         bold = true,
         max_width = L.right_w - scaled(140),
     }
-    -- 右上「共 N 章」计数（toc-kit 的 .toc__count），弱化灰色。
+    -- 右上「共 N 章」计数：真机反馈灰色偏浅，统一纯黑。
     -- 0.6.297：页头总数与左栏/页尾同口径——最后一条的编号（无编号条目不计），
     -- 解析不到才回退后端 totalChapterNum。
     local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
@@ -322,7 +321,7 @@ function CatalogView:init()
     local count_widget = TextWidget:new{
         text = CatalogView.countLabel(total_chapters, is_comic),
         face = Font:getFace("cfont", scaled(12)),
-        fgcolor = Blitbuffer.COLOR_GRAY_6,
+        fgcolor = Blitbuffer.COLOR_BLACK,
         max_width = scaled(120),
     }
     local header_fill = math.max(scaled(8),
@@ -399,7 +398,7 @@ function CatalogView:init()
     local author_widget = TextWidget:new{
         text = author_name,
         face = Font:getFace("cfont", scaled(13)),
-        fgcolor = Blitbuffer.COLOR_GRAY_6,
+        fgcolor = Blitbuffer.COLOR_BLACK,
         max_width = inner_left_w,
     }
     local total = tonumber(self.book.totalChapterNum) or #chapters
@@ -408,7 +407,7 @@ function CatalogView:init()
     local progress_widget = TextWidget:new{
         text = T(_("已读 %1/%2"), tostring(dur_read), tostring(dur_total)),
         face = Font:getFace("cfont", scaled(12)),
-        fgcolor = Blitbuffer.COLOR_GRAY_6,
+        fgcolor = Blitbuffer.COLOR_BLACK,
         max_width = inner_left_w,
     }
     local btn_w = inner_left_w
@@ -515,7 +514,7 @@ function CatalogView:init()
     self._grid_filler = grid_filler_span
     local right = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
-        background = Blitbuffer.COLOR_GRAY_E,
+        background = Blitbuffer.COLOR_GRAY_D,
         width = L.right_w, height = L.body_h,
         VerticalGroup:new{
             align = "left",
@@ -802,7 +801,9 @@ function CatalogView:onCatalogSwipe(_, ges)
         return true
     end
     if dir ~= "north" and dir ~= "south" then return false end
-    local target = (tonumber(self.page) or 1) + (dir == "north" and -1 or 1)
+    local step = (dir == "north") and -1 or 1
+    if self.swipe_reverse == true then step = -step end
+    local target = (tonumber(self.page) or 1) + step
     if target < 1 or target > (self.page_count or 1) then return true end
     self:onPageChanged(target)
     return true

@@ -20,7 +20,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.7.92"
 
 # 1) 壁纸同步严格镜像
 sync = read("xread/menus/wallpaper_sync.lua")
@@ -34,7 +34,7 @@ assert "removePath(p .. \"/\" .. name)" in sync, "子目录未递归清理"
 
 update = read("xread/menus/update.lua")
 wallpaper = read("xread/menus/update_wallpaper.lua")
-assert "删除多余 %3 个" in wallpaper, "同步完成提示未包含删除数量"
+assert "删除 %3 张" in wallpaper and "删除多余 %3 个" not in wallpaper, "同步完成提示未改为删除 N 张"
 assert "tostring(result.removed or 0)" in wallpaper, "完成提示未读取 removed"
 assert "并删除本机多余文件" in update, "插件管理页说明未同步严格镜像语义"
 

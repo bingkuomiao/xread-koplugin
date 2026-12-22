@@ -1,6 +1,5 @@
 -- xread/quick/local_books.lua —— 本地书架与本地书打开链路（自 feature_quick_actions 拆出）。
 local Autotest = require("xread.core.autotest")
-local BookExport = require("xread.book.book_export")
 local Context = require("xread.core.context")
 local Err = require("xread.core.err")
 local MessageBox = require("xread.panels.message_box")
@@ -15,9 +14,10 @@ local LocalIndex = require("xread.quick.local_index")
 local Timer = require("xread.core.timer")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead; local _whenReaderPainted
+    local XRead = env.XRead; local _whenReaderPainted; local api = {}
     local SHARED = env.SHARED
-    function XRead:openLocalBook(path, after_open)
+    local BookExport = env.Ctx and env.Ctx.BookExport
+    function api.openLocalBook(self, path, after_open)
         if not path or path == "" then
             if after_open then after_open() end
             return
@@ -78,7 +78,7 @@ function M.setup(env)
     end
     -- 本地书架，用户想直接回首页得再点几层。这里给该阅读器实例挂一个 onClose 前置： 只要这本是从本地书架打开的，就改走 closeBookToHome。
     -- 注意：closeBookToHome 内部会调 ui:onHome / ui:onClose，用 _local_exit_busy 防止递归。
-    function XRead:_installLocalExitHome()
+    function api._installLocalExitHome(self)
         local ui = Context.current(self)
         if not ui or ui._xread_local_exit_hooked then return end
         ui._xread_local_exit_hooked = true
@@ -113,8 +113,7 @@ function M.setup(env)
         return lfs.attributes(p, "mode") == "file" and p or nil
     end
     --- 本地 EPUB 对应的「我的书架」条目（按导出文件名反查，名字规则在 BookExport 里）
-    --- 本地 EPUB 对应的「我的书架」条目（按导出文件名反查，名字规则在 BookExport 里）
-    function XRead:localShelfBook(name)
+    function api.localShelfBook(self, name)
         if not name or name == "" then return nil end
         local ok, books = Err.safe("misc", "quick.shelf.load", nil, function() return self.meta_cache:getShelf() end)
         if not ok or type(books) ~= "table" then return nil end
@@ -127,7 +126,7 @@ function M.setup(env)
     end
     -- - 把「我的书架」那本书的封面存到本地 EPUB 旁边（有缓存直接拷，没有就异步抓一次）。 存成文件而不是每次都去封面缓存里找：缓存按尺寸命名、还会被清，
     -- 本地书是长期文件，封面得跟着它一起在。
-    function XRead:saveLocalCover(book, epub_path, callback)
+    function api.saveLocalCover(self, book, epub_path, callback)
         local function done(p) if callback then Err.safe("misc", "quick.callback.p", nil, callback, p) end end
         if not book or not epub_path or epub_path == "" then return done(nil) end
         local existing = localCoverOf(epub_path)
@@ -150,15 +149,14 @@ function M.setup(env)
         local cached
         Err.safe("misc", "quick.cover.path", nil, function() cached = self.cover_cache:anyPathFor(book) end)
         if cached then return write(cached) end
-        if type(self._fetchCoverAsync) ~= "function" then return done(nil) end
+        if not SHARED.services.cover then return done(nil) end
         local ok = Err.safe("misc", "quick.cover.prepare", nil, function()
-            self:_fetchCoverAsync(book, LOCAL_COVER_W, LOCAL_COVER_H, write)
+            SHARED.services.cover._fetchCoverAsync(self, book, LOCAL_COVER_W, LOCAL_COVER_H, write)
         end)
         if not ok then done(nil) end
     end
     -- 「本地阅读」：本机导出的书（正文「下载」导出的 EPUB）用书架同款网格页展示， 标题就叫「本地阅读」。以前是一个竖排列表弹窗，跟书架风格不统一。
-    -- 「本地阅读」：本机导出的书（正文「下载」导出的 EPUB）用书架同款网格页展示， 标题就叫「本地阅读」。以前是一个竖排列表弹窗，跟书架风格不统一。
-    function XRead:showLocalBooks()
+    function api.showLocalBooks(self)
         if type(self.hideKindleStatusBar) == "function" then
             Err.safe("misc", "quick.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
         end
@@ -191,7 +189,7 @@ function M.setup(env)
             miui_books[i] = mbook
             -- 没有随书封面：先借「我的书架」同名的封面；连缓存都没有就排队异步抓
             if not mbook.cover_path then
-                local shelf_book = self:localShelfBook(title)
+                local shelf_book = api.localShelfBook(self, title)
                 if shelf_book then
                     local cached
                     Err.safe("misc", "quick.cover.path.shelf", nil, function() cached = self.cover_cache:anyPathFor(shelf_book) end)
@@ -240,7 +238,7 @@ function M.setup(env)
                         tostring(view and not view._closed), tostring(path))
                     Autotest.flush()
                 end
-                self:openLocalBook(path, function()
+                api.openLocalBook(self, path, function()
                     if Autotest.enabled() then
                         Autotest.log("local_open reader_ready close_shelf=1")
                         Autotest.flush()
@@ -250,7 +248,7 @@ function M.setup(env)
             end,
             -- 长按删本地文件：本地书架以前没有任何删除入口， 只能去 KOReader 文件管理器里自己翻目录。
             on_hold = function(mbook)
-                self:confirmDeleteLocalBook(mbook and mbook._xread_local)
+                api.confirmDeleteLocalBook(self, mbook and mbook._xread_local)
             end,
             on_back = function()
                 local back = self._local_back
@@ -270,7 +268,7 @@ function M.setup(env)
         if #pending_cover > 0 then
             Timer.fire("local_books", 0.4, function()
                 for _i, item in ipairs(pending_cover) do
-                    self:saveLocalCover(item.shelf, item.mbook._xread_local, function(path)
+                    api.saveLocalCover(self, item.shelf, item.mbook._xread_local, function(path)
                         if not path then return end
                         item.mbook.cover_path = path
                         local v = self._local_view
@@ -283,8 +281,7 @@ function M.setup(env)
         end
     end
     --- 删除本地导出的 EPUB（连同随附封面），只动本机文件，不动服务器上的书。
-    --- 删除本地导出的 EPUB（连同随附封面），只动本机文件，不动服务器上的书。
-    function XRead:confirmDeleteLocalBook(path)
+    function api.confirmDeleteLocalBook(self, path)
         path = tostring(path or "")
         if path == "" then return end
         -- 0.6.229：只有「这张确认框还在屏幕上」才挡重复弹出。 旧做法按路径记 2s 防重入，框被长按抬手误关后，用户还得等窗口过去； 直接问
@@ -318,12 +315,13 @@ function M.setup(env)
                     Autotest.flush()
                 end
                 -- 重开列表：删完立刻看到结果，不留一张点不开的空卡片
-                self:showLocalBooks()
+                api.showLocalBooks(self)
                 if not removed then self:showInfo(_("删除失败")) end
             end,
         }
         self._local_delete_box = box
         return box
     end
+    SHARED.services.local_books = api
 end
 return M

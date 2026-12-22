@@ -19,7 +19,7 @@ for rel in ("xread/home/home_date.lua", "xread/home/home_screen.lua", "xread/hom
 
 home = read("xread/home/home_screen.lua")
 assert 'date_text = HomeDate.format()' in home, "首页未使用统一农历日期"
-assert 'on_quick_panel = function() self:openShelf() end' in home, "首页快捷面板入口被误删"
+assert 'on_quick_panel = function() SHARED.services.shelf.openShelf(self) end' in home, "首页快捷面板入口被误删"
 
 ticker = read("xread/home/home_ticker.lua")
 assert 'HomeDate.format()' in ticker, "分钟心跳未同步农历日期"

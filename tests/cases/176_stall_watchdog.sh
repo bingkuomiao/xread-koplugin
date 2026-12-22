@@ -92,7 +92,7 @@ check("Timer.after(STALL_KEY, tick, tick_fn)" in body, "stall_watch 未自调度
 check("UIManager:scheduleIn" not in body, "stall_watch 用了裸 scheduleIn（R5 硬规则：走 core/timer）")
 
 # 时序：先 initLogTap（分流器决定落不落盘），再装看门狗
-i_tap = main.index("self:initLogTap()")
+i_tap = main.index("SHARED.services.settings_log.initLogTap(self)")
 i_watch = main.index("Perf.stall_watch()")
 check 	(i_tap < i_watch, "stall_watch 早于 initLogTap（此时 logger 分流器还没装，写不进文件）")
 

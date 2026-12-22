@@ -83,9 +83,11 @@ end
 local LOG_LEVEL_RANK = { debug = 3, normal = 2, warn = 1 }
 -- 只接管本插件自己的输出，KOReader 与其它插件的日志一条都不碰
 local LOG_TAP_PREFIX = { "xread", "[XRead]", "[XRead]" }
+-- 0.8.26：日志服务挂 SHARED.services.settings_log，不再占用 XRead 方法位。
+local api = {}
 -- log_tap 已在「设置读写」前声明（saveSetting 要同步级别）
 -- 返回释放的字节数；只删文件、不立刻重建，避免「清了又写一行」看起来没清干净。
-function XRead:clearDebugLog()
+function api.clearDebugLog()
     local freed = 0
     local paths = { Paths.debugLogPath(), Paths.debugLogPath() .. ".1" }
     for _i = 1, #paths do
@@ -121,11 +123,8 @@ local function log_level_of(settings)
     return nil
 end
 -- 当前级别："debug" | "normal" | "warn" | nil(关闭)
-function XRead:debugLogLevel()
-    return log_level_of(log_tap.settings or self.settings)
-end
-function XRead:debugLogEnabled()
-    return self:debugLogLevel() ~= nil
+function api.debugLogLevel()
+    return log_level_of(log_tap.settings or (SHARED.plugin and SHARED.plugin.settings))
 end
 -- 诊断日志单文件上限：超过就把当前文件挪成 .1（只保留 .1 一份，再满直接覆盖）。
 local LOG_MAX_BYTES = 2 * 1024 * 1024
@@ -200,8 +199,8 @@ local function log_tap_make(kind, rank, orig)
     end
 end
 -- 在 init 里调一次。装了之后插件所有 logger.* 都会进诊断日志文件。
-function XRead:initLogTap()
-    log_tap.settings = self.settings
+function api.initLogTap(plugin)
+    log_tap.settings = plugin.settings
     log_tap.path = Paths.debugLogPath()
     log_tap.mute = false -- 清除置于本轮静音，重启恢复
     if log_tap.installed then return end
@@ -218,7 +217,7 @@ function XRead:initLogTap()
     guard(function()
         local ver = "?"
         guard(function()
-            local ok_m, meta = probe(dofile, tostring(self.path) .. "/_meta.lua")
+            local ok_m, meta = probe(dofile, tostring(plugin.path) .. "/_meta.lua")
             if ok_m and type(meta) == "table" and meta.version then ver = tostring(meta.version) end
         end)
         log_append(string.format("%s === session start version=%s data=%s",
@@ -294,8 +293,8 @@ function XRead:initLogTap()
     end
 end
 -- 内部出口：need 是这条日志的最低级别
-function XRead:_logWrite(need, tag, fmt, ...)
-    local cur = self:debugLogLevel()
+function api.logWrite(need, tag, fmt, ...)
+    local cur = api.debugLogLevel()
     if not cur then return end
     if (LOG_LEVEL_RANK[cur] or 0) < (LOG_LEVEL_RANK[need] or 2) then return end
     local ok, line = guard(string.format, fmt, ...)
@@ -338,6 +337,8 @@ end
 SHARED.traceStart = traceStart
 M.traceStart = traceStart
 M.traceLine = traceLine
+SHARED.services.settings_log = api
+Plog.setWriter(api.logWrite)
 Plog.set(XRead, { traceLine = traceLine })  -- 0.6.255：dlog/tlog 家族出口登记（方法已下沉 core/plog）
 end
 return M

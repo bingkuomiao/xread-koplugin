@@ -6,7 +6,7 @@ local _ = require("gettext")
 local MU = require("xread.uikit.util")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead, Shared = env.XRead, env.SHARED
     function XRead:showAccountManage()
         local FormPanel = require("xread.panels.form_panel")
         local draft = self._account_draft
@@ -54,7 +54,7 @@ function M.setup(env)
                 self:saveSetting("password", d.password)
                 -- 用户名/密码改了：登录态与所有用到用户名的地方一起切过去
                 -- 延迟登录：让设置页/账号页先关掉，再在后台走登录（最长 12s，不能卡住关闭动作）
-                self:_syncCredentials(old_username, old_password, old_address, true)
+                Shared.services.backend._syncCredentials(self, old_username, old_password, old_address, true)
                 self._account_draft = nil
             end,
             on_after_close = function(changed)
@@ -64,7 +64,7 @@ function M.setup(env)
                 self._account_draft = nil
                 -- 0.7.14：账号/密码可能刚改过，关页时把连接状态补推一次顶栏
                 -- （重登结果是「已连接」的直接证据，不必等首页心跳或进书）。
-                self:flushConnStatus("account_page")
+                Shared.services.backend.flushConnStatus(self, "account_page")
             end,
         }
     end

@@ -250,12 +250,29 @@ local function chapterHtmlHead(title)
         .. 'p { text-indent: 2em; margin: 0; }'
         .. '</style></head><body>'
 end
+-- 清理段首/段尾的 ASCII 与 Unicode 空白（含中文全角空格 U+3000、NBSP 等）。
+-- 段落缩进统一由 CSS text-indent 控制，源文本自带缩进必须先剔除，否则会叠成 4em/6em。
+local function trimUnicodeSpaces(s)
+    s = tostring(s or "")
+    local prev
+    repeat
+        prev = s
+        s = s:gsub("^[ \t\r\n\f\v]+", ""):gsub("[ \t\r\n\f\v]+$", "")
+        s = s:gsub("^\227\128\128", ""):gsub("\227\128\128$", "")
+        s = s:gsub("^\194\160", ""):gsub("\194\160$", "")
+        s = s:gsub("^\226\128[\128-\138]", ""):gsub("\226\128[\128-\138]$", "")
+        s = s:gsub("^\226\128\175", ""):gsub("\226\128\175$", "")
+        s = s:gsub("^\226\129\159", ""):gsub("\226\129\159$", "")
+        s = s:gsub("^\239\187\191", ""):gsub("\239\187\191$", "")
+    until s == prev
+    return s
+end
 local function textToHtmlParas(text)
     local body = tostring(text or "")
     if SHARED.zh_mode == "s" or SHARED.zh_mode == "t" then body = zhText(body) end
     local out = {}
     for line in body:gmatch("[^\n]+") do
-        line = line:gsub("^%s+", ""):gsub("%s+$", "")
+        line = trimUnicodeSpaces(line)
         if line ~= "" then out[#out + 1] = "<p>" .. htmlEscape(line) .. "</p>" end
     end
     return table.concat(out, "\n")
@@ -369,6 +386,18 @@ local function isComic(book)
     local ok, v = Err.safe("misc", "main.comic.detect", nil,
         function() return isComicBook(book) end)
     return (ok and v) and true or false
+end
+local function isLocalBook(book, local_reading)
+    if local_reading then return true end
+    if type(book) ~= "table" then return false end
+    if book.isLocal == true or book.local_file == true or book.localFile == true then return true end
+    local url = tostring(book.bookUrl or book.url or ""):lower()
+    if url:match("^local[-_]") or url:match("^file:") or url:match("^/") then return true end
+    local origin = tostring(book.origin or ""):lower()
+    if origin:match("^local") or origin:match("^file") then return true end
+    local origin_name = tostring(book.originName or "")
+    if origin_name:find("本地", 1, true) then return true end
+    return false
 end
 local function fileSize(path)
     if not path then return 0 end
@@ -562,6 +591,7 @@ M.comicMarkPath = comicMarkPath
 M.writeComicMark = writeComicMark
 M.isComicBook = isComicBook
 M.isComic = isComic
+M.isLocalBook = isLocalBook
 M.fileSize = fileSize
 M.disableEndPopup = disableEndPopup
 M.restoreEndPopup = restoreEndPopup

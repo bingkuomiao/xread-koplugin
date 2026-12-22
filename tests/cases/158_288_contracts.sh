@@ -52,7 +52,7 @@ assert "local Ctx = env.Ctx" in cat, "catalog 没接住 env.Ctx"
 # ---------- 3) 两个委托已下沉，且不许在 main 复活 ----------
 for fn in ("chapterCacheState", "_notifyCatalogCache"):
     assert ("function XRead:%s(" % fn) not in mc, f"main 又把 {fn} 写回来了"
-    assert ("function XRead:%s(" % fn) in cat, f"catalog 里没有 {fn}"
+    assert ("function api.%s(self" % fn) in cat, f"catalog 里没有 {fn}"
 assert 'require("xread.cache.chapter_state")' not in mc, "main 又静态 require 了 chapter_state"
 # catalog 里必须是懒加载（加载期不引 feature 层，避免装配顺序坑）
 assert "local function chapterState()" in cat, "catalog 没有 chapterState 懒加载器"

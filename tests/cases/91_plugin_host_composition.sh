@@ -93,8 +93,8 @@ for name in ('reapSubProcess', 'readPluginVersion', 'pageChapterIndex', 'chapter
 check('xread[/\\\\]core[/\\\\]' in util, 'readPluginVersion 未按 xread/core 上两级定位插件根')
 check('function XRead:_spawnNetTask' in feedback, 'feedback 未接住后台网络任务')
 check('function XRead:_scheduleNetJob' in feedback, 'feedback 未接住网络调度')
-check('function XRead:openShelf' in shelf, 'openShelf 未迁入 bookshelf_view')
-check('function XRead:_refreshShelfInBackground' in shelf, '书架后台刷新未迁入 bookshelf_view')
+check('function api.openShelf(self)' in shelf, 'openShelf 未迁入 bookshelf_view 的 shelf 服务')
+check('function api._refreshShelfInBackground(self)' in shelf, '书架后台刷新未迁入 bookshelf_view 的 shelf 服务')
 vm = re.search(r'version\s*=\s*"([0-9.]+)"', meta)
 check(vm and tuple(int(x) for x in vm.group(1).split('.')) >= (0, 6, 218), '版本早于 0.6.218')
 

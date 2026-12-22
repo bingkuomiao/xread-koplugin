@@ -58,7 +58,7 @@ local CORE_SPECS = {
     {
         name = "backend",
         module = "xread.net.backend",
-        deps = { "XRead", "BackendProbe", "MessageBox", "readable_error",
+        deps = { "XRead", "BackendProbe", "MessageBox", "readable_error", "SHARED",
             "readable_error_parts", "ActivityStatus" },
     },
     {
@@ -132,10 +132,10 @@ local FEATURE_SPECS = {
     { name = "feature_home", module = "xread.feature.feature_home",
       deps = { "XRead", "SHARED", "BackendProbe", "Ctx" } },
     { name = "feature_font", module = "xread.feature.feature_font",
-      deps = { "XRead" } },
+      deps = { "XRead", "SHARED" } },
     { name = "feature_quick_actions", module = "xread.feature.feature_quick_actions",
       -- 0.6.286（286-C）：BG / stopBg 已归 xread/bg_state，feature 自己 require。
-      deps = { "XRead", "SHARED", "pageChapterIndex",
+      deps = { "XRead", "SHARED", "Ctx", "pageChapterIndex",
                "chapterTitleAgrees", "fileSize", "disableEndPopup", "restoreEndPopup",
                "hotReload" } },
     { name = "feature_menus", module = "xread.feature.feature_menus",

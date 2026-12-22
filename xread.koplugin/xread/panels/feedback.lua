@@ -12,7 +12,7 @@ local Timer = require("xread.core.timer")
 local Subproc = require("xread.core.subproc")
 local M = {}
 function M.attach(XRead, env)
-    local reapSubProcessAsync = env.reapSubProcessAsync
+    local reapSubProcessAsync, Shared = env.reapSubProcessAsync, env.SHARED
     -- ---------- UI 辅助 ----------
     -- 统一提示：所有 InfoMessage 都从这里出，保证样式（白底黑边黑字居中）一致。
     --
@@ -122,7 +122,7 @@ function M.attach(XRead, env)
         local function attempt()
             -- 后端刚被判定不可达：直接放弃这轮后台请求。
             -- 否则首页心跳/封面重试会每 30s 把 UI 冻结一次，用户只会觉得「整机卡死」。
-            if not self:_backendUsable() then return end
+            if not Shared.services.backend._backendUsable(self) then return end
             if self:_uiHasOverlay() and waited < (max_wait or 60) then
                 waited = waited + 1.5
                 Timer.fire("feedback", 1.5, attempt)

@@ -21,17 +21,29 @@ function M.setup(env)
     local chapterBlock = env.chapterBlock
     local fileSize = env.fileSize
     local hotReload = env.hotReload
-    function XRead:paraIndentEnabled()
-        return tostring(self:getSetting("para_indent", "1") or "1") ~= "0"
+    local function paraIndentEnabled(p)
+        return tostring(p:getSetting("para_indent", "1") or "1") ~= "0"
     end
+    local function fontBoldEnabled(p)
+        return tostring(p:getSetting("font_bold", "0") or "0") == "1"
+    end
+    local function zhMode(p)
+        local v = tostring(p:getSetting("zh_convert", "none") or "none")
+        return (v == "s" or v == "t") and v or "none"
+    end
+    local function syncOnExitEnabled(p)
+        return tostring(p:getSetting("sync_on_exit", "0") or "0") == "1"
+    end
+    -- 0.8.26：书内设置动作经 SHARED.services.book_settings 显式调用。
+    local api = {}
     -- 段落缩进：正文 HTML 头部自带 p{text-indent:2em}，关掉时用用户样式表里的一条
     -- !important 覆盖掉；改完立刻重排当前页，不用重建正文文件。
-    function XRead:applyParaIndent()
+    function api.applyParaIndent(self)
         local ui = Context.current(self)
         if not (ui and ui.document) then return end
         Safe.safe(function()
             local extra = ""
-            if not self:paraIndentEnabled() then
+            if not paraIndentEnabled(self) then
                 extra = "p { text-indent: 0 !important; }"
             end
             -- 保留用户原有的样式表与样式微调，只在末尾追加我们的覆盖：
@@ -50,16 +62,13 @@ function M.setup(env)
             ui:handleEvent(require("ui/event"):new("UpdatePos"))
         end)
     end
-    function XRead:fontBoldEnabled()
-        return tostring(self:getSetting("font_bold", "0") or "0") == "1"
-    end
     -- 字体粗细：0 = 常规(400)，1.5 = 偏粗（没有对应字重时由引擎合成）。
     -- force=true 用于关闭时把字重还原成 0；文档就绪时只在开启状态下覆盖，
     -- 避免把用户在原生菜单里调过的字重改回去。
-    function XRead:applyFontBold(force)
+    function api.applyFontBold(self, force)
         local ui = Context.current(self)
         if not (ui and ui.document) then return end
-        local on = self:fontBoldEnabled()
+        local on = fontBoldEnabled(self)
         if not on and not force then return end
         Safe.safe(function()
             if ui.document.setFontBaseWeight then
@@ -68,40 +77,33 @@ function M.setup(env)
             ui:handleEvent(require("ui/event"):new("UpdatePos"))
         end)
     end
-    function XRead:zhMode()
-        local v = tostring(self:getSetting("zh_convert", "none") or "none")
-        if v ~= "s" and v ~= "t" then return "none" end
-        return v
-    end
     -- ---------- 进度同步：进入同步 / 退出同步 ----------
     -- 进入同步：打开书籍时主动从云端拉一次进度，而不是只用本地缓存的旧书架位置。
     -- 退出同步：关闭书籍时把当前章节上传到云端。
     -- 默认「进入开、退出关」：开书位置跟随云端，关书不额外发请求。
-    function XRead:syncOnOpenEnabled()
+    function api.syncOnOpenEnabled(self)
         return tostring(self:getSetting("sync_on_open", "1") or "1") ~= "0"
     end
-    function XRead:syncOnExitEnabled()
-        return tostring(self:getSetting("sync_on_exit", "0") or "0") == "1"
-    end
+    SHARED.services.book_settings = api
     -- ---------- 打开书籍时的引擎加载进度条 ----------
     -- KOReader 核心在加载/渲染超过 2 秒时画一条进度条，位置固定在屏幕左上角。
     -- 开书慢时（首次只有一章、要等后端与 crengine）它会长时间挂在首页上，
     -- 观感像残影/故障。这里给两种落点：居中显示 / 隐藏（0.7.70 起默认隐藏）。
     -- 实现见 xread/uikit/engine_progress.lua（替换 ReaderRolling.showEngineProgress）。
-    function XRead:openProgressMode()
+    function api.openProgressMode(self)
         local v = tostring(self:getSetting("open_progress", "hide") or "hide")
         if v ~= "center" then v = "hide" end
         return v
     end
     --- 退出同步的实际动作：把当前章推到云端，并同步写进本地书架缓存
-    function XRead:_uploadProgressOnExit()
-        if not self:syncOnExitEnabled() then
+    function api.uploadProgressOnExit(self)
+        if not syncOnExitEnabled(self) then
             Plog.dlogd("sync_exit", "skip reason=disabled")
             return
         end
         local book, idx = SHARED.book, tonumber(SHARED.index)
         if not (book and idx) then return end
-        if not self:_backendUsable() then
+        if not SHARED.services.backend._backendUsable(self) then
             Plog.dlogw("sync_exit", "skip chapter=%d reason=backend_unusable", idx)
             return
         end
@@ -137,13 +139,8 @@ function M.setup(env)
     -- 简繁切换：切完要把当前正文文件按新模式重拼一遍再热重载，
     -- 否则已经在看的这一章还是旧字形（下一章才会生效）。
     -- 等面板关掉后再重载正文，否则热重载会把还开着的面板顶掉（用户看到弹窗自动消失）。
-    function XRead:saveZhConvertSetting(mode)
-        mode = (mode == "s" or mode == "t") and mode or "none"
-        self:saveSetting("zh_convert", mode)
-        SHARED.zh_mode = mode
-    end
-    function XRead:rewriteZhConvertNow()
-        local mode = self:zhMode()
+    function api.rewriteZhConvertNow(self)
+        local mode = zhMode(self)
         SHARED.zh_mode = mode
         local ui = Context.current(self)
         local book, chapters, index = SHARED.book, SHARED.chapters, SHARED.index
@@ -179,10 +176,6 @@ function M.setup(env)
             return
         end
         UIManager:nextTick(function() hotReload(ui, SHARED.txt_path) end)
-    end
-    function XRead:applyZhConvert(mode)
-        self:saveZhConvertSetting(mode)
-        self:rewriteZhConvertNow()
     end
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
     require("xread.panels.book_settings_panel").setup(env)

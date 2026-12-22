@@ -406,22 +406,20 @@ end
 resume_reconnect = function(attempt)
     local plugin = runtime.plugin
     if not plugin then return false end
+    local backend = runtime.shared and runtime.shared.services.backend
     attempt = tonumber(attempt) or 1
     Timer.cancel(M.RESUME_PROBE_KEY)
     local ok_clear = Err.safe("misc", "autosleep.resume", nil, function()
-        if type(plugin.clearBackendDown) == "function" then plugin:clearBackendDown() end
+        if backend then backend.clearBackendDown(plugin) end
     end)
     if not ok_clear then return false end
     local ok = Err.safe("misc", "autosleep.resume", nil, function()
-        if type(plugin.refreshConnStatus) == "function" then
+        if backend then
             -- 0.7.107：唤醒初期 Wi-Fi 未就绪，前两次探活失败继续亮「连接中」并补探，末次才亮「已断开」。
-            plugin:refreshConnStatus("resume" .. (attempt > 1 and ("_retry" .. tostring(attempt)) or ""),
+            backend.refreshConnStatus(plugin, "resume" .. (attempt > 1 and ("_retry" .. tostring(attempt)) or ""),
                 function(ready)
                     if ready ~= true then schedule_resume_retry(attempt) end
                 end, attempt < 3)
-        elseif type(plugin.pushConnStatus) == "function" then
-            -- 兼容旧宿主：没有 refreshConnStatus 时直接标记未知/断开，core 不反向加载 net。
-            plugin:pushConnStatus(false)
         end
     end)
     return ok == true
@@ -447,7 +445,8 @@ function M.onResume()
     Safe.safe(function() resume_reconnect(1) end)
 end
 --- 插件入口：在 XRead:init 里调用。可被 FM / ReaderUI 两个实例重复调用。
-function M.setup(plugin)
+function M.setup(plugin, shared)
+    runtime.shared = shared or runtime.shared
     if plugin then
         runtime.plugin = runtime.plugin or plugin
         if type(plugin.onSuspend) ~= "function" then

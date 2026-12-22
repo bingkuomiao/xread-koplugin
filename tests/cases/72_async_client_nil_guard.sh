@@ -47,10 +47,10 @@ if "Err.safe(\"net\", \"quick.save_book\"" not in q or "save_book_failed err=%s"
     print("FAIL: 换源 setBookSource 未保留失败原因")
     sys.exit(1)
 
-if "function XRead:runQuiet(fn)" not in b:
+if "function api.runQuiet(self, fn)" not in b:
     print("FAIL: runQuiet 不存在")
     sys.exit(1)
-ctx = b[b.find("function XRead:runQuiet(fn)"):][:900]
+ctx = b[b.find("function api.runQuiet(self, fn)"):][:900]
 # 0.6.259：裸 pcall 已收口成 Safe.safe；关键是不能把 E 号当消息弹给用户
 if "pcall(fn)" not in ctx and "Safe.safe(fn)" not in ctx:
     print("FAIL: runQuiet 没有异常守卫")

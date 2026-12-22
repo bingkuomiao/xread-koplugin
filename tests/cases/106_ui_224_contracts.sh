@@ -76,7 +76,7 @@ assert "点击只收起卡片" in open_ch, "切章 ack 的静默继续语义未�
 
 # 4) 首页翻书架：手势覆盖整个内容区，先翻完首页分页再进书架
 assert "return self.content_dimen or self.section_dimen" in home_view, "首页翻页手势区未扩到内容区"
-assert ('to_shelf first' in home or 'to_shelf direct' in home) and "showBookshelf(1, self._shelf_books)" in home, "首页未在第一下滑直接进入完整书架"
+assert ('to_shelf first' in home or 'to_shelf direct' in home) and "SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books)" in home, "首页未在第一下滑直接进入完整书架"
 
 # 5) 首页「我的书架」标题行加高并留上下呼吸间距
 assert "section_pad_y" in home_view and "section_h = title" in home_view, "标题行未增加上下间距"

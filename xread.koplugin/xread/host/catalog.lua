@@ -2,7 +2,7 @@
 --
 -- 从 main.lua 原样搬出 showReaderCatalog / queueCatalogJump /
 -- jumpToChapterFromCatalog / showCatalog。它们与开书链路是「调用关系」而不是
--- 「共享状态」：真正换章仍走 self:_openChapterPrefetched / _beginChapterSwitch，
+-- 「共享状态」：真正换章仍走 SHARED.services.prefetch._openChapterPrefetched / _beginChapterSwitch，
 -- 目录层只负责建视图、点章去抖、落点判定与关闭时机。
 --
 -- 依赖全部在本文件 require；只有宿主类 XRead 经 env 传入。
@@ -28,7 +28,7 @@ local xreadTocEntries = LocalUtil.xreadTocEntries
 local isComic = LocalUtil.isComic
 local guard = Err.scope("xread.host.catalog", "host.catalog.guard").safe
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local api = {}
     -- 0.6.288：ctx（Context/Perf/Repaint/SHARED/UIManager/... 的注入表）由 main 在
     -- mount 之前赋好再传进来，本模块 setup 期就能拿到，不再依赖文件末尾时序。
     local Ctx = env.Ctx or {}
@@ -58,9 +58,10 @@ function M.setup(env)
             dur_index = cfg.dur_index,
             page = cfg.page or 1,
             order = cfg.order or "asc",
+            swipe_reverse = tostring(self:getSetting("catalog_swipe", "up_prev") or "up_prev") == "down_prev",
             back_label = cfg.back_label,
             on_select = function(i)
-                self:queueCatalogJump(view, book, chapters, i)
+                SHARED.services.catalog.queueCatalogJump(self, view, book, chapters, i)
             end,
             on_back = function() cfg.on_back(view) end,
             on_order_toggle = function(next_order)
@@ -69,7 +70,7 @@ function M.setup(env)
             on_page_changed = function(new_page)
                 if not view:setPage(new_page, view.order) then cfg.reopen(new_page, cfg.order) end
             end,
-            cache_fn = function(i, is_comic) return self:chapterCacheState(book, i, chapters, is_comic) end,
+            cache_fn = function(i, is_comic) return SHARED.services.catalog.chapterCacheState(self, book, i, chapters, is_comic) end,
             on_cache_changed = function(p)
                 cfg.reopen(p, cfg.order)
             end,
@@ -83,7 +84,7 @@ function M.setup(env)
         Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
         return view
     end
-function XRead:showReaderCatalog(page, order)
+function api.showReaderCatalog(self, page, order)
     -- 翻页/缓存回调会带 page/order 参数，那些重建必须允许。
     if page == nil and order == nil and self._catalog_view
         and not self._catalog_view._miu_closed then
@@ -104,7 +105,7 @@ function XRead:showReaderCatalog(page, order)
     end
     -- 翻页后立刻点目录时防抖还没跑，会把「在读」标在上一章。先同步重算一次。
     guard(function()
-        if self._refreshReaderChromeFromPage then self:_refreshReaderChromeFromPage() end
+        if SHARED.services.reader_page then SHARED.services.reader_page.refreshReaderChrome(self) end
     end)
     -- 默认翻到当前章所在的那一页，不用从头翻
     if not page then
@@ -118,7 +119,7 @@ function XRead:showReaderCatalog(page, order)
         order = order,
         -- 阅读器内呼出：返回按钮只收目录，露出下面的正文
         back_label = _("返回"),
-        reopen = function(p, ord) self:showReaderCatalog(p, ord) end,
+        reopen = function(p, ord) api.showReaderCatalog(self, p, ord) end,
         on_back = function(view)
             self._catalog_view = nil
             -- 用户没等跳章完成就返回：撤销「等新文档就绪再关目录」的挂起状态
@@ -127,7 +128,7 @@ function XRead:showReaderCatalog(page, order)
         end,
     })
 end
-function XRead:queueCatalogJump(view, book, chapters, i)
+function api.queueCatalogJump(self, view, book, chapters, i)
     self._catalog_jump_pending = { view = view, book = book, chapters = chapters, i = i }
     if self._catalog_jump_timer then return end
     self._catalog_jump_timer = true
@@ -140,10 +141,10 @@ function XRead:queueCatalogJump(view, book, chapters, i)
         if Autotest.enabled() then
             Autotest.log("catalog_jump_debounce i=" .. tostring(p.i))
         end
-        self:jumpToChapterFromCatalog(p.view, p.book, p.chapters, p.i)
+        api.jumpToChapterFromCatalog(self, p.view, p.book, p.chapters, p.i)
     end)
 end
-function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
+function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
     -- 第二下会再排一次 _openChapterPrefetched（两次 switchDocument 抢同一个 ReaderUI）。
     local _jump_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(i)
     local _jump_now = wallClock()
@@ -194,7 +195,7 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
                 local finish_switch = self:_beginChapterSwitch(book, chapters, i)
                 UIManager:nextTick(function()
                     guard(function() ui:handleEvent(Event:new("GotoPage", page)) end)
-                    guard(function() self:_refreshReaderChromeFromPage() end)
+                    guard(function() SHARED.services.reader_page.refreshReaderChrome(self) end)
                     finish_switch()
                 end)
                 return
@@ -218,12 +219,12 @@ function XRead:jumpToChapterFromCatalog(view, book, chapters, i)
 -- 0.6.229（缺陷）：此处原来不带 land。漫画一话一包，换包后 doc sidecar 记着上次页码，「目录点第 8 话」落到 3/17（日志实测无 comic_land arm）。
 -- 跳章语义就是「从头看这一话」，漫画必须显式章首；小说按章拼 HTML、首帧即章首，不加 land 以免多余 GotoPage。
     local _land = isComic(book) and "start" or nil
-    self:_openChapterPrefetched(book, chapters, i, nil, _land)
+    SHARED.services.prefetch._openChapterPrefetched(self, book, chapters, i, nil, _land)
 end
 -- opts.back_label：可选；离线兜底要与阅读器内呼出的目录同款（「返回」）时传。
-function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, opts)
+function api.showCatalog(self, book, chapters, dur_index, page, cover_path, order, opts)
     local function reopen(p, ord)
-        self:showCatalog(book, chapters, dur_index, p, cover_path, ord, opts)
+        api.showCatalog(self, book, chapters, dur_index, p, cover_path, ord, opts)
     end
     openCatalogView(self, book, chapters, {
         dur_index = dur_index,
@@ -237,7 +238,7 @@ function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, o
             -- 目录的按钮线条会半透明地留在正文上，再被书架盖掉。
             self._catalog_view = nil
             Overlay.close(view, { channel = "catalog" })
-            self:showBookshelf(self._shelf_page or 1)
+            SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1)
         end,
     })
 end
@@ -249,11 +250,12 @@ local function chapterState()
     return require("xread.cache.chapter_state")
 end
 -- 目录页预加载高亮：第 i 章正在后台缓存时返回 "active"
-function XRead:chapterCacheState(book, i, chapters, is_comic)
+function api.chapterCacheState(self, book, i, chapters, is_comic)
     return chapterState().state(self, Ctx, book, i, chapters, is_comic)
 end
-function XRead:_notifyCatalogCache()
+function api._notifyCatalogCache(self)
     return chapterState().notify(self, Ctx)
 end
+    SHARED.services.catalog = api
 end
 return M

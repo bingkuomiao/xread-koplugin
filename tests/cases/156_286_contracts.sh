@@ -70,21 +70,21 @@ for bad in ('"BG"', '"stopBg"'):
     assert bad not in qdeps, f"feature_quick_actions 又把 {bad} 写回 deps"
 
 # ---------- 3) 两个 host 模块：契约 + 归属 ----------
-for name in ("function XRead:showMiuiShelfGrid(books, page, cover_paths)",
-             "function XRead:showBookCatalog(book, cover_path, page)"):
+for name in ("function api.showMiuiShelfGrid(self, books, page, cover_paths)",
+             "function api.showBookCatalog(self, book, cover_path, page)"):
     assert name in sh, f"shelf_ui 缺方法：{name}"
-for name in ("function XRead:showReaderCatalog(page, order)",
-             "function XRead:queueCatalogJump(view, book, chapters, i)",
-             "function XRead:jumpToChapterFromCatalog(view, book, chapters, i)",
-             "function XRead:showCatalog(book, chapters, dur_index, page, cover_path, order, opts)"):
+for name in ("function api.showReaderCatalog(self, page, order)",
+             "function api.queueCatalogJump(self, view, book, chapters, i)",
+             "function api.jumpToChapterFromCatalog(self, view, book, chapters, i)",
+             "function api.showCatalog(self, book, chapters, dur_index, page, cover_path, order, opts)"):
     assert name in cat, f"catalog 缺方法：{name}"
 assert sh.rstrip().endswith("return M") and cat.rstrip().endswith("return M"), "host 模块不是模块"
 assert nlines(sh) >= 180 and nlines(cat) >= 250, "host 模块行数异常，疑似被掏空"
 
 # main 里不许再有这些方法定义（搬出去就不许搬回来）
 for name in ("function XRead:showMiuiShelfGrid(", "function XRead:showBookCatalog(",
-             "function XRead:showReaderCatalog(", "function XRead:queueCatalogJump(",
-             "function XRead:jumpToChapterFromCatalog(", "function XRead:showCatalog("):
+             "function api.showReaderCatalog(self", "function api.queueCatalogJump(self",
+             "function api.jumpToChapterFromCatalog(self", "function api.showCatalog(self"):
     assert name not in main, f"main 又把 {name} 写回来了"
 
 # 装配：plugin_host 必须登记这两个 spec，否则运行期方法根本不存在

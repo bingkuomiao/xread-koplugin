@@ -170,9 +170,9 @@ function M.setup(env)
             return
         end
         -- 首次使用、本地没有缓存：唯一必须联网的情况，先做 2.5s 探活
-        self:withBackend(function()
-            self:runQuiet(function()
-                if self:ensureLogin() then self:showHome() end
+        SHARED.services.backend.withBackend(self, function()
+            SHARED.services.backend.runQuiet(self, function()
+                if SHARED.services.backend.ensureLogin(self) then self:showHome() end
             end)
         end)
     end
@@ -329,12 +329,12 @@ function M.setup(env)
             local last_url = self._last_open_book_url or self:getSetting("last_book_url", "")
             local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
             local layout = Layout.shelf(1)
-            local cover_paths = self:prepareCovers({ hero_book }, 1, 1, layout, true)
+            local cover_paths = SHARED.services.cover.prepareCovers(self, { hero_book }, 1, 1, layout, true)
             -- 本地还没缓存封面时，刷新后异步补一张；否则「刷新」只会把空白封面
             -- 再画一遍，看起来像按钮没生效。
             local hero_src = self.cover_cache:sourceFor(hero_book)
             if cover_paths[hero_book] == nil and hero_src then
-                self:_fetchCoverAsync(hero_book, layout.cover_w, layout.cover_h, function(p)
+                SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h, function(p)
                     if not p or not MiuiHome.is_shown() or self._opening_book then return end
                     local hero2 = self:_makeHeroInfo(hero_book, { [hero_book] = p })
                     hero2.cover_path, hero2.home_cover_path = p, p
@@ -643,8 +643,8 @@ function M.setup(env)
         self._sync_home_pending = true
         local no_push = type(opts) == "table" and opts.no_push == true
         local function finish_sync() self._sync_home_pending = nil end
-        local accepted = self:withBackend(function()
-            if not self:ensureLogin() then finish_sync() return end
+        local accepted = SHARED.services.backend.withBackend(self, function()
+            if not SHARED.services.backend.ensureLogin(self) then finish_sync() return end
             local local_books = self.meta_cache:getShelf(nil) or {}
             local n_local = #local_books
             if n_local > 0 then
@@ -657,9 +657,9 @@ function M.setup(env)
                     Err.safe("misc", "home.toast.close", nil, function() ProgressToast.close() end)
                     if Autotest.enabled() then Autotest.log("sync_progress_closed=1") end
                     if type(res) ~= "table" or not res.ok then
-                        self:showBackendIssue{
+                        SHARED.services.backend.showBackendIssue(self, {
                             title = _("同步失败"), msg = _("这次没同步成功"), note = _("缓存书架仍可阅读。"),
-                        }
+                        })
                         return
                     end
                     local remote = res.remote
@@ -711,9 +711,9 @@ function M.setup(env)
                     local kw = d:getInputValue()
                     Repaint.close(d)
                     if not kw or kw == "" then return end
-                    self:withBackend(function()
-                    self:runQuiet(function()
-                        if not self:ensureLogin() then return end
+                    SHARED.services.backend.withBackend(self, function()
+                    SHARED.services.backend.runQuiet(self, function()
+                        if not SHARED.services.backend.ensureLogin(self) then return end
                         local found = nil
                         local ok_s, sources = Err.safe("misc", "home.sources", nil, function() return self.client:getBookSources() end)
                         if ok_s and type(sources) == "table" then
@@ -754,7 +754,7 @@ function M.setup(env)
                                 items[#items + 1] = {
                                     label = tostring(r.name or "?") .. "　" .. tostring(r.author or ""),
                                     callback = function()
-                                        self:runQuiet(function()
+                                        SHARED.services.backend.runQuiet(self, function()
                                             local ok_save = Err.safe("misc", "home.book.save", nil, function() self.client:batchBooks({ r }, "upsert") end)
                                             Err.safe("misc", "home.shelf.clear", nil, function() self.meta_cache:clearShelf() end)
                                             UIManager:nextTick(function()
@@ -791,8 +791,8 @@ function M.setup(env)
                 end
                 -- withBackend 在地址为空/冷却期会直接返回 false 且不走 on_fail，
                 -- 这里兜底清状态，避免「更新中」残留在状态栏。
-                local started = self:withBackend(function()
-                    if not self:ensureLogin() then done() return end
+                local started = SHARED.services.backend.withBackend(self, function()
+                    if not SHARED.services.backend.ensureLogin(self) then done() return end
                     fetchShelfAsync(self, function(ok, books)
                         Err.safe("misc", "home.update.cb", nil, function()
                             if ok and type(books) == "table" and #books > 0 then
@@ -812,10 +812,10 @@ function M.setup(env)
                                     self:showHome(self._home_shelf_page or 1)
                                 end
                                 UIManager:nextTick(function()
-                                    self:showBackendIssue{
+                                    SHARED.services.backend.showBackendIssue(self, {
                                         title = _("更新失败"), msg = _("书架暂时更新不了"),
                                         note = _("当前显示缓存内容。"),
-                                    }
+                                    })
                                 end)
                             end
                         end)

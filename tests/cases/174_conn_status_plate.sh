@@ -105,13 +105,13 @@ check('function M.setConnecting()' in asf, '状态通道缺少「连接中」入
 check('base, network_ready = text, nil' in asf, 'setConnecting 未把联通标志置回未知')
 
 bk = read('xread/net/backend.lua')
-check('function XRead:pushConnStatus(ready)' in bk, 'backend 缺少 pushConnStatus 唯一写入口')
+check('function api.pushConnStatus(self, ready)' in bk, 'backend 缺少 pushConnStatus 唯一写入口')
 check('self._health_ok = ready and true or false' in bk, 'pushConnStatus 未同步首页重建用的 _health_ok')
 check('ActivityStatus.setBase(ActivityStatus.statusText(ready), ready)' in bk,
       'pushConnStatus 未走统一文案出口')
-check('self:pushConnStatus(false)' in bk, '失败结论未纠正顶部')
-check('self:pushConnStatus(true)' in bk, '探活通过未纠正顶部')
-check(bk.index('self:pushConnStatus(false)') < bk.index('if type(opts.on_fail)'),
+check('api.pushConnStatus(self, false)' in bk, '失败结论未纠正顶部')
+check('api.pushConnStatus(self, true)' in bk, '探活通过未纠正顶部')
+check(bk.index('api.pushConnStatus(self, false)') < bk.index('if type(opts.on_fail)'),
       'quiet 失败路径仍未纠正顶部')
 
 ht = read('xread/home/home_ticker.lua')
@@ -121,28 +121,28 @@ check('local delay = (self._health_ok == false) and 25 or next_tick_delay()' in 
       '断线期间心跳未缩短到 25s 一拍')
 
 # 地址/账号改完：主动探活 + 关页补推，不等定时心跳
-check('function XRead:refreshConnStatus(reason, on_done, keep_connecting)' in bk, 'backend 缺少 refreshConnStatus')
+check('function api.refreshConnStatus(self, reason, on_done, keep_connecting)' in bk, 'backend 缺少 refreshConnStatus')
 check('self._conn_pending = seq' in bk, 'refreshConnStatus 未记录在飞探活（关页会重复探）')
 check('if self._conn_seq ~= seq then return end' in bk, '过期探活结论未丢弃（旧地址会盖住新结论）')
-check('self:pushConnStatus(nil)' in bk, 'refreshConnStatus 未先亮「连接中」')
-check('if ok or not keep_connecting then self:pushConnStatus(ok and true or false) end' in bk, 'refreshConnStatus 未支持早次失败保持连接中')
-check('function XRead:flushConnStatus(reason)' in bk, 'backend 缺少 flushConnStatus')
+check('api.pushConnStatus(self, nil)' in bk, 'refreshConnStatus 未先亮「连接中」')
+check('if ok or not keep_connecting then api.pushConnStatus(self, ok and true or false) end' in bk, 'refreshConnStatus 未支持早次失败保持连接中')
+check('function api.flushConnStatus(self, reason)' in bk, 'backend 缺少 flushConnStatus')
 check('if self._health_ok ~= true and not self._conn_pending then' in bk,
       '关页补推时未顺手真探一次（仍是等定时检测）')
 
 acct = read('xread/menus/account.lua')
-check('self:flushConnStatus("account_page")' in acct, '账号页关闭未补推顶栏状态')
-check('self:refreshConnStatus("login_fail")' in bk, '登录失败未区分「密码错」与「连不上」')
-check(bk.index('self:pushConnStatus(true)') < bk.index('Timer.fire("net", 0.35'),
+check('Shared.services.backend.flushConnStatus(self, "account_page")' in acct, '账号页关闭未补推顶栏状态')
+check('api.refreshConnStatus(self, "login_fail")' in bk, '登录失败未区分「密码错」与「连不上」')
+check(bk.index('api.pushConnStatus(self, true)') < bk.index('Timer.fire("net", 0.35'),
       '登录成功未立刻写「已连接」（要等书架回填才变）')
 
 st = read('xread/menus/settings.lua')
-check('self:flushConnStatus("settings_page")' in st, '设置页关闭未补推顶栏状态')
+check('SHARED.services.backend.flushConnStatus(self, "settings_page")' in st, '设置页关闭未补推顶栏状态')
 
 sv = read('xread/menus/server.lua')
-check('self:refreshConnStatus("server_save", function(ok, reason)' in sv,
+check('SHARED.services.backend.refreshConnStatus(self, "server_save", function(ok, reason)' in sv,
       '地址保存未走统一探活入口')
-check('self:flushConnStatus("server_page")' in sv, '地址页关闭未补推顶栏状态')
+check('SHARED.services.backend.flushConnStatus(self, "server_page")' in sv, '地址页关闭未补推顶栏状态')
 check('BackendProbe.check' not in sv, '地址页仍自带一条探活路径（与统一入口重复）')
 
 mn = read('main.lua')
@@ -152,7 +152,7 @@ check('ActivityStatus = ActivityStatus,' in mn, 'main 未把 ActivityStatus 注�
 check(mn.index('mount_core{') < mn.index('ActivityStatus = ActivityStatus,')
       < mn.index('mount_features{'),
       'ActivityStatus 注入位置不在 mount_core（backend 是 CORE_SPECS，会装配失败）')
-check('self:pushConnStatus(false)' in mn, '测试连接失败未纠正顶部')
+check('SHARED.services.backend.pushConnStatus(self, false)' in mn, '测试连接失败未纠正顶部')
 
 ph = read('xread/core/plugin_host.lua')
 check('"readable_error_parts", "ActivityStatus" }' in ph or '"ActivityStatus" }' in ph,

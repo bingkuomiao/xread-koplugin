@@ -6,7 +6,6 @@ local Device = require("device")
 local Err = require("xread.core.err")
 local MessageBox = require("xread.panels.message_box")
 local Plog = require("xread.core.plog")
-local ReadingStats = require("xread.book.reading_stats")
 local Repaint = require("xread.uikit.repaint")
 local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
@@ -32,6 +31,7 @@ function M.setup(env)
     local disableEndPopup = env.disableEndPopup
     local restoreEndPopup = env.restoreEndPopup
     local hotReload = env.hotReload
+    local ReadingStats = env.Ctx and env.Ctx.ReadingStats
     local END_TURN_DEDUPE_SEC = Turn.DEDUPE_SEC
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
@@ -102,7 +102,7 @@ function M.setup(env)
         local doc = Context.current(self) and Context.current(self).document
         local path = (doc and doc.file) or (self.document and self.document.file)
         -- 恢复被 _applyReaderFooter 改写的底栏定制（只影响本实例，不动全局设置）
-        self:_restoreReaderFooter()
+        SHARED.services.reader_footer._restoreReaderFooter(self)
         if not path then return end
         if SHARED.open_path == path then
             SHARED.open_path = nil
@@ -118,7 +118,7 @@ function M.setup(env)
                 tostring(SHARED.doc_switching or false),
                 tostring(SHARED.read_start and (os.time() - SHARED.read_start) or 0))
             -- 退出同步：关书时把当前章上传到云端。放在清空 SHARED.index 之前， 失败静默（后端刚判定不可达时直接跳过，不让关书卡在网络超时上）。
-            self:_uploadProgressOnExit()
+            SHARED.services.book_settings.uploadProgressOnExit(self)
             -- 保证返回书架/首页时刚打开的书排在第一位。
             -- 0.6.276：进度写入收口到 _commitReadProgress（回首页/回书架都会先调一次），
             -- 这里再兜一次，任何关闭路径都不会把旧章节留在缓存里。
@@ -249,8 +249,8 @@ function M.setup(env)
             Plog.dlogd("end_of_book", "incremental_open from=%d to=%d bytes=%d",
                 last_ch, target, tonumber(size) or 0)
             UIManager:nextTick(function()
-                self:runQuiet(function()
-                    self:_openChapterPrefetched(SHARED.book, SHARED.chapters, target, nil, "start")
+                SHARED.services.backend.runQuiet(self, function()
+                    SHARED.services.prefetch._openChapterPrefetched(self, SHARED.book, SHARED.chapters, target, nil, "start")
                 end)
             end)
             return true
@@ -277,8 +277,8 @@ function M.setup(env)
                     Plog.dlog("end_of_book", "tail_incremental from=%s to=%s files=%s..%s",
                         tostring(doc_end), tostring(tail), tostring(doc_end), tostring(file_end))
                     UIManager:nextTick(function()
-                        self:runQuiet(function()
-                            self:_openChapterPrefetched(SHARED.book, SHARED.chapters, tail, nil, "start")
+                        SHARED.services.backend.runQuiet(self, function()
+                            SHARED.services.prefetch._openChapterPrefetched(self, SHARED.book, SHARED.chapters, tail, nil, "start")
                         end)
                     end)
                     return true
@@ -418,9 +418,9 @@ function M.setup(env)
             -- 关书后立刻盖书架：同一 tick 内入窗， UIManager 下一次 repaint 直接画书架，不再经过文件管理器那一帧
             local fm = SHARED.fm
             if fm and fm.openShelf then
-                guard(function() fm:openShelf() end)
+                guard(function() local open = fm.openShelf; open(fm) end)
             else
-                guard(function() self:openShelf() end)
+                guard(function() SHARED.services.shelf.openShelf(self) end)
             end
         end)
     end
@@ -465,7 +465,7 @@ function M.setup(env)
         self._comic_open_ctx = nil
         local function do_return_home()
             local ui = Context.current(self)
-            self:_stopHomeTicker()
+            SHARED.services.home_ticker.stopHomeTicker(self)
             -- 0.6.215：返回首页不再先关掉现有首页。 旧实现先 close(_home_view) + MiuiHome.close() + 置 nil，再
             -- showHome()； 此时 showHome 必然走「首次进入」骨架屏分支：先挂 Skeleton、0.15s 后才 真正建首页。随后 ui:onHome() 又会把
             -- KOReader 文件管理器拉到栈顶， 于是关书后的第一帧画的是原生书架，等首页建好才盖回去（用户看到的闪现）。 保留阅读期间停在栈里的首页，showHome
@@ -550,7 +550,7 @@ function M.setup(env)
                     tostring(fm_top))
                 Autotest.flush()
             end
-            guard(function() self:memGuard("close") end)
+            guard(function() SHARED.services.mem_guard.guard(self, "close") end)
             -- 工具栏「首页」直返：面板已以 repaint=false 关闭，首页也已在 ReaderUI 还盖着时建好；这里只做一次整屏提交，避免中间露出正文帧。
             if direct then
                 Err.safe("ui", "home_return.commit", nil,

@@ -44,8 +44,8 @@ local INK = {
     current   = Blitbuffer.COLOR_GRAY_4,      -- 当前/填充：深灰，避开纯黑拖影
     on_current= Blitbuffer.COLOR_WHITE,       -- 当前项上的字/指示条
     loading   = Blitbuffer.COLOR_LIGHT_GRAY,  -- 加载/轨道：中灰 #CCC
-    on_loading= Blitbuffer.COLOR_GRAY_2,      -- 加载项文字：高对比
-    muted     = Blitbuffer.COLOR_GRAY_3,      -- 辅助信息（#333，真机灰度更清晰）
+    on_loading= Blitbuffer.COLOR_BLACK,      -- 加载项文字：高对比
+    muted     = Blitbuffer.COLOR_BLACK,       -- 辅助信息：真机灰字偏浅，统一纯黑
     border    = Blitbuffer.COLOR_GRAY_D,      -- 常规边框
     border_strong = Blitbuffer.COLOR_GRAY_6,  -- 强边框/分隔线
     gap       = Blitbuffer.COLOR_GRAY_E,      -- 间隙
@@ -123,7 +123,7 @@ local function section_header(title, width, height, on_more, on_source, filter_l
         left_inner[#left_inner + 1] = HorizontalSpan:new{width = UiScale.dp(7, 5, 10)}
         left_inner[#left_inner + 1] = TextWidget:new{
             text = T(_("共 %1 本"), tostring(math.floor(n))),
-            face = Tokens.tf("list.meta"), fgcolor = INK.muted,
+            face = Tokens.tf("list.meta"), fgcolor = Blitbuffer.COLOR_GRAY_6,
         }
     end
     local left_text = fixed_frame(left_w, height, {bordersize=0, background=Blitbuffer.COLOR_WHITE},
@@ -298,30 +298,24 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
                 fgcolor = fgcolor or Blitbuffer.COLOR_BLACK,
             })}
     end
-    -- 「最近阅读」标签：和右上角刷新按钮同一行、同一行高，横坐标 0 与封面左边缘对齐。
-    -- 用黑色（灰色在电子墨水屏上发虚），字号比详情小一号不抢戏。
     local label_h = head_row_h
     local recent_label_y = 0
     local recent_label
     if history_w > 0 then
-        -- toc-kit「当前项」语义：左侧深灰指示条 + muted 眉标（已去掉「在读」描边徽章）。
-        -- 结构指示而非色块强调；静态无动画。
         local label_w = math.max(1, text_w - history_w)
         local mark_w = UiScale.dp(3, 2, 4)
         local gap = UiScale.dp(4, 3, 6)
         local eyebrow_face = Tokens.tf(mini and "hero.eyebrow_mini" or "hero.eyebrow")
         local text_avail = math.max(1, label_w - mark_w - gap)
         local eyebrow_row = HorizontalGroup:new{align = "center"}
-        -- 竖线按文字 baseline/行高定位，贴合实际墨迹带，兼容不同 dpi / mini 模式。
         local eyebrow_text = TextBoxWidget:new{
             text = "最近阅读", face = eyebrow_face, bold = true,
             width = text_avail, height = label_h, height_adjust = false,
             height_overflow_show_ellipsis = true, fgcolor = INK.muted,
         }
         local baseline_y = eyebrow_text.line_glyph_baseline or math.floor(label_h * .78)
-        local em = math.floor((eyebrow_text.line_height_px or math.floor(label_h * .6)) / 1.3)
-        local mark_h = math.max(UiScale.dp(8, 7, 11), math.floor(em * .85))
-        local mark_top = math.max(0, math.floor(baseline_y + em * .05 - mark_h))
+        local mark_h = UiScale.dp(10, 9, 13)
+        local mark_top = math.max(0, math.floor(baseline_y + math.floor(label_h * .06) - mark_h))
         eyebrow_row[#eyebrow_row + 1] = OverlapGroup:new{
             dimen = Geom:new{w = mark_w, h = label_h}, allow_mirroring = false,
             OffsetContainer:new{
@@ -371,11 +365,11 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local latest_line = U.trim(tostring(book.latest_line or ""))
     local last_chap_line = U.trim(tostring(book.last_chap_line or book.last_read_text or ""))
     local rows = {
-        { text = author_line, fgcolor = Blitbuffer.COLOR_GRAY_2 },
-        { text = origin_line, fgcolor = Blitbuffer.COLOR_GRAY_3 },
-        { text = latest_line, fgcolor = Blitbuffer.COLOR_GRAY_3 },
-        { text = progress_line, fgcolor = Blitbuffer.COLOR_GRAY_2 },
-        { text = last_chap_line, fgcolor = Blitbuffer.COLOR_GRAY_3 },
+        { text = author_line, fgcolor = Blitbuffer.COLOR_BLACK },
+        { text = origin_line, fgcolor = Blitbuffer.COLOR_BLACK },
+        { text = latest_line, fgcolor = Blitbuffer.COLOR_BLACK },
+        { text = progress_line, fgcolor = Blitbuffer.COLOR_BLACK },
+        { text = last_chap_line, fgcolor = Blitbuffer.COLOR_BLACK },
     }
     -- 详情块不要越过封面下边缘：行数多、空间紧时先压行间距（而不是让文字顶出去）。
     -- 封面底边：封面顶端对齐书名后，底边 = cover_top + cover_h（原来按居中估算）。
@@ -415,9 +409,9 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     end
     local intro = TextBoxWidget:new{
         text = intro_text,
-        -- 与下方「阅读进度 N%」同字号（用户要求）：原来简介小 0.2~0.8pt，
-        -- 同一张卡里两段说明文字的粗细/高度都不一致。直接复用同一个 face。
-        face = progress_label_face,
+        -- 真机反馈简介偏小：单独使用 hero.intro，稍大于详情行；
+        -- 行高/简介槽位保持原结构，避免挤压封面与进度条。
+        face = Tokens.tf("hero.intro"),
         width = inner_w, height = intro_box_h, height_adjust = false,
         -- 行距放宽到 0.42em（默认 0.3）：封面上移后多出的空间用来拉开简介行距，
         -- 密集中文在电子墨水屏上原来挤成一坨（用户反馈过于拥挤）。
@@ -492,7 +486,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
             x_off = refresh_x,
             y_off = refresh_y,
             Ui.icon("↻", history_w, head_row_h, math.min(UiScale.dp(15, 12, 20), head_row_h), {
-                icon_key = "refresh", fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+                icon_key = "refresh", fgcolor = Blitbuffer.COLOR_BLACK,
             }),
         }
     end
@@ -621,7 +615,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     if history_w > 0 then
         put(text_x+text_w-history_w,0,Ui.icon('↻',history_w,
             history_h, UiScale.dp(15,12,20),
-            {icon_key='refresh',fgcolor=Blitbuffer.COLOR_DARK_GRAY}))
+            {icon_key='refresh',fgcolor=Blitbuffer.COLOR_BLACK}))
     end
     local info_lines={}
     for _, value in ipairs({
@@ -665,7 +659,7 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
             local w=(i==7) and math.max(1,area_w-x) or cell_w
             group[#group+1]=OffsetContainer:new{x_off=x,y_off=0,
                 Ui.text(labels[i],w,label_h,Tokens.tf("calendar.weekday"),
-                    {bold=false,fgcolor=Blitbuffer.COLOR_GRAY_3,halign='center',alignment='center'})}
+                    {bold=false,fgcolor=Blitbuffer.COLOR_BLACK,halign='center',alignment='center'})}
             local day=days[i] or {}
             local checked=stats.available~=false and (tonumber(day.seconds) or 0)>=threshold and day.future~=true
             local diameter=math.max(3, math.min(math.floor(cell_w*.41), math.floor(mark_h*.58)))
@@ -956,7 +950,7 @@ local function home_action_icon(icon, width, height, enabled)
     return Ui.icon(icon, width, height, size, {
         icon_key = icon,
         face = UiScale.iconFace("cfont", 20, 27, 17),
-        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+        fgcolor = Blitbuffer.COLOR_BLACK,
     })
 end
 local function action_button(entry, width, height)
@@ -974,7 +968,7 @@ local function action_button(entry, width, height)
                 text = tostring(entry.label or ""),
                 face = Tokens.tf("action.label"),
                 bold = true,
-                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = Blitbuffer.COLOR_BLACK,
             },
         },
     }

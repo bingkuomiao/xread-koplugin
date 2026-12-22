@@ -10,6 +10,9 @@ function M.setup(env)
     -- attempt to call global 'display_address' (a nil value) 把插件崩掉。
     local XRead, now_ms, display_address =
         env.XRead, env.now_ms, env.display_address
+    local Shared = env.SHARED
+    local LogApi = Shared and Shared.services.settings_log
+    -- book_settings 由后装配的 feature_book_settings 挂载，调用时再取，避免 setup 期 nil。
     -- ---------- 测试管理：服务端连通性 + 前端日志级别 ----------
     -- 白底圆角分组卡片、行内「左侧粗体标签 + 右侧分段按钮」，选中黑底白字。
     -- 交互也与设置页一致：点一次生效，再点一次取消（取消 = 回到默认/关闭）。
@@ -37,7 +40,7 @@ function M.setup(env)
         local ctl_w = math.max(1, content_w - label_w)
         local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
         local dialog
-        local level = self:debugLogLevel()   -- "debug"|"normal"|"warn"|nil
+        local level = LogApi.debugLogLevel()   -- "debug"|"normal"|"warn"|nil
         local test_running = false
         local test_gen = 0
         -- 0.6.230：分段按钮收到 xread.panels.setting_rows（与缓存管理/设置页同一份实现）
@@ -101,7 +104,7 @@ function M.setup(env)
             end
             self:saveSetting("log_level", level or "")
             if level then
-                self:_logWrite("warn", "test", "===== 前端日志级别=%s =====", tostring(level))
+                LogApi.logWrite("warn", "test", "===== 前端日志级别=%s =====", tostring(level))
             end
             for _i, btn in ipairs(level_btns) do
                 btn:setActive(btn.level_key == level)
@@ -125,7 +128,7 @@ function M.setup(env)
             local gen = test_gen
             test_btn:setActive(true)
             test_btn:setText(_("测试中…"))
-            setStatus(T(_("正在检测 %1 …"), display_address(self:backendAddress())))
+            setStatus(T(_("正在检测 %1 …"), display_address(Shared.services.backend.backendAddress(self))))
             paint()
             self:testConnection{
                 quiet = true,
@@ -174,7 +177,7 @@ function M.setup(env)
         -- 进度条默认就是屏幕居中的，没有「居中还选什么」的问题，所以不再是
         -- 「居中 / 隐藏」两态分段按钮，而是一个开关：关 = 按默认居中画，开 = 隐藏。
         -- 用户能决定的只有「要不要藏起来」这一件事。
-        local open_current = self:openProgressMode() == "hide" and "hide" or "center"
+        local open_current = Shared.services.book_settings.openProgressMode(self) == "hide" and "hide" or "center"
         local open_btn
         local function setOpenProgress(key, from_click)
             key = (key == "hide") and "hide" or "center"
@@ -277,7 +280,7 @@ function M.setup(env)
                 end
             end
             -- 子进程里跑：打包 + （后端可用时）上传。返回结果表，主进程 JSON 解析。
-            local can_upload = self:_backendUsable()
+            local can_upload = Shared.services.backend._backendUsable(self)
             local function packAndUpload()
                 local res = {}
                 local ok_e, Dc = Safe.probe(require, "xread.core.diag")
@@ -360,7 +363,7 @@ function M.setup(env)
         -- 导出 = 原来的「诊断包（日志+设置）」；清除 = 删除本地 xread_debug.log。
         local log_btn
         local function clearLog()
-            local freed = self:clearDebugLog() or 0
+            local freed = LogApi.clearDebugLog() or 0
             setStatus(T(_("已清除诊断日志，释放 %1 KB"), string.format("%.1f", freed / 1024)))
             paint()
         end

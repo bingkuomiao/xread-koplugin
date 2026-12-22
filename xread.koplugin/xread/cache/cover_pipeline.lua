@@ -12,7 +12,8 @@ function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
 -- ---------- 书架 ----------
-function XRead:prepareCovers(books, first, last, layout, skip_download)
+local api = {}
+function api.prepareCovers(self, books, first, last, layout, skip_download)
     local UI = require("ui/trapper")
     local cover_paths = {}
     local total = last - first + 1
@@ -35,10 +36,11 @@ function XRead:prepareCovers(books, first, last, layout, skip_download)
     UI:clear()
     return cover_paths
 end
+SHARED.services.cover = api
 -- 封面异步抓取：网络段（最长 8s）放 fork 子进程里跑，写原始字节到临时文件；
 -- 主线程只轮询回收 + 本地解码 + 回调，彻底消除封面下载对 UI 线程的阻塞。
 -- @param callback function(path|nil) 完成后回调（一定在主线程）
-function XRead:_fetchCoverAsync(book, max_w, max_h, callback)
+function api._fetchCoverAsync(self, book, max_w, max_h, callback)
     local cc = self.cover_cache
     if not cc or not book then
         if callback then callback(nil) end
@@ -97,7 +99,7 @@ function XRead:_fetchCoverAsync(book, max_w, max_h, callback)
 end
 -- 未缓存封面不阻塞书架：先显示占位，再逐张静默下载并局部刷新。
 -- 用 generation 号防止翻页/关闭后旧队列继续刷新界面。
-function XRead:_queueMissingCovers(books, first, last, layout, miui_books, view, refresh_fn, on_done)
+function api._queueMissingCovers(self, books, first, last, layout, miui_books, view, refresh_fn, on_done)
     local finished = false
     local function finish()
         if finished then return end
@@ -124,7 +126,7 @@ function XRead:_queueMissingCovers(books, first, last, layout, miui_books, view,
         Timer.after(Timer.key_for(self, "cover.queue"), 0.05, function()
             if self._cover_generation ~= gen or view._miu_closed then finish() return end
             -- 后端不可达时整队放弃，别一张一张撞超时（每张都是同步请求，会冻 UI）
-            if not self:_backendUsable() then finish() return end
+            if not SHARED.services.backend._backendUsable(self) then finish() return end
             -- 弹层开着时封面下载让路，别让同步 HTTP 卡住弹层里的点击
             if self:_uiHasOverlay() then
                 Timer.after(Timer.key_for(self, "cover.queue"), 1.5, function() nextOne(k) end)
@@ -132,7 +134,7 @@ function XRead:_queueMissingCovers(books, first, last, layout, miui_books, view,
             end
             local item = queue[k]
             -- 网络段进子进程，主线程只做解码 + 局部刷新，不再被单张 8s 冻住
-            self:_fetchCoverAsync(item.book, layout.cover_w, layout.cover_h, function(p)
+            api._fetchCoverAsync(self, item.book, layout.cover_w, layout.cover_h, function(p)
                 if self._cover_generation ~= gen or view._miu_closed then finish() return end
                 if p and miui_books[item.i] then
                     miui_books[item.i].cover_path = p
@@ -156,12 +158,12 @@ end
 -- 无封面书籍定时静默拉取：书架/首页显示期间，后台每 cover_retry_ttl 秒
 -- 刷新一次书架元数据（后端可能稍后才生成封面），把新出现的封面逐张
 -- 下载到本地缓存；首页视图下载成功即动态刷新对应卡片。
-function XRead:_startCoverRetryLoop(view, on_cover)
+function api._startCoverRetryLoop(self, view, on_cover)
     if os.getenv("XREAD_COVER_ASYNC") == "0" then return end
     if not self.client then return end
     -- 0.6.260：只用 generation 作废逻辑、却不撤销已排队的那一拍，会在队列里留下
     -- 一个捕获 view 的闭包（每回一次首页漏一份，实测 150~260KB/次）。
-    self:_stopCoverRetryLoop()
+    api._stopCoverRetryLoop(self)
     -- 后台封面补救的节奏（这是全插件最「主动」的一个后台任务，必须收敛）：
     --   · 起始 120s 一轮；本轮一张封面都没补到时指数退避，最长 15 分钟；
     --   · 只有「本地内存里没有书架」或每 10 轮才真去拉一次 getBookshelf
@@ -179,7 +181,7 @@ function XRead:_startCoverRetryLoop(view, on_cover)
         if generation ~= self._cover_retry_generation then return end
         if not view or view._miu_closed or view._closed then return end
         -- 后端不可达：整轮跳过（这一轮里全是同步请求，会让首页每轮冻结十几秒）
-        if not self:_backendUsable() then
+        if not SHARED.services.backend._backendUsable(self) then
             self._cover_retry_task = round
     Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
             return
@@ -252,7 +254,7 @@ function XRead:_startCoverRetryLoop(view, on_cover)
                     return
                 end
                 -- 网络段进子进程，主线程只做解码 + 回调
-                self:_fetchCoverAsync(b, layout.cover_w, layout.cover_h, function(p)
+                api._fetchCoverAsync(self, b, layout.cover_w, layout.cover_h, function(p)
                     if p and on_cover then Safe.safe(on_cover, b) end
                     nextOne(k + 1, added + ((p ~= nil) and 1 or 0))
                 end)
@@ -263,7 +265,7 @@ function XRead:_startCoverRetryLoop(view, on_cover)
     self._cover_retry_task = round
     Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
 end
-function XRead:_stopCoverRetryLoop()
+function api._stopCoverRetryLoop(self)
     self._cover_retry_generation = (self._cover_retry_generation or 0) + 1
     -- 0.6.260：除了作废 generation，还要把已排进队列的那一拍撤掉，
     -- 否则闭包连同 view 一起被扣在队列里直到下一次触发。

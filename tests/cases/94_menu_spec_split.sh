@@ -29,16 +29,9 @@ for name in modules:
 
 expected = {
     "showMorePanel",
-    "refreshHomeForShelfLayout",
-    "bootTarget", "showBootManage", "applyBootTarget",
-    "_notifyUpdateWhenHomeReady", "notifyUpdateAvailable", "quietUpdateCheck",
-    "showAboutPanel", "_showAboutPanel",
-    "checkForUpdateInteractive", "confirmUpdate", "applyUpdateFlow",
     "showTestManage",
-    "showPageManage", "showServerManage", "showShelfManage", "_showShelfManageDialog",
-    "serverAddressParts", "applyServerAddress",
     "showAccountManage",
-    "cacheDepthCount", "cacheDepthLimit", "showCacheManage",
+    "showCacheManage",
     "showSettings",
 }
 
@@ -72,7 +65,7 @@ missing = expected - set(found)
 extra = set(found) - expected
 assert not missing, f"菜单方法丢失: {sorted(missing)}"
 assert not extra, f"出现计划外菜单方法: {sorted(extra)}"
-assert len(found) == 25, f"菜单方法数量应为 25（0.8.0 更新检查/关于内部步骤改为闭包局部函数），实际 {len(found)}"
+assert len(found) == 5, f"菜单方法数量应为 5（0.8.37 更新/启动管理 10 个方法服务化后再移除），实际 {len(found)}"
 wp_text = (root / "xread" / "menus" / "update_wallpaper.lua").read_text(encoding="utf-8")
 assert "function XRead:syncWallpapers()" in wp_text, "缺少壁纸同步菜单方法 syncWallpapers"
 assert len(wp_text.splitlines()) <= 1153, "update_wallpaper.lua 超过 1153 行"

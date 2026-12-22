@@ -31,7 +31,7 @@ assert "top == self._home_view" in update and "top == self._shelf_view" in updat
 assert "top == nil" in update and "self.ui or Context.current(self)" in update, "启动首帧未入栈/自身 FileManager 判定不完整"
 assert 'Timer.after("menu.update.boot_start", 0.05, function() go(1) end)' in update, "启动页首拍仍过慢"
 assert "UIManager:close(self._home_view)" in update, "目标书架时未关闭已存在的首页"
-assert "self:openShelf()" in update, "目标书架未执行 openShelf"
+assert "SHARED.services.shelf.openShelf(self)" in update, "目标书架未执行 openShelf"
 
 print("home_menu_fm_candidate=1 boot_retry=1")
 PY

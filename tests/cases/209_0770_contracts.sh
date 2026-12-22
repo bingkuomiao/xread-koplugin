@@ -50,7 +50,7 @@ ep = read("xread/uikit/engine_progress.lua")
 assert 'local mode = "hide"' in ep, "engine_progress 模块默认不是 hide"
 assert 'v = "hide"' in ep, "engine_progress 非法值回退不是 hide"
 main = read("main.lua")
-assert 'or "hide")' in main, "main.lua 启动 fallback 仍是 center"
+assert 'SHARED.services.book_settings.openProgressMode(self)' in main, "main.lua 启动未经 SHARED.services.book_settings.openProgressMode"
 
 # ④ 大面板墨水屏清底刷新（[partial]）并贯穿 show/close/重建
 repaint = read("xread/uikit/repaint.lua")

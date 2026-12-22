@@ -23,7 +23,7 @@ check() {
 }
 
 # ---- P0-a ----
-check "grep -qF 'self:_prefetchCurrentContent(book, chapters, start, true)' '$ob'" \
+check "grep -qF 'SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)' '$ob'" \
     "开书首章预取未用 force=true"
 check "! grep -qF 'explicit ~= nil)' '$ob'" \
     "旧 explicit ~= nil 预取判断残留"

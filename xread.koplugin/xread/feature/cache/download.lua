@@ -42,6 +42,7 @@ local function progressText(done, total)
 end
 function M.setup(env)
     local XRead = env.XRead; local _doDownloadBook
+    local SHARED = env.SHARED; local api = SHARED.services.cache_ops or {}; SHARED.services.cache_ops = api
     local BOOK_DIR = Paths.bookDir()
     local bookCacheStem = env.bookCacheStem
     local fileSize = env.fileSize
@@ -59,7 +60,7 @@ function M.setup(env)
             key = "download:" .. tostring(act.stem or ""),
         })
     end
-    function XRead:downloadBookToDevice(book)
+    function api.downloadBookToDevice(self, book)
         -- os.clock 是 CPU 时间，空闲时窗口被拉得极长，取消一次之后要等很久才能再点。
         -- 「连点只弹一个框」由 MessageBox 的单实例保证（已有卡在屏上时不重复弹）。
         if not book then
@@ -292,7 +293,7 @@ function M.setup(env)
             end
             local size = fileSize(payload)
             -- 顺手把封面存到 EPUB 旁边：本地书架（含离线）就能显示和「我的书架」一样的封面
-            guard(function() self:saveLocalCover(book, payload) end)
+            guard(function() SHARED.services.local_books.saveLocalCover(self, book, payload) end)
             -- 结果反馈走轻量 toast，不打断阅读；且只说书名/章节/大小，
             -- 不把本机路径（payload）展示给用户——路径留在日志里。
             if Autotest.enabled() then

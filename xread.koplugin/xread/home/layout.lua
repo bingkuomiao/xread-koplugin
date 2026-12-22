@@ -291,7 +291,7 @@ local function dashboard_clock_card(width, height, time_text, date_text)
         })
     local date_box = Ui.textbox(tostring(date_text or ""), inner_w, date_h,
         Tokens.tf("clock.date"), {
-            bold = false, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_GRAY_3,
+            bold = false, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
             height_overflow_show_ellipsis = true,
         })
     local card = dashboard_frame(width, height, pad,
@@ -342,7 +342,7 @@ local function dashboard_week_cells(stats, width, height)
         marks[#marks + 1] = CenterContainer:new{dimen = Geom:new{w = cell_w, h = mark_h}, mark}
         labels[#labels + 1] = Ui.text(DASH_WEEKDAY[index], cell_w, label_h,
             Tokens.tf("calendar.weekday"), {
-                bold = false, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_GRAY_3,
+                bold = false, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
             })
         if index < 7 then
             marks[#marks + 1] = HorizontalSpan:new{width = gap}
@@ -383,22 +383,47 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
     end
     -- 0.7.36：这些字段语义都是单行短文本（时间/同步/电量/星期/统计标题与主值），
     -- 用 TextWidget 直出，避免 TextBoxWidget 多行排版整条路径；首页构建少 14 个 TextBoxWidget。
+    local caption_widget
+    if available then
+        local mark_w = UiScale.dp(3, 2, 4)
+        local gap = UiScale.dp(4, 3, 6)
+        local caption_text = TextWidget:new{
+            text = caption, face = Tokens.tf("dash.caption"), bold = false,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+            max_width = math.max(1, inner_w - mark_w - gap),
+        }
+        local mark_h = UiScale.dp(10, 9, 13)
+        local mark_top = math.max(0, math.floor((caption_h - mark_h) / 2))
+        local caption_row = HorizontalGroup:new{align = "center"}
+        caption_row[#caption_row + 1] = OverlapGroup:new{
+            dimen = Geom:new{w = mark_w, h = caption_h}, allow_mirroring = false,
+            Cards.OffsetContainer:new{
+                x_off = 0, y_off = mark_top,
+                fixed_frame(mark_w, mark_h, {bordersize = 0, background = Blitbuffer.COLOR_GRAY_4}),
+            },
+        }
+        caption_row[#caption_row + 1] = HorizontalSpan:new{width = gap}
+        caption_row[#caption_row + 1] = caption_text
+        caption_widget = Ui.align(caption_row, inner_w, caption_h, "left", "center")
+    else
+        caption_widget = Ui.text(caption, inner_w, caption_h,
+            Tokens.tf("dash.caption"), {
+                bold = false, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
+            })
+    end
     local body = VerticalGroup:new{align = "left",
         Ui.text(tostring(title or "阅读数据") .. " ›", inner_w, title_h,
             Tokens.tf("dash.title"), {
                 bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
             }),
-        Ui.text(caption, inner_w, caption_h,
-            Tokens.tf("dash.caption"), {
-                bold = false, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_GRAY_3,
-            }),
+        caption_widget,
         Ui.text(main_text, inner_w, main_h,
             Tokens.tf("dash.value"), {
                 bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
             }),
         Ui.textbox(secondary, inner_w, secondary_h,
             Tokens.tf("dash.secondary"), {
-                bold = false, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_GRAY_3,
+                bold = false, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
                 height_overflow_show_ellipsis = true,
             }),
     }

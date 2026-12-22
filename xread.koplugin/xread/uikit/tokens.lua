@@ -55,10 +55,11 @@ M.type = {
     ["hero.title"] = {"cfont", 14.6, 19.6, 12.2},
     ["hero.title_compact"] = {"cfont", 13.8, 18.6, 12.2},
     ["hero.title_mini"] = {"cfont", 13, 17.4, 11.2},
-    ["hero.info"] = {"smallinfofont", 9.8, 13, 8},
-    ["hero.info_mini"] = {"smallinfofont", 9.2, 12.2, 7.6},
+    ["hero.info"] = {"smallinfofont", 11.2, 14.8, 9.2},
+    ["hero.info_mini"] = {"smallinfofont", 10.4, 14.0, 8.6},
     ["hero.eyebrow"] = {"smallinfofont", 8.8, 12.0, 7.2},
     ["hero.eyebrow_mini"] = {"smallinfofont", 8.4, 11.4, 7.0},
+    ["hero.intro"] = {"smallinfofont", 11.6, 15.4, 9.2},
     ["hero.progress"] = {"smallinfofont", 9.8, 13, 8.2},
     -- 列表卡片（首页书单 / 书架列表）
     ["list.title"] = {"cfont", 10.8, 15.5, nil},

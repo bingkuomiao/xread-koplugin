@@ -43,7 +43,7 @@ assert 'require("xread.panels.panel_metrics")' in src and 'require("xread.panels
 # 2) 关于本机改为声明式
 up = read("xread/menus/update.lua")
 assert 'require("xread.panels.info_panel")' in up, "关于本机没接 info_panel"
-about = up[up.index("function XRead:_showAboutPanel()"):up.index("function checkUpdateBest(updater)")]
+about = up[up.index("function api._showAboutPanel(self)"):up.index("function checkUpdateBest(updater)")]
 assert "MB.card_panel" not in about and "PanelMetrics.new" not in about, "关于本机仍自己拼版式"
 assert "value_widget" not in up, "仍有直接操作 value_widget 的刷新"
 assert "panel:set_value(\"server\", label)" in up, "后端版本没有走 set_value"
@@ -69,7 +69,7 @@ ALLOW = {
     "TMPDIR",
     "XREAD_AUTOTEST", "XREAD_AUTOTEST_FLOW", "XREAD_AUTOTEST_ONCE", "XREAD_AUTOTEST_DELAY",
     "XREAD_AUTOTEST_BOOK", "XREAD_AUTOTEST_BOOK_IDX", "XREAD_AUTOTEST_ENTRY",
-    "XREAD_AUTOTEST_KIND", "XREAD_AUTOTEST_JUMP",
+    "XREAD_AUTOTEST_KIND", "XREAD_AUTOTEST_JUMP", "XREAD_AUTOTEST_BOOT",
     "XREAD_DIAG", "XREAD_PERF", "XREAD_PERF_LOG", "XREAD_STALL_MS", "XREAD_STALL_WATCH",
     "XREAD_REPAINT_MODE", "XREAD_MEM_TIER",
     "XREAD_COVER_ASYNC", "XREAD_SHELF_CACHE", "XREAD_FOOTER_GUARD", "XREAD_NO_TOC_SCAN",

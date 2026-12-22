@@ -1,11 +1,11 @@
 #!/bin/bash
-# TC-256 0.8.20：「关于本机」新增只读设备信息区（Kindle 型号 / Kindle 固件 / 屏幕分辨率）
+# TC-256 0.8.21：「关于本机」新增只读设备信息区（设备信息 / 设备固件 / 屏幕信息）
 # 约束：只读展示，不出现任何重启/关机功能；新增分组后 7 行全部可见。
 set -u
 CASE_ID="256_0819_device_info"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-256 0.8.20 关于本机设备信息区"
+case_begin "TC-256 0.8.21 关于本机设备信息区"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import sys
@@ -14,12 +14,13 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.8.20"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.8.21"
 upd = read("xread/menus/update.lua")
 assert 'title = _("设备信息")' in upd, "关于本机缺少「设备信息」分组"
-for label in ("Kindle 型号", "Kindle 固件", "屏幕分辨率"):
+for label in ("设备信息", "设备固件", "屏幕信息"):
     assert f'label = _("{label}")' in upd, f"设备信息缺「{label}」行"
 dev = read("xread/menus/updater.lua")
+assert "非 Kindle" not in upd and "非 Kindle" not in dev, "关于本机仍显示英文 Kindle 标签"
 assert "/etc/prettyversion.txt" in dev, "未读取 Kindle 固件版本文件"
 assert "Device:info()" in dev and "getWidth()" in dev and "getHeight()" in dev, "未使用只读设备接口"
 assert "function Updater:getDeviceInfo()" in dev, "设备信息取值未收口"
@@ -29,7 +30,7 @@ for bad in ("reboot", "powerOff", "restartKindle", "shutdown"):
     assert bad not in about.lower(), f"关于本机出现禁止的重启/关机实现：{bad}"
 print("device_info_contract=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.20 设备信息契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.21 设备信息契约未通过"
 
 export XREAD_SHOT_PATH="$EMU_LOG_DIR/256_device_info.png"
 emu_start "home" "about_device_info"
@@ -40,7 +41,7 @@ emu_stop
 grep -qF "about_device_rows=7" "$EMU_LOG" || fail "关于本机行数不是 7"
 grep -qE "about_device_model=.+" "$EMU_LOG" || fail "未记录 Kindle 型号"
 grep -qE "about_device_firmware=.+" "$EMU_LOG" || fail "未记录 Kindle 固件版本"
-grep -qF "about_device_res=1072 × 1448 · 300 PPI" "$EMU_LOG" || fail "屏幕分辨率显示不符合预期"
+grep -qF "about_device_res=1072 × 1448 · 300 PPI" "$EMU_LOG" || fail "屏幕信息显示不符合预期"
 
 python3 - "$EMU_LOG_DIR/256_device_info.png" <<'PY'
 import sys

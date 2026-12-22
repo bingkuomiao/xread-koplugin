@@ -47,7 +47,7 @@ local function icon_box(icon, width, height, enabled, size)
     return Ui.icon(tostring(icon or ""), width, height, math.min(width, height, size or Skin.dp(22, 19, 30)), {
         icon_key = tostring(icon or ""),
         face = Tokens.tf("toolbar.title"),
-        fgcolor = enabled ~= false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+        fgcolor = enabled ~= false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
     })
 end
 local function circle_icon_button(icon, width, height, enabled, align)
@@ -300,7 +300,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
             height_adjust = true,
             height_overflow_show_ellipsis = true,
             alignment = text_align,
-            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
         }
     else
         label_widget = TextWidget:new{
@@ -309,7 +309,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
             bold = bold,
             max_width = text_w,
             truncate_with_ellipsis = true,
-            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
         }
     end
     local label_box = Ui.align(label_widget, text_w, height, text_align, "center")
@@ -359,7 +359,7 @@ local function plain_action_item(entry, width, height, activate, hold_activate)
         centered_text(entry.label or "", width, label_h,
             Tokens.tf("toolbar.tab"), {
                 bold = entry.active == true,
-                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
             }),
     }
     local tap = TapBox:new{
@@ -417,8 +417,12 @@ function Toolbar:_activate(action, label, direct)
                 tostring(label or "unknown"), tostring(err))
         end
         if freeze_gen then
+            -- 首页直返在夜间必须沿用 home_transition_mode() 的 full 清残影；
+            -- 通用 resume 模式 [partial]/ui 会覆盖 HomeView.show 已请求的 full。
+            local resume_mode = (direct == true and label == "首页")
+                and Repaint.home_transition_mode() or nil
             Err.safe("ui", "reader_toolbar.resume_direct", nil,
-                function() Repaint.resume_render(freeze_gen) end)
+                function() Repaint.resume_render(freeze_gen, resume_mode) end)
         else
             Err.safe("ui", "reader_toolbar.commit_direct", nil,
                 function() Repaint.commit() end)
@@ -584,7 +588,7 @@ function Toolbar:_chapter_row(root, header, x, y, width, height)
         location_face, false)
     local location_box=Ui.text(location_text, middle_w, height,
         location_face, {alignment = "center", halign = "center", bold = false,
-            fgcolor = Blitbuffer.COLOR_GRAY_5})
+            fgcolor = Blitbuffer.COLOR_BLACK})
     if location_box and location_box[1] then self._text_refs.location=location_box[1] end
     local location = TapBox:new{dimen = Geom:new{w = middle_w, h = height}, enabled = false}
     location[1] = location_box
@@ -651,7 +655,7 @@ function Toolbar:_stepper(root, setting, x, y, width, height, ref_key, label_hal
 end
 function Toolbar:_typeset_row(root, typeset, x, y, width, height)
     typeset = type(typeset) == "table" and typeset or {}
-    -- 与「目录/缓存/下载/删除/书架」及「夜晚/前光/刷新/切换/设置」5 等分格逐列对齐：
+    -- 与「目录/缓存/下载/删除/书架」及「夜晚/前光/刷新/书源/设置」5 等分格逐列对齐（本地书书源置灰仍占位）：
 -- 按半格 edge=(cell-icon)/2 内缩，组间留白；label 左对齐（见 _stepper）。
     local cell = math.floor(width / 5)
     local icon = math.min(Skin.dp(31, 27, 40), math.floor(height * .80))
@@ -671,17 +675,19 @@ function Toolbar:_light_row(root, setting, x, y, width, height)
     local gap = Skin.dp(9, 7, 12)
     local slider_w = math.max(1, width - label_w - button_w * 2 - gap * 2)
     local icon_w = Skin.dp(36, 31, 46)
+    local icon_size = Skin.dp(24, 20, 31)
+    local light_icon = setting.icon or (setting.active == true and "frontlight-on" or "frontlight-off")
     local value_text_w = Skin.dp(46, 39, 58)
     local label_text_w = math.max(1, label_w - icon_w - value_text_w)
     local value_widget = TextWidget:new{
         text = tostring(math.floor((tonumber(setting.value) or 0) + .5)),
         face = Tokens.tf("toolbar.menu_item"),
         bold = true,
-        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
     }
     local label_content = HorizontalGroup:new{
         align = "center",
-        icon_box(setting.icon or "frontlight", icon_w, height, enabled, Skin.dp(24, 20, 31)),
+        icon_box(light_icon, icon_w, height, enabled, icon_size),
         Ui.textbox(tostring(setting.label or ""), label_text_w, height,
             Tokens.tf("toolbar.menu_hint"), {alignment = "left", halign = "left", bold = true}),
         CenterContainer:new{dimen = Geom:new{w = value_text_w, h = height}, value_widget},
@@ -907,7 +913,7 @@ function Toolbar:updateFromOptions(opts)
         if key~=battery_ref.key then
             if Ui.set_icon(battery_ref.widget,key,battery_ref.size,{
                 face=Tokens.tf("toolbar.title"),
-                fgcolor=battery_ref.enabled~=false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY,
+                fgcolor=battery_ref.enabled~=false and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
             }) then
                 battery_ref.key=key
                 icon_changed=true
@@ -1088,7 +1094,23 @@ function M.buildLightControl(opts)
     local btn = math.max(24, math.min(Skin.dp(50, 43, 56), height - 4))
     local track_w = math.max(40, width - icon_w - btn * 2 - gap * 4)
     local enabled = opts.enabled ~= false
+    local active = opts.active == true
+    local icon_size = math.floor(icon_w * .68)
+    local function icon_opts(key)
+        return {
+            icon_key = key,
+            face = Tokens.tf("toolbar.title"),
+            fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+        }
+    end
+    local function bulb_key(on) return on and "frontlight-on" or "frontlight-off" end
     local control
+    local slider
+    local function repaint_control()
+        if control and control.owner and not control.closed then
+            Repaint.setDirty(control.owner, Repaint.panel_mode())
+        end
+    end
     local on_change = function(target, phase)
         if type(opts.on_change) == "function" then
             local ok, res = Safe.safe(opts.on_change, target, phase)
@@ -1097,7 +1119,39 @@ function M.buildLightControl(opts)
         end
         return target
     end
-    local slider = SliderBar:new{
+    local initial_key = bulb_key(active)
+    local bulb_align = Ui.icon(initial_key, icon_w, height, icon_size, icon_opts(initial_key))
+    local function apply_active(on)
+        on = on == true
+        local key = bulb_key(on)
+        active = on
+        Ui.set_icon(bulb_align, key, icon_size, icon_opts(key))
+        if control then
+            control.active = on
+            control.icon_key = key
+        end
+    end
+    local bulb = TapBox:new{
+        dimen = Geom:new{w = icon_w, h = height},
+        enabled = enabled and type(opts.on_toggle) == "function",
+        callback = function()
+            if not control or control.closed then return end
+            local ok, res = Safe.safe(opts.on_toggle)
+            if not ok or res == nil then return end
+            local new_active, new_value
+            if type(res) == "table" then
+                if res.on ~= nil then new_active = res.on == true end
+                if res.value ~= nil then new_value = tonumber(res.value) end
+            else
+                new_active = res == true
+            end
+            if new_active ~= nil then apply_active(new_active) end
+            if new_value and slider then slider:setValue(new_value, false) end
+            repaint_control()
+        end,
+    }
+    bulb[1] = bulb_align
+    slider = SliderBar:new{
         dimen = Geom:new{w = track_w, h = height},
         track_w = track_w,
         min = min_v, max = max_v, value = value,
@@ -1130,7 +1184,7 @@ function M.buildLightControl(opts)
     plus[1] = circle_icon_button("plus", btn, height, enabled)
     local row = HorizontalGroup:new{
         align = "center",
-        icon_box(opts.icon or "frontlight", icon_w, height, enabled, math.floor(icon_w * .68)),
+        bulb,
         HorizontalSpan:new{ width = gap },
         minus,
         HorizontalSpan:new{ width = gap },
@@ -1142,10 +1196,18 @@ function M.buildLightControl(opts)
         dimen = Geom:new{w = width, h = height},
         [1] = row,
         slider = slider,
+        bulb = bulb,
         minus = minus,
         plus = plus,
+        active = active,
+        icon_key = initial_key,
         _controls_ready = true,
         closed = false,
+        setActive = function(self, on)
+            local changed = (active ~= (on == true))
+            if changed then apply_active(on == true) end
+            return changed
+        end,
         setValue = function(self, v, force)
             local actual = math.max(min_v, math.min(max_v, tonumber(v) or value))
             slider:setValue(actual, force ~= false)

@@ -13,7 +13,7 @@ more = (root / "xread" / "menus" / "more.lua").read_text(encoding="utf-8")
 main = (root / "main.lua").read_text(encoding="utf-8")
 
 test_at = more.find('self:showTestManage()')
-about_at = more.find('self:showAboutPanel(true)')
+about_at = more.find('SHARED.services.update.showAboutPanel(self, true)')
 cache_at = more.find('self:showCacheManage()')
 assert test_at > 0, "更多面板没有测试管理入口"
 assert about_at > 0, "更多面板没有关于本机入口"

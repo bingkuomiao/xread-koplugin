@@ -107,14 +107,14 @@ function M.setup(env)
                     self.meta_cache:putShelf(res)
                     if not away then self:showHome(page) end
                 elseif not away then
-                    self:showBackendIssue{
+                    SHARED.services.backend.showBackendIssue(self, {
                         title = _("首页加载失败"),
                         msg = _("暂时取不到书架"),
                         note = _("可以先看本地缓存。"),
-                    }
+                    })
                 end
             end
-            local accepted = self:withBackend(function()
+            local accepted = SHARED.services.backend.withBackend(self, function()
                 local fetch = SHARED.fetchShelfAsync
                 if fetch then
                     fetch(self, done_cold)
@@ -129,11 +129,11 @@ function M.setup(env)
         books = BookFilter.filterReadable(books)
         seg("filtered")
         if not books or #books == 0 then
-            self:showBackendIssue{
+            SHARED.services.backend.showBackendIssue(self, {
                 title = _("首页加载失败"),
                 msg = _("书架暂时是空的"),
                 note = _("可能还没同步。"),
-            }
+            })
             return
         end
         self._shelf_books = books
@@ -156,7 +156,7 @@ function M.setup(env)
         -- 0.6.260：预取不参与首帧，挪到首页上屏之后再跑（原来占首帧 10–15ms）。
         local defer_books, defer_page_books = books, page_books
         seg("prefetch")
-        local cover_paths = self:prepareCovers(page_books, 1, show_n, layout, true)
+        local cover_paths = SHARED.services.cover.prepareCovers(self, page_books, 1, show_n, layout, true)
         seg("covers")
         local miui_books = BookMap.toShelfBooks(page_books, cover_paths)
         seg("data")
@@ -169,7 +169,7 @@ function M.setup(env)
         -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
         if cover_paths[hero_book] == nil then
             local ok_hero_cover, hero_covers = Safe.safe(function()
-                return self:prepareCovers({ hero_book }, 1, 1, layout, true)
+                return SHARED.services.cover.prepareCovers(self, { hero_book }, 1, 1, layout, true)
             end)
             if ok_hero_cover and type(hero_covers) == "table" then
                 for hb, hp in pairs(hero_covers) do cover_paths[hb] = hp end
@@ -256,39 +256,39 @@ function M.setup(env)
             clock_text = now_time,
             date_text = HomeDate.format(),
             -- 「本地阅读」卡片：标题进本地书架，数据区进阅读记录
-            on_local_stats = function() self:showLocalBooks() end,
+            on_local_stats = function() SHARED.services.local_books.showLocalBooks(self) end,
             -- 0.6.296：数据区（本周阅读/时长/打卡）单独进阅读记录；
             -- 原来 body 回调也写成 on_local_stats，整张卡都跳本地书架。
-            on_stats_page = function() if self.showReadingStats then self:showReadingStats() end end,
+            on_stats_page = function() SHARED.services.reading_ops.showReadingStats(self) end,
             on_open_book = function(mbook) self:openBook(mbook._xread_book) end,
             -- 长按封面 = 从书架移除（原来弹目录页，和短按进书重复了）
-            on_hold_book = function(mbook) self:removeBookFlow(mbook._xread_book) end,
+            on_hold_book = function(mbook) SHARED.services.cache_ops.removeBookFlow(self, mbook._xread_book) end,
             on_shelf_page = function(delta)
                 -- 0.6.276：首页 = 书架第 0 页，只有一屏。
                 -- 右箭头/向后滑：进书架第 1 页；左箭头没有上一页（按钮已灰、手势已吞）。
                 local d = tonumber(delta) or 0
                 if d > 0 then
                     Plog.dlog("home_shelf_page", "to_shelf first")
-                    self:showBookshelf(1, self._shelf_books)
+                    SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books)
                 elseif d < 0 then
                     Plog.dlog("home_shelf_page", "no_prev_page")
                 end
             end,
             -- 点「我的书架」标题（含书架页签外的标题文字）→ 进入插件书架页
             -- 用首页已加载的书架缓存进入，避免首次进入时重复请求失败弹错窗。
-            on_shelf_title = function() self:showBookshelf(1, self._shelf_books) end,
-            on_quick_panel = function() self:openShelf() end,
+            on_shelf_title = function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end,
+            on_quick_panel = function() SHARED.services.shelf.openShelf(self) end,
             on_menu = function() self:showMorePanel() end,
             -- 点左上角「阅读X」标题呼出 KOReader 菜单（首页/书架/阅读记录…入口所在）
             on_header_title = function() self:openReaderMenuFromHome() end,
             -- 点昵称区域 → 账号管理；点 Wi-Fi 图标 → Wi-Fi 信息弹窗；点连接状态 → 地址管理
             on_account = function() self:showAccountManage() end,
             on_wifi = function() env.Ctx.WifiInfo.show() end,
-            on_sync = function() self:showServerManage() end,
+            on_sync = function() SHARED.services.server.showServerManage(self) end,
         }
         -- 单实例：数据就绪后建新首页前先收掉旧首页，避免反复「首页 → 书架 → 返回」叠出多份旧首页。
         if self._home_view and not self._home_view._miu_closed then
-            self:_stopHomeTicker()
+            SHARED.services.home_ticker.stopHomeTicker(self)
             Safe.safe(function() UIManager:close(self._home_view) end)
         end
         -- 只关 _home_view 不够：HomeView 内部 live_widget 可能指向另一个仍在栈里的首页实例，show 会原地更新它并返回；若它被文件管理器盖住，首页就永远出不来。
@@ -303,13 +303,13 @@ function M.setup(env)
             Perf.mark("home_painted")
         end)
         Timer.after(Timer.key_for(self, "home.prefetch"), 0.05, function()
-            Safe.safe(function() self:_prefetchRecentChapters(defer_books, defer_page_books) end)
+            Safe.safe(function() SHARED.services.prefetch._prefetchRecentChapters(self, defer_books, defer_page_books) end)
         end)
         self._home_view = view
         SHARED.home_view = view
         -- 首屏封面队列是否还在跑：更新提示要等它结束再弹（见 _notifyUpdateWhenHomeReady）
         self._home_covers_busy = true
-        self:_queueMissingCovers(page_books, 1, show_n, layout, miui_books, view,
+        SHARED.services.cover._queueMissingCovers(self, page_books, 1, show_n, layout, miui_books, view,
             function(i)
                 if miui_books[i] then view:updateBook(miui_books[i].bookId) end
             end,
@@ -318,25 +318,25 @@ function M.setup(env)
         -- 单独拉一张并在完成后只刷新「最近阅读」这一张卡（不动整页）。
         if hero and hero_book and not hero.cover_path
             and self.cover_cache:sourceFor(hero_book) then
-            self:_fetchCoverAsync(hero_book, layout.cover_w, layout.cover_h, function(p)
+            SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h, function(p)
                 if not p or view._miu_closed or self._home_view ~= view then return end
                 hero.cover_path, hero.home_cover_path = p, p
                 Safe.safe(function() MiuiHome.update_hero(hero) end)
             end)
         end
         -- 首页定时器：时钟每 30s 走字；服务器连接状态每 60s 测一次（异常时明确显示）
-        self:_startHomeTicker(view)
+        SHARED.services.home_ticker.startHomeTicker(self, view)
         -- 无封面书籍定时静默拉取：后端稍后生成封面后自动补上
-        self:_startCoverRetryLoop(view, function(b)
+        SHARED.services.cover._startCoverRetryLoop(self, view, function(b)
             Safe.safe(function() view:updateBook(tostring(b.bookUrl)) end)
         end)
         -- 自动检查更新：首页起来后错峰查一次，发现新版才提示（失败无声）
-        self:quietUpdateCheck(45)
+        SHARED.services.update.quietUpdateCheck(self, 45)
         -- 看书时攒下的「发现新版本」提示，回到首页再补一次
         if self._update_pending_notice then
             self._update_pending_notice = nil
             Timer.after(Timer.key_for(self, "home.update_notice"), 1.0, function()
-                if self._home_view == view then self:_notifyUpdateWhenHomeReady() end
+                if self._home_view == view then SHARED.services.update._notifyUpdateWhenHomeReady(self) end
             end)
         end
     end

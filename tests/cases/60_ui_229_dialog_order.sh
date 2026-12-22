@@ -25,10 +25,8 @@ i_ok = mb.index('text = opts.ok_text or "确定"')
 assert i_cancel < i_ok, "MessageBox.confirm 按钮顺序不是「忽略在左、功能按钮在右」"
 assert "主操作（确定/删除/修改）在右" in mb, "确认框顺序注释未更新"
 
-quick = read("xread/feature/feature_quick_actions.lua")
-start = quick.index("function XRead:confirmDeleteLocalBook")
-end = quick.index("function XRead:showReadingStats")
-seg = quick[start:end]
+quick = read("xread/quick/local_books.lua")
+seg = quick[quick.index("function api.confirmDeleteLocalBook(self"):]
 assert 'ok_text = _("移除")' in seg, "本地删除按钮未统一为「移除」"
 assert 'ok_text = _("删除")' not in seg, "本地删除按钮仍使用「删除」"
 assert "移除本机的「%1」" in seg, "本地删除正文未统一为「移除」"
@@ -38,7 +36,7 @@ assert "_local_delete_key" not in seg, "本地删除仍在用 2s 时间去重"
 
 update = read("xread/menus/update.lua")
 start = update.index("notice = MessageBox.show")
-end = update.index("function XRead:quietUpdateCheck")
+end = update.index("function api.quietUpdateCheck")
 seg = update[start:end]
 assert 'text = _("稍后")' in seg and 'text = _("更新")' in seg, "升级提醒缺少稍后/更新按钮"
 assert seg.index('text = _("稍后")') < seg.index('text = _("更新")'), "升级提醒不是「稍后在左、更新在右」"

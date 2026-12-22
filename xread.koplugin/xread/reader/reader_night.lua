@@ -163,7 +163,7 @@ function M.applyBookNightCss(self)
             if ui.document.resetCallCache then ui.document:resetCallCache() end
         end
     end)
-    guard(function() self:applyParaIndent() end)
+    guard(function() SHARED.services.book_settings.applyParaIndent(self) end)
     -- 正文换色后页脚也要跟着换，否则夜里正文黑、页脚一条白
     M.applyReaderChromeNight(self)
 end

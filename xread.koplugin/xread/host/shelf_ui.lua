@@ -25,8 +25,8 @@ local Timer = require("xread.core.timer")
 local readable_error_parts = LocalUtil.readable_error_parts
 local guard = Err.scope("xread.host.shelf_ui", "host.shelf_ui.guard").safe
 function M.setup(env)
-    local XRead = env.XRead
-function XRead:showMiuiShelfGrid(books, page, cover_paths)
+    local XRead = env.XRead; local api = SHARED.services.shelf or {}; SHARED.services.shelf = api
+function api.showMiuiShelfGrid(self, books, page, cover_paths)
     if type(self.hideKindleStatusBar) == "function" then
         guard(function() self:hideKindleStatusBar(false) end)
     end
@@ -56,7 +56,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
                 if shelf and not shelf._miu_closed then
                     guard(function() UIManager:close(shelf) end)
                 end
-                guard(function() self:_startHomeTicker(home) end)
+                guard(function() SHARED.services.home_ticker.startHomeTicker(self, home) end)
                 Repaint.setDirty(home, "ui")
                 -- 略后再按最新进度重建一次（静默，读者可能已经翻过章）
                 Timer.after(Timer.key_for(self, "shelf.return_home"), 1.2, function()
@@ -84,12 +84,13 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
         -- 标题「共 N 本」沿用首页同款 toc-kit 样式（0.6.279：旧版书架已删）
         page = page,
         layout_mode = shelf_mode,
+        refresh_mode = Repaint.home_transition_mode(),
         on_select = function(mbook)
             self:openBook(mbook._xread_book)
         end,
         on_hold = function(mbook)
             -- 长按封面 = 移除书籍；目录页由短按进书后从正文菜单打开
-            self:removeBookFlow(mbook._xread_book)
+            SHARED.services.cache_ops.removeBookFlow(self, mbook._xread_book)
         end,
         on_page_changed = function(new_page, first, last, shelf_view)
             local page_no = tonumber(new_page) or last_page
@@ -108,7 +109,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             end
             -- miui 内部已按新页重建；这里补下新页封面再刷新
             local layout = Layout.miui_shelf(#books, shelf_mode)
-            local paths = self:prepareCovers(books, first, last, layout, true)
+            local paths = SHARED.services.cover.prepareCovers(self, books, first, last, layout, true)
             for i = first, last do
                 local mb = miui_books[i]
                 if mb and paths[books[i]] and mb.cover_path ~= paths[books[i]] then
@@ -118,7 +119,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             end
             SHARED.cover_paths = paths
             if shelf_view then
-                self:_queueMissingCovers(books, first, last, layout, miui_books, shelf_view)
+                SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, shelf_view)
             end
         end,
         on_back = returnToHome,
@@ -130,7 +131,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             -- 开书中（_opening_book）由 openBook 自己管，别在这里抢
             if self._opening_book or SHARED.open_path then return end
             local home = self._home_view
-            if home and not home._miu_closed then self:_startHomeTicker(home) end
+            if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
         end,
     }
     self._shelf_view = view
@@ -144,7 +145,7 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
     local perpage = tonumber(view.perpage) or layout.page_size
     local first = (cur_page - 1) * perpage + 1
     local last = math.min(#books, first + perpage - 1)
-    local paths = self:prepareCovers(books, first, last, layout, true)
+    local paths = SHARED.services.cover.prepareCovers(self, books, first, last, layout, true)
     for i = first, last do
         local mb = miui_books[i]
         local p = paths[books[i]]
@@ -153,11 +154,11 @@ function XRead:showMiuiShelfGrid(books, page, cover_paths)
             view:updateItem(i, mb)
         end
     end
-    self:_queueMissingCovers(books, first, last, layout, miui_books, view)
+    SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, view)
     -- 无封面书籍定时静默拉取（书架打开期间；封面写缓存，翻页/下次进书架生效）
-    self:_startCoverRetryLoop(view, nil)
+    SHARED.services.cover._startCoverRetryLoop(self, view, nil)
 end
-function XRead:showBookCatalog(book, cover_path, page)
+function api.showBookCatalog(self, book, cover_path, page)
     if not cover_path then
         local layout = Layout.shelf(1)
         cover_path = self.cover_cache:pathFor(book, layout.cover_w, layout.cover_h)
@@ -168,11 +169,11 @@ function XRead:showBookCatalog(book, cover_path, page)
                 if self._opening_book or SHARED.open_path then return end
                 if self:_uiHasOverlay() then return end
                 -- 网络段进子进程，主线程只做解码
-                self:_fetchCoverAsync(book, layout.cover_w, layout.cover_h, nil)
+                SHARED.services.cover._fetchCoverAsync(self, book, layout.cover_w, layout.cover_h, nil)
             end)
         end
     end
-    self:runQuiet(function()
+    SHARED.services.backend.runQuiet(self, function()
         local ttl = tonumber(self:getSetting("catalog_ttl", "1800")) or 1800
         local chapters = self.meta_cache:getChapters(book, ttl)
         if not chapters then
@@ -187,7 +188,7 @@ function XRead:showBookCatalog(book, cover_path, page)
             local L = CatalogView.computeLayout()
             target_page = math.max(1, math.ceil((dur_idx + 1) / math.max(1, L.page_size)))
         end
-        self:showCatalog(book, chapters, dur_idx, target_page, cover_path)
+        SHARED.services.catalog.showCatalog(self, book, chapters, dur_idx, target_page, cover_path)
     end)
 end
 end

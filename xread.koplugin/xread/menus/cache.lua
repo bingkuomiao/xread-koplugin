@@ -10,7 +10,9 @@ local _, T, Repaint, MenuBuilder = P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
     local XRead =
         env.XRead
-    function XRead:cacheDepthCount()
+    local SHARED, api = env.SHARED, {}
+    SHARED.services.cache_admin = api
+    function api.cacheDepthCount(self)
         local v = tostring(self:getSetting("cache_depth", "50") or "50")
         if v == "none" or v == "" then return nil end
         if v == "all" then return 0 end
@@ -18,7 +20,7 @@ function M.setup(env)
         if not n or n < 1 then return 50 end
         return n
     end
-    function XRead:cacheDepthLimit()
+    function api.cacheDepthLimit(self)
         local v = tostring(self:getSetting("cache_depth", "50") or "50")
         if v == "none" or v == "" then return 0 end
         if v == "all" then return math.huge end

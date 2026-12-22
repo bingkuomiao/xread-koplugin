@@ -35,11 +35,14 @@ local M = {
     scheduleSilentOrderSync = nil, cancelComicPrefetch = nil, cancelPrefetchCurrent = nil,
     cancelBgDirPrefetch = nil, primeComicSidecar = nil,
     traceStart = nil,
-    _autotest_jump_done = nil,
+    -- 0.8.26：统一服务命名空间（非会话状态，退出书籍不清）
+    services = nil,
+    _autotest_jump_done = nil, boot_target_started = nil,
     prev_end_action = nil,
     -- 退出清理入口（方法，见文件末尾 clear_session 定义；占位登记供 R8 校验）
     clear_session = nil,
 }
+M.services = {}
 -- 0.6.267：退出书籍时的会话清理收口到一处。
 -- 原来 onCloseDocument / closeBookToHome / closeBookToShelf 各自清一遍，
 -- 漏字段就会把上一本的 index / comic_layout 带进下一本（漫画页表算章节号、

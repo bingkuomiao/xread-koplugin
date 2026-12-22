@@ -24,7 +24,7 @@ more = read("xread/menus/more.lua")
 assert 'showMoreListPanel(_("更多设置")' in more, "更多面板标题不是“更多设置”"
 assert "点击条目进入；点空白处返回。" not in more, "更多面板仍在显示底部提示"
 assert "hide_title = true" not in more, "更多面板仍在隐藏标题"
-assert "showAboutPanel(true)" in more, "更多里的关于本机未要求贴边样式"
+assert "SHARED.services.update.showAboutPanel(self, true)" in more, "更多里的关于本机未要求贴边样式"
 
 panel = read("xread/panels/more_panel.lua")
 assert "local edge = opts and opts.edge_panel == true" in panel, "未接入 edge_panel"
@@ -37,9 +37,9 @@ assert m and int(m.group(1)) <= 72, "更多设置行高未收紧"
 
 
 update = read("xread/menus/update.lua")
-assert "function XRead:showBootManage()" in update, "找不到加载管理面板"
-start = update.find("function XRead:showBootManage()")
-end = update.find("function XRead:applyBootTarget", start)
+assert "function api.showBootManage(self)" in update, "找不到加载管理面板"
+start = update.find("function api.showBootManage(self)")
+end = update.find("function api.applyBootTarget", start)
 load = update[start:(end if end > start else start + 6000)]
 assert 'MB.group_title(_("开机界面"))' in load, "插件管理未使用分组标题"
 assert 'title = _("插件管理")' in load, "插件管理面板标题未改名"
@@ -53,13 +53,13 @@ assert "row_h = math.max(Screen:scaleBySize(44)" in pm, "panel_metrics 行高下
 assert "Screen:scaleBySize(58)" in pm, "panel_metrics 行高上界被改为非 58"
 
 assert "self:showMoreListPanel" not in load, "加载管理仍在走通用大行面板"
-assert "function XRead:showAboutPanel(edge_panel)" in update, "关于本机未按入口区分样式"
+assert "function api.showAboutPanel(self, edge_panel)" in update, "关于本机未按入口区分样式"
 assert "self._about_panel_edge = edge_panel == true" in update, "关于本机未记录贴边状态"
 assert "self._about_panel_edge == true" in update, "关于本机未应用入口样式"
-assert "function XRead:_showAboutPanel()" in update, "关于本机未改为分组卡片版式"
+assert "function api._showAboutPanel(self)" in update, "关于本机未改为分组卡片版式"
 
 main = read("main.lua")
-assert 'callback = function() self:showAboutPanel() end' in main, "KOReader 主菜单里的关于本机未保持默认居中"
+assert 'callback = function() SHARED.services.update.showAboutPanel(self) end' in main, "KOReader 主菜单里的关于本机未保持默认居中"
 
 builder = read("xread/panels/menu_builder.lua")
 assert "function MenuBuilder.card_panel" in builder, "缺少统一面板外壳"

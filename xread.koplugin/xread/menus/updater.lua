@@ -702,7 +702,7 @@ function Updater:getDeviceInfo()
         else is_kindle = Device.isKindle == true end
     end)
     if raw == "" then raw = _("未知") end
-    local fw = is_kindle and kindleFirmware() or _("非 Kindle")
+    local fw = is_kindle and kindleFirmware() or _("其他设备")
     local sw, sh, dpi = 0, 0, nil
     guard(function()
         sw, sh = Device.screen:getWidth(), Device.screen:getHeight()

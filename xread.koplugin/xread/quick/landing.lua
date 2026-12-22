@@ -1,6 +1,5 @@
 -- xread/quick/landing.lua —— 换章桥、漫画落点、章首/章末落点。
--- 0.6.283：原嵌在 onReaderReady 内部定义，现独立成模块；reader_page 在原来那段位置
--- 调一次 install(env)，定义时机与旧版完全一致。
+-- 0.6.283：原嵌在 onReaderReady 内部定义，现独立成模块；由 reader_page 调 setup(env)。
 local Autotest = require("xread.core.autotest")
 local ComicLayout = require("xread.reader.comic_layout")
 local Context = require("xread.core.context")
@@ -18,11 +17,11 @@ local Timer = require("xread.core.timer")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead; local _enforceComicLanding
-    local SHARED = env.SHARED
+    local SHARED = env.SHARED; local api = {}
     local pageChapterIndex = env.pageChapterIndex
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-    function XRead:_installChapterTurnBridge()
+    function api._installChapterTurnBridge(self)
         local ui = Context.current(self)
         local pager = (ui and ui.paging) or (ui and ui.rolling)
         if not pager or pager._xread_chapter_bridge then return end
@@ -148,7 +147,7 @@ function M.setup(env)
                     tostring(first), tostring(target))
             end
             UIManager:nextTick(function()
-                owner:runQuiet(function()
+                SHARED.services.backend.runQuiet(owner, function()
                     owner:openAtChapter(SHARED.book, SHARED.chapters, target, nil, "end")
                 end)
             end)
@@ -177,12 +176,12 @@ function M.setup(env)
             Plog.dlog("comic_land", "pin index=%s mode=%s from=%s to=%s",
                 tostring(lock.index), tostring(lock.mode), tostring(cur), tostring(target))
             guard(function() ui:handleEvent(Event:new("GotoPage", target)) end)
-            guard(function() self:_refreshReaderChromeFromPage() end)
+            guard(function() SHARED.services.reader_page.refreshReaderChrome(self) end)
             guard(function() Footer.refreshChapterSoon(self, lock.index) end)
         end
         return true
     end
-    function XRead:_armComicLanding(index, mode)
+    function api._armComicLanding(self, index, mode)
         local gen = (SHARED._comic_land_gen or 0) + 1
         SHARED._comic_land_gen = gen
         SHARED._comic_land_lock = { index = tonumber(index) or index, mode = mode, gen = gen }
@@ -218,7 +217,7 @@ function M.setup(env)
         end)
     end
     -- 若拼进了后续章节，TOC 第 2 条的起始页 -1 即为本章最后一页；只有一章时用总页数。 在新文档 after_open 回调里调用，必要时延后到下一 tick 让 TOC/布局稳定。
-    function XRead:_landingAtChapterEnd(index)
+    function api._landingAtChapterEnd(self, index)
         -- settled：只在「拿真实目标（漫画布局或 TOC）」落过一次之后才为真。 为了等小说 TOC 建好，本函数会延后重试几次；如果不设这个闸，重试会在 2.6s
         -- 时把用户已经翻走的页码硬拽回落点（实测 117：用户 +1 到 13，又被拉回 12）。
         local settled = false
@@ -291,7 +290,7 @@ function M.setup(env)
     -- 目录点第 300 章时新文档若是以前读过（或恰好继承了大页码），会落在该文件 的旧页码上（实测 300 文件落到 58/58），pageChapterIndex 顺着页码算出 304
     -- 章， 表现为「点第 300 章却显示 304 章 / 错章正文」。开书恢复进度同理：后端只记章号， sidecar 却可能停在本批的后面几章（实测开书应落 421，实际落到 422）。
     -- force=true：显式跳章/续章，一律落章首；force=false：开书恢复，页码在章内就保留， 越界（落到后面的章）才纠正回章首。
-    function XRead:_landingAtChapterStart(index, force)
+    function api._landingAtChapterStart(self, index, force)
         local function jump()
             local ui = SHARED.ui or Context.current(self)
             local doc = ui and ui.document
@@ -325,7 +324,7 @@ function M.setup(env)
             if not target_page or target_page < 1 then target_page = 1 end
             if force or pageno < target_page or pageno > range_end then
                 guard(function() ui:handleEvent(Event:new("GotoPage", target_page)) end)
-                guard(function() self:_refreshReaderChromeFromPage() end)
+                guard(function() SHARED.services.reader_page.refreshReaderChrome(self) end)
                 guard(function() Footer.refreshChapterSoon(self, index) end)
             end
         end
@@ -339,5 +338,6 @@ function M.setup(env)
         -- TOC 可能比首帧晚一拍建好，1.0s 后再对一次（幂等）
         Timer.fire("landing", 1.0, function() guard(jump) end)
     end
+    SHARED.services.comic_landing = api
 end
 return M

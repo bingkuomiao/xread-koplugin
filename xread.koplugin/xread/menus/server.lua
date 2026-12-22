@@ -35,9 +35,10 @@ function M.setup(env)
     local XRead = env.XRead
     local readable_error = env.readable_error
     local display_address = env.display_address
+    local SHARED, api = env.SHARED, {}
     local PAGE_MODES = env.PAGE_MODES
-    function XRead:showPageManage()
-        local cur = self:currentPageMode()
+    function api.showPageManage(self)
+        local cur = SHARED.services.page_mode.currentPageMode(self)
         local items = {}
         for key, mode in pairs(PAGE_MODES) do
             items[#items + 1] = {
@@ -58,7 +59,7 @@ function M.setup(env)
                 label = prefix .. it.label,
                 callback = function()
                     self:saveSetting("page_mode", it.key)
-                    Safe.safe(function() self:setupCenterTap() end)   -- 阅读中即时生效
+                    Safe.safe(function() SHARED.services.page_mode.setupCenterTap(self) end)   -- 阅读中即时生效
                 end,
             }
         end
@@ -66,11 +67,11 @@ function M.setup(env)
             hint = _("四种翻页分区方案，点条目选择；中间一排即呼出阅读工具栏。选中后立即生效。"),
         })
     end
-    function XRead:showServerManage()
+    function api.showServerManage(self)
         local FormPanel = require("xread.panels.form_panel")
         local draft = self._server_draft
         if not draft then
-            local ip, port = self:serverAddressParts()
+            local ip, port = api.serverAddressParts(self)
             draft = {
                 ip = tostring(ip or ""),
                 port = tostring(port or ""),
@@ -87,21 +88,21 @@ function M.setup(env)
             hints = {
                 T(_("当前地址：%1"), tostring(self:getSetting("address", "") or "")),
             },
-            reopen = function() self:showServerManage() end,
+            reopen = function() api.showServerManage(self) end,
             on_save = function(d)
-                self:applyServerAddress(d.ip, d.port)
+                api.applyServerAddress(self, d.ip, d.port)
                 self._server_draft = nil
             end,
             on_after_close = function()
                 self._server_draft = nil
-                self:flushConnStatus("server_page")
+                SHARED.services.backend.flushConnStatus(self, "server_page")
             end,
         }
     end
-    function XRead:showShelfManage()
-        self:withBackend(function()
-            self:runQuiet(function()
-                if not self:ensureLogin() then return end
+    function api.showShelfManage(self)
+        SHARED.services.backend.withBackend(self, function()
+            SHARED.services.backend.runQuiet(self, function()
+                if not SHARED.services.backend.ensureLogin(self) then return end
                 local ok, books, books_err = Safe.safe(function() return self.client:getBookshelf() end)
                 if not ok or type(books) ~= "table" then
                     local why = readable_error(tostring(books_err or books or ""))
@@ -112,11 +113,11 @@ function M.setup(env)
                     self:showInfo(_("书架为空"))
                     return
                 end
-                self:_showShelfManageDialog(books, {}, 1)
+                api._showShelfManageDialog(self, books, {}, 1)
             end)
         end)
     end
-    function XRead:_showShelfManageDialog(books, selected, page)
+    function api._showShelfManageDialog(self, books, selected, page)
         local VerticalGroup = require("ui/widget/verticalgroup")
         local HorizontalGroup = require("ui/widget/horizontalgroup")
         local HorizontalSpan = require("ui/widget/horizontalspan")
@@ -293,7 +294,7 @@ function M.setup(env)
                             end
                         end)
                         self._home_refresh_at = 0
-                        self:showShelfManage()
+                        api.showShelfManage(self)
                     end)
                 end,
             }
@@ -307,9 +308,9 @@ function M.setup(env)
                 if selected[url] then targets[#targets + 1] = book end
             end
             if #targets == 0 then self:showInfo(_("先勾选要移动的书")); return end
-            self:withBackend(function()
-                self:runQuiet(function()
-                    if not self:ensureLogin() then return end
+            SHARED.services.backend.withBackend(self, function()
+                SHARED.services.backend.runQuiet(self, function()
+                    if not SHARED.services.backend.ensureLogin(self) then return end
                     local okg, groups, groups_err = Safe.safe(function() return self.client:getBookGroups() end)
                     if not okg or type(groups) ~= "table" then
                         local why = readable_error(tostring(groups_err or groups or ""))
@@ -461,12 +462,12 @@ function M.setup(env)
         UIManager:show(dialog)
         Repaint.setDirty(dialog, "full")
     end
-    function XRead:serverAddressParts()
+    function api.serverAddressParts(self)
         local host, port, path = split_address(self:getSetting("address", ""))
         if path ~= "" then host = host .. "/" .. path end
         return host, port
     end
-    function XRead:applyServerAddress(ip, port)
+    function api.applyServerAddress(self, ip, port)
         local raw = tostring(ip or "")
         local scheme = raw:match("^(%a[%w+.-]*)://")
         if not scheme then
@@ -514,12 +515,12 @@ function M.setup(env)
         if changed then
             self.client.address = addr
             self.client.accessToken = nil   -- 换地址后需重登
-            Safe.safe(function() self:_clearAuthState() end)
+            Safe.safe(function() SHARED.services.backend._clearAuthState(self) end)
             if self.cover_cache then self.cover_cache.base_url = addr end
         end
-        self:clearBackendDown()
+        SHARED.services.backend.clearBackendDown(self)
         if changed then
-            self:refreshConnStatus("server_save", function(ok, reason)
+            SHARED.services.backend.refreshConnStatus(self, "server_save", function(ok, reason)
                 if ok then
                     self:showInfo{
                         msg = T(_("地址已保存：%1"), display_address(addr)),
@@ -536,5 +537,6 @@ function M.setup(env)
         end
         return true
     end
+    SHARED.services.server = api
 end
 return M

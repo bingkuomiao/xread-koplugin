@@ -105,10 +105,10 @@ check('local newer = cloud ~= nil and cloud > start' in ob,
 check('cloud ~= nil and cloud ~= start' not in ob,
       '仍在按 cloud ~= start 无条件覆盖（0.7.13 已修，勿回退）')
 check('if cloud and cloud ~= start then' not in ob, '旧的覆盖分支又回来了')
-check('if self:syncOnOpenEnabled() and not explicit then' in ob,
+check('if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit then' in ob,
       '显式指定章节时仍去拉云端进度')
 check('skip reason=explicit' in ob, '显式开书缺少跳过日志')
-check('self:_prefetchCurrentContent(book, chapters, start, true)' in ob,
+check('SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)' in ob,
       '开书首章预取未按 force 立即起跑（0.7.24 P0-a：sync_on_open 不再挡预取）')
 check('explicit ~= nil)' not in ob,
       '旧的 explicit ~= nil 预取判断又回来了（会触发 skip reason=sync_on_open）')
@@ -136,7 +136,7 @@ check('scheme = (scheme and scheme:lower() == "https") and "https" or "http"' in
       '粘贴 https 链接会被降级成 http')
 
 bk = read('xread/net/backend.lua')
-check('function XRead:backendAddress()' in bk and 's = s:gsub("#.*$", ""):gsub("/+$", "")' in bk,
+check('function api.backendAddress(self)' in bk and 's = s:gsub("#.*$", ""):gsub("/+$", "")' in bk,
       'backendAddress 未做最小归一化')
 check('s = s:gsub("#.*$", "")                    -- 0.7.13' in bk,
       'display_address 仍会把 #/ 显示给用户')

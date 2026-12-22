@@ -13,7 +13,7 @@ local reapSubProcessAsync = D.reapSubProcessAsync
 local wallClock = D.wallClock
 local M = { start = nil }
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local api = {}
     local BOOK_DIR = Paths.bookDir()
 -- 0.8.4：当前章预取取消下沉为 SHARED 领域回调（不依赖 self，供开书流程跨模块调用）。
 local function cancelPrefetchCurrent(book, index, reason)
@@ -31,7 +31,7 @@ local function cancelPrefetchCurrent(book, index, reason)
     return true
 end
 SHARED.cancelPrefetchCurrent = cancelPrefetchCurrent
-function XRead:_prefetchRecentChapters(books, visible)
+function api._prefetchRecentChapters(self, books, visible)
     if os.getenv("XREAD_NO_PREFETCH") == "1" then return end
     -- 新一代预取：上一轮排队中但还没发的请求全部作废（页面已换）
     self._prefetch_generation = (self._prefetch_generation or 0) + 1
@@ -41,7 +41,7 @@ function XRead:_prefetchRecentChapters(books, visible)
     -- 只问「新不新」，不把章节数组解出来：这一步在首页每次进入都会跑，
     -- 全量解码 4 本书 ≈ 90ms + 8MB 临时堆，而它的结论只是一个布尔值。
     if target and not self.meta_cache:hasFreshChapters(target, ttl) then
-        self:_bgFetchChapters(target, 0.5)
+        SHARED.services.bg_cache._bgFetchChapters(self, target, 0.5)
     end
     -- 其余可见书籍错峰预取目录（限制数量，避免一次进页面拉太多）
     local n = 0
@@ -51,12 +51,12 @@ function XRead:_prefetchRecentChapters(books, visible)
         if b ~= target and n < 3 then
             n = n + 1
             if not self.meta_cache:hasFreshChapters(b, ttl) then
-                self:_bgFetchChapters(b, 1.5 + n * 2.5)
+                SHARED.services.bg_cache._bgFetchChapters(self, b, 1.5 + n * 2.5)
             end
         end
     end
 end
-function XRead:_precachePrevChapter(book, chapters, index)
+function api._precachePrevChapter(self, book, chapters, index)
     local prev = XUtil.resolveReadableIndex(chapters, index - 1, -1)
     if not prev or prev < 1 or type(chapters) ~= "table" or not chapters[prev] then return end
     local cache = self.chapter_cache
@@ -104,11 +104,11 @@ function XRead:_precachePrevChapter(book, chapters, index)
             return true
         end
         Plog.dlog("precache_prev", "delegate index=%d target=%d", index, prev)
-        self:_prefetchAdjacentChapter(book, chapters, index, prev, "open_prev")
+        api._prefetchAdjacentChapter(self, book, chapters, index, prev, "open_prev")
         return false
     end, 0.2)
 end
-function XRead:_prefetchAdjacentChapter(book, chapters, index, target, reason)
+function api._prefetchAdjacentChapter(self, book, chapters, index, target, reason)
     if not book or type(chapters) ~= "table" then return false end
     if target < 1 or target > #chapters then return false end
     local ch = chapters[target]
@@ -119,7 +119,7 @@ function XRead:_prefetchAdjacentChapter(book, chapters, index, target, reason)
     if Autotest.enabled() then
         Autotest.logf("prefetch_adjacent target=%d reason=%s", target, tostring(reason or "page"))
     end
-    self:_prefetchCurrentContent(book, chapters, target, true)
+    api._prefetchCurrentContent(self, book, chapters, target, true)
     return true
 end
 local function _currentChapterPageRange(ui, index)
@@ -142,7 +142,7 @@ local function _currentChapterPageRange(ui, index)
     if not end_page or end_page < start_page then end_page = start_page end
     return start_page, end_page
 end
-function XRead:_maybePrefetchAdjacentByPage(ui, pageno, index)
+function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
     if self._chapter_switch_token or self._opening_book or SHARED.doc_switching then return end
     local book, chapters = SHARED.book, SHARED.chapters
     if not (book and type(chapters) == "table" and #chapters > 0) then return end
@@ -219,25 +219,25 @@ function XRead:_maybePrefetchAdjacentByPage(ui, pageno, index)
             Autotest.logf("page_prefetch direction=down index=%d page=%d mid=%d target=%d",
                 index, pageno, mid, index + 1)
         end
-        self:_prefetchAdjacentChapter(book, chapters, index, index + 1, "page_down")
+        api._prefetchAdjacentChapter(self, book, chapters, index, index + 1, "page_down")
     elseif dir < 0 and pageno <= mid and not self._page_prefetch_prev then
         self._page_prefetch_prev = true
         if Autotest.enabled() then
             Autotest.logf("page_prefetch direction=up index=%d page=%d mid=%d target=%d",
                 index, pageno, mid, index - 1)
         end
-        self:_prefetchAdjacentChapter(book, chapters, index, index - 1, "page_up")
+        api._prefetchAdjacentChapter(self, book, chapters, index, index - 1, "page_up")
     end
 end
 -- 0.7.24（P0-a）：取消某本书某章的在途当前章预取（云端改章时用：不白下旧目标章、
 -- 不占 3 条任务槽）。只摘本表任务并 terminate + 异步回收子进程；子进程可能已落盘的
 -- 缓存按章节 url 归属，不会变成脏缓存。
 -- （已下沉，见上方 cancelPrefetchCurrent 注册）
-function XRead:_prefetchCurrentContent(book, chapters, index, force)
+function api._prefetchCurrentContent(self, book, chapters, index, force)
     -- force=true：调用方（跳章 / 跨批续章）已经确定了目标章，不存在「云同步会改写
     -- start」的问题，必须预取，否则调用方只能同步抓正文 —— 真机上就是
     -- 「向后翻页卡住一段时间才看到翻页成功」。
-    if self:syncOnOpenEnabled() and not force then
+    if SHARED.services.book_settings.syncOnOpenEnabled(self) and not force then
         Plog.dlogd("prefetch_cur", "skip index=%d reason=sync_on_open", index or 0)
         return
     end
@@ -309,7 +309,7 @@ function XRead:_prefetchCurrentContent(book, chapters, index, force)
         return false
     end)
 end
-function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
+function api._openChapterPrefetched(self, book, chapters, index, after_open, land)
     -- 防止目录双击、续章回调重复排队两个轮询/子进程。
     local _pf_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
     local _pf_now = wallClock()
@@ -350,7 +350,7 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
     -- 未缓存：启动/复用子进程预取
     -- 之前这里在开启「开书云同步」时拿不到预取任务，直接落到 doOpen 里同步抓正文，
     -- 于是每次跨批翻页 / 跳章都要卡一个 5~15s 的网络等待。
-    self:_prefetchCurrentContent(book, chapters, index, true)
+    api._prefetchCurrentContent(self, book, chapters, index, true)
     local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
     local tasks = SHARED._prefetch_tasks
     local task = tasks and tasks[key]
@@ -416,7 +416,7 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
             Plog.dlogw("open_chapter", "fallback_placeholder index=%d reason=%s",
                 index, task.done and "prefetch_empty" or "proc_exit")
             doOpen()
-            guard(function() self:_prefetchCurrentContent(book, chapters, index, true) end)
+            guard(function() api._prefetchCurrentContent(self, book, chapters, index, true) end)
             return false
         end
         tries = tries + 1
@@ -424,6 +424,6 @@ function XRead:_openChapterPrefetched(book, chapters, index, after_open, land)
     end)
 end
 -- ---------- 后台静默缓存 ----------
-local bgStep
+local bgStep; SHARED.services.prefetch = api
 end
 return M

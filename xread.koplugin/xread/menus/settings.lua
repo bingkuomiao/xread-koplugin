@@ -11,6 +11,7 @@ local MU = require("xread.uikit.util")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead
+    local SHARED = env.SHARED
     local PAGE_MODES = env.PAGE_MODES
     function XRead:showSettings()
         local VerticalGroup = require("ui/widget/verticalgroup")
@@ -53,7 +54,7 @@ function M.setup(env)
             self:saveSetting("nickname", draft.nickname)
             self:saveSetting("username", draft.username)
             self:saveSetting("password", draft.password)
-            self:_syncCredentials(old_username, old_password, old_address, true)
+            SHARED.services.backend._syncCredentials(self, old_username, old_password, old_address, true)
         end
         local function closeSelf()
             Repaint.close(dialog)   -- 0.6.132：close 自带 full
@@ -63,7 +64,7 @@ function M.setup(env)
             self._settings_draft = nil
             closeSelf()
             self:_refreshHomeIfOpen()   -- 昵称改动实时反映到首页
-            self:flushConnStatus("settings_page")
+            SHARED.services.backend.flushConnStatus(self, "settings_page")
         end
         local function repaintDialog()
             if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
@@ -88,15 +89,15 @@ function M.setup(env)
                 invalid_text = extra.invalid_text,
             }
         end
-        local ip, port = self:serverAddressParts()
+        local ip, port = SHARED.services.server.serverAddressParts(self)
         local address_row, port_row, nickname_row, username_row, password_row
         local function shown_text(v)
             return tostring(v or "") ~= "" and tostring(v) or _("(未设置)")
         end
         address_row = row(_("地址"), shown_text(ip), function()
             editText(_("地址"), ip, false, function(value)
-                if not self:applyServerAddress(value, port) then return end
-                ip, port = self:serverAddressParts()
+                if not SHARED.services.server.applyServerAddress(self, value, port) then return end
+                ip, port = SHARED.services.server.serverAddressParts(self)
                 address_row:setValue(shown_text(ip))
                 port_row:setValue(shown_text(port))
                 repaintDialog()
@@ -104,8 +105,8 @@ function M.setup(env)
         end, { arrow = true })
         port_row = row(_("端口"), shown_text(port), function()
             editText(_("端口"), port, false, function(value)
-                if not self:applyServerAddress(ip, value) then return end
-                ip, port = self:serverAddressParts()
+                if not SHARED.services.server.applyServerAddress(self, ip, value) then return end
+                ip, port = SHARED.services.server.serverAddressParts(self)
                 address_row:setValue(shown_text(ip))
                 port_row:setValue(shown_text(port))
                 repaintDialog()
@@ -138,7 +139,7 @@ function M.setup(env)
             top_left = { label = _("左上分区"), desc = _("左上点上一页 · 其余点下一页") },
             top_right = { label = _("右上分区"), desc = _("右上点上一页 · 其余点下一页") },
         }
-        local cur_mode = self:currentPageMode()
+        local cur_mode = SHARED.services.page_mode.currentPageMode(self)
         local page_keys = {}
         for key in pairs(PAGE_MODES) do page_keys[#page_keys + 1] = key end
         table.sort(page_keys, function(a, b)
@@ -156,16 +157,27 @@ function M.setup(env)
                 (chosen and "● " or "○ ") .. tostring(info.label or key),
                 tostring(info.desc or ""),
                 function()
-                    if self:currentPageMode() == mode_key then return end
+                    local prev_key = SHARED.services.page_mode.currentPageMode(self)
+                    if prev_key == mode_key then return end
                     self:saveSetting("page_mode", mode_key)
-                    Safe.safe(function() self:setupCenterTap() end)   -- 阅读中即时生效
+                    Safe.safe(function() SHARED.services.page_mode.setupCenterTap(self) end)   -- 阅读中即时生效
                     for k, rr in pairs(page_rows_by_key) do
                         local hit = k == mode_key
                         local item = PAGE_MODE_TEXT[k] or {}
                         rr:setLabel((hit and "● " or "○ ") .. tostring(item.label or k))
                         rr:setSelected(hit)
                     end
-                    repaintDialog()
+                    local ra = page_rows_by_key[prev_key] and page_rows_by_key[prev_key]._screen_rect
+                    local rb = page_rows_by_key[mode_key] and page_rows_by_key[mode_key]._screen_rect
+                    if ra and rb then
+                        local x, y = math.min(ra.x, rb.x) - 2, math.min(ra.y, rb.y) - 2
+                        local x2 = math.max(ra.x + ra.w, rb.x + rb.w) + 2
+                        local y2 = math.max(ra.y + ra.h, rb.y + rb.h) + 2
+                        Repaint.setDirty(dialog, Repaint.panel_mode(),
+                            require("ui/geometry"):new{ x = x, y = y, w = x2 - x, h = y2 - y })
+                    else
+                        repaintDialog()
+                    end
                 end,
                 { value_face = face_desc, selected = chosen })
             page_rows[#page_rows + 1] = r
@@ -188,7 +200,7 @@ function M.setup(env)
         dialog = MenuBuilder.show_panel{
             title = _("设置"), rows = rows, inner_w = inner_w, pad = pad, sh = sh,
             face_title = face_title, on_close = saveAndClose,
-            title_extra = pad, hide_h_scrollbar = true,
+            hide_h_scrollbar = true,
         }
     end
 end

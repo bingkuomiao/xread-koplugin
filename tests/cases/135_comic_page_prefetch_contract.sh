@@ -19,8 +19,8 @@ from plugin_text import cache_domain
 main = (root / "xread" / "session" / "prefetch.lua").read_text(encoding="utf-8")
 cache = cache_domain(root)
 
-seg = main[main.find("function XRead:_maybePrefetchAdjacentByPage"):]
-seg = seg[:seg.find("function XRead:_prefetchCurrentContent")]
+seg = main[main.find("function api._maybePrefetchAdjacentByPage(self"):]
+seg = seg[:seg.find("function api._prefetchCurrentContent(self")]
 assert 'Plog.dlogd("comic_page_prefetch"' in seg, "漫画过半触发缺少日志点"
 assert 'self:_prefetchComicChapters(book, chapters, ctarget, 1)' in seg, "漫画过半未走整包预取"
 assert 'if dir > 0 and pageno >= cmid and not self._page_prefetch_next then' in seg, "漫画向下未过半触发"

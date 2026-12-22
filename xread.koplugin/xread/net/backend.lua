@@ -8,9 +8,9 @@ local Autotest = require("xread.core.autotest")
 local M, Repaint, ProgressToast = {}
 function M.set_ui(d) Repaint, ProgressToast = (d and d.repaint) or Repaint, (d and d.progress_toast) or ProgressToast end
 function M.setup(env)
-    local XRead = env.XRead
+    local XRead = env.XRead; local api = {}
     local BackendProbe = env.BackendProbe
-    local SHARED = env.SHARED
+    local SHARED = env.SHARED; SHARED.services.backend = api
     local MessageBox = env.MessageBox
     local readable_error = env.readable_error
     local readable_error_parts = env.readable_error_parts
@@ -27,7 +27,7 @@ local BACKEND_DOWN_COOLDOWN = 25
 --- 0.7.13：顺手做一次最小归一化——去空白、去 #/ 前端路由、去尾部斜杠。
 --- 设置里可能残留 http://host:7777/#/ 这种 Web UI 链接（用户直接粘贴的），
 --- 拼 "/reader3/..." 之前不清理，# 之后整段都会被 HTTP 当成 fragment 丢掉。
-function XRead:backendAddress()
+function api.backendAddress(self)
     local s = tostring(self:getSetting("address", "") or ""):gsub("%s", "")
     s = s:gsub("#.*$", ""):gsub("/+$", "")
     return s
@@ -51,11 +51,11 @@ local function backendDownReason(self)
     return tostring(down.reason or "")
 end
 --- 地址改动 / 手动重试后解除冷却
-function XRead:clearBackendDown()
+function api.clearBackendDown(self)
     self._backend_down = nil
 end
 --- 记录一次后端不可达（后台任务用：静默记录，不弹窗）
-function XRead:markBackendDown(reason)
+function api.markBackendDown(self, reason)
     self._backend_down = { at = os.time(), reason = tostring(reason or "") }
 end
 --- 连接状态的唯一写入口（0.7.14）：探活 / 登录 / 地址保存都走这里。
@@ -65,7 +65,7 @@ end
 --- （探活通过/失败、地址保存）都会立刻纠正顶部，并且顺手同步首页重建用的 _health_ok，
 --- 回首页重建时不会再从旧值画一遍。
 --- @param ready boolean|nil true=已连接，false=已断开，nil=连接中（结论未知）
-function XRead:pushConnStatus(ready)
+function api.pushConnStatus(self, ready)
     if ready == nil then
         self._health_ok = nil
     else
@@ -85,20 +85,20 @@ end
 --- 连改两次地址时，旧地址的失败结论不会盖住新地址的成功结论。
 --- @param reason string 诊断日志用的触发来源（server_page / account_page / login_fail …）
 --- @param on_done function|nil 可选回调 (ok, why)：需要就地回执的调用方（地址保存）用
-function XRead:refreshConnStatus(reason, on_done, keep_connecting)
-    local addr = self:backendAddress()
+function api.refreshConnStatus(self, reason, on_done, keep_connecting)
+    local addr = api.backendAddress(self)
     if addr == "" then return end
     local seq = (self._conn_seq or 0) + 1
     self._conn_seq = seq
     self._conn_pending = seq
     -- 先亮「连接中」：旧地址时期的「已断开」不能留在顶栏上继续误导。
-    self:pushConnStatus(nil)
+    api.pushConnStatus(self, nil)
     BackendProbe.check(addr, 2.5, function(ok, why)
         -- 有更新的探活发出：这次结论对现在已经没意义，直接丢弃。
         if self._conn_seq ~= seq then return end
-        if self:backendAddress() ~= addr then return end
+        if api.backendAddress(self) ~= addr then return end
         self._conn_pending = nil
-        if ok or not keep_connecting then self:pushConnStatus(ok and true or false) end
+        if ok or not keep_connecting then api.pushConnStatus(self, ok and true or false) end
         Safe.safe(function()
             require("xread.core.plog").dlog("conn_status",
                 "refresh reason=%s addr=%s ok=%s", tostring(reason), addr, tostring(ok))
@@ -111,19 +111,19 @@ end
 --- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
 --- 顶栏还没确认「已连接」且没有探活在飞：顺手真探一次——这正是用户说的
 --- 「关掉地址页就把顶栏刷新掉，别等定时检测」。
-function XRead:flushConnStatus(reason)
+function api.flushConnStatus(self, reason)
     if ActivityStatus and ActivityStatus.refresh then
         Safe.safe(ActivityStatus.refresh)
     end
     if self._health_ok ~= true and not self._conn_pending then
-        self:refreshConnStatus(reason or "page_close")
+        api.refreshConnStatus(self, reason or "page_close")
     end
 end
 --- 后端类问题的统一弹窗：居中等宽卡片，一句话说明现状，
 --- 底部「忽略」在左继续用缓存、「修改」在右直达地址管理；右上角另有 ✕。
 --- 文案按 Dialog Kit 三槽位分层：msg 主信息浓墨加粗、note 说明弱化。
 --- 兼容老的 title+text 调用：text 按换行拆段，单行整段作主信息。
-function XRead:showBackendIssue(opts)
+function api.showBackendIssue(self, opts)
     opts = opts or {}
     local msg, note = opts.msg, opts.note
     if not msg then
@@ -144,23 +144,23 @@ function XRead:showBackendIssue(opts)
         sticky = true,
         ok_text = _("修改"),
         callback = function(ok)
-            if ok then self:showServerManage() end
+            if ok then SHARED.services.server.showServerManage(self) end
         end,
     }
 end
 --- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
 local function notifyBackendDown(self, reason, silent)
-    self:markBackendDown(reason)
+    api.markBackendDown(self, reason)
     -- 0.7.14：结论已经是「连不上」，顶部不许再挂着「已连接」等下一轮心跳纠正
-    self:pushConnStatus(false)
-    local msg = T(_("连不上 %1"), display_address(self:backendAddress()))
+    api.pushConnStatus(self, false)
+    local msg = T(_("连不上 %1"), display_address(api.backendAddress(self)))
     local note = T(_("%1，点「修改」改地址。"), readable_error(reason))
-    logger.warn("xread backend unreachable:", self:backendAddress(), tostring(reason))
+    logger.warn("xread backend unreachable:", api.backendAddress(self), tostring(reason))
     if Autotest.enabled() then
         Autotest.log("backend_down " .. tostring(reason))
     end
     if not silent then
-        self:showBackendIssue{ title = _("服务异常"), msg = msg, note = note }
+        api.showBackendIssue(self, { title = _("服务异常"), msg = msg, note = note })
     end
 end
 --- 探活期间的等待提示。
@@ -189,7 +189,7 @@ end
 --- 首页秒开后的「软失败」提示：与 notifyBackendDown 的模态卡片同一套样式，
 --- 一句话说现状 + 给出路，本次启动只提示一次（手动关闭后才算看完）。
 -- 只对「本地有缓存、之前连通过」的首页生效：无缓存时 withBackend 已经弹过模态引导。
-function XRead:notifyBackendSoftDownOnce()
+function api.notifyBackendSoftDownOnce(self)
     if self._home_soft_down_notified then return end
     -- 不依赖 openHome 是否走过（从书里返回首页走 showHome），直接看本地缓存：
     -- 有缓存 = 之前连通过，这次连不上才提示；无缓存时 withBackend 会弹窗。
@@ -198,25 +198,25 @@ function XRead:notifyBackendSoftDownOnce()
     self._home_soft_down_notified = true
     -- 与「移除书籍」确认框同一张居中卡片：一句话说现状 + 给出路，
     -- 点「修改」直达地址管理，点「忽略」或 ✕ 则继续看缓存书架。
-    self:showBackendIssue{
+    api.showBackendIssue(self, {
         title = _("服务异常"),
         text = _("当前显示的是缓存书架，请检查后端服务是否正常。"),
-    }
+    })
     if Autotest.enabled() then Autotest.log("soft_backend_down") end
 end
 --- 网络入口统一守卫：先探活，再执行 fn。
 -- @param fn     function() 探活通过后在主线程执行
 -- @param opts   { force=忽略冷却, timeout=探活秒数, connecting=显示「正在连接…」 }
 -- 连不上时仍然照旧弹失败卡片（那才是需要用户处理的信息）。 @return boolean 是否已受理（false = 直接失败并已提示）
-function XRead:withBackend(fn, opts)
+function api.withBackend(self, fn, opts)
     opts = opts or {}
-    local addr = self:backendAddress()
+    local addr = api.backendAddress(self)
     if addr == "" or addr:match("^%s*$") then
         if not opts.quiet then
-            self:showBackendIssue{
+            api.showBackendIssue(self, {
                 title = _("还没有设置后端地址"),
                 text = _("现在显示的是本地缓存，点「修改」填写 IP 和端口。"),
-            }
+            })
         end
         return false
     end
@@ -234,15 +234,15 @@ function XRead:withBackend(fn, opts)
             -- quiet：调用方自己回显（测试管理页就地写一行），不弹全屏失败卡
             if not opts.quiet then notifyBackendDown(self, reason) end
             -- 0.7.14：quiet 也一样要纠正顶部（原来只在弹卡那条路上顺带记了结论）
-            self:pushConnStatus(false)
+            api.pushConnStatus(self, false)
             if type(opts.on_fail) == "function" then
                 Safe.safe(opts.on_fail, reason)
             end
             return
         end
-        self:clearBackendDown()
+        api.clearBackendDown(self)
         -- 0.7.14：探活通过 = 后端此刻可达，顶部立刻回到「已连接」，不等心跳
-        self:pushConnStatus(true)
+        api.pushConnStatus(self, true)
         local ok_fn, err_id, err_text = Safe.safe(fn)
         if not ok_fn then
             -- 0.7.19：第二个返回值是 E 号，人话原文在第三个；给用户看原文，E 号进日志。
@@ -258,10 +258,10 @@ function XRead:withBackend(fn, opts)
     return true
 end
 --- 后台任务用：后端已知不可达就直接跳过（不弹窗、不卡 UI）
-function XRead:_backendUsable()
+function api._backendUsable(self)
     return backendDownReason(self) == nil
 end
-function XRead:runQuiet(fn)
+function api.runQuiet(self, fn)
     Trapper:wrap(function()
         local ok, err, err_text = Safe.safe(fn)
         Trapper:clear()   -- 清掉任务中可能弹出的进度框，避免残留遮挡
@@ -282,7 +282,7 @@ function XRead:runQuiet(fn)
 end
 -- 启动时只有地址和账号都相符才恢复：换后端地址或换账号，都不会拿旧 token 去打新服务器。 这样第二次启动省掉一次 net_login（实测 0.86~2.66s，后端波动时更久）。
 local AUTH_STATE_KEY = "auth_state"
-function XRead:_persistAuthState()
+function api._persistAuthState(self)
     local c = self.client
     if not c or not c.accessToken then return end
     local rec = {
@@ -294,7 +294,7 @@ function XRead:_persistAuthState()
     }
     self:saveSetting(AUTH_STATE_KEY, rec)
 end
-function XRead:_restoreAuthState()
+function api._restoreAuthState(self)
     local rec = self:getSetting(AUTH_STATE_KEY)
     if type(rec) ~= "table" or not rec.token or rec.token == "" then return false end
     local address = tostring(self:getSetting("address", "") or "")
@@ -315,13 +315,13 @@ function XRead:_restoreAuthState()
     self._token_user = user
     return true
 end
-function XRead:_clearAuthState()
+function api._clearAuthState(self)
     -- 用官方 delSetting 显式删除（saveSetting(key, nil) 虽等价于删除，但语义不清）
     self.settings:delSetting(AUTH_STATE_KEY)
     self.settings:flush()
 end
 -- ---------- 登录 ----------
-function XRead:ensureLogin()
+function api.ensureLogin(self)
     local user = self:getSetting("username", "")
     local pass = self:getSetting("password", "")
     local address = tostring(self:getSetting("address", "") or "")
@@ -341,7 +341,7 @@ function XRead:ensureLogin()
         self.client.secureKey = nil
         self.client.userNS = nil
         -- 持久化凭据也一起清掉，否则下次启动又恢复到这个不属于当前地址的 token
-        Safe.safe(function() self:_clearAuthState() end)
+        Safe.safe(function() api._clearAuthState(self) end)
     end
     if user == "" or pass == "" then
         self:showInfo(_("请先在菜单中填写后端地址与账号密码"))
@@ -362,7 +362,7 @@ end
 -- 账号管理/设置页保存后统一同步登录态： 用户名、密码或地址变了就清掉旧 token 并用新账号重登，换账号同时清掉旧书架缓存，
 -- 否则首页/地址管理/封面下载/更新检查仍会带着上一个账号的 token 和用户名。 defer_login=true 时把 login 推迟到下一个事件循环：saveAndClose 里同步登录
 -- （最长 12s）会让「点空白关闭设置页」看起来像假死。
-function XRead:_syncCredentials(old_username, old_password, old_address, defer_login)
+function api._syncCredentials(self, old_username, old_password, old_address, defer_login)
     local username = tostring(self:getSetting("username", "") or "")
     local password = tostring(self:getSetting("password", "") or "")
     local address = tostring(self:getSetting("address", "") or "")
@@ -385,7 +385,7 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
     self.client.userNS = nil
     self._token_addr = nil
     self._token_user = nil
-    Safe.safe(function() self:_clearAuthState() end)
+    Safe.safe(function() api._clearAuthState(self) end)
     if username ~= tostring(old_username or "") or address ~= tostring(old_address or "") then
         Safe.safe(function() self.meta_cache:clearShelf() end)
     end
@@ -415,7 +415,7 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
                 }
                 clearSwitching()
                 -- 登录失败未必是断网（密码错也会失败），探一次只取「通不通」。
-                self:refreshConnStatus("login_fail")
+                api.refreshConnStatus(self, "login_fail")
                 return
             end
             local data = type(data_or_err) == "table" and data_or_err or {}
@@ -424,11 +424,11 @@ function XRead:_syncCredentials(old_username, old_password, old_address, defer_l
             self.client.userNS = data.userNS
             self._token_addr = address
             self._token_user = username
-            Safe.safe(function() self:_persistAuthState() end)
+            Safe.safe(function() api._persistAuthState(self) end)
             -- 登录成功是后端可用的直接证据；先作废旧探活，再立刻写「已连接」。
             self._conn_seq = (tonumber(self._conn_seq) or 0) + 1
             self._conn_pending = nil
-            self:pushConnStatus(true)
+            api.pushConnStatus(self, true)
             -- 换账号后书架缓存已清：后台异步回填，绝不在 UI 线程同步拉取。
             Timer.fire("net", 0.35, function()
                 if not still_current() then return end

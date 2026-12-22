@@ -81,7 +81,7 @@ function M.metrics()
     }
 end
 local CardButton = InputContainer:extend{
-    text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil,
+    text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil, immediate = false,
     corner = "both", corner_radius = 0,
 }
 local BTN_PRESS_FEEDBACK_DELAY = 0.18
@@ -144,8 +144,13 @@ function CardButton:onTap()
     local host = self.host
     if self._pressed or (host and host._button_pressed) then return true end
     if host then host._button_pressed = true end
-    self:setPressed(true)
     local cb = self.callback
+    if self.immediate then
+        if cb then Safe.safe(cb) end
+        if host then host._button_pressed = false end
+        return true
+    end
+    self:setPressed(true)
     Timer.fire("dialog_card.btn", BTN_PRESS_FEEDBACK_DELAY, function()
         if host then host._button_pressed = false end
         if cb then Safe.safe(cb) end
@@ -370,9 +375,13 @@ function Card:_build()
                 corner = corner,
                 corner_radius = math.max(0, m.radius - m.border),
                 host = self,
+                immediate = btn.immediate == true,
                 callback = function()
                     if btn.callback then Safe.safe(btn.callback) end
-                    if btn.close_on_tap ~= false then self:close() end
+                    if btn.close_on_tap ~= false then
+                        self:close()
+                        if btn.immediate then UIManager:forceRePaint() end
+                    end
                 end,
             }
             row[#row + 1] = cb

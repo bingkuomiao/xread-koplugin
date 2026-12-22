@@ -105,30 +105,27 @@ local PanelMetrics = require("xread.panels.panel_metrics")
 local Frontlight = require("xread.core.activity_status")
 local AutoSleep = require("xread.menus.autosleep")
 local Screen = Device.screen
-local M = {}
-local install_boot, install_update_check, install_about, install_apply
+local M = {}; local install_boot, install_update_check, install_about, install_apply
 function M.setup(env)
     local XRead = env.XRead; Net, AsyncHttp = env.Net, env.AsyncHttp
     local BOOT_TARGETS = {
-        { key = "home",     label = _("我的首页"), desc = nil },
-        { key = "shelf",    label = _("我的书架"), desc = nil },
-        { key = "koreader", label = _("原生界面"), desc = nil },
+        { key = "home", label = _("我的首页"), desc = nil }, { key = "shelf", label = _("我的书架"), desc = nil }, { key = "koreader", label = _("原生界面"), desc = nil },
     }
-    install_boot(XRead, env, BOOT_TARGETS)
-    install_update_check(XRead, env)
-    install_about(XRead, env)
-    install_apply(XRead, env)
+    local api = {}; env.SHARED.services.boot = api
+    install_boot(XRead, env, BOOT_TARGETS, api)
+    install_update_check(XRead, env); install_about(XRead, env)
+    install_apply(XRead, env, api)
 end
-install_boot = function(XRead, env, BOOT_TARGETS)
+install_boot = function(XRead, env, BOOT_TARGETS, api)
     local SHARED = env.SHARED
-    function XRead:bootTarget()
+    function api.bootTarget(self)
         local v = tostring(self:getSetting("boot_target", "home") or "home")
         for _i, t in ipairs(BOOT_TARGETS) do
             if t.key == v then return v end
         end
         return "home"
     end
-    function XRead:refreshHomeForShelfLayout()
+    function api.refreshHomeForShelfLayout(self)
         local hv = self._home_view
         if not hv or hv._miu_closed then return false end
         local ok = guard(function()
@@ -136,13 +133,12 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         end)
         return ok == true
     end
-    function XRead:showBootManage()
+    function api.showBootManage(self)
         local sw, sh = Screen:getWidth(), Screen:getHeight()
         local W = sw
         local PM = PanelMetrics.new{ W = W, sh = sh }
         local pad, inner_w, hpad, content_w, row_h =
             PM.pad, PM.inner_w, PM.hpad, PM.content_w, PM.row_h
-        -- 0.8.13：字号放大到 19 后行高保持 34（不随 38 撑高），否则整页内容超出一屏底部被裁。
         row_h = math.min(row_h, Screen:scaleBySize(34))
         local face_title, face_group, face_row, face_value, face_hint =
             PM.face_title, PM.face_group, PM.face_row, PM.face_value, PM.face_hint
@@ -156,7 +152,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         }
         local SegButton = SettingRows.segButton(Font:getFace("cfont", 17))
         local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
-        local cur = self:bootTarget()
+        local cur = api.bootTarget(self)
         local SHELF_LAYOUT_OPTIONS = {
             { key = "4x4", label = _("4x4布局"), desc = _("每页 4 行 4 列") },
             { key = "3x3", label = _("3x3布局"), desc = _("每页 3 行 3 列") },
@@ -213,7 +209,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                         rr:setLabel((hit and "● " or "○ ") .. layout_labels[k])
                         rr:setValue(hit and _("当前") or layout_descs[k])
                     end
-                    self:refreshHomeForShelfLayout()
+                    SHARED.services.boot.refreshHomeForShelfLayout(self)
                     refreshBootManage()
                 end, { value_bold = active })
             layout_rows[key] = r
@@ -286,6 +282,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
             min = light and light.min or 0,
             max = light and light.max or 100,
             value = light and light.value or 0,
+            active = light ~= nil and light.on == true,
             on_change = function(target, phase)
                 if not light then return false end
                 local actual = Frontlight.frontlight_set(light, target)
@@ -295,6 +292,19 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                     Autotest.flush()
                 end
                 return actual
+            end,
+            on_toggle = function()
+                if not light then return nil end
+                local on = Frontlight.frontlight_toggle()
+                if on == nil then return nil end
+                local st = Frontlight.frontlight_state() or light
+                light = st
+                if st.on == nil then st.on = on == true end
+                if Autotest.enabled() then
+                    Autotest.logf("boot_manage_light on=%s value=%s", tostring(st.on), tostring(st.value))
+                    Autotest.flush()
+                end
+                return { on = st.on == true, value = st.value }
             end,
         }
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
@@ -309,13 +319,13 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = TextBoxWidget:new{
-            text = light and _("拖动滑块或点击两侧按钮调节前光亮度，立即生效。")
+            text = light and _("拖动滑块或点击两侧按钮调节前光亮度，点击灯泡可开关前光，立即生效。")
                 or _("本机不支持亮度调节。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             width = inner_w, alignment = "left",
         }
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
-        rows[#rows + 1] = MB.group_title(_("屏保"))
+        rows[#rows + 1] = MB.group_title(_("屏保管理"))
         local wall_label = _("后端壁纸文件")
         local wall_btn = SegButton:new{
             text = _("同步"), width = math.min(ctl_w, Screen:scaleBySize(120)),
@@ -372,7 +382,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         dialog = MB.card_panel{
             title = _("插件管理"), rows = rows,
             inner_w = inner_w, pad = pad, sh = sh, W = W,
-            face_title = face_title, edge = true,
+            face_title = face_title, edge = true, fullscreen = true,
             gap_top = pad,
             gap_bottom = 0,
             on_close = close_self,
@@ -400,11 +410,11 @@ install_boot = function(XRead, env, BOOT_TARGETS)
         Trapper = Trapper, guard = guard, logger = logger, T = T, _ = _,
     })
     local BOOT_RETRY_MAX = 200
-    function XRead:applyBootTarget()
-        if Autotest.enabled() then return end
-        if self._boot_applied then return end
-        self._boot_applied = true
-        local target = self:bootTarget()
+    function api.applyBootTarget(self)
+        if Autotest.enabled() and not os.getenv("XREAD_AUTOTEST_BOOT") then return end
+        if SHARED.boot_target_started then return end
+        SHARED.boot_target_started = true
+        local target = api.bootTarget(self)
         if target == "koreader" then return end
         local function go(attempt)
             attempt = tonumber(attempt) or 1
@@ -427,7 +437,7 @@ install_boot = function(XRead, env, BOOT_TARGETS)
                     UIManager:close(self._home_view)
                     self._home_view = nil
                 end
-                self:openShelf()
+                SHARED.services.shelf.openShelf(self)
             else
                 if home_shown(self) then return end
                 self:openHome()
@@ -437,20 +447,20 @@ install_boot = function(XRead, env, BOOT_TARGETS)
     end
 end
 install_update_check = function(XRead, env)
-    local SHARED = env.SHARED
-    function XRead:_notifyUpdateWhenHomeReady(attempt)
+    local SHARED = env.SHARED; local api = SHARED.services.update or {}; SHARED.services.update = api
+    function api._notifyUpdateWhenHomeReady(self, attempt)
         attempt = tonumber(attempt) or 0
         if SHARED.open_path or self._opening_book or not home_shown(self) then
             self._update_pending_notice = true
             return
         end
         if self._home_covers_busy == true and attempt < 25 then
-            Timer.after("menu.update.notify_retry", 1, function() self:_notifyUpdateWhenHomeReady(attempt + 1) end)
+            Timer.after("menu.update.notify_retry", 1, function() SHARED.services.update._notifyUpdateWhenHomeReady(self, attempt + 1) end)
             return
         end
-        UIManager:nextTick(function() self:notifyUpdateAvailable() end)
+        UIManager:nextTick(function() SHARED.services.update.notifyUpdateAvailable(self) end)
     end
-    function XRead:notifyUpdateAvailable()
+    function api.notifyUpdateAvailable(self)
         local info = self._update_info
         if not info or not info.newer then return end
         local via_local = tostring(info.via or "") == "local"
@@ -470,17 +480,16 @@ install_update_check = function(XRead, env)
                   callback = function()
                       if notice then guard(function() notice:close() end) end
                       if info.newer and self._update_manifest then
-                          UIManager:nextTick(function() self:confirmUpdate() end)
+                          UIManager:nextTick(function() SHARED.services.update.confirmUpdate(self) end)
                       else
-                          self:showAboutPanel()
+                          SHARED.services.update.showAboutPanel(self)
                       end
                   end },
             },
         }
     end
-    -- 0.8.0 架构收敛：更新检查内部步骤改为闭包内局部函数，不再挂到 XRead。
     local runUpdateCheck
-    function XRead:quietUpdateCheck(delay)
+    function api.quietUpdateCheck(self, delay)
         if os.getenv("XREAD_NO_UPDATER") == "1" then return end
         if self._update_check_started then return end
         self._update_check_started = true
@@ -502,7 +511,7 @@ install_update_check = function(XRead, env)
             if SHARED.open_path or self._opening_book then
                 self._update_pending_notice = true
             else
-                self:_notifyUpdateWhenHomeReady()
+                SHARED.services.update._notifyUpdateWhenHomeReady(self)
             end
         end
     end
@@ -570,9 +579,10 @@ install_update_check = function(XRead, env)
     end
 end
 install_about = function(XRead, env)
+    local SHARED = env.SHARED; local api = SHARED.services.update or {}; SHARED.services.update = api
     local readable_error = env.readable_error
     local fetchAboutServerVersion
-    function XRead:showAboutPanel(edge_panel)
+    function api.showAboutPanel(self, edge_panel)
         if self._about_panel_loading then return end
         if self._about_panel and self._about_panel.dialog
                 and not self._about_panel.dialog._miu_closed
@@ -602,7 +612,7 @@ install_about = function(XRead, env)
             model = model_v, kindle_fw = kindle_fw, screen_res = screen_res }
         UIManager:nextTick(function()
             self._about_panel_loading = false
-            self:_showAboutPanel()
+            SHARED.services.update._showAboutPanel(self)
         end)
         Timer.after("menu.update.about_fetch", 0.3, function() fetchAboutServerVersion(self) end)
     end
@@ -620,7 +630,7 @@ install_about = function(XRead, env)
         setRowLabel(_("检测中…"))
         local reason
         guard(function()
-            local addr = self:backendAddress()
+            local addr = SHARED.services.backend.backendAddress(self)
             if addr ~= "" then self.client.address = addr end
         end)
         if self.client.accessToken == nil then
@@ -628,9 +638,9 @@ install_about = function(XRead, env)
             local pass = tostring(self:getSetting("password", "") or "")
             if user ~= "" and pass ~= "" then
                 local ok_login, login_err_id, login_err = guard(function()
-                    self.client.address = self:backendAddress()
+                    self.client.address = SHARED.services.backend.backendAddress(self)
                     self.client:login(user, pass)
-                    self._token_addr = self:backendAddress()
+                    self._token_addr = SHARED.services.backend.backendAddress(self)
                     self._token_user = user
                 end)
                 if not ok_login then reason = tostring(login_err or login_err_id) end
@@ -703,7 +713,7 @@ install_about = function(XRead, env)
             end
         end)
     end
-    function XRead:_showAboutPanel()
+    function api._showAboutPanel(self)
         local info = self._about_info or {}
         local server_label
         if info.server_v then
@@ -745,9 +755,9 @@ install_about = function(XRead, env)
                 {
                     title = _("设备信息"),
                     rows = {
-                        { label = _("Kindle 型号"), value = model_show },
-                        { label = _("Kindle 固件"), value = kfw_show },
-                        { label = _("屏幕分辨率"), value = res_show },
+                        { label = _("设备信息"), value = model_show },
+                        { label = _("设备固件"), value = kfw_show },
+                        { label = _("屏幕信息"), value = res_show },
                     },
                 },
                 {
@@ -756,7 +766,7 @@ install_about = function(XRead, env)
                         { label = _("插件版本"), value = plugin_v },
                         { key = "server", label = _("后端版本"), value = server_label,
                             on_tap = function()
-                                close_and(function() self:showAboutPanel(edge) end)
+                                close_and(function() SHARED.services.update.showAboutPanel(self, edge) end)
                             end },
                         { label = _("固件版本"), value = fw_show },
                     },
@@ -766,7 +776,7 @@ install_about = function(XRead, env)
                     rows = {
                         { label = _("检查更新"), value = "", arrow = true,
                             on_tap = function()
-                                close_and(function() self:checkForUpdateInteractive() end)
+                                close_and(function() SHARED.services.update.checkForUpdateInteractive(self) end)
                             end },
                     },
                 },
@@ -814,16 +824,15 @@ local function update_check_failure_text(reason)
     return T(_("后端拒绝了这次检查更新：当前账号没有读取更新目录的权限。\n\n服务器返回：%1\n\n可以这样处理：\n· 在 NAS 的后端管理页，把这个账号加进 /plugin 目录的可读名单；\n· 或先用有权限的账号登录再检查；\n· 也可以把本地安装包放到插件目录（xread.koplugin）后，在「关于本机 → 检查更新」重试。"), text)
 end
 local UPDATE_PROGRESS_INTERVAL_MS = 1000
-install_apply = function(XRead, env)
-    local SHARED = env.SHARED
-    local now_ms = env.now_ms
-    local readable_error = env.readable_error
-    function XRead:checkForUpdateInteractive()
+install_apply = function(XRead, env, api)
+    local SHARED = env.SHARED; api = SHARED.services.update or {}; SHARED.services.update = api
+    local now_ms, readable_error = env.now_ms, env.readable_error
+    function api.checkForUpdateInteractive(self)
         if self._update_checking then
             logger.info("xread update check ignored: already running")
             return
         end
-        if tostring(self:backendAddress() or "") == "" then
+        if tostring(SHARED.services.backend.backendAddress(self) or "") == "" then
             self:showInfo(_("请先在菜单中填写后端地址与账号密码"))
             return
         end
@@ -909,7 +918,7 @@ install_apply = function(XRead, env)
             local reuse_box = box
             UIManager:nextTick(function()
                 if cancelled then return end
-                self:confirmUpdate(reuse_box)
+                SHARED.services.update.confirmUpdate(self, reuse_box)
             end)
         end
         box = MessageBox.show{
@@ -924,7 +933,7 @@ install_apply = function(XRead, env)
             on_close = clear_box_ref,
         }
         self._update_check_box = box
-        local accepted = self:withBackend(function()
+        local accepted = SHARED.services.backend.withBackend(self, function()
             if not runUpdateCheckAsync(self, on_result, 25) then
                 done()
                 fail_with("检查更新不可用")
@@ -943,7 +952,7 @@ install_apply = function(XRead, env)
             end
         end
     end
-    function XRead:confirmUpdate(existing_box)
+    function api.confirmUpdate(self, existing_box)
         local manifest, info = self._update_manifest, self._update_info
         if not manifest or not info then return end
         if not info.newer then
@@ -973,7 +982,7 @@ install_apply = function(XRead, env)
         local box
         local function finish(ok)
             if owner._update_confirm_box == box then owner._update_confirm_box = nil end
-            if ok then self:applyUpdateFlow(manifest) end
+            if ok then SHARED.services.update.applyUpdateFlow(self, manifest) end
         end
         local buttons = {
             {
@@ -1096,7 +1105,7 @@ install_apply = function(XRead, env)
         })
         return true
     end
-    function XRead:applyUpdateFlow(manifest)
+    function api.applyUpdateFlow(self, manifest)
         if not manifest then return end
         if self._update_installing then
             logger.info("xread update install ignored: already running")
@@ -1147,7 +1156,7 @@ install_apply = function(XRead, env)
                 if ok then finish_ok(changed, skipped) else finish_fail(err) end
             end, 600)
         if started then return end
-        self:runQuiet(function()
+        SHARED.services.backend.runQuiet(self, function()
             local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }
             local last_t = 0
             local last_text

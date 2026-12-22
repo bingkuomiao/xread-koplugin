@@ -47,8 +47,8 @@ for anchor in (
 
 # 十一个分支的关键调用都还在（不是只剩字符串）
 for call in (
-    'self:openHome()', 'self:testConnection()', 'self:checkForUpdateInteractive()',
-    'self:showBookshelf(1, books)', 'self:openAtChapter(', 'BookFilter.filterReadable(books)',
+    'self:openHome()', 'self:testConnection()', 'SHARED.services.update.checkForUpdateInteractive(self)',
+    'SHARED.services.shelf.showBookshelf(self, 1, books)', 'self:openAtChapter(', 'BookFilter.filterReadable(books)',
     'Repaint.stats_line()', 'EngineProgress.set_mode("hide")', 'Trapper:wrap(',
 ):
     assert call in boot, f"验收分支的关键调用丢了：{call}"
@@ -114,8 +114,10 @@ for key in ("BG", "stopBg"):
     assert key not in core_block and key not in feat_block, f"{key} 又被注入回来了（应归 xread/bg_state）"
 
 # 装配面规模棘轮：0.6.284 为 25 键，0.6.285 实测 8 键（去重后 7 个真 token + LocalUtil）
+# 0.8.33 实测 10 键：backend 装配新增 MessageBox / ActivityStatus 两个有归属 token（不可由 LocalUtil 展开），
+# 棘轮随实际依赖同步收紧到 10，后续不得再增长。
 keys = set(re.findall(r'(\w+) = ', core_block)) | set(re.findall(r'(\w+) = ', feat_block))
-assert len(keys) <= 8, f"装配面涨到 {len(keys)} 键（上限 8）：{sorted(keys)}"
+assert len(keys) <= 10, f"装配面涨到 {len(keys)} 键（上限 10）：{sorted(keys)}"
 
 print(f"p_285=1 init={init_lines} boot_lines={nlines(boot)} local_tokens={len(tokens)} host_keys={len(keys)}")
 PY

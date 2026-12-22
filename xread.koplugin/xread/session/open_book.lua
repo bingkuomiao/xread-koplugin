@@ -147,8 +147,8 @@ function XRead:_cancelOpenBook()
     guard(function() ComicPlate.close("cancel_open") end)
     local home = self._home_view
     if home and not home._miu_closed then
-        self:_startHomeTicker(home)
-        self:_startCoverRetryLoop(home, function(b)
+        SHARED.services.home_ticker.startHomeTicker(self, home)
+        SHARED.services.cover._startCoverRetryLoop(self, home, function(b)
             guard(function() home:updateBook(tostring(b.bookUrl)) end)
         end)
     end
@@ -227,8 +227,8 @@ function XRead:openBook(book, opts)
     self._opening_book = true
     self._prefetch_generation = (self._prefetch_generation or 0) + 1
     self._cover_generation = (self._cover_generation or 0) + 1
-    self:_stopHomeTicker()
-    self:_stopCoverRetryLoop()
+    SHARED.services.home_ticker.stopHomeTicker(self)
+    SHARED.services.cover._stopCoverRetryLoop(self)
     -- 8s 兜底复位必须带代次：8s 内又点开第二本书时，
     -- 第一本的定时器会把第二本的守卫提前解除，导致后台任务插队抢网络。
     self._open_generation = (self._open_generation or 0) + 1
@@ -312,10 +312,10 @@ function XRead:openBook(book, opts)
         -- 云同步结论之后才起跑）。先按本地 start force 预取；若云端判定更靠后，
         -- continueOpen 的 newer 分支会取消这条任务并对云端章重新 fork。
         if self._open_e2e then self._open_e2e.prefetch_ms = 0 end
-        self:_prefetchCurrentContent(book, chapters, start, true)
+        SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)
     end
     -- 0.7.19：云端进度子进程提前起跑（与探活/正文预取并行），proceed 里只需等结果
-    if self:syncOnOpenEnabled() and not explicit and book and book.bookUrl then
+    if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit and book and book.bookUrl then
         startCloudProgressFetch(self)
     end
     -- 云同步结论落定后的开书主体（cloud 为 1 基章节号或 nil）
@@ -336,7 +336,7 @@ function XRead:openBook(book, opts)
                 if _old_start ~= start and not isComic(book) then
                     guard(function() SHARED.cancelPrefetchCurrent(book, _old_start, "cloud_newer") end)
                     if chapters then
-                        self:_prefetchCurrentContent(book, chapters, start, true)
+                        SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)
                     end
                 end
                 -- 0.7.14：牌已上屏（点书那一刻）就按接管后的话改标题，
@@ -361,7 +361,7 @@ function XRead:openBook(book, opts)
         local chs = chapters
         if using_stale and chs and #chs > 0 then
             -- 用的旧目录：后台补一次新目录（refresh=1 让后端重抓），不挡这次开书
-            self:_bgFetchChapters(book, 1, 1)
+            SHARED.services.bg_cache._bgFetchChapters(self, book, 1, 1)
         end
         local function openWith(list)
             if not list or #list == 0 then
@@ -376,7 +376,7 @@ function XRead:openBook(book, opts)
                 Autotest.log("opentime: chapters_ready=" .. autotest_now())
             end
             -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
-            self:_openChapterPrefetched(book, list, st)
+            SHARED.services.prefetch._openChapterPrefetched(self, book, list, st)
         end
         if chs and #chs > 0 then
             openWith(chs)
@@ -386,15 +386,15 @@ function XRead:openBook(book, opts)
         self:_fetchChapterListAsync(book, function(list)
             if self._open_generation ~= open_gen then return end
             if list and #list > 0 then chapters = list end
-            self:runQuiet(function() openWith(list) end)
+            SHARED.services.backend.runQuiet(self, function() openWith(list) end)
         end)
     end
     local function proceed()
         -- 已缓存首章本地直开：登录可能阻塞 1~3s，云端进度由子进程独立鉴权；未缓存仍先登录。
         if not cached_first then
             local login_ok = false
-            self:runQuiet(function()
-                login_ok = self:ensureLogin()
+            SHARED.services.backend.runQuiet(self, function()
+                login_ok = SHARED.services.backend.ensureLogin(self)
                 if not login_ok then self:_cancelOpenBook() end
             end)
             if not login_ok then return end
@@ -402,7 +402,7 @@ function XRead:openBook(book, opts)
         -- 进入同步：开书前主动拉一次云端进度，跟随其它设备读到的最新章。
         -- 失败/未开启时保持本地缓存位置，不影响开书。
         -- 0.7.13：显式指定了章节就不拉——那是用户刚点的目录/封面，不能被云端顶掉。
-        if self:syncOnOpenEnabled() and not explicit then
+        if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit then
             -- 0.7.19：异步等云端进度（最多 1.5s，期间 UI 可响应）；拿不到按本地进度开
             -- 0.7.20（P2）：这段等待单独计量，写进 first_frame 行（云同步是前置等待的大头）
             local _cloud_t0 = Perf.now_ms()
@@ -429,7 +429,7 @@ function XRead:openBook(book, opts)
                             gate.active = false
                             self._open_cloud_gate = nil
                             Plog.dlog("sync_open", "prepaint_takeover local=%d cloud=%d", gate.start, cloud)
-                            self:runQuiet(function() gate.continueOpen(cloud, true) end)
+                            SHARED.services.backend.runQuiet(self, function() gate.continueOpen(cloud, true) end)
                         else
                             Plog.dlog("sync_open", "cloud=%s local=%d use=false why=%s",
                                 tostring(cloud), gate.start,
@@ -442,11 +442,11 @@ function XRead:openBook(book, opts)
                     self._open_cloud_gate = nil
                     gate.active = false
                     local cloud = gate.cloud
-                    self:runQuiet(function() continueOpen(cloud, true) end)
+                    SHARED.services.backend.runQuiet(self, function() continueOpen(cloud, true) end)
                     return
                 end
                 gate.opened_local = true
-                self:runQuiet(function() continueOpen(nil, false) end)
+                SHARED.services.backend.runQuiet(self, function() continueOpen(nil, false) end)
                 return
             end
             if self._open_e2e then self._open_e2e.sync_open = true end
@@ -454,7 +454,7 @@ function XRead:openBook(book, opts)
                 if self._open_e2e and _cloud_t0 then
                     self._open_e2e.cloud_ms = math.floor(Perf.now_ms() - _cloud_t0)
                 end
-                self:runQuiet(function() continueOpen(cloud, true) end)
+                SHARED.services.backend.runQuiet(self, function() continueOpen(cloud, true) end)
             end)
             return
         elseif explicit then
@@ -463,14 +463,14 @@ function XRead:openBook(book, opts)
         else
             if self._open_e2e then self._open_e2e.sync_open = false end
         end
-        self:runQuiet(function() continueOpen(nil, false) end)
+        SHARED.services.backend.runQuiet(self, function() continueOpen(nil, false) end)
     end
     if cached_first and chapters then
         -- 本地齐活：不探活、不等网络，直接开
         if Autotest.enabled() then Autotest.log("openbook_quick cached_skip_login=1") end
         -- 0.7.24（P0-b 路线乙）：本章已缓存时给云端进度判定挂一道「首帧前闸门」，
         -- 不再让 1.5s 的云端等待排在开书前面；详见 proceed 里的 gate 分支。
-        if self:syncOnOpenEnabled() and not explicit and book and book.bookUrl then
+        if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit and book and book.bookUrl then
             self._open_cloud_gate = {
                 active = true, opened_local = false, resolved = false, cloud = nil,
                 start = start, continueOpen = continueOpen, now_ms = now_ms,
@@ -481,7 +481,7 @@ function XRead:openBook(book, opts)
         return
     end
     -- 需要联网：先 2.5s 探活。地址不通时立刻提示，不再让点书毫无反应地卡半分钟。
-    self:withBackend(proceed, {
+    SHARED.services.backend.withBackend(self, proceed, {
         on_fail = function(reason)
             self:_cancelOpenBook()
             -- 0.7.19 离网兜底：目录有缓存时仍把目录页打开。已缓存的章照常可读（走缓存直开），
@@ -493,7 +493,7 @@ function XRead:openBook(book, opts)
             if probe_failed and chapters and #chapters > 0 and not isComic(book) then
                 local ok_cat, err_cat = guard(function()
                     -- 与阅读器内呼出的目录同款页面（左下「返回」，背后回书架），不另做一套
-                    self:showCatalog(book, chapters, start - 1, 1, nil, nil, {
+                    SHARED.services.catalog.showCatalog(self, book, chapters, start - 1, 1, nil, nil, {
                         back_label = _("返回"),
                     })
                 end)

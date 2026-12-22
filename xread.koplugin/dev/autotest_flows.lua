@@ -72,13 +72,13 @@ function M.run(ctx)
             end)
         elseif flow == "catalog" then
             UIManager:scheduleIn(4, function()
-                self:showReaderCatalog()
+                SHARED.services.catalog.showReaderCatalog(self)
                 autotest_mark("flow=catalog done")
             end)
         elseif flow == "catalog_last" then
             -- 0.6.271（#4）：末页目录项必须从顶部起排（页面号给个超大值，CatalogView 会夹到最后一页）
             UIManager:scheduleIn(4, function()
-                self:showReaderCatalog(9999)
+                SHARED.services.catalog.showReaderCatalog(self, 9999)
                 autotest_mark("flow=catalog_last done")
             end)
         elseif flow == "comic_plate_tap" then
@@ -150,7 +150,7 @@ function M.run(ctx)
             UIManager:scheduleIn(4, function()
                 local old = self:getSetting("cache_depth", "50")
                 self:saveSetting("cache_depth", "none")
-                self:doCacheBook(SHARED.book)
+                SHARED.services.cache_ops.doCacheBook(self, SHARED.book)
                 autotest_mark("flow=cache_none done")
                 UIManager:scheduleIn(10, function()
                     self:saveSetting("cache_depth", tostring(old or "50"))
@@ -167,7 +167,7 @@ function M.run(ctx)
                     if f then f:write("x") f:close() end
                 end
                 autotest_mark("flow=download_confirm path=" .. tostring(p))
-                self:downloadBookToDevice(SHARED.book)
+                SHARED.services.cache_ops.downloadBookToDevice(self, SHARED.book)
             end)
         elseif flow == "chapter_sync" then
             -- 正常翻到最后一页（跨章），菜单/底栏章节名应随之更新
@@ -249,7 +249,7 @@ function M.run(ctx)
         elseif flow == "cache" then
             UIManager:scheduleIn(4, function()
                 self:showQuickPanel()
-                if SHARED.panel then self:startCacheMore(10) end
+                if SHARED.panel then SHARED.services.bg_cache.startCacheMore(self, 10) end
                 autotest_mark("flow=cache done")
             end)
         elseif flow == "actions_probe" then
@@ -291,7 +291,7 @@ function M.run(ctx)
             end)
         elseif flow == "stats" then
             UIManager:scheduleIn(4, function()
-                self:showReadingStats()
+                SHARED.services.reading_ops.showReadingStats(self)
                 autotest_mark("flow=stats done")
             end)
         elseif flow == "more" then
@@ -301,7 +301,7 @@ function M.run(ctx)
             end)
         elseif flow == "more_server" then
             UIManager:scheduleIn(4, function()
-                self:showServerManage()
+                SHARED.services.server.showServerManage(self)
                 autotest_mark("flow=more_server done")
             end)
         elseif flow == "more_account" then
@@ -311,18 +311,18 @@ function M.run(ctx)
             end)
         elseif flow == "more_shelf" then
             UIManager:scheduleIn(4, function()
-                self:showShelfManage()
+                SHARED.services.server.showShelfManage(self)
                 autotest_mark("flow=more_shelf done")
             end)
         elseif flow == "more_page" then
             UIManager:scheduleIn(4, function()
-                self:showPageManage()
+                SHARED.services.server.showPageManage(self)
                 autotest_mark("flow=more_page done")
             end)
         elseif flow == "more_update" then
             -- 升级管理/周期设置已删除，检查更新统一走「关于本机」
             UIManager:scheduleIn(4, function()
-                self:showAboutPanel()
+                SHARED.services.update.showAboutPanel(self)
                 autotest_mark("flow=more_update done")
             end)
         elseif flow == "cache_manage" then
@@ -332,12 +332,12 @@ function M.run(ctx)
             end)
         elseif flow == "about_edge" then
             UIManager:scheduleIn(4, function()
-                self:showAboutPanel(true)
+                SHARED.services.update.showAboutPanel(self, true)
                 autotest_mark("flow=about_edge done")
             end)
         elseif flow == "more_about" then
             UIManager:scheduleIn(4, function()
-                self:showAboutPanel()
+                SHARED.services.update.showAboutPanel(self)
                 autotest_mark("flow=more_about done")
             end)
         elseif flow == "book_settings" then
@@ -355,9 +355,40 @@ function M.run(ctx)
                 end
                 autotest_mark("flow=book_settings done")
             end)
+        elseif flow == "fullscreen_panels_unit" then
+            UIManager:scheduleIn(4, function()
+                local Geom = require("ui/geometry")
+                local Screen = require("device").screen
+                local Modal = require("xread.uikit.modal")
+                local Ev = Event or require("ui/event")
+                local function check_blank_close(tag, w, next_fn)
+                    UIManager:scheduleIn(1.2, function()
+                        local r = w and w._xread_panel_rect
+                        local full = r and r.w == Screen:getWidth() and r.h == Screen:getHeight()
+                        Autotest.logf("fs_%s_geom w=%s h=%s full=%s", tag,
+                            tostring(r and r.w), tostring(r and r.h), tostring(full))
+                        local pos = Geom:new{ x = 12, y = Screen:getHeight() - 12, w = 0, h = 0 }
+                        UIManager:sendEvent(Ev:new("Gesture", { ges = "tap", pos = pos }))
+                        UIManager:scheduleIn(1.2, function()
+                            Autotest.logf("fs_%s_blank_closed=%s", tag,
+                                tostring(not UIManager:isWidgetShown(w)))
+                            if next_fn then next_fn() end
+                        end)
+                    end)
+                end
+                self:showBookSettingsPanel()
+                check_blank_close("book", self._book_settings_dialog, function()
+                    SHARED.services.boot.showBootManage(self)
+                    check_blank_close("boot", Modal.current(), function()
+                        UIManager:scheduleIn(0.5, function()
+                            autotest_mark("flow=fullscreen_panels_unit done")
+                        end)
+                    end)
+                end)
+            end)
         elseif flow == "boot_manage" then
             UIManager:scheduleIn(4, function()
-                self:showBootManage()
+                SHARED.services.boot.showBootManage(self)
                 autotest_mark("flow=boot_manage done")
             end)
         elseif flow == "boot_manage_light" then
@@ -373,7 +404,7 @@ function M.run(ctx)
                 }
                 Device.hasFrontlight = function() return true end
                 Device.getPowerDevice = function() return powerd end
-                self:showBootManage()
+                SHARED.services.boot.showBootManage(self)
                 autotest_mark("flow=boot_manage_light done")
             end)
         elseif flow == "diag_export" then
@@ -475,7 +506,7 @@ function M.run(ctx)
                     end
                     autotest_mark("logcheck " .. table.concat(out, " ")
                         .. " LCK-other=" .. tostring(hits["LCK-other"] or 0)
-                        .. " level=" .. tostring(self:debugLogLevel()))
+                        .. " level=" .. tostring(require("xread.core.shared").services.settings_log.debugLogLevel()))
                     UIManager:quit()
                 end)
             end)
@@ -485,14 +516,14 @@ function M.run(ctx)
                 self:showTestManage()
                 UIManager:scheduleIn(1, function()
                     local ui = self._test_manage_ui
-                    local before = tostring(self:debugLogLevel())
+                    local before = tostring(require("xread.core.shared").services.settings_log.debugLogLevel())
                     if not ui then
                         autotest_mark("logswitch N UI")
                         UIManager:quit()
                         return
                     end
                     ui.set_level("debug")          -- 等价于点一下「调试」
-                    local after = tostring(self:debugLogLevel())
+                    local after = tostring(require("xread.core.shared").services.settings_log.debugLogLevel())
                     logger.dbg("xread LCK-switch-dbg")   -- 只有 debug 级别才写
                     Plog.dlogd("logcheck", "LCK-switch-ddebug")
                     UIManager:scheduleIn(1, function()
@@ -536,7 +567,7 @@ function M.run(ctx)
                     local_version = "0.6.40", via = "remote" }
                 self._update_manifest = { version = "9.9.9", notes = "autotest" }
                 self._update_notified = nil
-                self:notifyUpdateAvailable()
+                SHARED.services.update.notifyUpdateAvailable(self)
                 autotest_mark("flow=update_notice done")
             end)
         elseif flow == "night_seq" then
@@ -606,11 +637,11 @@ function M.run(ctx)
         elseif flow == "msgbox" then
             -- 验收：统一提示框样式（白底 + 2px 黑边 + 居中文字）
             UIManager:scheduleIn(4, function()
-                self:showBackendIssue{
+                SHARED.services.backend.showBackendIssue(self, {
                     title = _("首页加载失败"),
                     msg = _("暂时取不到书架"),
                     note = _("可以先看本地缓存。"),
-                }
+                })
                 autotest_mark("flow=msgbox done")
             end)
         elseif flow == "msgconfirm" then
@@ -627,13 +658,13 @@ function M.run(ctx)
             end)
         elseif flow == "local_books" then
             UIManager:scheduleIn(4, function()
-                self:showLocalBooks()
+                SHARED.services.local_books.showLocalBooks(self)
                 autotest_mark("flow=local_books done")
             end)
         elseif flow == "local_back" then
             -- 验收：本地阅读页点「返回」→ 我的首页（而不是露出下面的旧画面）
             UIManager:scheduleIn(4, function()
-                self:showLocalBooks()
+                SHARED.services.local_books.showLocalBooks(self)
             end)
             UIManager:scheduleIn(12, function()
                 if self._local_back then self._local_back() end
@@ -695,19 +726,19 @@ function M.run(ctx)
                     { "night_on", function() Night.toggleNightMode(self) end },
                     { "night_off", function() Night.toggleNightMode(self) end },
                     { "settings", function() self:showSettings() end },
-                    { "local_stats", function() self:showLocalBooks() end },
-                                        { "shelf_title", function() self:showBookshelf(1, self._shelf_books) end },
-                    { "quick_panel", function() self:openShelf() end },
+                    { "local_stats", function() SHARED.services.local_books.showLocalBooks(self) end },
+                                        { "shelf_title", function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end },
+                    { "quick_panel", function() SHARED.services.shelf.openShelf(self) end },
                     { "more_panel", function() self:showMorePanel() end },
                     { "reader_menu", function() self:openReaderMenuFromHome() end },
                     { "account", function() self:showAccountManage() end },
-                    { "server_manage", function() self:showServerManage() end },
+                    { "server_manage", function() SHARED.services.server.showServerManage(self) end },
                 }
                 return list
             end
 
             UIManager:scheduleIn(10, function()
-                self.backendAddress = function() return "http://127.0.0.1:" .. tostring(port) end
+                SHARED.services.backend.backendAddress = function() return "http://127.0.0.1:" .. tostring(port) end
                 self._backend_down = nil
                 self._health_ok = nil
                 Autotest.log(string.format("offline_btn mode=%s backend=http://127.0.0.1:%d", mode, port))
@@ -730,14 +761,14 @@ function M.run(ctx)
             -- 只在本次进程里覆盖 backendAddress（不写盘、不污染后续用例），
             -- 指向本机 1 端口必然 TCP 失败。
             UIManager:scheduleIn(4, function()
-                self.backendAddress = function() return "http://127.0.0.1:1" end
+                SHARED.services.backend.backendAddress = function() return "http://127.0.0.1:1" end
                 self._backend_down = nil
                 self._home_soft_down_notified = nil
                 self._health_ok = nil
                 self:closeBookToHome()
                 UIManager:scheduleIn(8, function()
                     -- 再调一次：一次性标记应挡住，日志里 soft_backend_down 只应出现一次
-                    self:notifyBackendSoftDownOnce()
+                    SHARED.services.backend.notifyBackendSoftDownOnce(self)
                     autotest_mark("flow=soft_down done")
                 end)
             end)
@@ -982,6 +1013,35 @@ function M.run(ctx)
                 self:closeBookToHome(true)
                 autotest_mark("flow=home_btn done")
             end)
+        elseif flow == "shelf_btn_toolbar" then
+            -- 验收：正文工具栏「书架」返回后稳定停在书架，不被启动目标再次拉回首页。
+            UIManager:scheduleIn(16, function()
+                self:showMiuiToolbar()
+                UIManager:scheduleIn(1.5, function()
+                    local stack = UIManager._window_stack or {}
+                    local tb = nil
+                    for i = #stack, 1, -1 do
+                        local w = stack[i] and stack[i].widget
+                        if w and (w.name == "xread_reader_toolbar" or w._xread_transient) then
+                            tb = w
+                            break
+                        end
+                    end
+                    local act = nil
+                    if tb and tb.opts and type(tb.opts.actions) == "table" then
+                        for _, a in ipairs(tb.opts.actions) do
+                            if a.label == "书架" then act = a; break end
+                        end
+                    end
+                    if act and type(act.callback) == "function" and tb._activate then
+                        tb:_activate(act.callback, act.label, act.direct)
+                    else
+                        Plog.dlogw("autotest", "shelf_btn_toolbar fallback")
+                        self:closeBookToShelf()
+                    end
+                    autotest_mark("flow=shelf_btn_toolbar done")
+                end)
+            end)
         elseif flow == "night_global_base" then
             -- 0.7.87：① 首页「夜晚」全局生效并压过旧书级覆盖，正文按钮只改当前书；
             -- ② closeBookToHome 后 FileManager.instance 常驻首页下方，Screensaver 能拿到 UI。
@@ -1050,11 +1110,11 @@ function M.run(ctx)
         elseif flow == "update_spam" then
             -- 验收：连点「检查更新」不应叠出多个确认框
             UIManager:scheduleIn(4, function()
-                self:showAboutPanel()
+                SHARED.services.update.showAboutPanel(self)
                 UIManager:scheduleIn(3, function()
                     for k = 1, 4 do
                         UIManager:scheduleIn(k * 0.3, function()
-                            self:checkForUpdateInteractive()
+                            SHARED.services.update.checkForUpdateInteractive(self)
                         end)
                     end
                     autotest_mark("flow=update_spam done")
@@ -1184,7 +1244,7 @@ function M.run(ctx)
                 Autotest.log("catalog_jump ready tries=" .. tostring(tries)
                     .. " ready=" .. tostring(ready and true or false)
                     .. " stable=" .. tostring(stable) .. " why=" .. tostring(why))
-                self:showReaderCatalog()
+                SHARED.services.catalog.showReaderCatalog(self)
                 UIManager:scheduleIn(2, function()
                     local book, chapters = SHARED.book, SHARED.chapters
                     local idx = math.min((SHARED.index or 1) + 1,
@@ -1196,7 +1256,7 @@ function M.run(ctx)
                     if os.getenv("XREAD_JUMP_SAME") == "1" then idx = SHARED.index or 1 end
                     local view = self._catalog_view
                     if view then
-                        self:jumpToChapterFromCatalog(view, book, chapters, idx)
+                        SHARED.services.catalog.jumpToChapterFromCatalog(self, view, book, chapters, idx)
                         autotest_mark("flow=catalog_jump jump idx=" .. tostring(idx))
                     else
                         autotest_mark("flow=catalog_jump jump skipped idx=" .. tostring(idx))
@@ -1291,7 +1351,7 @@ function M.run(ctx)
                 end)
                 -- 跳章会重建 ReaderUI，flow 闭包里的 self 可能是旧实例；SHARED.plugin 才是当前在屏的那个
                 local p = SHARED.plugin or self
-                local ok_open, err = pcall(function() p:showReaderCatalog() end)
+                local ok_open, err = pcall(function() SHARED.services.catalog.showReaderCatalog(p) end)
                 if not ok_open then
                     autotest_mark("title_probe catalog_error=" .. tostring(err))
                 end
@@ -1618,7 +1678,7 @@ function M.run(ctx)
                     return tostring(v), (doc:match("[^/\\]+$") or doc)
                 end
                 local function pref()
-                    return self.fontSizePref and tostring(self:fontSizePref()) or "n/a"
+                    local f = require("xread.core.shared").services.font; return f and tostring(f.fontSizePref(self)) or "n/a"
                 end
                 local idx = tonumber(SHARED.index) or 1
                 local v0, d0 = fs()
@@ -1628,14 +1688,14 @@ function M.run(ctx)
                     local ui = SHARED.ui or self.ui
                     ui.font.configurable.font_size = 26
                     ui.document:setFontSize(Screen:scaleBySize(26))
-                    if self.rememberFontSize then self:rememberFontSize(26) end
+                    local f = require("xread.core.shared").services.font; if f then f.rememberFontSize(self, 26) end
                 end)
                 Autotest.logf("font t1 size=%s pref=%s", (fs()), pref())
-                pcall(function() self:jumpToChapter(idx + 1) end)
+                pcall(function() SHARED.services.reading_ops.jumpToChapter(self, idx + 1) end)
                 UIManager:scheduleIn(9, function()
                     local v2, d2 = fs()
                     Autotest.logf("font t2_next size=%s pref=%s file=%s", v2, pref(), d2)
-                    pcall(function() self:jumpToChapter(idx) end)
+                    pcall(function() SHARED.services.reading_ops.jumpToChapter(self, idx) end)
                     UIManager:scheduleIn(9, function()
                         local v3, d3 = fs()
                         Autotest.logf("font t3_back size=%s pref=%s file=%s", v3, pref(), d3)
@@ -1659,7 +1719,7 @@ function M.run(ctx)
                     self:saveSetting("password", "wrong-pass-" .. stamp)
                 end
                 local before = self._notice_seq or 0
-                self:_syncCredentials(old_u, old_p, old_a, false)
+                SHARED.services.backend._syncCredentials(self, old_u, old_p, old_a, false)
                 local last
                 pcall(function() last = self._last_notice_text end)
                 UIManager:scheduleIn(2.5, function()
@@ -1683,7 +1743,7 @@ function M.run(ctx)
                     if SHARED.panel then
                         UIManager:close(SHARED.panel)
                         SHARED.panel = nil
-                        self:showReadingStats()
+                        SHARED.services.reading_ops.showReadingStats(self)
                     end
                     autotest_mark("flow=panel_stats done")
                 end)
@@ -1746,7 +1806,7 @@ function M.run(ctx)
             -- 0.6.153 单例验收：后端异常提示卡文案（服务异常 / 请检查后端服务是否正常）
             UIManager:scheduleIn(4, function()
                 self._home_soft_down_notified = nil
-                self:notifyBackendSoftDownOnce()
+                SHARED.services.backend.notifyBackendSoftDownOnce(self)
                 autotest_mark("flow=notice_backend_shot done")
                 if os.getenv("XREAD_SHOT") == "1" then
                     UIManager:scheduleIn(1.2, function()
@@ -1949,8 +2009,8 @@ function M.run(ctx)
                         -- 漫画目录三档：已缓存 / 下载中 / 在读。这里只验状态函数本身。
                         local st2, st3 = "err", "err"
                         pcall(function()
-                            st2 = self:chapterCacheState(book, 2, chapters) or "nil"
-                            st3 = self:chapterCacheState(book, 3, chapters) or "nil"
+                            st2 = SHARED.services.catalog.chapterCacheState(self, book, 2, chapters) or "nil"
+                            st3 = SHARED.services.catalog.chapterCacheState(self, book, 3, chapters) or "nil"
                         end)
                         out[#out + 1] = "cache_state=2:" .. tostring(st2) .. ",3:" .. tostring(st3)
                         record("cache_state", 3, 1, phase_toast_dedup)
@@ -1964,22 +2024,27 @@ function M.run(ctx)
                         -- 落点锁只活 1.2s，采样时刻不可靠，这里直接拦截 _armComicLanding
                         -- 记录「目录跳章那一下到底有没有挂 arm」，用 "-" 标出准备阶段的分界。
                         local arms = {}
-                        local origArm = self._armComicLanding
-                        self._armComicLanding = function(_, idx, mode)
-                            arms[#arms + 1] = tostring(idx) .. ":" .. tostring(mode)
-                            return origArm(self, idx, mode)
-                        end
                         local function done()
-                            self._armComicLanding = origArm
                             out[#out + 1] = "catalog_arms=" .. table.concat(arms, "|")
                             record("catalog_jump", 3, 1, phase_lastpage)
+                        end
+                        local function watch_lock(tries)
+                            local lk = SHARED._comic_land_lock
+                            if type(lk) == "table" and tonumber(lk.index) == 3 and lk.mode == "start" then
+                                arms[#arms + 1] = "3:start"
+                                return
+                            end
+                            if (tonumber(tries) or 0) < 12 then
+                                UIManager:scheduleIn(0.15, function() watch_lock((tonumber(tries) or 0) + 1) end)
+                            end
                         end
                         self:openAtChapter(book, chapters, 3, function()
                             UIManager:scheduleIn(1.6, function()
                                 self:openAtChapter(book, chapters, 2, function()
                                     UIManager:scheduleIn(1.6, function()
                                         arms[#arms + 1] = "-"
-                                        self:jumpToChapterFromCatalog(nil, book, chapters, 3)
+                                        SHARED.services.catalog.jumpToChapterFromCatalog(self, nil, book, chapters, 3)
+                                        watch_lock(0)
                                         UIManager:scheduleIn(2.4, done)
                                     end)
                                 end, "start")
@@ -2945,11 +3010,11 @@ function M.run(ctx)
                     addf("stale=%s..%s", tostring(SHARED.doc_first), tostring(SHARED.doc_last))
                     local f0, l0 = XUtil.docSpanFromToc(fake, chapters)
                     addf("derive=%s..%s", tostring(f0), tostring(l0))
-                    self:_syncDocSpanFromToc()
+                    SHARED.services.reader_footer._syncDocSpanFromToc(self)
                     addf("span_after=%s..%s", tostring(SHARED.doc_first), tostring(SHARED.doc_last))
                     fake.toc.toc = tocOf(5, 6)
                     SHARED.doc_first, SHARED.doc_last = 2, 2
-                    self:_syncDocSpanFromToc()
+                    SHARED.services.reader_footer._syncDocSpanFromToc(self)
                     addf("span_partial=%s..%s", tostring(SHARED.doc_first), tostring(SHARED.doc_last))
                     autotest_mark("doc_span_unit " .. table.concat(out, " | ") .. " verdict=PASS")
                     UIManager:quit()
@@ -3027,7 +3092,7 @@ function M.run(ctx)
                     end
 
                     phase_jump = function()
-                        self:jumpToChapterFromCatalog(nil, book, chapters, 1)
+                        SHARED.services.catalog.jumpToChapterFromCatalog(self, nil, book, chapters, 1)
                         addf("plate_now=%s", tostring(ComicPlate.is_active()))
                         shot("jump")
                         emit()
@@ -3122,7 +3187,7 @@ function M.run(ctx)
                     if fixture_opened() then
                         local ahead = 0
                         if cmode == "trunc" then
-                            Err.safe("misc", "test.comic", nil, function() ahead = self:countCachedAhead(book, chapters, 1) end)
+                            Err.safe("misc", "test.comic", nil, function() ahead = require("xread.core.shared").services.bg_cache.countCachedAhead(self, book, chapters, 1) end)
                         end
                         Autotest.log(string.format(
                             "comic_slow_unit opened wait=%ds cached_ahead=%d verdict=PASS",
@@ -3315,7 +3380,7 @@ function M.run(ctx)
                 local idx = tonumber(SHARED.index) or 1
                 local target = idx + 1
                 if target > #chapters then target = 1 end
-                Err.probe("misc", "cycle.jump", function() self:jumpToChapter(target) end)
+                Err.probe("misc", "cycle.jump", function() SHARED.services.reading_ops.jumpToChapter(self, target) end)
                 UIManager:scheduleIn(6, function()
                     sample("tick")
                     step()
@@ -3407,7 +3472,7 @@ function M.run(ctx)
                 local idx = tonumber(SHARED.index) or 1
                 local target = idx + 1
                 if target > #chapters then target = 1 end
-                Err.probe("misc", "cycle.jump", function() self:jumpToChapter(target) end)
+                Err.probe("misc", "cycle.jump", function() SHARED.services.reading_ops.jumpToChapter(self, target) end)
                 UIManager:scheduleIn(6, function()
                     sample("tick")
                     step()

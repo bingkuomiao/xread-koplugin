@@ -23,7 +23,7 @@ ob = (root / "xread" / "session" / "open_book.lua").read_text(encoding="utf-8")
 
 # --- open_chapter：占位先行 ---
 assert "defer_net" in oc, "缺少 defer_net 占位先行分支"
-assert "self:_prefetchCurrentContent(book, chapters, index, true)" in oc, "占位先行没有起后台预取"
+assert "SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, index, true)" in oc, "占位先行没有起后台预取"
 assert "ph_skip = true" in oc, "占位先行没有置 ph_skip"
 # 静态兜底仍在（无 fork 老环境）
 assert "timeout = 10" in oc, "无 fork 回退的同步兜底被误删"

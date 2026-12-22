@@ -394,7 +394,7 @@ function GridShelfWidget:updateItem(index, book)
     local old = rec.node[1]
     rec.node[1] = card
     if old and old ~= card and type(old.free) == "function" then Safe.safe(old.free, old) end
-    Repaint.setDirty(self, function() return "ui", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h} end)
+    Repaint.setDirty(self, function() return self._xread_refresh_mode or "ui", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h} end)
     return true
 end
 function GridShelfWidget:onShelfSwipe(_, ges)
@@ -457,7 +457,7 @@ function GridShelfWidget:onRotation() return self:_schedule_dimension_refresh() 
 local FullShelfView = {}
 function FullShelfView.show(opts)
     local view = GridShelfWidget:new{opts = opts or {}}
-    local mode = Repaint.panel_mode()
+    local mode = (opts and opts.refresh_mode) or Repaint.panel_mode()
     view._xread_refresh_mode = mode
     UIManager:show(view, mode)
     return view

@@ -1,7 +1,7 @@
 -- xread/quick/reader_page.lua —— 页事件监听、chrome 刷新、相邻章预取与 onReaderReady。
 -- 0.6.283：自 feature_quick_actions 搬迁，onReaderReady 保持原语句顺序。
 local Autotest = require("xread.core.autotest")
-local CatalogView = require("xread.book.catalog_view")
+local ChapterNo = require("xread.core.chapter_no")
 local ComicLayout = require("xread.reader.comic_layout")
 local Context = require("xread.core.context")
 local Footer = require("xread.reader.reader_footer")
@@ -19,6 +19,11 @@ local prefetchPageNo = Common.prefetchPageNo
 local Turn = require("xread.quick.turn")
 local Timer = require("xread.core.timer")
 local Paths = require("xread.core.paths")
+-- 0.8.21（架构第十二批）：位置文案直接用 core.chapter_no，quick 不再反向依赖 book.catalog_view。
+local function posLabel(chapters, index, total, is_comic)
+    local no, tot = ChapterNo.pos(chapters, index, total)
+    return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))
+end
 -- 0.7.62：运行产物迁到 <data>/xread/books/ 后，正文文件路径随之改变。
 -- 同时认旧路径，兼容迁移前已打开、会话中途还没重开的文档。
 local function isOurDoc(f)
@@ -29,7 +34,7 @@ end
 local M = {}
 function M.setup(env)
     local XRead = env.XRead; local _onReaderPageChanged, _maybePrefetchNextBatch
-    local SHARED = env.SHARED
+    local SHARED = env.SHARED; local api = SHARED.services.reader_page or {}; SHARED.services.reader_page = api
     local pageChapterIndex = env.pageChapterIndex
     local chapterTitleAgrees = env.chapterTitleAgrees
     local fileSize = env.fileSize
@@ -60,14 +65,15 @@ function M.setup(env)
                 tostring(SHARED.index), tostring(SHARED.doc_first), tostring(SHARED.doc_last)))
         end
         -- 0.6.214（rev2）：按阅读进度触发相邻章预取。必须在下面的 0.3s chrome 防抖之前判断， 否则连续快速翻页时最后几页可能被合并掉，错过「过半」这个点。
-        if type(self._maybePrefetchAdjacentByPage) == "function" then
+        local prefetchSvc = SHARED.services and SHARED.services.prefetch
+        if prefetchSvc and type(prefetchSvc._maybePrefetchAdjacentByPage) == "function" then
             guard(function()
                 local ui = Context.current(self)
                 if not (ui and ui.document and SHARED.txt_path == ui.document.file) then ui = SHARED.ui end
                 local docp = prefetchPageNo(ui, SHARED)
                 local idxp = docp and pageChapterIndex(ui, docp, SHARED.chapters,
                     SHARED.doc_first, SHARED.doc_last)
-                if idxp then self:_maybePrefetchAdjacentByPage(ui, docp, idxp) end
+                if idxp then prefetchSvc._maybePrefetchAdjacentByPage(self, ui, docp, idxp) end
             end)
         end
         -- 此时页脚不单独重绘（这行能解释「文本对了但像素没变」）。
@@ -151,13 +157,13 @@ function M.setup(env)
         task = function()
             if self._page_chrome_task ~= task then return end
             self._page_chrome_task = nil
-            guard(function() self:_refreshReaderChromeFromPage() end)
+            guard(function() api.refreshReaderChrome(self) end)
         end
         self._page_chrome_task = task
         Timer.after(Timer.key_for(self, "page_chrome"), 0.3, task)
     end
     -- 按当前页码重算「第 N / M 章」和章节名，刷新正文工具栏 + 底栏。 原来只有 onReaderReady（打开/跳章）时刷一次，正常翻页跨章后一直是旧章节名。
-    function XRead:_refreshReaderChromeFromPage(retry)
+    api.refreshReaderChrome = function(self, retry)
         Perf.begin("page_chrome")
         local ui = Context.current(self)
         if not (ui and SHARED.book) then return end
@@ -176,7 +182,7 @@ function M.setup(env)
         _maybePrefetchNextBatch(self)
         -- refreshHeader 一遍（新建 TextWidget）， KPW3 上就是「章内翻页要顿一下」。只有跨章或换文档时才真正重建。
         local chrome_changed = (SHARED._chrome_idx ~= idx) or (SHARED._chrome_file ~= doc.file)
-        if chrome_changed then self:_syncDocSpanFromToc() end
+        if chrome_changed then SHARED.services.reader_footer._syncDocSpanFromToc(self) end
         retry = tonumber(retry) or 0
         -- 标题」和算出来的章标题对一下，不一致就 0.4s 后重算（最多 3 次）： TOC 重建完自然收敛，比一直显示错章号强。 只在章号变化时做（页内翻页不必每次查 TOC）。
         if chrome_changed and idx and retry < 3 and chapterTitleAgrees then
@@ -187,7 +193,7 @@ function M.setup(env)
                         tostring(idx), tostring(retry), tostring(footer and footer.pageno))
                 end
                 Timer.fire("reader_page", 0.4, function()
-                    guard(function() self:_refreshReaderChromeFromPage(retry + 1) end)
+                    guard(function() api.refreshReaderChrome(self, retry + 1) end)
                 end)
             end
         end
@@ -217,7 +223,7 @@ function M.setup(env)
                 ReaderToolbar.refreshHeader({
                     title = SHARED.book.name or _("未知书籍"),
                     chapter_label = tostring(ch_title),
-                    location_label = CatalogView.posLabel(SHARED.chapters, cur, total, SHARED.is_comic),
+                    location_label = posLabel(SHARED.chapters, cur, total, SHARED.is_comic),
                     progress_label = (total > 0 and tostring(math.floor(cur / total * 100 + 0.5)) or "0") .. "%",
                 })
             end)
@@ -244,7 +250,7 @@ function M.setup(env)
         if SHARED._next_batch_prefetch_key == key then return end
         SHARED._next_batch_prefetch_key = key
         Plog.dlogd("prefetch_next_batch", "cur=%d doc_last=%d target=%d", cur, last, target)
-        guard(function() self:_prefetchCurrentContent(book, chapters, target, true) end)
+        guard(function() SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, target, true) end)
     end
     -- 每次阅读器加载好文档记一个会话起点，退出时结算到阅读记录
     -- （_plateTapOpenMenu 在 reader_toolbar_ui.lua，跟工具栏放一起）
@@ -284,7 +290,7 @@ function M.setup(env)
             SHARED.local_reading = nil
         end
         if SHARED.local_reading then
-            guard(function() self:_installLocalExitHome() end)
+            guard(function() SHARED.services.local_books._installLocalExitHome(self) end)
         end
         _endChapterTurn()
         -- 跳章（switchDocument）会先关旧文档：onCloseDocument 把 SHARED.txt_path 清成 nil，
@@ -301,7 +307,7 @@ function M.setup(env)
             local f = doc and doc.file
             if f and (not SHARED.txt_path or SHARED.txt_path == f)
                 and isOurDoc(f) then
-                self:applyFontSizePref()
+                SHARED.services.font.applyFontSizePref(self)
             end
         end)
         -- nil（同文件重开、换话窗口里旧文档先关，都会走到）， 后续翻页与章节号逻辑就退回「按文本算」——表现为页码/话数错乱、页尾每翻一页重算。 现在按「当前文档是不是
@@ -346,23 +352,23 @@ function M.setup(env)
             disableEndPopup()
         end
         -- 底部状态栏：左对齐章节名 / 右对齐页码，去掉进度条
-        self:_applyReaderFooter()
+        SHARED.services.reader_footer._applyReaderFooter(self)
         guard(function() Footer.refreshChapterSoon(self) end)
-        self:_startFooterGuard()
+        SHARED.services.reader_footer._startFooterGuard(self)
         -- 0.6.223：漫画页脚补画由 downloadComicAndOpen 的 openIt 触发（见
         -- _scheduleComicFooterPaint）。这里不再重复调度，避免同一文档两套定时器。 正文排版的用户偏好（段落缩进 / 字体粗细 /
         -- 本书夜晚）在每次文档就绪后重新套一遍： crengine 换文档会丢掉 setStyleSheet 追加的覆盖规则
         guard(function() Night.applyBookNightCss(self) end)
-        guard(function() self:applyFontBold() end)
+        guard(function() SHARED.services.book_settings.applyFontBold(self) end)
         -- 后台扫描正文 "== 章节标题 ==" 注入 TOC，章节名随翻页自动更新
-        self:_injectTocFromText()
+        SHARED.services.reader_footer._injectTocFromText(self)
         -- 跳章/换文档（switchDocument）会重建阅读器触摸分区，插件注册的 xread_tap_* 丢失：
         -- 必须在文档就绪后重新注册，否则跳章后点正文中央无法呼出工具栏、回不了书架。 onReaderReady 在文档加载完成后触发，是补注册的正确时机。
-        self:setupCenterTap()
+        SHARED.services.page_mode.setupCenterTap(self)
         -- 监听翻页：正常读到下一章时同步菜单里的章节名 / 底栏章节名
         _ensureReaderPageWatcher(self)
         -- switchDocument 会重建 ReaderUI + paging，所以每个新实例都要装一次。
-        self:_installChapterTurnBridge()
+        SHARED.services.comic_landing._installChapterTurnBridge(self)
         -- 换书/切书源/跳章后，工具栏若还开着，标题仍是上一本书的名字（正文已变）。 用当前 SHARED.book 原地刷新标题/章节名，不必关掉重建。
         if SHARED.book and SHARED.chapters then
             local total = #SHARED.chapters
@@ -376,7 +382,7 @@ function M.setup(env)
                 ReaderToolbar.refreshHeader({
                     title = SHARED.book.name or _("未知书籍"),
                     chapter_label = tostring(ch_title),
-                    location_label = CatalogView.posLabel(SHARED.chapters, idx, total, SHARED.is_comic),
+                    location_label = posLabel(SHARED.chapters, idx, total, SHARED.is_comic),
                     progress_label = (total > 0 and tostring(math.floor(idx / total * 100 + 0.5)) or "0") .. "%",
                 })
             end)
@@ -398,7 +404,7 @@ function M.setup(env)
         end
         -- ReaderFooter 原生绘制；这里只做章节名/进度的常规校正， 短延迟 0.15s 仅用于等文档就绪，不再人为拖到正文 settle 之后。
         Timer.fire("reader_page", 0.15, function()
-            guard(function() self:_refreshReaderChromeFromPage() end)
+            guard(function() api.refreshReaderChrome(self) end)
         end)
     end
 end

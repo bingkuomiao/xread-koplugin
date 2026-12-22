@@ -10,9 +10,9 @@ local guard = require("xread.feature.cache.guard")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead; local _doRemoveBook
-    local SHARED = env.SHARED
+    local SHARED = env.SHARED; local api = SHARED.services.cache_ops or {}; SHARED.services.cache_ops = api
     local removeBookCacheFiles = env.removeBookCacheFiles
-    function XRead:_confirmRemoveBook(book)
+    function api._confirmRemoveBook(self, book)
         -- 点过「忽略」后长按会被误判连点而静默 return）。不依赖关闭回调，框一消失即恢复。
         local prev = self._remove_confirm_box
         if prev and UIManager:isWidgetShown(prev) then return end
@@ -34,7 +34,7 @@ function M.setup(env)
     end
     -- 删除的实际执行体（确认框之后走这里；自动用例也直接调它）
     function _doRemoveBook(self, book)
-                self:runQuiet(function()
+                SHARED.services.backend.runQuiet(self, function()
                     local del_ok = self.client:deleteBook(book)
                     if Autotest.enabled() then
                         Autotest.logf("shelf_book_removed name=%s ok=%s",
@@ -64,7 +64,7 @@ function M.setup(env)
                         end
                         -- 最后重建当前可见的界面：原来只写了缓存文件，
                         -- 屏幕上的图层还是旧的，用户看到「删了书还在」。
-                        guard(function() self:_refreshShelvesAfterRemove(book, fresh) end)
+                        guard(function() SHARED.services.cache_ops._refreshShelvesAfterRemove(self, book, fresh) end)
                     else
                         self:showInfo(_("移除失败"))
                     end
@@ -73,7 +73,7 @@ function M.setup(env)
     --- 删除一本书后重建当前可见的书架 / 首页。
     -- @param book        被删的书（用于兜底过滤）
     -- @param fresh_books 删除后重新拉到的书架（可能为 nil：网络失败时用本地缓存）
-    function XRead:_refreshShelvesAfterRemove(book, fresh_books)
+    function api._refreshShelvesAfterRemove(self, book, fresh_books)
         local books = fresh_books
         if type(books) ~= "table" then
             books = self.meta_cache:getShelf(nil) or {}
@@ -94,7 +94,7 @@ function M.setup(env)
         if shelf and not shelf._miu_closed then
             -- 全屏书架在栈里且盖着首页：只重建书架，首页等返回时再重建
             if #books > 0 then
-                self:showBookshelf(self._shelf_page or 1, books)
+                SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, books)
             else
                 guard(function() UIManager:close(shelf) end)
                 self._shelf_view, SHARED.shelf_view = nil, nil

@@ -13,8 +13,8 @@ local wallClock = Timer.now
 local logger = require("logger")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
-    function XRead:showBookshelf(page, cached_books)
+    local XRead = env.XRead; local api = SHARED.services.shelf or {}; SHARED.services.shelf = api
+    function api.showBookshelf(self, page, cached_books)
         Perf.begin("shelf_build")
         local want_last = (page == "last" or page == -1)
         page = tonumber(page) or 1
@@ -37,14 +37,14 @@ function M.setup(env)
             -- 0.7.19：失败时第二个返回值是 E 号，原因取第三个（原文），否则卡片 note 只显示「EX0001」
             local why = tostring(books_err or books or "")
             Plog.dlogw("shelf_refresh", "fail src=%s err=%s", src, why)
-            self:showBackendIssue{
+            SHARED.services.backend.showBackendIssue(self, {
                 title = _("获取书架失败"),
                 msg = _("书架暂时取不到"),
                 note = why,
-            }
+            })
             -- 书架没开起来：恢复首页心跳（openShelf 开头为让路停掉了它）
             local home = self._home_view
-            if home and not home._miu_closed then self:_startHomeTicker(home) end
+            if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
             return
         end
         Perf.mark("shelf_data", "src=" .. src)
@@ -77,13 +77,13 @@ function M.setup(env)
         -- 显示后预取本页书籍的章节目录（最近在读优先），下次点开直接命中缓存
         local visible = {}
         for _vi = first, last do visible[#visible + 1] = books[_vi] end
-        self:_prefetchRecentChapters(books, visible)
+        SHARED.services.prefetch._prefetchRecentChapters(self, books, visible)
         Perf.mark("shelf_prefetch")
         -- 本函数已在 runQuiet 的 Trapper 协程里，不能再套 Trapper:wrap
-        local cover_paths = self:prepareCovers(books, first, last, layout, true)
+        local cover_paths = SHARED.services.cover.prepareCovers(self, books, first, last, layout, true)
         -- 0.6.279：旧版书架（shelf_grid.lua）已删除，只剩 miui 整页书架这一条路。
         Perf.mark("shelf_covers")
-        self:showMiuiShelfGrid(books, page, cover_paths)
+        SHARED.services.shelf.showMiuiShelfGrid(self, books, page, cover_paths)
         Perf.finish("shelf_build", "books=" .. tostring(#books))
         Perf.mark("shelf_after_show")
         Timer.fire("bookshelf", 0, function()
@@ -91,24 +91,24 @@ function M.setup(env)
             Perf.phase("shelf_idle")
         end)
     end
-    function XRead:openShelf()
+    function api.openShelf(self)
         if not (self.ui and self.ui.document) then
             Err.safe("misc", "shelf.release_state", nil, self.releaseReadingState, self, "open_shelf", true)
         end
         -- 书架会盖在首页上面（返回时能瞬间回家）：先停首页心跳，
         -- 否则它每 30s 发一次 health（同步阻塞，最长 3s）会拖慢书架上的点书
-        self:_stopHomeTicker()
+        SHARED.services.home_ticker.stopHomeTicker(self)
         -- 缓存优先：本地书架先秒开，网络刷新放到后台，不阻塞界面。 0.6.213：不再用 shelf_cache_ttl 把过期缓存判成“没缓存”；过期只影响
         -- 后台刷新频率，首屏始终先拿本地书架，避免 5 分钟后再次同步等网络。
         local cache_disabled = os.getenv("XREAD_SHELF_CACHE") == "0"
         local cached = not cache_disabled and self.meta_cache:getShelf(nil) or nil
         if cached then
-            self:showBookshelf(self._shelf_page or 1, cached)
+            SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, cached)
             -- 节流：反复进出不重复排队全量 getBookshelf。
             local last = self._shelf_refresh_at or 0
             if os.time() - last >= 60 then
                 self._shelf_refresh_at = os.time()
-                self:_refreshShelfInBackground()
+                SHARED.services.shelf._refreshShelfInBackground(self)
             end
             return
         end
@@ -119,20 +119,20 @@ function M.setup(env)
             return
         end
         self._shelf_net_at = _shelf_now
-        self:withBackend(function()
-            self:runQuiet(function()
-                if self:ensureLogin() then
-                    self:showBookshelf()
+        SHARED.services.backend.withBackend(self, function()
+            SHARED.services.backend.runQuiet(self, function()
+                if SHARED.services.backend.ensureLogin(self) then
+                    SHARED.services.shelf.showBookshelf(self)
                 else
                     -- 书架没打开：把刚停掉的首页心跳放回去，别让首页时钟一直停着
                     local home = self._home_view
-                    if home and not home._miu_closed then self:_startHomeTicker(home) end
+                    if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
                 end
             end)
         end)
     end
     -- 后台静默刷新书架元数据：只写缓存，不重建当前界面（避免点书/翻页时被闪掉）
-    function XRead:_refreshShelfInBackground()
+    function api._refreshShelfInBackground(self)
         -- 错峰：书架刚显示时用户可能马上点书，刷新延后 2s；
         -- 超时由 xread/http_client 统一给（默认 12s），不再动全局 http.TIMEOUT
         self:_scheduleNetJob(2, function()

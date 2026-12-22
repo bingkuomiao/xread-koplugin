@@ -107,7 +107,7 @@ function M.install(env)
                 local books = self.meta_cache:getShelf(nil) or {}
                 local book = books[1]
                 if not book then mark("flow=remove_twice no_book") return end
-                self:removeBookFlow(book)
+                SHARED.services.cache_ops.removeBookFlow(self, book)
                 local box1 = self._remove_confirm_box
                 UIManager:scheduleIn(3, function()
                     local box = require("xread.panels.message_box")
@@ -115,7 +115,7 @@ function M.install(env)
                     mark("flow=remove_twice closed1 showing="
                         .. tostring(UIManager:isWidgetShown(box1)))
                     UIManager:scheduleIn(1, function()
-                        self:removeBookFlow(book)
+                        SHARED.services.cache_ops.removeBookFlow(self, book)
                         UIManager:scheduleIn(2, function()
                             local box2 = self._remove_confirm_box
                             mark("flow=remove_twice done reopened="
@@ -138,7 +138,7 @@ function M.install(env)
                     return f
                 end
                 shot("base")
-                self:showAboutPanel()
+                SHARED.services.update.showAboutPanel(self)
                 UIManager:scheduleIn(1.5, function()
                     local panel = self._about_panel
                     local row
@@ -200,7 +200,7 @@ function M.install(env)
         elseif flow == "about" then
             -- 0.6.179 回归：首页直接开「关于本机」，看后端版本与固件版本行。
             UIManager:scheduleIn(6, function()
-                self:showAboutPanel()
+                SHARED.services.update.showAboutPanel(self)
                 mark("flow=about done")
                 if os.getenv("XREAD_SHOT") == "1" then
                     local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
@@ -218,7 +218,7 @@ function M.install(env)
             end)
         elseif flow == "about_device_info" then
             UIManager:scheduleIn(6, function()
-                self:showAboutPanel()
+                SHARED.services.update.showAboutPanel(self)
                 UIManager:scheduleIn(3, function()
                     local info = self._about_info or {}
                     local panel = self._about_panel
@@ -592,7 +592,7 @@ function M.install(env)
             end)
         elseif flow == "boot_manage" then
             UIManager:scheduleIn(4, function()
-                self:showBootManage()
+                SHARED.services.boot.showBootManage(self)
                 mark("flow=boot_manage done")
             end)
         elseif flow == "boot_manage_light" then
@@ -608,7 +608,7 @@ function M.install(env)
                 }
                 Device.hasFrontlight = function() return true end
                 Device.getPowerDevice = function() return powerd end
-                self:showBootManage()
+                SHARED.services.boot.showBootManage(self)
                 mark("flow=boot_manage_light done")
             end)
         elseif flow == "shelf_layout_switch" then
@@ -744,13 +744,13 @@ function M.install(env)
                         #(o.shelf_books or {})
                 end
                 self:saveSetting("shelf_layout", "4x4")
-                self:refreshHomeForShelfLayout()
+                SHARED.services.boot.refreshHomeForShelfLayout(self)
                 UIManager:scheduleIn(1.6, function()
                     local c4, r4, n4 = snap()
                     Autotest.logf("home_layout_immediate mode=4x4 cols=%d rows=%d books=%d", c4, r4, n4)
                     shot("4x4")
                     self:saveSetting("shelf_layout", "3x3")
-                    local refreshed = self:refreshHomeForShelfLayout()
+                    local refreshed = SHARED.services.boot.refreshHomeForShelfLayout(self)
                     UIManager:scheduleIn(1.6, function()
                         local c3, r3, n3 = snap()
                         Autotest.logf("home_layout_immediate mode=3x3 refreshed=%s cols=%d rows=%d books=%d",
@@ -873,7 +873,7 @@ function M.install(env)
             end)
         elseif flow == "about_edge" then
             UIManager:scheduleIn(4, function()
-                self:showAboutPanel(true)
+                SHARED.services.update.showAboutPanel(self, true)
                 mark("flow=about_edge done")
             end)
         elseif flow == "cache_manage" then
@@ -899,7 +899,7 @@ function M.install(env)
             -- 0.6.181 回归：手动「检查更新」在没有任何可用包时，弹窗必须是
             -- 「检查更新 / 当前 x 已是最新版本」，不应出现「检查更新失败」。
             UIManager:scheduleIn(8, function()
-                self:checkForUpdateInteractive()
+                SHARED.services.update.checkForUpdateInteractive(self)
                 mark("flow=update_check fired")
                 if os.getenv("XREAD_SHOT") == "1" then
                     local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
@@ -1387,7 +1387,7 @@ function M.install(env)
                     }
                 end
                 self._shelf_books = books
-                pcall(function() self:showMiuiShelfGrid(books, 1, {}) end)
+                pcall(function() SHARED.services.shelf.showMiuiShelfGrid(self, books, 1, {}) end)
                 UIManager:scheduleIn(2, function()
                     local view = self._shelf_view
                     if not view then
@@ -1403,12 +1403,13 @@ function M.install(env)
                         if i ~= 13 then remaining[#remaining + 1] = books[i] end
                     end
                     local captured_page = nil
-                    local orig_show = self.showBookshelf
-                    self.showBookshelf = function(_, page)
+                    local shelf_svc = SHARED.services.shelf
+                    local orig_show = shelf_svc.showBookshelf
+                    shelf_svc.showBookshelf = function(_, page)
                         captured_page = tonumber(page) or 0
                     end
-                    pcall(function() self:_refreshShelvesAfterRemove(victim, remaining) end)
-                    self.showBookshelf = orig_show
+                    pcall(function() SHARED.services.cache_ops._refreshShelvesAfterRemove(self, victim, remaining) end)
+                    shelf_svc.showBookshelf = orig_show
                     local expected_page = 2
                     local page_ok = retained == expected_page
                         and captured_page == expected_page
@@ -1468,7 +1469,7 @@ function M.install(env)
                     books[i] = { bookUrl = "cache://" .. tostring(i), title = "翻页缓存测试 " .. tostring(i), author = "作者" }
                 end
                 self._shelf_books = books
-                pcall(function() self:showMiuiShelfGrid(books, 1, {}) end)
+                pcall(function() SHARED.services.shelf.showMiuiShelfGrid(self, books, 1, {}) end)
                 UIManager:scheduleIn(2, function()
                     local v = self._shelf_view
                     if not v then
@@ -1554,10 +1555,10 @@ function M.install(env)
                             local _s = string.rep("x", 1024 * 1024 - 12) .. tostring(_i)
                         end
                         mb1 = collectgarbage("count") / 1024
-                        local _, acted = self:memGuard("unit_low", 1, 2)
+                        local _, acted = require("xread.core.shared").services.mem_guard.guard(self, "unit_low", 1, 2)
                         acted_low = acted == true
                         mb2 = collectgarbage("count") / 1024
-                        local _, acted_h = self:memGuard("unit_high", 100000, 100001)
+                        local _, acted_h = require("xread.core.shared").services.mem_guard.guard(self, "unit_high", 100000, 100001)
                         quiet_high = acted_h == false     -- 高阈值必须一点活都不干
                     end)
                     collectgarbage("restart")
@@ -1948,7 +1949,7 @@ function M.install(env)
         elseif flow == "server_panel" then
             -- 0.6.230：地址管理面板（字段行 + 分段按钮 + 列表）同样走共享骨架。
             UIManager:scheduleIn(6, function()
-                self:showServerManage()
+                SHARED.services.server.showServerManage(self)
                 UIManager:scheduleIn(2, function()
                     local d = self._form_panel_dialog
                     mark("server_panel dialog=" .. tostring(d ~= nil)
@@ -2076,13 +2077,13 @@ function M.install(env)
                 local path = dir .. "/" .. stem .. ".epub"
                 local f = io.open(path, "wb")
                 if f then f:write("dummy epub for local shelf test\n") f:close() end
-                local shelf_book = self:localShelfBook(stem)
+                local shelf_book = SHARED.services.local_books.localShelfBook(self, stem)
                 local cover = false
                 if shelf_book and self.cover_cache then
                     local ok_c, p = pcall(function() return self.cover_cache:anyPathFor(shelf_book) end)
                     cover = (ok_c and p) and true or false
                 end
-                self:showLocalBooks()
+                SHARED.services.local_books.showLocalBooks(self)
                 local view_books = self._local_view and self._local_view.opts
                     and self._local_view.opts.books or {}
                 local shown_cover = (view_books[1] and view_books[1].cover_path) and true or false
@@ -2102,7 +2103,7 @@ function M.install(env)
                 local path = dir .. "/" .. BookExport:baseName(first) .. ".epub"
                 local f = io.open(path, "wb")
                 if f then f:write("dummy epub for local open test\n") f:close() end
-                self:showLocalBooks()
+                SHARED.services.local_books.showLocalBooks(self)
                 local opts = self._local_view and self._local_view.opts
                 if not opts or not opts.on_select then
                     mark("flow=local_open no_view")
@@ -2132,7 +2133,7 @@ function M.install(env)
                     error("模拟写入失败：磁盘已满", 0)
                 end)
                 local t0 = socket.gettime()
-                self:applyUpdateFlow({ package = "fake.zip", version = "9.9.9" })
+                SHARED.services.update.applyUpdateFlow(self, { package = "fake.zip", version = "9.9.9" })
                 local call_dt = socket.gettime() - t0
                 package.loaded["xread.menus.updater"] = orig_updater
                 local tries = 0
@@ -2154,7 +2155,7 @@ function M.install(env)
                             return 3, 1
                         end)
                         local t1 = socket.gettime()
-                        self:applyUpdateFlow({ package = "fake.zip", version = "9.9.9" })
+                        SHARED.services.update.applyUpdateFlow(self, { package = "fake.zip", version = "9.9.9" })
                         local call_dt2 = socket.gettime() - t1
                         package.loaded["xread.menus.updater"] = orig_updater
                         local running = self._update_installing == true
@@ -2204,27 +2205,29 @@ function M.install(env)
                 }
                 self.meta_cache:putChapters(book, chs)
                 self.chapter_cache:put(book, 1, string.rep("云同步异步测试正文。", 12), chs[1].url)
-                local orig_ensure, orig_open = self.ensureLogin, self._openChapterPrefetched
+                local PrefetchSvc = SHARED.services.prefetch
+                local BackendSvc = SHARED.services.backend
+                local orig_ensure, orig_open = BackendSvc.ensureLogin, PrefetchSvc._openChapterPrefetched
                 local orig_sync = self.syncOnOpenEnabled
                 local orig_gs = self.client.getBookshelf
                 local orig_token = self.client.accessToken
-                local orig_prefetch = self._prefetchCurrentContent
+                local orig_prefetch = PrefetchSvc._prefetchCurrentContent
                 local timer_ticked, t0 = false, socket.gettime()
                 local calls, restored = {}, false
                 local function restore_186()
                     if restored then return end
                     restored = true
-                    self.ensureLogin = orig_ensure
-                    self._openChapterPrefetched = orig_open
+                    BackendSvc.ensureLogin = orig_ensure
+                    PrefetchSvc._openChapterPrefetched = orig_open
                     self.syncOnOpenEnabled = orig_sync
                     self.client.getBookshelf = orig_gs
                     self.client.accessToken = orig_token
-                    self._prefetchCurrentContent = orig_prefetch
+                    PrefetchSvc._prefetchCurrentContent = orig_prefetch
                 end
-                self.ensureLogin = function() return true end
+                BackendSvc.ensureLogin = function() return true end
                 self.syncOnOpenEnabled = function() return true end
-                self._prefetchCurrentContent = function() return nil end
-                self._openChapterPrefetched = function(plugin, b, c, st)
+                PrefetchSvc._prefetchCurrentContent = function() return nil end
+                PrefetchSvc._openChapterPrefetched = function(plugin, b, c, st)
                     local idx = tonumber(st) or -1
                     calls[#calls + 1] = idx
                     if idx == 2 then
@@ -2322,7 +2325,7 @@ function M.install(env)
                     return "<html><body>" .. string.rep("上一章自动加载正文。", 30) .. "</body></html>"
                 end
                 local t0 = socket.gettime()
-                self:_precachePrevChapter(book, chs, 2)
+                SHARED.services.prefetch._precachePrevChapter(self, book, chs, 2)
                 local tries = 0
                 local function restore()
                     self._uiHasOverlay, self.client.getBookContentRaw = orig_overlay, orig_raw
@@ -2332,7 +2335,7 @@ function M.install(env)
                     local ok, has = pcall(function() return self.chapter_cache:has(book, 1, chs[1].url) end)
                     if ok and has then
                         -- 已缓存后再触发一次：应直接跳过，不再入队
-                        self:_precachePrevChapter(book, chs, 2)
+                        SHARED.services.prefetch._precachePrevChapter(self, book, chs, 2)
                         UIManager:scheduleIn(0.6, function()
                             restore()
                             mark(string.format(
@@ -2473,7 +2476,7 @@ function M.install(env)
             UIManager:scheduleIn(5, function()
                 local socket = require("socket")
                 local t0 = socket.gettime()
-                self:checkForUpdateInteractive()
+                SHARED.services.update.checkForUpdateInteractive(self)
                 mark("flow=check_update started")
                 UIManager:scheduleIn(0.3, function()
                     -- 0.3s 后定时器能跑 = 调用没有阻塞 UI 线程
@@ -2569,7 +2572,7 @@ function M.install(env)
                                 -- 模拟检查更新发现新版本：确认卡复用同一张 box2 原地切换
                                 self._update_manifest = {}
                                 self._update_info = { newer = true, remote_version = "0.7.40" }
-                                self:confirmUpdate(box2)
+                                SHARED.services.update.confirmUpdate(self, box2)
                                 UIManager:scheduleIn(0.5, function()
                                     local live2 = Overlay.live("message")
                                     local txt = box2.buttons and (#box2.buttons .. ":"
@@ -2619,7 +2622,7 @@ function M.install(env)
                         local h2, y2, w2 = box._card_h, box._card_rect and box._card_rect.y, box._card_w
                         self._update_manifest = {}
                         self._update_info = { newer = true, remote_version = "0.7.96" }
-                        self:confirmUpdate(box)
+                        SHARED.services.update.confirmUpdate(self, box)
                         UIManager:scheduleIn(0.5, function()
                             local live2 = Overlay.live("message")
                             local h3, y3, w3 = box._card_h, box._card_rect and box._card_rect.y, box._card_w
@@ -2646,7 +2649,7 @@ function M.install(env)
                 local c = self.client
                 local u = "https://example.invalid/xread-live-" .. tostring(os.time()) .. "-" .. tostring(math.random(1000, 9999))
                 local book
-                local ok_login = self:ensureLogin()
+                local ok_login = SHARED.services.backend.ensureLogin(self)
                 local ok, res = Err.safe("misc", "autotest.shelf_sync_live", nil, function()
                     assert(ok_login, "need_login")
                     local shelf = c:getBookshelf()
@@ -2858,7 +2861,7 @@ function M.install(env)
                 function fake:saveSetting() end
                 function fake:dlog() end
                 FF.setup({ XRead = fake })   -- 0.6.242 起装配动词统一为 setup
-                local ok, v = true, fake:fontSizePref()
+                local ok, v = true, require("xread.core.shared").services.font.fontSizePref(fake)
                 mark("font_default ok=" .. tostring(ok)
                     .. " value=" .. tostring(v))
                 mark("flow=font_default_unit done")
@@ -2868,7 +2871,7 @@ function M.install(env)
             -- 不能把框点没了；按钮顺序为「忽略在左、移除在右」；关掉后能立刻重开。
             UIManager:scheduleIn(4, function()
                 local path = os.tmpname() .. ".epub"
-                local box = self:confirmDeleteLocalBook(path)
+                local box = SHARED.services.local_books.confirmDeleteLocalBook(self, path)
                 mark("local_delete_show=" .. tostring(UIManager:isWidgetShown(box)))
                 local btns = box and box._btn_widgets
                 mark("local_delete_order="
@@ -2883,7 +2886,7 @@ function M.install(env)
                         UIManager:scheduleIn(1, function()
                             mark("local_delete_ignore_closed="
                                 .. tostring(not UIManager:isWidgetShown(box)))
-                            local again = self:confirmDeleteLocalBook(path)
+                            local again = SHARED.services.local_books.confirmDeleteLocalBook(self, path)
                             mark("local_delete_reopen="
                                 .. tostring(UIManager:isWidgetShown(again)))
                             if again then pcall(function() again:close() end) end
@@ -3126,8 +3129,8 @@ function M.install(env)
                                             send_tap(Geom:new{ x = math.floor(Screen:getWidth() / 2), y = oy, w = 0, h = 0 })
                                             UIManager:scheduleIn(1, function()
                                                 mark("more_blank_outside_closed=" .. tostring(not UIManager:isWidgetShown(mp)))
-                                                local boot_before = self:bootTarget()
-                                                self:showBootManage()
+                                                local boot_before = require("xread.core.shared").services.boot.bootTarget(self)
+                                                SHARED.services.boot.showBootManage(self)
                                                 UIManager:scheduleIn(1, function()
                                                     local bp = top_panel()
                                                     mark("boot_blank_shown=" .. tostring(bp ~= nil))
@@ -3139,7 +3142,7 @@ function M.install(env)
                                                     send_tap(Geom:new{ x = br.x + math.floor(br.w / 2), y = br.y + br.h - 6, w = 0, h = 0 })
                                                     UIManager:scheduleIn(1, function()
                                                         mark("boot_blank_inside_kept=" .. tostring(UIManager:isWidgetShown(bp)))
-                                                        mark("boot_blank_row_not_triggered=" .. tostring(self:bootTarget() == boot_before))
+                                                        mark("boot_blank_row_not_triggered=" .. tostring(require("xread.core.shared").services.boot.bootTarget(self) == boot_before))
                                                         local boy = math.min(Screen:getHeight() - 2, br.y + br.h + 20)
                                                         send_tap(Geom:new{ x = math.floor(Screen:getWidth() / 2), y = boy, w = 0, h = 0 })
                                                         UIManager:scheduleIn(1, function()
@@ -3324,7 +3327,7 @@ function M.install(env)
                     local path = require("xread.core.paths").debugLogPath()
                     local lfs = require("libs/libkoreader-lfs")
                     local before = lfs.attributes(path, "size") or 0
-                    local freed = self:clearDebugLog() or 0
+                    local freed = require("xread.core.shared").services.settings_log.clearDebugLog() or 0
                     local after = lfs.attributes(path, "mode") ~= nil
                     mark(string.format("clear_log before=%d freed=%d still_exists=%s verdict=%s",
                         before, freed, tostring(after), (not after and freed >= 0) and "PASS" or "FAIL"))
@@ -3423,19 +3426,19 @@ function M.install(env)
                     { "night_on", function() Night.toggleNightMode(self) end },
                     { "night_off", function() Night.toggleNightMode(self) end },
                     { "settings", function() self:showSettings() end },
-                    { "local_stats", function() self:showLocalBooks() end },
-                                        { "shelf_title", function() self:showBookshelf(1, self._shelf_books) end },
-                    { "quick_panel", function() self:openShelf() end },
+                    { "local_stats", function() SHARED.services.local_books.showLocalBooks(self) end },
+                                        { "shelf_title", function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end },
+                    { "quick_panel", function() SHARED.services.shelf.openShelf(self) end },
                     { "more_panel", function() self:showMorePanel() end },
                     { "reader_menu", function() self:openReaderMenuFromHome() end },
                     { "account", function() self:showAccountManage() end },
-                    { "server_manage", function() self:showServerManage() end },
+                    { "server_manage", function() SHARED.services.server.showServerManage(self) end },
                 }
                 return list
             end
 
             UIManager:scheduleIn(10, function()
-                self.backendAddress = function() return "http://127.0.0.1:" .. tostring(port) end
+                SHARED.services.backend.backendAddress = function() return "http://127.0.0.1:" .. tostring(port) end
                 self._backend_down = nil
                 self._health_ok = nil
                 Autotest.log(string.format("offline_btn mode=%s backend=http://127.0.0.1:%d", mode, port))

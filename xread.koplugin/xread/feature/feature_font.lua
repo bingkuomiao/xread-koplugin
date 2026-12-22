@@ -16,8 +16,9 @@ local M = {}
 -- 0.7.70：默认正文字号由 25 调整为 23（用户要求；已有 font_size 设置的用户不受影响）。
 local FONT_SIZE_DEFAULT = 23
 function M.setup(env)
-    local XRead = env.XRead
-    function XRead:fontSizePref()
+    local SHARED, api = env.SHARED, {}
+    SHARED.services.font = api
+    function api.fontSizePref(self)
         local v = tonumber(self:getSetting("font_size", tostring(FONT_SIZE_DEFAULT)))
         if not v then v = FONT_SIZE_DEFAULT end
         if v < 12 then v = 12 end
@@ -25,12 +26,12 @@ function M.setup(env)
         return v
     end
     --- 记住用户刚选的字号（正文设置「字号」/ 快捷面板 ± 都走这里）
-    function XRead:rememberFontSize(size)
+    function api.rememberFontSize(self, size)
         local v = tonumber(size)
         if not v then return end
         if v < 12 then v = 12 end
         if v > 255 then v = 255 end
-        if math.abs(v - self:fontSizePref()) < 0.01 then return end
+        if math.abs(v - api.fontSizePref(self)) < 0.01 then return end
         self:saveSetting("font_size", tostring(v))
         Plog.dlog("font_pref", "set size=%s", tostring(v))
     end
@@ -38,7 +39,7 @@ function M.setup(env)
     --- onReaderReady 里立刻 setFontSize，若文档还在 reflow，这次设置会被随后的
     --- 首次排版覆盖（真机表现：偶尔某章字号没对齐，往前翻才恢复）。这里先等
     --- 页面数 > 0（reflow 有结果）再应用；最多重试 ~3s，避免死循环。
-    function XRead:applyFontSizePref()
+    function api.applyFontSizePref(self)
         local ui = self.ui
         if not (ui and ui.document and ui.font) then return false end
         local pages = 0
@@ -53,12 +54,12 @@ function M.setup(env)
             self._font_wait_tries = tries
             Timer.fire("font", 0.2, function()
                 -- 文档可能已经被关掉/换掉，只在同一个 ui 上重试
-                if self.ui == ui then self:applyFontSizePref() end
+                if self.ui == ui then api.applyFontSizePref(self) end
             end)
             return false
         end
         self._font_wait_tries = nil
-        local want = self:fontSizePref()
+        local want = api.fontSizePref(self)
         local cur = nil
         Safe.safe(function() cur = tonumber(ui.font.configurable and ui.font.configurable.font_size) end)
         if cur and math.abs(cur - want) < 0.01 then return false end

@@ -16,7 +16,7 @@ local Timer = require("xread.core.timer")
 local M = { start = nil }
 function M.setup(env)
     local XRead = env.XRead
-    local BOOK_DIR = Paths.bookDir()
+    local BOOK_DIR, api = Paths.bookDir(), {}
     local bgStep
     local startBg
     -- 0.6.287：本段有两个 main 侧常量/函数跟着搬过来
@@ -42,7 +42,7 @@ local function cancelBgDirPrefetch(reason)
     return n
 end
 SHARED.cancelBgDirPrefetch = cancelBgDirPrefetch
-function XRead:_bgFetchChapters(book, delay, refresh)
+function api._bgFetchChapters(self, book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
     local gen = self._prefetch_generation or 0
     self:_scheduleNetJob(delay, function()
@@ -360,7 +360,7 @@ function startBg(job)
     spawnWorker(job)
     scheduleBg(2.5)   -- 先让阅读器把书打开、首屏排好版
 end
-function XRead:startCacheMore(count)
+function api.startCacheMore(self, count)
     -- 同一段章节被反复从头抓，网络和闪存都白耗。
     if BG.job and not BG.job.stopped then
         Plog.dlog("cache_more", "dedupe running")
@@ -377,7 +377,7 @@ function XRead:startCacheMore(count)
         return false, _("漫画不支持按章缓存，请使用漫画预取")
     end
     local index = SHARED.index or 1
-    local cached = self:countCachedAhead(book, chapters, index)
+    local cached = api.countCachedAhead(self, book, chapters, index)
     local from = index + cached
     if from > #chapters then
         return false, _("剩余章节已全部缓存")
@@ -405,13 +405,13 @@ function XRead:startCacheMore(count)
         end,
         on_done = function()
             if panel and SHARED.panel == panel then
-                panel:setCacheHint(self:cacheHintText(book, chapters, index))
+                panel:setCacheHint(api.cacheHintText(self, book, chapters, index))
             end
         end,
     }
     return true
 end
-function XRead:cacheHintText(book, chapters, index)
+function api.cacheHintText(self, book, chapters, index)
     -- 真机（慢闪存）上就是「点中部要等一下面板才出来」的一部分耗时；
     -- 连点呼面板时同一本书同一位置会反复算同一个结果，没必要。
     local memo = self._cache_hint_memo
@@ -421,7 +421,7 @@ function XRead:cacheHintText(book, chapters, index)
         and (now - (memo.at or 0)) <= 15 then
         return memo.text
     end
-    local cached = self:countCachedAhead(book, chapters, index)
+    local cached = api.countCachedAhead(self, book, chapters, index)
     local remain = #chapters - index + 1
     -- 两件事必须分清，否则用户会以为"缓存"= 下载到本机：
     --   ① 本地已预取到设备的章节数（countCachedAhead，只 stat）
@@ -483,7 +483,7 @@ SHARED.primeComicSidecar = primeComicSidecar
 local function comicPackPath(book, i)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
 end
-function XRead:countCachedAhead(book, chapters, index)
+function api.countCachedAhead(self, book, chapters, index)
     local n = 0
     local last = math.min(#chapters, index + COUNT_CACHED_MAX_SCAN - 1)
     -- 旧实现只查 chapter_cache:has（文本分片），漫画因此永远显示 0/N，
@@ -522,7 +522,7 @@ end
 XRead.pageChapterIndex = pageChapterIndex
 XRead.chapterTitleAgrees = chapterTitleAgrees
 -- 只删标记 + 清掉该书可能残留的「[图 N]」文本分片，正文下次打开走网络。
-function XRead:clearComicMark(book)
+function api.clearComicMark(self, book)
     book = book or SHARED.book
     if type(book) ~= "table" then return false end
     Safe.probe(os.remove, comicMarkPath(book))
@@ -535,6 +535,7 @@ function XRead:clearComicMark(book)
     guard(function() Plog.dlog("comic_mark", "cleared book=%s", tostring(book.name)) end)
     return true
 end
+    SHARED.services.bg_cache = api
     BG.stop_impl = stopBg
     BG.start_impl = startBg
     M.stop = stopBg

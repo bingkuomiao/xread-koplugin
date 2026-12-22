@@ -19,21 +19,21 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 up = read("xread/menus/update.lua")
-about = up[up.index("function XRead:_showAboutPanel()"):up.index("function checkUpdateBest")]
+about = up[up.index("function api._showAboutPanel(self)"):up.index("function checkUpdateBest")]
 close_and = about[about.index("local function close_and(fn)"):about.index("local Panel = require")]
 assert 'Repaint.close(dialog, "defer")' not in close_and, "关于本机仍用 defer 关闭（会产生两层弹窗/残影）"
 assert "Repaint.close(dialog)" in close_and, "关于本机未走正常 Repaint.close(dialog)"
 
-boot = up[up.index("function XRead:showBootManage()"):]
+boot = up[up.index("function api.showBootManage(self)"):]
 btn = boot[boot.index("local wall_btn = SegButton:new"):boot.index("row = MB.ctl_row" if "row = MB.ctl_row" in boot else "rows[#rows + 1] = MB.card({ MB.ctl_row")]
 assert 'height = seg_h' in btn, "同步按钮高度未对齐测试管理页 SegButton"
 assert "scaleBySize(120)" in btn, "同步按钮宽度未对齐测试管理页 SegButton(120)"
 assert "SettingRows.segButton(Font:getFace(\"cfont\", 17))" in boot, "同步按钮字体未对齐测试管理页(cfont 17，0.8.11 字号放大)"
 assert "MB.ctl_row(wall_label, wall_btn)" in boot, "同步按钮行未复用测试管理页 MB.ctl_row"
 
-chk = up[up.index("function XRead:checkForUpdateInteractive()"):up.index("function XRead:confirmUpdate")]
+chk = up[up.index("function api.checkForUpdateInteractive(self)"):up.index("function api.confirmUpdate")]
 assert "box:setContent{" in chk, "检查更新结果未原地复用同一张卡片"
-conf = up[up.index("function XRead:confirmUpdate"):up.index("local function childApplyUpdate")]
+conf = up[up.index("function api.confirmUpdate"):up.index("local function childApplyUpdate")]
 assert "MessageBox.confirm{" not in up, "检查更新仍可能另起 MessageBox.confirm 第二张弹窗"
 assert "box:setContent{" in conf, "升级确认未复用检查更新卡片"
 assert "MessageBox.show{" in conf, "升级确认兜底未统一走 MessageBox.show"
@@ -51,7 +51,7 @@ assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_regi
     "Overlay 接手 defer 后未按旧∪新面板矩形 + transition_mode 刷新（0.7.90 防整屏反相）"
 
 meta = read("_meta.lua")
-assert 'version = "0.8.20"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.38"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/uikit/dialog_card.lua",

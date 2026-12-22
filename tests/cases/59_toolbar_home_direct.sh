@@ -25,7 +25,8 @@ seg = seg[:seg.find("function Toolbar:_activate_hold")]
 assert "if direct == true" in seg, "_activate 未识别 direct"
 assert 'Overlay.close(self, { channel = "toolbar", repaint = false })' in seg, "直返未以 repaint=false 摘面板"
 assert "Repaint.suspend_render(3)" in seg, "直返未冻结中间帧"
-assert "Repaint.resume_render(freeze_gen)" in seg, "直返未统一恢复上屏"
+assert "Repaint.resume_render(freeze_gen" in seg, "直返未统一恢复上屏"
+assert "Repaint.home_transition_mode()" in seg, "首页直返未沿用夜间 full 刷新模式"
 close = tb[tb.find("function Toolbar:onCloseWidget"):]
 close = close[:close.find("local M = {}")]
 assert "if self._xread_skip_transition then" in close, "onCloseWidget 未跳过 DialogTransition"
