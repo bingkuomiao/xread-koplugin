@@ -31,12 +31,13 @@ local function posLabel(chapters, index, total, is_comic)
     local no, tot = ChapterNo.pos(chapters, index, total)
     return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))
 end
-local M, api = {}, {}
+local M, api, ui_api = {}, {}, {}
 function M.setup(env)
     local XRead = env.XRead; local _showLegacyQuickPanel
     local onReaderTapZone, onReaderFooterGuard
     local SHARED = env.SHARED
     SHARED.services.page_mode = api
+    SHARED.services.toolbar_ui = ui_api
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
     local BackendProbe = env.BackendProbe
@@ -121,7 +122,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
     end
     -- 工具栏「首页」直返：direct=true 跳过关闭过渡两拍延迟。
     local function go_home()
-        self:closeBookToHome(true)
+        SHARED.services.reader_close.closeBookToHome(self, true)
     end
     local opts = {
         header = {
@@ -183,7 +184,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
                 hold_callback = function() SHARED.services.cache_ops.chooseBookToCache(self) end },
             { icon = "download", label = _("下载"), callback = function() SHARED.services.cache_ops.downloadBookToDevice(self, book) end },
             { icon = "trash", label = _("删除"), callback = function() SHARED.services.cache_ops.removeBookFlow(self, book) end },
-            { icon = "library", label = _("书架"), callback = function() self:closeBookToShelf() end },
+            { icon = "library", label = _("书架"), callback = function() SHARED.services.reader_close.closeBookToShelf(self) end },
         },
         typeset = {
             font = {
@@ -208,11 +209,11 @@ end
 -- 根本无处可弹；旧写法还要求 SHARED.book + 非空目录，那会儿两者都还没有，
 -- 于是点了完全没反应。现在分两段：就绪了就立刻弹；没就绪先记下来，
 -- 把牌上提示行改成「菜单会在打开后自动显示」，onReaderReady 到位后补弹一次。
-function XRead:_plateTapOpenMenu()
+ui_api._plateTapOpenMenu = function(self)
     local ui = Context.current(self)
     if ui and ui.document and SHARED.book then
         self._plate_tap_pending = nil
-        guard(function() self:showMiuiToolbar() end)
+        guard(function() ui_api.showMiuiToolbar(self) end)
         return true
     end
     self._plate_tap_pending = true
@@ -223,15 +224,15 @@ function XRead:_plateTapOpenMenu()
     return false
 end
 --- 0.6.273（#2）：onReaderReady 里调用 —— 用户在加载牌上点过中间，补弹工具栏。
-function XRead:_flushPlateTapPending()
+ui_api._flushPlateTapPending = function(self)
     if not self._plate_tap_pending then return end
     self._plate_tap_pending = nil
     if Autotest.enabled() then Autotest.log("plate_tap pending_menu=flush") end
     UIManager:nextTick(function()
-        guard(function() self:showMiuiToolbar() end)
+        guard(function() ui_api.showMiuiToolbar(self) end)
     end)
 end
-function XRead:showMiuiToolbar()
+ui_api.showMiuiToolbar = function(self)
     local book, chapters = SHARED.book, SHARED.chapters
     if not book or not chapters or #chapters == 0 then
         self:showInfo(_("这本书不是从阅读X打开的"))
@@ -331,7 +332,7 @@ function XRead:showMiuiToolbar()
 end
 -- 0.6.267：quick panel 缺装配只告警一次，避免每次点中部都刷一条
 local _qp_missing_warned = false
-function XRead:showQuickPanel()
+ui_api.showQuickPanel = function(self)
     logger.info("[XRead][ReaderToolbar] center tap", "guard=" .. tostring(SHARED._quick_panel_guard == true), "panel=" .. tostring(SHARED.panel ~= nil), "open=" .. tostring(ReaderToolbar.isOpen and ReaderToolbar.isOpen() or false))
     -- 下一 tick 就解除。原来用 os.clock() 量 0.12s/0.6s——那是 CPU 时间，
     -- 界面空闲时窗口被拉长到几十秒，用户连点「中部」呼不出面板、面板也收不起。
@@ -361,7 +362,7 @@ function XRead:showQuickPanel()
         end
     end
     if os.getenv("XREAD_PANEL_LEGACY") ~= "1" then
-        return self:showMiuiToolbar()
+        return ui_api.showMiuiToolbar(self)
     end
     return _showLegacyQuickPanel(self)
 end
@@ -402,7 +403,7 @@ function _showLegacyQuickPanel(self)
         on_reload = function() SHARED.services.reading_ops.reloadCurrent(self) end,
         on_sync = function() SHARED.services.reading_ops.syncProgress(self) end,
         on_settings = function() self:showSettings() end,
-        on_shelf = function() self:closeBookToShelf() end,
+        on_shelf = function() SHARED.services.reader_close.closeBookToShelf(self) end,
         on_font = function(delta) SHARED.services.reading_ops.changeFontSize(self, delta) end,
         on_close = function()
             if SHARED.panel == panel then SHARED.panel = nil end
@@ -567,7 +568,7 @@ function onReaderTapZone(self, ges, act)
         -- 「showQuickPanel not a function」（EX0003→EX0054 同一根因）。中部点按
         -- 落在只装配了一半的实例上（热重载/关书途中的残留手势）时会反复抛错。
         -- 这里先验方法存在，缺失只提示一次并放行，不再每次点按生成一个 E 号。
-        if type(self.showQuickPanel) ~= "function" then
+        if type(SHARED.services.toolbar_ui) ~= "table" or type(SHARED.services.toolbar_ui.showQuickPanel) ~= "function" then
             if not _qp_missing_warned then
                 _qp_missing_warned = true
                 Err.safe("ui", "toolbar.quick_panel_missing", { once = true }, function()
@@ -576,7 +577,7 @@ function onReaderTapZone(self, ges, act)
             end
             return true
         end
-        self:showQuickPanel()
+        ui_api.showQuickPanel(self)
         return true
     end
     local pager = Context.current(self).paging or Context.current(self).rolling
@@ -656,9 +657,9 @@ function XRead:onReaderSwipe(ges, edge)
     end)
     if is_local then
         SHARED.local_reading = nil
-        self:closeBookToHome()
+        SHARED.services.reader_close.closeBookToHome(self)
     else
-        self:closeBookToShelf()
+        SHARED.services.reader_close.closeBookToShelf(self)
     end
     return true
 end

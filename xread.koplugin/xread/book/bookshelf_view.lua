@@ -93,7 +93,7 @@ function M.setup(env)
     end
     function api.openShelf(self)
         if not (self.ui and self.ui.document) then
-            Err.safe("misc", "shelf.release_state", nil, self.releaseReadingState, self, "open_shelf", true)
+            Err.safe("misc", "shelf.release_state", nil, SHARED.services.reader_close.releaseReadingState, self, "open_shelf", true)
         end
         -- 书架会盖在首页上面（返回时能瞬间回家）：先停首页心跳，
         -- 否则它每 30s 发一次 health（同步阻塞，最长 3s）会拖慢书架上的点书

@@ -99,7 +99,7 @@ function M.setup(env)
             -- 再等两拍：第一拍让这次 Back/关书事件彻底走完，第二拍再建首页并关书， 避免在同一帧里既拆阅读器又建首页（旧版会闪文件管理器）。
             UIManager:nextTick(function()
                 UIManager:nextTick(function()
-                    Err.safe("misc", "quick.close.to_home", nil, function() self:closeBookToHome() end)
+                    Err.safe("misc", "quick.close.to_home", nil, function() SHARED.services.reader_close.closeBookToHome(self) end)
                 end)
             end)
             return true

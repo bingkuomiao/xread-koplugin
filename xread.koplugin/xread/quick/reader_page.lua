@@ -285,7 +285,7 @@ function M.setup(env)
                 end
             end)
         end
-        self:_flushPlateTapPending()  -- 0.6.273 #2：牌上点过中间 → 就绪后补弹工具栏
+        SHARED.services.toolbar_ui._flushPlateTapPending(self)  -- 0.6.273 #2：牌上点过中间 → 就绪后补弹工具栏
         if SHARED.local_reading and doc and doc.file ~= SHARED.local_reading then
             SHARED.local_reading = nil
         end

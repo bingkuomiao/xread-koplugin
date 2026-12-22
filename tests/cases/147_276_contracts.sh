@@ -74,17 +74,17 @@ assert 'T(hero_comic and _("第 %1 话") or _("第 %1 章")' in hero_info, "首�
 assert "CatalogView.countLabel(chap_total, hero_comic)" in hero_info, "首页卡片共 N 章未走统一文案"
 
 # ---------- ④ 关书进度收口：写缓存必须早于重建首页/书架 ----------
-assert "function XRead:_commitReadProgress()" in qa, "缺少统一的进度落盘入口"
-i_shelf = qa.index("function XRead:closeBookToShelf()")
-i_commit_shelf = qa.index("self:_commitReadProgress()", i_shelf)
+assert "api._commitReadProgress = function(self)" in qa, "缺少统一的进度落盘入口"
+i_shelf = qa.index("api.closeBookToShelf = function(self)")
+i_commit_shelf = qa.index("api._commitReadProgress(self)", i_shelf)
 i_tick = qa.index("UIManager:nextTick(function()", i_shelf)
 assert i_commit_shelf < i_tick, "回书架时进度落盘晚于重建书架"
 i_home = qa.index("local function do_return_home()")
-i_commit_home = qa.index("self:_commitReadProgress()", i_home)
+i_commit_home = qa.index("api._commitReadProgress(self)", i_home)
 i_show = qa.index("self:showHome(self._home_shelf_page or 1)", i_home)
 assert i_commit_home < i_show, "回首页时进度落盘晚于 showHome（卡片会落后一章）"
 i_close = qa.index("function XRead:onCloseDocument()")
-assert "self:_commitReadProgress()" in qa[i_close:i_close + 6000], \
+assert "api._commitReadProgress(self)" in qa[i_close:i_close + 6000], \
     "onCloseDocument 没有兜底落盘"
 # 0.7.58：qa 会拼接 quick/*.lua；reading_ops.lua 的手动「同步进度」是独立用户动作，
 # 由 51/188 单独守护。这里只约束关书/回首页收口文件 close.lua 内不得再出现第二条落盘路径。

@@ -18,10 +18,11 @@ local Turn = require("xread.quick.turn")
 local TailPlan = require("xread.quick.tail_plan")
 local Timer = require("xread.core.timer")
 local endOfBookTailPlan = TailPlan.endOfBookTailPlan
-local M = {}
+local M, api = {}, {}
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
+    SHARED.services.reader_close = api
     -- 0.6.286（286-C）：句柄与停止入口都归 xread/bg_state，不再经 env 注入。
     local BG = require("xread.core.bg_state")
     local stopBg = BG.stop
@@ -45,7 +46,7 @@ function M.setup(env)
             Plog.dlog("doc_switch", "clear reason=%s", tostring(reason))
         end
     end
-    function XRead:releaseReadingState(reason, force)
+    api.releaseReadingState = function(self, reason, force)
         -- force=true：onCloseDocument 触发时 ReaderUI 还在，Context.current(self).document 尚未销毁，
         -- 不能拿它当“仍在阅读”的判据；此时调用方已确认非换章。
         if not force and (SHARED.open_path or (Context.current(self) and Context.current(self).document)) then return false end
@@ -122,7 +123,7 @@ function M.setup(env)
             -- 保证返回书架/首页时刚打开的书排在第一位。
             -- 0.6.276：进度写入收口到 _commitReadProgress（回首页/回书架都会先调一次），
             -- 这里再兜一次，任何关闭路径都不会把旧章节留在缓存里。
-            if not SHARED.doc_switching then self:_commitReadProgress() end
+            if not SHARED.doc_switching then api._commitReadProgress(self) end
             SHARED.txt_path = nil
             SHARED.txt_size = nil
             -- —— 换话时旧文档先关，而新文档的 onReaderReady 会按 .cbz 后缀自己复原；清掉反而让新话丢掉漫画状态。
@@ -179,7 +180,7 @@ function M.setup(env)
             Plog.dlog("close_book", "doccache_clear ok=%s", tostring(cleared))
         end
         if not SHARED.doc_switching then
-            self:releaseReadingState("close_book", true)
+            api.releaseReadingState(self, "close_book", true)
         end
     end
     local function _endBookWaitToast(self)
@@ -347,7 +348,7 @@ function M.setup(env)
     -- showHome 再关文档：旧实现只在 onCloseDocument 里写缓存，首页已经按旧值
     -- 建好了，卡片就停在上一章。这里在重建首页/书架之前先落一次，之后
     -- onCloseDocument 再兜一次，两条路径都是同一份口径。
-    function XRead:_commitReadProgress()
+    api._commitReadProgress = function(self)
         if not SHARED.book or SHARED.doc_switching then return nil end
         local idx = tonumber(SHARED.index) or 1
         local ui = Context.current(self)
@@ -390,7 +391,7 @@ function M.setup(env)
         end
         return idx
     end
-    function XRead:closeBookToShelf()
+    api.closeBookToShelf = function(self)
         -- 验收标记：仅供 tests/ 判定返回书架链路是否执行（生产环境不输出）
         if Autotest.enabled() then
             Autotest.log("close_book_to_shelf done")
@@ -399,7 +400,7 @@ function M.setup(env)
         self._comic_open_ctx = nil
         -- 0.6.276：先落进度再重建书架，否则书架/首页按旧缓存渲染，卡片落后一章。
         _clearDocSwitching("shelf")
-        self:_commitReadProgress()
+        api._commitReadProgress(self)
         local ui = Context.current(self)
         -- 切换界面的瞬间屏蔽一下触摸，避免这一下的“抬手”被新界面当成点击
         if Device.input and Device.input.inhibitInputUntil then
@@ -448,7 +449,7 @@ function M.setup(env)
             (FM.instance and UIManager:isWidgetShown(FM.instance)) and true or false,
             action
     end
-    function XRead:closeBookToHome(direct)
+    api.closeBookToHome = function(self, direct)
         -- 0.6.267（问题归档 #2）：从「我的书架」页开的书，向前翻页/返回时应当一步回到
         -- 书架，而不是「先落到首页、几秒后再切书架」（日志 home_return_after top_home=true
         -- → 3s 后 home_shelf_page to_shelf first，中间那帧首页就是用户看到的闪现）。
@@ -456,7 +457,7 @@ function M.setup(env)
         if not direct and SHARED.shelf_view and not SHARED.shelf_view._miu_closed
             and UIManager:isWidgetShown(SHARED.shelf_view) then
             Plog.dlog("home_return", "skip_home book_from_shelf=1")
-            return self:closeBookToShelf()
+            return api.closeBookToShelf(self)
         end
         if Device.input and Device.input.inhibitInputUntil then
             Device.input:inhibitInputUntil(0.8)
@@ -477,7 +478,7 @@ function M.setup(env)
             -- 骨架屏再等 0.15s，避免关书第一帧露出骨架页。
             -- 0.6.276：showHome 在 ReaderUI 关文档之前执行，先落进度，首页才会读到最后一章。
             _clearDocSwitching("home")
-            self:_commitReadProgress()
+            api._commitReadProgress(self)
             local prev_skip = self._home_skip_skeleton
             self._home_skip_skeleton = true
             local ok_home = guard(function() self:showHome(self._home_shelf_page or 1) end)

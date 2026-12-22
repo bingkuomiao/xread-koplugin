@@ -327,8 +327,8 @@ function M.install(env)
                     SHARED._chapter_turning, SHARED._chapter_turn_reason = true, "end_of_book"
                     SHARED._chapter_turning_gen = 7
 
-                    local noforce = plugin:releaseReadingState("unit_noforce")
-                    local forced = plugin:releaseReadingState("unit_force", true)
+                    local noforce = SHARED.services.reader_close.releaseReadingState(plugin, "unit_noforce")
+                    local forced = SHARED.services.reader_close.releaseReadingState(plugin, "unit_force", true)
                     local cleared = (SHARED.book == nil and SHARED.chapters == nil
                         and SHARED.index == nil and SHARED.doc_last == nil
                         and SHARED.file_last == nil and SHARED.doc_first == nil

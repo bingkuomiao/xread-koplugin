@@ -35,9 +35,9 @@ assert "return ensure_installed()" in ep, "set_mode 没有调用 install"
 
 # ---- #2 白牌点中间 = 菜单 ----
 tb = read("xread/reader/reader_toolbar_ui.lua")
-assert "function XRead:_plateTapOpenMenu()" in tb, "缺少 _plateTapOpenMenu"
+assert "ui_api._plateTapOpenMenu = function(self)" in tb, "缺少 _plateTapOpenMenu"
 assert "self._plate_tap_pending = true" in tb, "没有记「待弹」标记"
-assert "function XRead:_flushPlateTapPending()" in tb, "缺少 _flushPlateTapPending"
+assert "ui_api._flushPlateTapPending = function(self)" in tb, "缺少 _flushPlateTapPending"
 assert "菜单会在打开后自动显示" in tb, "牌上没有给点按回执"
 
 main = read("main.lua")
@@ -46,15 +46,15 @@ ob_src = read("xread/session/open_book.lua")
 ob = ob_src.index("function XRead:openBook(")
 nxt = ob_src.find("\nfunction XRead:", ob)
 body = ob_src[ob:nxt if nxt > 0 else len(ob_src)]
-assert "on_tap = function() self:_plateTapOpenMenu() end" in body, \
+assert "on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end" in body, \
     "openBook 的加载牌没有走统一入口"
 
 cache = cache_domain(root)
-assert "on_tap = function() self:_plateTapOpenMenu() end" in cache, \
+assert "on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end" in cache, \
     "缓存分支的加载牌没有走统一入口"
 
 quick = read("xread/feature/feature_quick_actions.lua")
-assert "self:_flushPlateTapPending()" in quick, "onReaderReady 没有补弹工具栏"
+assert "SHARED.services.toolbar_ui._flushPlateTapPending(self)" in quick, "onReaderReady 没有补弹工具栏"
 
 plate = read("xread/reader/comic_plate.lua")
 assert "function M.set_hint(text)" in plate, "加载牌没有 set_hint"

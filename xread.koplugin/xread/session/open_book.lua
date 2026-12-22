@@ -291,7 +291,7 @@ function XRead:openBook(book, opts)
                 sub = tostring(book.name or ""),
                 -- 0.6.273（#2）：这一刻章节还没读出来，旧写法（要求 SHARED.book 与
                 -- chapters 都在）永远不会成立 → 牌上点中间没反应。改走统一入口。
-                on_tap = function() self:_plateTapOpenMenu() end,
+                on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end,
             }
         end)
         if Autotest.enabled() then

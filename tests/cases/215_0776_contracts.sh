@@ -58,7 +58,7 @@ assert "ProgressToast.show" in flow and "finish(" in flow, "缺少进度/结果�
 assert "xread.menus.wallpaper_sync" in flow, "流程未调用同步模块"
 
 # 3) 版本号
-assert 'version = "0.8.39"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.40"' in meta, "版本号未推进到 0.7.92"
 
 print("0776_contracts=1")
 PY

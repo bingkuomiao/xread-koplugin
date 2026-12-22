@@ -607,7 +607,7 @@ function M.setup(env)
                     key = _plate_book_key .. "#" .. tostring(start_index),
                     title = T(_("正在加载 %1"), _ptitle),
                     sub = tostring(book.name or ""),
-                    on_tap = function() self:_plateTapOpenMenu() end,
+                    on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end,
                 }
             end)
             Plog.dlog("comic_plate", "show index=%d from=%s", start_index, tostring(_plate_prev))

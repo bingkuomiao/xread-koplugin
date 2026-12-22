@@ -151,15 +151,15 @@ check('SHARED.doc_switching = nil' in tail, '超时未清 doc_switching')
 
 cl = read('xread/quick/close.lua')
 check('local function _clearDocSwitching(reason)' in cl, 'close 缺少显式退出清零助手')
-cs_i = cl.index('function XRead:closeBookToShelf()')
-home_i = cl.index('function XRead:closeBookToHome(')
+cs_i = cl.index('api.closeBookToShelf = function(self)')
+home_i = cl.index('api.closeBookToHome = function(self, direct)')
 cs = cl[cs_i:home_i]
 check('_clearDocSwitching("shelf")' in cs, 'closeBookToShelf 未清 doc_switching')
-check(cs.index('_clearDocSwitching("shelf")') < cs.index('self:_commitReadProgress()'),
+check(cs.index('_clearDocSwitching("shelf")') < cs.index('api._commitReadProgress(self)'),
       'closeBookToShelf 清零必须早于进度提交')
 home = cl[home_i:]
 check('_clearDocSwitching("home")' in home, 'closeBookToHome 未清 doc_switching')
-check(home.index('_clearDocSwitching("home")') < home.index('self:_commitReadProgress()'),
+check(home.index('_clearDocSwitching("home")') < home.index('api._commitReadProgress(self)'),
       'closeBookToHome 清零必须早于进度提交')
 # 不能在 onCloseDocument 顶部无条件清（switchDocument 换章也会走 onCloseDocument）
 oc = cl[cl.index('function XRead:onCloseDocument()'):cs_i]

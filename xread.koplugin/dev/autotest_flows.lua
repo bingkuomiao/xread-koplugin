@@ -49,7 +49,7 @@ function M.run(ctx)
             end)
         elseif flow == "panel" then
             UIManager:scheduleIn(4, function()
-                self:showQuickPanel()
+                SHARED.services.toolbar_ui.showQuickPanel(self)
                 autotest_mark("flow=panel done")
             end)
         elseif flow == "panel_frontlight" then
@@ -67,7 +67,7 @@ function M.run(ctx)
                 }
                 Device.hasFrontlight = function() return true end
                 Device.getPowerDevice = function() return powerd end
-                self:showQuickPanel()
+                SHARED.services.toolbar_ui.showQuickPanel(self)
                 autotest_mark("flow=panel_frontlight done")
             end)
         elseif flow == "catalog" then
@@ -238,7 +238,7 @@ function M.run(ctx)
             UIManager:scheduleIn(6, turn)
         elseif flow == "shelf" then
             UIManager:scheduleIn(6, function()
-                self:closeBookToShelf()
+                SHARED.services.reader_close.closeBookToShelf(self)
                 autotest_mark("flow=shelf done")
             end)
         elseif flow == "home" then
@@ -248,7 +248,7 @@ function M.run(ctx)
             end)
         elseif flow == "cache" then
             UIManager:scheduleIn(4, function()
-                self:showQuickPanel()
+                SHARED.services.toolbar_ui.showQuickPanel(self)
                 if SHARED.panel then SHARED.services.bg_cache.startCacheMore(self, 10) end
                 autotest_mark("flow=cache done")
             end)
@@ -765,7 +765,7 @@ function M.run(ctx)
                 self._backend_down = nil
                 self._home_soft_down_notified = nil
                 self._health_ok = nil
-                self:closeBookToHome()
+                SHARED.services.reader_close.closeBookToHome(self)
                 UIManager:scheduleIn(8, function()
                     -- 再调一次：一次性标记应挡住，日志里 soft_backend_down 只应出现一次
                     SHARED.services.backend.notifyBackendSoftDownOnce(self)
@@ -811,7 +811,7 @@ function M.run(ctx)
             -- 验收：真实点击工具栏「首页」按钮，走 Toolbar:_activate(..., direct=true)
             -- 的直返分支；不能先收面板露出正文，也不能闪「正在恢复书架」。
             UIManager:scheduleIn(16, function()
-                self:showMiuiToolbar()
+                SHARED.services.toolbar_ui.showMiuiToolbar(self)
                 UIManager:scheduleIn(1.5, function()
                     local stack = UIManager._window_stack or {}
                     local tb = nil
@@ -827,7 +827,7 @@ function M.run(ctx)
                         tb:_activate(cb, "首页", true)
                     else
                         Plog.dlogw("autotest", "home_btn_toolbar fallback")
-                        self:closeBookToHome(true)
+                        SHARED.services.reader_close.closeBookToHome(self, true)
                     end
                     autotest_mark("flow=home_btn_toolbar done")
                 end)
@@ -837,7 +837,7 @@ function M.run(ctx)
             -- 这是现场路径：退出 ReaderUI 后 Context/SHARED.ui 可能仍指向旧 ReaderUI，
             -- 菜单候选数组绝不能被开头的 nil 截断。
             UIManager:scheduleIn(16, function()
-                self:showMiuiToolbar()
+                SHARED.services.toolbar_ui.showMiuiToolbar(self)
                 UIManager:scheduleIn(1.5, function()
                     local stack = UIManager._window_stack or {}
                     local tb = nil
@@ -852,7 +852,7 @@ function M.run(ctx)
                     if type(cb) == "function" and tb._activate then
                         tb:_activate(cb, "首页", true)
                     else
-                        self:closeBookToHome(true)
+                        SHARED.services.reader_close.closeBookToHome(self, true)
                     end
                     autotest_mark("flow=home_btn_toolbar_menu returned")
                     -- 等首页真正建好后再走 header 的「阅读X」回调。
@@ -879,7 +879,7 @@ function M.run(ctx)
             -- 现场路径：从正文工具栏「首页」直返后，用户约 1s 内就点「阅读X」。
             -- 此时 ReaderUI 已退出窗口栈但 document 还没释放，不能把它当活菜单。
             UIManager:scheduleIn(16, function()
-                self:showMiuiToolbar()
+                SHARED.services.toolbar_ui.showMiuiToolbar(self)
                 UIManager:scheduleIn(1.5, function()
                     local stack = UIManager._window_stack or {}
                     local tb = nil
@@ -894,7 +894,7 @@ function M.run(ctx)
                     if type(cb) == "function" and tb._activate then
                         tb:_activate(cb, "首页", true)
                     else
-                        self:closeBookToHome(true)
+                        SHARED.services.reader_close.closeBookToHome(self, true)
                     end
                     autotest_mark("flow=home_btn_toolbar_menu_fast returned")
                     UIManager:scheduleIn(1, function()
@@ -920,7 +920,7 @@ function M.run(ctx)
             -- 现场：启动目标就是我的首页，根本没有 FileManager 实例；
             -- 从正文退回首页后点「阅读X」，不能因为没有 FM 菜单宿主就弹兜底。
             UIManager:scheduleIn(16, function()
-                self:showMiuiToolbar()
+                SHARED.services.toolbar_ui.showMiuiToolbar(self)
                 UIManager:scheduleIn(1.5, function()
                     local stack = UIManager._window_stack or {}
                     local tb = nil
@@ -935,7 +935,7 @@ function M.run(ctx)
                     if type(cb) == "function" and tb._activate then
                         tb:_activate(cb, "首页", true)
                     else
-                        self:closeBookToHome(true)
+                        SHARED.services.reader_close.closeBookToHome(self, true)
                     end
                     autotest_mark("flow=home_btn_toolbar_menu_nofm returned")
                     UIManager:scheduleIn(1, function()
@@ -966,7 +966,7 @@ function M.run(ctx)
         elseif flow == "home_more_plugin" then
             -- 现场：退出书籍回首页 → 更多 → 插件管理。
             UIManager:scheduleIn(16, function()
-                self:showMiuiToolbar()
+                SHARED.services.toolbar_ui.showMiuiToolbar(self)
                 UIManager:scheduleIn(1.5, function()
                     local stack = UIManager._window_stack or {}
                     local tb = nil
@@ -981,7 +981,7 @@ function M.run(ctx)
                     if type(cb) == "function" and tb._activate then
                         tb:_activate(cb, "首页", true)
                     else
-                        self:closeBookToHome(true)
+                        SHARED.services.reader_close.closeBookToHome(self, true)
                     end
                     autotest_mark("flow=home_more_plugin returned")
                     UIManager:scheduleIn(8, function()
@@ -1010,13 +1010,13 @@ function M.run(ctx)
             -- 验收：正文工具栏「首页」按钮（closeBookToHome），而不是原生文件管理器。
             -- 0.6.217：走 direct 分支，等价于工具栏直返（冻结上屏→建首页→关 ReaderUI）。
             UIManager:scheduleIn(16, function()
-                self:closeBookToHome(true)
+                SHARED.services.reader_close.closeBookToHome(self, true)
                 autotest_mark("flow=home_btn done")
             end)
         elseif flow == "shelf_btn_toolbar" then
             -- 验收：正文工具栏「书架」返回后稳定停在书架，不被启动目标再次拉回首页。
             UIManager:scheduleIn(16, function()
-                self:showMiuiToolbar()
+                SHARED.services.toolbar_ui.showMiuiToolbar(self)
                 UIManager:scheduleIn(1.5, function()
                     local stack = UIManager._window_stack or {}
                     local tb = nil
@@ -1037,7 +1037,7 @@ function M.run(ctx)
                         tb:_activate(act.callback, act.label, act.direct)
                     else
                         Plog.dlogw("autotest", "shelf_btn_toolbar fallback")
-                        self:closeBookToShelf()
+                        SHARED.services.reader_close.closeBookToShelf(self)
                     end
                     autotest_mark("flow=shelf_btn_toolbar done")
                 end)
@@ -1052,7 +1052,7 @@ function M.run(ctx)
                 Night.toggleBookNightMode(self)
                 local pre_global, pre_book = Night.globalNightOn(), Night.bookNightOn(self)
                 local saved_book = SHARED and SHARED.book
-                self:closeBookToHome(true)
+                SHARED.services.reader_close.closeBookToHome(self, true)
                 UIManager:scheduleIn(3, function()
                     local FM, ReaderUI, Home = nil, nil, nil
                     pcall(function() FM = require("apps/filemanager/filemanager") end)
@@ -1384,7 +1384,7 @@ function M.run(ctx)
                         end
                     end)
                     UIManager:scheduleIn(1.5, function()
-                        pcall(function() p:showMiuiToolbar() end)
+                        pcall(function() SHARED.services.toolbar_ui.showMiuiToolbar(p) end)
                         UIManager:scheduleIn(1.5, function()
                             if os.getenv("XREAD_SHOT") == "1" then
                                 pcall(function()
@@ -1449,7 +1449,7 @@ function M.run(ctx)
                 local now = (ok_s and socket and socket.gettime) and socket.gettime or os.time
                 local t0 = now()
                 autotest_mark("exit_begin")
-                self:closeBookToHome()
+                SHARED.services.reader_close.closeBookToHome(self)
                 local last = now()
                 local worst, worst_at = 0, 0
                 local last_report = -99
@@ -1738,7 +1738,7 @@ function M.run(ctx)
             end)
         elseif flow == "panel_stats" then
             UIManager:scheduleIn(4, function()
-                self:showQuickPanel()
+                SHARED.services.toolbar_ui.showQuickPanel(self)
                 UIManager:scheduleIn(2, function()
                     if SHARED.panel then
                         UIManager:close(SHARED.panel)

@@ -160,7 +160,7 @@ function M.setup(env)
     api.openHome = function(self)
         SHARED.scheduleSilentOrderSync(self, 0.5)
         if not (Context.current(self) and Context.current(self).document) then
-            self:releaseReadingState("open_home", true)
+            SHARED.services.reader_close.releaseReadingState(self, "open_home", true)
         end
         -- 本地已有书架缓存直接渲染；首次无缓存才联网（先 2.5s 探活）。
         local cached = self.meta_cache:getShelf(nil)
