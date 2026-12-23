@@ -81,7 +81,7 @@ i_tick = qa.index("UIManager:nextTick(function()", i_shelf)
 assert i_commit_shelf < i_tick, "回书架时进度落盘晚于重建书架"
 i_home = qa.index("local function do_return_home()")
 i_commit_home = qa.index("api._commitReadProgress(self)", i_home)
-i_show = qa.index("self:showHome(self._home_shelf_page or 1)", i_home)
+i_show = qa.index("SHARED.services.home.showHome(self, self._home_shelf_page or 1)", i_home)
 assert i_commit_home < i_show, "回首页时进度落盘晚于 showHome（卡片会落后一章）"
 i_close = qa.index("function XRead:onCloseDocument()")
 assert "api._commitReadProgress(self)" in qa[i_close:i_close + 6000], \

@@ -572,7 +572,7 @@ function M.setup(env)
                 end)
                 return
             end
-            self:_openHtmlSeamless(path, after_open)
+            SHARED.services.open_html.open(self, path, after_open)
             if type(Footer.scheduleComicFooterPaint) == "function" then
                 guard(function() Footer.scheduleComicFooterPaint(self, "comic_open") end)
             end

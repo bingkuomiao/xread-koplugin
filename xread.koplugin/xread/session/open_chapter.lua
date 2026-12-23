@@ -524,7 +524,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     self._cover_generation = (self._cover_generation or 0) + 1
 -- 目录点第 300 章可能落在 300 文件的上次页码（实测 58/58），pageChapterIndex 再算出 304 章 —— 用户看到「跳章不准、错章」。
 -- 开书（恢复进度）不传 land，沿用 sidecar 续读页码；显式跳章才强制章首。0.6.229 起落点包装已上移到 openAtChapter 顶部（漫画快速通道共用），此处不重复。
-    self:_openHtmlSeamless(path, after_open)
+    SHARED.services.open_html.open(self, path, after_open)
     if ph_skip then
         Plog.dlogw("placeholder_open", "index=%d path=%s", index, tostring(path))
         api._watchPlaceholderFill(self, book, chapters, index, path)

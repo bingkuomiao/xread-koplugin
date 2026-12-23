@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.48"' in read("_meta.lua"), "版本号未推进到 0.8.47"
+assert 'version = "0.8.49"' in read("_meta.lua"), "版本号未推进到 0.8.47"
 sl = read("xread/core/settings_log.lua")
 assert "local M, api = {}, {}" in sl, "settings_log 未合并声明服务表 api"
 assert "local api = {}\n" not in sl, "settings_log 仍有重复 api 声明"
@@ -62,14 +62,14 @@ assert "settings_log" in svc and len(svc) >= 30, "服务命名空间异常: %d %
 methods = 0
 for p in prod:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 9, "XRead 方法数反弹: %d" % methods
+assert methods <= 7, "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 9" in t58, "58 棘轮未收紧到 675/14"
+assert "len(edges) <= 674" in t58 and "methods <= 7" in t58, "58 棘轮未收紧到 675/14"
 for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 

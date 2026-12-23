@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.48"' in meta, "版本号未推进到 0.7.97"
+assert 'version = "0.8.49"' in meta, "版本号未推进到 0.7.97"
 
 test = read("xread/menus/test.lua")
 for token in (

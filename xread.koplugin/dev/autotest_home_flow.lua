@@ -64,7 +64,7 @@ function M.install(env)
                             UIManager:close(self._home_view)
                             self._home_view = nil
                         end
-                        self:showHome(1)
+                        SHARED.services.home.showHome(self, 1)
                     end)
                     mark("flow=display_size mode=" .. mode
                         .. " sw=" .. tostring(Screen:getWidth())
@@ -81,7 +81,7 @@ function M.install(env)
                         UIManager:close(self._home_view)
                         self._home_view = nil
                     end
-                    pcall(function() self:showHome(1) end)
+                    pcall(function() SHARED.services.home.showHome(self, 1) end)
                 end
                 pcall(function() Screen:setRotationMode(1) end)
                 UIManager:scheduleIn(3, function()
@@ -699,7 +699,7 @@ function M.install(env)
                         self._home_view = nil
                     end
                     self._home_skip_skeleton = true
-                    pcall(function() self:showHome(1) end)
+                    pcall(function() SHARED.services.home.showHome(self, 1) end)
                     self._home_skip_skeleton = nil
                     UIManager:scheduleIn(2.2, function()
                         local view = self._home_view
@@ -817,7 +817,7 @@ function M.install(env)
                         pcall(function() UIManager:close(self._home_view) end)
                         self._home_view = nil
                     end
-                    pcall(function() self:showHome(1) end)
+                    pcall(function() SHARED.services.home.showHome(self, 1) end)
                 end
                 local function finish()
                     ActivityStatus.device_status = orig
@@ -1166,7 +1166,7 @@ function M.install(env)
                     return
                 end
                 inst._home_skip_skeleton = true
-                local ok0, e0 = pcall(function() inst:showHome(1) end)
+                local ok0, e0 = pcall(function() SHARED.services.home.showHome(inst, 1) end)
                 inst._home_skip_skeleton = nil
                 mark("home_night_baseline ok=" .. tostring(ok0) .. " err=" .. tostring(e0))
                 UIManager:scheduleIn(2, function()
@@ -1181,13 +1181,13 @@ function M.install(env)
                     local v0 = inst._home_view
                     if v0 then pcall(function() UIManager:close(v0) end) end
                     inst._home_view = nil
-                    local ok_old = pcall(function() inst:showHome(1) end)
+                    local ok_old = pcall(function() SHARED.services.home.showHome(inst, 1) end)
                     local old_shown = shown
                     UIManager:scheduleIn(2, function()
                         -- 实际（新路径）：不关首页，带 skip 标志直接重建
                         shown = 0
                         inst._home_skip_skeleton = true
-                        local ok_new = pcall(function() inst:showHome(1) end)
+                        local ok_new = pcall(function() SHARED.services.home.showHome(inst, 1) end)
                         inst._home_skip_skeleton = nil
                         local new_shown = shown
                         Skeleton.show = orig

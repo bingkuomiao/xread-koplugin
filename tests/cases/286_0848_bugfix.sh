@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-286 0.8.48：真机反馈修复：账号/检查更新 SHARED 作用域、目录缓存项底色与面板区分
+# TC-286 0.8.49：真机反馈修复：账号/检查更新 SHARED 作用域、目录缓存项底色与面板区分
 CASE_ID="286_0848_bugfix"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-286 0.8.48 账号/检查更新/目录项底色修复"
+case_begin "TC-286 0.8.49 账号/检查更新/目录项底色修复"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY"
 import os, re, subprocess
@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.48"' in read("_meta.lua"), "版本号未推进到 0.8.48"
+assert 'version = "0.8.49"' in read("_meta.lua"), "版本号未推进到 0.8.49"
 
 # 1) 账号管理：闭包内不能引用未定义全局 SHARED，应捕获局部的 Shared
 acc = read("xread/menus/account.lua")
@@ -56,7 +56,7 @@ for rel in ("xread/menus/account.lua", "xread/menus/test.lua", "xread/menus/upda
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("bugfix_0848_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.48 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.49 静态契约未通过"
 
 LUA_TEST="/tmp/xread_0848_account_no_global_test.lua"
 cat > "$LUA_TEST" <<'LUA'

@@ -98,7 +98,7 @@ function M.setup(env)
             else
                 guard(function() UIManager:close(shelf) end)
                 self._shelf_view, SHARED.shelf_view = nil, nil
-                self:showHome(self._home_shelf_page or 1)
+                SHARED.services.home.showHome(self, self._home_shelf_page or 1)
             end
             return
         end

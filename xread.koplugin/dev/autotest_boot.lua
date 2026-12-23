@@ -184,7 +184,7 @@ function M.run(ctx)
                 if not SHARED.services.backend.ensureLogin(self) then return end
                 local books = autotest_books(self)
                 if not books or #books == 0 then return end
-                self:showHome(1)
+                SHARED.services.home.showHome(self, 1)
                 UIManager:scheduleIn(3, function()
                     SHARED.services.shelf.openShelf(self)
                     UIManager:scheduleIn(4, function()
@@ -221,7 +221,7 @@ function M.run(ctx)
                 end
                 local entry = os.getenv("XREAD_AUTOTEST_ENTRY") or "shelf"
                 if entry == "home" then
-                    self:showHome(1)
+                    SHARED.services.home.showHome(self, 1)
                 else
                     SHARED.services.shelf.showBookshelf(self, 1, books)
                 end

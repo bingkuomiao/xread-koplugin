@@ -36,7 +36,7 @@ assert "if not self._home_view and not self._home_skip_skeleton" in home, \
 # showHome 自己要在建新首页前收掉旧首页（单实例：旧页留屏直到新页就绪）
 assert "if self._home_view and not self._home_view._miu_closed then" in home, \
     "showHome 不再自己收旧首页，切昼夜会出现空白帧"
-assert "function XRead:showHome(page)" in home, "缺少 showHome"
+assert "api.showHome = function(self, page)" in home, "缺少 showHome"
 
 print("contracts OK: 3 已落地")
 PY

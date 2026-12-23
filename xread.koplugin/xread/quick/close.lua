@@ -481,7 +481,7 @@ function M.setup(env)
             api._commitReadProgress(self)
             local prev_skip = self._home_skip_skeleton
             self._home_skip_skeleton = true
-            local ok_home = guard(function() self:showHome(self._home_shelf_page or 1) end)
+            local ok_home = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
             self._home_skip_skeleton = prev_skip
             if not ok_home then
                 Plog.dlogw("home_return", "build_failed_direct=%s", tostring(direct == true))

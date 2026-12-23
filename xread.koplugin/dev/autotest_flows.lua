@@ -3326,7 +3326,7 @@ function M.run(ctx)
                 r = r + 1
                 -- 先回首页垫底，再关阅读器：KOReader 在窗口栈空时会直接退出，
                 -- 原来「关书后再开」的写法会把整个进程带走（135 首版就是这么挂的）。
-                Err.probe("misc", "cycle.home", function() self:showHome(1) end)
+                Err.probe("misc", "cycle.home", function() SHARED.services.home.showHome(self, 1) end)
                 -- 不再 onClose：关掉唯一 ReaderUI 会让 KOReader 直接退出（135 两版都栽在这）。
                 -- 用「首页垫底 → 再开书」模拟用户真实往返，开书链路（目录/正文/文档拼装/
                 -- 阅读器 show/页脚门控）每轮都会真正重走一遍，泄漏该露的照样露。

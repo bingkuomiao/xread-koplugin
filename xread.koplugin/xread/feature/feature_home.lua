@@ -167,13 +167,13 @@ function M.setup(env)
         -- 本地已有书架缓存直接渲染；首次无缓存才联网（先 2.5s 探活）。
         local cached = self.meta_cache:getShelf(nil)
         if cached and #cached > 0 then
-            self:showHome()
+            SHARED.services.home.showHome(self)
             return
         end
         -- 首次使用、本地没有缓存：唯一必须联网的情况，先做 2.5s 探活
         SHARED.services.backend.withBackend(self, function()
             SHARED.services.backend.runQuiet(self, function()
-                if SHARED.services.backend.ensureLogin(self) then self:showHome() end
+                if SHARED.services.backend.ensureLogin(self) then SHARED.services.home.showHome(self) end
             end)
         end)
     end
@@ -196,7 +196,7 @@ function M.setup(env)
         if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         self._home_rebuild_at = precise_now()
-        Err.safe("misc", "home.show", nil, function() self:showHome(self._home_shelf_page or 1) end)
+        Err.safe("misc", "home.show", nil, function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
     end
     api.refreshHomeIfOpen = function(self)
         if self._opening_book or SHARED.open_path then return end
@@ -804,13 +804,13 @@ function M.setup(env)
                                 end)
                                 if not self._opening_book and not SHARED.open_path
                                     and not (self._shelf_view and not self._shelf_view._miu_closed) then
-                                    self:showHome(self._home_shelf_page or 1)
+                                    SHARED.services.home.showHome(self, self._home_shelf_page or 1)
                                 elseif self._home_view and not self._home_view._miu_closed then
                                     api.refreshHomeIfOpen(self)
                                 end
                             elseif not self._opening_book and not SHARED.open_path then
                                 if not (self._shelf_view and not self._shelf_view._miu_closed) then
-                                    self:showHome(self._home_shelf_page or 1)
+                                    SHARED.services.home.showHome(self, self._home_shelf_page or 1)
                                 end
                                 UIManager:nextTick(function()
                                     SHARED.services.backend.showBackendIssue(self, {
@@ -840,7 +840,7 @@ function M.setup(env)
                     -- 0.6.275（#3）：不再先关首页。原来先 close + 置 nil，进 showHome 时已没有首页实例，
                     self._home_skip_skeleton = true
                     local ok_build, err_build = Err.safe("main", "home.night.rebuild", nil,
-                        function() self:showHome(self._home_shelf_page or 1) end)
+                        function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
                     self._home_skip_skeleton = nil
                     if not ok_build then logger.warn("xread home rebuild after night toggle failed:", tostring(err_build)); Repaint.commit() end
                 end,

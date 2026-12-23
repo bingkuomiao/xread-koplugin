@@ -144,6 +144,15 @@ require("xread.core.plugin_host").mount_core{
 require("xread.panels.feedback").attach(XRead, {
     reapSubProcessAsync = reapSubProcessAsync, SHARED = SHARED,
 })
+local function warmup(self)
+    if self._warmed then return end
+    self._warmed = true
+    UIManager:scheduleIn(3, function()
+        Perf.begin("warmup")
+        guard(function() self.meta_cache:warm() end)
+        Perf.finish("warmup")
+    end)
+end
 function XRead:init()
     Perf.begin("plugin_init")
     guard(function() QueueGuard.setup() end)
@@ -291,21 +300,12 @@ function XRead:addToMainMenu(menu_items)
     self._xreadMenuSub = menu_items.xread.sub_item_table
     self._xreadMenuText = menu_items.xread.text
 end
-local function warmup(self)
-    if self._warmed then return end
-    self._warmed = true
-    UIManager:scheduleIn(3, function()
-        Perf.begin("warmup")
-        guard(function() self.meta_cache:warm() end)
-        Perf.finish("warmup")
-    end)
-end
 local function openHtmlModule()
     return require("xread.feature.feature_open_html")
 end
-function XRead:_openHtmlSeamless(path, after_open)
+SHARED.services.open_html = { open = function(self, path, after_open)
     return openHtmlModule().open(Mod232.ctx, self, path, after_open)
-end
+end }
 local MemGuard = require("xread.feature.feature_mem_guard")
 Mod232.ctx = {
     Context = Context, Perf = Perf, Repaint = Repaint, SHARED = SHARED,

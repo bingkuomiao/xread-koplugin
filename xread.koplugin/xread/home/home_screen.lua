@@ -20,9 +20,9 @@ local logger = require("logger")
 local Err = require("xread.core.err")
 local M = {}
 function M.setup(env)
-    local XRead = env.XRead
     local SHARED = env.SHARED
-    function XRead:showHome(page)
+    local api = SHARED.services.home or {}; SHARED.services.home = api
+    api.showHome = function(self, page)
         if type(self.hideKindleStatusBar) == "function" then
             Err.safe("main", "home.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
         end
@@ -38,7 +38,7 @@ function M.setup(env)
                     skel:close()
                     self._home_skip_skeleton = true
                     local ok_build, err_build, err_build_text = Err.safe("main", "home.skeleton_build", nil,
-                        function() self:showHome(page) end)
+                        function() SHARED.services.home.showHome(self, page) end)
                     self._home_skip_skeleton = nil
                     if not ok_build then
                         SHARED.services.feedback.showInfo(self, _("首页加载失败"))
@@ -105,7 +105,7 @@ function M.setup(env)
                     or (self._shelf_view and not self._shelf_view._miu_closed)
                 if ok and type(res) == "table" and #res > 0 then
                     self.meta_cache:putShelf(res)
-                    if not away then self:showHome(page) end
+                    if not away then SHARED.services.home.showHome(self, page) end
                 elseif not away then
                     SHARED.services.backend.showBackendIssue(self, {
                         title = _("首页加载失败"),

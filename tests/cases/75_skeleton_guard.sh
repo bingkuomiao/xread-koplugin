@@ -29,7 +29,7 @@ assert "self._home_skeleton_pending" in h, "缺少骨架防重入"
 assert "self._home_skip_skeleton" in h, "缺少骨架后跳过标记"
 assert ("UIManager:scheduleIn(0.15" in h) or ("Timer.after(Timer.key_for(self, \"skeleton\"), 0.15" in h), "骨架后没有让出一拍"
 # 只在“当前没有首页实例”时插入
-cond = h[h.find("function XRead:showHome"):]
+cond = h[h.find("api.showHome = function(self, page)"):]
 cond = cond[:cond.find("Perf.begin")]
 assert "not self._home_view" in cond, "骨架未限定首次进入"
 assert "not self._home_skip_skeleton" in cond, "骨架未尊重跳过标记"

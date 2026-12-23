@@ -137,7 +137,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
         local hv = self._home_view
         if not hv or hv._miu_closed then return false end
         local ok = guard(function()
-            self:showHome(self._home_shelf_page or 1)
+            SHARED.services.home.showHome(self, self._home_shelf_page or 1)
         end)
         return ok == true
     end

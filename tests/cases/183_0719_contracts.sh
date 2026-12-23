@@ -109,7 +109,7 @@ need(ah, 'tostring(req_err or "网络错误")', "async_http 网络失败原因�
 pf = read("xread/session/prefetch.lua")
 need(pf, "local ok, err_id, err_text = guard(", "openChapterPrefetched 失败未取原文")
 su = read("xread/host/shelf_ui.lua")
-need(su, "local ok, err_id, err_text = guard(function() self:showHome(", "返回首页失败未取原文")
+need(su, "local ok, err_id, err_text = guard(function() SHARED.services.home.showHome(", "返回首页失败未取原文")
 need(up, "local ok_login, login_err_id, login_err = guard(", "关于页补登录失败未取原文")
 need(cl, "local ok, res, res_text = Safe.safe(", "getServerVersion 失败未取原文")
 pk = read("xread/feature/cache/pack.lua")

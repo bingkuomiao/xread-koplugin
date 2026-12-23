@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.48"' in read("_meta.lua"), "版本号未推进到 0.8.47"
+assert 'version = "0.8.49"' in read("_meta.lua"), "版本号未推进到 0.8.47"
 main = read("main.lua")
 assert "function XRead:testConnection(" not in main
 assert "function XRead:_makeHeroInfo(" not in main
@@ -71,7 +71,7 @@ assert len(svc) >= 30, "服务数量异常: %d" % len(svc)
 methods = 0
 for p in prod:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 9, "XRead 方法数反弹: %d" % methods
+assert methods <= 7, "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
@@ -79,7 +79,7 @@ assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 assert lines <= 39991, "生产 Lua 行数较 0.8.46 未下降: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 9" in t58, "58 棘轮未收紧到 674/9"
+assert "len(edges) <= 674" in t58 and "methods <= 7" in t58, "58 棘轮未收紧到 674/9"
 for name in ("testConnection", "_makeHeroInfo", "showBookSettingsPanel", "hookMenuOrder", "warmup"):
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
@@ -90,7 +90,7 @@ for rel in ("main.lua", "xread/net/backend.lua", "xread/core/plugin_host.lua", "
             "dev/autotest_boot.lua", "dev/autotest_home_flow.lua", "dev/autotest_flows.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
-print("arch_batch34_0847=1 xread_methods<=9 edges<=674 services=%d lines=%d" % (len(svc), lines))
+print("arch_batch34_0847=1 xread_methods<=7 edges<=674 services=%d lines=%d" % (len(svc), lines))
 PY2
 [ "$?" -eq 0 ] || fail "0.8.47 架构第三十四批契约未通过"
 

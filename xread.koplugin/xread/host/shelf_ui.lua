@@ -67,7 +67,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
             else
                 -- 首页已不在栈里：先建好新首页（新页压在书架之上），
                 -- 再收掉书架；中间不留 repaint 空档。
-                local ok, err_id, err_text = guard(function() self:showHome(self._home_shelf_page or 1) end)
+                local ok, err_id, err_text = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
                 if not ok then
                     logger.warn("xread back to home failed:", tostring(err_id), tostring(err_text))
                     local body, hint = readable_error_parts(tostring(err_text or err_id))
