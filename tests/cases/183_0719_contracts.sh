@@ -143,8 +143,8 @@ need(jobs, "D.Subproc.watch(pid, {", "更新安装主线程未轮询子进程进
 need(jobs, "D.Subproc.read(progress_path)", "更新安装主线程未读取子进程进度")
 need(up, 'SHARED.services.feedback.showInfo(self, { title = _("更新失败"), msg = msg })', "更新失败卡未给可读原因")
 need(jobs, "D.guard(on_progress, pct, d, cnt, name)", "更新进度未回传主线程刷新进度卡")
-need(ob, "local function startCloudProgressFetch(plugin)", "开书云同步缺子进程拉取入口")
-need(ob, "local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)",
+need(ob, "local function startCloudProgressFetch(plugin, scope)", "开书云同步缺子进程拉取入口")
+need(ob, "local function awaitCloudChapterIndex(plugin, book, cb, wait_ms, scope)",
      "开书云同步缺少界异步等待")
 need(ob, "CLOUD_WAIT_MS = 1500", "开书云同步等待未设上限")
 need(ob, "awaitCloudChapterIndex(self, book, function(cloud)", "openBook 未接异步云同步结果")

@@ -25,7 +25,7 @@ for token in (
 ):
     assert token in sleep, "autosleep 未接入 PIN 锁屏: %s" % token
 
-pin = read("xread/menus/pinlock.lua")
+pin = read("xread/menus/pinlock.lua") + "\n" + read("menus/pinlock_state")
 for token in (
     'require("ffi/sha2")', "sha2.sha256", "pinlock_salt", "pinlock_hash",
     "pinlock_locked", "MAX_ATTEMPTS = 5", "COOLDOWN_SECONDS = 30",

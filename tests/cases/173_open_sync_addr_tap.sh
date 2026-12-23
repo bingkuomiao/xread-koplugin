@@ -122,7 +122,8 @@ check('[#?].*$' not in cl, 'clean_url 误删 query（accessToken 挂在 query �
 # 0.7.18：重复斜杠只压 path 段，query 原样保留
 check('local q = u:find("?", 1, true)' in cl and 'u:sub(1, q - 1):gsub("([^:])//+", "%1/")' in cl,
       'clean_url 仍对整串压 //（会改坏 query 参数）')
-check('url = clean_url(url)' in cl, '_request 未调用 clean_url')
+ch = read('xread/net/client_http.lua')
+check('url = self.clean_url(url)' in ch, '_request 未调用 clean_url')
 check('Client.clean_url = clean_url' in cl, 'clean_url 未导出（单测/排障要用）')
 
 sv = read('xread/menus/server.lua')

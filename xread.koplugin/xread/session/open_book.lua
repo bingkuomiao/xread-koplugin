@@ -74,7 +74,7 @@ local function childCloudProgress(plugin, path)
     end
     Subproc.writeAtomic(path, table.concat(lines, "\n"))
 end
-local function startCloudProgressFetch(plugin)
+local function startCloudProgressFetch(plugin, scope)
     if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then return end
     if CLOUD_PROGRESS.pending then return end
     if not Subproc.available() then return end
@@ -86,7 +86,14 @@ local function startCloudProgressFetch(plugin)
     if not pid then return end
     local pending = { pid = pid, path = path, t0 = os.time(), waiters = {} }
     CLOUD_PROGRESS.pending = pending
+    local L = D.Lifecycle
+    if scope and L and type(L.add_cleanup) == "function" then
+        L.add_cleanup(scope, function()
+            if CLOUD_PROGRESS.pending == pending then CLOUD_PROGRESS.pending = nil end; cloudResolveWaiters(pending, nil)
+        end)
+    end
     Subproc.watch(pid, {
+        scope = scope,
         path = path, interval = .1, timeout = 6,
         on_poll = function()
             if CLOUD_PROGRESS.pending ~= pending then return false end
@@ -99,14 +106,14 @@ local function startCloudProgressFetch(plugin)
 end
 -- 等云端进度：缓存命中直接给结论；在途则挂 waiter，由上面的轮询回调；
 -- 超时/失败给 nil（按本地进度开书，不弹错）。返回本书 1 基章节号或 nil。
-local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)
+local function awaitCloudChapterIndex(plugin, book, cb, wait_ms, scope)
     local url = tostring(book and book.bookUrl or "")
     if url == "" then cb(nil) return end
     if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then
         cb(cloudIndexFor(CLOUD_PROGRESS.map, url))
         return
     end
-    startCloudProgressFetch(plugin)
+    startCloudProgressFetch(plugin, scope)
     local pending = CLOUD_PROGRESS.pending
     if pending then
         pending.waiters[#pending.waiters + 1] = {
@@ -291,7 +298,7 @@ api.openBook = function(self, book, opts)
         SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)
     end
     if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit and book and book.bookUrl then
-        startCloudProgressFetch(self)
+        startCloudProgressFetch(self, scope)
     end
     -- 云同步结论落定后的开书主体（cloud 为 1 基章节号或 nil）
     local function continueOpen(cloud, apply_cloud)
@@ -401,7 +408,7 @@ api.openBook = function(self, book, opts)
                                 tostring(cloud), gate.start,
                                 cloud and "local_not_older" or "no_cloud")
                         end
-                    end)
+                    end, nil, scope)
                 end
                 if gate.resolved then
                     -- 云端结论同步就绪（TTL 命中/同拍返回）：直接按结论开章
@@ -422,7 +429,7 @@ api.openBook = function(self, book, opts)
                     self._open_e2e.cloud_ms = math.floor(Perf.now_ms() - _cloud_t0)
                 end
                 SHARED.services.backend.runQuiet(self, function() continueOpen(cloud, true) end)
-            end)
+            end, nil, scope)
             return
         elseif explicit then
             Plog.dlog("sync_open", "skip reason=explicit index=%d", explicit)

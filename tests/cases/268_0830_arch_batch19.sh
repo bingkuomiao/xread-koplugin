@@ -36,12 +36,17 @@ for p in prod:
 # 3) 调用方经 SHARED.services.backend 显式取用，服务内互调改走 api
 mn = read("main.lua")
 for token in ("SHARED.services.backend._persistAuthState(self)",
-              "SHARED.services.backend._restoreAuthState(self)",
-              "SHARED.services.backend.backendAddress(self)",
-              "SHARED.services.backend.withBackend(self, function()",
-              "SHARED.services.backend.markBackendDown(self, reason)",
-              "SHARED.services.backend.pushConnStatus(self, false)"):
+              "SHARED.services.backend._restoreAuthState(self)"):
     assert token in mn, "main.lua 缺少显式服务调用: " + token
+for rel, tokens in (
+    ("home/home_ticker", ("SHARED.services.backend.backendAddress(self)",)),
+    ("net/backend", ("api.markBackendDown(self, reason)",
+                     "api.pushConnStatus(self, false)")),
+    ("feature/feature_home", ("SHARED.services.backend.withBackend(self, function()",)),
+):
+    txt = __import__("xread_contract").read_text(rel, plugin)
+    for token in tokens:
+        assert token in txt, f"{rel} 缺少显式服务调用: {token}"
 
 fh = read("xread/feature/feature_home.lua")
 assert "SHARED.services.backend.withBackend(self, function()" in fh

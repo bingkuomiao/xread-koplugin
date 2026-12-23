@@ -24,13 +24,13 @@ assert "SHARED.services.settings_log = api" in sl, "settings_log 服务未挂载
 
 assert 'SHARED.services.settings_log.getSetting(self, "zh_convert", "none")' in read("main.lua")
 assert 'SHARED.services.settings_log.saveSetting(self, "client_id", cid)' in read("main.lua")
-assert 'SHARED.services.settings_log.saveSetting(self, "shelf_layout", key)' in read("xread/menus/update.lua")
+assert 'SHARED.services.settings_log.saveSetting(self, "shelf_layout", key)' in (read("menus/update") + read("menus/boot_manage"))
 assert "SHARED.services.settings_log.shelfLayoutMode(self)" in read("xread/book/bookshelf_view.lua")
 assert "SHARED.services.settings_log.getSetting(p, " in read("xread/panels/book_settings_panel.lua")
 assert 'SHARED.services.settings_log.saveSetting(p, "zh_convert", v)' in read("xread/panels/book_settings_panel.lua")
 assert "SHARED.services.settings_log.getSetting(plugin, " in read("xread/core/diag.lua")
 assert "SHARED.services.settings_log.getSetting(p, " in read("xread/feature/feature_book_settings.lua")
-assert 'Shared.services.settings_log.getSetting(plugin, k, d)' in read("xread/menus/update.lua")
+assert 'Shared.services.settings_log.getSetting(plugin, k, d)' in read("menus/update_jobs")
 assert 'SHARED.services.settings_log.getSetting(plugin, k, d)' in read("xread/session/open_book.lua")
 assert "SHARED.services.settings_log.getSetting(plugin, " in read("xread/menus/update_wallpaper.lua")
 

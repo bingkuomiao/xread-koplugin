@@ -42,7 +42,7 @@ grep -q 'auto_sync close' "$PLUGIN_SRC/xread/quick/close.lua" \
 # 0.7.46：首页更新与同步走子进程，避免阻塞 UI；阅读内手动同步同步写本地缓存
 grep -q 'local function fetchShelfAsync(plugin, cb)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
     || fail "首页更新缺少子进程异步拉书架封装"
-grep -q 'local function syncProgressAsync(plugin, local_books, no_push, cb)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
+grep -q 'local function syncProgressAsync(plugin, local_books, no_push, cb, scope)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
     || fail "首页同步缺少子进程异步执行封装"
 grep -q 'updateShelfProgress(book.bookUrl or book.name, zero' "$PLUGIN_SRC/xread/quick/reading_ops.lua" \
     || fail "阅读内手动同步未同步更新本地进度缓存"

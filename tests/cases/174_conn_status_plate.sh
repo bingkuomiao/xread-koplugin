@@ -156,10 +156,11 @@ check('ActivityStatus = ActivityStatus,' in mn, 'main 未把 ActivityStatus 注�
 check(mn.index('mount_core{') < mn.index('ActivityStatus = ActivityStatus,')
       < mn.index('mount_features{'),
       'ActivityStatus 注入位置不在 mount_core（backend 是 CORE_SPECS，会装配失败）')
-check('SHARED.services.backend.pushConnStatus(self, false)' in mn, '测试连接失败未纠正顶部')
+tst = read('xread/menus/test.lua')
+check('Shared.services.backend.testConnection(self' in tst and 'api.pushConnStatus(self, false)' in bk, '测试连接失败未纠正顶部')
 
 ph = read('xread/core/plugin_host.lua')
-check('"readable_error_parts", "ActivityStatus" }' in ph or '"ActivityStatus" }' in ph,
+check('"ActivityStatus"' in ph,
       'backend 的依赖声明未包含 ActivityStatus')
 
 # ---------- ② 加载牌：标题能改、开书会改 ----------

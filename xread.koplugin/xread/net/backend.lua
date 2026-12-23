@@ -450,6 +450,8 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             UIManager:nextTick(function() on_login(false, "无法启动登录进程") end)
             return
         end
+        local LC = SHARED.services and SHARED.services.lifecycle; local hscope = LC and LC.current and LC.current("home")
+        if hscope and type(LC.add_cleanup) == "function" then LC.add_cleanup(hscope, clearSwitching) end
         login_async(self, address, username, password, on_login)
     end
     if defer_login then
@@ -463,7 +465,7 @@ function api.testConnection(self, opts)
     opts = opts or {}
     local on_result = opts.on_result
     local quiet = opts.quiet == true
-    local addr = display_address(SHARED.services.backend.backendAddress(self))
+    local addr = display_address(api.backendAddress(self))
     local t0 = now_ms()
     local function report(ok, short, full, note)
         if type(on_result) == "function" then
@@ -476,7 +478,7 @@ function api.testConnection(self, opts)
             SHARED.services.feedback.showInfo(self, full)
         end
     end
-    local started = SHARED.services.backend.withBackend(self, function()
+    local started = api.withBackend(self, function()
         local ok, res, res_text = Safe.safe(function() return self.client:health({ timeout = 3 }) end)
         local ms = math.floor(now_ms() - t0 + 0.5)
         local good = ok and type(res) == "table" and res.isSuccess ~= false
@@ -484,7 +486,7 @@ function api.testConnection(self, opts)
             logger.info("xread health ok", ms, "ms")
             Plog.dlog("test_conn", "OK addr=%s ms=%s", tostring(addr), tostring(ms))
             self._health_ok = true
-            SHARED.services.backend.clearBackendDown(self)
+            api.clearBackendDown(self)
             Safe.safe(function() ActivityStatus.setBase(ActivityStatus.statusText(true), true) end)
             report(true,
                 T(_("已连接 · %1 ms"), tostring(ms)),
@@ -504,8 +506,8 @@ function api.testConnection(self, opts)
         reason = readable_error(reason)
         logger.warn("xread health failed:", reason)
         Plog.dlogw("test_conn", "FAIL addr=%s reason=%s", tostring(addr), tostring(reason))
-        SHARED.services.backend.markBackendDown(self, reason)
-        SHARED.services.backend.pushConnStatus(self, false)
+        api.markBackendDown(self, reason)
+        api.pushConnStatus(self, false)
         report(false,
             T(_("连接失败：%1"), reason),
             T(_("连接失败：%1"), addr), reason)

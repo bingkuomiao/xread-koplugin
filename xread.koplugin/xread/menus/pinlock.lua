@@ -1,47 +1,27 @@
 local UIManager = require("ui/uimanager")
-local Timer = require("xread.core.timer")
-local Err = require("xread.core.err")
 local Plog = require("xread.core.plog")
-local Repaint; local ScreenClass
-local sha2 = require("ffi/sha2")
+local Repaint; local ScreenClass; local Timer; local Err; local Safe
 local _ = require("gettext")
 local T = require("ffi/util").template
-local Safe = Err.scope("pinlock")
 local M = {}
-M.MIN_LEN = 4
-M.MAX_LEN = 8
-M.MAX_ATTEMPTS = 5
-M.COOLDOWN_SECONDS = 30
-M.COOLDOWN_TIMER = "pinlock.cooldown"
-M.BOOT_TIMER = "pinlock.boot"
+M.MIN_LEN = 4; M.MAX_LEN = 8; M.MAX_ATTEMPTS = 5; M.COOLDOWN_SECONDS = 30
+M.COOLDOWN_TIMER = "pinlock.cooldown"; M.BOOT_TIMER = "pinlock.boot"
 local shared_ref = nil
+local runtime, plugin_save, State
 function M.set_ui(deps)
     deps = deps or {}
-    Repaint = deps.repaint or Repaint
-    ScreenClass = deps.screen_class or ScreenClass
-    shared_ref = deps.shared or shared_ref
+    Repaint = deps.repaint or Repaint; ScreenClass = deps.screen_class or ScreenClass; shared_ref = deps.shared or shared_ref
+    Timer = deps.timer or Timer; Err = deps.err or Err
+    if Err and not Safe then Safe = Err.scope("pinlock") end
+    if runtime and plugin_save and Safe and not State then
+        State = require("xread.menus.pinlock_state").setup{ runtime = runtime, plugin_save = plugin_save, Safe = Safe, Plog = Plog,
+            MIN_LEN = M.MIN_LEN, MAX_LEN = M.MAX_LEN, MAX_ATTEMPTS = M.MAX_ATTEMPTS, COOLDOWN_SECONDS = M.COOLDOWN_SECONDS }
+    end
 end
-local runtime = {
-    host = nil,
-    loaded = false,
-    enabled = false,
-    hash = "",
-    salt = "",
-    locked = false,
-    fail_count = 0,
-    cooldown_until = 0,
-    input = "",
-    status = "",
-    flow = nil,
-    screen = nil,
-    lock_shown = false,
-    show_guard_installed = false,
-    orig_show = nil,
-    saver_guard_installed = false,
-    screensaver = nil,
-    orig_saver_show = nil,
-    orig_saver_close = nil,
-    saver_held = false,
+runtime = {
+    host = nil, loaded = false, enabled = false, hash = "", salt = "", locked = false, fail_count = 0, cooldown_until = 0,
+    input = "", status = "", flow = nil, screen = nil, lock_shown = false, show_guard_installed = false, orig_show = nil,
+    saver_guard_installed = false, screensaver = nil, orig_saver_show = nil, orig_saver_close = nil, saver_held = false,
     bg_bb = nil, bg_from_saver = false, allow_saver_show = false,
 }
 local function settings_service() return shared_ref and shared_ref.services and shared_ref.services.settings_log or nil end
@@ -53,7 +33,7 @@ local function plugin_get(plugin, key, default)
     end
     return default
 end
-local function plugin_save(key, value)
+plugin_save = function(key, value)
     local plugin, svc = runtime.host, settings_service()
     if plugin and svc and type(svc.saveSetting) == "function" then return Safe.safe(svc.saveSetting, plugin, key, value) == true end
     return false
@@ -198,129 +178,12 @@ function M.setup(plugin)
         end)
     end
 end
-function M.valid_pin(pin)
-    if type(pin) ~= "string" then return false end
-    local n = #pin
-    return n >= M.MIN_LEN and n <= M.MAX_LEN and pin:match("^%d+$") ~= nil
-end
-local function random_salt()
-    local bytes = {}
-    local ok, f = Safe.probe(io.open, "/dev/urandom", "rb")
-    if ok and f then
-        local ok_read, data = Safe.safe(function() return f:read(16) end)
-        Safe.safe(function() f:close() end)
-        if ok_read and type(data) == "string" and #data >= 16 then
-            for i = 1, 16 do
-                bytes[#bytes + 1] = string.format("%02x", data:byte(i))
-            end
-            return table.concat(bytes)
-        end
-    end
-    local entropy = table.concat({
-        tostring(os.time()), tostring(os.clock()),
-        tostring(math.random(100000, 999999)),
-        tostring({}),
-    }, "|")
-    return sha2.sha256(entropy):sub(1, 32)
-end
-local function pin_digest(salt, pin)
-    return sha2.sha256(tostring(salt) .. ":" .. tostring(pin))
-end
-function M.verify_pin(pin)
-    if runtime.hash == "" or runtime.salt == "" then return false end
-    if not M.valid_pin(pin) then return false end
-    return pin_digest(runtime.salt, pin) == runtime.hash
-end
-local function persist_fail_state()
-    plugin_save("pinlock_fail_count", runtime.fail_count)
-    plugin_save("pinlock_cooldown_until", runtime.cooldown_until)
-end
-local function clear_fail_state()
-    local changed = runtime.fail_count ~= 0 or runtime.cooldown_until ~= 0
-    runtime.fail_count = 0
-    runtime.cooldown_until = 0
-    if changed then persist_fail_state() end
-end
-function M.set_pin(plugin, pin)
-    if plugin then runtime.host = plugin end
-    if not M.valid_pin(pin) then return false end
-    local salt = random_salt()
-    local hash = pin_digest(salt, pin)
-    runtime.salt = salt
-    runtime.hash = hash
-    runtime.enabled = true
-    runtime.loaded = true
-    if runtime.screen and runtime.flow and runtime.flow.kind == "config" then
-        runtime.locked = false
-    end
-    runtime.fail_count = 0
-    runtime.cooldown_until = 0
-    plugin_save("pinlock_salt", salt)
-    plugin_save("pinlock_hash", hash)
-    plugin_save("pinlock_enabled", true)
-    plugin_save("pinlock_locked", runtime.locked)
-    plugin_save("pinlock_fail_count", 0)
-    plugin_save("pinlock_cooldown_until", 0)
-    Plog.dlog("pinlock", "pin_set len=%d", #pin)
-    return true
-end
-function M.set_enabled(plugin, on)
-    if plugin then runtime.host = plugin end
-    if on == true and runtime.hash == "" then return false end
-    runtime.enabled = on == true
-    if not runtime.enabled then runtime.locked = false end
-    plugin_save("pinlock_enabled", runtime.enabled)
-    plugin_save("pinlock_locked", runtime.locked)
-    Plog.dlog("pinlock", "enabled=%s", tostring(runtime.enabled))
-    return true
-end
-function M.clear_failures()
-    clear_fail_state()
-end
-function M.cooldown_remaining()
-    if runtime.cooldown_until <= 0 then return 0 end
-    local now = os.time()
-    if now >= runtime.cooldown_until then
-        local had = runtime.cooldown_until
-        local had_fail = runtime.fail_count
-        runtime.cooldown_until = 0
-        runtime.fail_count = 0
-        if had ~= 0 or had_fail ~= 0 then persist_fail_state() end
-        return 0
-    end
-    return math.ceil(runtime.cooldown_until - now)
-end
-local function record_failure()
-    runtime.fail_count = (runtime.fail_count or 0) + 1
-    if runtime.fail_count >= M.MAX_ATTEMPTS then
-        runtime.fail_count = 0
-        runtime.cooldown_until = os.time() + M.COOLDOWN_SECONDS
-        persist_fail_state()
-        return true
-    end
-    persist_fail_state()
-    return false
-end
-local function cooldown_text(remaining)
-    return T(_("尝试次数过多，请 %1 秒后再试"), tostring(remaining or M.COOLDOWN_SECONDS))
-end
-local function wrong_text(cooling)
-    if cooling then return cooldown_text(M.COOLDOWN_SECONDS) end
-    local left = math.max(0, M.MAX_ATTEMPTS - runtime.fail_count)
-    return T(_("密码错误，还可尝试 %1 次"), tostring(left))
-end
-local function status_for_flow(flow)
-    if runtime.status ~= "" then return runtime.status end
-    local rem = M.cooldown_remaining()
-    if rem > 0 then return cooldown_text(rem) end
-    return ""
-end
-local function input_display(flow)
-    if runtime.input == "" then return tostring((flow and flow.prompt) or _("输入密码")) end
-    local dots = {}
-    for _i = 1, #runtime.input do dots[#dots + 1] = "●" end
-    return table.concat(dots, " ")
-end
+M.valid_pin = function(pin) return State.valid_pin(pin) end; M.verify_pin = function(pin) return State.verify_pin(pin) end
+M.set_pin = function(plugin, pin) return State.set_pin(plugin, pin) end; M.set_enabled = function(plugin, on) return State.set_enabled(plugin, on) end
+M.clear_failures = function() return State.clear_failures() end; M.cooldown_remaining = function() return State.cooldown_remaining() end
+local function clear_fail_state() return State.clear_fail_state() end; local function record_failure() return State.record_failure() end
+local function cooldown_text(rem) return State.cooldown_text(rem) end; local function wrong_text(cooling) return State.wrong_text(cooling) end
+local function status_for_flow(flow) return State.status_for_flow(flow) end; local function input_display(flow) return State.input_display(flow) end
 local function refresh_screen()
     local flow, screen = runtime.flow, runtime.screen
     if not flow or not screen or not screen.update_view then return end

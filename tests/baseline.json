@@ -1,6 +1,6 @@
 {
-  "prod_files": 163,
-  "prod_lines_baseline": 39952,
+  "prod_files": 166,
+  "prod_lines_baseline": 39990,
   "prod_lines_ceiling": 40000,
   "dep_edges_max": 667,
   "dep_cycles_max": 0,
@@ -30,5 +30,11 @@
   "net_client_lines_max": 650,
   "net_client_http_lines_max": 300,
   "legacy_test_read_defs_max": 0,
-  "test_path_literals_max": 2150
+  "test_path_literals_max": 2150,
+  "util_lines_max": 600,
+  "updater_lines_max": 600,
+  "pinlock_lines_max": 600,
+  "updater_package_lines_max": 450,
+  "pinlock_state_lines_max": 200,
+  "intro_text_lines_max": 180
 }

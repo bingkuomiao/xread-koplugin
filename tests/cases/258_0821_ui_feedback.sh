@@ -15,11 +15,11 @@ def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
 
 # 1) 关于本机：英文 Kindle 标签改为设备信息 / 设备固件
-upd = read("xread/menus/update.lua") + read("xread/menus/boot_manage.lua")
+upd = read("xread/menus/update.lua") + read("xread/menus/boot_manage.lua") + read("menus/update_about")
 for label in ("设备信息", "设备固件", "屏幕信息"):
     assert f'label = _("{label}")' in upd, f"关于本机缺「{label}」行"
 assert "Kindle 型号" not in upd and "Kindle 固件" not in upd, "关于本机仍残留 Kindle 标签"
-dev = read("xread/menus/updater.lua")
+dev = read("menus/updater") + read("menus/updater_package")
 assert "非 Kindle" not in dev, "非 Kindle 设备仍显示英文 Kindle 文案"
 
 # 2/3) 书源：按钮改名、确认弹窗、忽略/切换、本地书隐藏并拦截
@@ -54,7 +54,7 @@ for old in ("COLOR_GRAY_2 }", "COLOR_GRAY_3 }", "fgcolor=Blitbuffer.COLOR_GRAY_3
     assert old not in cards_all, f"首页仍有灰字：{old}"
 for row in ("author_line", "origin_line", "latest_line", "progress_line", "last_chap_line"):
     assert f"{{ text = {row}, fgcolor = Blitbuffer.COLOR_BLACK }}" in hero_cards, f"hero 详情 {row} 未改纯黑"
-lay = read("xread/home/layout.lua")
+lay = read("xread/home/layout.lua") + read("home/layout_dashboard")
 assert "COLOR_GRAY_2" not in lay and "COLOR_GRAY_3" not in lay and "COLOR_GRAY_6" not in lay, "首页布局仍有灰字"
 assert "fgcolor = Blitbuffer.COLOR_BLACK" in lay, "首页时钟/周历未改纯黑"
 tok = read("xread/uikit/tokens.lua")

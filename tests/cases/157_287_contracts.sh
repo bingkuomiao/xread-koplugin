@@ -12,8 +12,10 @@
 set -u
 # 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
 # 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
-ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="${XREAD_SRC:-$(cd "$SCRIPT_DIR/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
+export PYTHONPATH="$(cd "$SCRIPT_DIR/../lib" && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 
 python3 - "$ROOT" <<"PY"
 import os, re

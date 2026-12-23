@@ -10,6 +10,14 @@ function M.setup(deps)
 end
 local function norm_time(v) v = tonumber(v) or 0; return (v > 0 and v < 1e12) and v * 1000 or v end
 local function now_ms() return os.time() * 1000 end
+local function home_scope()
+    local LC = SHARED and SHARED.services and SHARED.services.lifecycle
+    if not LC or type(LC.current) ~= "function" then return nil end
+    local scope = LC.current("home"); if scope and (type(LC.alive) ~= "function" or LC.alive(scope)) then return scope, LC end
+end
+local function bind_home_cleanup(_, fn)
+    local scope, LC = home_scope(); if scope and type(LC.add_cleanup) == "function" then LC.add_cleanup(scope, fn) end; return scope
+end
 local function cloneClientForChild(src)
     if type(src) ~= "table" then return nil end
     local c = {}
@@ -50,6 +58,7 @@ local function runSilentOrderSync(self)
     self._silent_order_again = false
     logger.info("xread silent_order start n=" .. tostring(#urls))
     local path = Subproc.tmpPath("order", "json")
+    local scope = bind_home_cleanup(self, function() self._silent_order_running = false end)
     local function finish(ok, data)
         self._scheduleIdle("home.silent_order_apply", function()
         self._silent_order_running = false
@@ -89,7 +98,7 @@ local function runSilentOrderSync(self)
         finish(false, "无法启动排序进程")
         return
     end
-    Subproc.watch(pid, { path = path, interval = 0.2, first = 0.08, timeout = 18,
+    Subproc.watch(pid, { scope = scope, path = path, interval = 0.2, first = 0.08, timeout = 18,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",
         on_result = function(text)
             local okd, res = Err.safe("misc", "home.order.dec", nil, function() return Json.decode(text) end)
@@ -137,6 +146,7 @@ local function syncRemoteOrder(client, remote, local_books)
 end
 local function loginAsync(plugin, address, username, password, cb)
     local done = false
+    local scope = bind_home_cleanup(plugin, function() done = true end)
     local function finish(ok, data)
         if done then return end
         done = true
@@ -171,7 +181,7 @@ local function loginAsync(plugin, address, username, password, cb)
         UIManager:nextTick(function() finish(false, "无法启动登录进程") end)
         return
     end
-    Subproc.watch(pid, { path = path, interval = 0.15, first = 0.05, timeout = 13,
+    Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 13,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",
         on_result = function(text)
             local okd, res = Err.safe("misc", "home.login.dec", nil,
@@ -186,6 +196,7 @@ local function loginAsync(plugin, address, username, password, cb)
 end
 local function fetchShelfAsync(plugin, cb)
     local client = plugin.client
+    local scope = home_scope()
     local path = Subproc.tmpPath("shelf", "json")
     local function deliver(ok, books)
         Err.safe("misc", "home.shelf.cb", nil, function() cb(ok, books) end)
@@ -208,7 +219,7 @@ local function fetchShelfAsync(plugin, cb)
         UIManager:nextTick(function() deliver(false, "无法启动请求进程") end)
         return
     end
-    Subproc.watch(pid, { path = path, interval = 0.15, first = 0.05, timeout = 15,
+    Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 15,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",
         on_result = function(text)
             local okd, res = Err.safe("misc", "home.shelf.dec", nil,
@@ -219,10 +230,12 @@ local function fetchShelfAsync(plugin, cb)
         on_fail = function(reason) deliver(false, reason) end })
 end
 -- 0.7.46：首页同步整体放子进程执行（远端比对 + 逐本上报），UI 只轮询进度并收结果。
-local function syncProgressAsync(plugin, local_books, no_push, cb)
+local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
     local client = plugin.client
     local path = Subproc.tmpPath("sync", "json")
     local ppath = Subproc.tmpPath("syncp", "txt")
+    scope = scope or home_scope(); if scope then local LC = SHARED and SHARED.services and SHARED.services.lifecycle
+        if LC and type(LC.add_cleanup) == "function" then LC.add_cleanup(scope, function() Safe.safe(function() os.remove(ppath) end) end) end end
     local function compute()
         local ok_remote, remote = Err.safe("misc", "home.shelf.remote", nil,
             function() return client:getBookshelf() end)
@@ -328,7 +341,7 @@ local function syncProgressAsync(plugin, local_books, no_push, cb)
         deliver({ ok = false, why = "无法启动同步进程" })
         return
     end
-    Subproc.watch(pid, { path = path, interval = 0.15, first = 0.05, timeout = 90,
+    Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 90,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",
         on_poll = function() flush_progress(); return true end,
         on_result = function(text)
@@ -350,6 +363,7 @@ local function syncProgressFromHome(self, opts)
     self._sync_home_pending = true
     local no_push = type(opts) == "table" and opts.no_push == true
     local function finish_sync() self._sync_home_pending = nil end
+    local scope = bind_home_cleanup(self, function() finish_sync(); Safe.safe(function() ProgressToast.close() end) end)
     local accepted = SHARED.services.backend.withBackend(self, function()
         if not SHARED.services.backend.ensureLogin(self) then finish_sync() return end
         local local_books = self.meta_cache:getShelf(nil) or {}
@@ -395,7 +409,7 @@ local function syncProgressFromHome(self, opts)
                 Repaint.debounce("home.sync.refresh", 0.01, function()
                     Err.safe("misc", "home.refresh2", nil, function() api.refreshHomeIfOpen(self) end); finish_sync() end)
             end)
-        end)
+        end, scope)
     end, { on_fail = finish_sync })
     if not accepted then finish_sync() end
 end

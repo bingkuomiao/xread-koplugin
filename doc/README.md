@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.59**，255 个文件（其中 Lua 163 个；`xread/` 下 161 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.60**，258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -14,7 +14,7 @@ xread-koplugin/
   doc/                 文档目录：README / 热更新说明 / WSL1·WSL2 测试指南 / 开书进度与输入治理 / 漫画缓存改造方案 / 开书与开漫画性能分析 / 性能优化总结
   tests/               全量回归：cases + lib + perf（reports 不入库）
   xread.koplugin/      插件源码
-    main.lua             入口装配（340 行）：只挂菜单、生命周期与转发
+    main.lua             入口装配（341 行）：只挂菜单、生命周期与转发
     _meta.lua            版本号唯一来源
     xread/
       core/              零件层：plugin_host（装配面）、poll / timer / plog / paths / json、
@@ -34,10 +34,10 @@ xread-koplugin/
                          feature/cache/ 是书本缓存链路的四个装配块（remove / download /
                          cache_ops / comic_open（含 comic_open_prefetch））+ 共用的 pack（漫画三件套）与 guard
       quick/             阅读期快捷操作：翻页、页脚、漫画、本地书、阅读记录入口
-      menus/             菜单与面板装配：more / account / server / settings / cache / update（含 update_jobs / update_about / boot_manage）
+      menus/             菜单与面板装配：more / account / server / settings / cache / update（含 update_jobs / update_about / boot_manage / updater_package）与 pinlock（含 pinlock_state）
       panels/            业务面板与弹层组件层：layout、info_panel、form_panel、menu_builder、overlay、
                          dialog_card、message_box、more_panel、progress_toast、setting_rows、book_settings_panel 等
-      uikit/             通用视觉基础与渲染层：tokens、图标、组件原语、repaint、阅读器/首页视图、
+      uikit/             通用视觉基础与渲染层：tokens、图标、组件原语、repaint、阅读器/首页视图（含 intro_text）、
                          engine_progress（开书进度条重定位）
       menus.lua          菜单层合装入口（xread/ 根下唯一的散文件）
     dev/                 autotest 注入（boot / flows / home_flow）；只留在仓库，不进发布包
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.60 生命周期残余收口 + 三处热点拆分 + 过期测试契约修复（2026-12-23）：① 生命周期：`feature/home_sync.lua` 新增 `home_scope()`/`bind_home_cleanup()`，`runSilentOrderSync`、`loginAsync`、`fetchShelfAsync`、`syncProgressAsync` 的 `Subproc.watch` 全部绑定 `"home"` scope，cleanup 复位 `_silent_order_running` / 登录 `done` / `_sync_home_pending` 并清理 `ppath` 与进度卡；`session/open_book.lua` 云进度请求与 `awaitCloudChapterIndex` 绑定 book scope，关闭时清空 `CLOUD_PROGRESS.pending` 并释放 `cloudResolveWaiters`；`home/home_screen.lua` 冷启动 `_home_loading` 与 `net/backend.lua` `doLogin` 的 `clearSwitching` 注册 cleanup；`api.testConnection` 服务内互调统一走本地 `api.*`。② 拆分：新增 `xread/uikit/intro_text.lua`（138 行，`uikit/util.lua` 718→585）、`xread/menus/updater_package.lua`（421 行，`menus/updater.lua` 715→305）、`xread/menus/pinlock_state.lua`（134 行，`menus/pinlock.lua` 707→570），均 `M.setup(deps)` 显式注入且零内部 `require`；`home_sync.lua` 压缩至 418 行满足 420 行上限。③ 契约：`tests/contracts/paths.json` 更新至 166 模块，`tests/baseline.json` 更新 `prod_lines_baseline=39990` 并新增 `util/intro_text/updater/updater_package/pinlock/pinlock_state` 逐文件上限；修复 `106/280/29/235/268/284/292/51/157/173/174/183/258/297` 等过期断言；新增 `tests/cases/298_0860_arch_batch44.sh`（静态契约 + Lua 关闭时序 harness）；④ 指标：生产 Lua 166 文件 / 39990 行（余量 10）、依赖边 667、环 0、15 层矩阵 violations=0、服务 34、`XRead:` 方法 7、`panels↔uikit=19/0`、`main.lua` 341 行；lint 全通过，定向 PASS 含 `298/106/280/29/235/58/78/243/297/292/284/268/51/157/173/174/183/258/09_syntax/41/10_package_consistency`，按用户指令不执行全量回归；⑤ 发布 `release/0.8.60/v1/`（stamp `20261223-2251`，`REPRODUCIBLE`），tar `578557 B` md5 `0a23778459af54c275b8082ddde55453`、`.tar.gz.md5` 33 B md5 `ee02dfbbadf7b45ed19d0f5608202dc2`、zip `713221 B` md5 `4dc19c5c0c56fe6d986c3c02f5e45ea5`、`.zip.md5` 33 B md5 `d0b4cc65947c9625dcfee7a1aa0cfb65`、`filelist.json` 292 B md5 `f982628e6ecc167a2afeb8d43d7e43d0`；NAS 与飞书 koplugin 五件上传并回拉 MD5 一致（飞书 token：tar `NHA3bucIuoQL27xOg5xctnn96s2`、tar.md5 `LdeKbmd6so963SxHHmCcUDId64d`、zip `T1I2bUJOdoQiWyx8pF0cMi4q6gc`、zip.md5 `Wmosb12WbovSFGxV5yBcEWPC6kg`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；架构分析文档更新为《xread-0.8.60-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）；按用户指令暂不推送 GitHub。
 
 0.8.59 测试契约与版本号/文件路径解耦（2026-12-23）：① 新增 `tests/contracts/paths.json`（schema=1，163 个生产模块稳定契约 ID → 当前路径，9061 B）与 `tests/lib/xread_contract.py`（`load_modules`/`plugin_dir`/`normalize_key`/`is_module_key`/`resolve_rel`/`resolve_path`/`read_text`/`exists`/`line_count`/`module_files`），`tests/lib/common.sh` 导出 `XREAD_CONTRACT_MANIFEST` 并新增 `xread_src`；② 约 120 个测试文件迁移 115 处 `read(rel)` 辅助函数与 104 处直接路径表达式（含 6 个自定义分支与 `196_frontlight_brightness.sh`），修复正则误改的 4 处 `str(plugin / "main.lua")`；③ 71 处过期版本失败消息统一为「版本号与 _meta.lua 不一致」，`295/296` 不再断言 `VERSION == "0.8.58"` 而只校验 `VERSION_LINE in read("_meta.lua")`，`293/294/295/296` 去除 `BASELINE[...] == 数字`、`prod_files == 162`、`prod_lines_baseline == 39967`、`dep_edges_max == 667` 等双重硬编码；④ `tests/baseline.json` 新增 `legacy_test_read_defs_max=0`、`test_path_literals_max=2150`；`TC-290` 扫描全部测试捕获硬编码版本与过期版本消息；新增 `TC-297` 守护版本唯一来源、manifest 覆盖 163 文件、alias 解析、迁移棘轮与零硬编码；⑤ 生产指标保持 163 文件 / 39952 行、依赖边 667、环 0、矩阵 violations=0、服务 34、`XRead:` 方法 7、`panels↔uikit=19/0`、`main.lua` 340 行；全量 `bash -n` 与 207 段嵌入 Python `ast.parse` 通过，lint 全通过，定向 PASS 含 `297/290/295/296/293/294/58/78/243/09_syntax/41/93/289/48/209/142/60/10_package_consistency/41_build_reproducible`，按用户指令未执行全量回归（历史 `106`、`280` 存在既有断言过期失败未修）；⑥ 发布 `release/0.8.59/v1/`（stamp `20261223-2108`，`REPRODUCIBLE`），tar `576553 B` md5 `ea4df7fddd89047f42bb58ed9b414cb4`、`.tar.gz.md5` 33 B md5 `9621763dbc2fba3b8b4558ae017698d1`、zip `709738 B` md5 `45640d7f9275f20dac6147530ee6589a`、`.zip.md5` 33 B md5 `5abf438e0c3c39a0d69965706ea94dbf`、`filelist.json` 292 B md5 `ec99e1a4a22df3213fdb7ed98b307477`；部署后 `10_package_consistency` PASS；NAS 与飞书 koplugin 五件上传并回拉 MD5 一致（飞书 token：tar `LcufbIcPco3Y7IxTjNgcWEuu6En`、tar.md5 `ULqkblr8Do2fIUx475qcS3PZ6id`、zip `YZArb3VVkobzHVxJpXvcFKJQ6F5`、zip.md5 `Zq0GbDvCgofN8UxI4eSce7Ax6Pb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；架构分析文档更新为《xread-0.8.59-架构分析.md》；按用户指令暂不推送 GitHub。
 

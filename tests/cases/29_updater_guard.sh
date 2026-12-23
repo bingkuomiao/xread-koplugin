@@ -73,9 +73,11 @@ fi
 # pcall 收口成 guard 后，guard 的第二个返回值变成 E 号；若再 error(那个值)，
 # 用户装错包时只会看到 "ED0007"，看不出为什么被拒。这两处必须走 guardText。
 UPD="$PLUGIN_SRC/xread/menus/updater.lua"
-grep -q 'okall, changed, skipped = guard(function()' "$UPD" \
+UPD_PKG="$(xread_src menus/updater_package)"
+UPD_ALL=$(cat "$UPD" "$UPD_PKG")
+grep -q 'okall, changed, skipped = guard(function()' <<<"$UPD_ALL" \
     && fail "装包失败原因又退回 E 号（应走 guardText 取原文）"
-grep -q 'guardText(function()' "$UPD" || fail "updater 缺少 guardText 原文出口"
+grep -q 'guardText(function()' <<<"$UPD_ALL" || fail "updater 缺少 guardText 原文出口"
 grep -q 'function Err.safe_text' "$PLUGIN_SRC/xread/core/err.lua" || fail "err.lua 缺少 safe_text"
 
 case_finish

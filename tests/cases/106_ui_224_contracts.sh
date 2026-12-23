@@ -72,7 +72,8 @@ open_ch = read("xread/session/open_chapter.lua")
 assert "ack = true" in open_ch.split("api._beginChapterSwitch = function(self, book, chapters, index)", 1)[1].split("api.openAtChapter = function(self, book, chapters, index, after_open, land)", 1)[0], "切章进度卡未开启 ack"
 assert "ack = true" in quick.split("正在切换书源", 1)[1].split("local pos", 1)[0], "切源进度卡未开启 ack"
 assert "ack = true" in update.split("正在下载更新包", 1)[1].split("local changed", 1)[0], "更新进度卡未开启 ack"
-assert "点击只收起卡片" in open_ch, "切章 ack 的静默继续语义未写明"
+toast = read("panels/progress_toast")
+assert "if ack_only then" in toast and 'text = _("知道了")' in toast, "切章 ack 的静默继续语义未落到 ProgressToast ack_only"
 
 # 4) 首页翻书架：手势覆盖整个内容区，先翻完首页分页再进书架
 assert "return self.content_dimen or self.section_dimen" in home_view, "首页翻页手势区未扩到内容区"

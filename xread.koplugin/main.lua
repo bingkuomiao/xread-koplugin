@@ -177,6 +177,7 @@ function XRead:init()
     guard(function() Perf.stall_watch() end)
     Perf.mark("boot_settings")
     local U = require("xread.menus.updater")
+    U.setup{ paths = Paths }
     local local_v = U:new{}:getLocalVersion()
     if local_v and U.channelOf(local_v) == "beta" then
         U.defaultChannel = "beta"
@@ -259,7 +260,7 @@ function XRead:init()
         restoreEndPopup()
     end
     SHARED.fm = self
-    guard(function() local PinLock = require("xread.menus.pinlock"); PinLock.set_ui{ repaint = Repaint, screen_class = require("xread.panels.pinlock_screen"), shared = SHARED }; SHARED.services.pinlock = PinLock end)
+    guard(function() local PinLock = require("xread.menus.pinlock"); PinLock.set_ui{ timer = WallClock, err = Err, repaint = Repaint, screen_class = require("xread.panels.pinlock_screen"), shared = SHARED }; SHARED.services.pinlock = PinLock end)
     guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.uikit.layout") } end)
     guard(function() require("xread.menus.autosleep").setup(self, SHARED) end)
     guard(function() SHARED.services.boot.applyBootTarget(self) end)

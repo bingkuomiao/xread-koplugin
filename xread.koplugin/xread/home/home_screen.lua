@@ -97,6 +97,7 @@ function M.setup(env)
             -- 冷启动无缓存：探活后异步拉书架，不阻塞主线程。
             if self._home_loading then return end
             self._home_loading = true
+            if lscope and LC and type(LC.add_cleanup) == "function" then LC.add_cleanup(lscope, function() self._home_loading = false end) end
             Perf.mark("boot_net", "cold=1")
             local function done_cold(ok, res)
                 self._home_loading = false
