@@ -377,9 +377,9 @@ ui_api.showQuickPanel = function(self)
     if os.getenv("XREAD_PANEL_LEGACY") ~= "1" then
         return ui_api.showMiuiToolbar(self)
     end
-    return _showLegacyQuickPanel(self)
+    return _showLegacyQuickPanel(self, book, chapters)
 end
-function _showLegacyQuickPanel(self)
+function _showLegacyQuickPanel(self, book, chapters)
     local index = math.max(1, math.min(SHARED.index or 1, #chapters))
     local font_size = 23
     guard(function()

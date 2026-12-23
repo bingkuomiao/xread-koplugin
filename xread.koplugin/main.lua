@@ -66,6 +66,29 @@ Paths.set(BOOK_DIR)
 local SHARED = require("xread.core.shared")
 local Context = require("xread.core.context")
 Context.setup(SHARED)
+-- 0.8.57：XRead 实例只保留 KOReader 宿主字段与 7 个生命周期入口；
+-- 设置/网络客户端/三套缓存等跨实例基础设施统一存入显式运行时服务。
+local RUNTIME_FIELDS = { settings = true, client = true, cover_cache = true,
+    chapter_cache = true, meta_cache = true, _scheduleIdle = true }
+SHARED.services.plugin_runtime = SHARED.services.plugin_runtime or {}
+local instance_mt = { __index = function(t, k)
+    local runtime = SHARED.services.plugin_runtime
+    if runtime[k] ~= nil then return runtime[k] end
+    if RUNTIME_FIELDS[k] then return nil end
+    return XRead[k]
+end, __newindex = function(t, k, v)
+    if RUNTIME_FIELDS[k] then
+        SHARED.services.plugin_runtime[k] = v
+    else
+        rawset(t, k, v)
+    end
+end }
+local base_extend = XRead.extend
+XRead.extend = function(self, o)
+    o = base_extend(self, o)
+    if self == XRead then setmetatable(o, instance_mt) end
+    return o
+end
 LocalUtil.init{
     SHARED = SHARED,
     chapterCache = ChapterCache,

@@ -1,4 +1,4 @@
-local Safe = require("xread.core.err").scope("readertoolbar"); local Err = require("xread.core.err")
+local Safe = require("xread.core.err").scope("readertoolbar"); local Err = require("xread.core.err"); local logger = require("logger")
 local Blitbuffer = require("ffi/blitbuffer"); local Device = require("device")
 local GestureRange = require("ui/gesturerange"); local InputContainer = require("ui/widget/container/inputcontainer")
 local UIManager = require("ui/uimanager"); local Timer = require("xread.core.timer")

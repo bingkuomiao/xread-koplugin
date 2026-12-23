@@ -3,7 +3,7 @@
 local Blitbuffer = require("ffi/blitbuffer"); local CenterContainer = require("ui/widget/container/centercontainer"); local Geom = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup"); local HorizontalSpan = require("ui/widget/horizontalspan"); local OverlapGroup = require("ui/widget/overlapgroup")
 local TextBoxWidget = require("ui/widget/textboxwidget"); local TextWidget = require("ui/widget/textwidget"); local VerticalGroup = require("ui/widget/verticalgroup"); local Widget = require("ui/widget/widget")
-local logger = require("logger"); local M = {}; function M.setup(deps)
+local LineWidget = require("ui/widget/linewidget"); local logger = require("logger"); local M = {}; function M.setup(deps)
     local Safe, Skin, Tokens, Prims, Ui = deps.Safe, deps.Skin, deps.Tokens, deps.Prims, deps.Ui
     local UiScale, HeaderSpec, IconRegistry, HeaderLayout, U, Repaint, Screen = deps.UiScale, deps.HeaderSpec, deps.IconRegistry, deps.HeaderLayout, deps.U, deps.Repaint, deps.Screen
     local LightControlModule, OffsetContainer, TapBox = deps.LightControlModule, Prims.OffsetContainer, Prims.TapBox

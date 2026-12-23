@@ -105,7 +105,7 @@ dc = read("xread/uikit/dialog_card.lua")
 assert "local CardText = {}" in dc and "function CardText.wrapText(" in dc and 'require("xread.uikit.card_text")' not in dc, "card_text 未内联进 dialog_card"
 
 # 6) 基线与语法
-assert BASELINE["prod_lines_baseline"] == 39944 and BASELINE["prod_lines_ceiling"] == 40000, "生产行数基线异常"
+assert BASELINE["prod_lines_baseline"] == 39967 and BASELINE["prod_lines_ceiling"] == 40000, "生产行数基线异常"
 assert BASELINE["dep_edges_max"] == 667, "依赖边上限未收紧到 667"
 prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)

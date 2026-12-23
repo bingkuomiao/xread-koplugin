@@ -16,10 +16,11 @@ root = Path(sys.argv[1])
 ui = (root / "xread" / "reader" / "reader_toolbar_ui.lua").read_text(encoding="utf-8")
 # 0.7.0：视觉层 miui/ 改名 uikit/
 tb = (root / "xread" / "uikit" / "reader_toolbar.lua").read_text(encoding="utf-8")
+content = (root / "xread" / "uikit" / "reader_toolbar_content.lua").read_text(encoding="utf-8")
 
 assert "SHARED.services.reader_close.closeBookToHome(self, true)" in ui, "首页回调未走 direct 分支"
 assert "_xread_direct" not in ui and "_xread_direct" not in tb, "仍在使用函数字段标记（Lua function 不能索引）"
-assert 'self:_activate(header.home_callback, "首页", true)' in tb, "首页按钮未传 direct=true"
+assert 'self:_activate(header.home_callback, "首页", true)' in (tb + content), "首页按钮未传 direct=true"
 seg = tb[tb.find("function Toolbar:_activate"):]
 seg = seg[:seg.find("function Toolbar:_activate_hold")]
 assert "if direct == true" in seg, "_activate 未识别 direct"
