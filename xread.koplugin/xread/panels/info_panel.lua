@@ -16,7 +16,6 @@
 local Err = require("xread.core.err")
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
-local _ = require("gettext")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local TextBoxWidget = require("ui/widget/textboxwidget")

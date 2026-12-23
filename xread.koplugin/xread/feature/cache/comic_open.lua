@@ -2,7 +2,6 @@
 local Plog = require("xread.core.plog")
 local Timer = require("xread.core.timer")
 local Idle = require("xread.core.idle")
-local UIManager = require("ui/uimanager")
 local Poll = require("xread.core.poll")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")

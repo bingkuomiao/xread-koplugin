@@ -1,7 +1,6 @@
 -- xread.koplugin/xread/home/home_ticker.lua
 local Safe = require("xread.core.err").scope("hometicker")
 local Timer = require("xread.core.timer")
-local _ = require("gettext")
 local ActivityStatus = require("xread.core.activity_status")
 local HomeDate = require("xread.home.home_date")
 local M = {}

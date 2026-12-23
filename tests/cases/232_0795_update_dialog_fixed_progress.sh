@@ -26,13 +26,14 @@ mbox = read("xread/panels/message_box.lua")
 assert "reserve_note = opts.reserve_note == true" in mbox, "MessageBox 未透传 reserve_note"
 
 up = read("xread/menus/update.lua")
-assert "local UPDATE_PROGRESS_INTERVAL_MS = 1000" in up, "升级进度节流未放慢到 1000ms"
+jobs = read("xread/menus/update_jobs.lua")
+assert "local UPDATE_PROGRESS_INTERVAL_MS = 1000" in jobs, "升级进度节流未放慢到 1000ms"
 assert up.count("reserve_note = true") >= 3, "检查更新/结果/确认三阶段未统一启用固定 note 预留"
-seg = up[up.index("local function childApplyUpdate"):up.index("function api.applyUpdateFlow")]
+seg = jobs[jobs.index("function api.childApplyUpdate"):]
 assert "UPDATE_PROGRESS_INTERVAL_MS" in seg, "升级子进程/读盘上屏未使用统一节流间隔"
 assert "last_sig" in seg and "sig ~= last_sig" in seg, "升级进度未跳过重复签名"
 assert "150" not in seg, "升级进度仍残留 150ms 高频刷新"
-flow = up[up.index("function api.applyUpdateFlow"):]
+flow = up[up.index("function api.applyUpdateFlow"):] + jobs[jobs.index("function api.runUpdateInstallAsync"):]
 assert "UPDATE_PROGRESS_INTERVAL_MS" in flow and "last_text" in flow, "同步回退升级进度未降速/去重"
 print("static_contracts=1")
 PY

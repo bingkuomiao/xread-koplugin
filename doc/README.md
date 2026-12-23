@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.50**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.51**，251 个文件（其中 Lua 159 个；`xread/` 下 157 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -14,7 +14,7 @@ xread-koplugin/
   doc/                 文档目录：README / 热更新说明 / WSL1·WSL2 测试指南 / 开书进度与输入治理 / 漫画缓存改造方案 / 开书与开漫画性能分析 / 性能优化总结
   tests/               全量回归：cases + lib + perf（reports 不入库）
   xread.koplugin/      插件源码
-    main.lua             入口装配（395 行）：只挂菜单、生命周期与转发
+    main.lua             入口装配（325 行）：只挂菜单、生命周期与转发
     _meta.lua            版本号唯一来源
     xread/
       core/              零件层：plugin_host（装配面）、poll / timer / plog / paths / json、
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.51 第三十六批架构收敛（update 作业模块拆分 + pinlock 服务化）：新建 `xread/menus/update_jobs.lua`（180 行），承接原 `menus/update.lua` 中 7 个顶层更新检查/安装作业函数（`cancelAboutFetch`、`resultPath`、`childUpdateCheck`、`runUpdateCheckAsync`、`failureText`、`childApplyUpdate`、`runUpdateInstallAsync`），模块只依赖外部 `gettext`、`ffi/util.template`，不直接 require xread，由 `update.lua` 的 `M.setup(env)` 注入 `Timer`、`AsyncHttp`、`Subproc`、`json`、`guard`、`logger`、`Net`、`now_ms` 与 `makeUpdater`；`update.lua` 从 1198 行降至 1029 行。为抵消新增静态边，`update.lua` 的锁屏依赖改走 `SHARED.services.pinlock`（`main.lua` 在既有 pinlock 初始化处登记服务，`showBootManage` 7 处调用迁移），并清理 main、bookshelf_view、reading_stats、chapter_cache、meta_cache、comic_open、feature_font、feature_home、home_ticker、settings、updater、info_panel、reader_page、turn、reader_toolbar_ui、uikit/modal、update 等文件的未使用外部 require/局部别名。服务总数 31→32（新增 `pinlock`），静态依赖边保持 674（新增 `update→update_jobs`、删除 `update→pinlock` 净持平）、依赖环 0、全层矩阵 violations=0、`XRead:` 方法 7；生产 Lua 159 文件 / 39991 行（≤40000，余量 9）；新增 `tests/cases/289_0851_arch_batch36.sh`，同步 `94/144/183/217/232/235/281/286` 历史契约与全部版本断言至 `0.8.51`；lint 全通过；定向静态/运行时 PASS（含 `09_syntax`、`10_package_consistency`、`41_build_reproducible`、`58_dependency_cycle_guard`、`78_production_slim`、`243_0800_architecture_bounds`、`289_0851_arch_batch36`、`180_check_update_async`、`185_update_install_async`、`197_boot_manage_brightness_runtime`、`232_0795_update_dialog_fixed_progress`、`235_0798_pinlock`、`260_0822_feedback`、`272_0833_boot_target_once`、`281_0843_update_fork_cancel` 等），按用户指令未执行全量回归。构建 stamp `20261223-1319`，`REPRODUCIBLE`；tar `587450 B` md5 `f1cd1586aa530899e5ac519f17d3a7cc`，tar.md5 md5 `5690b4c4a8066acb66a34534a81a4662`，zip `713787 B` md5 `df0afd24701e874b3cdfc7bd2071aa4a`，zip.md5 md5 `6a560927b34b0445eb2d511c695cc4f8`，filelist `292 B` md5 `a6540ff2e5bfd6535043ba2543db2af1`；NAS 与飞书 koplugin 五件已上传并回拉校验一致。
 
 0.8.50 目录页四态高对比配色（夜间同步）：目录行五态改用高对比源色并统一 1px 描边——在读 `COLOR_GRAY_5` 底白字黑边；聚焦 `COLOR_GRAY_9` 底黑字 `COLOR_GRAY_3` 边；正在下 `COLOR_GRAY_7` 底黑字 `COLOR_GRAY_2` 边；已缓存 `COLOR_GRAY_B` 底黑字 `COLOR_GRAY_7` 边；普通 `COLOR_WHITE` 底黑字 `COLOR_GRAY_9` 边；右侧底板维持 `COLOR_GRAY_D`（0xDD）。普通章号由 `COLOR_GRAY_6` 加深为 `COLOR_GRAY_4`；聚焦态同时切换背景与 `frame.color`，失焦按 `colors()` 恢复背景和边框；所有行 `bordersize = 1` 且标题可用宽度扣掉左右边框，避免描边挤压文字。夜间整屏反色后各态与底板亮度差保持不变，填充与底板色差 ≥34、边框与自身底色/底板色差 ≥60（静态校验），`04_catalog` 模拟器截图确认正常/已缓存/在读层次清晰。指标保持：服务 31、`XRead:` 方法 7、静态依赖边 674、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39995 行（≤40000，余量 5）；新增 `tests/cases/288_0850_catalog_colors.sh`，同步 `144/273/274/276/286` 历史目录配色契约，版本断言升至 `0.8.50`；lint 全通过；定向 19 例 PASS（18 例静态/构建契约 + `04_catalog` 运行时），未执行全量回归。构建 stamp `20261223-1249`，`REPRODUCIBLE`；tar `587522 B` md5 `84af5202ce3d9113a2f280301b066e4f`，tar.md5 md5 `6b09959b12e30edbc7979a6394883206`，zip `713119 B` md5 `be4993e26ec0f4a4b5dd017c7c5bbe8e`，zip.md5 md5 `3bf60ac58b541b31dfd675e88688aae3`，filelist `292 B` md5 `dccaac06c015b95fcf58cf2ba7ab877a`；NAS 与飞书 koplugin 五件已上传并回拉校验一致。
 

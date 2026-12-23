@@ -13,7 +13,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel):
     return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.50"' in read("_meta.lua"), "版本号未推进到 0.8.21"
+assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.21"
 
 # 1) 关于本机：英文 Kindle 标签改为设备信息 / 设备固件
 upd = read("xread/menus/update.lua")

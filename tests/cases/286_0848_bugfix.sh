@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-286 0.8.50：真机反馈修复：账号/检查更新 SHARED 作用域、目录缓存项底色与面板区分
+# TC-286 0.8.51：真机反馈修复：账号/检查更新 SHARED 作用域、目录缓存项底色与面板区分
 CASE_ID="286_0848_bugfix"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-286 0.8.50 账号/检查更新/目录项底色修复"
+case_begin "TC-286 0.8.51 账号/检查更新/目录项底色修复"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY"
 import os, re, subprocess
@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.50"' in read("_meta.lua"), "版本号未推进到 0.8.50"
+assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.51"
 
 # 1) 账号管理：闭包内不能引用未定义全局 SHARED，应捕获局部的 Shared
 acc = read("xread/menus/account.lua")
@@ -27,14 +27,14 @@ assert mt.count("Shared.services.settings_log.saveSetting") == 2
 
 # 3) 检查更新子进程：顶层函数显式接收 Shared，不能依赖全局 SHARED
 up = read("xread/menus/update.lua")
-top = up[:up.index("local VerticalGroup = require")]
-assert "local function childUpdateCheck(self, result_path, Shared)" in top
-assert "local function runUpdateCheckAsync(plugin, on_done, timeout_s, Shared)" in top
-assert "Shared.services.settings_log.getSetting(self, k, d)" in top
-assert "Shared.services.settings_log.getSetting(plugin, k, d)" in top
-assert not re.search(r'(?<![A-Za-z0-9_.])SHARED\.', top), "进入 setup 前仍引用全局 SHARED"
-assert "childUpdateCheck(self, result_path, SHARED)" in up
-assert "runUpdateCheckAsync(self, on_result, 25, SHARED)" in up
+jobs = read("xread/menus/update_jobs.lua")
+assert "function api.childUpdateCheck(self, path, Shared, checkBest)" in jobs
+assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)" in jobs
+assert "Shared.services.settings_log.getSetting(self, k, d)" in jobs
+assert "Shared.services.settings_log.getSetting(plugin, k, d)" in jobs
+assert not re.search(r'(?<![A-Za-z0-9_.])SHARED\.', jobs), "update_jobs 仍引用全局 SHARED"
+assert "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)" in up
+assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)" in up
 
 # 4) hero_info 补简介后的重建回调需继续透传 SHARED
 hi = read("xread/home/hero_info.lua")
@@ -50,13 +50,13 @@ assert "background = Blitbuffer.COLOR_GRAY_D" in seg, "目录右侧底板被意�
 assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9" in cv
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/account.lua", "xread/menus/test.lua", "xread/menus/update.lua",
+for rel in ("xread/menus/account.lua", "xread/menus/test.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua",
             "xread/home/hero_info.lua", "xread/book/catalog_view.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("bugfix_0848_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.50 静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.51 静态契约未通过"
 
 LUA_TEST="/tmp/xread_0848_account_no_global_test.lua"
 cat > "$LUA_TEST" <<'LUA'

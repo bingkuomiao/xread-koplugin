@@ -1,6 +1,5 @@
 -- xread.koplugin/xread/menus/settings.lua
 local Safe = require("xread.core.err").scope("settings")
-local UIManager = require("ui/uimanager")
 local Screen = require("device").screen
 local util = require("util")
 local logger = require("logger")

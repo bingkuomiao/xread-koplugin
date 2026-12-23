@@ -49,7 +49,7 @@ assert "SHARED.services.comic_landing._armComicLanding(self" in read("xread/sess
 assert "SHARED.services.bg_cache.startCacheMore(self" in read("xread/reader/reader_toolbar_ui.lua")
 
 # 4) 版本、棘轮收紧与语法检查
-assert 'version = "0.8.50"' in read("_meta.lua"), "版本号未推进到 0.8.33"
+assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.33"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert "len(edges) <= 674" in t58 and "methods <= 7" in t58, "58 棘轮未收紧到 675/130"
 lj = "/opt/koreader/lib/koreader/luajit"

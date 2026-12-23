@@ -33,7 +33,7 @@ assert "MB.ctl_row(wall_label, wall_btn)" in boot, "同步按钮行未复用测�
 
 chk = up[up.index("function api.checkForUpdateInteractive(self)"):up.index("function api.confirmUpdate")]
 assert "box:setContent{" in chk, "检查更新结果未原地复用同一张卡片"
-conf = up[up.index("function api.confirmUpdate"):up.index("local function childApplyUpdate")]
+conf = up[up.index("function api.confirmUpdate"):up.index("function api.applyUpdateFlow")]
 assert "MessageBox.confirm{" not in up, "检查更新仍可能另起 MessageBox.confirm 第二张弹窗"
 assert "box:setContent{" in conf, "升级确认未复用检查更新卡片"
 assert "MessageBox.show{" in conf, "升级确认兜底未统一走 MessageBox.show"
@@ -51,7 +51,7 @@ assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_regi
     "Overlay 接手 defer 后未按旧∪新面板矩形 + transition_mode 刷新（0.7.90 防整屏反相）"
 
 meta = read("_meta.lua")
-assert 'version = "0.8.50"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/uikit/dialog_card.lua",

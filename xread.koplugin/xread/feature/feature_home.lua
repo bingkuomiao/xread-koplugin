@@ -4,7 +4,6 @@ local Context = require("xread.core.context")
 local MessageBox = require("xread.panels.message_box")
 local Autotest = require("xread.core.autotest")
 local UIManager = require("ui/uimanager")
-local Event = require("ui/event")
 local Screen = require("device").screen
 local logger = require("logger")
 local _ = require("gettext")

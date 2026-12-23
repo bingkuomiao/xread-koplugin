@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.50"' in meta, "版本号未推进到 0.7.98"
+assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.98"
 
 sleep = read("xread/menus/autosleep.lua")
 for token in (
@@ -48,7 +48,7 @@ for token in (
 upd = read("xread/menus/update.lua")
 for token in (
     'MB.group_title(_("屏保管理"))', 'MB.row(_("密码锁屏")', 'MB.row(_("修改密码")',
-    "PinLock.open_setup(self", 'after_verify = "disable"', 'after_verify = "enable"',
+    "SHARED.services.pinlock.open_setup(self", 'after_verify = "disable"', 'after_verify = "enable"',
     "syncPinRows()", "pin_row:setValue", "Repaint.setDirty(dialog, Repaint.panel_mode())",
 ):
     assert token in upd, "插件管理屏保区域缺少 PIN 配置: %s" % token

@@ -2,7 +2,6 @@
 --   * 分片首行写章节身份（url 的 hash），读时校验，目录刷新后不会错章秒开； * 全程只落盘、单章粒度读写，不引入内存缓存层；
 --     清理动作都是小步执行，绝不在关书这一帧里遍历几千个文件。
 local Safe = require("xread.core.err").scope("chaptercache")
-local DataStorage = require("datastorage")
 local Paths       = require("xread.core.paths")
 local util        = require("util")
 local XUtil = require("xread.core.util")

@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-288 0.8.50：目录四态高对比配色（在读/聚焦/正在下/已缓存/普通，昼夜反色后底板与状态均拉开）
+# TC-288 0.8.51：目录四态高对比配色（在读/聚焦/正在下/已缓存/普通，昼夜反色后底板与状态均拉开）
 CASE_ID="288_0850_catalog_colors"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-288 0.8.50 目录四态高对比配色"
+case_begin "TC-288 0.8.51 目录四态高对比配色"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY"
 import os, re, subprocess
@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.50"' in read("_meta.lua"), "版本号未推进到 0.8.50"
+assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.51"
 cv = read("xread/book/catalog_view.lua")
 
 states = {
@@ -53,6 +53,6 @@ for rel in ("xread/book/catalog_view.lua", "_meta.lua"):
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("catalog_colors_0850=1 states=5 borders=1 panel=0xDD")
 PY
-[ "$?" -eq 0 ] || fail "0.8.50 目录四态高对比配色契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.51 目录四态高对比配色契约未通过"
 
 case_finish

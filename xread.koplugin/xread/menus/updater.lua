@@ -6,7 +6,6 @@ local Device = require("device")
 local _ = require("gettext")
 local XUtil = require("xread.core.util")
 local logger = require("logger")
-local DataStorage = require("datastorage")
 local Paths = require("xread.core.paths")
 local Err = require("xread.core.err")
 local guard = Err.scope("updater", "updater.guard").safe

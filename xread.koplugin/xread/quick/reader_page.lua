@@ -11,7 +11,6 @@ local Plog = require("xread.core.plog")
 local ReaderToolbar = require("xread.uikit.reader_toolbar")
 local Repaint = require("xread.uikit.repaint")
 local T = require("ffi/util").template
-local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local Common = require("xread.quick.common")
 local guard = Common.guard

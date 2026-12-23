@@ -15,96 +15,15 @@ local MessageBox = require("xread.panels.message_box")
 local Perf = require("xread.core.perf")
 local ProgressToast = require("xread.panels.progress_toast")
 local Repaint = require("xread.uikit.repaint")
-local PinLock = require("xread.menus.pinlock")
 local Net, AsyncHttp
 local Err = require("xread.core.err")
 local guard = Err.scope("update", "update.guard").safe
-local checkUpdateBest
--- 0.8.43：关闭关于页/开始检查更新时取消在途版本查询子进程，避免 Kindle 多子进程并发。
-local function cancel_about_fetch(self)
-    self._about_fetch_token = (tonumber(self._about_fetch_token) or 0) + 1
-    Timer.cancel("menu.update.about_fetch"); Timer.cancel("menu.update.about_slow_hint")
-    local req = self._about_fetch_req; self._about_fetch_req = nil
-    if req and AsyncHttp and type(AsyncHttp.cancel) == "function" then guard(function() AsyncHttp.cancel(req) end) end
-    self._about_server_fetching = nil
-end
-local _update_check_seq = 0
-local function update_result_path()
-    _update_check_seq = _update_check_seq + 1
-    local dir = os.getenv("TMPDIR")
-    if not dir or dir == "" then dir = "/tmp" end
-    return string.format("%s/xread_update_check_%d_%d.json", dir, os.time(), _update_check_seq)
-end
-local function childUpdateCheck(self, result_path, Shared)
-    local function writeResult(tbl)
-        local ok_enc, text = guard(function() return json_update.encode(tbl) end)
-        if ok_enc and type(text) == "string" then Subproc.writeAtomic(result_path, text) end
-    end
-    local ok, res, res_err = guard(function()
-        local client = self.client
-        client:syncSettings(function(k, d) return Shared.services.settings_log.getSetting(self, k, d) end, { detach = true })
-        local updater = require("xread.menus.updater"):new{ client = client, net = Net }
-        local manifest, info = checkUpdateBest(updater)
-        return { ok = true, manifest = manifest, info = info }
-    end)
-    if ok and type(res) == "table" then
-        writeResult(res)
-    else
-        writeResult({ ok = false, err = tostring(res_err or res) })
-    end
-end
-local function runUpdateCheckAsync(plugin, on_done, timeout_s, Shared)
-    local function finish(...)
-        local ok_cb, e = guard(on_done, ...)
-        if not ok_cb then logger.warn("xread update check callback error:", tostring(e)) end
-    end
-    if Subproc.available() then
-        local result_path = update_result_path()
-        local pid = Subproc.start{
-            path = result_path, log_tag = "update_check",
-            child = function() childUpdateCheck(plugin, result_path, Shared) end,
-        }
-        if pid then
-            Subproc.watch(pid, {
-                path = result_path, interval = .15, first = .1, timeout = timeout_s or 25,
-                exit_reason = "检查进程无响应", timeout_reason = "连接超时",
-                on_result = function(text)
-                    local ok_dec, data = guard(function() return json_update.decode(text) end)
-                    if ok_dec and type(data) == "table" and data.ok and data.manifest and data.info then
-                        finish(true, data.manifest, data.info)
-                    else
-                        local why = ok_dec and type(data) == "table" and data.err or nil
-                        if why == nil or why == "" then
-                            why = ok_dec and "检查进程未返回结果" or "检查结果无法解析"
-                        end
-                        finish(false, nil, nil, tostring(why))
-                    end
-                end,
-                on_fail = function(reason) finish(false, nil, nil, reason) end,
-            })
-            return true
-        end
-    end
-    local ok, manifest, info = guard(function()
-        local updater = require("xread.menus.updater"):new{ client = plugin.client, net = Net }
-        plugin.client:syncSettings(function(k, d) return Shared.services.settings_log.getSetting(plugin, k, d) end)
-        return checkUpdateBest(updater)
-    end)
-    if ok and manifest and info then
-        finish(true, manifest, info)
-    elseif ok then
-        finish(false, nil, nil, "本地和远端均没有检查可用的最新版本")
-    else
-        finish(false, nil, nil, tostring(info or manifest or ""))
-    end
-    return true
-end
+local checkUpdateBest, UpdateJobs
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local TextBoxWidget = require("ui/widget/textboxwidget")
-local TextWidget = require("ui/widget/textwidget")
 local Blitbuffer = require("ffi/blitbuffer")
 local MenuBuilder = require("xread.panels.menu_builder")
 local SettingRows = require("xread.panels.setting_rows")
@@ -116,6 +35,11 @@ local Screen = Device.screen
 local M = {}; local install_boot, install_update_check, install_about, install_apply
 function M.setup(env)
     local XRead = env.XRead; Net, AsyncHttp = env.Net, env.AsyncHttp
+    UpdateJobs = require("xread.menus.update_jobs").setup{
+        Timer = Timer, AsyncHttp = AsyncHttp, Subproc = Subproc, json = json_update,
+        guard = guard, logger = logger, Net = Net, now_ms = env.now_ms,
+        makeUpdater = function(client, net) return require("xread.menus.updater"):new{ client = client, net = net } end,
+    }
     local BOOT_TARGETS = {
         { key = "home", label = _("我的首页"), desc = nil }, { key = "shelf", label = _("我的书架"), desc = nil }, { key = "koreader", label = _("原生界面"), desc = nil },
     }
@@ -352,7 +276,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
         }
         local pin_row, pin_change_row
         local function syncPinRows()
-            local st = PinLock.ui_state()
+            local st = SHARED.services.pinlock.ui_state()
             if pin_row then pin_row:setValue(st.lock_value) end
             if pin_change_row then pin_change_row:setValue(st.change_value) end
             if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
@@ -360,19 +284,19 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
         local function after_pin_change(ok)
             if ok then syncPinRows() end
         end
-        local pin_state = PinLock.ui_state()
+        local pin_state = SHARED.services.pinlock.ui_state()
         pin_row = MB.row(_("密码锁屏"), pin_state.lock_value, function()
-            local st = PinLock.ui_state()
+            local st = SHARED.services.pinlock.ui_state()
             if not st.has_pin then
-                PinLock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
+                SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
             elseif st.lock_enabled then
-                PinLock.open_setup(self, { after_verify = "disable", on_done = after_pin_change })
+                SHARED.services.pinlock.open_setup(self, { after_verify = "disable", on_done = after_pin_change })
             else
-                PinLock.open_setup(self, { after_verify = "enable", on_done = after_pin_change })
+                SHARED.services.pinlock.open_setup(self, { after_verify = "enable", on_done = after_pin_change })
             end
         end, { value_bold = true, arrow = true })
         pin_change_row = MB.row(_("修改密码"), pin_state.change_value, function()
-            PinLock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
+            SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
         end, { value_bold = true, arrow = true })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
         rows[#rows + 1] = MB.card({ pin_row, pin_change_row })
@@ -558,10 +482,10 @@ install_update_check = function(XRead, env)
             runUpdateCheckSyncLegacy(self)
             return
         end
-        local result_path = update_result_path()
+        local result_path = UpdateJobs.resultPath()
         local pid = Subproc.start{
             path = result_path, log_tag = "update_check",
-            child = function() childUpdateCheck(self, result_path, SHARED) end,
+            child = function() UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest) end,
         }
         if not pid then
             runUpdateCheckSyncLegacy(self)
@@ -592,7 +516,7 @@ install_about = function(XRead, env)
     local fetchAboutServerVersion
     function api.showAboutPanel(self, edge_panel)
         if self._about_panel_loading then return end
-        cancel_about_fetch(self)
+        UpdateJobs.cancelAboutFetch(self)
         if self._about_panel and self._about_panel.dialog
                 and not self._about_panel.dialog._miu_closed
                 and UIManager:isWidgetShown(self._about_panel.dialog) then
@@ -750,12 +674,12 @@ install_about = function(XRead, env)
         local edge = self._about_panel_edge == true
         local dialog
         local close_self = function()
-            cancel_about_fetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
+            UpdateJobs.cancelAboutFetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
             self._about_server_row = nil; self._about_panel = nil
             Repaint.close(dialog)
         end
         local function close_and(fn)
-            cancel_about_fetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
+            UpdateJobs.cancelAboutFetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
             self._about_server_row = nil; self._about_panel = nil
             Repaint.close(dialog)
             UIManager:nextTick(fn)
@@ -820,20 +744,6 @@ install_about = function(XRead, env)
         if not ok_r then error(tostring(rinfo or rmanifest), 0) end
         return nil
     end
-end
-local function update_check_failure_text(reason)
-    local text = tostring(reason or "")
-    if text == "" then return _("连不上更新服务") end
-    local low = text:lower()
-    local denied = low:find("401", 1, true) or low:find("403", 1, true)
-        or low:find("forbidden", 1, true) or low:find("unauthorized", 1, true)
-        or low:find("permission", 1, true)
-        or text:find("权限", 1, true) or text:find("无权", 1, true)
-        or text:find("拒绝访问", 1, true)
-    if not denied then
-        return T(_("原因：%1"), text)
-    end
-    return T(_("后端拒绝了这次检查更新：当前账号没有读取更新目录的权限。\n\n服务器返回：%1\n\n可以这样处理：\n· 在 NAS 的后端管理页，把这个账号加进 /plugin 目录的可读名单；\n· 或先用有权限的账号登录再检查；\n· 也可以把本地安装包放到插件目录（xread.koplugin）后，在「关于本机 → 检查更新」重试。"), text)
 end
 local UPDATE_PROGRESS_INTERVAL_MS = 1000
 install_apply = function(XRead, env, api)
@@ -910,7 +820,7 @@ install_apply = function(XRead, env, api)
                 return
             end
             logger.warn("xread update check failed:", tostring(reason))
-            show_result(update_check_failure_text(reason))
+            show_result(UpdateJobs.failureText(reason))
         end
         local function on_result(ok, manifest, info, err_text)
             done()
@@ -946,7 +856,7 @@ install_apply = function(XRead, env, api)
         }
         self._update_check_box = box
         local accepted = SHARED.services.backend.withBackend(self, function()
-            if not runUpdateCheckAsync(self, on_result, 25, SHARED) then
+            if not UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest) then
                 done()
                 fail_with("检查更新不可用")
             end
@@ -1038,85 +948,6 @@ install_apply = function(XRead, env, api)
             Autotest.log("update_confirm_shown ok=升级")
         end
     end
-    local function childApplyUpdate(plugin, manifest, progress_path, result_path)
-        local last_t = 0
-        local function on_progress(done, total, path)
-            local d, cnt = tonumber(done) or 0, tonumber(total) or 0
-            local now = now_ms()
-            if now - last_t < UPDATE_PROGRESS_INTERVAL_MS and d < cnt then return end
-            last_t = now
-            local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
-            Subproc.writeAtomic(progress_path, tostring(d) .. "\t" .. tostring(cnt) .. "\t" .. name)
-        end
-        local ok, res, res_err = guard(function()
-            local client = plugin.client
-            client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(plugin, k, d) end, { detach = true })
-            local updater = require("xread.menus.updater"):new{ client = client, net = Net }
-            local changed, skipped
-            if manifest.local_file then
-                changed, skipped = updater:applyLocalPackage(manifest, on_progress)
-            else
-                changed, skipped = updater:apply(manifest, on_progress)
-            end
-            return { ok = true, changed = changed, skipped = skipped }
-        end)
-        local payload
-        if ok and type(res) == "table" then
-            payload = res
-        else
-            payload = { ok = false, err = tostring(res_err or res) }
-        end
-        local ok_enc, text = guard(function() return json_update.encode(payload) end)
-        Subproc.writeAtomic(result_path, (ok_enc and type(text) == "string")
-            and text or '{"ok":false,"err":"结果编码失败"}')
-    end
-    local function runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s)
-        if not Subproc.available() then return false end
-        local result_path = update_result_path()
-        local progress_path = result_path .. ".progress"
-        local pid = Subproc.start{
-            path = result_path, log_tag = "update_install",
-            child = function() childApplyUpdate(plugin, manifest, progress_path, result_path) end,
-        }
-        if not pid then return false end
-        local last_paint = 0
-        local last_sig
-        Subproc.watch(pid, {
-            path = result_path, interval = .15, first = .1, timeout = timeout_s or 600,
-            exit_reason = "更新进程异常退出", timeout_reason = "更新超时",
-            on_poll = function()
-                local text = Subproc.read(progress_path)
-                if not text then return true end
-                local done_n, total_n, name = text:match("^(%d+)\t(%d+)\t(.-)\r?\n?$")
-                local now = now_ms()
-                local sig = done_n and (done_n .. "\t" .. total_n .. "\t" .. tostring(name or "")) or nil
-                if sig and sig ~= last_sig and now - last_paint >= UPDATE_PROGRESS_INTERVAL_MS then
-                    last_paint = now
-                    last_sig = sig
-                    local d, cnt = tonumber(done_n) or 0, tonumber(total_n) or 0
-                    local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
-                    guard(on_progress, pct, d, cnt, name)
-                end
-                return true
-            end,
-            on_result = function(text)
-                guard(os.remove, progress_path)
-                local ok_dec, data = guard(function() return json_update.decode(text) end)
-                if ok_dec and type(data) == "table" and data.ok then
-                    guard(on_done, true, data.changed, data.skipped)
-                else
-                    local why = ok_dec and type(data) == "table" and data.err or nil
-                    if why == nil or why == "" then why = "安装结果无法解析" end
-                    guard(on_done, false, nil, nil, tostring(why))
-                end
-            end,
-            on_fail = function(reason)
-                guard(os.remove, progress_path)
-                guard(on_done, false, nil, nil, reason)
-            end,
-        })
-        return true
-    end
     function api.applyUpdateFlow(self, manifest)
         if not manifest then return end
         if self._update_installing then
@@ -1163,10 +994,10 @@ install_apply = function(XRead, env, api)
             ProgressToast.update(T(_("正在更新 %1%（%2/%3） %4"),
                 tostring(pct), tostring(done), tostring(cnt), tostring(name or "")))
         end
-        local started = runUpdateInstallAsync(self, manifest, on_progress,
+        local started = UpdateJobs.runUpdateInstallAsync(self, manifest, on_progress,
             function(ok, changed, skipped, err)
                 if ok then finish_ok(changed, skipped) else finish_fail(err) end
-            end, 600)
+            end, 600, SHARED)
         if started then return end
         SHARED.services.backend.runQuiet(self, function()
             local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }

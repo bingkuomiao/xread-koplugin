@@ -1,7 +1,6 @@
 -- xread.koplugin/xread/cache/meta_cache.lua
 -- 轻量元数据缓存：书架/目录落本地 JSON；坏缓存视为未命中，不影响主流程。
 local Safe = require("xread.core.err").scope("metacache")
-local DataStorage = require("datastorage")
 local Paths       = require("xread.core.paths")
 local util        = require("util")
 local XUtil = require("xread.core.util")

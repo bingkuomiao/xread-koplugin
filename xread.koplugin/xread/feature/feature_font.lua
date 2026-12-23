@@ -11,7 +11,6 @@ local Screen = require("device").screen
 local Plog = require("xread.core.plog")
 local Event = require("ui/event")
 local Timer = require("xread.core.timer")
-local UIManager = require("ui/uimanager")
 local M = {}
 -- 0.7.70：默认正文字号由 25 调整为 23（用户要求；已有 font_size 设置的用户不受影响）。
 local FONT_SIZE_DEFAULT = 23

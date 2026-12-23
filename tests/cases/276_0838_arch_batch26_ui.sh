@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.50\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
+assert "version = \"0.8.51\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
 
 # 1) 第二十六批：home_ticker / reader_page 服务化
 ht = read("xread/home/home_ticker.lua")

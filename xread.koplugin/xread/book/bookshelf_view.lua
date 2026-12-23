@@ -6,7 +6,6 @@ local Err = require("xread.core.err")
 local Layout = require("xread.uikit.layout")
 local BookFilter = require("xread.data.book_filter")
 local Timer = require("xread.core.timer")
-local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local SHARED = require("xread.core.shared")
 local wallClock = Timer.now

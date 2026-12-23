@@ -55,7 +55,9 @@ for name in modules:
         assert "local LOG_LEVEL_OPTIONS = {" in text, "test 模块缺少共享日志级别常量"
     if name == "update":
         assert "local BOOT_TARGETS = {" in text, "update 模块缺少开机目标常量"
-        assert "local _update_check_seq = 0" in text, "update 模块缺少更新序号状态"
+        jobs = (root / "xread" / "menus" / "update_jobs.lua").read_text(encoding="utf-8")
+        assert "local seq = 0" in jobs, "update_jobs 模块缺少更新序号状态"
+        assert "UpdateJobs = require(\"xread.menus.update_jobs\").setup{" in text, "update 未装配 update_jobs"
     for line in text.splitlines():
         m = __import__("re").match(r"\s*function (?:api|entries|MenuEntries)\.(show[A-Za-z_]+)\(self", line)
         if m and m.group(1) in expected:

@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.50"' in meta, "版本号未推进到 0.8.47"
+assert 'version = "0.8.51"' in meta, "版本号未推进到 0.8.47"
 
 aa = read("xread/net/async_http.lua")
 for token in (
@@ -26,9 +26,13 @@ for token in (
     assert token in aa, "async_http 取消失效: %s" % token
 
 up = read("xread/menus/update.lua")
+jobs = read("xread/menus/update_jobs.lua")
 for token in (
-    "local function cancel_about_fetch(self)",
-    "if req and AsyncHttp and type(AsyncHttp.cancel) == \"function\" then",
+    "function api.cancelAboutFetch(self)",
+    "if req and D.AsyncHttp and type(D.AsyncHttp.cancel) == \"function\" then",
+):
+    assert token in jobs, "update_jobs.lua 取消失效: %s" % token
+for token in (
     "if self._about_fetch_token ~= fetch_token or not self._about_panel then return end",
     "if not self._about_panel or self._about_server_fetching then return end",
     "if self._about_fetch_req == req then self._about_fetch_req = nil end",
@@ -36,10 +40,10 @@ for token in (
     "guard(function() SHARED.services.update.confirmUpdate(self, reuse_box) end)",
 ):
     assert token in up, "update.lua 取消/异常兜底缺失: %s" % token
-assert up.count("cancel_about_fetch(self)") >= 4, "关闭关于页/开始检查更新前未取消在途版本请求"
+assert up.count("UpdateJobs.cancelAboutFetch(self)") >= 3, "关闭关于页/开始检查更新前未取消在途版本请求"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/net/async_http.lua", "xread/menus/update.lua", "dev/autotest_home_flow.lua"):
+for rel in ("xread/net/async_http.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua", "dev/autotest_home_flow.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

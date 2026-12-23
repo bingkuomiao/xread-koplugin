@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-287 0.8.50：架构第三十五批（showHome 迁入 home 服务，_openHtmlSeamless 迁入 open_html 服务）
+# TC-287 0.8.51：架构第三十五批（showHome 迁入 home 服务，_openHtmlSeamless 迁入 open_html 服务）
 CASE_ID="287_0849_arch_batch35"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-287 0.8.50 架构第三十五批入口服务化"
+case_begin "TC-287 0.8.51 架构第三十五批入口服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.50"' in read("_meta.lua"), "版本号未推进到 0.8.50"
+assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.51"
 
 main = read("main.lua")
 assert "function XRead:_openHtmlSeamless(" not in main
@@ -71,6 +71,6 @@ for rel in ("main.lua", "xread/home/home_screen.lua", "xread/feature/feature_hom
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch35_0849=1 xread_methods<=7 edges<=674 services=%d lines=%d" % (len(svc), lines))
 PY
-[ "$?" -eq 0 ] || fail "0.8.50 架构第三十五批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.51 架构第三十五批契约未通过"
 
 case_finish

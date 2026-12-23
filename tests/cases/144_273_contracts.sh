@@ -73,17 +73,18 @@ assert "Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK"
 
 # ---- #4 检查更新失败要解释 ----
 up = read("xread/menus/update.lua")
-assert "local function runUpdateCheckAsync(plugin, on_done, timeout_s, Shared)" in up, \
+jobs = read("xread/menus/update_jobs.lua")
+assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)" in jobs, \
     "检查更新未走子进程异步（0.7.19：主线程同步会冻 UI）"
-assert "runUpdateCheckAsync(self, on_result, 25, SHARED)" in up, \
+assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)" in up, \
     "交互检查更新未接异步结果回调"
 assert "error(tostring(rinfo or rmanifest), 0)" in up, \
     "checkUpdateBest 失败仍只抛错误号（用户只能看到 EX 号）"
-assert "writeResult({ ok = false, err = tostring(res_err or res) })" in up, \
+assert "writeResult({ ok = false, err = tostring(res_err or res) })" in jobs, \
     "子进程检查失败未保留错误原文"
-assert "local function update_check_failure_text(" in up, "缺少失败原因整理函数"
-assert "当前账号没有读取更新目录的权限" in up, "权限类失败没有明确解释"
-assert "本地安装" in up, "权限类失败没有给出可选出路"
+assert "function api.failureText(reason)" in jobs, "缺少失败原因整理函数"
+assert "当前账号没有读取更新目录的权限" in jobs, "权限类失败没有明确解释"
+assert "本地安装" in jobs, "权限类失败没有给出可选出路"
 
 print("contracts OK: 1/2/3/4 均已落地")
 PY

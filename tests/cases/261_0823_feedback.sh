@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.50"' in read("_meta.lua"), "版本号未推进到 0.8.24"
+assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.24"
 
 bsp = read("xread/panels/book_settings_panel.lua")
 assert 'groupTitle(_("目录管理"))' in bsp, "设置页目录分组未改名目录管理"

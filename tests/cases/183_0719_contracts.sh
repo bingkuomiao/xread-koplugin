@@ -35,13 +35,14 @@ assert '_("连不上服务器")' not in be, "backend.lua 仍残留「连不上�
 
 # ---- 2 检查更新异步 + 具体原因 ----
 up = read("xread/menus/update.lua")
-need(up, "local function runUpdateCheckAsync(plugin, on_done, timeout_s, Shared)", "缺少异步检查更新函数")
+jobs = read("xread/menus/update_jobs.lua")
+need(jobs, "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)", "缺少异步检查更新函数")
 need(up, 'msg = _("正在检查更新…")', "检查更新没有即时进度提示")
 assert "function api.checkForUpdateInteractive(self)" in up, "缺少交互检查更新入口"
 i = up.index("function api.checkForUpdateInteractive(self)")
 body = up[i:i + 6000]
 need(body, "SHARED.services.backend.withBackend(self, ", "检查更新未走后端探活守卫")
-need(body, "runUpdateCheckAsync(self, on_result, 25, SHARED)", "检查更新未用子进程/超时包装")
+need(body, "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)", "检查更新未用子进程/超时包装")
 need(body, "box:setContent{", "检查更新结果卡未原地刷新")
 need(body, "SHARED.services.update.confirmUpdate(self, reuse_box)", "升级确认未复用检查更新卡片")
 # 0.7.67：检查中卡片即为三段式（带「取消」按钮），取消后晚到结果/失败不再另弹新窗
@@ -49,7 +50,7 @@ need(body, 'text = _("取消")', "检查中弹窗缺三段式「取消」按钮"
 need(body, "if cancelled then return", "取消后晚到结果未静默丢弃")
 need(body, 'note = _("正在连接更新服务，请稍候。")', "检查中弹窗缺少与结果卡同构的说明行")
 need(up, "error(tostring(rinfo or rmanifest), 0)", "checkUpdateBest 失败仍只抛 E 号")
-need(up, "writeResult({ ok = false, err = tostring(res_err or res) })", "子进程失败未写人话原因")
+need(jobs, "writeResult({ ok = false, err = tostring(res_err or res) })", "子进程失败未写人话原因")
 
 # ---- 3 子进程写原文，不再把 E 号当原因 ----
 bp = read("xread/net/backend_probe.lua")
@@ -135,14 +136,14 @@ need(body, "SHARED.services.backend.withBackend(self, ", "选择缓存书籍未�
 need(body, "guard(function() return self.client:getBookshelf() end)", "选择缓存书籍未加异常守卫")
 
 # ---- 8 更新安装与开书云同步异步化（0.7.19 第三轮） ----
-need(up, "local function childApplyUpdate(plugin, manifest, progress_path, result_path)",
+need(jobs, "function api.childApplyUpdate(plugin, manifest, progress_path, result_path, Shared)",
      "更新安装缺子进程入口")
-need(up, "local function runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s)",
+need(jobs, "function api.runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s, Shared)",
      "更新安装缺异步包装")
-need(up, "Subproc.watch(pid, {", "更新安装主线程未轮询子进程进度/结果")
-need(up, "Subproc.read(progress_path)", "更新安装主线程未读取子进程进度")
+need(jobs, "D.Subproc.watch(pid, {", "更新安装主线程未轮询子进程进度/结果")
+need(jobs, "D.Subproc.read(progress_path)", "更新安装主线程未读取子进程进度")
 need(up, 'SHARED.services.feedback.showInfo(self, { title = _("更新失败"), msg = msg })', "更新失败卡未给可读原因")
-need(up, "guard(on_progress, pct, d, cnt, name)", "更新进度未回传主线程刷新进度卡")
+need(jobs, "D.guard(on_progress, pct, d, cnt, name)", "更新进度未回传主线程刷新进度卡")
 need(ob, "local function startCloudProgressFetch(plugin)", "开书云同步缺子进程拉取入口")
 need(ob, "local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)",
      "开书云同步缺少界异步等待")

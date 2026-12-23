@@ -6,7 +6,6 @@ local ChapterNo = require("xread.core.chapter_no")
 local QuickPanel = require("xread.reader.quick_panel")
 local MessageBox = require("xread.panels.message_box")
 local Device = require("device")
-local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
 local Autotest = require("xread.core.autotest")
 local _ = require("gettext")
