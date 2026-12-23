@@ -17,12 +17,15 @@ def read(rel):
 META = read("_meta.lua")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in META, "版本号未推进到 0.8.21"
 
-moved = ("layout", "ui_common", "overlay", "dialog_card", "card_text", "card_autotest")
+moved = ("layout", "ui_common", "overlay", "dialog_card", "card_autotest")
 for name in moved:
     assert (root / "xread/uikit" / (name + ".lua")).is_file(), "uikit 缺少迁移模块: " + name
     assert not (root / "xread/panels" / (name + ".lua")).exists(), "panels 仍残留旧路径: " + name
+# 0.8.56：card_text 单消费者叶子已内联进 dialog_card，不再保留独立模块
+assert not (root / "xread/uikit/card_text.lua").exists(), "card_text 已内联删除"
+assert "local CardText = {}" in read("xread/uikit/dialog_card.lua") and "CardText.wrapText" in read("xread/uikit/dialog_card.lua"), "dialog_card 未承接 card_text"
 
-old_strings = ["xread.panels." + n for n in moved] + ["xread/panels/" + n + ".lua" for n in moved]
+old_strings = ["xread.panels." + n for n in list(moved) + ["card_text"]] + ["xread/panels/" + n + ".lua" for n in list(moved) + ["card_text"]]
 for p in list(root.glob("xread/**/*.lua")) + [root / "main.lua"]:
     text = p.read_text(encoding="utf-8", errors="ignore")
     for needle in old_strings:
@@ -42,8 +45,9 @@ timer = read("xread/core/timer.lua")
 assert "function M.now()" in timer and "ffiutil.gettime()" in timer, "core/timer 未承接墙钟 now()"
 
 up = read("xread/menus/update.lua")
-assert 'row_h = math.min(row_h, Screen:scaleBySize(34))' in up, "插件管理行高未回收到 34（一屏放不下）"
-assert 'SettingRows.segButton(Font:getFace("cfont", 17))' in up, "同步按钮字号未保持 17"
+bm = read("xread/menus/boot_manage.lua")
+assert 'row_h = math.min(row_h, Screen:scaleBySize(34))' in bm, "插件管理行高未回收到 34（一屏放不下）"
+assert 'SettingRows.segButton(Font:getFace("cfont", 17))' in bm or 'SettingRows.segButton(Font:getFace("cfont", 17))' in up, "同步按钮字号未保持 17"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in tuple("xread/uikit/%s.lua" % n for n in moved) + (

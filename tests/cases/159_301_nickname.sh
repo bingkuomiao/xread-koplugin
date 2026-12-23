@@ -79,7 +79,7 @@ spec = read("xread/uikit/header_spec.lua")
 for fn in ("icon_size", "inner_pad", "icon_gap", "hit_width",
            "top_pad", "row_height", "measure", "logo_size", "brand_width", "title_face"):
     assert f"function M.{fn}(" in spec, f"header_spec 缺少共用规格 {fn}"
-toolbar_src = read("xread/uikit/reader_toolbar.lua")
+toolbar_src = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
 for name, src in (("首页", layout), ("正文", toolbar_src)):
     assert 'require("xread.uikit.header_spec")' in src, f"{name}顶栏没有引用共用规格"
     for fn in ("row_height", "top_pad", "brand_width", "icon_size", "hit_width"):

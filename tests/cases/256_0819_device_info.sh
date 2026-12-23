@@ -15,7 +15,7 @@ def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.8.21"
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + read("xread/menus/update_about.lua")
 assert 'title = _("设备信息")' in upd, "关于本机缺少「设备信息」分组"
 for label in ("设备信息", "设备固件", "屏幕信息"):
     assert f'label = _("{label}")' in upd, f"设备信息缺「{label}」行"
@@ -25,7 +25,7 @@ assert "/etc/prettyversion.txt" in dev, "未读取 Kindle 固件版本文件"
 assert "Device:info()" in dev and "getWidth()" in dev and "getHeight()" in dev, "未使用只读设备接口"
 assert "function Updater:getDeviceInfo()" in dev, "设备信息取值未收口"
 assert "updater:getDeviceInfo()" in upd, "关于本机未调用设备信息读取"
-about = upd[upd.index("install_about = function"):upd.index("function checkUpdateBest")]
+about = read("xread/menus/update_about.lua")
 for bad in ("reboot", "powerOff", "restartKindle", "shutdown"):
     assert bad not in about.lower(), f"关于本机出现禁止的重启/关机实现：{bad}"
 print("device_info_contract=1")

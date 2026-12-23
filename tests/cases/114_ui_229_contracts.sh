@@ -33,7 +33,7 @@ assert 'self.opts.on_wifi or self.opts.on_quick_panel' not in view, "WiFi 仍有
 builder = read("xread/panels/menu_builder.lua")
 assert "function MenuBuilder.panel_header" in builder, "缺少统一标题分割线组件"
 assert "function MenuBuilder.card_panel" in builder, "缺少统一面板外壳"
-update = read("xread/menus/update.lua")
+update = read("xread/menus/update.lua") + read("xread/menus/update_about.lua")
 assert 'require("xread.panels.info_panel")' in update, "关于面板未接统一只读信息卡组件"
 assert 'title = _("版本更新")' in update, "关于本机标题未改为版本更新"
 assert "zip 为测试版本" in update and "tar.gz 为正式发布版本" in update, "更新包说明缺失"

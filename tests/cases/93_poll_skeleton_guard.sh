@@ -41,7 +41,7 @@ check(poll_deps == ['xread.core.err'], f'poll.lua 只允许依赖 xread.core.err
 sites = [
     ('xread/cache/cover_pipeline.lua', 'Poll.every(0.1, function()', 1, False),
     # 0.7.2：漫画链路的 4 处 Poll.every 随 feature_book_cache 拆分搬进 feature/cache/comic_open.lua
-    ('xread/feature/cache/comic_open.lua', 'Poll.every(0.5, function()', 1, False),
+    ('xread/feature/cache/comic_open_prefetch.lua', 'Poll.every(0.5, function()', 1, False),
     ('xread/feature/cache/comic_open.lua', 'Poll.every(0.4, function()', 3, False),
     # 0.6.287：这两处原本在 main.lua，已随后台缓存/预取搬进 session/
     ('xread/session/bg_cache.lua', 'Poll.every(0.3, function()', 1, False),
@@ -53,7 +53,7 @@ total = 0
 for rel, head, times, needs_first in sites:
     t = read(rel)
     # 0.6.288：session/ 下的模块从 session.deps 取 Poll（D.Poll），不再各自 require
-    has_poll = ('require("xread.core.poll")' in t) or (
+    has_poll = ('require("xread.core.poll")' in t) or ('deps.Poll' in t) or (
         'D.Poll' in t and 'xread.session.deps' in t)
     check(has_poll, f'{rel} 未拿到 xread.core.poll（既没 require 也没走 session.deps）')
     n = t.count(head)
@@ -69,12 +69,13 @@ check(total == 10, f'Poll.every 接入点 {total} 个（棘轮 10）')
 watch_sites = [
     ('xread/net/async_http.lua', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
     ('xread/net/backend_probe.lua', 'Subproc.watch(pid, {', 1, 'interval = .12, first = .1'),
-    ('xread/menus/update.lua', 'Subproc.watch(pid, {', 3, 'interval = .3, timeout = 25'),
+    ('xread/menus/update.lua', 'Subproc.watch(pid, {', 1, 'interval = .3, timeout = 25'),
+    ('xread/menus/update_jobs.lua', 'D.Subproc.watch(pid, {', 2, 'interval = .15, first = .1'),
     ('xread/menus/update_wallpaper.lua', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
 ]
 for rel, head, times, param in watch_sites:
     t = read(rel)
-    check('require("xread.core.subproc")' in t or 'Subproc = deps.Subproc' in t,
+    check('require("xread.core.subproc")' in t or 'Subproc = deps.Subproc' in t or 'D.Subproc.watch' in t,
           f'{rel} 未拿到 xread.core.subproc')
     check(t.count(head) == times, f'{rel} 的 {head} 出现 {t.count(head)} 次（应 {times}）')
     check(param in t, f'{rel} 丢失子进程轮询参数 {param}')

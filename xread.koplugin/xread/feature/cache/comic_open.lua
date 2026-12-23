@@ -15,7 +15,6 @@ local ComicPlate = require("xread.reader.comic_plate")
 local LocalUtil = require("xread.core.local_util")
 local Paths = require("xread.core.paths")
 local Footer = require("xread.reader.reader_footer")
-local Archiver = require("ffi/archiver")
 local Pack = require("xread.feature.cache.pack")
 local guard = require("xread.feature.cache.guard")
 local comicPathOf, markComicBook, packComicRange = Pack.comicPathOf, Pack.markComicBook, Pack.packRange
@@ -39,60 +38,10 @@ local function buildLayout(path, start_index)
     end
     return ComicLayout.build(path)
 end
-local function order_by_near(order, anchor)
-    table.sort(order, function(a, b)
-        local da, db = math.abs(a - anchor), math.abs(b - anchor)
-        if da ~= db then return da < db end
-        return a < b
-    end)
-    return order
-end
+local Prefetch = require("xread.feature.cache.comic_open_prefetch").setup{ Plog = Plog, Timer = Timer, Poll = Poll,
+    lfs = lfs, ffiutil = ffiutil, LocalUtil = LocalUtil, ComicCache = ComicCache, Pack = Pack, guard = guard, comicPathOf = comicPathOf }
 local function reading_window(reading, ahead)
     return ComicCache.readingWindow(reading, ahead)
-end
-local function prune_comic_order(job, anchor, ahead, ranges)
-    local keep = {}
-    for k = -1, ahead do
-        local idx = anchor + k
-        if idx >= 1 then keep[idx] = true end
-    end
-    for _r, range in ipairs(ranges or {}) do
-        for i = range[1], range[2] do
-            if i >= 1 then keep[i] = true end
-        end
-    end
-    local kept = {}
-    for _i, idx in ipairs(job.order) do
-        if keep[idx] then kept[#kept + 1] = idx end
-    end
-    local dropped = #job.order - #kept
-    job.order = kept
-    for idx in pairs(job.queue) do
-        if not keep[idx] then job.queue[idx] = nil end
-    end
-    return keep, dropped
-end
-local function trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)
-    local keep, dropped = prune_comic_order(job, anchor, ahead, ranges)
-    if dropped <= 0 then return 0 end
-    local cur = SHARED.comic_visual
-    if job.pid and cur and cur.key == job.key and not keep[tonumber(cur.index)] then
-        guard(ffiutil.terminateSubProcess, job.pid)
-        guard(LocalUtil.reapSubProcessAsync, job.pid, 1)
-        if job.part then
-            guard(os.remove, job.part)
-            guard(os.remove, job.part .. ".txt")
-        end
-        job.pid, job.part = nil, nil
-        SHARED.comic_visual = nil
-    end
-    Plog.dlog("comic_prefetch", "trim anchor=%d dropped=%d queued=%d",
-        anchor, dropped, #job.order)
-    return dropped
-end
-local function trim_queue(SHARED, job, ahead, anchor, ranges)
-    if not job or job.cancelled then return end
-    trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)
 end
 local function extend_global_protect(protect, path_of, ahead, read_idx, fallback_idx)
     local function idx_of(v)
@@ -166,7 +115,7 @@ local function schedule_global_trim(P, C, book, around)
         end
     end, { quiet = 2, max_wait = 20 })
 end
-local function trim_opts(self)
+local function trim_opts(self, SHARED)
     return {
         spill_keep = tonumber(SHARED.services.settings_log.getSetting(self, "comic_keep_issues", 3)) or 3,
         quota_mb = tonumber(SHARED.services.settings_log.getSetting(self, "comic_cache_mb", 128)) or 128,
@@ -213,198 +162,7 @@ local function trim_comic_cache(P, C)
     return del or 0, freed or 0
 end
 local M, api = {}, {}
-local function install_comic_prefetch(XRead, SHARED)
-local function cancelComicPrefetch(reason)
-    local job = SHARED._comic_job
-    if not job then return end
-    SHARED._comic_job = nil
-    job.cancelled = true
-    if job.pid then
-        local pid = job.pid
-        guard(ffiutil.terminateSubProcess, pid)
-        local tries = 0
-        local function reap()
-            tries = tries + 1
-            local ok, done = guard(ffiutil.isSubProcessDone, pid)
-            if ok and done then return end
-            if tries > 10 then guard(ffiutil.terminateSubProcess, pid) return end
-            Timer.fire("cache.comic", 0.4, reap)
-        end
-        reap()
-    end
-    if job.part then
-        guard(os.remove, job.part)
-        guard(os.remove, job.part .. ".txt")
-    end
-    Plog.dlog("comic_prefetch", "cancel reason=%s", tostring(reason))
-end
-SHARED.cancelComicPrefetch = cancelComicPrefetch
-function api.prefetchChapters(self, book, chapters, from_index, count)
-    count = tonumber(count) or 1
-    if count < 1 or type(chapters) ~= "table" then return end
-    from_index = tonumber(from_index) or 1
-    local last = math.min(from_index + count - 1, #chapters)
-    if from_index > last then return end
-    local key = tostring(book.bookUrl or book.name or "")
-    local job = SHARED._comic_job
-    if job and (job.cancelled or job.key ~= key) then
-        cancelComicPrefetch("replace")
-        job = nil
-    end
-    if not job then
-        job = { key = key, book = book, chapters = chapters, queue = {}, order = {},
-            cancelled = false, pid = nil, part = nil, worker_alive = false }
-        SHARED._comic_job = job
-    end
-    for i = from_index, last do
-        if not job.queue[i] then
-            job.queue[i] = true
-            job.order[#job.order + 1] = i
-        end
-    end
-    order_by_near(job.order, from_index)
-    if job.worker_alive then
-        Plog.dlogd("comic_prefetch", "merge %d..%d queued=%d anchor=%d",
-            from_index, last, #job.order, from_index)
-        return
-    end
-    job.worker_alive = true
-    Plog.dlog("comic_prefetch", "begin %d..%d book=%s queued=%d",
-        from_index, last, tostring(book.name), #job.order)
-    local function finish()
-        job.worker_alive = false
-        SHARED.comic_visual = nil
-        if SHARED._comic_job == job then SHARED._comic_job = nil end
-        Plog.dlog("comic_prefetch", "done")
-    end
-    local function nextTarget()
-        while #job.order > 0 do
-            local i = table.remove(job.order, 1)
-            job.queue[i] = nil
-            local p = comicPathOf(book, i)
-            if ComicCache.packOk(p) and ComicCache.hasDone(p) then
-                Plog.dlogd("comic_prefetch", "skip i=%d reason=cached", i)
-            else
-                return i, p
-            end
-        end
-        return nil
-    end
-    local pump
-    pump = function()
-        if job.cancelled or SHARED._comic_job ~= job then finish() return end
-        if SHARED.book and tostring(SHARED.book.bookUrl or SHARED.book.name or "") ~= key then
-            Plog.dlogd("comic_prefetch", "stop reason=book_changed")
-            cancelComicPrefetch("book_changed")
-            return
-        end
-        local target, path = nextTarget()
-        if target then
-            SHARED.comic_visual = { key = key, index = target }
-        end
-        if not target then finish() return end
-        local ch = chapters[target]
-        if not ch then pump() return end
-        local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
-            local Archiver = require("ffi/archiver")
-            local tmp = path .. ".part"
-            guard(os.remove, tmp)
-            local arc = Archiver.Writer:new{}
-            if not arc:open(tmp, "zip") then return end
-            arc:setZipCompression("store")
-            local ok_html, html = guard(function() return self.client:getBookContentRaw(ch, book) end)
-            if not ok_html then return end
-            local urls = self.client:extractImageUrls(html)
-            local mtime = os.time()
-            local okn, fail = 0, 0
-            local par = type(Pack.parallelImages) == "function"
-                and tonumber(Pack.parallelImages()) or tonumber(Pack.PARALLEL_IMAGES) or 1
-            if #urls >= 2 and par > 1 and type(Pack.fetchImageBatch) == "function" then
-                Pack.fetchImageBatch(self.client, book, urls, 1, #urls, ffiutil, {
-                    max_parallel = par,
-                    on_result = function(j, data)
-                        if data then
-                            okn = okn + 1
-                            arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, j), data, mtime)
-                        else
-                            fail = fail + 1
-                        end
-                    end,
-                })
-            else
-                for j = 1, #urls do
-                    local data = self.client:downloadImage(urls[j], nil, book.origin, 10)
-                    if data then
-                        okn = okn + 1
-                        arc:addFileFromMemory(string.format("%04d_%04d.jpg", target, j), data, mtime)
-                    else
-                        fail = fail + 1
-                    end
-                end
-            end
-            arc:close()
-            local f = io.open(path .. ".part.txt", "w")
-            if f then
-                f:write(string.format("ok=%d fail=%d expect=%d", okn, fail, #urls))
-                f:close()
-            end
-        end, false)
-        if not (ok_fork and type(pid) == "number") then
-            Plog.dlogw("comic_prefetch", "fork_failed i=%d", target)
-            finish()
-            return
-        end
-        job.pid, job.part = pid, path .. ".part"
-        Poll.every(0.5, function()
-            if job.cancelled or SHARED._comic_job ~= job then return false end
-            if not ffiutil.isSubProcessDone(pid, false) then return true end
-            job.pid = nil
-            local tmp = path .. ".part"
-            local okn, fail, expect = 0, 0, 0
-            local f = io.open(path .. ".part.txt", "r")
-            if f then
-                local s = f:read("*a") or ""
-                f:close()
-                okn = tonumber(s:match("ok=(%d+)") or 0) or 0
-                fail = tonumber(s:match("fail=(%d+)") or 0) or 0
-                expect = tonumber(s:match("expect=(%d+)") or 0) or 0
-            end
-            guard(os.remove, path .. ".part.txt")
-            if ComicCache.packOk(tmp) then
-                if lfs.attributes(path, "mode") == "file" then guard(os.remove, path) end
-                if os.rename(tmp, path) then
-                    if fail == 0 and okn > 0 then
-                        ComicCache.markDone(path, okn)
-                    else
-                        ComicCache.clearDone(path)
-                    end
-                    ComicCache.writeMan(path, {
-                        book = book.bookUrl or book.name,
-                        chapter = ch and (ch.url or ch.chapterUrl) or "",
-                        pages = okn,
-                        total = expect,
-                        complete = (fail == 0 and expect > 0 and okn >= expect),
-                    })
-                    Plog.dlog("comic_prefetch", "chunk i=%d bytes=%d ok=%d fail=%d",
-                        target, lfs.attributes(path, "size") or 0, okn, fail)
-                    guard(function() api.trimCache(self, book, target) end)
-                    if SHARED.catalog_cache_notify then guard(SHARED.catalog_cache_notify) end
-                else
-                    guard(os.remove, tmp)
-                    Plog.dlogw("comic_prefetch", "rename_failed i=%d", target)
-                end
-            else
-                guard(os.remove, tmp)
-                Plog.dlogw("comic_prefetch", "part_invalid i=%d", target)
-            end
-            job.part = nil
-            pump()
-            return false
-        end)
-    end
-    pump()
-end
-end
+local trim_queue = Prefetch.trimQueue
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -413,13 +171,13 @@ function M.setup(env)
     local bookCacheStem = env.bookCacheStem
     local fileSize = env.fileSize
     local readable_error_parts = env.readable_error_parts
-    install_comic_prefetch(XRead, SHARED)
+    Prefetch.install(XRead, SHARED, api)
     function api.trimCache(self, book, around, force)
         if type(book) ~= "table" then return 0, 0 end
         local P = { ComicCache = ComicCache, ReadIndex = ComicReadIndex,
             stem_of = bookCacheStem, path_of = comicPathOf, BOOK_DIR = BOOK_DIR,
             SHARED = SHARED, gate = trim_gate }
-        local C = trim_opts(self)
+        local C = trim_opts(self, SHARED)
         C.book, C.around, C.force = book, around, force
         local del, freed = trim_comic_cache(P, C)
         if (del or 0) > 0 then

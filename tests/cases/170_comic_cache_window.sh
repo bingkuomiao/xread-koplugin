@@ -127,7 +127,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-s = (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8")
+s = (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8") + "\n" + (root / "xread/feature/cache/comic_open_prefetch.lua").read_text(encoding="utf-8")
 checks = {
     "配置读取": 'getSetting(self, "comic_chapters"' in s,
     # 0.7.15：窗口形状下沉到 json_cache.window(kind="issue")，comic_cache 转供，

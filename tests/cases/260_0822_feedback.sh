@@ -16,7 +16,7 @@ def read(rel):
 assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.22"
 
 # 1) 关于本机：屏幕分辨率 -> 屏幕信息
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + read("xread/menus/update_about.lua")
 assert 'label = _("屏幕信息")' in upd and 'label = _("屏幕分辨率")' not in upd, "关于本机屏幕标签未改为屏幕信息"
 
 # 2) 本地书仍显示书源，且与前光一样置灰不可用
@@ -53,8 +53,9 @@ full = read("xread/uikit/full_shelf_view.lua")
 assert 'face = Tokens.tf("list.header_count"), fgcolor = Blitbuffer.COLOR_GRAY_6' in full, "本地书架数量灰色基准被破坏"
 
 # 6) 仪表盘「本周阅读」前加与 hero 最近阅读一致的黑块竖条
-lay = read("xread/home/layout.lua")
-dash = lay[lay.index("local function dashboard_stats_card"):lay.index("function M._build_dashboard")]
+lay = read("xread/home/layout.lua") + read("xread/home/layout_dashboard.lua")
+dash_src = read("xread/home/layout_dashboard.lua")
+dash = dash_src[dash_src.index("local function dashboard_stats_card"):]
 assert "local caption_widget" in dash and "caption_text = TextWidget:new" in dash, "本周阅读标题未改为带图标行"
 assert "background = Blitbuffer.COLOR_GRAY_4" in dash, "本周阅读竖条颜色未与最近阅读一致"
 assert "local mark_w = UiScale.dp(3, 2, 4)" in dash and "local mark_h = UiScale.dp(10, 9, 13)" in dash, "本周阅读竖条尺寸未对齐最近阅读"

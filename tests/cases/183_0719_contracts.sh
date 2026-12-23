@@ -49,7 +49,7 @@ need(body, "SHARED.services.update.confirmUpdate(self, reuse_box)", "升级确�
 need(body, 'text = _("取消")', "检查中弹窗缺三段式「取消」按钮")
 need(body, "if cancelled then return", "取消后晚到结果未静默丢弃")
 need(body, 'note = _("正在连接更新服务，请稍候。")', "检查中弹窗缺少与结果卡同构的说明行")
-need(up, "error(tostring(rinfo or rmanifest), 0)", "checkUpdateBest 失败仍只抛 E 号")
+need(up + read("xread/menus/update_about.lua"), "error(tostring(rinfo or rmanifest), 0)", "checkUpdateBest 失败仍只抛 E 号")
 need(jobs, "writeResult({ ok = false, err = tostring(res_err or res) })", "子进程失败未写人话原因")
 
 # ---- 3 子进程写原文，不再把 E 号当原因 ----
@@ -111,7 +111,7 @@ pf = read("xread/session/prefetch.lua")
 need(pf, "local ok, err_id, err_text = guard(", "openChapterPrefetched 失败未取原文")
 su = read("xread/host/shelf_ui.lua")
 need(su, "local ok, err_id, err_text = guard(function() SHARED.services.home.showHome(", "返回首页失败未取原文")
-need(up, "local ok_login, login_err_id, login_err = guard(", "关于页补登录失败未取原文")
+need(up + read("xread/menus/update_about.lua"), "local ok_login, login_err_id, login_err = guard(", "关于页补登录失败未取原文")
 need(cl, "local ok, res, res_text = Safe.safe(", "getServerVersion 失败未取原文")
 pk = read("xread/feature/cache/pack.lua")
 need(pk, "local ok_loop, loop_err_id, loop_err_text = guard(", "漫画打包失败未取原文")

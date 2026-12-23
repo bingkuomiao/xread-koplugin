@@ -14,8 +14,11 @@ def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
 assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.47"
 co = read("xread/feature/cache/comic_open.lua")
+cop = read("xread/feature/cache/comic_open_prefetch.lua")
 assert "api = SHARED.services.comic_open or api; SHARED.services.comic_open = api" in co, "comic_open 服务未挂载"
-assert co.find("local M, api = {}, {}") < co.find("local function install_comic_prefetch") < co.find("function api.prefetchChapters"), "api 未在预取函数前声明"
+assert co.find("local M, api = {}, {}") < co.find("Prefetch.install(XRead, SHARED, api)"), "api 未在预取模块装配前声明"
+assert cop.find("function methods.install(XReadArg, SHAREDArg, apiArg)") < cop.find("function api.prefetchChapters"), "预取模块未在安装入口绑定 api"
+combined = co + "\n" + cop
 sigs = (
     "function api.prefetchChapters(self, book, chapters, from_index, count)",
     "function api.trimCache(self, book, around, force)",
@@ -23,8 +26,8 @@ sigs = (
     "function api.downloadAndOpen(self, book, chapters, start_index, after_open)",
 )
 for sig in sigs:
-    assert sig in co, "方法缺失: " + sig
-assert "api.trimCache(self, book, target)" in co
+    assert sig in combined, "方法缺失: " + sig
+assert "api.trimCache(self, book, target)" in combined
 assert "api.extendIfNeeded(self, book, chapters, index, attempt + 1)" in co
 assert "api.prefetchChapters(self, book, chapters, index, 1)" in co
 assert "api.prefetchChapters(self, book, chapters, last_ch + 1, batch)" in co

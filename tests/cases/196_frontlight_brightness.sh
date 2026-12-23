@@ -20,12 +20,13 @@ assert 'label = _("加载管理")' not in more, "更多菜单仍残留「加载�
 assert more.find('label = _("系统管理")') < more.find('label = _("插件管理")'), "系统管理/插件管理顺序不对"
 
 _, update = read("xread/menus/update.lua")
+_, about = read("xread/menus/update_about.lua")
 _, bootm = read("xread/menus/boot_manage.lua")
-panel = update + bootm
+panel = update + about + bootm
 hint = "优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。"
-assert hint in update, "关于本机提示文案不是要求原文"
+assert hint in about, "关于本机提示文案不是要求原文"
 old_hint = "优先从服务端检查更新；不可用或无新版时"
-assert old_hint not in update, "关于本机仍残留旧提示文案"
+assert old_hint not in about, "关于本机仍残留旧提示文案"
 assert 'title = _("插件管理")' in panel, "改名后的插件管理页标题不对"
 assert 'MB.group_title(_("亮度调节"))' in panel, "插件管理页缺少「亮度调节」区域"
 assert "enabled = light_supported" in panel and "本机不支持亮度调节。" in panel, "无前光设备未展示亮度调节禁用态"

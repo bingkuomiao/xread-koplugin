@@ -19,8 +19,9 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 up = read("xread/menus/update.lua")
-about = up[up.index("function api._showAboutPanel(self)"):up.index("function checkUpdateBest")]
-close_and = about[about.index("local function close_and(fn)"):about.index("local Panel = require")]
+about_src = read("xread/menus/update_about.lua")
+about = about_src[about_src.index("function api._showAboutPanel(self)"):]
+close_and = about[about.index("local function close_and(fn)"):about.index("local Panel = InfoPanel.new")]
 assert 'Repaint.close(dialog, "defer")' not in close_and, "关于本机仍用 defer 关闭（会产生两层弹窗/残影）"
 assert "Repaint.close(dialog)" in close_and, "关于本机未走正常 Repaint.close(dialog)"
 

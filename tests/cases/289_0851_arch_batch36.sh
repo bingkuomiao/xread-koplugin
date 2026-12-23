@@ -29,11 +29,13 @@ for old in ("local function cancel_about_fetch(", "local function update_result_
             "local function update_check_failure_text(", "local function childApplyUpdate(",
             "local function runUpdateInstallAsync("):
     assert old not in up, f"update.lua 仍残留旧作业函数 {old}"
+about = read("xread/menus/update_about.lua")
 for call in ("UpdateJobs.cancelAboutFetch(self)", "UpdateJobs.resultPath()",
              "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)",
              "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)",
              "UpdateJobs.failureText(reason)", "UpdateJobs.runUpdateInstallAsync(self, manifest, on_progress,"):
-    assert call in up, f"update.lua 未迁移调用: {call}"
+    hay = (up + about) if call == "UpdateJobs.cancelAboutFetch(self)" else up
+    assert call in hay, f"update/update_about 未迁移调用: {call}"
 assert len(up.splitlines()) <= 1050, f"update.lua 未瘦身到 1050 行内: {len(up.splitlines())}"
 
 # 2) pinlock 由组合根登记到 SHARED.services.pinlock，解除 update→pinlock 静态依赖
@@ -55,7 +57,7 @@ t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="ut
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "TC-58 边界被放宽"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua", "xread/menus/boot_manage.lua", "_meta.lua"):
+for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/update_about.lua", "xread/menus/update_jobs.lua", "xread/menus/boot_manage.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch36_0851=1 files={len(prod)} lines={lines} services={len(svc)}")

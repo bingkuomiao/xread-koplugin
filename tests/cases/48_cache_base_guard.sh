@@ -77,9 +77,9 @@ grep -q 'total = total - (it.size or 0)' xread/data/json_cache.lua \
     || fail "plan_evict 的 drop 未从 total 扣减（容量上限会失效）"
 
 # 0.7.9 ②：切话按当前起点重排预取队列，不再 append 尾部造成乱序落盘。
-grep -q 'order_by_near(job.order, from_index)' xread/feature/cache/comic_open.lua \
+grep -q 'order_by_near(job.order, from_index)' xread/feature/cache/comic_open_prefetch.lua \
     || fail "预取队列未按锚点重排（切话后旧方向任务排在队首→落盘乱序）"
-grep -q 'math.abs(a - anchor)' xread/feature/cache/comic_open.lua \
+grep -q 'math.abs(a - anchor)' xread/feature/cache/comic_open_prefetch.lua \
     || fail "队列重排纯函数未以锚点算距离（近的话未优先）"
 
 # 0.7.9 ③：around（刚落盘话）只在阅读窗口内才 pin，窗口外散落话不无条件保护。
@@ -90,16 +90,16 @@ grep -q 'not reading or around_in_window' xread/feature/cache/comic_open.lua \
 
 # 0.7.10 待做一：跳章裁剪。锚点必须是 start_index（不是 from_index / 未更新的 SHARED.index），
 # 两批入队后统一裁一次，保护集合 = 锚点窗口 ∪ 本次入队区间。
-grep -q 'prune_comic_order' xread/feature/cache/comic_open.lua \
+grep -q 'prune_comic_order' xread/feature/cache/comic_open_prefetch.lua \
     || fail "缺少跳章裁剪的队列裁剪纯函数 prune_comic_order"
-grep -q 'trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)' xread/feature/cache/comic_open.lua \
+grep -q 'trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)' xread/feature/cache/comic_open_prefetch.lua \
     || fail "跳章裁剪未接入子进程终止逻辑"
 grep -q 'trim_queue(SHARED, SHARED._comic_job, math.max(0, batch), start_index, ranges)' xread/feature/cache/comic_open.lua \
     || fail "两批入队后未按 start_index 统一裁剪（可能互相删或踩旧 SHARED.index）"
 grep -q 'trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })' xread/feature/cache/comic_open.lua \
     || fail "wait_prefetch 跳回时未按 start_index 裁剪目标话"
 # 裁剪纯函数必须用 anchor（不是 SHARED.index/from_index）算窗口。
-grep -q 'local idx = anchor + k' xread/feature/cache/comic_open.lua \
+grep -q 'local idx = anchor + k' xread/feature/cache/comic_open_prefetch.lua \
     || fail "跳章裁剪未以稳定锚点算保护窗口"
 
 # 0.7.10 待做二（方案B）：全局回收按所有书窗口保护 + 本地话号文件。

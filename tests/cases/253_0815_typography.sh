@@ -40,12 +40,12 @@ assert "info_line(row.text, rows_bottom, false, row.fgcolor)" in hero_cards, "He
 assert "bold=false,fgcolor=Blitbuffer.COLOR_BLACK,halign='center'" in hero_cards, "经典首页星期行未统一为纯黑"
 assert "Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" not in cards_all, "首页禁用按钮仍有灰色字"
 
-lay = read("xread/home/layout.lua")
+lay = read("xread/home/layout.lua") + read("xread/home/layout_dashboard.lua")
 assert "bold = false, alignment = \"center\", halign = \"center\", fgcolor = Blitbuffer.COLOR_BLACK" in lay
 assert "fgcolor = Blitbuffer.COLOR_GRAY_3" not in lay, "首页仍有灰字"
 assert lay.count("bold = false") >= 4, "首页时钟日期/星期/仪表盘辅助行字重未减负"
 assert "COLOR_GRAY_5" not in lay and "COLOR_GRAY_6" not in lay, "首页仪表盘仍有偏浅灰字"
-stats = read("xread/book/reading_stats.lua")
+stats = read("xread/book/reading_stats.lua") + read("xread/book/reading_stats_data.lua")
 assert "COLOR_GRAY_6" not in stats and "COLOR_GRAY_5" not in stats, "阅读记录页仍有偏浅灰字"
 assert "Tokens.tf(\"dash.caption\"), {\n                bold = false" in lay, "仪表盘说明行仍粗体"
 

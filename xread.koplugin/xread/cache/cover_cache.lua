@@ -6,7 +6,50 @@ local md5 = require("ffi/sha2").md5
 local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
 local JC = require("xread.data.json_cache")
-local CoverIndex = require("xread.cache.cover_index")
+local CoverIndex = {}
+CoverIndex.__index = CoverIndex
+function CoverIndex.new(dir)
+    return setmetatable({ dir = dir, map = nil, sig = nil }, CoverIndex)
+end
+function CoverIndex:invalidate()
+    self.map = nil
+    self.sig = nil
+end
+function CoverIndex:_ensure()
+    local sig = 0
+    local ok_m, mtime = Safe.probe(lfs.attributes, self.dir, "modification")
+    if ok_m then sig = tonumber(mtime) or 0 end
+    if self.map and self.sig == sig then return self.map end
+    local map = {}
+    local ok, iter, obj = Safe.probe(lfs.dir, self.dir)
+    if ok then
+        for name in iter, obj do
+            if type(name) == "string" then
+                local fp = name:match("^(%x%x%x%x%x%x%x%x)%-%x+%.png$")
+                if fp and not map[fp] then map[fp] = name end
+            end
+        end
+    end
+    self.map, self.sig = map, sig
+    return map
+end
+function CoverIndex:path_for(fp)
+    if not fp or fp == "" then return nil end
+    local name = self:_ensure()[fp]
+    if not name then return nil end
+    local path = self.dir .. "/" .. name
+    local f = io.open(path, "rb")
+    if f then f:close() return path end
+    -- 文件被外部清掉：丢弃旧索引重扫一次
+    self:invalidate()
+    name = self:_ensure()[fp]
+    if not name then return nil end
+    path = self.dir .. "/" .. name
+    f = io.open(path, "rb")
+    if not f then return nil end
+    f:close()
+    return path
+end
 local CoverCache = {}
 CoverCache.__index = CoverCache
 -- - @param client_getter function|nil 延迟返回已登录 client（封面鉴权参数 / 401 重登）

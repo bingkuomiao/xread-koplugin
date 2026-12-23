@@ -42,11 +42,12 @@ assert 'require("xread.panels.panel_metrics")' in src and 'require("xread.panels
 
 # 2) 关于本机改为声明式
 up = read("xread/menus/update.lua")
+about_src = read("xread/menus/update_about.lua")
 assert 'require("xread.panels.info_panel")' in up, "关于本机没接 info_panel"
-about = up[up.index("function api._showAboutPanel(self)"):up.index("function checkUpdateBest(updater)")]
+about = about_src[about_src.index("function api._showAboutPanel(self)"):]
 assert "MB.card_panel" not in about and "PanelMetrics.new" not in about, "关于本机仍自己拼版式"
-assert "value_widget" not in up, "仍有直接操作 value_widget 的刷新"
-assert "panel:set_value(\"server\", label)" in up, "后端版本没有走 set_value"
+assert "value_widget" not in up + about_src, "仍有直接操作 value_widget 的刷新"
+assert "panel:set_value(\"server\", label)" in about_src, "后端版本没有走 set_value"
 assert "local edge = self._about_panel_edge == true" in about, "贴边标记没接到 edge"
 # 行内容仍在（用例 19 依赖 more_row 日志里的这四个名字）
 for label in ("插件版本", "后端版本", "固件版本", "检查更新"):

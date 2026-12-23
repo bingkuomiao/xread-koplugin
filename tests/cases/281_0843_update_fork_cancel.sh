@@ -25,7 +25,7 @@ for token in (
 ):
     assert token in aa, "async_http 取消失效: %s" % token
 
-up = read("xread/menus/update.lua")
+up = read("xread/menus/update.lua") + read("xread/menus/update_about.lua")
 jobs = read("xread/menus/update_jobs.lua")
 for token in (
     "function api.cancelAboutFetch(self)",

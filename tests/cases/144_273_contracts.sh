@@ -78,7 +78,8 @@ assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, che
     "检查更新未走子进程异步（0.7.19：主线程同步会冻 UI）"
 assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)" in up, \
     "交互检查更新未接异步结果回调"
-assert "error(tostring(rinfo or rmanifest), 0)" in up, \
+about = read("xread/menus/update_about.lua")
+assert "error(tostring(rinfo or rmanifest), 0)" in (up + about), \
     "checkUpdateBest 失败仍只抛错误号（用户只能看到 EX 号）"
 assert "writeResult({ ok = false, err = tostring(res_err or res) })" in jobs, \
     "子进程检查失败未保留错误原文"

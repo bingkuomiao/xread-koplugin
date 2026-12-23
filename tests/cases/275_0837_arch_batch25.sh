@@ -18,11 +18,13 @@ assert "local api = SHARED.services.update or {}; SHARED.services.update = api" 
 for name in ("refreshHomeForShelfLayout", "showBootManage"):
     assert f"function XRead:{name}(" not in upd, f"{name} 仍是 XRead 方法"
     assert f"function api.{name}(self" in upd, f"update.lua 缺少 api.{name}(self, ...)"
+about = read("xread/menus/update_about.lua")
 for name in ("_notifyUpdateWhenHomeReady", "notifyUpdateAvailable", "quietUpdateCheck",
              "showAboutPanel", "_showAboutPanel", "checkForUpdateInteractive",
              "confirmUpdate", "applyUpdateFlow"):
+    src = about if name in ("showAboutPanel", "_showAboutPanel") else upd
     assert f"function XRead:{name}(" not in upd, f"{name} 仍是 XRead 方法"
-    assert f"function api.{name}(self" in upd, f"update.lua 缺少 api.{name}(self, ...)"
+    assert f"function api.{name}(self" in src, f"update/update_about 缺少 api.{name}(self, ...)"
 apply_seg = upd[upd.index("install_apply = function"):]
 assert "api = SHARED.services.update or {}; SHARED.services.update = api" in apply_seg, "install_apply 必须重新绑定 SHARED.services.update（不能复用 boot api）"
 
@@ -63,7 +65,7 @@ assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/58"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/more.lua",
+for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/update_about.lua", "xread/menus/more.lua",
             "xread/home/home_screen.lua", "dev/autotest_boot.lua",
             "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)

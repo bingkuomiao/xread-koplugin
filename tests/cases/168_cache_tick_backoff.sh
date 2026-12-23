@@ -10,7 +10,7 @@ case_begin "TC-168 灰底轮询按秒降频"
 TMPLUA=$(mktemp /tmp/xread_cachetick_XXXX.lua)
 cat >"$TMPLUA" <<'LUA'
 package.path = os.getenv("XREAD_LUA_PATH") .. "/?.lua;" .. package.path
-local T = require("xread.core.cache_tick")
+local T = require("xread.core.cache_states")
 
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 local function eq(a, b, msg)
@@ -60,7 +60,8 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
-assert 'require("xread.core.cache_tick")' in cv, "catalog_view 没接轮询策略模块"
+assert 'require("xread.core.cache_states")' in cv, "catalog_view 没接状态与轮询策略模块"
+assert 'require("xread.core.cache_tick")' not in cv, "缓存轮询策略应已并入 cache_states"
 assert "CacheTick.interval(self._cache_idle or 0)" in cv, "排下一拍时没走 CacheTick.interval"
 assert "CacheTick.should_stop(self._cache_idle)" in cv, "自停判断没走 CacheTick.should_stop"
 assert "CACHE_TICK_INTERVAL" not in cv, "还留着旧的 CACHE_TICK_INTERVAL 硬编码"

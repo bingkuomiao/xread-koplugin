@@ -36,7 +36,7 @@ m = re.search(r"local row_h = flush and Screen:scaleBySize\((\d+)\)", panel)
 assert m and int(m.group(1)) <= 72, "更多设置行高未收紧"
 
 
-update = read("xread/menus/update.lua")
+update = read("xread/menus/update.lua") + read("xread/menus/update_about.lua")
 bootm = read("xread/menus/boot_manage.lua")
 assert "function api.showBootManage(self)" in update, "找不到加载管理入口"
 assert "function M.show(self)" in bootm, "找不到加载管理面板"

@@ -96,7 +96,7 @@ for rel, mod in mods.items():
     for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', (plugin / rel).read_text(encoding="utf-8")):
         if dep != mod:
             edges.add((mod, dep))
-assert len(edges) == BASELINE["dep_edges_max"] == 671, f"依赖边未收紧到 671: {len(edges)}"
+assert len(edges) <= BASELINE["dep_edges_max"] <= 671, f"依赖边超上限 671 或基线回退: {len(edges)} / {BASELINE['dep_edges_max']}"
 assert ("xread.book.catalog_view", "xread.book.catalog_row") in edges, "缺少目录拆分依赖边"
 assert ("xread.feature.feature_home", "xread.feature.home_sync") in edges, "缺少首页同步拆分依赖边"
 methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", (plugin / rel).read_text(encoding="utf-8"))) for rel in mods)
