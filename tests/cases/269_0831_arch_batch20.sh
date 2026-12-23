@@ -67,9 +67,9 @@ wp = read("xread/menus/update_wallpaper.lua")
 assert "删除 %3 张" in wp and "删除多余 %3 个" not in wp, "壁纸同步弹窗文案未改为删除 N 张"
 
 # 4) 版本、棘轮收紧与语法检查
-assert 'version = "0.8.43"' in read("_meta.lua"), "版本号未推进到 0.8.33"
+assert 'version = "0.8.44"' in read("_meta.lua"), "版本号未推进到 0.8.33"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 25" in t58, "58 棘轮未收紧到 675/68"
+assert "len(edges) <= 675" in t58 and "methods <= 21" in t58, "58 棘轮未收紧到 675/68"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/menus/server.lua", "xread/cache/cover_pipeline.lua",
             "xread/home/home_screen.lua", "xread/feature/feature_home.lua",

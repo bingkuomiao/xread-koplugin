@@ -22,13 +22,13 @@ cache = cache_domain(root)
 seg = main[main.find("function api._maybePrefetchAdjacentByPage(self"):]
 seg = seg[:seg.find("function api._prefetchCurrentContent(self")]
 assert 'Plog.dlogd("comic_page_prefetch"' in seg, "漫画过半触发缺少日志点"
-assert 'self:_prefetchComicChapters(book, chapters, ctarget, 1)' in seg, "漫画过半未走整包预取"
+assert 'SHARED.services.comic_open.prefetchChapters(self, book, chapters, ctarget, 1)' in seg, "漫画过半未走整包预取"
 assert 'if dir > 0 and pageno >= cmid and not self._page_prefetch_next then' in seg, "漫画向下未过半触发"
 assert 'elseif dir < 0 and pageno <= cmid and not self._page_prefetch_prev then' in seg, "漫画向上未过半触发"
 assert 'SHARED.is_comic or type(SHARED.comic_layout) == "table"' in seg, "漫画分支缺少识别条件"
 assert 'return' in seg, "漫画分支未与小说链路分流"
 assert 'local cmid = math.floor((cs + ce) / 2)' in seg, "漫画未按包内页范围算中点"
-assert "function XRead:_prefetchComicChapters(book, chapters, from_index, count)" in cache, "整包预取入口缺失"
+assert "function api.prefetchChapters(self, book, chapters, from_index, count)" in cache, "整包预取入口缺失"
 assert 'prev_to' in cache and 'start_index - 1' in cache, "开书未补当前话之前的相邻话"
 # 0.7.12 方案 A：往前只补 1 话，与 reading_window 的 reading-1 对齐。
 # 补 2 话会让 start_index-2 作为窗口外散落包落盘，目录灰底多亮一格且先灰。

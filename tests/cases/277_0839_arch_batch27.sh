@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.43\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
+assert "version = \"0.8.44\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
 
 fh = read("xread/feature/feature_home.lua")
 assert "SHARED.services.home = api" in fh, "home 服务未挂载"
@@ -55,14 +55,14 @@ assert "home" in svc and len(svc) >= 23, "服务命名空间异常: %d %s" % (le
 methods = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 25, "XRead 方法数反弹: %d" % methods
+assert methods <= 21, "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 25" in t58, "58 棘轮未收紧到 675/39"
+assert "len(edges) <= 675" in t58 and "methods <= 21" in t58, "58 棘轮未收紧到 675/39"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/feature/feature_home.lua", "xread/home/hero_info.lua",

@@ -21,7 +21,7 @@ quick = ((root / "xread" / "feature" / "feature_quick_actions.lua").read_text(en
          + "\n" + "\n".join(p.read_text(encoding="utf-8")
                             for p in sorted((root / "xread" / "quick").glob("*.lua"))))
 
-seg = cache[cache.find("function XRead:downloadComicAndOpen"):]
+seg = cache[cache.find("function api.downloadAndOpen(self, book, chapters, start_index, after_open)"):]
 assert "local open_ctx = {" in seg, "缺少漫画打开上下文令牌"
 assert "self._comic_open_ctx = open_ctx" in seg, "上下文令牌未登记"
 assert "local function still_current()" in seg, "缺少仍在原书校验"

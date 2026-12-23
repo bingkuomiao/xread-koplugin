@@ -191,7 +191,7 @@ checks = {
         and "M.trimGate = JC.throttle" in cc,
     "漫画调用节流": "P.ComicCache.trimGate(gate, stem, now, force, TRIM_GAP)"
         in (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8"),
-    "关书强制回收": "trimComicCache(SHARED.book, idx, true)"
+    "关书强制回收": "comic_open.trimCache(self, SHARED.book, idx, true)"
         in (root / "xread/quick/close.lua").read_text(encoding="utf-8"),
 }
 bad = [k for k, v in checks.items() if not v]

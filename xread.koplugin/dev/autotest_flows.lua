@@ -3148,7 +3148,7 @@ function M.run(ctx)
                 }
                 local chapters = { { title = "第1话 慢速夹具", url = "fixture://ch-1" } }
                 Autotest.log(string.format("comic_slow_unit start mode=%s src=%s", cmode, src))
-                Err.safe("misc", "test.comic", nil, function() self:downloadComicAndOpen(book, chapters, 1) end)
+                Err.safe("misc", "test.comic", nil, function() SHARED.services.comic_open.downloadAndOpen(self, book, chapters, 1) end)
                 if cmode == "reclick" then
                     -- 冷开下载在途时再点同一话（跳过 openAtChapter 的 0.6s 双击去重）：
                     -- 旧版会起第二个 fork 写同一个 .part → rename 失败 → 整话白下。
@@ -3162,7 +3162,7 @@ function M.run(ctx)
                             tapped2 = true
                             Autotest.log("comic_slow_unit tap2 t=" .. tostring(os.time() - t0))
                             Err.safe("misc", "test.comic", nil, function()
-                                self:downloadComicAndOpen(book, chapters, 1)
+                                SHARED.services.comic_open.downloadAndOpen(self, book, chapters, 1)
                             end)
                             return
                         end
@@ -3234,7 +3234,7 @@ function M.run(ctx)
                 }
                 Autotest.log("comic_prefetch_cut start src=" .. src)
                 Err.safe("misc", "test.comic", nil, function()
-                    self:downloadComicAndOpen(book, chapters, 1)
+                    SHARED.services.comic_open.downloadAndOpen(self, book, chapters, 1)
                 end)
                 local jumped = false
                 -- 0.6.231 夹具修正：只认夹具自己这本书。启动时若自动打开了上一本漫画，
@@ -3265,7 +3265,7 @@ function M.run(ctx)
                                 os.remove(p .. ".man")
                             end
                             Err.safe("misc", "test.comic", nil, function()
-                                self:downloadComicAndOpen(book, chapters, 1)
+                                SHARED.services.comic_open.downloadAndOpen(self, book, chapters, 1)
                             end)
                         end)
                     end

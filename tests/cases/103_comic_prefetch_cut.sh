@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 sys.path.insert(0, str(root.parent / "tests" / "lib"))
 from plugin_text import cache_domain
 cache = cache_domain(root)
-seg = cache[cache.find("function XRead:downloadComicAndOpen"):]
+seg = cache[cache.find("function api.downloadAndOpen(self, book, chapters, start_index, after_open)"):]
 assert "local wait_cap = math.min(8, math.max(4" in seg, "缺少 8s 预取等待上限"
 assert "prefetch_cut index=" in seg, "超时没有可诊断的 prefetch_cut 日志"
 assert "prefetch_skip_wait index=" in seg, "缺少 P0-c 立即跳过空等的 prefetch_skip_wait 日志"

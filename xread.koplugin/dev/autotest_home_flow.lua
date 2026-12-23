@@ -3371,7 +3371,7 @@ function M.install(env)
                 }
                 local chapters = { { title = "第1话 慢速夹具", url = "fixture://ch-1" } }
                 Autotest.log("comic_home_slow start")
-                self:downloadComicAndOpen(book, chapters, 1)
+                SHARED.services.comic_open.downloadAndOpen(self, book, chapters, 1)
                 -- 牌已经上屏后再模拟心跳：这正是真机上「残留一小会」的时刻
                 UIManager:scheduleIn(4, function()
                     local v = self._home_view

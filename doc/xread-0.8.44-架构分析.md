@@ -1,6 +1,6 @@
-# xread-koplugin 架构分析报告（v0.8.43）
+# xread-koplugin 架构分析报告（v0.8.44）
 
-> 分析版本：v0.8.43（2026-12-23 检查更新异常退出修复，发布后复核）  
+> 分析版本：v0.8.44（2026-12-23 第三十一批架构收敛，发布后复核）  
 > 统计口径：生产 Lua 文件（排除 `dev/`，包含 `main.lua` 与 `_meta.lua`）；依赖边按 `require("xread...")` 静态解析；`XRead:` 方法数按 `function XRead:` 统计。
 
 ## 总体判断
@@ -11,9 +11,9 @@
 - 静态内部依赖：**675 条**（`TC-58` 棘轮 675，只降不涨）
 - 依赖环：**0 双向依赖**；未解析依赖：**0**
 - 全层依赖矩阵：**15 层，violations=0**
-- 显式服务：**28 组**（`SHARED.services`，本版未新增服务）
+- 显式服务：**29 组**（`SHARED.services`，本版新增 `comic_open`）
 - `panels ↔ uikit`：**19 / 0**（`uikit→panels=0`，`panels→uikit=19`）
-- `XRead:` 方法数：**25**（`TC-58` 棘轮 25，较 v0.8.5 的 180 减少 155）
+- `XRead:` 方法数：**21**（`TC-58` 棘轮 21，较 v0.8.5 的 180 减少 159）
 
 0.8.5 之后的关键结构变化：
 
@@ -45,8 +45,9 @@
 
 22. **v0.8.42 第三十批菜单入口与通用面板服务化**：`menus/account.lua`、`cache.lua`、`more.lua`、`settings.lua`、`test.lua`、`update_wallpaper.lua` 与 `panels/more_panel.lua` 共 7 个菜单入口/面板方法（`showAccountManage`、`showCacheManage`、`showMorePanel`、`showSettings`、`showTestManage`、`syncWallpapers`、`showMoreListPanel`）迁入新建 `SHARED.services.menu_entries`，各菜单模块以共享 `api` 表扩展同一服务；`main.lua`、`home_screen`、`feature_home`、`menus/more`、`menus/server`、`menus/update`、`panels/book_settings_panel`、`reader_toolbar_ui` 及 dev flow 全部改为显式服务调用。服务总数 27→28，`XRead:` 方法 32→25，静态依赖边保持 675，生产行数 39992（余量 8）。
 23. **v0.8.43 检查更新异常退出修复（依据真机诊断包修正根因）**：真机 crash.log 显示故障版本实际为 v0.8.37（设备热更新记录为 0.8.35→0.8.37，未安装 0.8.36），点击「检查更新」在 `menus/update.lua:779` 调用 `SHARED.services.update.checkForUpdateInteractive` 报 nil；根因是 0.8.37 服务化时 `install_apply` 只捕获 `local SHARED = env.SHARED`，未将 `api` 重新绑定到 `SHARED.services.update`，导致新方法注册到了 M.setup 传入的 boot api。该缺陷已在 0.8.38 修复并加入 `TC-275` 断言，当前 0.8.43 保留修复。本版另做防御性加固：`Async.get` 返回可取消句柄、新增 `Async.cancel(req)` 终止在途子进程并抑制回调，`cancel_about_fetch(self)` 清理定时器与在途请求，回调增加面板/token 守卫，`confirmUpdate` 加 `guard`；新增 `TC-281` 守护静态契约与运行时取消。服务总数保持 28，`XRead:` 方法保持 25，静态依赖边保持 675，依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39998 行（余量 2）。
+24. **v0.8.44 第三十一批漫画预取/回收/下载打开链路服务化**：`xread/feature/cache/comic_open.lua` 的 4 个 `XRead:` 方法（`_prefetchComicChapters`、`trimComicCache`、`_comicExtendIfNeeded`、`downloadComicAndOpen`）迁入新建 `SHARED.services.comic_open`，服务方法统一为 `api.*(self, ...)`；`pack.lua`、`quick/close.lua`、`session/open_chapter.lua`、`session/prefetch.lua`、`comic_open` 内部与 2 个 dev flow 全部改为显式服务调用，`api` 在 `install_comic_prefetch` 前声明避免预取函数捕获 nil。服务总数 28→29，`XRead:` 方法 25→21，静态依赖边保持 675、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39998 行（余量 2）。
 
-整体评价：**依赖矩阵与发布可复现性继续保持高水位，XRead 与静态依赖连续多批下降；v0.8.43 已保留 0.8.38 的 update 服务重新绑定修复并补上在途子进程取消与回调守卫，当前主要风险仍是 `menus/update.lua` 等变化热点大文件、剩余 25 个 `XRead:` 方法，以及生产代码仅余 2 行。**
+整体评价：**依赖矩阵与发布可复现性继续保持高水位，XRead 与静态依赖连续多批下降；v0.8.44 完成漫画预取/回收/下载打开链路服务化，当前主要风险仍是 `menus/update.lua` 等变化热点大文件、剩余 21 个 `XRead:` 方法，以及生产代码仅余 2 行。**
 
 ## 分层结构
 
@@ -245,11 +246,19 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 - **契约与棘轮**：`TC-58` 收紧为 `edges <= 675`、`methods <= 25`，7 个旧方法名加入已下沉名单；新增 `tests/cases/280_0842_arch_batch30.sh` 校验 7 个模块服务挂载与签名、生产/dev 旧调用清零、关键调用点、服务总数 28、版本 0.8.42、棘轮 675/25、生产行数上限与语法；适配 `94/99/112/215/216/237/106` 菜单与面板历史契约，并将 63 个测试脚本的版本断言统一升至 `0.8.42`。
 - **指标变化**：`XRead:` 方法数 32→25（净减 7，累计较 180 减少 155）；静态依赖边保持 675、依赖环 0、全层矩阵 violations=0；服务总数 27→28；生产 Lua 158 文件 / 39992 行（≤40000，余量 8）；lint 全通过。
 
+### 第三十一批：漫画预取/回收/下载打开服务化（v0.8.44）
+
+- **共享服务 `SHARED.services.comic_open`**：`feature/cache/comic_open.lua` 的 `_prefetchComicChapters`、`trimComicCache`、`_comicExtendIfNeeded`、`downloadComicAndOpen` 4 个方法迁为 `api.prefetchChapters(self, ...)`、`api.trimCache(self, ...)`、`api.extendIfNeeded(self, ...)`、`api.downloadAndOpen(self, ...)`；模块头合并 `local M, api = {}, {}` 并在 `install_comic_prefetch` 之前声明，避免函数捕获全局 nil。
+- **调用方收口**：`feature/cache/pack.lua` 经 `BC.SHARED.services.comic_open.trimCache` 调用（`Pack.init` 注入 `env.SHARED`）；`quick/close.lua`、`session/open_chapter.lua`、`session/prefetch.lua`、`comic_open` 内部与 `dev/autotest_flows.lua`、`dev/autotest_home_flow.lua` 全部改为显式服务调用；4 个旧 `function XRead:<name>` 与方法式调用清零。
+- **契约与棘轮**：`TC-58` 收紧为 `edges <= 675`、`methods <= 21`，4 个旧方法名加入已下沉名单；新增 `tests/cases/282_0844_arch_batch31.sh` 校验服务挂载与 4 个签名、`api` 声明顺序、生产/dev 旧调用清零、关键调用点、服务总数 29、版本 0.8.44、棘轮 675/21、生产行数上限与语法；适配 `92/103/135/175` 与历史 `methods<=21` 契约，将 65 个测试脚本版本断言统一升至 `0.8.44`。
+- **指标变化**：`XRead:` 方法数 25→21（净减 4，累计较 180 减少 159）；静态依赖边保持 675、依赖环 0、全层矩阵 violations=0；服务总数 28→29；生产 Lua 158 文件 / 39998 行（≤40000，余量 2）；lint 全通过。
+- **验证**：定向静态 PASS：`09_syntax`、`10_package_consistency`、`58_dependency_cycle_guard`、`78_production_slim`、`275`、`280`、`281`、`282`、`48`、`92`、`103`、`135`、`175`；运行时 `30_comic_open`、`105_comic_prefetch_runtime` PASS。按用户指令不执行全量回归。
+
 ## 主要架构机制
 
 ### 1. 组合根与装配模式
 
-`main.lua` 负责数据目录首启迁移、设置/缓存/网络客户端初始化、注册 KOReader 菜单、安装休眠/启动目标/预热生命周期，并通过 `core/plugin_host.lua` 的显式清单装配 core 与 feature 模块；跨层业务能力（`BookExport`、`ReadingStats`、`Net`、`AsyncHttp`、`WifiInfo`、`BackendProbe` 等）统一经组合根与 `Ctx` 注入。v0.8.33 起所有显式服务统一挂在 `SHARED.services`：`settings_log`、`book_settings`、`font`、`cache_admin`、`cache_ops`、`shelf`、`bg_cache`、`page_mode`、`server`、`boot`、`update`、`mem_guard`、`cover`、`reader_footer`、`comic_landing`、`reading_ops`、`local_books`、`catalog`、`prefetch`、`backend`、`home_ticker`、`reader_page`、`home`、`reader_close`、`toolbar_ui`、`open_book`、`open_chapter`、`menu_entries` 共 28 组，由各模块 setup 挂载，供跨层调用方直接取用；服务实现统一使用 `api.*(self, ...)` 签名。
+`main.lua` 负责数据目录首启迁移、设置/缓存/网络客户端初始化、注册 KOReader 菜单、安装休眠/启动目标/预热生命周期，并通过 `core/plugin_host.lua` 的显式清单装配 core 与 feature 模块；跨层业务能力（`BookExport`、`ReadingStats`、`Net`、`AsyncHttp`、`WifiInfo`、`BackendProbe` 等）统一经组合根与 `Ctx` 注入。v0.8.33 起所有显式服务统一挂在 `SHARED.services`：`settings_log`、`book_settings`、`font`、`cache_admin`、`cache_ops`、`shelf`、`bg_cache`、`page_mode`、`server`、`boot`、`update`、`mem_guard`、`cover`、`reader_footer`、`comic_landing`、`reading_ops`、`local_books`、`catalog`、`prefetch`、`backend`、`home_ticker`、`reader_page`、`home`、`reader_close`、`toolbar_ui`、`open_book`、`open_chapter`、`menu_entries`、`comic_open` 共 29 组，由各模块 setup 挂载，供跨层调用方直接取用；服务实现统一使用 `api.*(self, ...)` 签名。
 
 `plugin_host` 对依赖键做显式校验，是 `TC-243` 唯一允许按名动态穿透的入口；其他层的字符串模块名也必须满足 15 层依赖矩阵。矩阵与 `TC-243` 对 `panels`/`uikit` 采用双向精确棘轮，边数下降必须同步收紧，不能留下松弛余量。
 
@@ -289,7 +298,7 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 
 ### 1. XRead 上帝对象仍偏大
 
-`XRead` 仍有 **25 个方法**，同时承担插件宿主、设置读写入口、网络状态入口、页面控制器、业务服务定位器和生命周期宿主。v0.8.42 起 28 组显式服务挂在 `SHARED.services`，更新检查/启动管理 10 个方法、心跳/chrome 3 个方法、首页动作 8 个方法、关书/工具栏 UI 8 个方法、开书/切章 7 个方法与菜单入口/面板 7 个方法已迁入 `update` / `boot` / `home_ticker` / `reader_page` / `home` / `reader_close` / `toolbar_ui` / `open_book` / `open_chapter` / `menu_entries`，`feature_home`、`open_book`、`open_chapter` 与 7 个菜单入口模块的 `XRead:` 方法已清零；当前 `main.lua`（8）与 `feedback` / `comic_open`（各 4）、`settings_log`（3）是主要高密度方法区，`quick/close` 与 `reader_toolbar_ui` 仅剩生命周期入口，跨模块 `self` 隐式通信仍需继续收敛。
+`XRead` 仍有 **21 个方法**，同时承担插件宿主、设置读写入口、网络状态入口、页面控制器、业务服务定位器和生命周期宿主。v0.8.42 起 28 组显式服务挂在 `SHARED.services`，更新检查/启动管理 10 个方法、心跳/chrome 3 个方法、首页动作 8 个方法、关书/工具栏 UI 8 个方法、开书/切章 7 个方法与菜单入口/面板 7 个方法已迁入 `update` / `boot` / `home_ticker` / `reader_page` / `home` / `reader_close` / `toolbar_ui` / `open_book` / `open_chapter` / `menu_entries`，`feature_home`、`open_book`、`open_chapter` 与 7 个菜单入口模块的 `XRead:` 方法已清零；当前 `main.lua`（8）与 `feedback`（4）、`settings_log`（3）是主要高密度方法区，`quick/close` 与 `reader_toolbar_ui` 仅剩生命周期入口，跨模块 `self` 隐式通信仍需继续收敛。
 
 ### 2. 头部大文件集中在变化热点
 
@@ -335,7 +344,7 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 
 ### P1：继续收敛 XRead 至薄适配器
 
-- 继续审计剩余 25 个方法中只做转发、读取设置或局部回调的方法；优先处理 `main.lua`（8），以及 `feedback` / `comic_open`（各 4）、`settings_log`（3）；`feature_home`、`open_book`、`open_chapter` 与 7 个菜单入口模块已清零，`quick/close`（2）、`reader_page`（1）与 `reader_toolbar_ui`（1）保留生命周期入口并纳入回归守护。
+- 继续审计剩余 21 个方法中只做转发、读取设置或局部回调的方法；优先处理 `main.lua`（8），以及 `feedback`（4）、`settings_log`（3）；`feature_home`、`open_book`、`open_chapter` 与 7 个菜单入口模块已清零，`quick/close`（2）、`reader_page`（1）与 `reader_toolbar_ui`（1）保留生命周期入口并纳入回归守护。
 - 新功能默认不再定义 `function XRead:`；仅保留 KOReader 生命周期入口（`init`、`onExit`、`onCloseDocument`、`onEndOfBook`、`onReaderReady`、`onReaderSwipe` 等）和必要兼容委托。
 - 对设置读取类逻辑统一走小型 `core` 纯函数或显式配置对象，避免再往 `XRead` 增 getter/setter；服务化时注意像 `menus/test.lua` 这样后装配服务的调用时序。
 
@@ -345,22 +354,22 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 - 引入页面/会话统一 `open()` / `close()` / `dispose()` 与任务登记取消机制；关闭后禁止异步回调落地，休眠/唤醒统一恢复钩子。
 - 将版本基线、依赖边上限、`XRead:` 方法上限、`panels↔uikit` 棘轮集中到单一测试配置或共享常量，减少 `TC-58`/`TC-243`/历史契约的多处同步成本。
 
-## v0.8.43 发布基线
+## v0.8.44 发布基线
 
-- 版本号：`0.8.43`；lint 全通过：`setDirty=9 (baseline 35)`、`cross_feature=0`、`raw_full=0`、`raw_full_mode=0`、`pcall=0`、`schedule_in=6 (baseline 6)`、`bare_global=0`、`long_functions=0`、`shared_unknown=0`、`slash_require=0`、`guard_boilerplate=0`。
-- 生产包：158 文件、39998 行（≤40000，余量 2）；构建两次 tar/zip 与 sidecar md5 一致 `REPRODUCIBLE`（stamp `20261223-0900`）；`filelist.json` 含生成时间戳按构建目录取用；包一致性以发布产物与部署校验为准。
-- 静态与契约验证 PASS：`lint.sh` 全通过；`09_syntax`（161 Lua，bad=0）、`58_dependency_cycle_guard`（edges=675 / cycles=0 / methods=25 / dangling=0）、`78_production_slim`（lua=158 / lines=39998 / headroom=2）、`281_0843_update_fork_cancel`（静态 + 运行时 `async_http_cancel`），以及 `180_check_update_async`、`218_0781_contracts`、`274_0836_home_resume_night`、`280_0842_arch_batch30`；按用户指令不执行全量回归测试。
-- 定向运行时验证：已将 0.8.43 同步至模拟器部署目录并核对版本/关键文件一致；`TC-281` 运行时确认 AsyncHttp 请求取消后 `cancelled=true callback=false active=false`。按用户指令不执行全量回归测试。
-- 产物（`release/0.8.43/v1/`）：
-  - `xread.koplugin_v0.8.43_20261223-0900.tar.gz`，586787 B，md5 `5bb5cebfdb06737375a8c246cc448b46`
-  - `xread.koplugin_v0.8.43_20261223-0900.tar.gz.md5`，33 B，md5 `ebad9e9707d7af22e924b10ff16b9375`
-  - `xread.koplugin_v0.8.43_20261223-0900.zip`，712509 B，md5 `6a879551948f41167ce6ea49f452e8c4`
-  - `xread.koplugin_v0.8.43_20261223-0900.zip.md5`，33 B，md5 `aeb35325e9550a8397be28e0eddf32e3`
-  - `filelist.json`，292 B，md5 `bc2b217c6ee728f4dd656d80dad7875d`
-- 归档：NAS `plugin/` 与飞书 koplugin 已上传五件并回拉校验 md5/字节一致；飞书 token：tar `ZZfXbQuPyokAwExAdDMcHtrY6Dc`、tar.md5 `HCRebocreoAKipx5jx0cIibP659`、zip `Xekpb5cdUoMVQqxAbplcb7qE6Qh`、zip.md5 `AQz6bZWUhokBEQx6wlLcvm8L65c`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`。
+- 版本号：`0.8.44`；lint 全通过：`setDirty=9 (baseline 35)`、`cross_feature=0`、`raw_full=0`、`raw_full_mode=0`、`pcall=0`、`schedule_in=6 (baseline 6)`、`bare_global=0`、`long_functions=0`、`shared_unknown=0`、`slash_require=0`、`guard_boilerplate=0`。
+- 生产包：158 文件、39998 行（≤40000，余量 2）；`TC-58` 实测 `edges=675 / cycles=0 / methods=21 / dangling=0`；`panels↔uikit=19/0`；服务总数 29；构建两次 tar/zip 与 sidecar md5 一致 `REPRODUCIBLE`（stamp `20261223-0945`）；`filelist.json` 含生成时间戳按构建目录取用；包一致性以发布产物与部署校验为准。
+- 定向静态验证 PASS：`09_syntax`、`10_package_consistency`、`58_dependency_cycle_guard`、`78_production_slim`、`275_0837_arch_batch25`、`280_0842_arch_batch30`、`281_0843_update_fork_cancel`、`282_0844_arch_batch31`、`48_cache_base_guard`、`92_comic_open_stale_guard`、`103_comic_prefetch_cut`、`135_comic_page_prefetch_contract`、`175_cache_policy_unify`；按用户指令不执行全量回归测试。
+- 定向运行时验证：已将 0.8.44 同步至模拟器部署目录并核对源码/部署/包一致；`30_comic_open`（漫画页码/话号映射）与 `105_comic_prefetch_runtime`（漫画预取等待、取消与 quick 兜底）PASS；修复了首轮运行时暴露的 `api` 在 `install_comic_prefetch` 之后声明导致的 nil 问题后复测通过。
+- 产物（`release/0.8.44/v1/`）：
+  - `xread.koplugin_v0.8.44_20261223-0945.tar.gz`，586748 B，md5 `4e30b5d9a09ac9a498bacaee83b26435`
+  - `xread.koplugin_v0.8.44_20261223-0945.tar.gz.md5`，33 B，md5 `d7a801a777092d91c5eabf284de9ecac`
+  - `xread.koplugin_v0.8.44_20261223-0945.zip`，712451 B，md5 `adfdfc1d142de2e144280c1098bc5609`
+  - `xread.koplugin_v0.8.44_20261223-0945.zip.md5`，33 B，md5 `542cdc67576121454541ef1b60fc46f6`
+  - `filelist.json`，292 B，md5 `4c440b70cc575af12acc305275417c5e`
+- 归档：NAS `plugin/` 已上传五件并回拉字节/MD5 一致；飞书 koplugin 已上传五件并回拉字节/MD5 一致，token：tar `DYSmbWzHsodkktxB4fFcycB56yh`、tar.md5 `PzrobRChIot7IOxZ7zvcYySu6uc`、zip `YhDvbORI0ou1sex97eEcJEpx6Of`、zip.md5 `SzQFbcTj8opqoNxhUtncjDKi6dU`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`；架构分析文档覆盖更新为《xread-0.8.44-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）。
 
 ## 结论
 
-从 v0.8.5 到 v0.8.43，架构收敛的主线从“目录语义整理”推进到“跨层依赖清零 + 组合根注入 + XRead 瘦身 + 统一显式服务命名空间”：静态依赖边 688→675，依赖环 0，全层矩阵 violations=0，`XRead:` 方法 180→25，服务总数 28，生产代码 39998 行（余量 2），`panels↔uikit` 棘轮精确收紧到 19/0。
+从 v0.8.5 到 v0.8.44，架构收敛的主线从“目录语义整理”推进到“跨层依赖清零 + 组合根注入 + XRead 瘦身 + 统一显式服务命名空间”：静态依赖边 688→675，依赖环 0，全层矩阵 violations=0，`XRead:` 方法 180→21，服务总数 29，生产代码 39998 行（余量 2），`panels↔uikit` 棘轮精确收紧到 19/0。
 
-当前最大结构风险仍是 `menus/update.lua` 等变化热点大文件的物理拆分、剩余 25 个 `XRead:` 方法，以及 40000 行生产代码上限（余量 2）。下一批应按“先契约盘点、后物理拆分”的方式拆 `menus/update.lua`，并继续把 `main.lua`、`feedback` / `comic_open` 与 `settings_log` 中的设置/状态转发类方法从 `XRead` 剥离，同时保持依赖边、行数与结构棘轮只降不涨。
+当前最大结构风险仍是 `menus/update.lua` 等变化热点大文件的物理拆分、剩余 21 个 `XRead:` 方法，以及 40000 行生产代码上限（余量 2）。下一批应按“先契约盘点、后物理拆分”的方式继续收敛 `feedback` / `settings_log` 与 `main.lua` 中的转发类方法，并在拆分 `menus/update.lua` 前先迁移强耦合的路径/字符串契约，同时保持依赖边、行数与结构棘轮只降不涨。

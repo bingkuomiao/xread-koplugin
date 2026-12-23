@@ -213,8 +213,8 @@ local function trim_comic_cache(P, C)
     schedule_global_trim(P, C, book, around)
     return del or 0, freed or 0
 end
+local M, api = {}, {}
 local function install_comic_prefetch(XRead, SHARED)
--- 0.8.4：漫画预取取消下沉为 SHARED 领域回调，不再挂在 XRead 胖对象上。
 local function cancelComicPrefetch(reason)
     local job = SHARED._comic_job
     if not job then return end
@@ -240,7 +240,7 @@ local function cancelComicPrefetch(reason)
     Plog.dlog("comic_prefetch", "cancel reason=%s", tostring(reason))
 end
 SHARED.cancelComicPrefetch = cancelComicPrefetch
-function XRead:_prefetchComicChapters(book, chapters, from_index, count)
+function api.prefetchChapters(self, book, chapters, from_index, count)
     count = tonumber(count) or 1
     if count < 1 or type(chapters) ~= "table" then return end
     from_index = tonumber(from_index) or 1
@@ -388,7 +388,7 @@ function XRead:_prefetchComicChapters(book, chapters, from_index, count)
                     })
                     Plog.dlog("comic_prefetch", "chunk i=%d bytes=%d ok=%d fail=%d",
                         target, lfs.attributes(path, "size") or 0, okn, fail)
-                    guard(function() self:trimComicCache(book, target) end)
+                    guard(function() api.trimCache(self, book, target) end)
                     if SHARED.catalog_cache_notify then guard(SHARED.catalog_cache_notify) end
                 else
                     guard(os.remove, tmp)
@@ -406,16 +406,16 @@ function XRead:_prefetchComicChapters(book, chapters, from_index, count)
     pump()
 end
 end
-local M = {}
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
+    api = SHARED.services.comic_open or api; SHARED.services.comic_open = api
     local BOOK_DIR = Paths.bookDir()
     local bookCacheStem = env.bookCacheStem
     local fileSize = env.fileSize
     local readable_error_parts = env.readable_error_parts
     install_comic_prefetch(XRead, SHARED)
-    function XRead:trimComicCache(book, around, force)
+    function api.trimCache(self, book, around, force)
         if type(book) ~= "table" then return 0, 0 end
         local P = { ComicCache = ComicCache, ReadIndex = ComicReadIndex,
             stem_of = bookCacheStem, path_of = comicPathOf, BOOK_DIR = BOOK_DIR,
@@ -429,7 +429,7 @@ function M.setup(env)
         end
         return del, freed
     end
-    function XRead:_comicExtendIfNeeded(book, chapters, index, attempt)
+    function api.extendIfNeeded(self, book, chapters, index, attempt)
         attempt = tonumber(attempt) or 0
         if attempt > 5 then return end
         if type(book) ~= "table" or type(chapters) ~= "table" then return end
@@ -439,14 +439,14 @@ function M.setup(env)
         local cur = tonumber(SHARED.index) or tonumber(SHARED.doc_first) or 0
         if cur == tonumber(index) then
             Timer.fire("cache.comic", 30, function()
-                self:_comicExtendIfNeeded(book, chapters, index, attempt + 1)
+                api.extendIfNeeded(self, book, chapters, index, attempt + 1)
             end)
             return
         end
         Plog.dlog("comic_extend", "rebuild index=%d attempt=%d", index, attempt)
-        self:_prefetchComicChapters(book, chapters, index, 1)
+        api.prefetchChapters(self, book, chapters, index, 1)
     end
-    function XRead:downloadComicAndOpen(book, chapters, start_index, after_open)
+    function api.downloadAndOpen(self, book, chapters, start_index, after_open)
         start_index = tonumber(start_index) or 1
         if start_index < 1 then start_index = 1 end
         if type(chapters) ~= "table" or #chapters == 0 then return end
@@ -547,10 +547,10 @@ function M.setup(env)
                     guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
                 end
             end)
-            self:_prefetchComicChapters(book, chapters, last_ch + 1, batch)
+            api.prefetchChapters(self, book, chapters, last_ch + 1, batch)
             local prev_to = math.min(1, start_index - 1)
             if prev_to >= 1 then
-                self:_prefetchComicChapters(book, chapters,
+                api.prefetchChapters(self, book, chapters,
                     math.max(1, start_index - prev_to), prev_to)
             end
             do
@@ -560,7 +560,7 @@ function M.setup(env)
                 end
                 trim_queue(SHARED, SHARED._comic_job, math.max(0, batch), start_index, ranges)
             end
-            self:_comicExtendIfNeeded(book, chapters, start_index, 0)
+            api.extendIfNeeded(self, book, chapters, start_index, 0)
             if not ComicCache.packOk(path) then
                 Plog.dlogw("comic_open", "bad_pack index=%d", start_index)
                 guard(os.remove, path)
@@ -727,7 +727,7 @@ function M.setup(env)
         if cjob and not cjob.cancelled and cjob.key == pref_key then
             Plog.dlog("comic_open", "wait_prefetch index=%d pid=%s",
                 start_index, tostring(cjob.pid))
-            self:_prefetchComicChapters(book, chapters, start_index, 1)
+            api.prefetchChapters(self, book, chapters, start_index, 1)
             local ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2)
             trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })
             local visual = SHARED.comic_visual

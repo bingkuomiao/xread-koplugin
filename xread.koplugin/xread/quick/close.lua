@@ -165,7 +165,7 @@ function M.setup(env)
                     if SHARED.is_comic then
                         -- 0.7.15：关书必须立刻全扫（force），不能被预取节流窗口挡掉：
                         -- 离开这本书是最后一次收敛额度的时机，跳过去就等下次开书了。
-                        guard(function() self:trimComicCache(SHARED.book, idx, true) end)
+                        guard(function() SHARED.services.comic_open.trimCache(self, SHARED.book, idx, true) end)
                     end
                 end
             end

@@ -375,7 +375,7 @@ local function packComicRange(self, book, chapters, opts)
     -- 0.6.235：这一话落盘就按额度收一次，别攒到关书（关书前能涨到几百 MB）
     -- 0.7.15：开书首包走 force —— 这是「窗口刚挪位」的那一拍，必须真扫一次；
     -- 之后的预取落盘共用节流窗口，避免连落几话时在同一帧里叠三次全扫。
-    guard(function() self:trimComicCache(book, opts.first, true) end)
+    guard(function() BC.SHARED.services.comic_open.trimCache(self, book, opts.first, true) end)
     return total_img, total_ch, nil, not truncated
 end
 --- SHARED.open_path（换话时 onCloseDocument 清掉，队列死掉，下一话退回同步下载）；每次打开
@@ -384,7 +384,7 @@ end
 local install_remove, install_download, install_cache, install_comic
 --- 把 env 上的绑定落到模块内的 BC 表（setup 期调用一次）。
 function M.init(env)
-    BC.BOOK_DIR = Paths.bookDir()
+    BC.BOOK_DIR = Paths.bookDir(); BC.SHARED = env.SHARED
     BC.bookCacheStem = env.bookCacheStem
     BC.writeComicMark = env.writeComicMark
 end

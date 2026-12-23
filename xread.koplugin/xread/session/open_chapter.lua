@@ -240,7 +240,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
             -- 侧车预写必须等布局建好再做（end 落点要知道本话末页是第几页），
             -- 所以只透传意图，真正的写在 downloadComicAndOpen 的 openIt 里。
             self._comic_prime_land = land
-            return self:downloadComicAndOpen(book, chapters, index, after_open)
+            return SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)
         end
     end
     -- 就用 book 简介兜底，彻底避免目录点序章时 getBookContentRaw 取空 → 弹「没有获取到正文」。
@@ -302,7 +302,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
                 local urls = self.client:extractImageUrls(html)
                 if looksLikeComic(html, urls) then
                     writeComicMark(book, "images=" .. tostring(#urls))
-                    return self:downloadComicAndOpen(book, chapters, index, after_open)
+                    return SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)
                 end
             end
         end

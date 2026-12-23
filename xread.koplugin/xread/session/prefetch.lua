@@ -169,7 +169,7 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
     -- 标记文件，等于什么都没下——所以漫画翻到一半时其实一直没有真正预取。
     -- 这里先认漫画，直接交给 _prefetchComicChapters 整包下载相邻话。
     if (SHARED.is_comic or type(SHARED.comic_layout) == "table")
-        and type(self._prefetchComicChapters) == "function" then
+        and SHARED.services.comic_open and type(SHARED.services.comic_open.prefetchChapters) == "function" then
         local cs, ce = _currentChapterPageRange(ui, index)
         if cs and ce then
             local cmid = math.floor((cs + ce) / 2)
@@ -204,7 +204,7 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
                     Autotest.logf("comic_page_prefetch direction=%s index=%d page=%d target=%d",
                         dir > 0 and "down" or "up", index, pageno, ctarget)
                 end
-                self:_prefetchComicChapters(book, chapters, ctarget, 1)
+                SHARED.services.comic_open.prefetchChapters(self, book, chapters, ctarget, 1)
             end
         end
         return
