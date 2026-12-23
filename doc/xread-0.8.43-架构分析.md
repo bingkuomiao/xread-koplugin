@@ -44,9 +44,9 @@
 21. **v0.8.41 第二十九批开书与切章服务化**：`xread/session/open_book.lua` 的 4 个开书/切书覆盖层方法（`_cancelOpenBook`、`_fetchChapterListAsync`、`openBook`、`_closeSwitchOverlay`）迁入新建 `SHARED.services.open_book`；`xread/session/open_chapter.lua` 的 3 个切章/占位填充方法（`_beginChapterSwitch`、`openAtChapter`、`_watchPlaceholderFill`）迁入新建 `SHARED.services.open_chapter`；调用方与 3 个 dev flow 全部改为显式服务调用，服务内部互调改走 `api.*` 与 `SHARED.services.open_book._closeSwitchOverlay(self)`。服务总数 25→27，`XRead:` 方法 39→32，静态依赖边保持 675，生产行数 39986（余量 14）。
 
 22. **v0.8.42 第三十批菜单入口与通用面板服务化**：`menus/account.lua`、`cache.lua`、`more.lua`、`settings.lua`、`test.lua`、`update_wallpaper.lua` 与 `panels/more_panel.lua` 共 7 个菜单入口/面板方法（`showAccountManage`、`showCacheManage`、`showMorePanel`、`showSettings`、`showTestManage`、`syncWallpapers`、`showMoreListPanel`）迁入新建 `SHARED.services.menu_entries`，各菜单模块以共享 `api` 表扩展同一服务；`main.lua`、`home_screen`、`feature_home`、`menus/more`、`menus/server`、`menus/update`、`panels/book_settings_panel`、`reader_toolbar_ui` 及 dev flow 全部改为显式服务调用。服务总数 27→28，`XRead:` 方法 32→25，静态依赖边保持 675，生产行数 39992（余量 8）。
-23. **v0.8.43 检查更新异常退出修复（缺陷修复版，非架构批次）**：`net/async_http.lua` 的 `Async.get` 返回可取消请求句柄并新增 `Async.cancel(req)`，通过 `ffiutil.terminateSubProcess(pid)` 终止在途子进程、清理临时文件、置 `req.cancelled` 并抑制回调；`menus/update.lua` 新增 `cancel_about_fetch(self)`，在打开关于页与关闭/跳转检查更新前取消在途 `about_fetch` 定时器及 AsyncHttp 请求，回调增加面板存在与 token 守卫，`confirmUpdate` 调用加 `guard`；`dev/autotest_home_flow.lua` 新增 `async_http_cancel` flow；`TC-281` 守护静态契约与运行时取消行为。服务总数保持 28，`XRead:` 方法保持 25，静态依赖边保持 675，依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39998 行（余量 2）。
+23. **v0.8.43 检查更新异常退出修复（依据真机诊断包修正根因）**：真机 crash.log 显示故障版本实际为 v0.8.37（设备热更新记录为 0.8.35→0.8.37，未安装 0.8.36），点击「检查更新」在 `menus/update.lua:779` 调用 `SHARED.services.update.checkForUpdateInteractive` 报 nil；根因是 0.8.37 服务化时 `install_apply` 只捕获 `local SHARED = env.SHARED`，未将 `api` 重新绑定到 `SHARED.services.update`，导致新方法注册到了 M.setup 传入的 boot api。该缺陷已在 0.8.38 修复并加入 `TC-275` 断言，当前 0.8.43 保留修复。本版另做防御性加固：`Async.get` 返回可取消句柄、新增 `Async.cancel(req)` 终止在途子进程并抑制回调，`cancel_about_fetch(self)` 清理定时器与在途请求，回调增加面板/token 守卫，`confirmUpdate` 加 `guard`；新增 `TC-281` 守护静态契约与运行时取消。服务总数保持 28，`XRead:` 方法保持 25，静态依赖边保持 675，依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39998 行（余量 2）。
 
-整体评价：**依赖矩阵与发布可复现性继续保持高水位，XRead 与静态依赖连续多批下降；v0.8.43 补上检查更新链路的在途子进程取消与回调守卫，当前主要风险仍是 `menus/update.lua` 等变化热点大文件、剩余 25 个 `XRead:` 方法，以及生产代码仅余 2 行。**
+整体评价：**依赖矩阵与发布可复现性继续保持高水位，XRead 与静态依赖连续多批下降；v0.8.43 已保留 0.8.38 的 update 服务重新绑定修复并补上在途子进程取消与回调守卫，当前主要风险仍是 `menus/update.lua` 等变化热点大文件、剩余 25 个 `XRead:` 方法，以及生产代码仅余 2 行。**
 
 ## 分层结构
 
@@ -234,9 +234,9 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 
 ### 检查更新异常退出修复（v0.8.43）
 
-- **问题与定位**：真机反馈 0.8.36 点击「检查更新」必现异常退出；模拟器无法复现，未取得真机 crash.log。0.8.35→0.8.36 在 `menus/update.lua` 补齐 `local SHARED = env.SHARED` 后才真正启动 `AsyncHttp.get` 子进程；用户快速打开关于页再点检查更新时，前序 `about_fetch` 的在途 AsyncHttp 子进程未取消，叠加检查更新自身子进程，在低内存 Kindle 上形成多 fork 子进程并发风险。0.8.42 与 0.8.36 共享该路径。
-- **修复**：`net/async_http.lua` 返回请求句柄并增加 `Async.cancel(req)`（终止子进程、删临时文件、抑制回调，保留无 fork 同步退化）；`menus/update.lua` 在打开/关闭关于页时调用 `cancel_about_fetch(self)`，取消定时器与在途请求，回调增加面板/token 守卫，`confirmUpdate` 加 `guard`。
-- **测试与验证**：新增 `tests/cases/281_0843_update_fork_cancel.sh`，覆盖静态断言与运行时 `async_http_cancel`（`cancelled=true callback=false active=false`）；定向 PASS：`09_syntax`、`58_dependency_cycle_guard`（675/0/25/0）、`78_production_slim`（158 文件 / 39998 行 / 余量 2）、`10_package_consistency`、`218/180/274/280`、`281`；按用户指令不执行全量回归。修复效果仍待真机验证。
+- **问题与定位（诊断包已确认）**：`info.txt`/`_meta.lua` 显示设备版本为 `0.8.37`，`crash.log` 在 08:00 后多次记录 `plugins/xread.koplugin/xread/menus/update.lua:779: attempt to call field 'checkForUpdateInteractive' (a nil value)`；热更新记录为 `0.8.33→0.8.34→0.8.35→0.8.37`，设备未安装 0.8.36。根因是 0.8.37 服务化时 `install_apply = function(XRead, env, api)` 只做了 `local SHARED = env.SHARED`，没有执行 `api = SHARED.services.update or {}; SHARED.services.update = api`，复用了 `M.setup` 传入的 boot api 注册 `checkForUpdateInteractive`/`confirmUpdate`/`applyUpdateFlow`；菜单点击读取的 `SHARED.services.update` 中没有这些方法，调用即报 nil 并退出。
+- **修复**：0.8.38 已在 `install_apply` 重新绑定 `SHARED.services.update`，当前 0.8.43 保留该修复，`TC-275` 断言重新绑定、服务方法清单与菜单调用。0.8.43 另加防御性加固：`net/async_http.lua` 返回请求句柄并增加 `Async.cancel(req)`（终止子进程、删临时文件、抑制回调，保留无 fork 同步退化）；`menus/update.lua` 在打开/关闭关于页时调用 `cancel_about_fetch(self)` 清定时器与在途请求，回调增加面板/token 守卫，`confirmUpdate` 加 `guard`。
+- **测试与验证**：`TC-275` PASS（0.8.37 服务绑定契约）；新增 `tests/cases/281_0843_update_fork_cancel.sh`，覆盖静态断言与运行时 `async_http_cancel`（`cancelled=true callback=false active=false`）；定向 PASS：`09_syntax`、`58_dependency_cycle_guard`（675/0/25/0）、`78_production_slim`（158 文件 / 39998 行 / 余量 2）、`10_package_consistency`、`218/180/274/280`、`281`；按用户指令不执行全量回归。当前 0.8.43 已覆盖日志中的 nil 崩溃点，建议真机复验。
 
 ### 第三十批：菜单入口与通用面板服务化（v0.8.42）
 
