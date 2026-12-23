@@ -24,6 +24,7 @@ local WallClock = require("xread.core.timer")
 local wallClock = WallClock.now
 local MetaCache = require("xread.cache.meta_cache")
 local Repaint = require("xread.uikit.repaint")
+local Lifecycle = require("xread.core.lifecycle")
 local BookExport = require("xread.book.book_export")
 local ReadingStats = require("xread.book.reading_stats")
 local BackendProbe = require("xread.net.backend_probe")
@@ -38,9 +39,6 @@ local XRead = WidgetContainer:extend{
     version = LocalUtil.readPluginVersion(),
 }
 local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/xread.lua"
--- 0.7.62：首启把旧三处数据整体搬进 <data>/xread/，必须在任何模块取 Paths.bookDir()
--- 之前跑（LocalUtil.init、各 cache:new 都在下面），否则会先按旧路径建出空目录。
--- 迁移逻辑内联在此（不放 core/paths）：paths 是纯叶子契约，不得 require 项目内部模块或裸 pcall。
 do
     local data_dir = DataStorage:getDataDir()
     local guard = Err.scope("main", "main.migrateDirs").safe
@@ -58,7 +56,6 @@ do
             os.rename(old, new)
         end)
     end
-    -- 0.7.75：屏保壁纸目录 <data>/xread/wallpaper/，启动时确保存在（只建不覆盖）。
     guard(function() util.makePath(Paths.wallpaperDir()) end)
 end
 local BOOK_DIR = Paths.bookDir()
@@ -66,6 +63,7 @@ Paths.set(BOOK_DIR)
 local SHARED = require("xread.core.shared")
 local Context = require("xread.core.context")
 Context.setup(SHARED)
+SHARED.services.lifecycle = SHARED.services.lifecycle or Lifecycle
 -- 0.8.57：XRead 实例只保留 KOReader 宿主字段与 7 个生命周期入口；
 -- 设置/网络客户端/三套缓存等跨实例基础设施统一存入显式运行时服务。
 local RUNTIME_FIELDS = { settings = true, client = true, cover_cache = true,
@@ -121,14 +119,8 @@ local function hookMenuOrder(self)
         Safe.safe(moveItemAfter, m.tab_item_table, "xread", nil)
     end
 end
---- 0.7.64：KOReader 退出时把插件压在窗口栈上的自有页面一并关掉。
--- KOReader 的「退出」菜单走 broadcastEvent(Event:new("Exit")) → DeviceListener:onExit →
--- menu:exitOrRestart()，它只关 FileManager / ReaderUI，之后靠「窗口栈为空」让
--- UIManager 在下一轮 handleInput 自己 quit。插件的首页（xread_home）等全屏页是额外
--- 压在栈上的窗口，不跟着关就会一直兜住窗口栈 —— 表现就是「点退出没反应，还停在
--- 插件页面」。Exit 事件会广播给 UI 的模块（插件实例就是模块），这里只关带插件标记
--- 的窗口，FileManager / ReaderUI 仍由 KOReader 自己关。
 function XRead:onExit()
+    Lifecycle.close_all("exit")
     local owned = {}
     Safe.safe(function()
         for _, win in ipairs(UIManager._window_stack or {}) do

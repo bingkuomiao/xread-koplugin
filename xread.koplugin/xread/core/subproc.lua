@@ -55,9 +55,23 @@ function M.start(opts)
     end
     return pid
 end
+local function bind_cleanup(scope, pid, path)
+    if not scope or not scope.alive then return nil end
+    local entry = { done = false, fn = function()
+        Err.probe("misc", "subproc.scope_kill", ffiutil.terminateSubProcess, pid)
+        Err.probe("misc", "subproc.scope_reap", function() ffiutil.isSubProcessDone(pid, false) end)
+        if path then Err.probe("misc", "subproc.scope_remove", os.remove, path) end
+    end }
+    scope._cleanups = scope._cleanups or {}
+    scope._cleanups[#scope._cleanups + 1] = entry
+    return entry
+end
 -- 只等待 pid 退出的轻量轮询：供不写结果文件的后台任务复用；超时 kill 并回调 on_done。
 function M.watchPid(pid, opts)
     opts = opts or {}
+    local scope = opts.scope
+    if scope and not scope.alive then return end
+    local entry = bind_cleanup(scope, pid, nil)
     local interval = tonumber(opts.interval) or 0.5
     local max_tries, tries = tonumber(opts.max_tries) or 20, 0
     Poll.every(interval, function()
@@ -65,41 +79,46 @@ function M.watchPid(pid, opts)
         local done = false
         Err.probe("net", "net.poll", function() done = ffiutil.isSubProcessDone(pid, false) end)
         if done or tries >= max_tries then
+            if entry then entry.done = true end
             if not done then Err.probe("net", "net.kill", ffiutil.terminateSubProcess, pid) end
             if type(opts.on_done) == "function" then Err.safe("net", "net.done", nil, opts.on_done) end
             return false
         end
         return true
-    end, opts.first or interval)
+    end, opts.first or interval, scope)
 end
 function M.watch(pid, opts)
+    local scope = opts.scope
+    if scope and not scope.alive then return end
+    local entry = bind_cleanup(scope, pid, opts.path)
     local interval = tonumber(opts.interval) or 0.15
     local timeout = tonumber(opts.timeout) or 25
     local t0 = nowSec()
+    local function finish_poll() if entry then entry.done = true end return false end
     Poll.every(interval, function()
-        if opts.on_poll and opts.on_poll() == false then return false end
+        if opts.on_poll and opts.on_poll() == false then return finish_poll() end
         local text = M.read(opts.path)
         if text ~= nil then
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
             Err.probe("misc", "subproc.reap", function() ffiutil.isSubProcessDone(pid, true) end)
             opts.on_result(text)
-            return false
+            return finish_poll()
         end
         local alive = true
         Err.probe("misc", "subproc.alive", function() alive = not ffiutil.isSubProcessDone(pid, false) end)
         if not alive then
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
             if opts.on_fail then opts.on_fail(opts.exit_reason or "进程无响应", "exit") end
-            return false
+            return finish_poll()
         end
         if nowSec() - t0 > timeout then
             Err.probe("misc", "subproc.kill", ffiutil.terminateSubProcess, pid)
             Err.probe("misc", "subproc.reap2", function() ffiutil.isSubProcessDone(pid, false) end)
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
             if opts.on_fail then opts.on_fail(opts.timeout_reason or "连接超时", "timeout") end
-            return false
+            return finish_poll()
         end
         return true
-    end, opts.first or interval)
+    end, opts.first or interval, scope)
 end
 return M

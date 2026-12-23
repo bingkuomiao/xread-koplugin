@@ -1,7 +1,4 @@
 -- xread/session/prefetch.lua
--- 0.6.287（287-E）：预取族（从 main 搬出）。
--- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
--- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.prefetch")
@@ -23,6 +20,7 @@ local function cancelPrefetchCurrent(book, index, reason)
     local task = tasks[key]
     if not task then return false end
     tasks[key] = nil
+    if task._life_cleanup then task._life_cleanup.done = true end
     if task.pid and not task.done then
         guard(function() ffiutil.terminateSubProcess(task.pid) end)
         if reapSubProcessAsync then guard(function() reapSubProcessAsync(task.pid, 1) end) end
@@ -35,7 +33,6 @@ function api._prefetchRecentChapters(self, books, visible)
     if os.getenv("XREAD_NO_PREFETCH") == "1" then return end
     -- 新一代预取：上一轮排队中但还没发的请求全部作废（页面已换）
     self._prefetch_generation = (self._prefetch_generation or 0) + 1
-    -- 0.6.278：选取规则收口到 MetaCache:pickRecent（这里额外要求「有进度」，只预取正在读的那本）
     local target = self.meta_cache:pickRecent(books, nil, { only_started = true })
     local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
     -- 只问「新不新」，不把章节数组解出来：这一步在首页每次进入都会跑，
@@ -69,15 +66,10 @@ function api._precachePrevChapter(self, book, chapters, index)
         Plog.dlogd("precache_prev", "skip index=%d reason=cached", prev)
         return
     end
-    -- 0.7.19（缓存融合补齐）：与漫画 comic_open「开话即把 start_index-1 并入预取
-    -- 队列」对齐——只判「已缓存」，其余不再让路。旧实现走「同步网络任务调度器」
-    -- 的 2.5s 排期，那是为同步网络任务写的：_uiHasOverlay() 在阅读器里恒为真（顶层是
-    -- ReaderUI，不是首页/书架），于是每 1.5s 让路直到 60s 上限才执行；真机诊断包
-    -- 实测 14:02:37 schedule target=17 → 14:03:40 skip reason=left_book（63s），
-    -- 用户早已切书，上一章永远补不上（目录里在读章的上一章一直白底）。
-    -- 预取本身是 _prefetchCurrentContent 的子进程，不占 UI 线程，没有让路理由。
     Plog.dlog("precache_prev", "enqueue index=%d target=%d", index, prev)
     local tries = 0
+    local scope = D.Lifecycle.current("chapter") or D.Lifecycle.current("book")
+    if not scope then return end
     Poll.every(0.5, function()
         tries = tries + 1
         -- 只保留书/章一致性：真切走了由新开章自己的预热补它的上一章
@@ -106,7 +98,7 @@ function api._precachePrevChapter(self, book, chapters, index)
         Plog.dlog("precache_prev", "delegate index=%d target=%d", index, prev)
         api._prefetchAdjacentChapter(self, book, chapters, index, prev, "open_prev")
         return false
-    end, 0.2)
+    end, 0.2, scope)
 end
 function api._prefetchAdjacentChapter(self, book, chapters, index, target, reason)
     if not book or type(chapters) ~= "table" then return false end
@@ -163,11 +155,6 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
     local dir = 0
     if last and pageno > last then dir = 1 elseif last and pageno < last then dir = -1 end
     if dir == 0 then return end
-    -- 0.6.269：漫画的「读到一半预取相邻话」。
-    -- _currentChapterPageRange 已能按包内布局给出本话页范围，但再往下走的是小说那条
-    -- _prefetchAdjacentChapter（抓正文 HTML、写章节文本缓存），对 CBZ 只会写一个漫画
-    -- 标记文件，等于什么都没下——所以漫画翻到一半时其实一直没有真正预取。
-    -- 这里先认漫画，直接交给 _prefetchComicChapters 整包下载相邻话。
     if (SHARED.is_comic or type(SHARED.comic_layout) == "table")
         and SHARED.services.comic_open and type(SHARED.services.comic_open.prefetchChapters) == "function" then
         local cs, ce = _currentChapterPageRange(ui, index)
@@ -181,11 +168,6 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
                 self._page_prefetch_prev = true
                 ctarget = index - 1
             end
-            -- 0.6.271（#5）：按页预取只能补在「配置的前后窗口」里，绝不能越界：
-            -- 配置 batch 话（comic_chapters，默认 2）是用户在缓存设置里定的往后预取量，
-            -- 往前固定 1 话（0.7.12 起与保护窗口 reading-1 对齐，开书也不再补前两话）。
-            -- 越界多下的话会被 trim 立刻回收，反而把配置预取下来的那几话挤掉，
-            -- 看起来就像「按配置预取失效了」。ctarget 只会是 index±1，这里是防御性边界。
             local c_batch = tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2
             local c_back = 1
             if ctarget then
@@ -229,10 +211,6 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
         api._prefetchAdjacentChapter(self, book, chapters, index, index - 1, "page_up")
     end
 end
--- 0.7.24（P0-a）：取消某本书某章的在途当前章预取（云端改章时用：不白下旧目标章、
--- 不占 3 条任务槽）。只摘本表任务并 terminate + 异步回收子进程；子进程可能已落盘的
--- 缓存按章节 url 归属，不会变成脏缓存。
--- （已下沉，见上方 cancelPrefetchCurrent 注册）
 function api._prefetchCurrentContent(self, book, chapters, index, force)
     -- force=true：调用方（跳章 / 跨批续章）已经确定了目标章，不存在「云同步会改写
     -- start」的问题，必须预取，否则调用方只能同步抓正文 —— 真机上就是
@@ -250,6 +228,9 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
         return
     end
     local b, ch = book, chapters[index]
+    local L = D.Lifecycle
+    local book_scope = L.current("book") or L.acquire("book", "book")
+    if not book_scope or not book_scope.alive then return end
     local key = tostring(b.bookUrl or b.name or "") .. "#" .. tostring(index)
 -- 回收与判断对不上号，B 想复用槽又只能看 key 猜。现在按 key 取、按 key 清，超限时显式把最旧那条 terminate + 异步 waitpid，不留僵尸。
     local tasks = SHARED._prefetch_tasks
@@ -277,6 +258,13 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     end
     -- 记录任务：_openChapterPrefetched 据此非阻塞等待正文落盘，避免 UI 线程同步抓
     local task = { key = key, pid = pid, done = false, t = os.time() }
+    task._life_cleanup = L.add_cleanup(book_scope, function()
+        if task.done or SHARED._prefetch_tasks[key] ~= task then return end
+        SHARED._prefetch_tasks[key] = nil
+        task.done = true
+        guard(function() ffiutil.terminateSubProcess(pid) end)
+        guard(function() ffiutil.isSubProcessDone(pid, false) end)
+    end)
     -- 小表上限 3：超出时把最旧的一条清掉并显式回收子进程
     local count, oldest_key, oldest = 0, nil, nil
     for k, v in pairs(tasks) do
@@ -299,7 +287,7 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     Poll.every(0.2, function()
         if not ffiutil.isSubProcessDone(pid, false) then return true end
         task.done = true
-        -- 子进程写盘后主动刷新目录页灰底（若正好开着）
+        if task._life_cleanup then task._life_cleanup.done = true end
         if SHARED.catalog_cache_notify then Safe.safe(SHARED.catalog_cache_notify) end
         Plog.dlogd("prefetch_cur", "done index=%d hit=%s comic=%s", index,
             tostring(cache:has(book, index)), tostring(isComic(book)))
@@ -307,9 +295,12 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
             Autotest.log("prefetch current content done index=" .. tostring(index))
         end
         return false
-    end)
+    end, 0.2, book_scope)
 end
 function api._openChapterPrefetched(self, book, chapters, index, after_open, land)
+    local L = D.Lifecycle
+    local scope = L.current("chapter") or L.current("book")
+    if not scope or not scope.alive then return end
     -- 防止目录双击、续章回调重复排队两个轮询/子进程。
     local _pf_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
     local _pf_now = wallClock()
@@ -323,11 +314,11 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
     -- Trapper 上下文已结束，再 wrap 一层会让 openAtChapter 静默失败（真机表现为
     -- 「点一次书进不去，多点几次缓存命中走同步路径才行」）。这里用轻量 pcall 兜底即可。
     local function doOpen()
+        if not L.alive(scope) then return end
         local ok, err_id, err_text = guard(function()
             SHARED.services.open_chapter.openAtChapter(self, book, chapters, index, after_open, land)
         end)
         if not ok then
-            -- 0.7.19：第二个返回值是 E 号，弹给用户的必须是第三个人话原文
             logger.warn("xread openChapterPrefetched failed:", tostring(err_id), tostring(err_text))
             guard(function() ProgressToast.close() end)
             local body, hint = readable_error_parts(tostring(err_text or err_id))
@@ -372,7 +363,6 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         if self.chapter_cache:has(book, index, _hit_url) then
             clearTask()
             Plog.dlogd("open_chapter", "index=%d hit=prefetch wait=%.1fs", index, tries * 0.2)
-            -- 0.7.20（P2）：预取落盘等待进 first_frame 行，省得再从秒级日志里反推
             if self._open_e2e then
                 self._open_e2e.prefetch_ms = math.floor(tries * 0.2 * 1000)
             end
@@ -421,7 +411,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         end
         tries = tries + 1
         return true
-    end)
+    end, 0.2, scope)
 end
 -- ---------- 后台静默缓存 ----------
 local bgStep; SHARED.services.prefetch = api

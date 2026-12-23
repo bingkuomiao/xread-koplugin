@@ -1,7 +1,4 @@
 -- xread/session/open_book.lua
--- 0.6.287（287-E）：开书入口（从 main 搬出）。
--- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
--- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_book")
@@ -12,11 +9,6 @@ local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
 local Subproc = require("xread.core.subproc")
 local M, api = { start = nil }, {}
--- 0.7.19：开书云同步（云端读到哪一章）改子进程异步拉取。
--- 旧实现 fetchCloudChapterIndex 在主线程同步 getBookshelf（4s 超时），后端慢一点
--- 就白占 UI 线程；现在和预取当前章同款：fork 子进程拉书架、按行写临时文件，
--- 主线程只轮询最多 1.5s（期间界面可响应），拿不到就按本地进度开，不挡开书。
--- 缓存保留 60s：连续开几本书只拉一次书架。
 local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil }
 local CLOUD_TTL_S = 60
 local CLOUD_WAIT_MS = 1500
@@ -143,8 +135,6 @@ function M.setup(env)
 api._cancelOpenBook = function(self)
     self._opening_book = false
     self._open_cloud_gate = nil
-    -- 0.6.272（#2）：点下去就先上了漫画加载牌，登录失败/目录为空这些取消路径
-    -- 必须把牌收掉，否则整屏白牌会挂在屏幕上。
     guard(function() ComicPlate.close("cancel_open") end)
     local home = self._home_view
     if home and not home._miu_closed then
@@ -154,11 +144,10 @@ api._cancelOpenBook = function(self)
         end)
     end
 end
--- 0.7.22（P1）：空目录时的异步目录拉取。原来 continueOpen 里同步 getChapterList
--- （timeout 12s），后端慢/弱网会把 UI 线程冻住。请求丢子进程（与 _bgFetchChapters
--- 同一套请求体：getChapterList → meta_cache:putChapters），主线程每 0.2s 轮询
--- meta_cache（最长 15s）；成功 cb(chapters)，失败/超时 cb(nil)。无 fork 的老环境退回同步。
 api._fetchChapterListAsync = function(self, book, cb)
+    local L = D.Lifecycle
+    local scope = L.current("book") or L.acquire("book", "book")
+    cb = L.bind(scope, cb)
     local client, cache = self.client, self.meta_cache
     local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
         local ok, list = Err.probe("misc", "open_book.get_chapters", function()
@@ -178,34 +167,30 @@ api._fetchChapterListAsync = function(self, book, cb)
         return
     end
     local tries = 0
+    local entry = L.add_cleanup(scope, function()
+        Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
+        Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
+    end)
+    local function stop(result) if entry then entry.done = true end guard(cb, result) return false end
     D.Poll.every(0.2, function()
         local got = cache:getChapters(book, nil)
-        if type(got) == "table" and #got > 0 then
-            guard(cb, got)
-            return false
-        end
+        if type(got) == "table" and #got > 0 then return stop(got) end
         local alive = true
         guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
         if not alive or tries > 75 then
             if alive then guard(function() ffiutil.terminateSubProcess(pid) end) end
             guard(function() ffiutil.isSubProcessDone(pid, false) end)
             Plog.dlogw("open_book", "chapters_async_fail tries=%d alive=%s", tries, tostring(alive))
-            guard(cb, nil)
-            return false
+            return stop(nil)
         end
         tries = tries + 1
         return true
-    end)
+    end, 0.2, scope)
 end
 --- 开书。
 --- @param book 书架记录（带 durChapterIndex 等）
 --- @param opts 可选：opts.index = 明确要开的 1 基章节号（调用方已定章节时传）
 api.openBook = function(self, book, opts)
-    -- 0.7.13：开书目标章优先级 = 调用方显式指定 > 云端更靠后 > 本地进度。
-    -- 真机缺陷（12-14 22:45）：点封面打开《妖神记》，加载牌写着「第354话1」（内部 592），
-    -- 打开后却是「第32话 蝴蝶」——云端书架进度还停在旧设备留下的 32，而这里只要
-    -- cloud ~= start 就无条件覆盖。「进入拉取进度」的语义是「跟上其它设备读到的最新章」，
-    -- 不是「云端说什么就是什么」：云端只在比本地更靠后时接管，回退重读一律以本机为准。
     local explicit = tonumber(opts and opts.index)
     if explicit and explicit < 1 then explicit = nil end
     -- 探活、云同步和开章预取，和第一下抢同一路网络，真机表现为「点书后更久没反应」。
@@ -215,12 +200,8 @@ api.openBook = function(self, book, opts)
         return
     end
     Perf.begin("open_book")
-    -- 0.7.20（P2）：端到端「点击 → 用户真正看到首帧」。终点在
-    -- Repaint.on_after_paint（UIManager:_repaint 返回之后），不是 setDirty ——
-    -- e-ink 上标脏区不等于画出来，老埋点就是在这里量偏的。
     Perf.begin("first_frame")
     self._open_e2e = {}
-    -- 0.7.24（P0-b）：上次开书挂在首帧前的云端判定闸门（本次开书作废旧的）
     self._open_cloud_gate = nil
     -- 开书优先：先把「抢网络/抢 UI 线程」的后台任务全部停掉，再走网络取章节。
     -- 之前从书架点书慢，就是因为书架显示后还有一串目录预取、封面下载和
@@ -234,6 +215,15 @@ api.openBook = function(self, book, opts)
     -- 第一本的定时器会把第二本的守卫提前解除，导致后台任务插队抢网络。
     self._open_generation = (self._open_generation or 0) + 1
     local open_gen = self._open_generation
+    local L = D.Lifecycle
+    L.close_key("home", "open_book")
+    local scope = L.open("book", "book")
+    L.add_cleanup(scope, function()
+        if self._open_generation ~= open_gen then return end
+        self._opening_book = false
+        self._open_cloud_gate = nil
+        guard(function() ComicPlate.close("lifecycle_closed") end)
+    end)
     -- （实测 10~36s），原来固定 8s 就放开，用户看不到反馈再点一次，就会起第二个
     -- fork 写同一个 .part → rename 冲突 → 这一话整包白下（真机日志已复现）。
     -- 这里每 2s 复查一次，最多 80s 硬上限，子进程一收就立刻放开。
@@ -245,17 +235,15 @@ api.openBook = function(self, book, opts)
             guard(function() alive = not ffiutil.isSubProcessDone(job.pid, false) end)
             if alive and (ticks or 0) < 36 then
                 Timer.after(Timer.key_for(self, "open_book.comic_guard"), 2,
-                    function() releaseOpenGuard((ticks or 0) + 1) end)
+                    function() releaseOpenGuard((ticks or 0) + 1) end, scope)
                 return
             end
         end
         self._opening_book = false
     end
-    Timer.after(Timer.key_for(self, "open_book.comic_guard"), 8, function() releaseOpenGuard(0) end)
+    Timer.after(Timer.key_for(self, "open_book.comic_guard"), 8, function() releaseOpenGuard(0) end, scope)
     -- 记住最后一次打开的书：首页「最近阅读」卡片实时指向它（写进设置，重启后仍生效）
     self._last_open_book_url = tostring((book and book.bookUrl) or "")
-    -- 0.7.21（P1）：同一本书重复打开时跳过 saveSetting —— 内部每次 flush 落盘
-    -- 并记一条 setting 日志，值没变时反复写只增加开书路径上的同步 IO。
     if tostring(SHARED.services.settings_log.getSetting(self, "last_book_url") or "") ~= self._last_open_book_url then
         SHARED.services.settings_log.saveSetting(self, "last_book_url", self._last_open_book_url)
     end
@@ -275,13 +263,6 @@ api.openBook = function(self, book, opts)
     -- 序号命中的可能是目录刷新前的旧章，那种「已缓存」会让开书直接开错章。
     local _first_ch = type(chapters) == "table" and chapters[start] or nil
     local cached_first = self.chapter_cache:get(book, start, _first_ch and _first_ch.url) ~= nil
-    -- 0.6.272（#2）：漫画且首章不在本地（必然要联网下包）时，点下去立刻整屏换加载牌。
-    -- 旧行为要等探活 + 目录 + 下载分支才换白屏，这几秒里首页还挂在屏上，首页心跳/
-    -- 同步图标随手一刷，顶部就留下一条旧内容（真机看到「最上面一行残留」）。
-    -- key 与 feature_book_cache 里的牌一致（bookUrl#起始话），后来的 show 直接复用。
-    -- 0.7.14：牌按「点下去这一刻的起话」写标题。云端进度更靠后时会改 start，
-    -- 牌上还挂着本地旧话名——真机看到的「牌写第 354 话 1、实际读更靠后的话」。
-    -- 所以记下这一屏牌是不是本函数上的，云端接管后立刻改标题（见下方 newer 分支）。
     local plate_shown = isComic(book) and not cached_first
     if plate_shown then
         guard(function()
@@ -290,8 +271,6 @@ api.openBook = function(self, book, opts)
                 title = T(_("正在加载 %1"),
                     tostring((_first_ch and (_first_ch.title or _first_ch.name)) or _("正在打开"))),
                 sub = tostring(book.name or ""),
-                -- 0.6.273（#2）：这一刻章节还没读出来，旧写法（要求 SHARED.book 与
-                -- chapters 都在）永远不会成立 → 牌上点中间没反应。改走统一入口。
                 on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end,
             }
         end)
@@ -308,19 +287,15 @@ api.openBook = function(self, book, opts)
     end
     -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
     if not cached_first and chapters and not isComic(book) then
-        -- 0.7.24（P0-a）：正文预取不再被 sync_on_open 挡掉（旧写法传 explicit ~= nil，
-        -- 默认开书 force=false → prefetch_cur skip reason=sync_on_open，预取被顺延到
-        -- 云同步结论之后才起跑）。先按本地 start force 预取；若云端判定更靠后，
-        -- continueOpen 的 newer 分支会取消这条任务并对云端章重新 fork。
         if self._open_e2e then self._open_e2e.prefetch_ms = 0 end
         SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)
     end
-    -- 0.7.19：云端进度子进程提前起跑（与探活/正文预取并行），proceed 里只需等结果
     if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit and book and book.bookUrl then
         startCloudProgressFetch(self)
     end
     -- 云同步结论落定后的开书主体（cloud 为 1 基章节号或 nil）
     local function continueOpen(cloud, apply_cloud)
+        if not L.alive(scope) then return end
         if apply_cloud then
             -- use=true 只表示「云端更靠后、要接管」，不再用 cloud ~= start 判断
             local newer = cloud ~= nil and cloud > start
@@ -332,16 +307,12 @@ api.openBook = function(self, book, opts)
                 start = cloud
                 book.durChapterIndex = cloud - 1
                 if chapters and start > #chapters then start = #chapters end
-                -- 0.7.24（P0-a）：目标章被云端改写——取消按本地章起的在途预取（不白下
-                -- 一整章、不占任务槽），改对云端章 force 预取。
                 if _old_start ~= start and not isComic(book) then
                     guard(function() SHARED.cancelPrefetchCurrent(book, _old_start, "cloud_newer") end)
                     if chapters then
                         SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)
                     end
                 end
-                -- 0.7.14：牌已上屏（点书那一刻）就按接管后的话改标题，
-                -- 别让用户对着旧话名等一件不是它的事。
                 if plate_shown then
                     local pch = type(chapters) == "table" and chapters[start] or nil
                     guard(function()
@@ -365,6 +336,7 @@ api.openBook = function(self, book, opts)
             SHARED.services.bg_cache._bgFetchChapters(self, book, 1, 1)
         end
         local function openWith(list)
+            if not L.alive(scope) then return end
             if not list or #list == 0 then
                 SHARED.services.feedback.showInfo(self, _("目录为空"))
                 api._cancelOpenBook(self)
@@ -383,14 +355,14 @@ api.openBook = function(self, book, opts)
             openWith(chs)
             return
         end
-        -- 0.7.22（P1）：空目录不再在 UI 线程同步 getChapterList，改子进程拉 + 轮询缓存
         api._fetchChapterListAsync(self, book, function(list)
-            if self._open_generation ~= open_gen then return end
+            if self._open_generation ~= open_gen or not L.alive(scope) then return end
             if list and #list > 0 then chapters = list end
             SHARED.services.backend.runQuiet(self, function() openWith(list) end)
         end)
     end
     local function proceed()
+        if not L.alive(scope) then return end
         -- 已缓存首章本地直开：登录可能阻塞 1~3s，云端进度由子进程独立鉴权；未缓存仍先登录。
         if not cached_first then
             local login_ok = false
@@ -402,23 +374,16 @@ api.openBook = function(self, book, opts)
         end
         -- 进入同步：开书前主动拉一次云端进度，跟随其它设备读到的最新章。
         -- 失败/未开启时保持本地缓存位置，不影响开书。
-        -- 0.7.13：显式指定了章节就不拉——那是用户刚点的目录/封面，不能被云端顶掉。
         if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit then
-            -- 0.7.19：异步等云端进度（最多 1.5s，期间 UI 可响应）；拿不到按本地进度开
-            -- 0.7.20（P2）：这段等待单独计量，写进 first_frame 行（云同步是前置等待的大头）
             local _cloud_t0 = Perf.now_ms()
             local gate = self._open_cloud_gate
             if gate and gate.active then
-                -- 0.7.24（P0-b 路线乙）：本地已命中（cached_first）时不再先等云端再开书。
-                -- 先把本地章开起来、云端判定挂 waiter；首帧上屏前（feature_open_html
-                -- 的 resumeAndThen）由闸门判定：云端更靠后则当场接管目标章（屏仍冻结，
-                -- 只画云端章一次）；否则 / 超时按本地章正常上屏。
                 if self._open_e2e then self._open_e2e.sync_open = true end
                 gate.t0_ms = _cloud_t0
                 if not gate.kicked then
                     gate.kicked = true
                     awaitCloudChapterIndex(self, book, function(cloud)
-                        if self._open_generation ~= open_gen then return end
+                        if self._open_generation ~= open_gen or not L.alive(scope) then return end
                         if gate.resolved then return end
                         gate.resolved = true
                         gate.cloud = cloud
@@ -452,6 +417,7 @@ api.openBook = function(self, book, opts)
             end
             if self._open_e2e then self._open_e2e.sync_open = true end
             awaitCloudChapterIndex(self, book, function(cloud)
+                if not L.alive(scope) then return end
                 if self._open_e2e and _cloud_t0 then
                     self._open_e2e.cloud_ms = math.floor(Perf.now_ms() - _cloud_t0)
                 end
@@ -469,8 +435,6 @@ api.openBook = function(self, book, opts)
     if cached_first and chapters then
         -- 本地齐活：不探活、不等网络，直接开
         if Autotest.enabled() then Autotest.log("openbook_quick cached_skip_login=1") end
-        -- 0.7.24（P0-b 路线乙）：本章已缓存时给云端进度判定挂一道「首帧前闸门」，
-        -- 不再让 1.5s 的云端等待排在开书前面；详见 proceed 里的 gate 分支。
         if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit and book and book.bookUrl then
             self._open_cloud_gate = {
                 active = true, opened_local = false, resolved = false, cloud = nil,
@@ -484,11 +448,8 @@ api.openBook = function(self, book, opts)
     -- 需要联网：先 2.5s 探活。地址不通时立刻提示，不再让点书毫无反应地卡半分钟。
     SHARED.services.backend.withBackend(self, proceed, {
         on_fail = function(reason)
+            if not L.alive(scope) then return end
             api._cancelOpenBook(self)
-            -- 0.7.19 离网兜底：目录有缓存时仍把目录页打开。已缓存的章照常可读（走缓存直开），
-            -- 未缓存的章点了走占位页等联网。旧行为是直接取消，用户离线点一本目录早已
-            -- 缓存的书只得到一张「服务异常」，本地缓存白存着用不上。
-            -- 只认探活失败（中文原因）；proceed 抛错时 reason 是 E 号，不兜底。
             local probe_failed = tostring(reason or "") ~= ""
                 and not tostring(reason):match("^E[A-Z]%d%d%d%d$")
             if probe_failed and chapters and #chapters > 0 and not isComic(book) then
@@ -518,6 +479,5 @@ api._closeSwitchOverlay = function(self)
     end
 end
 -- ---------- 文档打开（无缝换章） → xread/feature/feature_open_html.lua ----------
--- 0.6.232：225 行的换文档流程已拆出（见模块头部注释），这里只保留委托。
 end
 return M

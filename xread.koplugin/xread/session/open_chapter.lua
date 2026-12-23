@@ -1,7 +1,4 @@
 -- xread/session/open_chapter.lua
--- 0.6.287（287-E）：开书/换章主链（从 main 搬出）。
--- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
--- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_chapter")
@@ -26,15 +23,13 @@ function M.setup(env)
         if fn then return fn(job) end
     end
 api._beginChapterSwitch = function(self, book, chapters, index)
+    local scope = D.Lifecycle.current("chapter")
     local token = {}
     self._chapter_switch_token = token
     local key = "chapter_switch"
     local title = type(chapters) == "table" and chapters[index] and chapters[index].title or nil
     local title_text = title and tostring(title) or ""
     local is_comic = isComic(book)
-    -- 0.6.267（问题归档 #3）：漫画开书/换话一律只留整屏加载牌（白屏「正在加载 第N话」），
-    -- 不再弹「切换章节 / 知道了」进度卡——那张卡要手动点掉，直接打断阅读。
-    -- 加载牌在 downloadComicAndOpen 里按「需要下载」时挂出，收牌在 after_open（新文档已画好）。
     if is_comic then
         if Autotest.enabled() then
             Autotest.logf("chapter_switch_key=%s comic_skip_toast=1", tostring(index))
@@ -43,10 +38,6 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     end
     local toast_book_key = tostring((book and (book.bookUrl or book.name)) or "")
     local toast_state_key = toast_book_key .. "#" .. tostring(index)
-    -- 0.6.229：漫画本地包通常 100~500ms 就打开，0.15s 就开始弹「切换章节」，
-    -- 用户连续翻页时会一话弹一次（还带「知道了」要手动点）。漫画延到 1.2s：
-    -- 本话打开完就 finish，卡片根本不会出现；只有真的慢（下载/弱网）才提示，
-    -- 且同一本书同一话整个会话只提示一次。
     local toast_delay = is_comic and 1.2 or 0.15
     -- 漫画标题本身就是「第9话」；再拼「第 9 章 · 」会变成「第9章 · 第9话」。
     -- 标题已经以「第…话/章/回/节/卷」开头时也只保留标题，小说同名标题同样适用。
@@ -92,8 +83,6 @@ api._beginChapterSwitch = function(self, book, chapters, index)
         ProgressToast.show(msg, {
             title = _("切换章节"),
             activity = _("加载中"),
-            -- 0.6.224：切章是核心同步加载，不设中止按钮；底部统一只留「知道了」。
-            -- 点击只收起卡片，切章继续静默执行，不打断加载。
             ack = true,
             key = key,
         })
@@ -102,14 +91,14 @@ api._beginChapterSwitch = function(self, book, chapters, index)
             Autotest.logf("chapter_switch_text=%s", msg)
             Autotest.log("chapter_switch_progress=1")
         end
-    end)
+    end, scope)
     -- 兜底：新文档一直没就绪/异常路径没走到 after_open，也不能让卡片常驻。
     Timer.after(Timer.key_for(self, "open_chapter.switch_timeout"), 12, function()
         if self._chapter_switch_token == token then
             Plog.dlogw("chapter_switch", "progress timeout index=%s", tostring(index))
             finish()
         end
-    end)
+    end, scope)
     return finish
 end
 api.openAtChapter = function(self, book, chapters, index, after_open, land)
@@ -127,27 +116,26 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         return
     end
     self._open_chapter_key, self._open_chapter_at = _open_key, _open_now
-    -- 0.6.214：切章等待卡片 + 落定后相邻章预取。after_open 仍只执行一次，
-    -- 先收进度卡，再跑调用方原回调，避免回调异常把卡片永久留在屏幕上。
+    local L = D.Lifecycle
+    local book_scope = L.current("book") or L.acquire("book", "book")
+    L.close_key("chapter", "open_chapter")
+    local scope = L.open("chapter", "chapter", book_scope)
     local _finish_switch = api._beginChapterSwitch(self, book, chapters, index)
     local _user_after_open = after_open
-    -- 0.6.214（rev2）：相邻章预取改由阅读进度触发，落定后不再起 2s/6s 定时器。
-    -- 当前章每页的页码变化都会走 _maybePrefetchAdjacentByPage。
     self._page_prefetch_chapter, self._page_prefetch_last = nil, nil
     self._page_prefetch_next, self._page_prefetch_prev = false, false
     after_open = function()
+        if not L.alive(scope) then return end
         _finish_switch()
         if _user_after_open then
             Err.safe("ui", "chapter.after_open", nil, _user_after_open)
         end
     end
-    -- 0.6.229：漫画快速通道会在下面提前 return 到 downloadComicAndOpen，
-    -- 落点包装必须在这里统一挂好；旧写法放在 HTML 分支末尾，漫画永远拿不到
-    -- land，结果顺着 sidecar 旧页码落到第 7/8 页（不是章首/章末）。
     if land == "start" or land == "end" then
         local _base_after = after_open
         after_open = function()
             if _base_after then Safe.safe(_base_after) end
+            if not L.alive(scope) then return end
             if isComic(book) then
                 -- 漫画换章后连续点击/滑动还有残余翻页事件，单靠一次 GotoPage 会被推走。
                 SHARED.services.comic_landing._armComicLanding(self, index, land)
@@ -234,11 +222,6 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         if has_cbz or isComic(book) then
             Plog.dlog("comic_open", "fast_path index=%d reason=%s bytes=%d", index,
                 has_cbz and "local_cbz" or "known_comic", fileSize(cbz_local))
-            -- 0.6.229（体验）：先把落点页写进侧车（docsettings.last_page），
-            -- KOReader 读侧车时会直接打开在该页——不再「先按上次读到的页画一帧、
-            -- 再被钉回目标页」闪一下。锁和 pin 仍保留，作为兜底。
-            -- 侧车预写必须等布局建好再做（end 落点要知道本话末页是第几页），
-            -- 所以只透传意图，真正的写在 downloadComicAndOpen 的 openIt 里。
             self._comic_prime_land = land
             return SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)
         end
@@ -277,11 +260,6 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         end
     end
     if not cached_first and not pre_intro_done and not ph_skip then
-        -- 0.7.22（P1）：这里原来在 UI 线程同步 getBookContentRaw（timeout=10），
-        -- 弱网/后端慢时点书/换章整屏冻 10s。改为「先开占位页 + 后台补」：
-        -- 起后台预取（fork 落 chapter_cache / 写漫画标记），当前先用占位页开文档，
-        -- 正文一落盘由 _watchPlaceholderFill 自动重开本章（漫画由子进程写标记后，
-        -- watch 侧认 isComic 改走漫画通道）。没有 fork 的老环境保留原同步兜底。
         local defer_ok = false
         guard(function()
             SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, index, true)
@@ -455,7 +433,6 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         local zero = math.max(0, index - 1)
         Plog.tlogd("sync.submit", "zero=%d via=open", zero)
         local client, meta_cache = self.client, self.meta_cache
-        -- 0.7.19：开章上报一并落盘标题口径章号（openAtChapter 的 chapters 成 upvalue）。
         local forked = SHARED.services.feedback.spawnNetTask(self, function()
             guard(function() client:saveBookProgress(book, zero) end)
             guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
@@ -467,7 +444,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
             Plog.dlogw("sync_open_report", "skip reason=no_fork chapter=%d", index)
             guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
         end
-    end)
+    end, scope)
     -- 开发验收：XREAD_AUTOTEST_JUMP=<章号> 首份文档真正打开（after_open）后再跳章；
     -- 旧写法固定 3s 后跳，首开慢时会和并发 switchDocument 撞车被吞掉。
     local jump_to
@@ -476,8 +453,6 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         if jump_to and jump_to > 0 then SHARED._autotest_jump_done = true end
     end
     -- 开书全程静默：不再弹「已就绪 X 章 / 正在打开」提示；剩余章节后台补，退出书籍即中断。
-    -- 0.7.44：后台补章也等 after_open 后再启动，避免子进程把后续章追加进正被
-    -- crengine 解析的 HTML（解析结果比 doc_last 多一章会让页脚错章）。
     local pending_bg_job
     if contig_end < bg_last then
         pending_bg_job = {
@@ -497,6 +472,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         local base_after_open = after_open
         after_open = function()
             if base_after_open then Safe.safe(base_after_open) end
+            if not L.alive(scope) then return end
             local job = pending_bg_job
             pending_bg_job = nil
             if SHARED.txt_path ~= path or SHARED.book ~= book then return end
@@ -505,7 +481,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
                 Timer.after(Timer.key_for(self, "open_chapter.autotest_jump"), 0.8, function()
                     local _jt = XUtil.resolveReadableIndex(chapters, jump_to, 1) or jump_to
                     api.openAtChapter(self, book, chapters, _jt, nil, "start")
-                end)
+                end, scope)
             end
         end
     end
@@ -523,7 +499,6 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     -- 取消还在排队的封面下载：让开书前的网络/事件循环不被封面任务占着
     self._cover_generation = (self._cover_generation or 0) + 1
 -- 目录点第 300 章可能落在 300 文件的上次页码（实测 58/58），pageChapterIndex 再算出 304 章 —— 用户看到「跳章不准、错章」。
--- 开书（恢复进度）不传 land，沿用 sidecar 续读页码；显式跳章才强制章首。0.6.229 起落点包装已上移到 openAtChapter 顶部（漫画快速通道共用），此处不重复。
     SHARED.services.open_html.open(self, path, after_open)
     if ph_skip then
         Plog.dlogw("placeholder_open", "index=%d path=%s", index, tostring(path))
@@ -531,6 +506,8 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     end
 end
 api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
+    local scope = D.Lifecycle.current("chapter")
+    if not scope then return end
     tries = (tries or 0) + 1
     if tries > 240 then
         Plog.dlogw("placeholder_fill", "give_up index=%s tries=%d", tostring(index), tries)
@@ -546,21 +523,17 @@ api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
     if filled then
         Plog.dlog("placeholder_fill", "ok index=%d tries=%d wait=%.1fs", index, tries, tries * 0.5)
     elseif comic then
-        -- 0.7.22（P1）：后台预取发现是漫画只写漫画标记、不写文本缓存；
-        -- 不认标记就会对着一屏占位文字白等满 120s。
         Plog.dlog("placeholder_fill", "comic_mark index=%d tries=%d wait=%.1fs", index, tries, tries * 0.5)
     end
     if filled or comic then
         guard(function() ProgressToast.close() end)
-        -- 0.7.22（P1）：占位补正文的重开不能被 0.6s 同章去重吞掉
-        -- （占位页开得快、缓存落得也快时，重开可能落在窗口内 → 占位页卡死）。
         self._open_chapter_key, self._open_chapter_at = nil, 0
         api.openAtChapter(self, book, chapters, index, nil, "start")
         return
     end
     Timer.after(Timer.key_for(self, "open_chapter.placeholder_fill"), 0.5, function()
         api._watchPlaceholderFill(self, book, chapters, index, path, tries + 1)
-    end)
+    end, scope)
 end
 end
 return M

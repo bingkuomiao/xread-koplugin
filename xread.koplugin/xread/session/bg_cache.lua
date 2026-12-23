@@ -1,7 +1,4 @@
 -- xread/session/bg_cache.lua
--- 0.6.287（287-E）：后台静默缓存（从 main 搬出）。
--- 搬移原则与 285/286 一致：函数体一字不改；main 的文件级局部改为本模块自己的
--- require 与模块级前向声明；装配走 plugin_host 的 FEATURE_SPECS，只吃 XRead 一个 token。
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.bg_cache")
@@ -19,7 +16,6 @@ function M.setup(env)
     local BOOK_DIR, api = Paths.bookDir(), {}
     local bgStep
     local startBg
-    -- 0.6.287：本段有两个 main 侧常量/函数跟着搬过来
     local BG_DIR_PREFETCH_MAX = 2
     -- 在途目录预取计数（原 main 的同名私有函数，随本段一起搬）
 local function _bgDirPrefetchCount()
@@ -45,7 +41,9 @@ SHARED.cancelBgDirPrefetch = cancelBgDirPrefetch
 function api._bgFetchChapters(self, book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
     local gen = self._prefetch_generation or 0
+    local scope = D.Lifecycle.current("home") or D.Lifecycle.current("book")
     SHARED.services.feedback.scheduleNetJob(self, delay, function()
+        if scope and not scope.alive then return end
         if (self._prefetch_generation or 0) ~= gen then return end
         if SHARED.open_path or self._opening_book then return end
         if not self.client.accessToken then return end
@@ -55,9 +53,6 @@ function api._bgFetchChapters(self, book, delay, refresh)
             Plog.dlogd("prefetch_dir", "skip book=%s reason=inflight", tostring(book and book.name))
             return
         end
-        -- 0.6.259：失败退避。目录拉取超时（换源/后端抖动）时旧实现每隔几秒重试一次，
-        -- 每次都往终端和日志刷一条 [ERR] + 20 行 traceback（真机表现为「循环打印」）。
-        -- 同一本书失败后 5 分钟不再试，用户开书时仍会同步重试，不影响可用性。
         local backoff_key = tostring((book and (book.bookUrl or book.name)) or "")
         local backoff = SHARED._bg_dir_fail or {}
         SHARED._bg_dir_fail = backoff
@@ -91,21 +86,36 @@ function api._bgFetchChapters(self, book, delay, refresh)
         -- 子进程一退出就顺手回收，不产生僵尸。失败无声，下次再补。
         SHARED._bg_dir_pids = SHARED._bg_dir_pids or {}
         SHARED._bg_dir_pids[pid] = book and tostring(book.name or "") or "?"
+        local entry
+        if scope and scope.alive then
+            entry = { done = false, fn = function()
+                if SHARED._bg_dir_pids then SHARED._bg_dir_pids[pid] = nil end
+                Safe.safe(ffiutil.terminateSubProcess, pid)
+                Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
+            end }
+            scope._cleanups = scope._cleanups or {}
+            scope._cleanups[#scope._cleanups + 1] = entry
+        end
         Poll.every(0.3, function()
             Perf.phase("prefetch_poll")
             if not ffiutil.isSubProcessDone(pid, false) then return true end
+            if entry then entry.done = true end
             if SHARED._bg_dir_pids then SHARED._bg_dir_pids[pid] = nil end
             if Autotest.enabled() then
                 Autotest.log("prefetch chapters done")
             end
             logger.info("xread prefetched chapters for", tostring(book.name))
             return false
-        end)
+        end, 0.3, scope)
     end)
 end
 local function scheduleBg(delay)
-    -- R5：新文件不许裸 scheduleIn；同一 key 再排会撤掉上一拍，正好是它原本的语义。
-    Timer.after("bg_cache.step", delay or 1.2, function() bgStep() end)
+    local job = BG.job
+    if not job then return end
+    local L = D.Lifecycle
+    local scope = L.current("book") or L.acquire("book", "book")
+    job.scope = scope
+    Timer.after("bg_cache.step", delay or 1.2, function() if BG.job == job then bgStep() end end, scope)
 end
 local function stopBg(reason)
     local job = BG.job
@@ -119,6 +129,7 @@ local function stopBg(reason)
     -- 只有真正退出书籍（onCloseDocument / closed book）才恢复。
     if not job then return end
     job.stopped = true
+    if job._life_cleanup then job._life_cleanup.done = true end
     -- 收掉抓取子进程（若还在跑），并真正回收（waitpid）避免僵尸。
     -- 原来只调 terminateSubProcess 而不再 waitpid：SIGKILL 之后内核不会自动
     -- 回收，defunct 条目会一直挂到 KOReader 退出。
@@ -131,7 +142,6 @@ local function stopBg(reason)
     logger.info("xread bg cache stop:", tostring(reason or ""),
         "cached to chapter", tostring(job.end_index))
 end
--- 0.6.286（286-C）：停止实现交给 bg_state——关书、换书、点缓存按钮都走同一个入口。
 BG.stop_impl = stopBg   -- 0.6.287：句柄归 bg_state，本段负责注册实现
 local function spawnWorker(job)
     local prog_file = job.path .. ".bgprog"
@@ -147,8 +157,6 @@ local function spawnWorker(job)
     end
     job.progress_file = prog_file
     local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
-        -- 0.6.298：子进程不碰 UI。fork 继承来的目录视图只是副本，写分片时的 onPut
-        -- 会让子进程白跑一遍签名 + 刷色；这里先摘掉回调，灰底推进交给主进程轮询。
         Safe.safe(job.cache.detachNotify, job.cache)
         local n_ok, n_fail, end_i = job.ok or 0, job.failed or 0, job.end_index or 0
         local function writeProg(next_i, done)
@@ -164,10 +172,6 @@ local function spawnWorker(job)
             local ch = job.chapters[i]
             local okc, content = Safe.safe(job.client.getBookContent, job.client, ch, job.book)
             if okc and type(content) == "string" and content ~= "" then
-                -- 0.6.295（#2）：必须带 ch.url 写分片。原来只传 4 个参数，分片首行没有
-                -- 「--xread:ch=<url hash>」身份头；chapter_cache:has 对无头分片按「未知身份
-                -- 放行」，目录重排/换源后同序号的旧分片仍被判「已缓存」，灰底虚报且散落在
-                -- 任意位置（用户看到的灰块不连续）。与主进程路径、open_chapter 保持同一口径。
                 Safe.safe(job.cache.put, job.cache, job.book, i, content, ch and ch.url)
                 local f = io.open(job.path, "a")
                 if f then
@@ -349,6 +353,12 @@ function startBg(job)
     end
     stopBg("replaced")
     BG.job = job
+    local L = D.Lifecycle
+    local scope = L.current("book") or L.acquire("book", "book")
+    job.scope = scope
+    job._life_cleanup = L.add_cleanup(scope, function()
+        if BG.job == job then stopBg("lifecycle_close") end
+    end)
     logger.info("xread bg cache start", tostring(job.next) .. ".." .. tostring(job.last),
         "path=" .. tostring(job.path))
     job.ok = job.ok or 0
@@ -468,7 +478,6 @@ local function primeComicSidecar(path, index, land)
     if not okds or not DocSettings then return end
     local ok2, ds = Safe.safe(DocSettings.open, DocSettings, path)
     if not (ok2 and ds and type(ds.data) == "table") then return end
-    -- 0.7.27：侧车目标页没变就不落盘，避免同话重开/重复预处理时无谓 flush。
     if tonumber(ds.data.last_page) == page then
         Plog.dlogd("comic_prime", "path=%s land=%s page=%d flush=skip",
             tostring(path:match("[^/\\]+$")), tostring(land), page)
@@ -516,9 +525,6 @@ function api.countCachedAhead(self, book, chapters, index)
 end
 -- ---------- 设置界面 ----------
 -- ---------- 书内设置 / 排版 / 同步 → xread/feature/feature_book_settings.lua ----------
--- ---------- 0.6.239（P0）：装配统一入口 ----------
--- 0.6.285（285-B）：feature 的依赖同样只注入真 token（见 plugin_host FEATURE_SPECS）。
--- 由 LocalUtil 派生的 18 个键在 host 侧统一展开，装配面从 25 键收到 8 键。
 XRead.pageChapterIndex = pageChapterIndex
 XRead.chapterTitleAgrees = chapterTitleAgrees
 -- 只删标记 + 清掉该书可能残留的「[图 N]」文本分片，正文下次打开走网络。

@@ -65,6 +65,7 @@ local function cancelComicPrefetch(reason)
     if not job then return end
     SHARED._comic_job = nil
     job.cancelled = true
+    if job._life_cleanup then job._life_cleanup.done = true end
     if job.pid then
         local pid = job.pid
         guard(ffiutil.terminateSubProcess, pid)
@@ -100,6 +101,14 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
     if not job then
         job = { key = key, book = book, chapters = chapters, queue = {}, order = {},
             cancelled = false, pid = nil, part = nil, worker_alive = false }
+        local LC = SHARED.services and SHARED.services.lifecycle
+        if LC then
+            local scope = LC.current("book") or LC.acquire("book", "book")
+            job.scope = scope
+            job._life_cleanup = LC.add_cleanup(scope, function()
+                if SHARED._comic_job == job then cancelComicPrefetch("lifecycle_close") end
+            end)
+        end
         SHARED._comic_job = job
     end
     for i = from_index, last do
@@ -246,7 +255,7 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             job.part = nil
             pump()
             return false
-        end)
+        end, 0.5, job.scope)
     end
     pump()
 end

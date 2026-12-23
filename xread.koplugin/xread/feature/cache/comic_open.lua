@@ -240,16 +240,20 @@ function M.setup(env)
         Plog.dlog("comic_open", "begin index=%d label=%s total=%d batch=%d budget=%ds limit=%d local=%s",
             start_index, _ch_label, total, batch, budget, pages_limit,
             tostring(lfs.attributes(path, "mode") == "file"))
+        local LC = SHARED.services and SHARED.services.lifecycle
+        local scope = LC and LC.acquire("book", "book")
         local open_ctx = {
             gen = tonumber(self._open_generation) or 0,
             path = tostring(path or ""),
             key = tostring(book.bookUrl or book.name or ""),
             index = start_index,
+            scope = scope,
         }
         self._comic_open_ctx = open_ctx
         local function still_current()
             return self._comic_open_ctx == open_ctx
                 and (tonumber(self._open_generation) or 0) == open_ctx.gen
+                and (not scope or LC.alive(scope))
         end
         local function drop_stale(where, why)
             guard(function() ComicPlate.close("stale") end)
@@ -303,7 +307,7 @@ function M.setup(env)
                     Plog.dlogw("sync_comic_report", "skip reason=no_fork index=%d", start_index)
                     guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
                 end
-            end)
+            end, open_ctx.scope)
             api.prefetchChapters(self, book, chapters, last_ch + 1, batch)
             local prev_to = math.min(1, start_index - 1)
             if prev_to >= 1 then
@@ -477,7 +481,7 @@ function M.setup(env)
                     return false
                 end
                 return true
-            end)
+            end, 0.4, open_ctx.scope)
         end
         local pref_key = tostring(book.bookUrl or book.name or "")
         local cjob = SHARED._comic_job
@@ -521,7 +525,7 @@ function M.setup(env)
                     return false
                 end
                 return true
-            end)
+            end, 0.4, open_ctx.scope)
             waitToast()
             return
         end
@@ -554,7 +558,7 @@ function M.setup(env)
                             return false
                         end
                         return true
-                    end)
+                    end, 0.4, open_ctx.scope)
                     waitToast()
                     return
                 end

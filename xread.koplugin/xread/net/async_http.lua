@@ -30,12 +30,18 @@ end
 function Async.get(url, opts, callback)
     opts = opts or {}
     local timeout = tonumber(opts.timeout) or Async.DEFAULT_TIMEOUT
-    local done, req = false, {}
+    local scope = opts.scope
+    local done, req, entry = false, {}, nil
+    if scope and not scope.alive then
+        req.cancelled, done = true, true
+        return req
+    end
     local function finish(err, code, body)
         if done then return end
         done = true
+        if entry then entry.done = true end
         if Async._active == req then Async._active = nil end
-        if req.cancelled then return end
+        if req.cancelled or (scope and not scope.alive) then return end
         if not callback then return end
         local ok_cb, e = Safe.safe(callback, err, code, body)
         if not ok_cb then logger.warn("xread async_http callback error:", tostring(e)) end
@@ -44,6 +50,7 @@ function Async.get(url, opts, callback)
         if done then return end
         req.cancelled = true
         done = true
+        if entry then entry.done = true end
         if Async._active == req then Async._active = nil end
     end
     if type(url) ~= "string" or url == "" then
@@ -82,12 +89,18 @@ function Async.get(url, opts, callback)
         if done then return end
         req.cancelled = true
         done = true
+        if entry then entry.done = true end
         if Async._active == req then Async._active = nil end
         Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
         Safe.safe(function() os.remove(path) end)
     end
+    if scope then
+        entry = { done = false, fn = function() Async.cancel(req) end }
+        scope._cleanups = scope._cleanups or {}
+        scope._cleanups[#scope._cleanups + 1] = entry
+    end
     Subproc.watch(pid, {
-        path = path, interval = .15, first = .1, timeout = timeout + 2,
+        path = path, interval = .15, first = .1, timeout = timeout + 2, scope = scope,
         exit_reason = "请求进程无响应", timeout_reason = "连接超时",
         on_result = function(text)
             if text:sub(1, 2) == "OK" then

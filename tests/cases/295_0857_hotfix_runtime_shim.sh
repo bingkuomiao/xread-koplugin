@@ -18,8 +18,8 @@ from xread_baseline import BASELINE, VERSION, VERSION_LINE
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert VERSION == "0.8.57" and VERSION_LINE in read("_meta.lua"), f"版本不一致: {VERSION}"
-assert BASELINE["prod_lines_baseline"] == 39967 and BASELINE["prod_lines_ceiling"] == 40000, "行数基线异常"
+assert VERSION == "0.8.58" and VERSION_LINE in read("_meta.lua"), f"版本不一致: {VERSION}"
+assert BASELINE["prod_lines_baseline"] == 39952 and BASELINE["prod_lines_ceiling"] == 40000, "行数基线异常"
 assert BASELINE["xread_methods_max"] == 7, "XRead 方法上限异常"
 
 content = read("xread/uikit/reader_toolbar_content.lua")

@@ -23,7 +23,6 @@ function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     SHARED.services.reader_close = api
-    -- 0.6.286（286-C）：句柄与停止入口都归 xread/bg_state，不再经 env 注入。
     local BG = require("xread.core.bg_state")
     local stopBg = BG.stop
     local pageChapterIndex = env.pageChapterIndex
@@ -36,10 +35,6 @@ function M.setup(env)
     local END_TURN_DEDUPE_SEC = Turn.DEDUPE_SEC
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
-    -- 0.7.18（P1）：显式退出（回书架 / 回首页）无条件清掉换文档标志。
-    -- 换文档失败（文件不存在 / 格式不支持）时 showReader 永不回调，若此时退出，
-    -- 残留的 doc_switching=true 会让 onCloseDocument 跳过进度提交、清缓存与会话释放。
-    -- 不能写在 onCloseDocument 顶部：换章（switchDocument 先 onClose）也会走那里。
     local function _clearDocSwitching(reason)
         if SHARED.doc_switching then
             SHARED.doc_switching = nil
@@ -50,19 +45,18 @@ function M.setup(env)
         -- force=true：onCloseDocument 触发时 ReaderUI 还在，Context.current(self).document 尚未销毁，
         -- 不能拿它当“仍在阅读”的判据；此时调用方已确认非换章。
         if not force and (SHARED.open_path or (Context.current(self) and Context.current(self).document)) then return false end
+        local LC = SHARED.services.lifecycle
+        if LC then
+            LC.close_key("chapter", "release:" .. tostring(reason))
+            LC.close_key("book", "release:" .. tostring(reason))
+        end
         local had_book = SHARED.book ~= nil
-        -- 0.6.217：离开阅读器即让漫画首开的异步轮询失效，旧书失败不再弹到新页面。
         self._comic_open_ctx = nil
-        -- 0.6.233：离开阅读器时加载牌必须一起收，不能把白牌留到首页/书架。
         guard(function() ComicPlate.close("release") end)
         -- 内重开书会继续被当成「换章中」。 递增 _chapter_turning_gen 同时让兜底定时器失效。
         if SHARED._chapter_turning then
             SHARED._chapter_turning_gen = (tonumber(SHARED._chapter_turning_gen) or 0) + 1
         end
-        -- 0.6.267：会话字段统一走 shared.clear_session（清单与 R8 契约同源）。
-        -- 原来这里只清 book/chapters/index/doc_*/_chrome_*/_end_turn_*/_chapter_turning，
-        -- open_path、is_comic、comic_layout、_comic_job、_prefetch_tasks、trace 等
-        -- 靠各自调用点零散收拾，漏一处就会把上一本的漫画态/页表带进下一本。
         SHARED.clear_session(reason)
         if had_book then
             Plog.dlog("state_release", "reason=%s", tostring(reason or ""))
@@ -78,12 +72,14 @@ function M.setup(env)
         -- 热加载（追加新章节后刷新同一个文件）不算退出书籍
         if SHARED.reloading then return end
         Timer.cancel("quick.footer_guard")
+        if SHARED.doc_switching and SHARED.services.lifecycle then
+            SHARED.services.lifecycle.close_key("chapter", "document_switch")
+        end
         -- 结算本次阅读会话（阅读记录），跳章切换文档时也会走这里，之后由 onReaderReady 重新计时
         if SHARED.read_start and SHARED.book then
             local elapsed = os.time() - SHARED.read_start
             SHARED.read_start = nil
             if elapsed > 0 and elapsed < 12 * 3600 then
-                -- 0.6.265（#15）：漫画 book.name 可能是内部哈希 id，优先书名，纯哈希不记。
                 local stat_name = SHARED.book.title or SHARED.book.name
                 if type(stat_name) == "string" and stat_name:match("^%x+$") and #stat_name >= 12 then
                     stat_name = nil
@@ -121,8 +117,6 @@ function M.setup(env)
             -- 退出同步：关书时把当前章上传到云端。放在清空 SHARED.index 之前， 失败静默（后端刚判定不可达时直接跳过，不让关书卡在网络超时上）。
             SHARED.services.book_settings.uploadProgressOnExit(self)
             -- 保证返回书架/首页时刚打开的书排在第一位。
-            -- 0.6.276：进度写入收口到 _commitReadProgress（回首页/回书架都会先调一次），
-            -- 这里再兜一次，任何关闭路径都不会把旧章节留在缓存里。
             if not SHARED.doc_switching then api._commitReadProgress(self) end
             SHARED.txt_path = nil
             SHARED.txt_size = nil
@@ -155,16 +149,11 @@ function M.setup(env)
                         local ttl_sec = ttl_days > 0 and (ttl_days * 86400) or 0
                         cc:gcSoon(tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_mb", 64)) or 64, nil, ttl_sec)
                     end)
-                    -- 0.6.280：封面缓存也按上限回收（原来只按删书清，长期只增不减）
                     local cov = self.cover_cache
                     if cov and cov.trim then
                         guard(function() cov:trim(32) end)
                     end
-                    -- 0.7.10：当前话号由 trimComicCache 内聚写入本地话号文件（开书落点/关书
-                    -- /预取落盘三处共用同一入口），这里不再单独写，避免多处口径漂移。
                     if SHARED.is_comic then
-                        -- 0.7.15：关书必须立刻全扫（force），不能被预取节流窗口挡掉：
-                        -- 离开这本书是最后一次收敛额度的时机，跳过去就等下次开书了。
                         guard(function() SHARED.services.comic_open.trimCache(self, SHARED.book, idx, true) end)
                     end
                 end
@@ -214,8 +203,6 @@ function M.setup(env)
             _endBookWaitToast(self)
             return true
         end
-        -- 0.6.236：续章必须从「屏上文档真正读到的最后一章」往后开，不能只看 doc_last （本地 TXT 一次拼多章，doc_last
-        -- 只记起点时下一批会重开本文件里已有的章）。
         local last_ch = math.max(tonumber(SHARED.doc_last) or 0, tonumber(SHARED.index) or 0)
         local total_ch = type(SHARED.chapters) == "table" and #SHARED.chapters or 0
         Plog.dlog("end_of_book", "doc_last=%s total=%s comic=%s size=%s",
@@ -343,11 +330,6 @@ function M.setup(env)
     end
     -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
     -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
-    --- 关书前把「最后读到第几章」写进书架缓存（0.6.276）。
-    -- 首页卡片读的是 meta_cache 的 durChapterIndex，而 closeBookToHome 会先
-    -- showHome 再关文档：旧实现只在 onCloseDocument 里写缓存，首页已经按旧值
-    -- 建好了，卡片就停在上一章。这里在重建首页/书架之前先落一次，之后
-    -- onCloseDocument 再兜一次，两条路径都是同一份口径。
     api._commitReadProgress = function(self)
         if not SHARED.book or SHARED.doc_switching then return nil end
         local idx = tonumber(SHARED.index) or 1
@@ -367,14 +349,11 @@ function M.setup(env)
         SHARED.index = idx
         local url = tostring(SHARED.book.bookUrl or SHARED.book.name or "")
         if url ~= "" and self.meta_cache then
-            -- 0.7.19：把当前目录（标题口径）随进度落盘，供首页 hero 卡直接读章号。
-            -- 这里在主进程、SHARED.chapters 配属当前书（openAtChapter 处成对赋值）。
             local chapters = SHARED.chapters
             guard(function()
                 self.meta_cache:updateShelfProgress(url, idx - 1, os.time(), chapters)
             end)
         end
-        -- 0.7.45：关书/回首页自动上报最后进度（子进程，不阻塞关书；同一进度只报一次）
         local bk = SHARED.book
         if bk and url ~= "" and self.client and self.client.accessToken then
             local mark = url .. "#" .. tostring(idx)
@@ -396,9 +375,7 @@ function M.setup(env)
         if Autotest.enabled() then
             Autotest.log("close_book_to_shelf done")
         end
-        -- 0.6.217：离开阅读器立即让漫画首开轮询失效。
         self._comic_open_ctx = nil
-        -- 0.6.276：先落进度再重建书架，否则书架/首页按旧缓存渲染，卡片落后一章。
         _clearDocSwitching("shelf")
         api._commitReadProgress(self)
         local ui = Context.current(self)
@@ -426,11 +403,6 @@ function M.setup(env)
         end)
     end
     -- 返回我的首页：与 closeBookToShelf 同思路——先把首页盖到最上层，再关书， 避免关书露出文件管理器闪现。供正文工具栏顶部「首页」按钮使用。
-    -- 0.7.87：KOReader 的 Screensaver:setup() 只认 ReaderUI.instance 或
-    -- FileManager.instance。用 onClose 直接关 ReaderUI 后两者都为 nil，回首页再
-    -- 休眠就会「Screensaver called without UI instance, skipped」：屏幕变暗但
-    -- 不显示屏保、触摸也失效。所以关书后必须在首页下方补回一个常驻 FileManager
-    -- 实例（不置顶、不触发额外绘制），并把首页抬回它上方。
     local function ensureFileManagerBase(ui, file)
         local FM
         guard(function() FM = require("apps/filemanager/filemanager") end)
@@ -450,10 +422,6 @@ function M.setup(env)
             action
     end
     api.closeBookToHome = function(self, direct)
-        -- 0.6.267（问题归档 #2）：从「我的书架」页开的书，向前翻页/返回时应当一步回到
-        -- 书架，而不是「先落到首页、几秒后再切书架」（日志 home_return_after top_home=true
-        -- → 3s 后 home_shelf_page to_shelf first，中间那帧首页就是用户看到的闪现）。
-        -- 工具栏「首页」按钮传 direct=true，仍按用户意愿直返首页，不受影响。
         if not direct and SHARED.shelf_view and not SHARED.shelf_view._miu_closed
             and UIManager:isWidgetShown(SHARED.shelf_view) then
             Plog.dlog("home_return", "skip_home book_from_shelf=1")
@@ -462,21 +430,13 @@ function M.setup(env)
         if Device.input and Device.input.inhibitInputUntil then
             Device.input:inhibitInputUntil(0.8)
         end
-        -- 0.6.217：离开阅读器立即让漫画首开轮询失效。
         self._comic_open_ctx = nil
         local function do_return_home()
             local ui = Context.current(self)
             SHARED.services.home_ticker.stopHomeTicker(self)
-            -- 0.6.215：返回首页不再先关掉现有首页。 旧实现先 close(_home_view) + MiuiHome.close() + 置 nil，再
-            -- showHome()； 此时 showHome 必然走「首次进入」骨架屏分支：先挂 Skeleton、0.15s 后才 真正建首页。随后 ui:onHome() 又会把
-            -- KOReader 文件管理器拉到栈顶， 于是关书后的第一帧画的是原生书架，等首页建好才盖回去（用户看到的闪现）。 保留阅读期间停在栈里的首页，showHome
-            -- 就能原地更新并同步就绪； 即使首页已不存在，showHome 也会先挂 Skeleton，仍是一层插件自己的全屏页。
             local home_before = self._home_view
             local home_before_shown = home_before and not home_before._miu_closed
                 and UIManager:isWidgetShown(home_before) or false
-            -- 0.6.217：返回首页不显示「正在恢复书架…」骨架。直接置 skip 标志让 showHome 在 ReaderUI 仍盖满屏幕时同步建好；没有首页实例也不再先挂
-            -- 骨架屏再等 0.15s，避免关书第一帧露出骨架页。
-            -- 0.6.276：showHome 在 ReaderUI 关文档之前执行，先落进度，首页才会读到最后一章。
             _clearDocSwitching("home")
             api._commitReadProgress(self)
             local prev_skip = self._home_skip_skeleton
@@ -511,7 +471,6 @@ function M.setup(env)
                 Autotest.flush()
             end
             if home_ready then
-                -- 0.7.87：onClose 之后补齐底座 FileManager 实例（见 ensureFileManagerBase 注释）。
                 local fm_base, fm_shown, fm_action = ensureFileManagerBase(ui, doc_file)
                 local reader_live = false
                 guard(function()

@@ -27,7 +27,7 @@ def read(rel):
     return (root / rel).read_text(encoding='utf-8')
 
 poll = read('xread/core/poll.lua')
-check('function M.every(interval, step, first)' in poll, 'poll.lua 未提供 M.every(interval, step, first)')
+check('function M.every(interval, step, first, scope)' in poll, 'poll.lua 未提供 M.every(interval, step, first, scope)')
 check('require("ui/uimanager")' in poll, 'poll.lua 未接 ui/uimanager')
 # 0.6.259：poll.lua 允许且只允许 require xread.core.err —— step 抛错时「记一次 + 停止轮询」，
 # 不然异常会从定时器回调冒到 UIManager（弹框 + 拆阅读器）。err 本身只依赖 logger，不引入环。

@@ -1,0 +1,114 @@
+-- xread/core/lifecycle.lua — 0.8.58 统一页面生命周期协议。
+-- 页面/会话打开时创建 scope；Timer/Poll/Subproc/AsyncHttp 绑定 scope。关闭页面、切章、
+-- 关书、休眠时 scope 失效并撤销在途任务，迟到回调按 alive 静默丢弃。
+local M = {}
+local seq, gen = 0, 0
+local stats = { opened = 0, closed = 0, cleanups = 0, skipped = 0 }
+local active = {}
+M.suspended = false
+function M.epoch() return gen end
+function M.alive(scope)
+    return type(scope) == "table" and scope.alive == true and scope.gen == gen
+end
+local function close_scope(scope, reason)
+    if not scope or not scope.alive then return 0 end
+    scope.alive, scope.reason = false, reason or "close"
+    local n = 0
+    for _, child in ipairs(scope.children) do
+        if child.alive then n = n + close_scope(child, scope.reason) end
+    end
+    scope.children = {}
+    for i = #scope._cleanups, 1, -1 do
+        local e = scope._cleanups[i]
+        if e and not e.done then
+            e.done = true
+            if type(e.fn) == "function" then
+                n = n + 1
+                stats.cleanups = stats.cleanups + 1
+                e.fn(scope)
+            end
+        end
+    end
+    scope._cleanups = {}
+    local siblings = scope.parent and scope.parent.children
+    if siblings then
+        for i = #siblings, 1, -1 do
+            if siblings[i] == scope then table.remove(siblings, i) end
+        end
+    end
+    if active[scope.key] == scope then active[scope.key] = nil end
+    scope.parent = nil
+    stats.closed = stats.closed + 1
+    return n
+end
+function M.current(key)
+    local s = active[tostring(key or "")]
+    if s and s.alive and s.gen == gen then return s end
+end
+function M.open(key, kind, parent)
+    key = tostring(key or kind or "page")
+    if active[key] then close_scope(active[key], "replace") end
+    if type(parent) == "string" then parent = active[parent] end
+    if parent and not M.alive(parent) then parent = nil end
+    seq = seq + 1
+    local scope = { id = seq, key = key, kind = kind or key, gen = gen,
+        prefix = "life:" .. tostring(seq) .. ":", alive = not M.suspended,
+        parent = parent, children = {}, _cleanups = {} }
+    if not scope.alive then scope.reason = "suspended"; return scope end
+    if parent then parent.children[#parent.children + 1] = scope end
+    active[key] = scope
+    stats.opened = stats.opened + 1
+    return scope
+end
+function M.acquire(key, kind, parent)
+    if type(parent) == "string" then parent = active[parent] end
+    if parent and not M.alive(parent) then parent = nil end
+    local cur = active[key]
+    if cur and M.alive(cur) and cur.parent == parent then return cur end
+    return M.open(key, kind, parent)
+end
+function M.bind(scope, fn)
+    if type(fn) ~= "function" or not scope then return fn end
+    return function(...)
+        if not M.alive(scope) then stats.skipped = stats.skipped + 1; return nil end
+        return fn(...)
+    end
+end
+function M.add_cleanup(scope, fn)
+    if not M.alive(scope) or type(fn) ~= "function" then return nil end
+    local entry = { done = false, fn = fn }
+    scope._cleanups[#scope._cleanups + 1] = entry
+    return entry
+end
+function M.close(scope, reason)
+    if type(scope) == "string" then scope = active[scope] end
+    return close_scope(scope, reason)
+end
+function M.close_key(key, reason) return close_scope(active[key], reason) end
+function M.close_all(reason)
+    local list, n = {}, 0
+    for _, scope in pairs(active) do list[#list + 1] = scope end
+    for i = 1, #list do
+        if list[i].alive then n = n + close_scope(list[i], reason) end
+    end
+    return n
+end
+function M.suspend(reason)
+    if M.suspended then return 0 end
+    M.suspended = true
+    gen = gen + 1
+    return M.close_all(reason or "suspend")
+end
+function M.resume()
+    M.suspended = false
+    gen = gen + 1
+    return true
+end
+function M.stats()
+    local n = 0
+    for _ in pairs(active) do n = n + 1 end
+    return { epoch = gen, suspended = M.suspended, active = n,
+        opened = stats.opened, closed = stats.closed,
+        cleanups = stats.cleanups, skipped = stats.skipped }
+end
+return M

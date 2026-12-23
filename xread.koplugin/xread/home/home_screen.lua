@@ -14,7 +14,6 @@ local BookMap = require("xread.uikit.book_map")
 local Perf = require("xread.core.perf")
 -- 依赖倒置：首页层把顶栏原地更新能力注册给 core/activity_status，core 不再反向 require home。
 ActivityStatus.set_home_updater(MiuiHome.update_header)
--- 0.6.260：首页「本周统计」跨重建复用（TTL 60s，见构建主体）
 local _week_stats_cache, _week_stats_at
 local logger = require("logger")
 local Err = require("xread.core.err")
@@ -23,10 +22,11 @@ function M.setup(env)
     local SHARED = env.SHARED
     local api = SHARED.services.home or {}; SHARED.services.home = api
     api.showHome = function(self, page)
+        local LC = SHARED.services.lifecycle
+        local lscope = LC and LC.acquire("home", "home")
         if type(self.hideKindleStatusBar) == "function" then
             Err.safe("main", "home.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
         end
-        -- 0.6.212：首次进入首页且无首页实例时先给一帧骨架屏，下一拍再同步构建；翻页/刷新/返回已有首页走原路径。
         if not self._home_view and not self._home_skip_skeleton
             and not self._home_skeleton_pending then
             local Skeleton = require("xread.uikit.skeleton")
@@ -45,7 +45,7 @@ function M.setup(env)
                         logger.warn("xread home build after skeleton failed:",
                             tostring(err_build), tostring(err_build_text))
                     end
-                end)
+                end, lscope)
                 return
             end
         end
@@ -87,7 +87,7 @@ function M.setup(env)
                             -- 无法 fork 时跳过本轮后台刷新，绝不在 UI 线程同步拉书架。
                             return
                         end
-                    end)
+                    end, lscope)
                 end
             end
         end
@@ -137,7 +137,6 @@ function M.setup(env)
             return
         end
         self._shelf_books = books
-        -- 0.7.85：首页预览跟随书架布局：4x4 用 4 列×2 行（最多 8 本），3x3 用 3 列×1 行（最多 3 本）。
         local shelf_cols = Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))
         local shelf_home_rows = (shelf_cols == 3) and 1 or 2
         local per_page = shelf_cols * shelf_home_rows
@@ -153,7 +152,6 @@ function M.setup(env)
         end
         local layout = Layout.shelf(#page_books)
         local show_n = #page_books
-        -- 0.6.260：预取不参与首帧，挪到首页上屏之后再跑（原来占首帧 10–15ms）。
         local defer_books, defer_page_books = books, page_books
         seg("prefetch")
         local cover_paths = SHARED.services.cover.prepareCovers(self, page_books, 1, show_n, layout, true)
@@ -163,7 +161,6 @@ function M.setup(env)
         -- hero = 最近读的书：按最后阅读时间（durChapterTime）挑，没有时间信息的老数据
         -- 才回退到章节号。用章节号时，上月读到第 500 章的书会一直霸占首页卡片，
         -- 而昨天读到第 3 章的根本不会出现。
-        -- 0.6.278：选书规则收口到 MetaCache:pickRecent（原来这里、feature_home、main 各一份）。
         local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
         local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
         -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
@@ -181,13 +178,11 @@ function M.setup(env)
         -- 右侧区域：上面时钟，下面本周阅读记录（每天打卡）
         local week_stats = {}
         seg("hero_stats")
-        -- 0.6.289：getHomeStats 整库扫描旧值先上屏+后台重算，进程首次才同步算；60s 内复用。
         local now_s = os.time()
         local fresh = _week_stats_cache and _week_stats_at and (now_s - _week_stats_at <= 60)
         if not fresh then
             _week_stats_at = now_s   -- 先盖时间戳，避免同一轮多次重建重复排队
             do
-                -- 0.7.59：扫描改空闲调度（上屏后 0.8s 无操作才跑，最多等 5s），避开「刚出首页就点书」那一拍。
                 local stats_self = self
                 self._scheduleIdle("home.week_stats", function()
                     Safe.safe(function()
@@ -195,12 +190,10 @@ function M.setup(env)
                         -- 算完只原位替换「本地阅读」卡片，不重建整页
                         Safe.safe(function()
                             local hv = stats_self._home_view
-                            -- 0.6.289：统计上屏后才算，期间可能已进书架/开书，首页收掉就别再刷脏区。
                             if hv and hv._miu_closed then return end
                             local stats = _week_stats_cache or {}
                             local patch_started = os.clock()
                             local method = "full"
-                            -- 0.7.43：updateDashboard 单卡原位替换；旧 hv:update 重建整页约 +100ms。
                             if hv and type(hv.updateDashboard) == "function" then
                                 method = "dashboard"
                                 hv:updateDashboard({ local_stats = stats })
@@ -229,7 +222,6 @@ function M.setup(env)
         -- 同步状态通道的联通标志：此后若有后台操作，「已断开/连接中」会优先于「×中」显示。
         Safe.safe(function() ActivityStatus.setQuiet(sync_text, sync_ready) end)
         local now_time = os.date("%H:%M")
-        -- 0.7.66：顶栏只留实际电量；Wi-Fi 改成纯图标，点开才看网络信息弹窗。
         local dev_status = ActivityStatus.device_status()
         local opts = {
             title = _("阅读X"),
@@ -257,15 +249,11 @@ function M.setup(env)
             date_text = HomeDate.format(),
             -- 「本地阅读」卡片：标题进本地书架，数据区进阅读记录
             on_local_stats = function() SHARED.services.local_books.showLocalBooks(self) end,
-            -- 0.6.296：数据区（本周阅读/时长/打卡）单独进阅读记录；
-            -- 原来 body 回调也写成 on_local_stats，整张卡都跳本地书架。
             on_stats_page = function() SHARED.services.reading_ops.showReadingStats(self) end,
             on_open_book = function(mbook) SHARED.services.open_book.openBook(self, mbook._xread_book) end,
             -- 长按封面 = 从书架移除（原来弹目录页，和短按进书重复了）
             on_hold_book = function(mbook) SHARED.services.cache_ops.removeBookFlow(self, mbook._xread_book) end,
             on_shelf_page = function(delta)
-                -- 0.6.276：首页 = 书架第 0 页，只有一屏。
-                -- 右箭头/向后滑：进书架第 1 页；左箭头没有上一页（按钮已灰、手势已吞）。
                 local d = tonumber(delta) or 0
                 if d > 0 then
                     Plog.dlog("home_shelf_page", "to_shelf first")
@@ -301,10 +289,10 @@ function M.setup(env)
         Perf.flush_parts("home_build.", "page_books=" .. tostring(#page_books))
         Timer.after(Timer.key_for(self, "home.perf_mark"), 0, function()
             Perf.mark("home_painted")
-        end)
+        end, lscope)
         Timer.after(Timer.key_for(self, "home.prefetch"), 0.05, function()
             Safe.safe(function() SHARED.services.prefetch._prefetchRecentChapters(self, defer_books, defer_page_books) end)
-        end)
+        end, lscope)
         self._home_view = view
         SHARED.home_view = view
         -- 首屏封面队列是否还在跑：更新提示要等它结束再弹（见 _notifyUpdateWhenHomeReady）
@@ -337,7 +325,7 @@ function M.setup(env)
             self._update_pending_notice = nil
             Timer.after(Timer.key_for(self, "home.update_notice"), 1.0, function()
                 if self._home_view == view then SHARED.services.update._notifyUpdateWhenHomeReady(self) end
-            end)
+            end, lscope)
         end
     end
     -- 首页顶部「已同步」= 服务器连接状态；首页时钟 + 日期定时刷新

@@ -10,11 +10,11 @@ function M.setup(env)
     api.startHomeTicker = function(self, view)
         api.stopHomeTicker(self)
         if not view then return end
+        local LC = SHARED.services.lifecycle
+        local hscope = LC and LC.acquire("home", "home")
         local rounds = 0
         local overlay_retry = 0   -- 被遮罩挡住的探活最多重试 6 次（约 30s），之后回正常节奏
         local last_minute, last_date
-        -- 0.7.65：设备状态（实际电量）上一拍的值；变化才重绘顶栏。
-        -- 0.7.66：Wi-Fi 已改成纯图标（信息走弹窗），心跳不再需要跟 SSID 长短重排顶栏。
         local last_battery = tostring(view.opts and view.opts.battery_text or "")
         -- 对齐到下一个整分钟再触发，分钟一到就换字。
         local function next_tick_delay()
@@ -30,11 +30,9 @@ function M.setup(env)
             -- 会让 ticker 在第一拍就自杀、且没有任何自愈路径 —— 首页时钟从此永久停摆
             -- （用户只能靠重建首页才恢复）。书开着说明首页被阅读器盖住，此时不刷屏即可，
             -- 但心跳必须保留：等真的回到首页，下一拍就能自动恢复走字。
-            -- 0.6.272（#2）：开书窗口（含漫画冷开那十几秒）里首页已经被加载牌盖住或
-            -- 马上要被盖住，这时候重画头部/大钟只会把旧内容画到白牌上。
             if SHARED.open_path or self._opening_book then
                 self._home_timer = tick
-                Timer.after(Timer.key_for(self, "tick"), next_tick_delay(), tick)
+                Timer.after(Timer.key_for(self, "tick"), next_tick_delay(), tick, hscope)
                 return
             end
             rounds = rounds + 1
@@ -68,7 +66,6 @@ function M.setup(env)
                             date_text = date_changed and date_str or nil,
                         }
                     end
-                    -- 0.7.65：电池电量随整分钟心跳一起刷新（Wi-Fi 只画图标，不再按 SSID 重排）。
                     local dev_status = ActivityStatus.device_status()
                     local patch = {}
                     if dev_status.battery_text ~= last_battery then
@@ -81,9 +78,6 @@ function M.setup(env)
             end)
             -- 后端探活：正常情况下每 4 轮（约 4 分钟）一次——首页只是显示
             -- 「已连接/已断开」，没必要每分钟都开一次 TCP 连接。
-            -- 0.7.14：只要还没确认「已连接」（nil 或 false）就每轮都探。原来固定
-            -- 4 分钟一轮，真机就出现「后端早恢复了，顶部还挂着已断开，进书才被
-            -- 正文工具栏纠正」；断线期间每轮补一次，恢复最多滞后一拍（约 1 分钟）。
             if rounds % 4 == 1 or self._health_ok ~= true then
                 if not SHARED.services.backend._backendUsable(self) then
                     -- 已知连不上：不再发请求，直接按「已断开」显示，等冷却窗口过去再自动重试。
@@ -117,19 +111,17 @@ function M.setup(env)
                     if overlay_retry < 6 then
                         overlay_retry = overlay_retry + 1
                         rounds = rounds - 1
-                        Timer.after(Timer.key_for(self, "tick"), 5, tick)
+                        Timer.after(Timer.key_for(self, "tick"), 5, tick, hscope)
                         return
                     end
                 end
             end
-            -- 0.7.14：断线期间不等整分钟——25s 一拍，后端一恢复顶部就跟着变，
-            -- 不必等用户进书触发正文工具栏那次 health。连通时照旧对齐整分钟走字。
             local delay = (self._health_ok == false) and 25 or next_tick_delay()
-            Timer.after(Timer.key_for(self, "tick"), delay, tick)
+            Timer.after(Timer.key_for(self, "tick"), delay, tick, hscope)
         end
         self._home_timer = tick
         -- 先立刻测一次连接
-        Timer.after(Timer.key_for(self, "tick"), 0.5, tick)
+        Timer.after(Timer.key_for(self, "tick"), 0.5, tick, hscope)
     end
     api.stopHomeTicker = function(self)
         if self._home_timer then

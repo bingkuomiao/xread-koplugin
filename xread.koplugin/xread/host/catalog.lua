@@ -1,12 +1,3 @@
--- xread/host/catalog.lua —— 目录页与跳章入口（0.6.286，286-D）。
---
--- 从 main.lua 原样搬出 showReaderCatalog / queueCatalogJump /
--- jumpToChapterFromCatalog / showCatalog。它们与开书链路是「调用关系」而不是
--- 「共享状态」：真正换章仍走 SHARED.services.prefetch._openChapterPrefetched / _beginChapterSwitch，
--- 目录层只负责建视图、点章去抖、落点判定与关闭时机。
---
--- 依赖全部在本文件 require；只有宿主类 XRead 经 env 传入。
--- 两处延时任务改用 core/timer（带 key），不再裸 scheduleIn。
 local M = {}
 local Err = require("xread.core.err")
 local _ = require("gettext")
@@ -29,12 +20,7 @@ local isComic = LocalUtil.isComic
 local guard = Err.scope("xread.host.catalog", "host.catalog.guard").safe
 function M.setup(env)
     local XRead = env.XRead; local api = {}
-    -- 0.6.288：ctx（Context/Perf/Repaint/SHARED/UIManager/... 的注入表）由 main 在
-    -- mount 之前赋好再传进来，本模块 setup 期就能拿到，不再依赖文件末尾时序。
     local Ctx = env.Ctx or {}
-    -- 0.7.19：目录页唯一构建入口。书架入口（showCatalog）、阅读器入口
-    -- （showReaderCatalog）与离线兜底（openBook 探活失败）都走这里，区别只在
-    -- back_label 与返回/重建回调；不许再另起一套 CatalogView:new。
     local function openCatalogView(self, book, chapters, cfg)
         Perf.begin("catalog_open")
         if self._catalog_view then
@@ -50,8 +36,16 @@ function M.setup(env)
                 cover_path = self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h)
             end
         end
+        local LC = SHARED.services.lifecycle
+        local cat_scope
+        if LC then
+            LC.close_key("catalog", "catalog_reopen")
+            cat_scope = LC.open("catalog", "catalog", "book")
+        end
         local view
         view = CatalogView:new{
+            lifecycle_scope = cat_scope,
+            on_lifecycle_close = LC and function() LC.close(cat_scope, "catalog_close") end,
             book = book,
             chapters = chapters,
             cover_path = cover_path,
@@ -76,9 +70,6 @@ function M.setup(env)
             end,
         }
         self._catalog_view = view
-        -- 0.6.212：目录页迁 Overlay（通道单实例 + 关闭兜底）。
-        -- 0.7.71：大面板清底模式上屏/关闭（墨水屏 [partial]）；去掉追加的整屏 full，
-        -- 否则同 tick 合并升级成整屏 full 黑闪（每次点「目录」先黑一下）。
         local mode = Repaint.catalog_mode()
         Overlay.show(view, { channel = "catalog", commit = false, show_mode = mode, repaint_mode = mode })
         Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
@@ -216,8 +207,6 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
             guard(function() Overlay.close(view, { channel = "catalog" }) end)   -- 0.6.212：统一关闭 + full
         end
     end)
--- 0.6.229（缺陷）：此处原来不带 land。漫画一话一包，换包后 doc sidecar 记着上次页码，「目录点第 8 话」落到 3/17（日志实测无 comic_land arm）。
--- 跳章语义就是「从头看这一话」，漫画必须显式章首；小说按章拼 HTML、首帧即章首，不加 land 以免多余 GotoPage。
     local _land = isComic(book) and "start" or nil
     SHARED.services.prefetch._openChapterPrefetched(self, book, chapters, i, nil, _land)
 end
@@ -242,10 +231,6 @@ function api.showCatalog(self, book, chapters, dur_index, page, cover_path, orde
         end,
     })
 end
--- ---------- 章节缓存状态 / 目录灰底（0.6.288 从 main 下沉） ----------
--- 判定与刷新逻辑在 xread/cache/chapter_state.lua（0.6.232 拆的）。这里只留委托，
--- 与原来 main 里那两段逐字等价；区别是 ctx 由 env.Ctx 传入而不是读 main 的局部表。
--- 懒加载：本文件加载期不 require feature 层，避免装配顺序与环形依赖。
 local function chapterState()
     return require("xread.cache.chapter_state")
 end

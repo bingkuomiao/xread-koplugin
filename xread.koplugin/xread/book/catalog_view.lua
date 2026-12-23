@@ -33,7 +33,6 @@ local Repaint = require("xread.uikit.repaint")
 local Pager = require("xread.uikit.pager")
 local CatalogRow = require("xread.book.catalog_row")
 local CatalogView = FocusManager:extend{
-    -- 0.7.64：插件自有窗口标记（退出时由 XRead:onExit 一并关闭）。
     _xread_owned = true,
     -- 下面的 ReaderUI（含底栏 footer），消除「点目录后底部残留章节名/页码」的残影。
     covers_fullscreen = true,
@@ -52,6 +51,8 @@ local CatalogView = FocusManager:extend{
     swipe_reverse = false,   -- 0.8.22：false=上划上一页/下划下一页；true=下划上一页/上划下一页
     cache_fn = nil,          -- function(chapter_index) → "active" | "cached" | nil
     on_cache_changed = nil,  -- function(page) 状态变化时重建页面
+    lifecycle_scope = nil,
+    on_lifecycle_close = nil,
 }
 local scaled = UiKit.scaled
 -- 之后把 frame.background / color / bordersize 全部清掉才是真透明。 文字色默认黑，但 enableDisable 会把禁用态改成深灰；这里覆盖为始终黑字
@@ -82,10 +83,6 @@ local wrapTitle = UiKit.wrap_title
 local ChapterNo = require("xread.core.chapter_no")
 local ChapterRow = CatalogRow.ChapterRow
 CatalogRow.setup{ scaled = scaled, ChapterNo = ChapterNo, Repaint = Repaint }
--- 0.6.297：章号解析下沉到 xread/core/chapter_no.lua（纯函数、可单测），
--- 目录左栏 / 页头 / 目录行 / 首页 hero / 页尾 / 菜单栏全部走同一份口径。
--- 这里的函数名保持不变，其它模块仍在 require 本文件调用。
---- 取标题里的章号（阿拉伯数字，中文数字已归一化）。取不到返回 nil。漫画的「话」同样算章号。
 function CatalogView.chapterNo(text)
     return ChapterNo.number(text)
 end
@@ -110,7 +107,6 @@ function CatalogView.totalNo(chapters, total)
     return ChapterNo.total(chapters, total)
 end
 function CatalogView.computeLayout()
-    -- 0.6.232：实现在 xread/uikit/layout.lua（Layout.catalog），这里只保留入口。
     return Layout.catalog()
 end
 function CatalogView:init()
@@ -130,13 +126,8 @@ function CatalogView:init()
     self.page_count = page_count
     local first = (self.page - 1) * page_size + 1
     local last = math.min(#chapters, first + page_size - 1)
-    -- 0.7.17：漫画判定必须早于首次签名。0.6.298 把 isComic 挪到「建行前」只算一次，但
-    -- 签名在下面先跑，那时 _book_is_comic 还是 nil → state() 回退 isComicBook(book)，
-    -- 小说书 12 行仍各 stat 一次，省下来的要等 2s 后第一拍轮询重算签名才生效。
     local is_comic = LocalUtil.isComic(self.book)
     self._book_is_comic = is_comic
-    -- 0.6.299：一屏 12 行的缓存状态只算一次。原来建行算 12 次、紧接着签名又算 12 次
-    -- （同一瞬间、同一页、同一本书），纯重复；现在建行 / 签名 / 局部刷色共用这份快照。
     if self.cache_fn then
         self._cache_sig = self:_cacheSignature()
     end
@@ -148,10 +139,7 @@ function CatalogView:init()
         max_width = L.right_w - scaled(140),
     }
     -- 右上「共 N 章」计数：真机反馈灰色偏浅，统一纯黑。
-    -- 0.6.297：页头总数与左栏/页尾同口径——最后一条的编号（无编号条目不计），
-    -- 解析不到才回退后端 totalChapterNum。
     local total_chapters = CatalogView.totalNo(chapters, tonumber(self.book.totalChapterNum) or #chapters)
-    -- 0.6.298：漫画判定是「整本书」的量，一屏 12 行结果恒定。这里算一次存到视图上，
     local count_widget = TextWidget:new{
         text = CatalogView.countLabel(total_chapters, is_comic),
         face = Font:getFace("cfont", scaled(12)),
@@ -612,16 +600,22 @@ function CatalogView:_scheduleCacheTick()
         self._cache_idle = (self._cache_idle or 0) + interval_this
         if CacheTick.should_stop(self._cache_idle) then return end
         self:_scheduleCacheTick()
-    end)
+    end, self.lifecycle_scope)
 end
-function CatalogView:onCloseWidget()
+function CatalogView:_closeLifecycle()
     self._closed = true
     if self._cache_tick_key then Timer.cancel(self._cache_tick_key) end
+    if self.on_lifecycle_close and not self._lifecycle_closed then
+        self._lifecycle_closed = true
+        Safe.safe(self.on_lifecycle_close)
+    end
+end
+function CatalogView:onCloseWidget()
+    self:_closeLifecycle()
     UiKit.release_tree(self[1])
 end
 function CatalogView:onClose()
-    self._closed = true
-    if self._cache_tick_key then Timer.cancel(self._cache_tick_key) end
+    self:_closeLifecycle()
 end
 function CatalogView:onPageChanged(new_page)
     local ok = self:setPage(new_page, self.order)

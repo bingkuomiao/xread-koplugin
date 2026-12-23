@@ -117,7 +117,7 @@ xread-koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器。WSL1（无 VT-x）见 `doc/WSL1模拟测试指南.md`，WSL2 见 `doc/WSL2模拟测试指南.md`。
 
-仓库自带全量回归：`tests/` 下 **277 个 case**，其中 275 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
+仓库自带全量回归：`tests/` 下 **293 个 case**，其中 291 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
 
 ```bash
 cd tests

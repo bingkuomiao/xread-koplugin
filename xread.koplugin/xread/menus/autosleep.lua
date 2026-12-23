@@ -1,16 +1,4 @@
 -- xread/menus/autosleep.lua
--- 0.7.88：把「空闲自动休眠 / 盒盖休眠」补齐到 Kindle 原生的顺手程度。
---
--- 约定：
---   · 空闲休眠优先沿用 KOReader 内置 autosuspend 插件（它还会顺带维护
---     Kindle 固件的 t1 超时，避免和框架休眠互相打架）；只有内置插件完全
---     不存在时才由本模块的兜底定时器接管，二者不会同时计时。
---   · 盒盖休眠走 Kindle 霍尔传感器（powerd）。0.7.72 曾因回首页后
---     Screensaver 拿不到 UI 导致唤醒后输入一直处于抑制态而回退；0.7.87
---     已补回常驻 FileManager 底座，这里在首次升级到 0.7.88 时默认重新开启，
---     之后尊重用户在 KOReader 原生菜单 / 阅读X 休眠设置里的开关。
---   · 兜底触发休眠前强制确认存在 ReaderUI / FileManager 实例，拿不到底座
---     宁可暂不睡，也不把设备送进「醒后触屏失效」的状态。
 local Device = require("device")
 local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
@@ -54,7 +42,6 @@ local function pinlock_module()
     if ok and type(mod) == "table" then return mod end
     return nil
 end
---- 0.7.91：选项固定为 0/1/5/15/30；旧版 10 分钟档已移除，读到时按 15 分钟归一。
 function M.normalize_minutes(value)
     local minutes = tonumber(value)
     if minutes == nil or minutes ~= minutes then return M.DEFAULT_IDLE_MINUTES end
@@ -81,12 +68,10 @@ local function powerd()
     if ok2 and type(p2) == "table" then return p2 end
     return nil
 end
---- 0.7.91：Kindle 启动/唤醒后用 lipc 关掉原生状态栏（hideMe + disable + stop）。
 local hide_bar_last = 0
 local function is_kindle_device()
     if not Device then return false end
     -- KOReader 的 Device.isKindle 在真实设备上是方法（Device:isKindle()），
-    -- 不是布尔字段；0.7.91 用 == true 判断导致整段隐藏命令从未执行。
     if type(Device.isKindle) == "function" then
         local ok, kindle = Safe.probe(function() return Device:isKindle() end)
         return ok and kindle == true
@@ -197,7 +182,6 @@ function M.set_cover_enabled(plugin, on)
     Plog.dlog("autosleep", "cover_set supported=1 on=%s ok=%s", tostring(on), tostring(ok))
     return ok
 end
---- 首次升级到 0.7.88 时默认开启盒盖休眠（覆盖 0.7.72 遗留的 false）。
 function M.ensure_cover_events(plugin)
     if not M.cover_supported() then
         Plog.dlog("autosleep", "cover supported=0 enabled=0 action=unsupported")
@@ -279,7 +263,6 @@ function M.set_idle_minutes(plugin, minutes)
         tostring(minutes), tostring(seconds), tostring(#natives > 0))
     return seconds
 end
---- 首次升级到 0.7.88：若内置空闲休眠被关闭则恢复默认 15 分钟；已开启则原样保留。
 local function defaults_once(plugin)
     if setting_value(plugin, "idle_sleep_default_0788") == true then return end
     local natives = collect_native()
@@ -373,6 +356,10 @@ end
 M.RESUME_PROBE_KEY = "autosleep.resume_probe"
 function M.onSuspend()
     runtime.suspended = true
+    Safe.safe(function()
+        local lc = runtime.shared and runtime.shared.services.lifecycle
+        if lc then lc.suspend("autosleep") end
+    end)
     runtime.timer_armed = false
     Timer.cancel(M.TIMER_KEY)
     Timer.cancel(M.RESUME_PROBE_KEY)
@@ -384,7 +371,6 @@ function M.onSuspend()
             plugin._conn_pending = nil
         end
     end)
-    -- 0.7.98：熄屏/合盖休眠先记下「已锁定」，唤醒后由 PinLock 先弹全屏 PIN 页。
     Safe.safe(function()
         local pin = pinlock_module()
         if pin and type(pin.on_suspend) == "function" then pin.on_suspend() end
@@ -411,7 +397,6 @@ resume_reconnect = function(attempt)
     if not ok_clear then return false end
     local ok = Err.safe("misc", "autosleep.resume", nil, function()
         if backend then
-            -- 0.7.107：唤醒初期 Wi-Fi 未就绪，前两次探活失败继续亮「连接中」并补探，末次才亮「已断开」。
             backend.refreshConnStatus(plugin, "resume" .. (attempt > 1 and ("_retry" .. tostring(attempt)) or ""),
                 function(ready)
                     if ready ~= true then schedule_resume_retry(attempt) end
@@ -423,9 +408,17 @@ end
 function M.onResume()
     runtime.suspended = false
     runtime.last_input = clock()
+    Safe.safe(function()
+        local lc = runtime.shared and runtime.shared.services.lifecycle
+        if lc then lc.resume() end
+        local plugin, shared = runtime.plugin, runtime.shared
+        if plugin and shared and not shared.open_path and plugin._home_view
+            and not plugin._home_view._miu_closed then
+            shared.services.home_ticker.startHomeTicker(plugin, plugin._home_view)
+        end
+    end)
     -- 唤醒后 Kindle 系统状态栏会抢画顶部；先关掉再让本页刷新覆盖残影。
     Safe.safe(function() M.hide_kindle_statusbar(true) end)
-    -- 0.7.98：若休眠前已记下锁定，先显示全屏 PIN 页，再恢复后台探活/计时。
     Safe.safe(function()
         local pin = pinlock_module()
         if pin and type(pin.on_resume) == "function" then pin.on_resume() end
@@ -435,9 +428,6 @@ function M.onResume()
         local timeout = current_timeout_seconds()
         if timeout > 0 then schedule_in(timeout) end
     end
-    -- 0.7.89：醒来立刻解除旧的失败冷却并主动探活后端；先亮「连接中」，探活结论
-    -- 回来立刻刷新首页 header / 正文工具栏的连接状态，不等下次定时心跳。
-    -- 若 Wi-Fi 还在异步恢复导致首次探活失败，2.5s 后自动补探一次。
     Safe.safe(function() resume_reconnect(1) end)
 end
 --- 插件入口：在 XRead:init 里调用。可被 FM / ReaderUI 两个实例重复调用。
@@ -464,7 +454,6 @@ function M.setup(plugin, shared)
             plugin.showKindleStatusBar = function() return M.show_kindle_statusbar() end
         end
     end
-    -- 0.7.98：接入 PIN 锁屏（FM / ReaderUI 两个实例重复调用时由 PinLock 自行同步设置）。
     Safe.safe(function()
         local pin = pinlock_module()
         if pin and type(pin.setup) == "function" then pin.setup(plugin) end
