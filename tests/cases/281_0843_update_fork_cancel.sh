@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-281 0.8.46：修复检查更新异常退出——取消关于页在途异步 HTTP 子进程，避免 Kindle 多子进程并发
+# TC-281 0.8.47：修复检查更新异常退出——取消关于页在途异步 HTTP 子进程，避免 Kindle 多子进程并发
 CASE_ID="281_0843_update_fork_cancel"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-281 0.8.46 检查更新子进程取消"
+case_begin "TC-281 0.8.47 检查更新子进程取消"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.46"' in meta, "版本号未推进到 0.8.46"
+assert 'version = "0.8.47"' in meta, "版本号未推进到 0.8.47"
 
 aa = read("xread/net/async_http.lua")
 for token in (
@@ -45,7 +45,7 @@ for rel in ("xread/net/async_http.lua", "xread/menus/update.lua", "dev/autotest_
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0843_contracts=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.46 取消契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.47 取消契约未通过"
 
 emu_start "home" "async_http_cancel"
 emu_wait_mark "flow=async_http_cancel done" 30

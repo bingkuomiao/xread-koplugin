@@ -107,7 +107,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
         end,
     }
     device_actions[#device_actions + 1] = {
-        icon = "settings", label = _("设置"), direct = true, callback = function() self:showBookSettingsPanel() end,
+        icon = "settings", label = _("设置"), direct = true, callback = function() SHARED.services.book_settings.showPanel(self) end,
     }
     -- 昵称单独占格（与首页同规则最多三字）；第二行显示书名，左下格显示章节名。
     local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
@@ -189,13 +189,13 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
         typeset = {
             font = {
                 label = _("字号"), value = fontLabel(), direct = true,
-                callback = function() self:showBookSettingsPanel() end,
+                callback = function() SHARED.services.book_settings.showPanel(self) end,
                 on_decrease = function() SHARED.services.reading_ops.changeFontSize(self, -1); return fontLabel() end,
                 on_increase = function() SHARED.services.reading_ops.changeFontSize(self, 1); return fontLabel() end,
             },
             spacing = {
                 label = _("行距"), value = spacingLabel(), direct = true,
-                callback = function() self:showBookSettingsPanel() end,
+                callback = function() SHARED.services.book_settings.showPanel(self) end,
                 on_decrease = function() SHARED.services.reading_ops.changeLineSpacing(self, -10); return spacingLabel() end,
                 on_increase = function() SHARED.services.reading_ops.changeLineSpacing(self, 10); return spacingLabel() end,
             },

@@ -47,7 +47,7 @@ for anchor in (
 
 # 十一个分支的关键调用都还在（不是只剩字符串）
 for call in (
-    'SHARED.services.home.openHome(self)', 'self:testConnection()', 'SHARED.services.update.checkForUpdateInteractive(self)',
+    'SHARED.services.home.openHome(self)', 'SHARED.services.backend.testConnection(self)', 'SHARED.services.update.checkForUpdateInteractive(self)',
     'SHARED.services.shelf.showBookshelf(self, 1, books)', 'SHARED.services.open_chapter.openAtChapter(self, ', 'BookFilter.filterReadable(books)',
     'Repaint.stats_line()', 'EngineProgress.set_mode("hide")', 'Trapper:wrap(',
 ):

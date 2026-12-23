@@ -131,7 +131,7 @@ function M.setup(env)
             test_btn:setText(_("测试中…"))
             setStatus(T(_("正在检测 %1 …"), display_address(Shared.services.backend.backendAddress(self))))
             paint()
-            self:testConnection{
+            Shared.services.backend.testConnection(self, {
                 quiet = true,
                 on_result = function(ok, short)
                     if gen ~= test_gen then return end   -- 已取消/已重开，丢弃
@@ -141,7 +141,7 @@ function M.setup(env)
                     setStatus(short or (ok and _("已连接") or _("连接失败")))
                     paint()
                 end,
-            }
+            })
         end
         -- ---------- 行零件（与设置页同款） ----------
         -- ---------- 行零件（与设置页共用 menu_builder） ----------

@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.46"' in meta, "版本号未推进到 0.8.21"
+assert 'version = "0.8.47"' in meta, "版本号未推进到 0.8.21"
 
 upd = read("xread/menus/update.lua")
 assert 'xread.home' not in upd, "menus/update 仍直接依赖 home 层"
@@ -33,7 +33,7 @@ t243 = (root.parent / "tests/cases/243_0800_architecture_bounds.sh").read_text(e
 assert '"home":    {"core", "data", "uikit", "book", "home"}' in t243, "243 的 home 层矩阵未移除 panels"
 assert '"menus":   {"core", "cache", "panels", "uikit", "menus"}' in t243, "243 的 menus 层矩阵未继续收紧 net/data"
 t58 = (root.parent / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58, "58 依赖边棘轮未收紧到 675"
+assert "len(edges) <= 674" in t58, "58 依赖边棘轮未收紧到 675"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/menus/update.lua", "xread/home/home_screen.lua", "xread/core/plugin_host.lua"):

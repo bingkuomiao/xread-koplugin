@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-284 0.8.46：架构第三十三批（settings_log 3 个设置方法迁入 SHARED.services.settings_log）
+# TC-284 0.8.47：架构第三十三批（settings_log 3 个设置方法迁入 SHARED.services.settings_log）
 CASE_ID="284_0846_arch_batch33"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-284 0.8.46 架构第三十三批设置读写服务化"
+case_begin "TC-284 0.8.47 架构第三十三批设置读写服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY2"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.46"' in read("_meta.lua"), "版本号未推进到 0.8.46"
+assert 'version = "0.8.47"' in read("_meta.lua"), "版本号未推进到 0.8.47"
 sl = read("xread/core/settings_log.lua")
 assert "local M, api = {}, {}" in sl, "settings_log 未合并声明服务表 api"
 assert "local api = {}\n" not in sl, "settings_log 仍有重复 api 声明"
@@ -62,14 +62,14 @@ assert "settings_log" in svc and len(svc) >= 30, "服务命名空间异常: %d %
 methods = 0
 for p in prod:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 14, "XRead 方法数反弹: %d" % methods
+assert methods <= 9, "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 14" in t58, "58 棘轮未收紧到 675/14"
+assert "len(edges) <= 674" in t58 and "methods <= 9" in t58, "58 棘轮未收紧到 675/14"
 for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
@@ -84,6 +84,6 @@ for rel in ("xread/core/settings_log.lua", "xread/menus/autosleep.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch33_0846=1 xread_methods<=14 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2
-[ "$?" -eq 0 ] || fail "0.8.46 架构第三十三批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.47 架构第三十三批契约未通过"
 
 case_finish

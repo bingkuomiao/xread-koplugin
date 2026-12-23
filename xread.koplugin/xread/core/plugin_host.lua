@@ -59,7 +59,7 @@ local CORE_SPECS = {
         name = "backend",
         module = "xread.net.backend",
         deps = { "XRead", "BackendProbe", "MessageBox", "readable_error", "SHARED",
-            "readable_error_parts", "ActivityStatus" },
+            "readable_error_parts", "ActivityStatus", "now_ms" },
     },
     {
         name = "more_panel",

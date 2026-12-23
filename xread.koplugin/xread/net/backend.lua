@@ -1,5 +1,6 @@
 local Safe = require("xread.core.err").scope("backend")
 local logger = require("logger")
+local Plog = require("xread.core.plog")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
@@ -15,6 +16,7 @@ function M.setup(env)
     local readable_error = env.readable_error
     local readable_error_parts = env.readable_error_parts
     local ActivityStatus = env.ActivityStatus
+    local now_ms = env.now_ms
 -- ---------- 后端可用性守卫 ---------- 背景：地址填错 / 后端没起时，插件里所有 HTTP 都是 UI 线程上的同步调用。
 -- 以前点「我的首页 / 我的书架 / 测试连接 / 更新」会整机冻结十几秒到半分钟， 画面停在原处、点击毫无反应，也**不报任何错**——用户只能以为插件坏了。 
 -- 现在：真要发网络请求之前，先用子进程做一次 2.5s 的 TCP 探活（UI 不冻结）， 失败立刻弹一条「连不上哪台机器 + 去地址管理改」的提示，并在 25s 内不再重试，
@@ -455,6 +457,68 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         Timer.fire("net", 0.3, function() Safe.safe(doLogin) end)
     else
         doLogin()
+    end
+end
+function api.testConnection(self, opts)
+    opts = opts or {}
+    local on_result = opts.on_result
+    local quiet = opts.quiet == true
+    local addr = display_address(SHARED.services.backend.backendAddress(self))
+    local t0 = now_ms()
+    local function report(ok, short, full, note)
+        if type(on_result) == "function" then
+            Safe.safe(on_result, ok, short, full, note)
+        end
+        if quiet then return end
+        if note then
+            SHARED.services.feedback.showInfo(self, { msg = full, note = note })
+        else
+            SHARED.services.feedback.showInfo(self, full)
+        end
+    end
+    local started = SHARED.services.backend.withBackend(self, function()
+        local ok, res, res_text = Safe.safe(function() return self.client:health({ timeout = 3 }) end)
+        local ms = math.floor(now_ms() - t0 + 0.5)
+        local good = ok and type(res) == "table" and res.isSuccess ~= false
+        if good then
+            logger.info("xread health ok", ms, "ms")
+            Plog.dlog("test_conn", "OK addr=%s ms=%s", tostring(addr), tostring(ms))
+            self._health_ok = true
+            SHARED.services.backend.clearBackendDown(self)
+            Safe.safe(function() ActivityStatus.setBase(ActivityStatus.statusText(true), true) end)
+            report(true,
+                T(_("已连接 · %1 ms"), tostring(ms)),
+                T(_("已连接：%1（%2 ms）"), addr, tostring(ms)))
+            if Autotest.enabled() then Autotest.log("health_ok") end
+            return
+        end
+        local reason
+        if not ok then
+            reason = tostring(res_text or res)
+        elseif type(res) == "table" then
+            reason = tostring(res.errorMsg or "")
+        else
+            reason = ""
+        end
+        if reason == "" then reason = _("后端无响应") end
+        reason = readable_error(reason)
+        logger.warn("xread health failed:", reason)
+        Plog.dlogw("test_conn", "FAIL addr=%s reason=%s", tostring(addr), tostring(reason))
+        SHARED.services.backend.markBackendDown(self, reason)
+        SHARED.services.backend.pushConnStatus(self, false)
+        report(false,
+            T(_("连接失败：%1"), reason),
+            T(_("连接失败：%1"), addr), reason)
+    end, { force = true, timeout = 2.5, connecting = not quiet, quiet = quiet,
+           on_fail = function(reason)
+               local why = readable_error(tostring(reason))
+               report(false,
+                   T(_("连接失败：%1"), why),
+                   T(_("连接失败：%1"), addr), why)
+           end })
+    if started == false then
+        report(false, T(_("连接失败：%1"), _("未设置后端地址")),
+            _("还没有设置后端地址"))
     end
 end
 end

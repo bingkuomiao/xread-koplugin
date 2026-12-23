@@ -11,6 +11,7 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 local Layout = require("xread.uikit.layout")
 local MiuiHome = require("xread.home.home_view")
+local HeroInfo = require("xread.home.hero_info")
 local Repaint = require("xread.uikit.repaint")
 local ProgressToast = require("xread.panels.progress_toast")
 local ActivityStatus = require("xread.core.activity_status")
@@ -154,6 +155,7 @@ local function syncRemoteOrder(client, remote, local_books)
 end
 function M.setup(env)
     local XRead = env.XRead; local _watchMenuCloseRepaint; local SHARED = env.SHARED; local api = SHARED.services.home or {}; SHARED.services.home = api
+    function api.heroInfo(self, hero_book, cover_paths) return HeroInfo.build(self, hero_book, cover_paths, SHARED) end
     SHARED.scheduleSilentOrderSync = function(plugin, delay)
         scheduleSilentOrderSync(plugin, delay)
     end
@@ -335,12 +337,12 @@ function M.setup(env)
             if cover_paths[hero_book] == nil and hero_src then
                 SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h, function(p)
                     if not p or not MiuiHome.is_shown() or self._opening_book then return end
-                    local hero2 = self:_makeHeroInfo(hero_book, { [hero_book] = p })
+                    local hero2 = api.heroInfo(self, hero_book, { [hero_book] = p })
                     hero2.cover_path, hero2.home_cover_path = p, p
                     Err.safe("misc", "home.hero", nil, function() MiuiHome.update_hero(hero2) end)
                 end)
             end
-            local hero = self:_makeHeroInfo(hero_book, cover_paths)
+            local hero = api.heroInfo(self, hero_book, cover_paths)
             local updated = MiuiHome.update_hero(hero)
             if not updated then
                 -- 几何变化导致局部刷新失败：退回整页重建兜底

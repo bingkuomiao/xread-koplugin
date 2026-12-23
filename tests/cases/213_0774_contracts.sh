@@ -43,7 +43,7 @@ assert "Repaint.setDirty(d, Repaint.panel_mode(), rect)" in info, "InfoPanel 原
 
 # 版本号
 meta = read("_meta.lua")
-assert 'version = "0.8.46"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.47"' in meta, "版本号未推进到 0.7.92"
 
 # 语法
 lj = "/opt/koreader/lib/koreader/luajit"

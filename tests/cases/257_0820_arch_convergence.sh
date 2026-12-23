@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.46"' in meta, "版本号未推进到 0.8.21"
+assert 'version = "0.8.47"' in meta, "版本号未推进到 0.8.21"
 
 # 1) menus -> net 清零：组合根注入 Net / AsyncHttp
 upd = read("xread/menus/update.lua")
@@ -47,7 +47,7 @@ for needle in ('"core":    {"core"}', '"net":     {"core", "net"}', '"reader":  
                '"menus":   {"core", "cache", "panels", "uikit", "menus"}', '("panels", "uikit"): 19'):
     assert needle in t243, "243 矩阵/棘轮未更新: " + needle
 t58 = (root.parent / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58, "58 依赖边棘轮未收紧到 675"
+assert "len(edges) <= 674" in t58, "58 依赖边棘轮未收紧到 675"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/core/plugin_host.lua", "xread/menus/update.lua",

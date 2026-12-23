@@ -2,7 +2,6 @@
 local Safe = require("xread.core.err").scope("main")
 local Mod232 = {}   -- 0.6.232：拆出模块的 ctx 载体（文件末尾统一赋值）
 local Autotest = require("xread.core.autotest")
-local Plog = require("xread.core.plog")
 local Err = require("xread.core.err")
 local guard = Err.scope("main", "main.guard").safe
 local Perf = require("xread.core.perf")
@@ -17,8 +16,6 @@ local util         = require("util")
 local lfs          = require("libs/libkoreader-lfs")
 local logger       = require("logger")
 local _            = require("gettext")
-local T            = require("ffi/util").template
-local ffiutil      = require("ffi/util")
 local LocalUtil    = require("xread.core.local_util")
 local Paths        = require("xread.core.paths")
 local Client = require("xread.net.client")
@@ -28,7 +25,6 @@ local WallClock = require("xread.core.timer")
 local wallClock = WallClock.now
 local MetaCache = require("xread.cache.meta_cache")
 local Repaint = require("xread.uikit.repaint")
-local HeroInfo = require("xread.home.hero_info")
 local BookExport = require("xread.book.book_export")
 local ReadingStats = require("xread.book.reading_stats")
 local BackendProbe = require("xread.net.backend_probe")
@@ -92,7 +88,7 @@ local disableEndPopup, restoreEndPopup = LocalUtil.disableEndPopup, LocalUtil.re
 local autotest_now, now_ms = LocalUtil.autotest_now, LocalUtil.now_ms
 local readable_error, readable_error_parts = LocalUtil.readable_error, LocalUtil.readable_error_parts
 local moveItemAfter = LocalUtil.moveItemAfter
-function XRead:hookMenuOrder()
+local function hookMenuOrder(self)
     local menu = self.ui and self.ui.menu
     if not menu or menu._xread_order_hooked then return end
     if type(menu.setUpdateItemTable) ~= "function" then return end
@@ -212,7 +208,7 @@ function XRead:init()
     end)
     guard(function() SHARED.services.backend._restoreAuthState(self) end)
     self.ui.menu:registerToMainMenu(self)
-    self:hookMenuOrder()
+    hookMenuOrder(self)
     Perf.mark("boot_menu")
     if self.ui.document then
         Context.set_ui(self.ui, "reader_init")
@@ -244,7 +240,7 @@ function XRead:init()
     guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.uikit.layout") } end)
     guard(function() require("xread.menus.autosleep").setup(self, SHARED) end)
     guard(function() SHARED.services.boot.applyBootTarget(self) end)
-    guard(function() self:warmup() end)
+    guard(function() warmup(self) end)
     guard(function() SHARED.scheduleSilentOrderSync(self, 2.0) end)
     local autotest = os.getenv("XREAD_AUTOTEST")
     if autotest == "" then autotest = nil end
@@ -295,69 +291,7 @@ function XRead:addToMainMenu(menu_items)
     self._xreadMenuSub = menu_items.xread.sub_item_table
     self._xreadMenuText = menu_items.xread.text
 end
-function XRead:testConnection(opts)
-    opts = opts or {}
-    local on_result = opts.on_result
-    local quiet = opts.quiet == true
-    local addr = display_address(SHARED.services.backend.backendAddress(self))
-    local t0 = now_ms()
-    local function report(ok, short, full, note)
-        if type(on_result) == "function" then
-            Safe.safe(on_result, ok, short, full, note)
-        end
-        if quiet then return end
-        if note then
-            SHARED.services.feedback.showInfo(self, { msg = full, note = note })
-        else
-            SHARED.services.feedback.showInfo(self, full)
-        end
-    end
-    local started = SHARED.services.backend.withBackend(self, function()
-        local ok, res, res_text = guard(function() return self.client:health({ timeout = 3 }) end)
-        local ms = math.floor(now_ms() - t0 + 0.5)
-        local good = ok and type(res) == "table" and res.isSuccess ~= false
-        if good then
-            logger.info("xread health ok", ms, "ms")
-            Plog.dlog("test_conn", "OK addr=%s ms=%s", tostring(addr), tostring(ms))
-            self._health_ok = true
-            SHARED.services.backend.clearBackendDown(self)
-            guard(function() ActivityStatus.setBase(ActivityStatus.statusText(true), true) end)
-            report(true,
-                T(_("已连接 · %1 ms"), tostring(ms)),
-                T(_("已连接：%1（%2 ms）"), addr, tostring(ms)))
-            if Autotest.enabled() then Autotest.log("health_ok") end
-            return
-        end
-        local reason
-        if not ok then
-            reason = tostring(res_text or res)
-        elseif type(res) == "table" then
-            reason = tostring(res.errorMsg or "")
-        else
-            reason = ""
-        end
-        if reason == "" then reason = _("后端无响应") end
-        reason = readable_error(reason)
-        logger.warn("xread health failed:", reason)
-        Plog.dlogw("test_conn", "FAIL addr=%s reason=%s", tostring(addr), tostring(reason))
-        SHARED.services.backend.markBackendDown(self, reason)
-        SHARED.services.backend.pushConnStatus(self, false)
-        report(false,
-            T(_("连接失败：%1"), reason),
-            T(_("连接失败：%1"), addr), reason)
-    end, { force = true, timeout = 2.5, connecting = not quiet, quiet = quiet,
-           on_fail = function(reason)
-               local why = readable_error(tostring(reason))
-               report(false,
-                   T(_("连接失败：%1"), why),
-                   T(_("连接失败：%1"), addr), why)
-           end })
-    if started == false then
-        report(false, T(_("连接失败：%1"), _("未设置后端地址")),
-            _("还没有设置后端地址"))
-    end
-end
-function XRead:warmup()
+local function warmup(self)
     if self._warmed then return end
     self._warmed = true
     UIManager:scheduleIn(3, function()
@@ -365,9 +299,6 @@ function XRead:warmup()
         guard(function() self.meta_cache:warm() end)
         Perf.finish("warmup")
     end)
-end
-function XRead:_makeHeroInfo(hero_book, cover_paths)
-    return HeroInfo.build(self, hero_book, cover_paths, SHARED)
 end
 local function openHtmlModule()
     return require("xread.feature.feature_open_html")

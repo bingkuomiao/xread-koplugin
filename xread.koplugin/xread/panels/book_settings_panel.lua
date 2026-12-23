@@ -265,8 +265,8 @@ function M.show(self)
         self._book_settings_dialog = dialog
 end
 function M.setup(env)
-    local XRead = env.XRead
-    function XRead:showBookSettingsPanel()
+    local SHARED = env.SHARED
+    function SHARED.services.book_settings.showPanel(self)
         return M.show(self)
     end
 end

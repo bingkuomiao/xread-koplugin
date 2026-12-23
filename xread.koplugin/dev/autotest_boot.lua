@@ -175,7 +175,7 @@ function M.run(ctx)
         -- UI 验收：测试连接的成功/失败回执长什么样
         autotest_go(function()
             Autotest.log("mode=healthui start")
-            self:testConnection()
+            SHARED.services.backend.testConnection(self)
         end)
     elseif autotest == "shelfback" then
         -- 验收：首页 → 书架 → 点返回，是否真的回到首页（且首页只有一份）

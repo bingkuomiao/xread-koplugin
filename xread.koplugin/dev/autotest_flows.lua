@@ -342,7 +342,7 @@ function M.run(ctx)
             end)
         elseif flow == "book_settings" then
             UIManager:scheduleIn(4, function()
-                self:showBookSettingsPanel()
+                SHARED.services.book_settings.showPanel(self)
                 -- 验收：面板画完后导一张整屏，用来核对新增的「打开管理」行
                 if os.getenv("XREAD_SHOT") == "1" then
                     UIManager:scheduleIn(1.2, function()
@@ -376,7 +376,7 @@ function M.run(ctx)
                         end)
                     end)
                 end
-                self:showBookSettingsPanel()
+                SHARED.services.book_settings.showPanel(self)
                 check_blank_close("book", self._book_settings_dialog, function()
                     SHARED.services.boot.showBootManage(self)
                     check_blank_close("boot", Modal.current(), function()
@@ -1766,7 +1766,7 @@ function M.run(ctx)
         elseif flow == "book_settings_zh" then
             -- 0.6.153 单例验收：点「繁体」后弹窗仍在（不再自动消失）
             UIManager:scheduleIn(4, function()
-                self:showBookSettingsPanel()
+                SHARED.services.book_settings.showPanel(self)
                 autotest_mark("flow=book_settings_zh open")
                 UIManager:scheduleIn(1.5, function()
                     local d = self._book_settings_dialog

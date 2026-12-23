@@ -175,7 +175,7 @@ function M.setup(env)
                 for hb, hp in pairs(hero_covers) do cover_paths[hb] = hp end
             end
         end
-        local hero = self:_makeHeroInfo(hero_book, cover_paths)
+        local hero = SHARED.services.home.heroInfo(self, hero_book, cover_paths)
         seg("hero")
         self._hero_ref = hero   -- 自动验收用：hero_title flow 会换成长书名重排这张卡
         -- 右侧区域：上面时钟，下面本周阅读记录（每天打卡）
