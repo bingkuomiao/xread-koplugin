@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.47\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
+assert "version = \"0.8.48\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
 
 # 1) 第二十六批：home_ticker / reader_page 服务化
 ht = read("xread/home/home_ticker.lua")
@@ -39,7 +39,7 @@ cv = read("xread/book/catalog_view.lua")
 for token in (
     "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_5",
     "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B",
-    "return Blitbuffer.COLOR_GRAY_D, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D",
+    "return Blitbuffer.COLOR_GRAY_E, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D",
     "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D",
     "bordersize = is_cur and 1 or 0, color = border, radius = scaled(6)",
     "self.frame.background = Blitbuffer.COLOR_GRAY_E",
@@ -64,7 +64,7 @@ assert "SHARED.services.update = api" in read("xread/menus/update.lua"), "0.8.37
 
 # 4) 棘轮与语法
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 14" in t58, "58 棘轮未收紧到 675/55"
+assert "len(edges) <= 674" in t58 and "methods <= 9" in t58, "58 棘轮未收紧到 675/55"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/quick/reader_page.lua",
             "xread/book/catalog_view.lua", "xread/uikit/layout.lua",

@@ -13,9 +13,9 @@ function M.setup(env)
         local draft = self._account_draft
         if not draft then
             draft = {
-                nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or ""),
-                username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or ""),
-                password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or ""),
+                nickname = tostring(Shared.services.settings_log.getSetting(self, "nickname", "") or ""),
+                username = tostring(Shared.services.settings_log.getSetting(self, "username", "") or ""),
+                password = tostring(Shared.services.settings_log.getSetting(self, "password", "") or ""),
             }
             self._account_draft = draft
         end
@@ -47,12 +47,12 @@ function M.setup(env)
             },
             reopen = function() api.showAccountManage(self) end,
             on_save = function(d)
-                local old_username = SHARED.services.settings_log.getSetting(self, "username", "")
-                local old_password = SHARED.services.settings_log.getSetting(self, "password", "")
-                local old_address = SHARED.services.settings_log.getSetting(self, "address", "")
-                SHARED.services.settings_log.saveSetting(self, "nickname", d.nickname)
-                SHARED.services.settings_log.saveSetting(self, "username", d.username)
-                SHARED.services.settings_log.saveSetting(self, "password", d.password)
+                local old_username = Shared.services.settings_log.getSetting(self, "username", "")
+                local old_password = Shared.services.settings_log.getSetting(self, "password", "")
+                local old_address = Shared.services.settings_log.getSetting(self, "address", "")
+                Shared.services.settings_log.saveSetting(self, "nickname", d.nickname)
+                Shared.services.settings_log.saveSetting(self, "username", d.username)
+                Shared.services.settings_log.saveSetting(self, "password", d.password)
                 -- 用户名/密码改了：登录态与所有用到用户名的地方一起切过去
                 -- 延迟登录：让设置页/账号页先关掉，再在后台走登录（最长 12s，不能卡住关闭动作）
                 Shared.services.backend._syncCredentials(self, old_username, old_password, old_address, true)

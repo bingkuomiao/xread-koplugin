@@ -123,7 +123,7 @@ function ChapterRow:colors()
         return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B
     end
     if self.cache_state == "cached" then
-        return Blitbuffer.COLOR_GRAY_D, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D
+        return Blitbuffer.COLOR_GRAY_E, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D
     end
     return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D
 end

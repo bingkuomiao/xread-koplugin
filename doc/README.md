@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.47**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.48**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.48 三项真机问题修复：① 账号管理崩溃：`menus/account.lua` 的 `M.setup(env)` 已定义局部 `Shared = env.SHARED`，但 `showAccountManage` 内 9 处误写为大写全局 `SHARED.`，点击「账号管理」触发 `attempt to index global 'SHARED' (a nil value)`；已全部改为 `Shared.`，并同步修正 `menus/test.lua` 两处同类 `SHARED.services.settings_log.saveSetting`。② 检查更新报错：`menus/update.lua` 顶层 helper `childUpdateCheck` / `runUpdateCheckAsync` 位于 `M.setup` 外且未捕获 `SHARED`，子进程检查更新访问全局 `SHARED` 为空；改为显式透传 `Shared` 参数并更新三个调用点，同时修复 `home/hero_info.lua` 简介补全重建回调 `M.build(..., SHARED)` 透传。③ 目录页已缓存章节项与右侧 `COLOR_GRAY_D` 底板同色粘连：`book/catalog_view.lua` 的 `ChapterRow:colors()` 已缓存项背景由 `COLOR_GRAY_D` 改 `COLOR_GRAY_E`，普通项仍保持 0.8.31 的 `COLOR_WHITE / COLOR_BLACK / COLOR_GRAY_D` 与既有间距，聚焦/失焦逻辑不变。指标与服务规模保持不变：服务 30、`XRead:` 方法 9、静态依赖边 674、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39991 行。新增 `tests/cases/286_0848_bugfix.sh`（静态断言 + 置 `SHARED=nil` 加载 `account.lua` 的 Lua 运行时账号管理单测）；同步版本断言与 `144/183/274/276/284` 契约，并把历史测试中 `methods <= 14` 残留统一改 `methods <= 9`。定向 PASS：`09_syntax`、`10_package_consistency`、`41_build_reproducible`、`52_test_connection_address`、`58_dependency_cycle_guard`、`78_production_slim`、`144_273_contracts`、`180_check_update_async`、`183_0719_contracts`、`273_0835_ui_feedback`、`274_0836_home_resume_night`、`276_0838_arch_batch26_ui`、`281_0843_update_fork_cancel`、`284_0846_arch_batch33`、`285_0847_arch_batch34`、`286_0848_bugfix`（PASS=16 FAIL=0）；按用户未要求不执行全量回归。lint 全通过；两次构建 tar/zip 与 sidecar md5 一致 `REPRODUCIBLE`（stamp `20261223-1150`），已发布 NAS 并对五件回拉 `cmp` 一致。
 
 0.8.47 第三十四批架构收敛（入口方法收敛）：`main.lua` 的 `testConnection` 迁入既有 `SHARED.services.backend.testConnection(self, opts)`（`net/backend.lua` 补齐 `Plog` 依赖与 `now_ms` 注入，健康检查与连接状态回写走 `Safe.safe`），`_makeHeroInfo` 迁入既有 `SHARED.services.home.heroInfo(self, hero_book, cover_paths)`（`feature_home` 直接 require `home/hero_info`，`home_screen` 改服务调用，`main.lua` 移除 HeroInfo 依赖），`showBookSettingsPanel` 迁入既有 `SHARED.services.book_settings.showPanel(self)`（由 `book_settings_panel` 的 `M.setup` 挂载，`reader_toolbar_ui` 与 dev flow 改显式服务调用）；`hookMenuOrder`、`warmup` 收为 `main.lua` 局部函数，清理 main 中已迁出的 `Plog`/`HeroInfo`/`logger`/`T`/`ffiutil`/`display_address` 依赖。服务总数保持 30，`XRead:` 方法 14→9（累计较 180 减少 171），静态依赖边 675→674、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39991 行（余量 9；`main.lua` 395→326，`net/backend.lua` 1676→1740，`feature_home.lua` +2）。`TC-58` 收紧为 `edges <= 674` / `methods <= 9` 并登记 5 个下沉方法，同步适配 `155`/`183` 与历史架构契约的棘轮字符串，新增 `TC-285`，69 个测试脚本版本断言升至 `0.8.47`。定向 PASS：`09_syntax`、`57`、`58`、`78`、`91`、`104`、`125`、`135`、`145`、`155`、`170`、`183`、`208`、`209`、`219`、`221`、`225`、`226`、`228`、`235`、`237`、`238`～`241`、`243`、`244`、`255`、`257`、`259`、`260`、`261`、`262`、`273`、`281`～`285`、`10_package_consistency`、`41_build_reproducible`、`52_test_connection_address`；按用户指令不执行全量回归测试。lint 全通过；两次构建 tar/zip 与 sidecar md5 一致 `REPRODUCIBLE`（stamp `20261223-1117`），已发布 NAS 与飞书 koplugin 并回拉校验一致。
 

@@ -67,15 +67,15 @@ assert "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR
     "在读项不是浅中灰底反白"
 assert "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B" in row, \
     "正在下项不是浅灰底黑字"
-assert "return Blitbuffer.COLOR_GRAY_D, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D" in row, \
+assert "return Blitbuffer.COLOR_GRAY_E, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D" in row, \
     "已缓存项不是更浅灰底黑字"
 assert "Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE" not in row, "在读项仍过深"
 
 # ---- #4 检查更新失败要解释 ----
 up = read("xread/menus/update.lua")
-assert "local function runUpdateCheckAsync(plugin, on_done, timeout_s)" in up, \
+assert "local function runUpdateCheckAsync(plugin, on_done, timeout_s, Shared)" in up, \
     "检查更新未走子进程异步（0.7.19：主线程同步会冻 UI）"
-assert "runUpdateCheckAsync(self, on_result, 25)" in up, \
+assert "runUpdateCheckAsync(self, on_result, 25, SHARED)" in up, \
     "交互检查更新未接异步结果回调"
 assert "error(tostring(rinfo or rmanifest), 0)" in up, \
     "checkUpdateBest 失败仍只抛错误号（用户只能看到 EX 号）"

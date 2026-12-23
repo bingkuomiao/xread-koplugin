@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.47"' in read("_meta.lua"), "版本号未推进到 0.8.47"
+assert 'version = "0.8.48"' in read("_meta.lua"), "版本号未推进到 0.8.47"
 main = read("main.lua")
 assert "function XRead:testConnection(" not in main
 assert "function XRead:_makeHeroInfo(" not in main

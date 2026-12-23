@@ -35,13 +35,13 @@ assert '_("连不上服务器")' not in be, "backend.lua 仍残留「连不上�
 
 # ---- 2 检查更新异步 + 具体原因 ----
 up = read("xread/menus/update.lua")
-need(up, "local function runUpdateCheckAsync(plugin, on_done, timeout_s)", "缺少异步检查更新函数")
+need(up, "local function runUpdateCheckAsync(plugin, on_done, timeout_s, Shared)", "缺少异步检查更新函数")
 need(up, 'msg = _("正在检查更新…")', "检查更新没有即时进度提示")
 assert "function api.checkForUpdateInteractive(self)" in up, "缺少交互检查更新入口"
 i = up.index("function api.checkForUpdateInteractive(self)")
 body = up[i:i + 6000]
 need(body, "SHARED.services.backend.withBackend(self, ", "检查更新未走后端探活守卫")
-need(body, "runUpdateCheckAsync(self, on_result, 25)", "检查更新未用子进程/超时包装")
+need(body, "runUpdateCheckAsync(self, on_result, 25, SHARED)", "检查更新未用子进程/超时包装")
 need(body, "box:setContent{", "检查更新结果卡未原地刷新")
 need(body, "SHARED.services.update.confirmUpdate(self, reuse_box)", "升级确认未复用检查更新卡片")
 # 0.7.67：检查中卡片即为三段式（带「取消」按钮），取消后晚到结果/失败不再另弹新窗

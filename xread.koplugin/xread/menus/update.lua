@@ -35,14 +35,14 @@ local function update_result_path()
     if not dir or dir == "" then dir = "/tmp" end
     return string.format("%s/xread_update_check_%d_%d.json", dir, os.time(), _update_check_seq)
 end
-local function childUpdateCheck(self, result_path)
+local function childUpdateCheck(self, result_path, Shared)
     local function writeResult(tbl)
         local ok_enc, text = guard(function() return json_update.encode(tbl) end)
         if ok_enc and type(text) == "string" then Subproc.writeAtomic(result_path, text) end
     end
     local ok, res, res_err = guard(function()
         local client = self.client
-        client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(self, k, d) end, { detach = true })
+        client:syncSettings(function(k, d) return Shared.services.settings_log.getSetting(self, k, d) end, { detach = true })
         local updater = require("xread.menus.updater"):new{ client = client, net = Net }
         local manifest, info = checkUpdateBest(updater)
         return { ok = true, manifest = manifest, info = info }
@@ -53,7 +53,7 @@ local function childUpdateCheck(self, result_path)
         writeResult({ ok = false, err = tostring(res_err or res) })
     end
 end
-local function runUpdateCheckAsync(plugin, on_done, timeout_s)
+local function runUpdateCheckAsync(plugin, on_done, timeout_s, Shared)
     local function finish(...)
         local ok_cb, e = guard(on_done, ...)
         if not ok_cb then logger.warn("xread update check callback error:", tostring(e)) end
@@ -62,7 +62,7 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
         local result_path = update_result_path()
         local pid = Subproc.start{
             path = result_path, log_tag = "update_check",
-            child = function() childUpdateCheck(plugin, result_path) end,
+            child = function() childUpdateCheck(plugin, result_path, Shared) end,
         }
         if pid then
             Subproc.watch(pid, {
@@ -87,7 +87,7 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
     end
     local ok, manifest, info = guard(function()
         local updater = require("xread.menus.updater"):new{ client = plugin.client, net = Net }
-        plugin.client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(plugin, k, d) end)
+        plugin.client:syncSettings(function(k, d) return Shared.services.settings_log.getSetting(plugin, k, d) end)
         return checkUpdateBest(updater)
     end)
     if ok and manifest and info then
@@ -561,7 +561,7 @@ install_update_check = function(XRead, env)
         local result_path = update_result_path()
         local pid = Subproc.start{
             path = result_path, log_tag = "update_check",
-            child = function() childUpdateCheck(self, result_path) end,
+            child = function() childUpdateCheck(self, result_path, SHARED) end,
         }
         if not pid then
             runUpdateCheckSyncLegacy(self)
@@ -946,7 +946,7 @@ install_apply = function(XRead, env, api)
         }
         self._update_check_box = box
         local accepted = SHARED.services.backend.withBackend(self, function()
-            if not runUpdateCheckAsync(self, on_result, 25) then
+            if not runUpdateCheckAsync(self, on_result, 25, SHARED) then
                 done()
                 fail_with("检查更新不可用")
             end

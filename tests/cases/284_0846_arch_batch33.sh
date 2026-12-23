@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.47"' in read("_meta.lua"), "版本号未推进到 0.8.47"
+assert 'version = "0.8.48"' in read("_meta.lua"), "版本号未推进到 0.8.47"
 sl = read("xread/core/settings_log.lua")
 assert "local M, api = {}, {}" in sl, "settings_log 未合并声明服务表 api"
 assert "local api = {}\n" not in sl, "settings_log 仍有重复 api 声明"
@@ -30,7 +30,7 @@ assert "SHARED.services.settings_log.getSetting(p, " in read("xread/panels/book_
 assert 'SHARED.services.settings_log.saveSetting(p, "zh_convert", v)' in read("xread/panels/book_settings_panel.lua")
 assert "SHARED.services.settings_log.getSetting(plugin, " in read("xread/core/diag.lua")
 assert "SHARED.services.settings_log.getSetting(p, " in read("xread/feature/feature_book_settings.lua")
-assert 'SHARED.services.settings_log.getSetting(plugin, k, d)' in read("xread/menus/update.lua")
+assert 'Shared.services.settings_log.getSetting(plugin, k, d)' in read("xread/menus/update.lua")
 assert 'SHARED.services.settings_log.getSetting(plugin, k, d)' in read("xread/session/open_book.lua")
 assert "SHARED.services.settings_log.getSetting(plugin, " in read("xread/menus/update_wallpaper.lua")
 

@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.47\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
+assert "version = \"0.8.48\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
 
 fh = read("xread/feature/feature_home.lua")
 assert "SHARED.services.home = api" in fh, "home 服务未挂载"
@@ -62,7 +62,7 @@ for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin 
 assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 14" in t58, "58 棘轮未收紧到 675/39"
+assert "len(edges) <= 674" in t58 and "methods <= 9" in t58, "58 棘轮未收紧到 675/39"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/feature/feature_home.lua", "xread/home/hero_info.lua",

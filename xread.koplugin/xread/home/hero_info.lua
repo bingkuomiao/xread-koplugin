@@ -67,7 +67,7 @@ function M.build(self, hero_book, cover_paths, SHARED)
                     Autotest.logf("hero_intro_filled len=%d", #text)
                 end
                 local ok_hero, hero2 = Err.safe("misc", "home.hero.intro", nil,
-                    function() return M.build(self, hero_book, cover_paths) end)
+                    function() return M.build(self, hero_book, cover_paths, SHARED) end)
                 if ok_hero and type(hero2) == "table" then
                     -- 0.6.287：这里原本直呼 MiuiHome 却没 require（home_view 反向 require 本模块，
                     -- 直接写在文件头会成环），改成按下即取。
