@@ -91,7 +91,7 @@ function M.setup(env)
                         -- 非阻塞 TCP 探活；回调必须核对地址与代次，旧地址的迟到结果直接丢弃。
                         local probe_addr = SHARED.services.backend.backendAddress(self)
                         local probe_seq = tonumber(self._conn_seq) or 0
-                        BackendProbe.check(probe_addr, 2.5, function(ok)
+                        local function on_probe(ok)
                             if (tonumber(self._conn_seq) or 0) ~= probe_seq then return end
                             if SHARED.services.backend.backendAddress(self) ~= probe_addr then return end
                             if self._conn_pending then return end
@@ -101,7 +101,8 @@ function M.setup(env)
                             end)
                             -- 之前连通过、这次却连不上：给一次不遮挡的软提示。
                             if not ok then SHARED.services.backend.notifyBackendSoftDownOnce(self) end
-                        end)
+                        end
+                        if LC and LC.bind then on_probe = LC.bind(hscope, on_probe) end; BackendProbe.check(probe_addr, 2.5, on_probe)
                     end
                 else
                     -- 首页刚起来时顶栏可能还挂着转场/遮罩，这一轮先跳过。

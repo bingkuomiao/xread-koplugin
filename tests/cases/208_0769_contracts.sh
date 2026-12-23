@@ -59,7 +59,7 @@ assert "fgcolor = Blitbuffer.COLOR_BLACK" in cache[i:i + 400], "缓存占用明�
 assert "fgcolor = Blitbuffer.COLOR_GRAY_5" not in cache, "缓存占用明细仍是灰色"
 assert "title = { color = Blitbuffer.COLOR_BLACK" in cache, "缓存分组标题未改纯黑"
 
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + read("xread/menus/update_about.lua") + read("xread/menus/boot_manage.lua")
 assert "title = { color = Blitbuffer.COLOR_BLACK" in upd, "开机管理分组标题未改纯黑"
 assert "title = { color = Blitbuffer.COLOR_GRAY" not in upd, "开机管理分组标题仍是灰色"
 

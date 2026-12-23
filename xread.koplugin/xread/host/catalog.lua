@@ -44,7 +44,7 @@ function M.setup(env)
         end
         local view
         view = CatalogView:new{
-            lifecycle_scope = cat_scope,
+            lifecycle_scope = cat_scope, lifecycle = LC,
             on_lifecycle_close = LC and function() LC.close(cat_scope, "catalog_close") end,
             book = book,
             chapters = chapters,

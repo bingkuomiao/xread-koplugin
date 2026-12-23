@@ -400,4 +400,160 @@ function QuickPanel:setCacheHint(text)
     if not self.cache_cell then return end
     self.cache_cell:setHint(text or "")
 end
+function QuickPanel.setupToolbarOptions(deps)
+    local SHARED, guard, Context, ChapterNo = deps.SHARED, deps.guard, deps.Context, deps.ChapterNo
+    local ActivityStatus, Autotest, Night = deps.ActivityStatus, deps.Autotest, deps.Night
+    local LocalUtil, MU, WifiInfo, MessageBox = deps.LocalUtil, deps.MU, deps.WifiInfo, deps.MessageBox
+local function posLabel(chapters, index, total, is_comic)
+    local no, tot = ChapterNo.pos(chapters, index, total)
+    return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))
+end
+local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
+    local total = #chapters
+    local percent = total > 0 and math.floor(index / total * 100 + 0.5) or 0
+    local name = book.name or _("未知书籍")
+    local function chapterLabel()
+        local ch = chapters[index]
+        local t = ch and (ch.title or ch.name)
+        if t and tostring(t) ~= "" then
+            local ok, label = guard(function() return ChapterNo.label(t) end)
+            if ok and label and label ~= "" then return tostring(label) end
+            return tostring(t)
+        end
+        return T(_("第 %1 章"), tostring(index))
+    end
+    local function fontLabel()
+        local f = Context.current(self) and Context.current(self).font
+        local v = f and f.configurable and tonumber(f.configurable.font_size)
+        return tostring(v or font_size)
+    end
+    local function currentLineSpacing()
+        local v
+        guard(function()
+            local f = Context.current(self) and Context.current(self).font
+            v = f and f.configurable and tonumber(f.configurable.line_spacing)
+        end)
+        return v or 100
+    end
+    local function spacingLabel()
+        local v = currentLineSpacing()
+        return tostring(v) .. "%"
+    end
+    local dev_status = ActivityStatus.device_status()
+    local battery_label = dev_status.battery_text or "--%"
+    local light = ActivityStatus.frontlight_state()
+    local is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading)
+    local device_actions = {
+        { icon = Night.bookNightOn(self) and "sun" or "night",
+          label = _("夜晚"), active = Night.bookNightOn(self), callback = function() Night.toggleBookNightMode(self) end },
+        { icon = "frontlight-off", icon_on = "frontlight-on", icon_off = "frontlight-off",
+          label = _("前光"), active = light ~= nil and light.on == true, enabled = light ~= nil,
+          callback = function()
+              local on = ActivityStatus.frontlight_toggle()
+              if Autotest.enabled() then Autotest.logf("toolbar_frontlight on=%s", tostring(on)) end
+          end },
+        { icon = "refresh", label = _("刷新"),
+          callback = function() SHARED.services.reading_ops.refreshCurrentChapter(self) end },
+    }
+    device_actions[#device_actions + 1] = {
+        icon = "sync", label = _("书源"), enabled = not is_local_book,
+        callback = function()
+            if not is_local_book then SHARED.services.reading_ops.switchBookSource(self) end
+        end,
+    }
+    device_actions[#device_actions + 1] = {
+        icon = "settings", label = _("设置"), direct = true, callback = function() SHARED.services.book_settings.showPanel(self) end,
+    }
+    local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
+    if nickname == "" then nickname = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "") end
+    if nickname == "" then nickname = _("书友") end
+    nickname = MU.nickname_header_text(nickname)
+    if nickname == "" then nickname = _("书友") end
+    local health_text = ActivityStatus.statusText(self._health_ok)
+    if Autotest.enabled() then
+        Autotest.logf("title_probe toolbar=%s", tostring(chapterLabel()))
+    end
+    local function go_home()
+        SHARED.services.reader_close.closeBookToHome(self, true)
+    end
+    local opts = {
+        header = {
+            home_label = _("首页"),
+            nickname_label = nickname,
+            title = name,
+            time_label = os.date("%H:%M"),
+            battery_label = battery_label,
+            chapter_label = chapterLabel(),
+            location_label = posLabel(chapters, index, total, SHARED.is_comic),
+            progress_label = tostring(percent) .. "%",
+            wifi_callback = function() WifiInfo.show() end,
+            sync_label = health_text,
+            sync_callback = function() SHARED.services.reading_ops.syncProgress(self) end,
+            home_callback = go_home,
+            more_callback = function() SHARED.services.menu_entries.showMorePanel(self) end,
+            book_callback = nil,
+            chapter_callback = nil,
+            progress_callback = nil,
+        },
+        actions = {
+            { icon = "toc", label = _("目录"), direct = true, callback = function() SHARED.services.catalog.showReaderCatalog(self) end },
+            { icon = "cache", label = _("缓存"), value = SHARED.services.bg_cache.cacheHintText(self, book, chapters, index),
+                callback = function()
+                    local count = SHARED.services.cache_admin.cacheDepthCount(self)
+                    if count == nil then
+                        MessageBox.show{
+                            msg = _("请设置服务器预缓存章节数"),
+                            note = _("到首页「设置」里选择缓存深度后再试。"),
+                            sticky = true,
+                            dismissable = false,
+                            buttons = { { text = _("知道了") } },
+                        }
+                        return
+                    end
+                    local msg, note
+                    if count == 0 then
+                        msg = T(_("让服务器缓存「%1」的全部章节？"), book.name or "")
+                    else
+                        msg = T(_("让服务器缓存「%1」的 %2 章？"),
+                            book.name or "", tostring(count))
+                    end
+                    note = _("缓存后阅读秒开，失败会提示。")
+                    if Autotest.enabled() then
+                        Autotest.log("cache_confirm ok=缓存")
+                    end
+                    MessageBox.confirm{
+                        title = _("缓存书籍"),
+                        msg = msg,
+                        note = note,
+                        ok_text = _("缓存"),
+                        callback = function(ok)
+                            if ok then SHARED.services.cache_ops.doCacheBook(self, book, count) end
+                        end,
+                    }
+                end,
+                hold_callback = function() SHARED.services.cache_ops.chooseBookToCache(self) end },
+            { icon = "download", label = _("下载"), callback = function() SHARED.services.cache_ops.downloadBookToDevice(self, book) end },
+            { icon = "trash", label = _("删除"), callback = function() SHARED.services.cache_ops.removeBookFlow(self, book) end },
+            { icon = "library", label = _("书架"), callback = function() SHARED.services.reader_close.closeBookToShelf(self) end },
+        },
+        typeset = {
+            font = {
+                label = _("字号"), value = fontLabel(), direct = true,
+                callback = function() SHARED.services.book_settings.showPanel(self) end,
+                on_decrease = function() SHARED.services.reading_ops.changeFontSize(self, -1); return fontLabel() end,
+                on_increase = function() SHARED.services.reading_ops.changeFontSize(self, 1); return fontLabel() end,
+            },
+            spacing = {
+                label = _("行距"), value = spacingLabel(), direct = true,
+                callback = function() SHARED.services.book_settings.showPanel(self) end,
+                on_decrease = function() SHARED.services.reading_ops.changeLineSpacing(self, -10); return spacingLabel() end,
+                on_increase = function() SHARED.services.reading_ops.changeLineSpacing(self, 10); return spacingLabel() end,
+            },
+        },
+        device_actions = device_actions,
+    }
+    return opts
+end
+    return buildMiuiToolbarOptions
+end
 return QuickPanel

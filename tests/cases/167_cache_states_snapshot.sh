@@ -88,7 +88,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8") + "\n" + __import__("xread_contract").resolve_path("xread/book/catalog_view_pages.lua", root).read_text(encoding="utf-8")
 assert 'require("xread.core.cache_states")' in cv, "catalog_view 没接统一快照模块"
 assert "self._cache_sig = self:_cacheSignature()" in cv, "建行前没先算一次快照"
 assert "local cache_state = self._cache_states and self._cache_states[bi] or nil" in cv, \

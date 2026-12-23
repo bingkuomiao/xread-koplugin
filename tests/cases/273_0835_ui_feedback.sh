@@ -23,7 +23,7 @@ assert 'Repaint.setDirty(dialog, Repaint.panel_mode(),' in st, "设置页未走�
 
 # 2) 首页两处竖条尺寸统一
 cards = read("xread/home/cards.lua") + read("xread/home/cards_hero.lua")
-layout = read("xread/home/layout.lua")
+layout = read("xread/home/layout.lua") + read("xread/home/layout_dashboard.lua")
 assert "local mark_h = UiScale.dp(10, 9, 13)" in cards, "最近阅读竖条未统一固定高度"
 assert "local mark_h = UiScale.dp(10, 9, 13)" in layout, "本周阅读竖条未统一固定高度"
 assert "local mark_w = UiScale.dp(3, 2, 4)" in cards and "local mark_w = UiScale.dp(3, 2, 4)" in layout, "两处竖条宽度不一致"
@@ -44,7 +44,7 @@ assert '_("下滑翻页"), _("下滑上一页，上滑下一页")' in bs, "目�
 assert "上划上一页" not in bs and "下划上一页" not in bs, "仍残留旧目录管理文案"
 
 # 6) 目录项间隔/边框夜间可见
-cv = read("xread/book/catalog_view.lua")
+cv = read("xread/book/catalog_view.lua") + read("xread/book/catalog_row.lua")
 assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9" in cv, "普通目录项样式未与高对比边框对齐"
 assert "bordersize = 1, color = border, radius = scaled(6)" in cv, "普通目录项边框状态异常"
 ulayout = read("xread/uikit/layout.lua")

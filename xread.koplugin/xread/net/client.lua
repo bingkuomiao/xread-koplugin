@@ -16,67 +16,10 @@ local Http = require("xread.net.client_http").setup{ Safe = Safe, Perf = Perf, X
 Client.DEFAULT_TIMEOUT = Http.DEFAULT_TIMEOUT
 for name, fn in pairs(Http.methods) do Client[name] = fn end
 local write_err = Http.write_err
-local function codePointToChar(cp)
-    cp = tonumber(cp)
-    if not cp or cp ~= cp then return "" end
-    cp = math.floor(cp)
-    if cp < 0 or cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) then
-        return ""
-    end
-    if cp < 0x80 then
-        return string.char(cp)
-    elseif cp < 0x800 then
-        return string.char(
-            0xC0 + math.floor(cp / 0x40),
-            0x80 + (cp % 0x40))
-    elseif cp < 0x10000 then
-        return string.char(
-            0xE0 + math.floor(cp / 0x1000),
-            0x80 + (math.floor(cp / 0x40) % 0x40),
-            0x80 + (cp % 0x40))
-    end
-    return string.char(
-        0xF0 + math.floor(cp / 0x40000),
-        0x80 + (math.floor(cp / 0x1000) % 0x40),
-        0x80 + (math.floor(cp / 0x40) % 0x40),
-        0x80 + (cp % 0x40))
-end
-local function htmlToText(s)
-    if type(s) ~= "string" then return tostring(s or "") end
-    local text = s
-    text = text:gsub("<%s*script[^>]*>.-<%s*/%s*script%s*>", "")
-    text = text:gsub("<%s*style[^>]*>.-<%s*/%s*style%s*>", "")
-    text = text:gsub("<%s*script[^>]*>.*$", "")
-    text = text:gsub("<%s*style[^>]*>.*$", "")
-    local img_count = 0
-    text = text:gsub("<img[^>]-src=[\"']([^\"']+)[\"'][^>]-/?>", function(src)
-        img_count = img_count + 1
-        return "\n[图 " .. img_count .. "]\n"
-    end)
-    text = text:gsub("<%s*br%s*/?%s*>", "\n")
-    text = text:gsub("</%s*p%s*>", "\n")
-    text = text:gsub("<%s*p[^>]*>", "\n")
-    text = text:gsub("</%s*div%s*>", "\n")
-    text = text:gsub("<%s*div[^>]*>", "\n")
-    text = text:gsub("</%s*(h%d?|li|tr|table)[^>]*>", "\n")
-    text = text:gsub("<[^>]+>", "")
-    local entities = {
-        nbsp = " ", amp = "&", lt = "<", gt = ">", quot = "\"", apos = "'",
-        hellip = "…", mdash = "—", ndash = "–", ldquo = "“", rdquo = "”",
-        lsquo = "‘", rsquo = "’", middot = "·",
-    }
-    text = text:gsub("&([%a][%a%d]*);", function(name)
-        return entities[name] or ("&" .. name .. ";")
-    end)
-    text = text:gsub("&#(%d+);", function(n) return codePointToChar(tonumber(n)) end)
-    text = text:gsub("&#[xX](%x+);", function(n) return codePointToChar(tonumber(n, 16)) end)
-    text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
-    text = text:gsub("\n[ \t]*\n[ \t]*\n+", "\n\n")
-    text = text:gsub("^[ \t\n]+", ""):gsub("[ \t\n]+$", "")
-    return text
-end
+local ClientHelpers = type(Net.setupClientHelpers) == "function"
+    and Net.setupClientHelpers{ Safe = Safe, json = json } or {}
 function Client:toText(html)
-    return htmlToText(html)
+    return ClientHelpers.htmlToText(html)
 end
 function Client:syncSettings(get_setting, opts)
     if type(get_setting) ~= "function" then return self end
@@ -263,7 +206,7 @@ function Client:getBookContent(chapter, book)
     }, { retry = true, timeout = 12 })
     Perf.finish("net_content")
     assert(res.isSuccess, "获取正文失败: " .. tostring(res.errorMsg))
-    return htmlToText(res.data or "")
+    return ClientHelpers.htmlToText(res.data or "")
 end
 function Client:getBookContentRaw(chapter, book, opts)
     if type(chapter) ~= "table" then return nil end
@@ -278,48 +221,7 @@ function Client:getBookContentRaw(chapter, book, opts)
     return res.data or ""
 end
 function Client:extractImageUrls(html)
-    local urls = {}
-    if type(html) ~= "string" then return urls end
-    local seen = {}
-    local function push(u)
-        if type(u) ~= "string" then return end
-        u = u:gsub("^%s+", ""):gsub("%s+$", "")
-        if u == "" or u:sub(1, 5) == "data:" then return end
-        if u:lower() == "javascript:void(0)" or u == "#" then return end
-        if seen[u] then return end
-        seen[u] = true
-        urls[#urls + 1] = u
-    end
-    local function scan_tag(tag)
-        local value = function(name)
-            local pat = "[%s\"']" .. name .. "%s*=%s*[\"']([^\"']+)[\"']"
-            return tag:match(pat) or tag:match("^%s*" .. name .. "%s*=%s*[\"']([^\"']+)[\"']")
-        end
-        for _, name in ipairs({
-            "[Dd][Aa][Tt][Aa]%-[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]",
-            "[Dd][Aa][Tt][Aa]%-[Ss][Rr][Cc]",
-            "[Dd][Aa][Tt][Aa]%-[Ee][Cc][Hh][Oo]",
-            "[Dd][Aa][Tt][Aa]%-[Uu][Rr][Ll]",
-            "[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]",
-            "[Ss][Rr][Cc][Ss][Ee][Tt]",
-            "[Ss][Rr][Cc]",
-        }) do
-            local u = value(name)
-            if u then
-                if name:lower():find("srcset", 1, true) then u = u:match("^%s*([^,]+)") end
-                push(u)
-            end
-        end
-    end
-    for tag in html:gmatch("<%s*[Ii][Mm][Gg][^>]*>") do scan_tag(tag) end
-    for tag in html:gmatch("<%s*[Ss][Oo][Uu][Rr][Cc][Ee][^>]*>") do scan_tag(tag) end
-    for u in html:gmatch("[Uu][Rr][Ll]%s*%(%s*[\"']?([^\"')]+)[\"']?%s*%)") do
-        if u:match("%.[Jj][Pp][Ee]?[Gg]$") or u:match("%.[Pp][Nn][Gg]$")
-            or u:match("%.[Ww][Ee][Bb][Pp]$") or u:match("%.[Gg][Ii][Ff]$") then
-            push(u)
-        end
-    end
-    return urls
+    return ClientHelpers.extractImageUrls(html)
 end
 function Client:saveBookProgress(book, index, opts)
     opts = opts or {}
@@ -535,96 +437,13 @@ function Client:deleteBookCache(book)
     }, { timeout = 10 })
     return res
 end
-local MAX_IMAGE_BYTES = 12 * 1024 * 1024
 function Client:downloadImage(url, max_bytes, referer, timeout)
-    if type(url) == "string" and url:sub(1, 2) == "//" then url = "https:" .. url end
-    local limit = tonumber(max_bytes) or MAX_IMAGE_BYTES
-    local chunks, total, overflow = {}, 0, false
-    local sink = function(chunk, err)
-        if not chunk then return 1 end          -- 流结束
-        total = total + #chunk
-        if total > limit then
-            overflow = true
-            return nil, "image too large"       -- 非 nil 的第一个值会让 http 中断
-        end
-        chunks[#chunks + 1] = chunk
-        return 1
-    end
-    local ref = referer
-    if not ref and type(url) == "string" then
-        ref = url:match("^(https?://[^/]+)")
-    end
-    local ok, code = Net.request({
-        url = url,
-        sink = sink,
-        headers = {
-            ["User-Agent"] = "Mozilla/5.0",
-            ["Referer"] = ref or "",
-        },
-    }, tonumber(timeout) or 12)
-    if not ok then return nil, "网络错误" end
-    if overflow then return nil, "图片超过 " .. tostring(math.floor(limit / 1024)) .. "KB 上限" end
-    if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end
-    local data = table.concat(chunks)
-    if #data < 100 then return nil, "图片过小" end
-    return data
+    return ClientHelpers.downloadImage(self, url, max_bytes, referer, timeout)
 end
 function Client:cacheBookSSE(book, opts, on_progress)
-    opts = opts or {}
-    local params = {
-        url = book.bookUrl,
-        bookUrl = book.bookUrl,
-        count = tostring(opts.count or 0),
-        concurrentCount = tostring(opts.concurrentCount or 8),
-        refresh = tostring(opts.refresh or 0),
-    }
-    local url = self:apiUrl("cacheBookSSE", params)
-    local buffer = ""
-    local chunk_sink = function(chunk, err)
-        if not chunk then
-            if buffer ~= "" then self:_parseSSEChunk(buffer, on_progress) end
-            return true
-        end
-        buffer = buffer .. chunk
-        while true do
-            local s, e = buffer:find("\r?\n\r?\n")
-            if not s then break end
-            local event = buffer:sub(1, s - 1)
-            buffer = buffer:sub(e + 1)
-            self:_parseSSEChunk(event, on_progress)
-        end
-        return true
-    end
-    local ok, code = Net.request({
-        url = url, method = "GET",
-        sink = chunk_sink,
-        headers = { ["Accept"] = "text/event-stream", ["Connection"] = "keep-alive" },
-    }, opts.timeout)
-    if not ok then
-        error("预缓存请求网络错误", 0)
-    end
-    assert(tonumber(code) == 200, "预缓存请求失败: " .. tostring(code))
+    return ClientHelpers.cacheBookSSE(self, book, opts, on_progress)
 end
 function Client:_parseSSEChunk(event, on_progress)
-    if not on_progress or not event then return end
-    local is_end = false
-    local data_line = nil
-    for line in event:gmatch("[^\r\n]+") do
-        if line:sub(1, 6) == "event:" then
-            local name = line:sub(7):gsub("^%s+", ""):gsub("%s+$", ""):lower()
-            if name == "end" or name == "done" or name == "complete" or name == "finished" then
-                is_end = true
-            end
-        elseif line:sub(1, 5) == "data:" then
-            data_line = line:sub(6):gsub("^%s+", "")
-        end
-    end
-    if data_line then
-        local ok, info = Safe.probe(json.decode, data_line)
-        if ok and type(info) == "table" then
-            info.isEnd = info.isEnd == true or is_end
-            on_progress(info)
-        end
-    end
+    return ClientHelpers.parseSSEChunk(self, event, on_progress)
 end
 return Client

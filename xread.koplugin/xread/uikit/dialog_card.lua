@@ -129,96 +129,10 @@ function M.metrics()
         radius = Size and Size.radius.window or Screen:scaleBySize(7),
     }
 end
-local CardButton = InputContainer:extend{
-    text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil, immediate = false,
-    corner = "both", corner_radius = 0,
-}
-local BTN_PRESS_FEEDBACK_DELAY = 0.18
-function CardButton:init()
-    self._pressed = false
-    self._tw = TextWidget:new{
-        text = self.text or "",
-        face = Font:getFace("cfont", FACE_BTN),
-        bold = self.bold,
-        fgcolor = C_FG,
-        max_width = math.max(1, self.width - Screen:scaleBySize(12)),
-    }
-    self._bg = FrameContainer:new{
-        bordersize = 0, padding = 0, margin = 0,
-        -- 0.7.51：按钮常态不铺白底，避免盖住 Card 的圆角描边；按下时由 paintTo 按底部圆角绘制黑底。
-        background = nil,
-        width = self.width, height = self.height,
-        CenterContainer:new{
-            dimen = Geom:new{ w = self.width, h = self.height }, self._tw,
-        },
-    }
-    self[1] = self._bg
-    self.dimen = Geom:new{ w = self.width, h = self.height }
-    self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
-end
-function CardButton:paintTo(bb, x, y)
-    self._abs_x, self._abs_y = x, y
-    if self._pressed then
-        local w, h = self.dimen.w, self.dimen.h
-        local r = math.max(0, math.min(self.corner_radius or 0, math.floor(h / 2)))
-        if r > 0 and self.corner ~= "none" then
-            local paint_rounded = Blitbuffer.isColor8(C_FG) and bb.paintRoundedRect or bb.paintRoundedRectRGB32
-            paint_rounded(bb, x, y, w, h, C_FG, r)
-            bb:paintRect(x, y, w, h - r, C_FG)
-            if self.corner == "left" then
-                bb:paintRect(x + w - r, y + h - r, r, r, C_FG)
-            elseif self.corner == "right" then
-                bb:paintRect(x, y + h - r, r, r, C_FG)
-            end
-        else
-            bb:paintRect(x, y, w, h, C_FG)
-        end
-    end
-    InputContainer.paintTo(self, bb, x, y)
-end
-function CardButton:setPressed(pressed)
-    if self._pressed == pressed then return end
-    self._pressed = pressed
-    self._tw.fgcolor = pressed and C_BG or C_FG
-    local host = self.host
-    if host then
-        local rect = (self._abs_x and self._abs_y)
-            and Geom:new{ x = self._abs_x, y = self._abs_y, w = self.width, h = self.height }
-            or nil
-        Repaint.setDirty(host, "ui", rect)
-        UIManager:forceRePaint()
-    end
-end
-function CardButton:onTap()
-    local host = self.host
-    if self._pressed or (host and host._button_pressed) then return true end
-    if host then host._button_pressed = true end
-    local cb = self.callback
-    if self.immediate then
-        if cb then Safe.safe(cb) end
-        if host then host._button_pressed = false end
-        return true
-    end
-    self:setPressed(true)
-    Timer.fire("dialog_card.btn", BTN_PRESS_FEEDBACK_DELAY, function()
-        if host then host._button_pressed = false end
-        if cb then Safe.safe(cb) end
-    end)
-    return true
-end
-local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,
-                               x_off = nil, x_ext = nil, y_ext = nil }
-function Divider:init()
-    self.dimen = Geom:new{ w = self.width or 1, h = self.height or 1 }
-    self.color = self.color or C_LINE_SUB   -- 默认浅灰细线
-end
-function Divider:paintTo(bb, x, y)
-    bb:paintRect(
-        x + (self.x_off or 0), y,
-        self.dimen.w + (self.x_ext or 0),
-        self.dimen.h + (self.y_ext or 0),
-        self.color)
-end
+local Parts = UICommon.setupCardParts{ Repaint = Repaint, Timer = Timer, UIManager = UIManager,
+    C_BG = C_BG, C_FG = C_FG, C_LINE_SUB = C_LINE_SUB, FACE_BTN = FACE_BTN }
+local CardButton = Parts.CardButton
+local Divider = Parts.Divider
 local Card = InputContainer:extend{
     title = nil,
     msg = nil,
@@ -234,7 +148,6 @@ local Card = InputContainer:extend{
     full_refresh = false,
     left_align = false,
     top_ratio = nil,
-    -- 0.7.95：为单行说明（note）预留固定高度。检查更新等复用同一张卡的
     -- 多阶段弹窗在「检查中有 note → 结果显示无 note → 确认又有 note」间切换时，
     -- 正文高度不再随 note 有无变化，卡片矩形/落点保持完全一致，避免 e-ink 重影。
     reserve_note = false,
@@ -249,8 +162,6 @@ function Card:init()
     self.dimen = self.full_dimen
     local m = M.metrics()
     self._m = m
-    -- 0.7.72：弹窗卡片统一按面板清底模式记录；setContent/hideButtons 重建时用
-    -- [partial] 擦净旧按钮/旧文案，关闭时 Repaint.close 也沿用同一模式。
     self._xread_refresh_mode = Repaint.panel_mode()
     self.card_w = m.card_w
     self.pad = m.pad
@@ -303,7 +214,6 @@ function Card:_build()
                 fgcolor = fgcolor or C_FG, max_width = inner_w,
             }
             if self.left_align then
-                -- 0.7.69：Wi-Fi 信息等卡片内容按行左对齐（旧实现 Centered 居中排版）。
                 body[#body + 1] = LeftContainer:new{
                     dimen = Geom:new{ w = inner_w, h = tw:getSize().h }, tw,
                 }
@@ -470,13 +380,10 @@ function Card:_build()
     self._card_frame = card
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     -- KOReader 的 CenterContainer:paintTo 只使用 dimen.w/h 居中，不会消费 dimen.x/y；
-    -- 所以卡片实际落点是整屏居中，旧实现把 -top_ratio*sh 算进 _card_rect 与实际错位。
     self[1] = CenterContainer:new{
         dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh },
         card,
     }
-    -- 0.7.81：_card_rect 必须取 FrameContainer 的真实外框（含左右/上下 bordersize）。
-    -- 旧实现用 self.card_w（不含左右边框），关闭时刷新区域比实际卡片窄 2*border，
     -- 两侧边框像素留在屏上形成残影；内容重建后高度以真实外框为准。
     local ok_frame, frame_size = Safe.safe(function() return self._card_frame:getSize() end)
     local rw = (ok_frame and frame_size and tonumber(frame_size.w)) or (self.card_w + m.border * 2)
@@ -484,10 +391,7 @@ function Card:_build()
     rw = math.max(1, math.floor(rw))
     rh = math.max(1, math.floor(rh))
     self._card_w, self._card_h = rw, rh
-    -- 0.7.68：记录卡片在屏上的绝对矩形，供局部刷新（_redrawAfterRebuild）使用，
     -- 不再因为内容/高度变化整屏 full 黑闪。
-    -- 0.7.73：必须按 paintTo 的真实落点（无 top_ratio 偏移）记；否则刷新区域整体上移
-    -- 约 58px，卡片底部旧按钮/旧边框会留在屏上（升级弹窗「取消」残影）。
     local rx = math.floor((sw - rw) / 2)
     local ry = math.floor((sh - rh) / 2)
     self._card_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
@@ -495,8 +399,6 @@ function Card:_build()
     self._xread_refresh_region = self._card_rect
 end
 function Card:_redrawAfterRebuild(old_h, old_rect, mode)
-    -- 0.7.68：只重绘卡片自身区域（旧尺寸 ∪ 新尺寸），避免整屏 full 黑闪。
-    -- 0.7.72：结构性重建（setContent / hideButtons）传 panel_mode，PW3 上清掉旧按钮
     -- 残影；高频进度文字刷新（setText）仍走 ui，避免每轮进度都触发重清底。
     local rect = self._card_rect and self._card_rect:copy() or nil
     if old_rect then

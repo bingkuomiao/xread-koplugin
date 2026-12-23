@@ -38,10 +38,12 @@ for needle in ('Font:getFace("cfont", 24)', 'Font:getFace("cfont", 17)',
                'Font:getFace("cfont", 19)', 'Font:getFace("cfont", 18)'):
     assert needle in pm, "更多子页度量字号未放大: %s" % needle
 
-for rel in ("xread/menus/cache.lua", "xread/menus/test.lua", "xread/menus/update.lua"):
+for rel in ("xread/menus/cache.lua", "xread/menus/test.lua"):
     src = read(rel)
     assert 'SettingRows.segButton(Font:getFace("cfont", 17))' in src or \
         'face_seg = Font:getFace("cfont", 17)' in src, "分段按钮字号未放大: " + rel
+upd_seg = read("xread/menus/update.lua") + read("xread/menus/update_about.lua") + read("xread/menus/boot_manage.lua")
+assert 'SettingRows.segButton(Font:getFace("cfont", 17))' in upd_seg, "更新/开机管理分段按钮字号未放大"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/uikit/tokens.lua", "xread/uikit/pager.lua", "xread/book/catalog_view.lua",

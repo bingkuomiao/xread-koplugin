@@ -17,39 +17,41 @@ from xread_baseline import BASELINE, VERSION, VERSION_LINE
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert VERSION_LINE in read("_meta.lua"), f"版本来源不一致: {VERSION}"
+assert VERSION_LINE in read("_meta"), f"版本来源不一致: {VERSION}"
 assert BASELINE["prod_files"] > 0, "生产文件基线异常"
 assert 0 < BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], "行数基线异常"
 assert BASELINE["dep_edges_max"] > 0, "依赖边基线异常"
 
-life = read("xread/core/lifecycle.lua")
+life = read("core/lifecycle")
 for api in ("function M.open", "function M.acquire", "function M.current", "function M.alive", "function M.bind",
             "function M.add_cleanup", "function M.close", "function M.close_key",
             "function M.close_all", "function M.suspend", "function M.resume",
             "function M.stats", "function M.epoch"):
     assert api in life, f"lifecycle 缺少接口: {api}"
 
-main = read("main.lua")
+main = read("main")
 for token in ('require("xread.core.lifecycle")', "SHARED.services.lifecycle", "Lifecycle.close_all"):
     assert token in main, f"main 缺少生命周期接线: {token}"
 
 checks = {
-    "xread/core/timer.lua": ("scope", "scope._cleanups"),
-    "xread/core/poll.lua": ("scope", "UIManager:unschedule"),
-    "xread/core/subproc.lua": ("opts.scope", "bind_cleanup"),
-    "xread/net/async_http.lua": ("opts.scope", "Async.cancel"),
-    "xread/session/open_book.lua": ('L.open("book"', "L.bind"),
-    "xread/session/open_chapter.lua": ('L.open("chapter"', "L.alive"),
-    "xread/session/prefetch.lua": ("_life_cleanup", "current(\"book\")"),
-    "xread/session/bg_cache.lua": ("job.scope", "_life_cleanup"),
-    "xread/quick/close.lua": ('LC.close_key("chapter"', 'LC.close_key("book"'),
-    "xread/menus/autosleep.lua": ("lc.suspend", "lc.resume"),
-    "xread/host/catalog.lua": ('LC.open("catalog"', "lifecycle_scope"),
-    "xread/book/catalog_view.lua": ("_closeLifecycle", "lifecycle_scope"),
-    "xread/home/home_screen.lua": ('LC.acquire("home"', "lscope"),
-    "xread/home/home_ticker.lua": ("hscope",),
-    "xread/feature/cache/comic_open.lua": ("open_ctx.scope",),
-    "xread/feature/cache/comic_open_prefetch.lua": ("job.scope", "_life_cleanup"),
+    "core/timer": ("scope", "scope._cleanups"),
+    "core/poll": ("scope", "UIManager:unschedule"),
+    "core/subproc": ("opts.scope", "bind_cleanup"),
+    "net/async_http": ("opts.scope", "Async.cancel"),
+    "session/open_book": ('L.open("book"', "L.bind"),
+    "session/open_chapter": ('L.open("chapter"', "L.alive"),
+    "session/prefetch": ("_life_cleanup", "current(\"book\")"),
+    "session/bg_cache": ("job.scope", "_life_cleanup"),
+    "quick/close": ('LC.close_key("chapter"', 'LC.close_key("book"'),
+    "menus/autosleep": ("lc.suspend", "lc.resume"),
+    "host/catalog": ('LC.open("catalog"', "lifecycle_scope"),
+    "book/catalog_view": ("_closeLifecycle", "lifecycle_scope", "lifecycle.add_cleanup"),
+    "book/catalog_view_pages": ("lifecycle.bind", "lifecycle_scope"),
+    "home/home_screen": ('LC.acquire("home"', "lscope"),
+    "home/home_ticker": ("hscope", "LC.bind(hscope"),
+    "reader/reader_toolbar_ui": ('LC.bind(LC.current("book")', "SHARED.services.lifecycle"),
+    "feature/cache/comic_open": ("open_ctx.scope",),
+    "feature/cache/comic_open_prefetch": ("job.scope", "_life_cleanup"),
 }
 for rel, tokens in checks.items():
     text = read(rel)

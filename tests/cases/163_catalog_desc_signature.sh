@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8") + "\n" + __import__("xread_contract").resolve_path("xread/book/catalog_view_pages.lua", root).read_text(encoding="utf-8")
 
 start = cv.index("function CatalogView:_cacheSignature()")
 body = cv[start:cv.index("function CatalogView:_refreshCacheRows()", start)]

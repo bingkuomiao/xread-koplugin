@@ -13,7 +13,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-ui = (__import__("xread_contract").resolve_path("xread/reader/reader_toolbar_ui.lua", root)).read_text(encoding="utf-8")
+ui = (__import__("xread_contract").resolve_path("xread/reader/reader_toolbar_ui.lua", root)).read_text(encoding="utf-8") + (__import__("xread_contract").resolve_path("xread/reader/quick_panel.lua", root)).read_text(encoding="utf-8")
 # 0.7.0：视觉层 miui/ 改名 uikit/
 tb = (__import__("xread_contract").resolve_path("xread/uikit/reader_toolbar.lua", root)).read_text(encoding="utf-8")
 content = (__import__("xread_contract").resolve_path("xread/uikit/reader_toolbar_content.lua", root)).read_text(encoding="utf-8")

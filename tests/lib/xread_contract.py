@@ -85,11 +85,23 @@ def resolve_path(key, base=None, modules=None):
     return base_p / s
 
 
+_COMPANIONS = {
+    "xread/reader/reader_toolbar_ui.lua": ("xread/reader/quick_panel.lua",),
+    "xread/uikit/dialog_card.lua": ("xread/uikit/ui_common.lua",),
+    "xread/book/catalog_view.lua": ("xread/book/catalog_view_pages.lua",),
+}
 def read_text(key, base=None, encoding="utf-8", errors=None):
     kw = {"encoding": encoding}
     if errors:
         kw["errors"] = errors
-    return resolve_path(key, base).read_text(**kw)
+    text = resolve_path(key, base).read_text(**kw)
+    rel = str(key).replace("\\", "/").lstrip("./")
+    pd = plugin_dir(base)
+    for comp in _COMPANIONS.get(rel, ()):
+        cp = pd / comp
+        if cp.is_file():
+            text += "\n" + cp.read_text(**kw)
+    return text
 
 
 def exists(key, base=None, modules=None):

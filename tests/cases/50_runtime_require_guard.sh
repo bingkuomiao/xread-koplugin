@@ -16,7 +16,7 @@ for f in glob.glob("xread/**/*.lua", recursive=True):
     if "Perf." not in s:
         continue
     # 两种合法来源：模块自己 require("xread.core.perf")，或由 ctx 注入（Perf = ctx.Perf）
-    if "xread.core.perf" in s or "Perf = ctx.Perf" in s or "ctx.Perf" in s:
+    if "xread.core.perf" in s or "Perf = ctx.Perf" in s or "ctx.Perf" in s or "Perf = deps.Perf" in s or "deps.Perf" in s:
         continue
     # 0.6.288：session/ 下的模块统一从 session.deps 取依赖（D.Perf = require("xread.core.perf")），
     # 只要同时出现 D.Perf 与 xread.session.deps 就视为显式注入，不再要求自己 require。

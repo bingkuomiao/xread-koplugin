@@ -32,7 +32,37 @@ local ProgressToast = require("xread.panels.progress_toast")
 local EngineProgress = require("xread.uikit.engine_progress")
 local ActivityStatus = require("xread.core.activity_status")
 local MessageBox = require("xread.panels.message_box")
-local QueueGuard = require("xread.core.queue_guard")
+-- 调度入口护栏：非法 action 丢弃，避免 release 构建在 _checkTasks 直接崩溃。
+local function callable(value)
+    if type(value) == "function" then return true end
+    if type(value) == "table" then
+        local mt = getmetatable(value)
+        return type(mt) == "table" and type(mt.__call) == "function"
+    end
+    return false
+end
+local function installQueueGuard()
+    if rawget(UIManager, "_xread_schedule_guarded") then return false end
+    local original = rawget(UIManager, "schedule")
+    if type(original) ~= "function" then return false end
+    rawset(UIManager, "_xread_schedule_guarded", true)
+    local dropped = 0
+    rawset(UIManager, "schedule", function(self, sched_time, action, ...)
+        if not callable(action) then
+            dropped = dropped + 1
+            if dropped <= 3 then
+                local tb = debug and debug.traceback and debug.traceback("", 2) or ""
+                tb = tostring(tb):gsub("stack traceback:", "schedule caller:")
+                logger.warn(string.format(
+                    "[XRead][QueueGuard] invalid scheduled action type=%s dropped=%d\n%s",
+                    type(action), dropped, tb))
+            end
+            return
+        end
+        return original(self, sched_time, action, ...)
+    end)
+    return true
+end
 local XRead = WidgetContainer:extend{
     name = "xread",
     is_doc_only = false,
@@ -168,7 +198,7 @@ local function warmup(self)
 end
 function XRead:init()
     Perf.begin("plugin_init")
-    guard(function() QueueGuard.setup() end)
+    guard(function() installQueueGuard() end)
     Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
     SHARED.plugin = self

@@ -21,7 +21,7 @@ assert "ActivityStatus.frontlight_state()" in ui, "正文工具栏未探测前�
 assert "ActivityStatus.frontlight_toggle()" in ui, "正文工具栏未接入前光开关"
 assert "LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading)" in ui, "正文工具栏未识别本地书"
 start = ui.index("local device_actions = {")
-end = ui.index("-- 昵称单独占格", start)
+end = ui.index("local health_text = ActivityStatus.statusText", start)
 block = ui[start:end]
 labels = re.findall(r'label = _\("([^"]+)"\)', block)
 assert labels == ["夜晚", "前光", "刷新", "书源", "设置"], f"最后一行按钮顺序不对: {labels}"

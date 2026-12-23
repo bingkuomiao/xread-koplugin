@@ -9,6 +9,8 @@ local GestureRange = require("ui/gesturerange")
 local Font = require("ui/font")
 local Blitbuffer = require("ffi/blitbuffer")
 local Geom = require("ui/geometry")
+local FrameContainer = require("ui/widget/container/framecontainer")
+local Widget = require("ui/widget/widget")
 local Screen = require("device").screen
 local M = {}
 -- 全部弹窗统一用这一套尺寸：热区 36、字号 17、纯黑。
@@ -81,5 +83,100 @@ function M.dimBackdrop(bb, x, y, w, h, amount)
         if ok then return end
     end
     -- 极老的 BlitBuffer 没有 darkenRect：宁可不画遮罩，也不要盖掉背景内容
+end
+function M.setupCardParts(deps)
+    local Repaint, Timer, UIManager = deps.Repaint, deps.Timer, deps.UIManager
+    local C_BG, C_FG, C_LINE_SUB, FACE_BTN = deps.C_BG, deps.C_FG, deps.C_LINE_SUB, deps.FACE_BTN
+local CardButton = InputContainer:extend{
+    text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil, immediate = false,
+    corner = "both", corner_radius = 0,
+}
+local BTN_PRESS_FEEDBACK_DELAY = 0.18
+function CardButton:init()
+    self._pressed = false
+    self._tw = TextWidget:new{
+        text = self.text or "",
+        face = Font:getFace("cfont", FACE_BTN),
+        bold = self.bold,
+        fgcolor = C_FG,
+        max_width = math.max(1, self.width - Screen:scaleBySize(12)),
+    }
+    self._bg = FrameContainer:new{
+        bordersize = 0, padding = 0, margin = 0,
+        -- 0.7.51：按钮常态不铺白底，避免盖住 Card 的圆角描边；按下时由 paintTo 按底部圆角绘制黑底。
+        background = nil,
+        width = self.width, height = self.height,
+        CenterContainer:new{
+            dimen = Geom:new{ w = self.width, h = self.height }, self._tw,
+        },
+    }
+    self[1] = self._bg
+    self.dimen = Geom:new{ w = self.width, h = self.height }
+    self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+end
+function CardButton:paintTo(bb, x, y)
+    self._abs_x, self._abs_y = x, y
+    if self._pressed then
+        local w, h = self.dimen.w, self.dimen.h
+        local r = math.max(0, math.min(self.corner_radius or 0, math.floor(h / 2)))
+        if r > 0 and self.corner ~= "none" then
+            local paint_rounded = Blitbuffer.isColor8(C_FG) and bb.paintRoundedRect or bb.paintRoundedRectRGB32
+            paint_rounded(bb, x, y, w, h, C_FG, r)
+            bb:paintRect(x, y, w, h - r, C_FG)
+            if self.corner == "left" then
+                bb:paintRect(x + w - r, y + h - r, r, r, C_FG)
+            elseif self.corner == "right" then
+                bb:paintRect(x, y + h - r, r, r, C_FG)
+            end
+        else
+            bb:paintRect(x, y, w, h, C_FG)
+        end
+    end
+    InputContainer.paintTo(self, bb, x, y)
+end
+function CardButton:setPressed(pressed)
+    if self._pressed == pressed then return end
+    self._pressed = pressed
+    self._tw.fgcolor = pressed and C_BG or C_FG
+    local host = self.host
+    if host then
+        local rect = (self._abs_x and self._abs_y)
+            and Geom:new{ x = self._abs_x, y = self._abs_y, w = self.width, h = self.height }
+            or nil
+        Repaint.setDirty(host, "ui", rect)
+        UIManager:forceRePaint()
+    end
+end
+function CardButton:onTap()
+    local host = self.host
+    if self._pressed or (host and host._button_pressed) then return true end
+    if host then host._button_pressed = true end
+    local cb = self.callback
+    if self.immediate then
+        if cb then Safe.safe(cb) end
+        if host then host._button_pressed = false end
+        return true
+    end
+    self:setPressed(true)
+    Timer.fire("dialog_card.btn", BTN_PRESS_FEEDBACK_DELAY, function()
+        if host then host._button_pressed = false end
+        if cb then Safe.safe(cb) end
+    end)
+    return true
+end
+local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,
+                               x_off = nil, x_ext = nil, y_ext = nil }
+function Divider:init()
+    self.dimen = Geom:new{ w = self.width or 1, h = self.height or 1 }
+    self.color = self.color or C_LINE_SUB   -- 默认浅灰细线
+end
+function Divider:paintTo(bb, x, y)
+    bb:paintRect(
+        x + (self.x_off or 0), y,
+        self.dimen.w + (self.x_ext or 0),
+        self.dimen.h + (self.y_ext or 0),
+        self.color)
+end
+    return { CardButton = CardButton, Divider = Divider }
 end
 return M

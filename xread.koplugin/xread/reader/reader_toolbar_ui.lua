@@ -29,7 +29,6 @@ local Paths = require("xread.core.paths")
 local ActivityStatus = require("xread.core.activity_status")
 local Overlay = require("xread.uikit.overlay")
 local Night = require("xread.reader.reader_night")
--- 从未定义，guard(nil, ...) 每次都抛 "not a function"，工具栏拿不到当前话。
 local LocalUtil = require("xread.core.local_util")
 local MU = require("xread.uikit.util")
 local WifiInfo = require("xread.panels.wifi_info")
@@ -37,10 +36,6 @@ local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
 local guard = Err.scope("toolbar", "toolbar.guard").safe
 local wallClock = Timer.now
-local function posLabel(chapters, index, total, is_comic)
-    local no, tot = ChapterNo.pos(chapters, index, total)
-    return T(is_comic and _("第 %1 / %2 话") or _("第 %1 / %2 章"), tostring(no), tostring(tot))
-end
 local M, api, ui_api = {}, {}, {}
 function M.setup(env)
     local XRead = env.XRead; local _showLegacyQuickPanel
@@ -51,168 +46,9 @@ function M.setup(env)
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
     local BackendProbe = env.BackendProbe
--- ---------- 第三步：自绘阅读工具栏（视觉层，数据仍走 xread） ----------
--- 用 xread 自有状态构造阅读工具栏的 opts；读什么/跳到哪全部走 xread。
-local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
-    local total = #chapters
-    local percent = total > 0 and math.floor(index / total * 100 + 0.5) or 0
-    local name = book.name or _("未知书籍")
-    local function chapterLabel()
-        -- 工具栏左下格显示「当前章节名」（单行截断），章号由中间位置格承担；
-        -- 书名改到第二行标题位显示
-        local ch = chapters[index]
-        local t = ch and (ch.title or ch.name)
-        if t and tostring(t) ~= "" then
-            local ok, label = guard(function() return ChapterNo.label(t) end)
-            if ok and label and label ~= "" then return tostring(label) end
-            return tostring(t)
-        end
-        return T(_("第 %1 章"), tostring(index))
-    end
-    local function fontLabel()
-        local f = Context.current(self) and Context.current(self).font
-        local v = f and f.configurable and tonumber(f.configurable.font_size)
-        return tostring(v or font_size)
-    end
-    -- 行距：crengine 的 setInterlineSpacePercent，100% 就是原生行距。
-    -- 原来这里的 ± 没有回调，只有文字「原生」两个字，点了没有任何反应。
-    local function currentLineSpacing()
-        local v
-        guard(function()
-            local f = Context.current(self) and Context.current(self).font
-            v = f and f.configurable and tonumber(f.configurable.line_spacing)
-        end)
-        return v or 100
-    end
-    local function spacingLabel()
-        local v = currentLineSpacing()
-        -- 100% 就是原生行距，但统一显示成百分比，避免出现「原生」这种
-        -- 和其它档位不同类的文案（用户反馈菜单里应显示为 100%）。
-        return tostring(v) .. "%"
-    end
-    local dev_status = ActivityStatus.device_status()
-    local battery_label = dev_status.battery_text or "--%"
-    local light = ActivityStatus.frontlight_state()
-    local is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading)
-    -- 最后一行：夜晚 / 前光 / 刷新 / 书源（本地书置灰）/ 设置。
-    -- 前光/书源：不可用时禁用置灰；五按钮与上一行 5 列逐列对齐。
-    local device_actions = {
-        -- 夜晚只管当前书（月亮=日间，太阳=夜晚），不反色整屏；刷新=重载当前章+全屏重绘。
-        { icon = Night.bookNightOn(self) and "sun" or "night",
-          label = _("夜晚"), active = Night.bookNightOn(self), callback = function() Night.toggleBookNightMode(self) end },
-        { icon = "frontlight-off", icon_on = "frontlight-on", icon_off = "frontlight-off",
-          label = _("前光"), active = light ~= nil and light.on == true, enabled = light ~= nil,
-          callback = function()
-              local on = ActivityStatus.frontlight_toggle()
-              if Autotest.enabled() then Autotest.logf("toolbar_frontlight on=%s", tostring(on)) end
-          end },
-        { icon = "refresh", label = _("刷新"),
-          callback = function() SHARED.services.reading_ops.refreshCurrentChapter(self) end },
-    }
-    device_actions[#device_actions + 1] = {
-        icon = "sync", label = _("书源"), enabled = not is_local_book,
-        callback = function()
-            if not is_local_book then SHARED.services.reading_ops.switchBookSource(self) end
-        end,
-    }
-    device_actions[#device_actions + 1] = {
-        icon = "settings", label = _("设置"), direct = true, callback = function() SHARED.services.book_settings.showPanel(self) end,
-    }
-    -- 昵称单独占格（与首页同规则最多三字）；第二行显示书名，左下格显示章节名。
-    local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
-    if nickname == "" then nickname = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "") end
-    if nickname == "" then nickname = _("书友") end
-    nickname = MU.nickname_header_text(nickname)
-    if nickname == "" then nickname = _("书友") end
-    -- 文案统一走 ActivityStatus；未探测时沿用「已连接」。
-    local health_text = ActivityStatus.statusText(self._health_ok)
-    if Autotest.enabled() then
-        Autotest.logf("title_probe toolbar=%s", tostring(chapterLabel()))
-    end
-    -- 工具栏「首页」直返：direct=true 跳过关闭过渡两拍延迟。
-    local function go_home()
-        SHARED.services.reader_close.closeBookToHome(self, true)
-    end
-    local opts = {
-        header = {
-            home_label = _("首页"),
-            nickname_label = nickname,
-            title = name,
-            time_label = os.date("%H:%M"),
-            battery_label = battery_label,
-            chapter_label = chapterLabel(),
-            location_label = posLabel(chapters, index, total, SHARED.is_comic),
-            progress_label = tostring(percent) .. "%",
-            wifi_callback = function() WifiInfo.show() end,
-            sync_label = health_text,
-            sync_callback = function() SHARED.services.reading_ops.syncProgress(self) end,
-            home_callback = go_home,
-            more_callback = function() SHARED.services.menu_entries.showMorePanel(self) end,
-            book_callback = nil,
-            chapter_callback = nil,
-            progress_callback = nil,
-        },
-        actions = {
-            { icon = "toc", label = _("目录"), direct = true, callback = function() SHARED.services.catalog.showReaderCatalog(self) end },
-            -- 「缓存」= 服务器缓存整本书（长按换书）；本地预取由开书后台任务负责。
-            { icon = "cache", label = _("缓存"), value = SHARED.services.bg_cache.cacheHintText(self, book, chapters, index),
-                callback = function()
-                    -- 缓存深度由「设置 → 缓存管理」决定；未选时引导去设置。
-                    local count = SHARED.services.cache_admin.cacheDepthCount(self)
-                    if count == nil then
-                        MessageBox.show{
-                            msg = _("请设置服务器预缓存章节数"),
-                            note = _("到首页「设置」里选择缓存深度后再试。"),
-                            sticky = true,
-                            dismissable = false,
-                            buttons = { { text = _("知道了") } },
-                        }
-                        return
-                    end
-                    local msg, note
-                    if count == 0 then
-                        msg = T(_("让服务器缓存「%1」的全部章节？"), book.name or "")
-                    else
-                        msg = T(_("让服务器缓存「%1」的 %2 章？"),
-                            book.name or "", tostring(count))
-                    end
-                    note = _("缓存后阅读秒开，失败会提示。")
-                    if Autotest.enabled() then
-                        Autotest.log("cache_confirm ok=缓存")
-                    end
-                    MessageBox.confirm{
-                        title = _("缓存书籍"),
-                        msg = msg,
-                        note = note,
-                        ok_text = _("缓存"),
-                        callback = function(ok)
-                            if ok then SHARED.services.cache_ops.doCacheBook(self, book, count) end
-                        end,
-                    }
-                end,
-                hold_callback = function() SHARED.services.cache_ops.chooseBookToCache(self) end },
-            { icon = "download", label = _("下载"), callback = function() SHARED.services.cache_ops.downloadBookToDevice(self, book) end },
-            { icon = "trash", label = _("删除"), callback = function() SHARED.services.cache_ops.removeBookFlow(self, book) end },
-            { icon = "library", label = _("书架"), callback = function() SHARED.services.reader_close.closeBookToShelf(self) end },
-        },
-        typeset = {
-            font = {
-                label = _("字号"), value = fontLabel(), direct = true,
-                callback = function() SHARED.services.book_settings.showPanel(self) end,
-                on_decrease = function() SHARED.services.reading_ops.changeFontSize(self, -1); return fontLabel() end,
-                on_increase = function() SHARED.services.reading_ops.changeFontSize(self, 1); return fontLabel() end,
-            },
-            spacing = {
-                label = _("行距"), value = spacingLabel(), direct = true,
-                callback = function() SHARED.services.book_settings.showPanel(self) end,
-                on_decrease = function() SHARED.services.reading_ops.changeLineSpacing(self, -10); return spacingLabel() end,
-                on_increase = function() SHARED.services.reading_ops.changeLineSpacing(self, 10); return spacingLabel() end,
-            },
-        },
-        device_actions = device_actions,
-    }
-    return opts
-end
+    local buildMiuiToolbarOptions = QuickPanel.setupToolbarOptions{ SHARED = SHARED, guard = guard,
+        Context = Context, ChapterNo = ChapterNo, ActivityStatus = ActivityStatus, Autotest = Autotest,
+        Night = Night, LocalUtil = LocalUtil, MU = MU, WifiInfo = WifiInfo, MessageBox = MessageBox }
 -- 冷开漫画时牌比阅读器先上屏，那几秒 ReaderUI 还没建好，工具栏（挂在 ReaderUI 上）
 -- 根本无处可弹；旧写法还要求 SHARED.book + 非空目录，那会儿两者都还没有，
 -- 于是点了完全没反应。现在分两段：就绪了就立刻弹；没就绪先记下来，
@@ -295,7 +131,7 @@ ui_api.showMiuiToolbar = function(self)
         end
         local addr = SHARED.services.backend.backendAddress(self)
         local seq = tonumber(self._conn_seq) or 0
-        BackendProbe.check(addr, 2.5, function(ok)
+        local function on_probe(ok)
             if (tonumber(self._conn_seq) or 0) ~= seq then return end
             if SHARED.services.backend.backendAddress(self) ~= addr then return end
             if not panel or panel.closed then return end
@@ -305,7 +141,8 @@ ui_api.showMiuiToolbar = function(self)
             -- 否则回落到已连接/已断开。避免固定回写覆盖掉操作状态。
             guard(function() ActivityStatus.setBase(ActivityStatus.statusText(next_healthy), next_healthy) end)
             guard(function() ActivityStatus.refresh() end)
-        end)
+        end
+        local LC = SHARED.services.lifecycle; if LC and LC.bind then on_probe = LC.bind(LC.current("book") or nil, on_probe) end; BackendProbe.check(addr, 2.5, on_probe)
     end)
     panel.setCacheHint = function(_, text)
         local header = panel.opts and panel.opts.header
@@ -327,8 +164,7 @@ ui_api.showMiuiToolbar = function(self)
     end
     SHARED.panel = panel
     -- 空闲时几乎不走，0.6s 会变成几十秒：面板开着时点中部长期收不起来。
-    SHARED._panel_just_opened = true
-    Timer.next_tick(function() SHARED._panel_just_opened = nil end)
+    SHARED._panel_just_opened = true; Timer.next_tick(function() SHARED._panel_just_opened = nil end)
     -- 首帧用 fast（A2）抢时间，0.45s 后再用 ui 局部刷新把文字精修一遍
     Timer.fire("toolbar_ui", 0.45, function()
         if not (panel and panel.panel_dimen) or panel.closed then return end

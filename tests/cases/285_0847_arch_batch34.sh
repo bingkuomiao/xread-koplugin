@@ -28,7 +28,7 @@ assert "local Plog = require(\"xread.core.plog\")" in be
 assert "local now_ms = env.now_ms" in be
 assert "function api.testConnection(self, opts)" in be
 assert "local ok, res, res_text = Safe.safe(function() return self.client:health({ timeout = 3 }) end)" in be
-assert "SHARED.services.backend.pushConnStatus(self, false)" in be
+assert "pushConnStatus(self, false)" in be
 
 mt = read("xread/menus/test.lua")
 assert "Shared.services.backend.testConnection(self, {" in mt, "测试管理未走 backend 服务"

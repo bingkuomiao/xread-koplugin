@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8") + "\n" + __import__("xread_contract").resolve_path("xread/book/catalog_view_pages.lua", root).read_text(encoding="utf-8")
 i_calc = cv.find("local is_comic = LocalUtil.isComic(self.book)")
 i_set = cv.find("self._book_is_comic = is_comic")
 i_sig = cv.find("self._cache_sig = self:_cacheSignature()")
