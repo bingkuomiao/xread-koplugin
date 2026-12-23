@@ -1,5 +1,5 @@
 {
-  "prod_files": 160,
+  "prod_files": 162,
   "prod_lines_baseline": 39990,
   "prod_lines_ceiling": 40000,
   "dep_edges_max": 674,
@@ -10,5 +10,7 @@
   "uikit_to_panels_max": 0,
   "layers": 15,
   "menu_update_lines_max": 850,
-  "boot_manage_lines_max": 350
+  "boot_manage_lines_max": 350,
+  "reader_toolbar_lines_max": 960,
+  "cards_lines_max": 520
 }

@@ -45,7 +45,7 @@ assert tap.index("if self.immediate then") < tap.index("Timer.fire("), "即时�
 assert "BTN_PRESS_FEEDBACK_DELAY" in tap, "普通按钮按压反馈被破坏"
 
 # 5) 首页「我的书架 共 N 本」数量小字恢复灰色，与本地书架一致
-cards = read("xread/home/cards.lua")
+cards = read("xread/home/cards.lua") + read("xread/home/cards_hero.lua")
 seg = cards[cards.index("local function section_header"):cards.index("local function notice_strip")]
 assert 'face = Tokens.tf("list.meta"), fgcolor = Blitbuffer.COLOR_GRAY_6' in seg, "我的书架数量小字未恢复灰色"
 assert "muted     = Blitbuffer.COLOR_BLACK" in cards, "首页其它辅助信息纯黑回退"
@@ -90,7 +90,8 @@ lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/reader/reader_toolbar_ui.lua",
             "xread/uikit/reader_toolbar.lua", "xread/quick/reading_ops.lua",
             "xread/panels/progress_toast.lua", "xread/uikit/dialog_card.lua",
-            "xread/home/cards.lua", "xread/home/layout.lua",
+            "xread/home/cards.lua", "xread/home/cards_hero.lua", "xread/home/layout.lua",
+            "xread/uikit/reader_light_control.lua",
             "xread/core/local_util.lua", "xread/panels/book_settings_panel.lua",
             "xread/book/catalog_view.lua", "xread/host/catalog.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)],

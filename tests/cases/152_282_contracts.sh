@@ -53,14 +53,16 @@ assert "HomeWidget.handleEvent = Events.handleEvent" in hv, "事件层未挂回 
 assert "HomeWidget._build_header = Layout._build_header" in hv, "布局层未挂回 HomeWidget"
 
 cards = read("xread/home/cards.lua")
-for fn in ("local function hero_card(", "local function shelf_book_card(", "local function action_bar("):
+hero_cards = read("xread/home/cards_hero.lua")
+for fn in ("local function shelf_book_card(", "local function action_bar("):
     assert fn in cards, f"cards 缺少 {fn}"
-assert "return {" in cards and "hero_card = hero_card" in cards, "cards 没有导出构建器"
+assert "local function hero_card(" in hero_cards and "local function hero_card_classic(" in hero_cards, "cards_hero 缺少 Hero 构建器"
+assert "return {" in cards and "hero_card = CardsHero.hero_card" in cards, "cards 没有导出构建器"
 print("p_282_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.282 结构契约未通过"
 
-for f in xread/core/plog.lua xread/home/cards.lua xread/home/layout.lua xread/home/events.lua xread/home/home_view.lua; do
+for f in xread/core/plog.lua xread/home/cards.lua xread/home/cards_hero.lua xread/home/layout.lua xread/home/events.lua xread/home/home_view.lua; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

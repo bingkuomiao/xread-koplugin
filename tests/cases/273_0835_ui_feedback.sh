@@ -22,7 +22,7 @@ assert "local ra = page_rows_by_key[prev_key] and page_rows_by_key[prev_key]._sc
 assert 'Repaint.setDirty(dialog, Repaint.panel_mode(),' in st, "设置页未走区域局部刷新"
 
 # 2) 首页两处竖条尺寸统一
-cards = read("xread/home/cards.lua")
+cards = read("xread/home/cards.lua") + read("xread/home/cards_hero.lua")
 layout = read("xread/home/layout.lua")
 assert "local mark_h = UiScale.dp(10, 9, 13)" in cards, "最近阅读竖条未统一固定高度"
 assert "local mark_h = UiScale.dp(10, 9, 13)" in layout, "本周阅读竖条未统一固定高度"
@@ -56,7 +56,8 @@ assert "h = 1/4, act = 0" in ui and "y = 3/8" in ui and "y = 5/8" in ui, "中部
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/panels/menu_builder.lua", "xread/menus/settings.lua",
-            "xread/home/cards.lua", "xread/home/layout.lua",
+            "xread/home/cards.lua", "xread/home/cards_hero.lua", "xread/home/layout.lua",
+            "xread/uikit/reader_light_control.lua",
             "xread/panels/book_settings_panel.lua", "xread/uikit/reader_toolbar.lua",
             "xread/reader/reader_toolbar_ui.lua", "xread/uikit/layout.lua",
             "xread/book/catalog_view.lua"):

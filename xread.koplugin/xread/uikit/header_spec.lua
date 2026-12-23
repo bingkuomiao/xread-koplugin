@@ -2,7 +2,6 @@
 -- 顶栏共用规格（0.7.6）：首页 header 与正文工具栏首行共用一套格宽/行高/字宽/品牌格算法。
 local TextWidget = require("ui/widget/textwidget")
 local UiScale = require("xread.uikit.ui_scale")
-local Tokens = require("xread.uikit.tokens")
 local Err = require("xread.core.err")
 local M = {}
 local free_text = Err.scope("hdr", "hdr.free_text").safe
@@ -59,5 +58,5 @@ function M.brand_width(height, title_face)
         + UiScale.dp(2, 1, 3) + M.logo_size(height, title_face)
         + M.inner_pad() * 2
 end
-function M.title_face() return Tokens.tf("tip.title") end -- 标题字体，两处共用同一 token。
+function M.title_face() return UiScale.face("cfont", 18.4, 23, nil) end -- 标题字体，两处共用同一字号规格（tip.title）。
 return M

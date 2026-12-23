@@ -16,7 +16,7 @@ def read(rel):
 assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.21"
 
 # 1) 关于本机：英文 Kindle 标签改为设备信息 / 设备固件
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + read("xread/menus/boot_manage.lua")
 for label in ("设备信息", "设备固件", "屏幕信息"):
     assert f'label = _("{label}")' in upd, f"关于本机缺「{label}」行"
 assert "Kindle 型号" not in upd and "Kindle 固件" not in upd, "关于本机仍残留 Kindle 标签"
@@ -48,11 +48,13 @@ assert 'label = _("切换")' not in ui, "工具栏仍残留切换标签"
 
 # 4) 首页：灰字统一纯黑；hero 详情与简介字号放大
 cards = read("xread/home/cards.lua")
+hero_cards = read("xread/home/cards_hero.lua")
+cards_all = cards + hero_cards
 assert "muted     = Blitbuffer.COLOR_BLACK" in cards, "首页辅助信息未改纯黑"
 for old in ("COLOR_GRAY_2 }", "COLOR_GRAY_3 }", "fgcolor=Blitbuffer.COLOR_GRAY_3", "COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY"):
-    assert old not in cards, f"首页仍有灰字：{old}"
+    assert old not in cards_all, f"首页仍有灰字：{old}"
 for row in ("author_line", "origin_line", "latest_line", "progress_line", "last_chap_line"):
-    assert f"{{ text = {row}, fgcolor = Blitbuffer.COLOR_BLACK }}" in cards, f"hero 详情 {row} 未改纯黑"
+    assert f"{{ text = {row}, fgcolor = Blitbuffer.COLOR_BLACK }}" in hero_cards, f"hero 详情 {row} 未改纯黑"
 lay = read("xread/home/layout.lua")
 assert "COLOR_GRAY_2" not in lay and "COLOR_GRAY_3" not in lay and "COLOR_GRAY_6" not in lay, "首页布局仍有灰字"
 assert "fgcolor = Blitbuffer.COLOR_BLACK" in lay, "首页时钟/周历未改纯黑"
@@ -64,7 +66,7 @@ def role_num(name):
 assert role_num("hero.info") >= 11.0, "hero 详情字号未放大"
 assert role_num("hero.info_mini") >= 10.2, "hero 详情小屏字号未放大"
 assert role_num("hero.intro") >= 11.4, "hero 简介字号未放大"
-assert 'face = Tokens.tf("hero.intro")' in cards, "hero 简介未使用独立放大字号"
+assert 'face = Tokens.tf("hero.intro")' in hero_cards, "hero 简介未使用独立放大字号"
 
 # 5) 前光图标：胖灯泡、无斜线、开有光芒关为普通灯泡
 fl = read("resources/icons/xread/frontlight.svg")
@@ -86,7 +88,7 @@ for marker in ("count_widget = TextWidget:new", "author_widget = TextWidget:new"
     assert "fgcolor = Blitbuffer.COLOR_BLACK" in seg, f"目录 {marker} 仍为浅灰"
 
 # 7) 插件管理亮度灯泡可点击开关，图标与正文工具栏统一
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("xread/uikit/reader_light_control.lua")
 lc = tb[tb.index("function M.buildLightControl"):]
 assert "on_toggle" in lc and "TapBox:new" in lc, "亮度灯泡未接入点击切换"
 assert "Ui.set_icon(bulb_align" in lc and "frontlight-on" in lc and "frontlight-off" in lc, "亮度灯泡未随状态切换图标"
@@ -98,7 +100,8 @@ lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/local_util.lua", "xread/quick/reading_ops.lua",
             "xread/reader/reader_toolbar_ui.lua", "xread/uikit/reader_toolbar.lua",
             "xread/menus/update.lua", "xread/menus/updater.lua",
-            "xread/home/cards.lua", "xread/home/layout.lua",
+            "xread/home/cards.lua", "xread/home/cards_hero.lua", "xread/home/layout.lua",
+            "xread/uikit/reader_light_control.lua",
             "xread/uikit/tokens.lua", "xread/book/catalog_view.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)],
                        capture_output=True, text=True)

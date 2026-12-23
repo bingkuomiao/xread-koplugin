@@ -33,10 +33,11 @@ assert "for name in lfs.dir(dir)" in sync, "未遍历本地壁纸目录执行镜
 assert "removePath(p .. \"/\" .. name)" in sync, "子目录未递归清理"
 
 update = read("xread/menus/update.lua")
+panel = update + read("xread/menus/boot_manage.lua")
 wallpaper = read("xread/menus/update_wallpaper.lua")
 assert "删除 %3 张" in wallpaper and "删除多余 %3 个" not in wallpaper, "同步完成提示未改为删除 N 张"
 assert "tostring(result.removed or 0)" in wallpaper, "完成提示未读取 removed"
-assert "并删除本机多余文件" in update, "插件管理页说明未同步严格镜像语义"
+assert "并删除本机多余文件" in panel, "插件管理页说明未同步严格镜像语义"
 
 # 2) 电池分档图标资源
 for level in range(5):

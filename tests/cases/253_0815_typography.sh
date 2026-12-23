@@ -23,19 +23,21 @@ assert "fgcolor = Blitbuffer.COLOR_GRAY," not in fp, "表单说明文字仍用�
 assert "fgcolor = Blitbuffer.COLOR_GRAY_6," in fp, "表单说明文字未统一到可读灰 #666"
 
 cat = read("xread/book/catalog_view.lua")
-assert "local no_bold = is_cur or is_active" in cat, "已缓存章节仍被加粗"
-assert "local title_bold = is_cur or is_active" in cat, "已缓存章标题仍被加粗"
+assert "local emphasis = is_cur or is_focus or is_active" in cat, "已缓存章节仍被加粗"
+assert "bold = emphasis, fgcolor = no_fg" in cat or "bold = emphasis" in cat, "已缓存章标题仍被加粗"
 cover = cat[cat.index("text = _(\"无封面\")"):][:240]
 assert "COLOR_GRAY_B" not in cover, "无封面占位字仍用极浅灰"
 assert "fgcolor = Blitbuffer.COLOR_DARK_GRAY" in cover, "无封面占位字未改为可读灰"
 
 cards = read("xread/home/cards.lua")
+hero_cards = read("xread/home/cards_hero.lua")
+cards_all = cards + hero_cards
 assert "muted     = Blitbuffer.COLOR_BLACK" in cards, "首页辅助信息未统一为纯黑"
-assert "{ text = author_line, fgcolor = Blitbuffer.COLOR_BLACK }" in cards, "Hero 作者行未统一为纯黑"
-assert "{ text = origin_line, fgcolor = Blitbuffer.COLOR_BLACK }" in cards, "Hero 元信息未统一为纯黑"
-assert "info_line(row.text, rows_bottom, false, row.fgcolor)" in cards, "Hero 详情行仍粗体"
-assert "bold=false,fgcolor=Blitbuffer.COLOR_BLACK,halign='center'" in cards, "经典首页星期行未统一为纯黑"
-assert "Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" not in cards, "首页禁用按钮仍有灰色字"
+assert "{ text = author_line, fgcolor = Blitbuffer.COLOR_BLACK }" in hero_cards, "Hero 作者行未统一为纯黑"
+assert "{ text = origin_line, fgcolor = Blitbuffer.COLOR_BLACK }" in hero_cards, "Hero 元信息未统一为纯黑"
+assert "info_line(row.text, rows_bottom, false, row.fgcolor)" in hero_cards, "Hero 详情行仍粗体"
+assert "bold=false,fgcolor=Blitbuffer.COLOR_BLACK,halign='center'" in hero_cards, "经典首页星期行未统一为纯黑"
+assert "Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" not in cards_all, "首页禁用按钮仍有灰色字"
 
 lay = read("xread/home/layout.lua")
 assert "bold = false, alignment = \"center\", halign = \"center\", fgcolor = Blitbuffer.COLOR_BLACK" in lay

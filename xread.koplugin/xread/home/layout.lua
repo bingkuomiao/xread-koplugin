@@ -12,7 +12,6 @@ local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local Widget = require("ui/widget/widget")
 local U = require("xread.uikit.util")
-local Config = require("xread.uikit.config")
 local UiScale = require("xread.uikit.ui_scale")
 local HeaderSpec = require("xread.uikit.header_spec")
 local Tokens = require("xread.uikit.tokens")
@@ -732,7 +731,7 @@ function M._remember_section_layer(self, cache_id,layer,region,slots)
     for _ in pairs(self._section_layer_cache) do count=count+1 end
     -- 每层缓存是一整块屏幕大小的图层（1072x1448 @32bpp ≈ 6MB），
     -- 低内存设备只保留当前节，切节时重排一次换取内存。
-    local max_layers=math.max(1,tonumber(Memory.section_cache_layers()) or tonumber(Config.HOME_SECTION_CACHE_LAYERS) or 3)
+    local max_layers=math.max(1,tonumber(Memory.section_cache_layers()) or 3)
     while count>max_layers do
         local oldest_id,oldest_entry
         for id,entry in pairs(self._section_layer_cache) do
