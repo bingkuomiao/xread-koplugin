@@ -45,7 +45,7 @@ i = account.index('key = "nickname"')
 seg = account[i:i + 400]
 assert "validate = MU.nickname_width_ok" in seg, "账号管理昵称字段没有加长度校验"
 
-toolbar = read("xread/uikit/reader_toolbar.lua")
+toolbar = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
 # 0.7.4：昵称改成单行，与首页顶栏共用同一字号与宽度口径
 ok_nick = toolbar.count('nickname = true, face_token = U.NICKNAME_HEADER_FACE')
 all_nick = toolbar.count('nickname_label or "", enabled = true')

@@ -3,13 +3,22 @@ local CenterContainer = require("ui/widget/container/centercontainer"); local Ge
 local HorizontalSpan = require("ui/widget/horizontalspan"); local LeftContainer = require("ui/widget/container/leftcontainer"); local LineWidget = require("ui/widget/linewidget")
 local OverlapGroup = require("ui/widget/overlapgroup"); local TextBoxWidget = require("ui/widget/textboxwidget"); local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup"); local VerticalSpan = require("ui/widget/verticalspan"); local Widget = require("ui/widget/widget")
-local U = require("xread.uikit.util"); local ShelfProgress = require("xread.uikit.shelf_progress"); local UiScale = require("xread.uikit.ui_scale")
+local U = require("xread.uikit.util"); local UiScale = require("xread.uikit.ui_scale")
 local Tokens = require("xread.uikit.tokens"); local Ui = require("xread.uikit.ui_components"); local Prims = require("xread.uikit.ui_primitives"); local Err = require("xread.core.err")
 -- 0.6.282：首页卡片构建器（从 miui/home_view.lua 原样搬出，行为不变）。
 -- 只做「给定数据 + 尺寸 -> widget」，不碰 HomeWidget 的实例状态。
 -- 0.6.256：本文件不再用裸 pcall，统一走 guard（Err.safe 的薄封装，语义与 pcall 一致：
 -- 成功原样透传返回值，失败返回 false, err_id 并写一行 [ERR]）
 local guard = Err.scope("home_view", "home_view.guard").safe
+-- 0.8.55：原 uikit/shelf_progress.lua 仅此处单消费者，内联以收口静态依赖边。
+local function is_finished_book(row)
+    if type(row) ~= "table" then return false end
+    if row.finished_pending ~= nil then return row.finished_pending == true end
+    if row.cloud_finished ~= nil then return row.cloud_finished == true end
+    local n = tonumber(row.progress)
+    if n and (n ~= n or n == math.huge or n == -math.huge) then n = nil end
+    return row.finished == true or row.resolved_finished == true or (n or 0) >= 100
+end
 -- 与目录页 toc-kit 一致的 E-Ink 灰度语义：只写白天源色，夜间靠系统整屏反色。
 -- 三态靠「明度 + 结构指示 + 字重」区分，不用色块/动画。
 -- 注：0xCC 在 KOReader 是 COLOR_LIGHT_GRAY（不存在 COLOR_GRAY_C）；0x44 为 COLOR_GRAY_4。
@@ -262,7 +271,7 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
         or book.downloaded == true or tostring(book.shelf_section or "") == "generated"
         or (book.file and tostring(book.file) ~= "" and U.file_exists(tostring(book.file)))
     local reading_badge = ""
-    if ShelfProgress.is_finished(book) then reading_badge = "已读完"
+    if is_finished_book(book) then reading_badge = "已读完"
     elseif progress > 0 then reading_badge = tostring(math.floor(progress + .5)) .. "%" end
     local download_active = book.download_active == true
     local download_progress = math.max(0, math.min(1, tonumber(book.download_progress) or 0))

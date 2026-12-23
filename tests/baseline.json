@@ -2,7 +2,7 @@
   "prod_files": 162,
   "prod_lines_baseline": 39960,
   "prod_lines_ceiling": 40000,
-  "dep_edges_max": 673,
+  "dep_edges_max": 671,
   "dep_cycles_max": 0,
   "xread_methods_max": 7,
   "services_min": 32,
@@ -11,10 +11,15 @@
   "layers": 15,
   "menu_update_lines_max": 850,
   "boot_manage_lines_max": 350,
-  "reader_toolbar_lines_max": 960,
+  "reader_toolbar_lines_max": 700,
   "cards_lines_max": 520,
   "catalog_view_lines_max": 660,
   "catalog_row_lines_max": 165,
   "feature_home_lines_max": 480,
-  "home_sync_lines_max": 420
+  "home_sync_lines_max": 420,
+  "reader_toolbar_content_lines_max": 700,
+  "home_view_lines_max": 650,
+  "home_view_refresh_lines_max": 450,
+  "net_client_lines_max": 650,
+  "net_client_http_lines_max": 300
 }

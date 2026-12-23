@@ -52,7 +52,7 @@ for svg in (fl, fl_on, fl_off):
     assert 'viewBox="0 0 24 24"' in svg and "a6.7 6.7" in svg, "前光灯泡未加胖到统一图标体量"
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert 'icon_on = "frontlight-on"' in ui and 'icon_off = "frontlight-off"' in ui, "前光按钮未配置开关双图标"
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
 assert "entry.active == true and entry.icon_on" in tb and "entry.icon_off" in tb, "工具栏未按 active 切换前光图标"
 
 # 3) 四格电池图标与 25% 分档

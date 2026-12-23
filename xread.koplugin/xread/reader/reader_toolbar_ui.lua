@@ -11,7 +11,21 @@ local Autotest = require("xread.core.autotest")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local Perf = require("xread.core.perf")
-local SwipeGate = require("xread.core.swipe_gate")
+-- 0.8.55：原 core/swipe_gate.lua 仅此处单消费者，内联以收口静态依赖边。
+local SwipeGate = { CONFIRM_WINDOW = 1.5 }
+function SwipeGate.gate(mode, dir, last, now)
+    if mode == "off" then return "ignore" end
+    if mode ~= "edge" and mode ~= "double" then mode = "edge" end
+    if dir ~= "east" and dir ~= "west" then return "ignore" end
+    if mode == "double" then
+        if last and last.dir == dir
+            and ((tonumber(now) or 0) - (tonumber(last.at) or 0)) <= SwipeGate.CONFIRM_WINDOW then
+            return "go"
+        end
+        return "confirm"
+    end
+    return "go"
+end
 local Paths = require("xread.core.paths")
 local ActivityStatus = require("xread.core.activity_status")
 local Overlay = require("xread.uikit.overlay")

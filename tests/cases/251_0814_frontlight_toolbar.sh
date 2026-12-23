@@ -32,7 +32,7 @@ assert "enabled = light ~= nil" in block, "无前光机型未禁用前光按钮"
 assert 'icon = "sync", label = _("书源"), enabled = not is_local_book' in block, "本地书书源按钮未保留并置灰"
 assert "if not is_local_book then\n        device_actions" not in block, "本地书仍在隐藏书源按钮"
 
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
 assert "entry.active == true and entry.icon_on" in tb and "entry.icon_off" in tb, "工具栏未按 active 切换前光开关图标"
 assert "local item_w = math.floor(width / 5)" in tb, "设备行未按 5 列布局"
 assert "if count >= 5 then item_w = math.floor(width / count) end" in tb, "5 项时未按整行等分"

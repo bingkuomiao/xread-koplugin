@@ -50,7 +50,7 @@ rt = read("xread/reader/reader_toolbar_ui.lua")
 assert "dev_status.battery_text" in rt, "正文顶栏未用真实电量"
 assert "wifi_callback = function() WifiInfo.show() end" in rt, "正文 Wi-Fi 图标没有接到信息弹窗"
 assert "wifi_label" not in rt, "正文顶栏仍传 wifi_label（SSID 不该进顶栏）"
-toolbar = read("xread/uikit/reader_toolbar.lua")
+toolbar = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
 assert 'label = header.wifi_label' not in toolbar, "正文顶栏仍在显示 Wi-Fi 名称"
 assert toolbar.count('{icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function"') == 2, \
     "正文 Wi-Fi 不是纯图标（有/无蓝牙两条分支都要改）"

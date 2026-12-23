@@ -29,7 +29,7 @@ assert "local mark_h = UiScale.dp(10, 9, 13)" in layout, "本周阅读竖条未�
 assert "local mark_w = UiScale.dp(3, 2, 4)" in cards and "local mark_w = UiScale.dp(3, 2, 4)" in layout, "两处竖条宽度不一致"
 
 # 3/5) 工具栏章号黑色、启用黑/禁用灰不可点、激活加粗
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
 assert "COLOR_GRAY_5" not in tb, "章号仍为灰色"
 assert "fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" not in tb, "菜单按钮禁用态仍用深灰"
 assert "fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY" in tb, "菜单按钮未统一启用黑/禁用灰"

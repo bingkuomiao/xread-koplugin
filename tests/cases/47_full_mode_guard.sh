@@ -12,7 +12,7 @@ echo "$out" | tee -a "$CASE_LOG"
 echo "$out" | grep -q "raw_full_mode=0" || fail "lint raw_full_mode 不为 0"
 echo "$out" | grep -q "^OK:" || fail "lint 未通过"
 
-if grep -nE "UIManager:setDirty\([^)]*Repaint\.full_mode" xread/home/home_view.lua >/dev/null; then
+if grep -nE "UIManager:setDirty\([^)]*Repaint\.full_mode" xread/home/home_view.lua xread/home/home_view_refresh.lua >/dev/null; then
     fail "home_view 仍有 setDirty(..., Repaint.full_mode()) 直呼"
 fi
 

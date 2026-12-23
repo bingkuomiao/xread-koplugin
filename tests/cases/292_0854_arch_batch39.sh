@@ -17,7 +17,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert VERSION == "0.8.54" and VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
+assert int(VERSION.split(".")[2]) >= 54 and VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
 for env_key, base_key in (
     ("XREAD_CATALOG_VIEW_LINES_MAX", "catalog_view_lines_max"),
     ("XREAD_CATALOG_ROW_LINES_MAX", "catalog_row_lines_max"),
@@ -96,7 +96,7 @@ for rel, mod in mods.items():
     for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', (plugin / rel).read_text(encoding="utf-8")):
         if dep != mod:
             edges.add((mod, dep))
-assert len(edges) == BASELINE["dep_edges_max"] == 673, f"依赖边未收紧到 673: {len(edges)}"
+assert len(edges) == BASELINE["dep_edges_max"] == 671, f"依赖边未收紧到 671: {len(edges)}"
 assert ("xread.book.catalog_view", "xread.book.catalog_row") in edges, "缺少目录拆分依赖边"
 assert ("xread.feature.feature_home", "xread.feature.home_sync") in edges, "缺少首页同步拆分依赖边"
 methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", (plugin / rel).read_text(encoding="utf-8"))) for rel in mods)

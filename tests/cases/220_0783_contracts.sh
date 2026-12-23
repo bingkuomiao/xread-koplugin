@@ -59,11 +59,11 @@ assert "IconRegistry.batteryKey(battery)" in layout, "首页 header 未按电量
 assert "Ui.icon(battery_icon_key" in layout, "首页 header 未使用 battery_icon_key"
 assert "_header_battery_icon_key=battery_icon_key" in layout, "首页未记录电池图标档位"
 
-hv = read("xread/home/home_view.lua")
+hv = read("xread/home/home_view.lua") + read("xread/home/home_view_refresh.lua")
 assert "battery_icon_changed" in hv, "首页电量跨档未触发布局重建"
 assert "IconRegistry.batteryKey(value)" in hv, "updateHeader 未计算新档位"
 
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
 assert "IconRegistry.batteryKey(header.battery_label or \"\")" in tb, "正文顶栏未按电量选图标"
 assert tb.count('icon_ref_key = "battery"') == 2, "正文两条状态栏分支未都挂电池图标引用"
 assert "Ui.set_icon(battery_ref.widget,key,battery_ref.size" in tb, "正文电量跨档未原地替换图标"
