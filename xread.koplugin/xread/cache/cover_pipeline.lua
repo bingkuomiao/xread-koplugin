@@ -84,6 +84,7 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
         if callback then callback(nil) end
         return
     end
+    SHARED.services.subproc.track(pid)
     Poll.every(0.1, function()
         if not ffiutil.isSubProcessDone(pid, false) then return true end
         self._cover_inflight[key] = nil
@@ -121,8 +122,6 @@ function api._queueMissingCovers(self, books, first, last, layout, miui_books, v
     local function nextOne(k)
         Perf.phase("cover_queue_" .. tostring(k))
         if k > #queue then finish() return end
-        -- 0.6.267：改用 Timer 句柄，页面关闭时按前缀统一撤（原来只靠 generation，
-        -- 已入队的闭包连同 view 一起被扣住，0.6.260 实测每次回首页漏 150~260KB）
         Timer.after(Timer.key_for(self, "cover.queue"), 0.05, function()
             if self._cover_generation ~= gen or view._miu_closed then finish() return end
             -- 后端不可达时整队放弃，别一张一张撞超时（每张都是同步请求，会冻 UI）
@@ -161,7 +160,6 @@ end
 function api._startCoverRetryLoop(self, view, on_cover)
     if os.getenv("XREAD_COVER_ASYNC") == "0" then return end
     if not self.client then return end
-    -- 0.6.260：只用 generation 作废逻辑、却不撤销已排队的那一拍，会在队列里留下
     -- 一个捕获 view 的闭包（每回一次首页漏一份，实测 150~260KB/次）。
     api._stopCoverRetryLoop(self)
     -- 后台封面补救的节奏（这是全插件最「主动」的一个后台任务，必须收敛）：
@@ -217,9 +215,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
             return
         end
         -- 2) 缺本地封面缓存的书逐张下载（间隔 1s 错峰）
-        -- 0.6.274：尺寸按满屏书架算，查缓存走 bestPathFor，尺寸对不上也算有图，
         -- 否则每轮都会把「明明已经缓存过」的封面重下一遍。
-        -- 0.7.82：跟随插件设置的书架布局（4x4 / 3x3）取封面尺寸。
         local layout = Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))
         local queue = {}
         for _, b in ipairs(books) do
@@ -267,13 +263,10 @@ function api._startCoverRetryLoop(self, view, on_cover)
 end
 function api._stopCoverRetryLoop(self)
     self._cover_retry_generation = (self._cover_retry_generation or 0) + 1
-    -- 0.6.260：除了作废 generation，还要把已排进队列的那一拍撤掉，
     -- 否则闭包连同 view 一起被扣在队列里直到下一次触发。
-    -- 0.6.267：按前缀撤掉这条链上的所有拍（round / next / queue），
     -- 不再只撤 round 那一拍、把逐张下载的闭包留在队列里。
     Safe.safe(function() Timer.cancel_prefix("cover.") end)
     self._cover_retry_task = nil
 end
--- 0.6.279：旧版书架视图（xread/shelf_grid.lua）已删除，这里不再保留 showShelfGrid 入口。
 end
 return M

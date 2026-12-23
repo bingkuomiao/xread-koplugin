@@ -1,7 +1,6 @@
 -- xread.koplugin/xread/feature/cache/download.lua
 -- 正文「下载」：把整本书导出为 EPUB 到 Kindle/KOReader 本地文档目录（后端无整本接口，
 -- 按目录逐章取正文，优先用本地章节缓存，联网拉取带重试）。
--- 0.7.2：从 feature_book_cache.lua 的 install_download 整块搬出，行为不变。
 local Autotest = require("xread.core.autotest")
 local Trapper = require("ui/trapper")
 local lfs = require("libs/libkoreader-lfs")
@@ -17,7 +16,6 @@ local Paths = require("xread.core.paths")
 local XUtil = require("xread.core.util")
 local guard = require("xread.feature.cache.guard")
 local M = {}
--- 0.7.68：下载单飞锁。按 bookCacheStem(book) 记录正在进行的导出任务；同一本书在
 -- 导出完成/取消前再次点「下载」只重显已有进度卡，不再 fork 第二个子进程。
 -- 旧实现两次导出共用 <stem>.exportprog/.exportres 和同一个临时成品文件，互相
 -- os.remove/覆盖，最后两边都读不到结果而判「下载失败」。
@@ -67,7 +65,6 @@ function M.setup(env)
             SHARED.services.feedback.showInfo(self, _("没有可下载的书"))
             return
         end
-        -- 0.7.68：正在导出中 → 不再弹确认框、不再起第二个进程，只重显进度卡。
         local active_stem
         guard(function() active_stem = bookCacheStem(book) end)
         local active = active_stem and active_exports[active_stem]
@@ -103,7 +100,6 @@ function M.setup(env)
         }
     end
     function _doDownloadBook(self, book)
-        -- 0.7.68：单飞锁（与 downloadBookToDevice 同一张表，防竞态重复进入）
         local stem_lock
         guard(function() stem_lock = bookCacheStem(book) end)
         if not stem_lock then
@@ -146,7 +142,6 @@ function M.setup(env)
             local total = #chapters
             local stem = bookCacheStem(book)
             export_entry.total = total
-            -- 0.7.68：进度/结果文件名带任务号（task_id），只由本任务读写与清理：
             -- 杜绝旧共享文件名被另一次导出删掉/覆盖，或读到上一次残留进度（首帧 31%）。
             local prog_file = BOOK_DIR .. "/" .. stem .. ".exportprog." .. task_id
             local res_file = BOOK_DIR .. "/" .. stem .. ".exportres." .. task_id
@@ -200,13 +195,13 @@ function M.setup(env)
                 SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = _("当前环境不支持后台任务") })
                 return
             end
+            SHARED.services.subproc.track(pid)
             -- 先关掉上面那条「正在准备目录…」：Trapper:clear() 会把它从窗口栈上摘掉，
             -- 否则它会一直压在进度框上面（看着像进度框没出来、旧的提示一直不消失）。
             Trapper:clear()
             -- 进度框：只建一次，文字原地刷新（见 xread/panels/progress_toast.lua 里的说明）。
             -- 原来是每轮 Trapper:info(nil) —— 它会新建一个空文字 InfoMessage，
             -- 真机上就是「进度框不停闪 + 反复出现空框」。
-            -- 0.7.68：建卡前先读一次本任务的进度文件，把真实进度直接建进首帧卡里，
             -- 不再先用「0/0」建卡再被同 tick 的 update 覆盖（首帧残影）。
             local init_done = readProgressFile(prog_file)
             if init_done > total then init_done = total end
@@ -236,7 +231,6 @@ function M.setup(env)
                 local state = text:match("state=(%w+)")
                 local done = tonumber(text:match("done=(%d+)")) or 0
                 if state == "end" then break end
-                -- 0.6.268（#3）：下载中弹「导出过程中断 / EC0021」的根源。
                 -- 进度框自己出问题（被系统关掉、被别的弹层顶掉）时 update 会抛错，
                 -- 旧写法把整段轮询包在一个 Err.safe 里，抛一次就判整个下载失败，
                 -- 而子进程其实还在正常写——用户白等一本其实能下成的书。
@@ -299,7 +293,6 @@ function M.setup(env)
             if Autotest.enabled() then
                 Autotest.logf("download_done path=%s", tostring(payload))
             end
-            -- 0.6.265（问题归档 #4）：149570 B 这种裸字节数换成 146 KB / 1.2 MB
             local human = XUtil.humanSize(size)
             MessageBox.toast(T(_("「%1」下载完成 · 共 %2 章 · %3 · 可在 KOReader 文件管理器打开"),
                 tostring(book.name or ""), tostring(total), human), 3.5)

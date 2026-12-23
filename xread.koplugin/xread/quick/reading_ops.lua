@@ -121,7 +121,7 @@ function M.setup(env)
         if not ui or not ui.document then return end
         local path = ui.document.file
         SHARED.txt_size = fileSize(path)
-        UIManager:nextTick(function() hotReload(ui, path) end)
+        Timer.next_tick(function() hotReload(ui, path) end)
     end
     -- 正文菜单里的「刷新」：重载当前章节文件 + 全屏重绘。 之前这里只 setDirty("all","full")，除了清残影什么都不做，用户点了 屏幕几乎没变化。xread 的正文是本地
     -- html（后台会追加新章节）， 热重载后能立刻看到追加内容；漫画 cbz / epub 要重新解析整本， 慢且会丢临时状态，所以只做全屏重绘。
@@ -199,7 +199,7 @@ function M.setup(env)
                     return
                 end
                 if Autotest.enabled() then Autotest.log("switch_source_confirm action=switch") end
-                UIManager:nextTick(function() guard(function() doSwitchBookSource(self) end) end)
+                Timer.next_tick(function() guard(function() doSwitchBookSource(self) end) end)
             end,
         }
     end
@@ -266,7 +266,6 @@ function M.setup(env)
                 ProgressToast.show(T(_("正在切换书源 %1/%2"), "1", tostring(total_try)), {
                     title = _("切换书源"),
                     activity = _("切换中"),
-                    -- 0.6.224：切源不可取消；底部统一「知道了」，点击后静默继续。
                     ack = true,
                 })
             end)

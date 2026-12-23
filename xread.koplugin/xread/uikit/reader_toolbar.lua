@@ -71,7 +71,6 @@ function Skin.face(name, nominal, maximum, minimum)
 end
 local Screen = Device.screen
 local live_toolbar
--- 0.8.55：原 uikit/transient_guard.lua 仅此处单消费者，内联以收口静态依赖边。
 local function close_transient_modals(except)
     DialogTransition.cancel_pending()
     local closed = 0
@@ -122,7 +121,6 @@ function Toolbar:_close(action, cancel_pending)
     end
     if self.closed then return true end
     self.closed = true
-    -- 0.6.212：工具栏也走 Overlay 的统一关闭与真实栈兜底。
     Overlay.close(self, { channel = "toolbar" })
     return true
 end
@@ -229,17 +227,14 @@ function Toolbar:updateFromOptions(opts)
     self.closed=false
     self.action_locked=false
     self._controls_ready=false
-    UIManager:nextTick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end)
+    Timer.next_tick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end)
     self.pending_action=nil
     local header=type(opts.header)=="table" and opts.header or {}
-    -- 0.7.89：setText 只改内容不自动标脏；记录实际变化的文本，统一走面板局部刷新。
     local text_changed=false
-    -- 0.7.66：Wi-Fi 改为纯图标（信息在弹窗里），这里不再刷 Wi-Fi 文案。
     text_changed=set_ref(self._text_refs.bluetooth,header.bluetooth_label or "蓝牙",self._text_formatters.bluetooth) or text_changed
     text_changed=set_ref(self._text_refs.sync,header.sync_label or "同步",self._text_formatters.sync) or text_changed
     text_changed=set_ref(self._text_refs.time,header.time_label or "") or text_changed
     text_changed=set_ref(self._text_refs.battery,header.battery_label or "") or text_changed
-    -- 0.7.83：电量跨档时原地替换电池 SVG（三格 -> 两格 -> 一格）。
     local icon_changed=false
     local icon_refs=type(self._icon_refs)=="table" and self._icon_refs or {}
     local battery_ref=icon_refs.battery
@@ -312,7 +307,6 @@ function Toolbar:onTapDismiss(_, ges)
         logger.info("[XRead][ReaderToolbar] dismiss tap", "x=" .. tostring(pos.x), "y=" .. tostring(pos.y), "panel_h=" .. tostring(self.panel_h))
         return self:_close()
     end
-    -- 0.7.92：点面板内部空白不关闭，并吞掉事件避免落到下层正文触发翻页。
     return true
 end
 function Toolbar:onSwipeDismiss(_, ges)
@@ -326,7 +320,7 @@ function Toolbar:onShow()
     Timer.after(Timer.key_for(self, "swallow_dismiss"), 0.6, function()
         if not self.closed then self._swallow_dismiss=false end
     end)
-    UIManager:nextTick(function()
+    Timer.next_tick(function()
         if not self.closed and live_toolbar==self then self._controls_ready=true end
     end)
     Repaint.setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
@@ -397,7 +391,6 @@ function M.show(opts,key)
     -- 「ui」要等一次完整局部刷新才可见，手感就是慢半拍。默认先用 fast（A2）把内容
     -- 立刻砸到屏上，再在 0.5s 后用 ui 精修一次；清晰度最终一致，但首帧快得多。
     local rt = tostring((opts or {}).refresh or "fast")
-    -- 0.6.212：通道化 + 统一真实栈兜底；保留原来的 fast/ui 首帧策略。
     local shown,show_err=Safe.safe(Overlay.show, toolbar, {
         channel = "toolbar",
         commit = false,

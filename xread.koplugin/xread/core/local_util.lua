@@ -450,7 +450,7 @@ local function hotReload(ui, path, on_ok)
     local ok, err = Err.safe("misc", "main.reload", nil, function()
         ui:reloadDocument(function() drop_pending_repaint() end, true, function()
             if type(on_ok) == "function" then Err.safe("misc", "main.reload.on_ok", nil, on_ok) end
-            UIManager:nextTick(function()
+            Timer.next_tick(function()
                 if resume_page > 1 then
                     Err.safe("misc", "main.reload.goto_page", nil, ui.handleEvent, ui, Event:new("GotoPage", resume_page))
                 end

@@ -64,7 +64,7 @@ local SHARED = require("xread.core.shared")
 local Context = require("xread.core.context")
 Context.setup(SHARED)
 SHARED.services.lifecycle = SHARED.services.lifecycle or Lifecycle
--- 0.8.57：XRead 实例只保留 KOReader 宿主字段与 7 个生命周期入口；
+Lifecycle.acquire("app", "app")
 -- 设置/网络客户端/三套缓存等跨实例基础设施统一存入显式运行时服务。
 local RUNTIME_FIELDS = { settings = true, client = true, cover_cache = true,
     chapter_cache = true, meta_cache = true, _scheduleIdle = true }
@@ -140,7 +140,6 @@ function XRead:onExit()
             if UIManager:isWidgetShown(w) then UIManager:close(w) end
         end)
     end
-    -- 0.8.16：退出回 Kindle 前恢复状态栏 / pillow，避免系统首页整体上移裁掉顶部。
     Safe.safe(function()
         if type(self.showKindleStatusBar) == "function" then return self:showKindleStatusBar() end
         local ok, AS = Safe.probe(require, "xread.menus.autosleep")
@@ -161,11 +160,11 @@ require("xread.panels.feedback").attach(XRead, {
 local function warmup(self)
     if self._warmed then return end
     self._warmed = true
-    UIManager:scheduleIn(3, function()
+    WallClock.after("main.warmup", 3, function()
         Perf.begin("warmup")
         guard(function() self.meta_cache:warm() end)
         Perf.finish("warmup")
-    end)
+    end, WallClock.app_scope())
 end
 function XRead:init()
     Perf.begin("plugin_init")
@@ -327,7 +326,6 @@ Mod232.ctx = {
     UIManager = UIManager, Autotest = Autotest, autotest_now = autotest_now,
     wallClock = wallClock, guard = guard,
     bookCacheStem = bookCacheStem, isComicBook = isComicBook, isComic = isComic,
-    -- 0.8.21（架构第十二批）：quick 层依赖的 book 模块由组合根经 Ctx 注入，不断 quick→book 反向边。
     BookExport = BookExport, ReadingStats = ReadingStats,
     WifiInfo = require("xread.panels.wifi_info"),
 }
@@ -338,4 +336,9 @@ require("xread.core.plugin_host").mount_features{
     Net = require("xread.net.api"), AsyncHttp = require("xread.net.async_http"),
     PAGE_MODES = require("xread.reader.reader_toolbar_ui").PAGE_MODES,
 }
+SHARED.services.subproc = package.loaded["xread.core.subproc"]
+Lifecycle.attach({
+    WallClock, package.loaded["xread.core.poll"],
+    package.loaded["xread.core.subproc"], package.loaded["xread.net.async_http"],
+})
 return XRead

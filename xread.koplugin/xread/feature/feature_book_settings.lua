@@ -34,7 +34,6 @@ function M.setup(env)
     local function syncOnExitEnabled(p)
         return tostring(SHARED.services.settings_log.getSetting(p, "sync_on_exit", "0") or "0") == "1"
     end
-    -- 0.8.26：书内设置动作经 SHARED.services.book_settings 显式调用。
     local api = {}
     -- 段落缩进：正文 HTML 头部自带 p{text-indent:2em}，关掉时用用户样式表里的一条
     -- !important 覆盖掉；改完立刻重排当前页，不用重建正文文件。
@@ -88,7 +87,6 @@ function M.setup(env)
     -- ---------- 打开书籍时的引擎加载进度条 ----------
     -- KOReader 核心在加载/渲染超过 2 秒时画一条进度条，位置固定在屏幕左上角。
     -- 开书慢时（首次只有一章、要等后端与 crengine）它会长时间挂在首页上，
-    -- 观感像残影/故障。这里给两种落点：居中显示 / 隐藏（0.7.70 起默认隐藏）。
     -- 实现见 xread/uikit/engine_progress.lua（替换 ReaderRolling.showEngineProgress）。
     function api.openProgressMode(self)
         local v = tostring(SHARED.services.settings_log.getSetting(self, "open_progress", "hide") or "hide")
@@ -115,7 +113,6 @@ function M.setup(env)
         -- 下次开书/退出会再报一次进度，语义不变。
         local client, meta = self.client, self.meta_cache
         local book_url = book.bookUrl or book.name
-        -- 0.7.19：退出同步把当前目录的标题口径章号一起落盘（hero 卡直接读）。
         -- SHARED.chapters 配属当前书，fork 前取出成 upvalue，子进程内只读。
         local chapters = SHARED.chapters
         local forked = SHARED.services.feedback.spawnNetTask(self, function()
@@ -175,7 +172,7 @@ function M.setup(env)
             SHARED.services.feedback.showInfo(self, _("简繁切换失败，重新打开本章后生效"))
             return
         end
-        UIManager:nextTick(function() hotReload(ui, SHARED.txt_path) end)
+        SHARED.services.lifecycle.next_tick(function() hotReload(ui, SHARED.txt_path) end)
     end
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
     require("xread.panels.book_settings_panel").setup(env)

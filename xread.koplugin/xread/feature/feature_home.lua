@@ -99,7 +99,7 @@ function M.setup(env)
         fetchShelfAsync(self, function(ok, books)
             self._hero_refresh_pending = nil
             if not ok or type(books) ~= "table" then
-                UIManager:nextTick(function()
+                Timer.next_tick(function()
                     MessageBox.toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5)
                 end)
                 return
@@ -114,7 +114,6 @@ function M.setup(env)
                 books = self.meta_cache:mergeShelf(books, local_books) or books
                 self.meta_cache:putShelf(books)
             end)
-            -- 0.6.278：选书规则收口到 MetaCache:pickRecent（与 showHome 同一条实现，别再各写一份）
             local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
             local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
             local layout = Layout.shelf(1)
@@ -254,7 +253,7 @@ function M.setup(env)
                     if Autotest.enabled() then Autotest.log("header_title menu_ok") end
                     Err.safe("misc", "home.menu.watch", nil, function() _watchMenuCloseRepaint(self, menu) end)
                     -- 菜单画出来之后再进一层，落到「阅读X」的六条功能项上。
-                    UIManager:nextTick(function()
+                    Timer.next_tick(function()
                         Err.safe("misc", "home.menu.enter", nil, function() _enterXReadMenuLevel(self, menu) end)
                     end)
                     return
@@ -341,7 +340,7 @@ function M.setup(env)
                                 end
                             end
                         end
-                        UIManager:nextTick(function()
+                        Timer.next_tick(function()
                             if not found or #found == 0 then
                                 local ok_e, Empty = Err.safe("misc", "home.empty.load", nil, require, "xread.uikit.empty_state")
                                 if ok_e and Empty then
@@ -368,7 +367,7 @@ function M.setup(env)
                                         SHARED.services.backend.runQuiet(self, function()
                                             local ok_save = Err.safe("misc", "home.book.save", nil, function() self.client:batchBooks({ r }, "upsert") end)
                                             Err.safe("misc", "home.shelf.clear", nil, function() self.meta_cache:clearShelf() end)
-                                            UIManager:nextTick(function()
+                                            Timer.next_tick(function()
                                                 if not ok_save then SHARED.services.feedback.showInfo(self, _("加入书架失败")) end
                                             end)
                                         end)
@@ -384,7 +383,7 @@ function M.setup(env)
             }},
         }
         UIManager:show(d)
-        UIManager:nextTick(function()
+        Timer.next_tick(function()
             Err.safe("misc", "home.keyboard", nil, function() d:onShowKeyboard() end)
         end)
     end
@@ -422,7 +421,7 @@ function M.setup(env)
                                 if not (self._shelf_view and not self._shelf_view._miu_closed) then
                                     SHARED.services.home.showHome(self, self._home_shelf_page or 1)
                                 end
-                                UIManager:nextTick(function()
+                                Timer.next_tick(function()
                                     SHARED.services.backend.showBackendIssue(self, {
                                         title = _("更新失败"), msg = _("书架暂时更新不了"),
                                         note = _("当前显示缓存内容。"),
@@ -447,7 +446,6 @@ function M.setup(env)
                 callback = function()
                     -- 立即生效：走 KOReader 官方事件（全局反色+重绘），再重建首页让图标/文案同步切换
                     Night.toggleNightMode(self, { defer_commit = true })
-                    -- 0.6.275（#3）：不再先关首页。原来先 close + 置 nil，进 showHome 时已没有首页实例，
                     self._home_skip_skeleton = true
                     local ok_build, err_build = Err.safe("main", "home.night.rebuild", nil,
                         function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)

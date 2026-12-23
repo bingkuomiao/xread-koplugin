@@ -10,7 +10,6 @@ local IconRegistry = require("xread.uikit.icon_registry")
 local MenuBuilder = require("xread.panels.menu_builder")
 local _ = require("gettext")
 local M = {}
--- 0.7.91：判断缓存的面板引用是否仍在 UIManager 真实窗口栈上。
 -- 若面板被 Page/ReaderUI 切换或系统回收静默关掉、却没走 dismiss()，引用仍在、
 -- 面板其实已不在屏，此时旧去重逻辑会一直「复用」而不新建，表现为点更多完全没反应。
 local function panel_alive(w)
@@ -37,7 +36,6 @@ function api.showMoreListPanel(self, title, items, opts)
     -- 用 self._more_panel_view 时两个实例互相看不见对方弹的面板，叠两层后
     -- 点哪一行都只是关掉最上面那层、露出下面一模一样的一层，看起来「完全没反应」。
     local prev = SHARED.more_panel or self._more_panel_view
-    -- 0.7.91：旧实现只看 SHARED.more_panel 非空 + 签名相同就直接复用。
     -- 先按 UIManager 真实窗口栈确认 survived，失效引用立刻清掉再正常新建。
     if prev and not panel_alive(prev) then
         if SHARED.more_panel == prev then SHARED.more_panel = nil end
@@ -45,7 +43,6 @@ function api.showMoreListPanel(self, title, items, opts)
         SHARED.more_panel_sig = nil
         prev = nil
     end
-    -- 0.7.48：同一张面板在屏时重复触发（连点/点击排队）直接复用，不再关掉重建。
     local sig = tostring(title) .. "|" .. tostring(opts and opts.hint or "")
     for _, it in ipairs(items or {}) do
         sig = sig .. "|" .. tostring(it.label) .. "=" .. tostring(it.key or "")
@@ -76,8 +73,6 @@ function api.showMoreListPanel(self, title, items, opts)
     local Blitbuffer = require("ffi/blitbuffer")
     local Geom = require("ui/geometry")
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    -- 0.6.224：「更多」改成上半屏面板（顶部对齐、贴住左右上边）。
-    -- 0.6.228：新增 edge_panel 模式，加载管理/关于本机与缓存/测试管理统一为
     -- 全宽、贴边、无外框的白色面板。
     local half = opts and opts.half_screen == true
     local edge = opts and opts.edge_panel == true
@@ -88,7 +83,6 @@ function api.showMoreListPanel(self, title, items, opts)
     local pad = flush and (half and 0 or Screen:scaleBySize(18)) or math.floor(sw * 0.03)
     local inner_w = W - pad * 2
     local face_title = Font:getFace("cfont", 24)
-    -- 0.6.232：更多页行文字加粗加大一档（与插件管理页观感对齐，18 -> 20 + bold）
     local face_row = Font:getFace("cfont", 21)
     local face_row_small = Font:getFace("cfont", 15)
     local face_hint = Font:getFace("smallinfofont", 14)
@@ -174,7 +168,6 @@ function api.showMoreListPanel(self, title, items, opts)
         end
         return InputContainer.paintTo(self, bb, x, y)
     end
-    -- 0.6.265（问题归档 #5）：原来 72/10 在高 dpi 上每行占 129px，五项就吃掉半屏。
     -- 压到 56/6，五项连分隔线约 380px，一屏能放下全部条目。
     local row_h = flush and Screen:scaleBySize(56) or Screen:scaleBySize(44)
     local gap = flush and Screen:scaleBySize(6) or Screen:scaleBySize(8)
@@ -182,7 +175,6 @@ function api.showMoreListPanel(self, title, items, opts)
     local hint_h = (flush and opts and opts.hint) and Screen:scaleBySize(44) or 0
     local panel_h
     if flush then
-        -- 0.6.228：高度按内容收口，去掉底部大片留白；超过屏高才滚动。
         local title_gap = Screen:scaleBySize(14)
         local bottom_gap = Screen:scaleBySize(14)
         local rows_h = #items * row_h + gap * math.max(0, #items - 1)
@@ -191,7 +183,6 @@ function api.showMoreListPanel(self, title, items, opts)
     end
     local rows = VerticalGroup:new{ align = "left" }
     local rows_map = {}
-    -- 0.6.229：更多页的选项改成「行 + 内缩分隔线」，线左右和图标齐平；
     -- 第一条插件管理上方仍保留一条贯通左右边缘的分隔线。
     local inset_rows = half
     local row_inset = Screen:scaleBySize(14)
@@ -221,7 +212,7 @@ function api.showMoreListPanel(self, title, items, opts)
                     if Autotest.enabled() then
                         Autotest.logf("more_row_tap tag=%s", tostring(item.key or item.label or ""))
                     end
-                    UIManager:nextTick(function()
+                    SHARED.services.lifecycle.next_tick(function()
                         local ok, err = Safe.safe(act)
                         if not ok then
                             logger.warn("xread more_row action failed:", err)
@@ -245,7 +236,6 @@ function api.showMoreListPanel(self, title, items, opts)
     local card = VerticalGroup:new{ align = "left" }
     local close_w = UICommon.closeButtonSize()
     if hide_title then
-        -- 0.6.225：不显示「更多」标题，只在右上角保留关闭按钮。
         local stretch = inner_w - close_w
         if stretch < 0 then stretch = 0 end
         card[#card + 1] = HorizontalGroup:new{ align = "center",
@@ -308,14 +298,12 @@ function api.showMoreListPanel(self, title, items, opts)
     -- 点空白或按返回键直接关闭（无草稿要保存）。外壳统一走 Modal 工厂：
     -- 单实例互斥 + show 前整屏基线刷（修正文重影）+ 半透明遮罩，都在工厂里。
     local Modal = require("xread.uikit.modal")
-    -- 0.6.224：只有显式 half_screen 的「更多」走顶部上半屏，其余面板仍默认居中。
     local align = flush and "top" or (opts and opts.align or nil)
     dialog = Modal.show{
         frame = frame,
         on_close = dismiss,
         align = align,
         margin = edge_margin,
-        -- 0.7.90：贴边/半屏面板（更多、设置等）不压暗全屏，只刷新白色面板自身区域。
         -- 原来 alpha 遮罩会让整屏重画：点击更多时先整屏压暗（黑）再出现白面板。
         dim_backdrop = true,   -- 0.7.92：保留压暗；[partial] 上屏不再整屏反相黑闪
     }

@@ -489,7 +489,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
 -- （真机表现为点书闪一下 xread_books 目录）；返回时直接复用，也不用重取书架。
 -- 正文点「上一章」时缓存命中直接拼进文档秒开；失败静默，下次开书再补。
     SHARED.services.prefetch._precachePrevChapter(self, book, chapters, index)
-    UIManager:nextTick(function()
+    Timer.next_tick(function()
         local n, freed = cleanupOldBatches(book, index)
         if n > 0 then
             Plog.dlog("batch_cleanup", "kept=%d..%d removed=%d freed=%dKB",

@@ -40,7 +40,7 @@ end
 function M.after_close(region, action, label)
     local token = M.cancel_pending()
     local old = Geometry.rect(region, 3)
-    UIManager:nextTick(function()
+    Safe.next_tick(function()
         -- Never run a stale action after a newer explicit navigation.
         -- A newer modal may have superseded the pending action, but its
         -- appearance does not erase the old surface's physical ink pixels.
@@ -50,7 +50,7 @@ function M.after_close(region, action, label)
         if type(action) ~= "function" then return end
         -- The next turn follows the retired widget's removal, not an
         -- arbitrary 40/50ms delay which varies across e-ink devices.
-        UIManager:nextTick(function()
+        Safe.next_tick(function()
             if token ~= M.generation then return end
             local ok, err = Safe.safe(action)
             if not ok then
@@ -60,7 +60,7 @@ function M.after_close(region, action, label)
             -- complete frame. Repaint the OLD footprint on the current stack
             -- unless the action navigated to a full-screen page (which calls
             -- cancel_pending(): its own full/clean refresh already covers old).
-            UIManager:nextTick(function()
+            Safe.next_tick(function()
                 if token ~= M.generation then return end
                 M.restore(Geometry.union(old, current_modal_frame()))
             end)

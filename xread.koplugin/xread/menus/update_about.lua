@@ -1,4 +1,3 @@
--- xread.koplugin/xread/menus/update_about.lua 0.8.56 架构第四十三批：关于本机面板与后端版本读取（setup 注入，零内部 require）。 更新检查/安装编排仍在 update.lua，升级关键链路不变。
 local M = {}; function M.setup(deps)
     local Autotest, json_update, UIManager, Timer, UpdateJobs = deps.Autotest, deps.json_update, deps.UIManager, deps.Timer, deps.UpdateJobs
     local guard, Net, AsyncHttp, Repaint = deps.guard, deps.Net, deps.AsyncHttp, deps.Repaint
@@ -57,7 +56,7 @@ function methods.install(env, api)
         local model_v, kindle_fw, screen_res = updater:getDeviceInfo()
         self._about_info = { plugin_v = plugin_v, server_v = nil, fw = fw or _("未知"),
             model = model_v, kindle_fw = kindle_fw, screen_res = screen_res }
-        UIManager:nextTick(function()
+        SHARED.services.lifecycle.next_tick(function()
             self._about_panel_loading = false
             SHARED.services.update._showAboutPanel(self)
         end)
@@ -196,7 +195,7 @@ function methods.install(env, api)
             UpdateJobs.cancelAboutFetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
             self._about_server_row = nil; self._about_panel = nil
             Repaint.close(dialog)
-            UIManager:nextTick(fn)
+            SHARED.services.lifecycle.next_tick(fn)
         end
         local Panel = InfoPanel.new{
             title = _("关于本机"),

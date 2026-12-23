@@ -1,4 +1,3 @@
--- xread.koplugin/xread/feature/home_sync.lua -- 0.8.54：从 feature_home 拆出的首页静默排序与异步同步；内部依赖由 setup 注入，零内部 require。
 local logger = require("logger"); local _ = require("gettext"); local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local M = {}
@@ -31,7 +30,6 @@ local function cloneClientForChild(src)
     if mt then setmetatable(c, mt) end
     return c
 end
---- 0.7.51：同步时把本地当前书架顺序经 bookshelf/order 推给后端。
 local function orderUrls(books)
     local out = {}
     for _i, b in ipairs(books or {}) do
@@ -106,7 +104,6 @@ local function runSilentOrderSync(self)
         end,
         on_fail = function() finish(false, nil) end })
 end
--- 0.7.59：静默排序的三处重排收口到同一空闲调度入口（quiet=2.0，max_wait=30 防饿死）
 scheduleOrderIdle = function(self, first) self._scheduleIdle("home.silent_order", function() runSilentOrderSync(self) end, { quiet = 2.0, max_wait = 30, step = 0.5, first = tonumber(first) or 1.2 }) end
 local function scheduleSilentOrderSync(self, delay)
     if Subproc.in_child or Autotest.enabled() or not self.meta_cache then return end
@@ -178,7 +175,7 @@ local function loginAsync(plugin, address, username, password, cb)
         Subproc.writeAtomic(path, text)
     end }
     if not pid then
-        UIManager:nextTick(function() finish(false, "无法启动登录进程") end)
+        SHARED.services.lifecycle.next_tick(function() finish(false, "无法启动登录进程") end)
         return
     end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 13,
@@ -216,7 +213,7 @@ local function fetchShelfAsync(plugin, cb)
         Subproc.writeAtomic(path, text)
     end }
     if not pid then
-        UIManager:nextTick(function() deliver(false, "无法启动请求进程") end)
+        SHARED.services.lifecycle.next_tick(function() deliver(false, "无法启动请求进程") end)
         return
     end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 15,
@@ -229,7 +226,6 @@ local function fetchShelfAsync(plugin, cb)
         end,
         on_fail = function(reason) deliver(false, reason) end })
 end
--- 0.7.46：首页同步整体放子进程执行（远端比对 + 逐本上报），UI 只轮询进度并收结果。
 local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
     local client = plugin.client
     local path = Subproc.tmpPath("sync", "json")
@@ -260,7 +256,6 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
             local r = remote_index[key]
             local ri = r and r.index
             local rt = (r and r.time) or 0
-            -- 0.7.49 LWW：时间戳优先；无时间戳的旧数据才回退章节号比较。
             local newer = li ~= nil and (ri == nil or li > ri)
             if li ~= nil and r then
                 if lt > 0 and rt > 0 then

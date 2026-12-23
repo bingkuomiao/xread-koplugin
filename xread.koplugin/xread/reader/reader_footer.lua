@@ -1,4 +1,3 @@
--- xread/reader/reader_footer.lua — 0.6.257：页脚刷新成组下沉
 --
 -- 原为 feature_quick_actions 里的 5 个 XRead 方法。它们只依赖 Context / SHARED /
 -- UIManager / Plog 与自身设置，不需要持有整个 XRead，故按「模块函数 + self」下沉。
@@ -28,7 +27,6 @@ local function footer_region(footer)
     return r
 end
 M.footerRegion = footer_region
--- 0.7.89：只计算右侧页码的脏区。文本整体是一个 TextWidget，但物理刷新只需要
 -- 右端页码所在的小矩形；左端章节名/弹性空格不进入脏区，避免整条页尾闪烁。
 local function footer_text_width(footer, text)
     local w = 0
@@ -182,7 +180,6 @@ function M.refreshChapterSoon(self, index)
         guard(function() M.refreshChapterNow(self, index) end)
     end)
 end
--- 0.6.223：漫画开书后的页脚补画。
 -- CBZ 是图片文档，开书落点常常就是「本话最后一页」（pageno=pages），不会触发
 -- PageUpdate/PosUpdate；原生页脚又因为换文档门控只更新文本不单独重绘。
 -- 真机日志能对上：footer_page 已经生成 "12 / 12"，但整段没有 footer_paint。
@@ -217,7 +214,6 @@ function M.forceComicFooterPaint(self, reason)
         local pageno = doc.getCurrentPage and doc:getCurrentPage()
         if pageno and footer.pageno ~= pageno then footer.pageno = pageno end
     end)
-    -- 0.7.21（P1）：页脚内容没变就不再重画。
     -- 1.3s / 2.6s 两拍原先无条件各 force 一次（updateFooterText(true) 内部
     -- 先 widgetRepaint 再 setDirty("ui")），e-ink 上首帧落地后又白闪两次。
     -- 这里按「文档 + 页码 + 总页 + 页脚文本」的签名判断：同一内容只画一次；
@@ -252,7 +248,6 @@ end
 function M.scheduleComicFooterPaint(self, reason)
     local gen = (self._comic_footer_paint_gen or 0) + 1
     self._comic_footer_paint_gen = gen
-    -- 0.7.21（P1）：新一次打开清签名 —— 1.3s 第一拍必画（首帧后页脚兜底），
     -- 2.6s settle 拍只有在内容变了时才重画（见 forceComicFooterPaint）。
     self._comic_footer_paint_sig = nil
     Plog.dlogw("footer_paint", "schedule reason=%s gen=%d", tostring(reason), gen)

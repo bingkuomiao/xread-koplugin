@@ -111,6 +111,7 @@ function M.attach(XRead, env)
                     on_done = on_done,
                 })
             else
+                Subproc.track(pid)
                 reapSubProcessAsync(pid)
             end
             return true, pid

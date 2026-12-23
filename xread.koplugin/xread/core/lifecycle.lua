@@ -1,6 +1,5 @@
--- xread/core/lifecycle.lua — 0.8.58 统一页面生命周期协议。
--- 页面/会话打开时创建 scope；Timer/Poll/Subproc/AsyncHttp 绑定 scope。关闭页面、切章、
--- 关书、休眠时 scope 失效并撤销在途任务，迟到回调按 alive 静默丢弃。
+-- scope 树承载 page/chapter/book/catalog/home/app；Timer/Poll/Subproc/AsyncHttp/nextTick
+-- 未显式传 scope 时自动解析当前活动 scope，关闭/睡眠后撤销任务并丢弃迟到回调。
 local M = {}
 local seq, gen = 0, 0
 local stats = { opened = 0, closed = 0, cleanups = 0, skipped = 0 }
@@ -45,6 +44,19 @@ function M.current(key)
     local s = active[tostring(key or "")]
     if s and s.alive and s.gen == gen then return s end
 end
+local function pick_scope()
+    local best
+    for _, s in pairs(active) do
+        if M.alive(s) and (not best or s.id > best.id) then best = s end
+    end
+    return best
+end
+function M.current_scope() return pick_scope() end
+function M.resolve(scope)
+    if type(scope) == "string" then scope = M.current(scope) end
+    if scope ~= nil then return M.alive(scope) and scope or nil end
+    return pick_scope()
+end
 function M.open(key, kind, parent)
     key = tostring(key or kind or "page")
     if active[key] then close_scope(active[key], "replace") end
@@ -68,17 +80,34 @@ function M.acquire(key, kind, parent)
     return M.open(key, kind, parent)
 end
 function M.bind(scope, fn)
-    if type(fn) ~= "function" or not scope then return fn end
+    if type(fn) ~= "function" then return fn end
+    local explicit = scope ~= nil
+    local s = M.resolve(scope)
+    if not s then
+        if explicit or M.suspended then
+            return function() stats.skipped = stats.skipped + 1 end
+        end
+        return fn
+    end
     return function(...)
-        if not M.alive(scope) then stats.skipped = stats.skipped + 1; return nil end
+        if not M.alive(s) then stats.skipped = stats.skipped + 1; return nil end
         return fn(...)
     end
 end
 function M.add_cleanup(scope, fn)
+    scope = M.resolve(scope)
     if not M.alive(scope) or type(fn) ~= "function" then return nil end
     local entry = { done = false, fn = fn }
     scope._cleanups[#scope._cleanups + 1] = entry
     return entry
+end
+function M.next_tick(fn, scope)
+    if type(fn) ~= "function" then return end
+    local s = M.resolve(scope)
+    if not s then return end
+    local UIManager = package.loaded["ui/uimanager"]
+    if not UIManager then UIManager = require("ui/uimanager") end
+    UIManager:nextTick(M.bind(s, fn))
 end
 function M.close(scope, reason)
     if type(scope) == "string" then scope = active[scope] end
@@ -102,7 +131,15 @@ end
 function M.resume()
     M.suspended = false
     gen = gen + 1
+    M.acquire("app", "app")
     return true
+end
+function M.attach(deps)
+    for _, mod in pairs(deps or {}) do
+        if type(mod) == "table" and type(mod.set_lifecycle) == "function" then
+            mod.set_lifecycle(M)
+        end
+    end
 end
 function M.stats()
     local n = 0

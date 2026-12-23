@@ -1,5 +1,4 @@
 -- xread/quick/landing.lua —— 换章桥、漫画落点、章首/章末落点。
--- 0.6.283：原嵌在 onReaderReady 内部定义，现独立成模块；由 reader_page 调 setup(env)。
 local Autotest = require("xread.core.autotest")
 local ComicLayout = require("xread.reader.comic_layout")
 local Context = require("xread.core.context")
@@ -49,12 +48,10 @@ function M.setup(env)
                 or not is_xread then
                 return orig(self_pager, diff, no_page_turn, ...)
             end
-            -- 0.6.229：漫画换章落点锁期间，残余的连续翻页一律吞掉并钉回目标页。 换章中（_chapter_turning）也必须吞，不能再交回原生——旧写法把排队中的
             -- 翻页打到刚打开的新包上，正是「下一章不是第一页 / 上一章不是最后一页」。
             local lock = SHARED._comic_land_lock
             if lock then
                 if SHARED.is_comic and tonumber(SHARED.index) == tonumber(lock.index) then
-                    -- 0.6.229：锁期间「往前翻」一律吞掉并钉回目标页（残余连滑会把 落点推走：16/16 → 15/16、13/13 → 12/13）。
                     -- 「往后翻」只在落点是章末（mode=end）时吞：章末再往后就是换下一话， 残余右滑会凭空跳章；落点是章首时放行，用户能立刻正常往下读。
                     if diff > 0 and lock.mode ~= "end" then
                         -- 用户主动往下读了：锁立即失效，免得 1.5s/2.0s 的补钉又把他翻回章首。
@@ -82,7 +79,6 @@ function M.setup(env)
             if diff > 0 then
                 return orig(self_pager, diff, no_page_turn, ...)
             end
-            -- 0.6.229（缺陷修复）：漫画是「一话一包」，不再用「位置是否变了」猜边界。 实测 20:46:08：落第2话页末 13/13 后再往前翻，orig 已经把页码翻到
             -- 12， 但 posOf 前后读到的值相同 → 桥误判「已在章首」→ 直接换第1话并落它的页末。 用户看到的就是「跨章落点是对的，再往前翻却整话跳走」。改成按布局判边界：
             -- 只有 cur<=sp（本话第 1 页、且没在页内上滚）才算到章首，其余一律章内翻页。
             local comic_doc = SHARED.is_comic and doc and doc.file
@@ -146,7 +142,7 @@ function M.setup(env)
                 Autotest.logf("chapter_turn bridge prev from=%s to=%s",
                     tostring(first), tostring(target))
             end
-            UIManager:nextTick(function()
+            Timer.next_tick(function()
                 SHARED.services.backend.runQuiet(owner, function()
                     SHARED.services.open_chapter.openAtChapter(owner, SHARED.book, SHARED.chapters, target, nil, "end")
                 end)
@@ -154,7 +150,6 @@ function M.setup(env)
             return true
         end
     end
-    -- 0.6.229：漫画换章落点锁。 漫画是「一话一包」，换包瞬间旧包的连续点击/滑动仍会落到新包上；只在 after_open 里 GotoPage
     -- 一次，会被随后几十毫秒内的残余翻页推走（日志实测：第2话落 7/9、 第3话落 8/9）。这里用短锁吞掉换章后的 ±1 翻页，并反复把页码钉回目标页。
     function _enforceComicLanding(self)
         local lock = SHARED._comic_land_lock
@@ -195,11 +190,10 @@ function M.setup(env)
                     tostring(index), tostring(mode))
             end
         end
-        UIManager:nextTick(function() check("tick") end)
+        Timer.next_tick(function() check("tick") end)
         Timer.fire("landing", 0.25, function() check("0.25s") end)
         Timer.fire("landing", 0.60, function() check("0.6s") end)
         Timer.fire("landing", 1.00, function() check("1.0s") end)
-        -- 0.6.229（缺陷）：落章末（mode=end）实测 1.25s 解锁后仍有残余翻页落到新包上—— 16/16 被推成 15/16、13/13 被推成 12/13（日志
         -- 20:02:27）。跨章连滑往往比 1.25s 长，所以章末落点的锁窗口放宽到 2.4s，期间每个翻页事件都钉回页末。
         -- 章首落点（mode=start）只需要盖住「换包瞬间那一下」，锁久了会让用户刚到章首 想往前翻却点不动，因此保持 1.2s。
         local hold = (mode == "end") and 2.40 or 1.20
@@ -272,16 +266,14 @@ function M.setup(env)
                 if from_real then settled = true end
             end
         end
-        -- 0.6.229（缺陷）：换包后第一帧画的是 doc sidecar 里的旧页码（日志实测第1话 先出 10/14 再 pin 到
         -- 14/14），用户看到的就是「落到不是上一话末页」。 漫画布局在 openIt 里已经算好、不依赖 TOC，after_open 时（resume 前、setDirty
         -- 后、真正重绘前）同步跳一次，首帧就是目标页；原先的 nextTick/延后补跳保留作兜底。 小说 TOC 可能还没建好，仍只走 nextTick。
         if type(SHARED.comic_layout) == "table" and #SHARED.comic_layout > 0 then
             guard(jump)
             Timer.fire("landing", 0.5, function() guard(jump) end)
         else
-            -- 0.6.229（缺陷）：小说 TOC 是异步建的，nextTick 时往往还没建好， target_page 只能退回 pages（新文档整本末页）或干脆拿不到 →
             -- 停在首页。 实测 117 有一轮反向跨章落到 1/19（应落 6）。补几次幂等重试等 TOC 就绪。
-            UIManager:nextTick(jump)
+            Timer.next_tick(jump)
             Timer.fire("landing", 1.0, function() if not settled then guard(jump) end end)
             Timer.fire("landing", 1.8, function() if not settled then guard(jump) end end)
             Timer.fire("landing", 2.6, function() if not settled then guard(jump) end end)
@@ -328,12 +320,11 @@ function M.setup(env)
                 guard(function() Footer.refreshChapterSoon(self, index) end)
             end
         end
-        -- 0.6.229（缺陷）：同上——漫画在 after_open 里同步落章首，首帧即第 1 页。
         if type(SHARED.comic_layout) == "table" and #SHARED.comic_layout > 0 then
             guard(jump)
             Timer.fire("landing", 0.5, function() guard(jump) end)
         else
-            UIManager:nextTick(jump)
+            Timer.next_tick(jump)
         end
         -- TOC 可能比首帧晚一拍建好，1.0s 后再对一次（幂等）
         Timer.fire("landing", 1.0, function() guard(jump) end)

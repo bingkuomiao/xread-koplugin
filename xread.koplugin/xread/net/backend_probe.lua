@@ -29,14 +29,12 @@ end
 -- 子进程里执行：只碰 socket / 文件，绝不碰 UI。
 local function childProbe(path, host, port, timeout)
     local result = "OK"
-    -- 0.6.212：TCP 探活也收口到 net/api，错误文案映射只有一份。
     local ok, err, err_text = Safe.safe(function()
         local Net = require("xread.net.api")
         local okc, cerr = Net.tcp_probe(host, port, timeout)
         if not okc then error(tostring(cerr or "connect failed"), 0) end
     end)
     if not ok then
-        -- 0.7.19：Safe.safe 失败时第二个返回值是 E 号（EX0004），第三个才是人话。
         -- 旧写法把 E 号写进结果文件，测试管理页的状态行就只剩「连接失败：EX0004」。
         result = "ERR " .. tostring(err_text or err):gsub("[\r\n]+", " ")
     end
@@ -58,7 +56,7 @@ function Probe.check(address, timeout, callback)
         end
     end
     if not host or host == "" then
-        UIManager:nextTick(function() finish(false, "地址为空") end)
+        Safe.next_tick(function() finish(false, "地址为空") end)
         return
     end
     local ok_ffi, ffiutil = Safe.probe(require, "ffi/util")
@@ -82,7 +80,7 @@ function Probe.check(address, timeout, callback)
     }
     if not pid then
         -- fork 失败：不能退回同步（可能再次冻结），直接给出结论让调用方提示
-        UIManager:nextTick(function() finish(false, "无法启动探测进程") end)
+        Safe.next_tick(function() finish(false, "无法启动探测进程") end)
         return
     end
     Subproc.watch(pid, {

@@ -20,13 +20,11 @@ local PREFIX = {
     comic = "K", data = "D", sync = "S", misc = "X",
 }
 local seq = 0
---- 0.6.259：诊断日志的落盘出口，由 settings_log 的 log_tap 安装。
 --- [ERR] 是排查第一现场，不能因为「日志级别＝关闭」就从可导出日志里消失——
 --- 用户点「导出」拿到的包里连一条错误都没有，等于没法报障。
 Err.file_sink = nil
 --- 同一处错误反复失败（预取/轮询）时只打一次 traceback，其余折叠成计数，
 --- 否则 20~30 行 traceback 每轮刷一遍，控制台和日志文件都被淹没。
---- 0.7.13：改用 sig→记录 的小表。原来只有一个槽（last_sig），
 --- 「网络错误 nil」与「网络错误 timeout」交替出现时会互相顶掉，两边都不折叠 ——
 --- 真机一份日志里同一轮失败刷了 6 条 [ERR] + 60 行栈。
 local dup_seen = {}
@@ -52,7 +50,6 @@ local function is_net_failure(text)
         or s:match("HTTP %u+ 失败") ~= nil
         or s:find("超时", 1, true) ~= nil
         or s:find("连接被拒", 1, true) ~= nil
-        -- 0.7.65：api.map_socket_err 的中文文案补齐（诊断日志里 backendprobe 的
         -- 「主机不可达」之前没命中，每次探活都刷十几行 traceback，把真错误淹没）。
         or s:find("主机不可达", 1, true) ~= nil
         or s:find("无法解析主机名", 1, true) ~= nil
@@ -99,11 +96,9 @@ function Err.report(mod, op, id, ctx, err)
         if type(Err.file_sink) == "function" then pcall(Err.file_sink, "[ERRDUP] " .. note) end
         return id
     end
-    -- 网络类失败不打栈（0.7.13）：只有一行现场，排查靠地址/端口与请求路径，不靠调用栈
     if is_net_failure(err) then return id end
     -- traceback 单独一行，避免把首行撑爆（真机日志窗口很窄）
     pcall(function()
-        -- 0.6.265（#11）：栈只留前 10 行 + 省略提示，避免一条错误刷 18 行。
         local tb10 = tostring(tb):match("^[^\n]*(\n[^\n]*){0,9}") or tostring(tb)
         for l in (tb10 .. "\n…（栈后段省略）"):gmatch("[^\n]+") do
             logger.warn("xread [ERR] " .. id .. " " .. l)
@@ -117,7 +112,6 @@ end
 --- safe(mod, op, ctx, fn, ...)：pcall 的可回查版本。
 --- @return true, ...（成功） | false, err_id, 原始文本（失败）
 --- 注意：第三个返回值是给人看的原文。要把失败原因弹给用户时用它，
---- 不要拿 err_id 当消息——0.6.259 就因此让装包被拒、任务失败只剩一个 E 号。
 function Err.safe(mod, op, ctx, fn, ...)
     if type(fn) ~= "function" then
         local id = Err.newId(mod)
@@ -130,7 +124,6 @@ function Err.safe(mod, op, ctx, fn, ...)
     if res[1] then
         return true, unpack(res, 2, #res)
     end
-    -- 0.6.259：内层已经记过 [ERR] 时，外层只把同一个 id 传回去，
     -- 不再补一条 traceback——否则一次故障在真机日志里会出现两遍、三遍。
     local text = tostring(res[2])
     if type(res[2]) == "string" and res[2]:match("^E[A-Z]%d%d%d%d$") then
@@ -168,14 +161,22 @@ function Err.probe(mod, op, fn, ...)
     if type(fn) ~= "function" then return false, "not a function" end
     return pcall(fn, ...)
 end
+
+--- 生命周期感知的下一拍调度：页面关闭/睡眠后迟到回调静默丢弃。
+function Err.next_tick(fn, scope)
+    if type(fn) ~= "function" then return end
+    local LC = package.loaded["xread.core.lifecycle"]
+    if LC then return LC.next_tick(fn, scope) end
+    local UIManager = package.loaded["ui/uimanager"] or require("ui/uimanager")
+    UIManager:nextTick(fn)
+end
+
 --- scope(tag, op)：把模块前缀绑死，返回 { safe = ..., text = ..., probe = ... }。
---- 0.6.258：全仓收口后有几十个文件要各写一对 guard/probe 闭包，
 --- 统一用 scope 绑定，每个文件只多一行：
 ---   local Safe = require("xread.core.err").scope("cache")
 ---   Safe.safe(fn, ...)   -- 记 [ERR]
 ---   Safe.probe(fn, ...)  -- 静默（预期可能失败）
 ---
---- 0.7.3：全仓 20 处 `local function guard(fn, ...) return Err.safe(m, op, nil, fn, ...) end`
 --- 是纯样板（19 处一字不差），改为 `local guard = Err.scope(m, op).safe`。
 --- op 允许显式给出：历史上有几处 op 与 tag 不同名（comic_plate.op、quick.guard、
 --- host.catalog.guard），收口时把原值原样传进来，日志里的 mod/op 与用户报障
@@ -187,6 +188,7 @@ function Err.scope(tag, op)
     function S.safe(fn, ...) return Err.safe(m, o, nil, fn, ...) end
     function S.text(fn, ...) return Err.safe_text(m, o, nil, fn, ...) end
     function S.probe(fn, ...) return Err.probe(m, m .. ".probe", fn, ...) end
+    function S.next_tick(fn, scope) return Err.next_tick(fn, scope) end
     return S
 end
 --- wrap(mod, op, ctx, fn)：返回一个同签名函数，异常不再向上抛。

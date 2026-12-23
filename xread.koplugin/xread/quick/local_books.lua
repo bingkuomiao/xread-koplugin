@@ -46,14 +46,14 @@ function M.setup(env)
             end
             if ReaderUI.instance ~= nil and after_open then
                 -- 重试耗尽：旧阅读器一直不拆，此时也别把书架永久留在栈里
-                UIManager:nextTick(after_open)
+                Timer.next_tick(after_open)
             end
             Err.safe("misc", "quick.reader.show", nil, function() ReaderUI:showReader(path, nil, true) end)
             -- showReaderCoroutine 内部先 forceRePaint、再 nextTick 建阅读器； 关本地书架必须等阅读器真的上屏，否则关早了会露出下面的首页一帧
             -- （用户反馈「本地书架打开书籍，闪现我的首页页面」）。
             if after_open then _whenReaderPainted(self, after_open, 0, path) end
         end
-        UIManager:nextTick(doOpen)
+        Timer.next_tick(doOpen)
     end
     -- 等到阅读器真正就绪、并且已经在窗口栈上，再执行回调（关本地书架）。 判定：ReaderUI.instance 有 document 且被 UIManager 显示；带 expected
     -- 时还要求 当前文档已经是目标文件（switchDocument 之后旧文档还会停留一小会儿）。 再多等两拍，确保正文首帧已经落到屏幕上。最多等 ~3s，超时也照常回调，
@@ -66,7 +66,7 @@ function M.setup(env)
         local ready = inst and inst.document and UIManager:isWidgetShown(inst) and same_doc
         if ready then
             Timer.fire("local_books", 0.25, function()
-                UIManager:nextTick(function() Err.safe("misc", "quick.callback.next", nil, callback) end)
+                Timer.next_tick(function() Err.safe("misc", "quick.callback.next", nil, callback) end)
             end)
             return
         end
@@ -97,8 +97,8 @@ function M.setup(env)
             SHARED.local_reading = nil
             self._local_exit_busy = true
             -- 再等两拍：第一拍让这次 Back/关书事件彻底走完，第二拍再建首页并关书， 避免在同一帧里既拆阅读器又建首页（旧版会闪文件管理器）。
-            UIManager:nextTick(function()
-                UIManager:nextTick(function()
+            Timer.next_tick(function()
+                Timer.next_tick(function()
                     Err.safe("misc", "quick.close.to_home", nil, function() SHARED.services.reader_close.closeBookToHome(self) end)
                 end)
             end)
@@ -172,7 +172,6 @@ function M.setup(env)
         local miui_books = {}
         local pending_cover = {}
         for i, f in ipairs(files) do
-            -- 0.6.259：>= 1MB 不再折成 KB（用户要求），只保留一位小数的 MB
             local bytes = tonumber(f.size) or 0
             local kb = math.max(1, math.floor(bytes / 1024 + 0.5))
             local title = tostring(f.name):gsub("%.epub$", "")
@@ -254,7 +253,6 @@ function M.setup(env)
                 local back = self._local_back
                 if back then back() end
             end,
-            -- 0.6.272（#1）：本地书架底部 ‹ › 也接成环形链路，跟「我的书架」一致：
             -- 单页/首页再往左、末页再往右都回「我的首页」。原来没传这个回调，
             -- full_shelf_view 判定箭头无目标 → 画成灰色且不挂手势，1/1 时完全点不动。
             on_swipe_back = function()
@@ -284,7 +282,6 @@ function M.setup(env)
     function api.confirmDeleteLocalBook(self, path)
         path = tostring(path or "")
         if path == "" then return end
-        -- 0.6.229：只有「这张确认框还在屏幕上」才挡重复弹出。 旧做法按路径记 2s 防重入，框被长按抬手误关后，用户还得等窗口过去； 直接问
         -- UIManager，框一消失就恢复，和「我的书架」删除保持一致。
         local prev = self._local_delete_box
         if prev and UIManager:isWidgetShown(prev) then
@@ -299,7 +296,6 @@ function M.setup(env)
             msg = T(_("移除本机的「%1」？"), name),
             note = _("服务器上的书和阅读进度不受影响。"),
             ok_text = _("移除"),
-            -- 0.6.229：本地书架长按在「抬起」时也会再发一次 tap，默认确认框可被 点外部关闭，导致部分书的删除框刚弹出就消失。锁成只能点按钮关闭。
             dismissable = false,
             sticky = true,
             callback = function(ok)

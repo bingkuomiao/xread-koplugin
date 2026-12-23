@@ -1,5 +1,4 @@
 -- xread/feature/feature_open_html.lua
--- 0.6.232：从 main.lua 拆出的「打开文档 / 换章不闪屏」流程（原 XRead:_openHtmlSeamless）。
 -- 原函数 225 行，长期挂在上帝对象上，与插件装配逻辑无关；拆出后 main.lua 只留委托，
 -- 行为零改动，依赖通过 ctx 注入（不在模块里反向 require main）。
 --
@@ -33,7 +32,6 @@ function M.open(ctx, self, path, after_open)
     local owned_freeze = false
     local freeze_gen = nil
     SHARED.doc_switching = true
-    -- 0.7.18（P1）：带上代次，配合下面的 6.5s 硬兜底。showReader 在「文件不存在 /
     -- 格式不支持」两条路径上直接 return、永不触发 after_open_callback；没有兜底时
     -- 标志一旦置上就永久为真：进度不落盘、关书不清缓存、跳章守卫全卡死。
     SHARED.doc_switching_gen = (SHARED.doc_switching_gen or 0) + 1
@@ -52,7 +50,6 @@ function M.open(ctx, self, path, after_open)
     Plog.dlogd("footer_gate", "on gen=%d path=%s", gate_gen,
         tostring(path and path:match("[^/\\]+$")))
     Timer.fire("open_html", 6.5, function()
-        -- 0.7.18（P1）：换文档标志同样要有硬兜底（与 footer_gate 共用同一个 6.5s 代次）。
         -- 只清「自己这一代」：连点换章时后一次已接管，前一次的兜底不能误清。
         if SHARED.doc_switching_gen == switch_gen and SHARED.doc_switching then
             Plog.dlogw("doc_switch", "timeout clear gen=%d", switch_gen)
@@ -67,7 +64,6 @@ function M.open(ctx, self, path, after_open)
     -- 前向声明：resumeAndThen 的重试分支要用到它（真正赋值在下面 show 之前）
     local wrapped_after_open
     local function resumeAndThen()
-        -- 0.7.24（P0-b）：首帧前云端判定闸门。本地缓存命中时开书不再先等云端，
         -- 而是先把本地章装好；这里在恢复重绘（真正上屏那一拍）前等云端结论落定：
         -- 未落定就每 50ms 探一次（最多到 CLOUD_WAIT_MS）；结论若为「云端更靠后」，
         -- 云端回调已抢先接管到云端章（本代次冻结随新开书代次作废，不会画本地章）。
@@ -90,7 +86,6 @@ function M.open(ctx, self, path, after_open)
             -- resume_render 内部已解除冻结并排唯一一次整屏 full（新文档首帧），
             -- 不再追加第二次 full（同 tick 重复标脏）。
             guard(function() resumed = Repaint.resume_render(freeze_gen) end)
-            -- 0.7.20（P2）：这一帧就是用户看到的首帧。挂在「上屏完成」而不是 setDirty，
             -- 否则量的还是「发起刷」，和 reader_open 是同一个盲区。
             guard(function()
                 Repaint.on_after_paint(function()
@@ -116,7 +111,7 @@ function M.open(ctx, self, path, after_open)
             -- 真机表现为「先看到残留，过一段时间才显示全」。
             -- 在快设备上是纯浪费（实测三帧 MD5 完全一致，每换章多黑闪两次）。
             -- 改成比对缓冲指纹：画面没变就不刷，慢设备上迟到的重绘仍会被清掉。
-            UIManager:nextTick(function()
+            Timer.next_tick(function()
                 -- 两拍 settle 共享同一检查点：0.35s 补刷后推进 base，1.1s 若画面
                 -- 没再变化就跳过（旧实现两拍各自对比初始帧，常连刷两次 full）。
                 local watch = { base = Repaint.screen_fingerprint(), skipped = 0, fired = 0 }
@@ -169,7 +164,7 @@ function M.open(ctx, self, path, after_open)
         -- switchDocument 不会主动 reset，于是页脚拿旧文档的条目算新文档的章节：
         -- 「正文第175章、页尾还是第174章」「跳章后 1/69」都是这么来的。
         -- 新 ReaderUI 就绪后主动让它重建一次。inst 与 SHARED.ui 通常是同一个，
-        UIManager:nextTick(function()
+        Timer.next_tick(function()
             guard(function()
                 local ui = SHARED.ui or ReaderUI.instance
                 if ui and ui.toc and ui.toc.onUpdateToc then
@@ -207,9 +202,9 @@ function M.open(ctx, self, path, after_open)
     end
     wrapped_after_open = function()
         -- after_open 触发时新 reader 尚未 show，延后到下一 tick 开始轮询窗口栈
-        UIManager:nextTick(waitReaderShown)
+        Timer.next_tick(waitReaderShown)
     end
-    UIManager:nextTick(function()
+    Timer.next_tick(function()
         local tries = 0
         -- 仅当当前没有其它 suspend 在跑时由我们冻结；重绘恢复交给 resumeAndThen。
         -- 失败导致冻结 + settle 全是死代码）；Repaint.suspend_render 内部自带 watchdog。
@@ -226,7 +221,6 @@ function M.open(ctx, self, path, after_open)
                     local tf = io.open(path, "a")
                     if tf then tf:close() end
                 end
-                -- 0.6.259：switchDocument 抛错必须就地吃掉。它跑在 UIManager 的
                 -- nextTick 任务里，异常会冒到 _checkTasks/run，KOReader 会弹
                 -- 「格式不支持」并拆掉阅读器 —— 一个坏包就把用户踢出整本书。
                 local ok_switch = Safe.safe(function()
@@ -276,7 +270,6 @@ function M.open(ctx, self, path, after_open)
                     .. autotest_now())
             end
         end
-        -- 0.6.259：整条 doOpen 再兜一层，任何异常都只记日志，不冒到 UIManager。
         guard(doOpen)
     end)
 end

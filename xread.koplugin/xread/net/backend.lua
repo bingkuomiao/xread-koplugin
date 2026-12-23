@@ -26,7 +26,6 @@ local Timer = require("xread.core.timer")
 -- 后端不可达后的冷却窗口（秒）
 local BACKEND_DOWN_COOLDOWN = 25
 --- 当前配置的后端地址（空串表示还没填）
---- 0.7.13：顺手做一次最小归一化——去空白、去 #/ 前端路由、去尾部斜杠。
 --- 设置里可能残留 http://host:7777/#/ 这种 Web UI 链接（用户直接粘贴的），
 --- 拼 "/reader3/..." 之前不清理，# 之后整段都会被 HTTP 当成 fragment 丢掉。
 function api.backendAddress(self)
@@ -60,7 +59,6 @@ end
 function api.markBackendDown(self, reason)
     self._backend_down = { at = os.time(), reason = tostring(reason or "") }
 end
---- 连接状态的唯一写入口（0.7.14）：探活 / 登录 / 地址保存都走这里。
 --- 顶部「已连接 / 已断开」此前只有三处改：首页心跳（4 分钟才探一次）、正文工具栏
 --- （呼出时补一次 health）、测试连接。于是「后端已经恢复，顶部还挂着已断开，
 --- 进书才变」——真机反馈就是这条。统一成 pushConnStatus 后，任何一次已知结论
@@ -81,7 +79,6 @@ function api.pushConnStatus(self, ready)
         end
     end)
 end
---- 主动探一次新地址并立刻纠正顶部（0.7.14）。
 --- 用在「用户刚改完地址/端口/账号，页面正在关掉」这种时刻：不等首页心跳那一拍，
 --- 也不等进书时正文工具栏那次 health。同刻只认最后一次探活（seq 丢弃过期回调），
 --- 连改两次地址时，旧地址的失败结论不会盖住新地址的成功结论。
@@ -108,7 +105,6 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
         if type(on_done) == "function" then Safe.safe(on_done, ok, why) end
     end)
 end
---- 不发请求，把通道里「当前有效状态」再推一次两处顶栏（0.7.14）。
 --- 场景：探活结论在设置页/地址页还开着时就到了，控件当时被弹层压着；
 --- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
 --- 顶栏还没确认「已连接」且没有探活在飞：顺手真探一次——这正是用户说的
@@ -138,7 +134,6 @@ function api.showBackendIssue(self, opts)
     -- 会把 client.lua:317: HTTP GET 失败: 400 这类源码位置/路径露给用户。
     if note then note = readable_error(note) end
     MessageBox.confirm{
-        -- 0.7.19：后端不可达的弹窗标题统一为「服务异常」（用户口径：所有「连不上/服务挂了」
         -- 的卡片都叫服务异常；具体动作失败如「获取书架失败」仍保留各自标题）
         title = opts.title or _("服务异常"),
         msg = msg,
@@ -153,7 +148,6 @@ end
 --- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
 local function notifyBackendDown(self, reason, silent)
     api.markBackendDown(self, reason)
-    -- 0.7.14：结论已经是「连不上」，顶部不许再挂着「已连接」等下一轮心跳纠正
     api.pushConnStatus(self, false)
     local msg = T(_("连不上 %1"), display_address(api.backendAddress(self)))
     local note = T(_("%1，点「修改」改地址。"), readable_error(reason))
@@ -235,7 +229,6 @@ function api.withBackend(self, fn, opts)
         if not ok then
             -- quiet：调用方自己回显（测试管理页就地写一行），不弹全屏失败卡
             if not opts.quiet then notifyBackendDown(self, reason) end
-            -- 0.7.14：quiet 也一样要纠正顶部（原来只在弹卡那条路上顺带记了结论）
             api.pushConnStatus(self, false)
             if type(opts.on_fail) == "function" then
                 Safe.safe(opts.on_fail, reason)
@@ -243,11 +236,9 @@ function api.withBackend(self, fn, opts)
             return
         end
         api.clearBackendDown(self)
-        -- 0.7.14：探活通过 = 后端此刻可达，顶部立刻回到「已连接」，不等心跳
         api.pushConnStatus(self, true)
         local ok_fn, err_id, err_text = Safe.safe(fn)
         if not ok_fn then
-            -- 0.7.19：第二个返回值是 E 号，人话原文在第三个；给用户看原文，E 号进日志。
             logger.warn("xread guarded task failed:", tostring(err_id), tostring(err_text))
             local body, hint = readable_error_parts(tostring(err_text or err_id))
             SHARED.services.feedback.showInfo(self, { title = _("失败"), msg = body, note = hint })
@@ -352,7 +343,6 @@ function api.ensureLogin(self)
     self.client.address = address
     local ok, err_id, err_text = Safe.safe(function() self.client:login(user, pass) end)
     if not ok then
-        -- 0.7.19：原因取第三个返回值（原文），只取第二个会显示成 E 号
         local body, hint = readable_error_parts(tostring(err_text or err_id))
         SHARED.services.feedback.showInfo(self, { title = _("登录失败"), msg = body, note = hint })
         return false
@@ -447,7 +437,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             end)
         end
         if type(login_async) ~= "function" then
-            UIManager:nextTick(function() on_login(false, "无法启动登录进程") end)
+            Timer.next_tick(function() on_login(false, "无法启动登录进程") end)
             return
         end
         local LC = SHARED.services and SHARED.services.lifecycle; local hscope = LC and LC.current and LC.current("home")

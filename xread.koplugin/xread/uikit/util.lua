@@ -2,6 +2,7 @@ local Safe = require("xread.core.err").scope("util")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
 local U = {}
+function U.next_tick(fn, scope) return Safe.next_tick(fn, scope) end
 -- 墙上时钟（秒，带小数）。
 -- 绝不能拿 os.clock() 做「双击防抖 / 刷新节流」：那是**进程 CPU 时间**，
 -- UI 卡在同步网络请求上的那几十秒它几乎不走。用它做 0.2s 防抖的后果是
@@ -114,8 +115,6 @@ end
 function U.contains_replacement_char(value)
     return tostring(value or ""):find("\239\191\189",1,true)~=nil
 end
--- 0.6.301：昵称宽度口径。汉字/全角按 2 个单位、英文数字按 1 个。
--- 0.7.66：上限从 20 单位（10 汉字）收到 6 单位（3 汉字），与顶栏固定显示宽度一致。
 U.NICKNAME_MAX_WIDTH = 6
 function U.display_width(value)
     value = tostring(value or "")
@@ -135,7 +134,6 @@ end
 function U.nickname_limit_text()
     return _("昵称最多 3 个汉字（英文/数字最多 6 个字符）")
 end
--- 0.7.4：顶栏昵称的显示规格，首页与正文顶栏共用这一份。
 -- 之前两边各写一套：首页单行、正文把昵称当「可以折两行」处理（multiline + 宽度按
 -- 62% 折算），结果 3 个汉字的昵称在正文里也会折成两行，两行整体居中又与同一行的
 -- 「首页」错开基线；同一个昵称在两个页面长得不一样。
@@ -148,7 +146,6 @@ function U.nickname_cell_width(natural, area_width)
     area_width = math.max(1, math.floor(tonumber(area_width) or 1))
     return math.min(natural, math.max(1, math.floor(area_width * U.NICKNAME_HEADER_RATIO)))
 end
--- 0.7.66：顶栏昵称固定为三个中文字符的宽度（中文 3 字，英文/数字 6 字符），
 -- 首页与正文顶栏共用同一份截断与占位口径，避免昵称长短把左右间距挤得不一致。
 U.NICKNAME_HEADER_CHARS = 3
 U.NICKNAME_HEADER_WIDTH = U.NICKNAME_HEADER_CHARS * 2

@@ -1,6 +1,5 @@
 -- xread.koplugin/xread/feature/cache/cache_ops.lua
 -- 缓存入口与操作：正文/书架的「删除」流程、选书预缓存、整本缓存（含人工中止）。
--- 0.7.2：从 feature_book_cache.lua 的 install_cache 整块搬出，行为不变。
 local Autotest = require("xread.core.autotest")
 local Plog = require("xread.core.plog")
 local UIManager = require("ui/uimanager")
@@ -55,7 +54,6 @@ function M.setup(env)
     end
     -- ---------- 整本预缓存（后端） ----------
     function api.chooseBookToCache(self)
-        -- 0.7.19：原来在 UI 线程裸调 self.client:getBookshelf()（无探活、无守卫）：
         -- 无网时冻到超时后抛错，连错误提示都没有。改成先探活再走后台协程，失败给原因。
         SHARED.services.backend.withBackend(self, function()
             SHARED.services.backend.runQuiet(self, function()
@@ -162,6 +160,7 @@ function M.setup(env)
                 SHARED.services.feedback.showInfo(self, { title = _("缓存失败"), msg = _("当前环境不支持后台任务") })
                 return
             end
+            SHARED.services.subproc.track(pid)
             -- 主进程只轮询进度，不持有任何网络连接
             local deadline = os.time() + 3 * 3600
             -- 清掉「正在连接…」一类的残留提示，再显示进度框

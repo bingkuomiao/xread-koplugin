@@ -6,6 +6,8 @@ local Subproc = require("xread.core.subproc")
 local ltn12 = require("ltn12")
 local Async = {}
 Async.DEFAULT_TIMEOUT = 20
+local LC
+function Async.set_lifecycle(lc) LC = lc end
 local function childFetch(path, url, tt)
     local ok, err_id, err_text = Safe.safe(function()
         local Net = require("xread.net.api")
@@ -30,11 +32,15 @@ end
 function Async.get(url, opts, callback)
     opts = opts or {}
     local timeout = tonumber(opts.timeout) or Async.DEFAULT_TIMEOUT
-    local scope = opts.scope
+    local scope = LC and LC.resolve(opts.scope) or opts.scope
     local done, req, entry = false, {}, nil
-    if scope and not scope.alive then
+    if (LC and not scope) or (scope and not scope.alive) then
         req.cancelled, done = true, true
         return req
+    end
+    local function next_tick(fn)
+        if LC and scope then return LC.next_tick(fn, scope) end
+        return Safe.next_tick(fn, scope)
     end
     local function finish(err, code, body)
         if done then return end
@@ -43,6 +49,7 @@ function Async.get(url, opts, callback)
         if Async._active == req then Async._active = nil end
         if req.cancelled or (scope and not scope.alive) then return end
         if not callback then return end
+        if LC and scope then callback = LC.bind(scope, callback) end
         local ok_cb, e = Safe.safe(callback, err, code, body)
         if not ok_cb then logger.warn("xread async_http callback error:", tostring(e)) end
     end
@@ -54,7 +61,7 @@ function Async.get(url, opts, callback)
         if Async._active == req then Async._active = nil end
     end
     if type(url) ~= "string" or url == "" then
-        UIManager:nextTick(function() finish("地址为空") end)
+        next_tick(function() finish("地址为空") end)
         return req
     end
     local ok_ffi, ffiutil = Safe.probe(require, "ffi/util")
@@ -71,8 +78,8 @@ function Async.get(url, opts, callback)
             if okr then ok_req, code_or_err, body = true, code, table.concat(chunks)
             else ok_req, code_or_err = false, tostring(req_err or "网络错误") end
         end)
-        if ok_req then UIManager:nextTick(function() finish(nil, code_or_err, body or "") end)
-        else UIManager:nextTick(function() finish(tostring(code_or_err or "连接超时")) end) end
+        if ok_req then next_tick(function() finish(nil, code_or_err, body or "") end)
+        else next_tick(function() finish(tostring(code_or_err or "连接超时")) end) end
         return req
     end
     local path = Subproc.tmpPath("http")
@@ -81,7 +88,7 @@ function Async.get(url, opts, callback)
         child = function() childFetch(path, url, timeout) end,
     }
     if not pid then
-        UIManager:nextTick(function() finish("无法启动请求进程") end)
+        next_tick(function() finish("无法启动请求进程") end)
         return req
     end
     req.pid, req.path, Async._active = pid, path, req

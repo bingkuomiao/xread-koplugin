@@ -106,7 +106,7 @@ install_update_check = function(XRead, env)
             Timer.after("menu.update.notify_retry", 1, function() SHARED.services.update._notifyUpdateWhenHomeReady(self, attempt + 1) end)
             return
         end
-        UIManager:nextTick(function() SHARED.services.update.notifyUpdateAvailable(self) end)
+        Timer.next_tick(function() SHARED.services.update.notifyUpdateAvailable(self) end)
     end
     function api.notifyUpdateAvailable(self)
         local info = self._update_info
@@ -128,7 +128,7 @@ install_update_check = function(XRead, env)
                   callback = function()
                       if notice then guard(function() notice:close() end) end
                       if info.newer and self._update_manifest then
-                          UIManager:nextTick(function() SHARED.services.update.confirmUpdate(self) end)
+                          Timer.next_tick(function() SHARED.services.update.confirmUpdate(self) end)
                       else
                           SHARED.services.update.showAboutPanel(self)
                       end
@@ -324,7 +324,7 @@ install_apply = function(XRead, env, api)
             end
             self._update_notified = info.remote_version
             local reuse_box = box
-            UIManager:nextTick(function()
+            Timer.next_tick(function()
                 if cancelled then return end
                 guard(function() SHARED.services.update.confirmUpdate(self, reuse_box) end)
             end)

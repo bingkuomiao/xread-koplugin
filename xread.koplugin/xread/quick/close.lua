@@ -236,7 +236,7 @@ function M.setup(env)
             end
             Plog.dlogd("end_of_book", "incremental_open from=%d to=%d bytes=%d",
                 last_ch, target, tonumber(size) or 0)
-            UIManager:nextTick(function()
+            Timer.next_tick(function()
                 SHARED.services.backend.runQuiet(self, function()
                     SHARED.services.prefetch._openChapterPrefetched(self, SHARED.book, SHARED.chapters, target, nil, "start")
                 end)
@@ -264,7 +264,7 @@ function M.setup(env)
                     _beginChapterTurn("end_of_book_tail")
                     Plog.dlog("end_of_book", "tail_incremental from=%s to=%s files=%s..%s",
                         tostring(doc_end), tostring(tail), tostring(doc_end), tostring(file_end))
-                    UIManager:nextTick(function()
+                    Timer.next_tick(function()
                         SHARED.services.backend.runQuiet(self, function()
                             SHARED.services.prefetch._openChapterPrefetched(self, SHARED.book, SHARED.chapters, tail, nil, "start")
                         end)
@@ -277,7 +277,7 @@ function M.setup(env)
                 -- reload 的本来就是同一个 path， 失败时旧文档还挂着，判断恒真，回滚永远不执行；txt_size 也早就被改掉。
                 local prev_doc = SHARED.doc_last
                 SHARED.doc_last = file_end
-                UIManager:nextTick(function()
+                Timer.next_tick(function()
                     local t0 = os.clock()
                     local committed = false
                     local function commit()
@@ -319,7 +319,7 @@ function M.setup(env)
         -- 否则正文里连续点下一页会突然闪回书架。退出请走工具栏「书架 / 首页」。 但完全静默会让人误以为"翻页失灵/卡死"，所以第一次到底给一次轻提示。
         if self._end_notified_path ~= path then
             self._end_notified_path = path
-            UIManager:nextTick(function()
+            Timer.next_tick(function()
                 guard(function()
                     SHARED.services.feedback.showInfo(self, _("已到本书最后一章"))
                 end)
@@ -383,7 +383,7 @@ function M.setup(env)
         if Device.input and Device.input.inhibitInputUntil then
             Device.input:inhibitInputUntil(0.8)
         end
-        UIManager:nextTick(function()
+        Timer.next_tick(function()
             -- 关书与重建书架必须在同一个 UI tick 内完成。 之前先盖书架 → 延时 0.15s 关书 → 再延时 0.4s 补书架， 中间两次 repaint 会把
             -- KOReader 文件管理器露出来（闪现 xread_books）。 onHome 会关书并重新拉起文件管理器；只 close 的话整个 UI 会一起退出。
             if ui and ui.document then
@@ -520,7 +520,7 @@ function M.setup(env)
         if direct then
             do_return_home()
         else
-            UIManager:nextTick(do_return_home)
+            Timer.next_tick(do_return_home)
         end
     end
 end

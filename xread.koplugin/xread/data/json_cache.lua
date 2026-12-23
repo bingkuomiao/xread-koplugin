@@ -6,12 +6,9 @@
 -- 本模块只承接这层文件系统共性，不规定业务格式：
 --   atomic_write / read_text / read_json / write_json / mtime / hdr
 --   each_dir / dir_bytes / stats / flat_stats / gc_lru / gc_by_age / clear_all / purge
---   limit_bytes / window / plan_evict（0.7.15 起：淘汰「策略」也在这里，见下）
 --
--- 0.7.15（缓存融合）：小说与漫画过去各写一套「保护窗口 + LRU + 额度」，
 -- 决策逻辑重复在 chapter_cache.trimBook（按 |i-around|<=window 删）、
 -- comic_cache.trimBook（窗口内保 + 散落 LRU + 数量 + 总额）、comic_cache.trimGlobal
--- 与 gc_lru（全局 LRU）。四处口径漂移过一次（0.7.9 的 total 只算窗口话，额度失效）。
 -- 现在统一成两个纯函数：
 --   window(kind, center, opts)  —— 保护窗口形状只在这里定义（对称 / 不对称两种）
 --   plan_evict(list, opts)      —— 「谁该删」只在这里决定（protect / keep / limit）
@@ -143,7 +140,6 @@ end
 --- 单层目录统计：目录里直接放文件（封面 PNG、漫画包），返回 { bytes =, files = }。
 -- 与 stats() 的分工：stats 是「root 下每本书一个子目录」的分片缓存（章节分片），
 -- flat_stats 统计目录自身的文件。封面、漫画包是扁平布局，以前各自手写一遍遍历。
--- 0.7.5：cover_cache / comic_cache 的 stats 统一走这里。
 function M.flat_stats(dir, pattern)
     local bytes, files = 0, 0
     guard(function()
@@ -190,9 +186,7 @@ function M.purge(dir)
     return purge_deep(dir)
 end
 --- MB → 字节；非法/缺省时才用 fallback。
--- 0.7.17：显式 mb<=0 一律返回 0 字节 = 「只留 protect，其余全删」（0.7.15 之前
 -- `limit = mb*1MB` 时代就是这个语义：mb=0 → limit=0 → 额度刀删光散落包）。
--- 0.7.15 新写的 plan_evict 把 limit<=0 当 math.huge，于是手改配置成
 -- `comic_cache_mb=0` 会从「极限清理」翻转成「永不按额度回收」，与 UI 档位 64/128/256
 -- 之外的旧配置语义断路。现在两处口径重新对齐：nil=不按额度收，0=零额度。
 function M.limit_bytes(mb, fallback)
@@ -201,9 +195,7 @@ function M.limit_bytes(mb, fallback)
     if n <= 0 then return 0 end
     return math.floor(n * 1024 * 1024)
 end
---- 保护窗口唯一实现（0.7.15）：小说对称、漫画不对称，但形状只在这里写一次。
 --   kind="chapter"：当前章 ± window（默认 0，调用方传 chapter_cache_window）
---   kind="issue"  ：当前话 -1 .. +ahead（往前固定 1 话，0.7.12 起与预取边界对齐，
 --                  否则窗口外那话会被 comic_keep_issues 留在盘上，目录灰底多亮一格）
 -- @return 升序话号数组，已裁掉 < 1 的项；center 非法时返回空数组
 function M.window(kind, center, opts)
@@ -224,13 +216,10 @@ function M.window(kind, center, opts)
     end
     return out
 end
---- 统一淘汰计划（0.7.15）：纯函数，不碰文件系统，只回答「删哪些、省多少、还超多少」。
--- 语义（与 0.7.8/0.7.9 的漫画口径逐条对齐，小说只是参数退化成「窗口外全删」）：
 --   1) protect 命中的项（key 集合）一律不动 —— 正在读的那章/那话、相邻窗口；
 --   2) 其余按 LRU 排（mtime 旧优先，同 mtime 时 key 小优先）；
 --   3) 第一刀看数量：窗口外最多留 keep 项。keep=0 → 全删；keep=nil → 不按数量收；
 --   4) 第二刀看额度：总量仍超 limit 就继续删最旧的散落项（protected 一个不碰）；
---      0.7.17：limit=nil → 不按额度收；limit=0 → 零额度（删光散落包，只留 protect）；
 --   5) 受保护项自己就超额度时删无可删，把超出部分作为 over 回报给调用方落日志。
 -- @param list { {key=|index=, size=, mtime=} ... }（key 缺省取 index，再缺省取 path）
 -- @param opts { protect=set, keep=number|nil, limit=bytes|nil }
@@ -238,7 +227,6 @@ end
 function M.plan_evict(list, opts)
     opts = opts or {}
     local protect = opts.protect or {}
-    -- 0.7.17：只有「没给额度」才是不限额。给 0 是明确的零额度（见 limit_bytes 注释）。
     local limit = tonumber(opts.limit)
     if not limit then limit = math.huge end
     if limit < 0 then limit = 0 end
@@ -280,7 +268,6 @@ function M.plan_evict(list, opts)
     local over = total > limit and (total - limit) or 0
     return drop, freed, over
 end
---- 回收节流决策（0.7.15，纯函数）：小说/漫画共用「多久允许再全扫一次目录」。
 -- 每落一话/一章都全扫目录，预取连落三个就在同一帧里叠三次；节流把真扫压到
 -- 每 gap 秒一次，期间来的请求由调用方记一笔、这拍过去补跑最后一次。
 -- @param state { key=上次对象标识, at=上次真扫时刻, cool_until=看门狗冷却截止 }

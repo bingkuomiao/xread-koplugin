@@ -1,9 +1,7 @@
 --
--- 一次点击生成 xread-diag-<时间>.zip（0.7.19 起落在 <data>/xread-diag/ 目录，只留最近 3 份），内含：
 --   info.txt            版本、设备、屏幕、KOReader 版本、trace、时间
 --   settings/xread.lua  设置快照（token/password 已脱敏）
 --   log/xread_debug.log 最近 2MB 诊断日志（含 .1 轮转文件尾部）
---   log/crash.log       KOReader 自身崩溃日志副本（0.7.78：从安装目录复制到
 --                       <data>/xread/diag/crash.log 后一并入包；找不到写占位说明）
 --   meta/_meta.lua      插件元信息
 -- zip 用 store（不压缩），纯 Lua 实现，不依赖设备上有 zip 命令。
@@ -16,7 +14,6 @@ local SHARED = require("xread.core.shared")
 local Trace = require("xread.core.trace")
 local Diag = {}
 local Paths = require("xread.core.paths")
--- 0.6.259：这里原来直接用全局 logger。诊断包在菜单里导出时全局 logger 可能是 nil，
 -- 于是「导出成功」这一行自己抛异常（[ERR] diag.lua:236 attempt to index global 'logger'）。
 -- 模块内只用一次，直接本地 require，不依赖全局是否就绪。
 local logger = require("logger")
@@ -128,7 +125,6 @@ local function readTail(path, max)
     return data
 end
 local function pluginRoot(plugin)
-    -- 0.6.223：优先使用调用方传进来的插件对象。PluginLoader 给每个插件挂了
     -- `plugin.path`；旧实现只看 SHARED.plugin.path，而 SHARED.plugin 在部分
     -- 时序下是空的，于是 info/meta 全落到 "."（真机诊断包 version=?、meta 0 字节）。
     local p
@@ -144,7 +140,6 @@ local function pluginRoot(plugin)
     -- PluginLoader 在模拟器/部分设备上传的是相对路径（plugins/xread.koplugin）。
     -- 诊断包里写绝对路径，收包人才能确认 meta 到底读的是哪一份。
     if p:sub(1, 1) ~= "/" and not p:match("^%a:[/\\]") then
-        -- 0.6.259：裸 require("lfs") 在 KOReader 里没有这个模块名（真实模块是
         -- libs/libkoreader-lfs），真机表现为 info.txt 路径退化成相对路径，并在
         -- 日志里留一条 [ERR] module 'lfs' not found。
         local ok, cwd = Safe.safe(function() return require("libs/libkoreader-lfs").currentdir() end)
@@ -152,7 +147,6 @@ local function pluginRoot(plugin)
     end
     return p
 end
--- ---------------- KOReader crash.log 副本（0.7.78） ----------------
 -- KOReader 的 crash.log 由启动脚本把 stdout/stderr 重定向生成，落在 KOReader
 -- 安装目录（Kindle: koreader/；Kobo: .adds/koreader/；Cervantes: /mnt/private/koreader）。
 -- 诊断导出跑在子进程里，DataStorage:getDataDir() 会退化成 "."（见 info.txt），
@@ -287,7 +281,6 @@ function Diag.buildInfo(plugin)
 end
 --- 生成诊断包，返回 path 或 nil, err
 function Diag.export(plugin)
-    -- 0.7.19：诊断包统一放进 <data>/xread-diag/（与日志同目录），不再散在数据目录根下
     local dir = Paths.diagDir()
     Safe.safe(function() require("util").makePath(dir) end)
     local stamp = os.date("%Y%m%d-%H%M%S")
@@ -295,7 +288,6 @@ function Diag.export(plugin)
     local log_path = Paths.debugLogPath()
     local root = pluginRoot(plugin)
     local log1 = readTail(log_path .. ".1", MAX_LOG1)
-    -- 0.7.78：导出前先把 KOReader 的 crash.log 复制一份到诊断日志文件夹，
     -- 再把副本内容纳入包。native 层崩溃时 xread_debug.log 来不及写，crash.log
     -- 是唯一线索；找不到就写占位说明，不影响导出。
     local crash_copy, crash_size = Diag.copyCrashLog(plugin)
@@ -306,10 +298,8 @@ function Diag.export(plugin)
         { "settings/xread.lua", settingsText() },
         { "meta/_meta.lua", readHead(root .. "/_meta.lua", 4096) or "(missing _meta.lua)\n" },
         { "log/xread_debug.log", readTail(log_path, MAX_LOG) or "(no log)\n" },
-        -- 0.6.223：设备上通常没有轮转文件。写占位说明，而不是 0 字节条目，
         -- 否则收包的人无法区分「文件存在但内容丢了」和「本来就没有轮转日志」。
         { "log/xread_debug.log.1", log1 or "(no rotated log)\n" },
-        -- 0.7.78：KOReader crash.log 副本（找不到原文件时写占位）
         { "log/crash.log", crash_data or "(no KOReader crash.log found)\n" },
     }
     Safe.safe(function()
@@ -361,7 +351,6 @@ end
 local function uploadTargetOf(path, plugin)
     -- 后端地址/账号/密码与插件主设置同源：默认 address + 同一组 username/password，
     -- 避免日志上传和正文请求各用一套凭据。可用 diag_upload_url/diag_upload_auth 覆盖。
-    -- 0.7.13：兜底地址跟着当前后端走（原来写死 192.168.31.51，换机器后诊断包传错地方）
     local addr = plugin and SHARED.services.settings_log.getSetting(plugin, "address", "http://192.168.31.65:7777")
         or "http://192.168.31.65:7777"
     local user = plugin and SHARED.services.settings_log.getSetting(plugin, "username", "bingkuomiao") or "bingkuomiao"
@@ -397,7 +386,6 @@ end
 function Diag.upload(path, plugin, request)
     if not path then return false, "no file" end
     local url, target, auth, cfg_err = uploadTargetOf(path, plugin)
-    -- 0.6.224：失败时也把后端目标路径带回去，设置页不再只能显示前端本地文件。
     local function fail(msg) return false, msg, target end
     if not url then return fail(cfg_err or "diag_upload_url 未配置") end
     local f = io.open(path, "rb")
@@ -433,7 +421,6 @@ function Diag.upload(path, plugin, request)
         if ok_req and type(res) == "table" then
             local ok, code, _headers, err = res[1], res[2], res[3], res[4]
             if ok == true then return true, tonumber(code) end
-            -- 0.7.19：网络层失败带上原因（原来是「HTTP nil」，用户完全看不懂）
             return false, tonumber(code), tostring(err or "")
         end
         return false, nil, tostring(res_err or res or "")

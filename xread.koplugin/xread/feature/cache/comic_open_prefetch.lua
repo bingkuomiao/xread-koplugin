@@ -1,4 +1,3 @@
--- xread.koplugin/xread/feature/cache/comic_open_prefetch.lua 0.8.56 架构第四十三批：漫画预取队列与漫画子进程预取（setup 注入，零内部 require）。 负责预取排队/跳章裁剪/取消与落盘轮询；开书编排与缓存回收仍留在 comic_open.lua。
 local M = {}; function M.setup(deps)
     local Plog, Timer, Poll = deps.Plog, deps.Timer, deps.Poll
     local lfs, ffiutil, LocalUtil = deps.lfs, deps.ffiutil, deps.LocalUtil
@@ -210,6 +209,7 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             return
         end
         job.pid, job.part = pid, path .. ".part"
+        SHARED.services.subproc.track(pid, job.part, job.scope)
         Poll.every(0.5, function()
             if job.cancelled or SHARED._comic_job ~= job then return false end
             if not ffiutil.isSubProcessDone(pid, false) then return true end

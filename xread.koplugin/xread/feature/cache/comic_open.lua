@@ -437,6 +437,7 @@ function M.setup(env)
                 fallbackSync(fallback_quick)
                 return
             end
+            SHARED.services.subproc.track(pid, nil, open_ctx.scope)
             Plog.dlog("comic_open", "async fork pid=%s index=%d quick=%s",
                 tostring(pid), start_index, tostring(fallback_quick and true or false))
             waitToast()

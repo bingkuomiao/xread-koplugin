@@ -1,4 +1,3 @@
--- xread.koplugin/xread/menus/boot_manage.lua（0.8.52：从 menus/update.lua 拆出的「插件管理」面板）
 local UIManager = require("ui/uimanager"); local Device = require("device"); local Screen = Device.screen
 local VerticalGroup = require("ui/widget/verticalgroup"); local VerticalSpan = require("ui/widget/verticalspan")
 local HorizontalGroup = require("ui/widget/horizontalgroup"); local HorizontalSpan = require("ui/widget/horizontalspan")
@@ -209,7 +208,7 @@ function M.show(self)
         height = seg_h, active = false,
         callback = function()
             Repaint.close(dialog)
-            UIManager:nextTick(function() SHARED.services.menu_entries.syncWallpapers(self) end)
+            SHARED.services.lifecycle.next_tick(function() SHARED.services.menu_entries.syncWallpapers(self) end)
         end,
     }
     rows[#rows + 1] = MB.card({ MB.ctl_row(wall_label, wall_btn) })

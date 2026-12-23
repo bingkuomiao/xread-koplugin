@@ -11,7 +11,6 @@ local Autotest = require("xread.core.autotest")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local Perf = require("xread.core.perf")
--- 0.8.55：原 core/swipe_gate.lua 仅此处单消费者，内联以收口静态依赖边。
 local SwipeGate = { CONFIRM_WINDOW = 1.5 }
 function SwipeGate.gate(mode, dir, last, now)
     if mode == "off" then return "ignore" end
@@ -30,11 +29,9 @@ local Paths = require("xread.core.paths")
 local ActivityStatus = require("xread.core.activity_status")
 local Overlay = require("xread.uikit.overlay")
 local Night = require("xread.reader.reader_night")
--- 0.6.270（诊断包 EX0017/EX0019）：下面 guard 里的 pageChapterIndex 在本文件里
 -- 从未定义，guard(nil, ...) 每次都抛 "not a function"，工具栏拿不到当前话。
 local LocalUtil = require("xread.core.local_util")
 local MU = require("xread.uikit.util")
--- 0.7.66：顶栏昵称截断 / Wi-Fi 信息弹窗，与首页共用同一份实现
 local WifiInfo = require("xread.panels.wifi_info")
 local Err = require("xread.core.err")
 local Timer = require("xread.core.timer")
@@ -93,7 +90,6 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
         -- 和其它档位不同类的文案（用户反馈菜单里应显示为 100%）。
         return tostring(v) .. "%"
     end
-    -- 0.7.65：电池实际电量 + 当前 Wi-Fi 名称，与首页顶栏共用 ActivityStatus 读数。
     local dev_status = ActivityStatus.device_status()
     local battery_label = dev_status.battery_text or "--%"
     local light = ActivityStatus.frontlight_state()
@@ -217,7 +213,6 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
     }
     return opts
 end
---- 0.6.273（#2）：漫画加载牌上点中间 = 用户要菜单。
 -- 冷开漫画时牌比阅读器先上屏，那几秒 ReaderUI 还没建好，工具栏（挂在 ReaderUI 上）
 -- 根本无处可弹；旧写法还要求 SHARED.book + 非空目录，那会儿两者都还没有，
 -- 于是点了完全没反应。现在分两段：就绪了就立刻弹；没就绪先记下来，
@@ -236,12 +231,11 @@ ui_api._plateTapOpenMenu = function(self)
     if Autotest.enabled() then Autotest.log("plate_tap pending_menu=1") end
     return false
 end
---- 0.6.273（#2）：onReaderReady 里调用 —— 用户在加载牌上点过中间，补弹工具栏。
 ui_api._flushPlateTapPending = function(self)
     if not self._plate_tap_pending then return end
     self._plate_tap_pending = nil
     if Autotest.enabled() then Autotest.log("plate_tap pending_menu=flush") end
-    UIManager:nextTick(function()
+    Timer.next_tick(function()
         guard(function() ui_api.showMiuiToolbar(self) end)
     end)
 end
@@ -334,7 +328,7 @@ ui_api.showMiuiToolbar = function(self)
     SHARED.panel = panel
     -- 空闲时几乎不走，0.6s 会变成几十秒：面板开着时点中部长期收不起来。
     SHARED._panel_just_opened = true
-    UIManager:nextTick(function() SHARED._panel_just_opened = nil end)
+    Timer.next_tick(function() SHARED._panel_just_opened = nil end)
     -- 首帧用 fast（A2）抢时间，0.45s 后再用 ui 局部刷新把文字精修一遍
     Timer.fire("toolbar_ui", 0.45, function()
         if not (panel and panel.panel_dimen) or panel.closed then return end
@@ -343,7 +337,6 @@ ui_api.showMiuiToolbar = function(self)
         end)
     end)
 end
--- 0.6.267：quick panel 缺装配只告警一次，避免每次点中部都刷一条
 local _qp_missing_warned = false
 ui_api.showQuickPanel = function(self)
     logger.info("[XRead][ReaderToolbar] center tap", "guard=" .. tostring(SHARED._quick_panel_guard == true), "panel=" .. tostring(SHARED.panel ~= nil), "open=" .. tostring(ReaderToolbar.isOpen and ReaderToolbar.isOpen() or false))
@@ -351,7 +344,7 @@ ui_api.showQuickPanel = function(self)
     -- 界面空闲时窗口被拉长到几十秒，用户连点「中部」呼不出面板、面板也收不起。
     if SHARED._quick_panel_guard then return end
     SHARED._quick_panel_guard = true
-    UIManager:nextTick(function() SHARED._quick_panel_guard = nil end)
+    Timer.next_tick(function() SHARED._quick_panel_guard = nil end)
     Perf.begin("quick_panel")
     local book, chapters = SHARED.book, SHARED.chapters
     if not book or not chapters or #chapters == 0 then
@@ -423,7 +416,6 @@ function _showLegacyQuickPanel(self, book, chapters)
         end,
     }
     SHARED.panel = panel
-    -- 0.7.68：正文内快捷面板不再整屏 full（baseline + setDirty full 每次点按钮先黑闪）；
     -- 走 Overlay 默认 ui 波形上屏，关闭也走 ui 局部刷新。
     Overlay.show(panel, {
         channel = "quick_panel",
@@ -577,7 +569,6 @@ function onReaderTapZone(self, ges, act)
         SHARED.txt_path, SHARED.txt_size = doc.file, fileSize(doc.file)
     end
     if act == 0 then
-        -- 0.6.267（问题归档 #12）：诊断包里 toolbar.guard 连续 74 次
         -- 「showQuickPanel not a function」（EX0003→EX0054 同一根因）。中部点按
         -- 落在只装配了一半的实例上（热重载/关书途中的残留手势）时会反复抛错。
         -- 这里先验方法存在，缺失只提示一次并放行，不再每次点按生成一个 E 号。

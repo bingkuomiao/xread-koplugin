@@ -1,11 +1,21 @@
--- xread/core/timer.lua
+-- xread/core/timer.lua — 统一 Timer 出口；未显式传 scope 时由生命周期协议自动解析。
 local UIManager = require("ui/uimanager")
 local Err = require("xread.core.err")
 local Safe = Err.scope("timer")
 local M = {}
+local LC
+function M.set_lifecycle(lc) LC = lc end
+local function resolve(scope)
+    if LC then return LC.resolve(scope) end
+    if scope and scope.alive then return scope end
+    if scope == nil then return nil end
+end
 local tasks, entries = {}, {}
 function M.after(key, delay, fn, scope)
-    if scope and not scope.alive then return end
+    local managed = LC ~= nil
+    scope = resolve(scope)
+    if (managed and not scope) or (scope and not scope.alive) then return end
+    if managed and type(fn) == "function" then fn = LC.bind(scope, fn) end
     key = tostring(key)
     if scope then key = tostring(scope.prefix or "") .. key end
     M.cancel(key)
@@ -26,25 +36,28 @@ function M.after(key, delay, fn, scope)
     end
     tasks[key] = task
     UIManager:scheduleIn(delay, task)
+    return key
 end
 local fire_seq = 0
 --- @return string key 需要提前撤销时传给 M.cancel
 function M.fire(prefix, delay, fn, scope)
     fire_seq = fire_seq + 1
     local key = tostring(prefix or "fire") .. "#" .. tostring(fire_seq)
-    M.after(key, delay, fn, scope)
-    if scope then key = tostring(scope.prefix or "") .. key end
-    return key
+    return M.after(key, delay, fn, scope)
+end
+function M.next_tick(fn, scope)
+    if LC then return LC.next_tick(fn, scope) end
+    return Err.next_tick(fn, scope)
+end
+function M.app_scope()
+    return LC and LC.current("app") or nil
 end
 local next_obj_id = 0
 function M.key_for(obj, tag)
     tag = tostring(tag or "t")
     if type(obj) ~= "table" then return tag end
     local ids = obj._xread_timer_ids
-    if type(ids) ~= "table" then
-        ids = {}
-        obj._xread_timer_ids = ids
-    end
+    if type(ids) ~= "table" then ids = {}; obj._xread_timer_ids = ids end
     local k = ids[tag]
     if not k then
         next_obj_id = next_obj_id + 1
@@ -69,10 +82,7 @@ function M.cancel_prefix(prefix)
     for i = 1, #hit do M.cancel(hit[i]) end
     return #hit
 end
-function M.live(key)
-    return tasks[key] ~= nil
-end
---- 0.8.13：wall_clock 合并进统一计时模块，去掉 9 处重复 require 边。
+function M.live(key) return tasks[key] ~= nil end
 --- os.clock() 是 CPU 时间，等待 I/O/绘图时几乎不走；ffiutil.gettime() 才是墙钟。
 function M.now()
     local ffiutil = require("ffi/util")

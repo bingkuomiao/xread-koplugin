@@ -261,7 +261,7 @@ bgStep = function()
                 SHARED.doc_last = SHARED.file_last
             end
             local ui = SHARED.ui
-            UIManager:nextTick(function() hotReload(ui, job.path) end)
+            Timer.next_tick(function() hotReload(ui, job.path) end)
         end
         if job.next > job.last then
             if job.on_done then Safe.safe(job.on_done, job) end
@@ -325,7 +325,7 @@ bgStep = function()
             SHARED.doc_last = SHARED.file_last
         end
         local ui = SHARED.ui
-        UIManager:nextTick(function() hotReload(ui, job.path) end)
+        Timer.next_tick(function() hotReload(ui, job.path) end)
     end
     if done or job.next > job.last then
         if job.on_done then Safe.safe(job.on_done, job) end

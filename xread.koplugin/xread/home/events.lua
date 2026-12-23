@@ -8,7 +8,6 @@ local UIManager = require("ui/uimanager")
 local U = require("xread.uikit.util")
 local UiScale = require("xread.uikit.ui_scale")
 local Cards = require("xread.home.cards")
--- 0.6.282：从 miui/home_view.lua 拆出的首页事件层（原样搬运，逻辑不变）。
 local M = {}
 function M._notify_resume_interaction(self, kind)
     local callback=self._miu_resume_interaction_callback
@@ -85,7 +84,6 @@ function M._register_top_swipe(self, m)
         }},
         HomeShelfSwipe={GestureRange:new{
             ges="swipe",
-            -- 0.6.224：用整个内容区（body_y 到屏底）作为翻页手势区。
             -- 原来只在 section_dimen（书架网格）内生效，用户在首页 hero/统计卡
             -- 区域滑动时根本收不到事件，表现就是「首页不能往前翻到书架」。
             range=function() return self.content_dimen or self.section_dimen end,
@@ -103,7 +101,7 @@ function M._open_quick_panel_from_gesture(self, ges)
         self._quick_panel_pending=true
         -- Finish the gesture dispatch before building the panel. This avoids
         -- competing with the underlying Gesture Manager in the same event.
-        UIManager:nextTick(function()
+        U.next_tick(function()
             if self._miu_closed then return end
             self._quick_panel_pending=false
             if self.opts and self.opts.on_quick_panel then self.opts.on_quick_panel() end
@@ -121,7 +119,6 @@ end
 function M.onHomeShelfSwipe(self, _,ges)
     if not (ges and self.opts and self.opts.on_shelf_page) then return false end
     if ges.direction=="west" then self.opts.on_shelf_page(1); return true end
-    -- 0.6.276：首页是第 0 页，向左滑没有上一页：手势吞掉，不做事。
     if ges.direction=="east" then return true end
     return false
 end

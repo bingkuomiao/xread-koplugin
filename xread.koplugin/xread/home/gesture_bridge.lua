@@ -51,7 +51,7 @@ local function stabilize_xread_root()
             HomeView.raise()
         end
     end
-    UIManager:nextTick(settle)
+    Timer.next_tick(settle)
     Timer.fire("gesture", .12, settle)
 end
 local function configured(gm, id, ges)

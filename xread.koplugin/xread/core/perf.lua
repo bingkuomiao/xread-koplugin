@@ -149,6 +149,7 @@ function M.watchdog(threshold_ms)
     local ok_ui, UIManager = Safe.probe(require, "ui/uimanager")
     if not ok_ui or not UIManager then return end
     _watching = true
+    local scope = Timer.app_scope()
     local limit = tonumber(threshold_ms) or 300
     local last = nil
     local snap = nil
@@ -180,9 +181,9 @@ function M.watchdog(threshold_ms)
             end
         end
         snap = snap_now()
-        UIManager:scheduleIn(0.1, tick)
+        Timer.after("perf.paint_watch", 0.1, tick, scope)
     end
-    UIManager:scheduleIn(0.1, tick)
+    Timer.after("perf.paint_watch", 0.1, tick, scope)
 end
 function M.phase(name)
     M.current = tostring(name)
@@ -255,6 +256,7 @@ function M.stall_watch(opts)
         sum_at, sum_n = t, s.n
         say("stall_summary n=%d max=%.0fms total=%.0fms", s.n, s.max_ms, s.total_ms)
     end
+    local app_scope = Timer.app_scope()
     local function tick_fn()
         local t = now()
         if not last then last = t end
@@ -269,9 +271,9 @@ function M.stall_watch(opts)
             record(over, gap_ms)
         end
         summary(t)
-        Timer.after(STALL_KEY, tick, tick_fn)
+        Timer.after(STALL_KEY, tick, tick_fn, app_scope)
     end
-    Timer.after(STALL_KEY, tick, tick_fn)
+    Timer.after(STALL_KEY, tick, tick_fn, app_scope)
     return true
 end
 function M.stall_summary()

@@ -5,6 +5,7 @@ local Safe = require("xread.core.err").scope("activitystatus")
 local _ = require("gettext")
 local UIManager = require("ui/uimanager")
 local Device = require("device")
+local ok_clock, Timer = Safe.probe(require, "xread.core.timer")
 local M = {}
 -- 操作状态最短展示时长（秒）。到点前 clear 只取消「逻辑状态」，显示仍保留。
 local MIN_HOLD = 1.2
@@ -21,7 +22,7 @@ local function now()
 end
 local function cancel_clear_timer()
     if clear_timer then
-        Safe.safe(function() UIManager:unschedule(clear_timer) end)
+        if Timer then Timer.cancel("activity.clear") end
         clear_timer = nil
     end
 end
@@ -97,7 +98,7 @@ function M.clear()
                     reader_update(value)
                 end
             end
-            Safe.safe(function() UIManager:scheduleIn(remain, clear_timer) end)
+            if Timer then Timer.after("activity.clear", remain, clear_timer, Timer.app_scope()) end
         end
         -- 保持 current 与显示，直到到点回落（最短展示时长）。
         return
@@ -111,7 +112,6 @@ function M.clear()
         reader_update(value)
     end
 end
---- 连接状态的唯一文案出口（0.6.278）：文案与联通标志必须成对产生。
 --- 各处自己拼 _("已连接") / _("已断开")，文案一改（加后缀、加耗时）就和布尔脱钩。
 function M.statusText(ready)
     if ready == true then return _("已连接") end
@@ -122,7 +122,6 @@ end
 function M.statusPending()
     return _("连接中")
 end
---- 进入「连接中」（0.7.14）：地址刚改/刚解除冷却、探活还没结论时用。
 --- 与 setBase 的区别是联通标志回到「未知」(nil)：上一轮可能是「已断开」，
 --- 直接沿用 false 会让随后的后台操作状态（同步中/缓存中）继续被压住，
 --- 用户看到的就是「地址都改好了还是死死一个已断开」。文案与标志仍然成对产生。
@@ -138,7 +137,6 @@ function M.setConnecting()
 end
 --- 更新连接状态（已连接 / 已断开 / 连接中）。
 --- ready：网络是否联通（true=已连接，false=已断开/连接中），**必填**。
---- 0.6.278 起不再按显示文案反推联通性：原来拿「已连接」这四个字去反推布尔，
 --- 只要文案多一个字，网络门控就静默失效（断网时仍显示「下载中」）。
 --- 漏传时保留原标志不动，只留一条诊断日志。
 --- 联通性变化必须立即推送：断网要立刻盖过正在显示的「下载中/同步中」，
@@ -193,7 +191,6 @@ end
 function M.get()
     return current
 end
--- ---------- 顶栏设备状态（0.7.65）：Wi-Fi 名称 / 实际电量 ----------
 -- 首页 header 与正文顶栏共用这一份读数：
 --   * Wi-Fi：KOReader NetworkMgr:getCurrentNetwork()（Kindle 上读 lipc
 --     com.lab126.wifid 的 currentEssid，返回 { ssid = "..." }）；
@@ -277,7 +274,6 @@ function M.device_status()
         battery_text = M.battery_text(),
     }
 end
---- 本机网络明细（0.7.66）：{ on, connected, ssid, iface, ipv4, mac }。
 --- 给顶栏 Wi-Fi 图标的弹窗用：SSID 走 NetworkMgr（Kindle 读 lipc），
 --- 接口/IP/MAC 走 KOReader 的 ffi/netinfo；任一步读不到都静默留空，绝不抛异常。
 function M.wifi_info()

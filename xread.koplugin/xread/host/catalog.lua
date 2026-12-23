@@ -184,7 +184,7 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
                 self._catalog_view = nil
                 guard(function() Overlay.close(view, { channel = "catalog" }) end)
                 local finish_switch = SHARED.services.open_chapter._beginChapterSwitch(self, book, chapters, i)
-                UIManager:nextTick(function()
+                Timer.next_tick(function()
                     guard(function() ui:handleEvent(Event:new("GotoPage", page)) end)
                     guard(function() SHARED.services.reader_page.refreshReaderChrome(self) end)
                     finish_switch()

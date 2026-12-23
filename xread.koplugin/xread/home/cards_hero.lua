@@ -13,7 +13,6 @@ function M.setup(deps)
     return M
 end
 local Screen = Device.screen
--- 0.6.265（#16）：简介字段名各源不统一，按优先级取第一个非空字符串。
 local INTRO_KEYS = { "description", "intro", "summary", "desc", "introduction", "bookIntro", "abstract" }
 local function intro_of(book)
     for _, k in ipairs(INTRO_KEYS) do
@@ -427,7 +426,6 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
     local description = intro_of(book)
     local intro_available = description ~= ''
     if not intro_available then description = '暂无简介' end
-    -- 0.6.294：统计区只保留本地阅读一种来源。
     local show_local = stats_mode == 'local' or stats_mode == 'both'
     local source_count = show_local and 1 or 0
     -- beta.23: use slightly less width for mini-stats, while giving their

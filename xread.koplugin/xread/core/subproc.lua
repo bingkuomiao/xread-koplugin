@@ -7,6 +7,17 @@ local logger = require("logger")
 local ffiutil = require("ffi/util")
 local M = {}
 local seq = 0
+local LC
+function M.set_lifecycle(lc) LC = lc end
+local function resolve(scope)
+    if LC then return LC.resolve(scope) end
+    if scope and scope.alive then return scope end
+    if scope == nil then return nil end
+end
+local function bind_cb(scope, fn)
+    if LC and type(fn) == "function" then return LC.bind(scope, fn) end
+    return fn
+end
 local function nowSec()
     local ok, socket = Err.probe("misc", "subproc.clock", require, "socket")
     if ok and socket and socket.gettime then return socket.gettime() end
@@ -56,6 +67,13 @@ function M.start(opts)
     return pid
 end
 local function bind_cleanup(scope, pid, path)
+    scope = resolve(scope)
+    if LC and not scope then
+        Err.probe("misc", "subproc.orphan_kill", ffiutil.terminateSubProcess, pid)
+        Err.probe("misc", "subproc.orphan_reap", function() ffiutil.isSubProcessDone(pid, false) end)
+        if path then Err.probe("misc", "subproc.orphan_remove", os.remove, path) end
+        return nil
+    end
     if not scope or not scope.alive then return nil end
     local entry = { done = false, fn = function()
         Err.probe("misc", "subproc.scope_kill", ffiutil.terminateSubProcess, pid)
@@ -66,12 +84,22 @@ local function bind_cleanup(scope, pid, path)
     scope._cleanups[#scope._cleanups + 1] = entry
     return entry
 end
+--- track(pid, path, scope)：把直接 fork 的子进程登记到生命周期 scope；关闭时终止/回收/清临时文件。
+function M.track(pid, path, scope)
+    if type(pid) ~= "number" then return nil end
+    return bind_cleanup(scope, pid, path)
+end
 -- 只等待 pid 退出的轻量轮询：供不写结果文件的后台任务复用；超时 kill 并回调 on_done。
 function M.watchPid(pid, opts)
     opts = opts or {}
-    local scope = opts.scope
+    local scope = resolve(opts.scope)
+    if LC and not scope then
+        bind_cleanup(nil, pid, nil)
+        return
+    end
     if scope and not scope.alive then return end
     local entry = bind_cleanup(scope, pid, nil)
+    local on_done = bind_cb(scope, opts.on_done)
     local interval = tonumber(opts.interval) or 0.5
     local max_tries, tries = tonumber(opts.max_tries) or 20, 0
     Poll.every(interval, function()
@@ -81,41 +109,48 @@ function M.watchPid(pid, opts)
         if done or tries >= max_tries then
             if entry then entry.done = true end
             if not done then Err.probe("net", "net.kill", ffiutil.terminateSubProcess, pid) end
-            if type(opts.on_done) == "function" then Err.safe("net", "net.done", nil, opts.on_done) end
+            if type(on_done) == "function" then Err.safe("net", "net.done", nil, on_done) end
             return false
         end
         return true
     end, opts.first or interval, scope)
 end
 function M.watch(pid, opts)
-    local scope = opts.scope
+    local scope = resolve(opts.scope)
+    if LC and not scope then
+        bind_cleanup(nil, pid, opts.path)
+        return
+    end
     if scope and not scope.alive then return end
     local entry = bind_cleanup(scope, pid, opts.path)
+    local on_poll = bind_cb(scope, opts.on_poll)
+    local on_result = bind_cb(scope, opts.on_result)
+    local on_fail = bind_cb(scope, opts.on_fail)
     local interval = tonumber(opts.interval) or 0.15
     local timeout = tonumber(opts.timeout) or 25
     local t0 = nowSec()
     local function finish_poll() if entry then entry.done = true end return false end
     Poll.every(interval, function()
-        if opts.on_poll and opts.on_poll() == false then return finish_poll() end
+        if on_poll and on_poll() == false then return finish_poll() end
         local text = M.read(opts.path)
         if text ~= nil then
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
             Err.probe("misc", "subproc.reap", function() ffiutil.isSubProcessDone(pid, true) end)
-            opts.on_result(text)
+            if on_result then on_result(text) end
             return finish_poll()
         end
         local alive = true
         Err.probe("misc", "subproc.alive", function() alive = not ffiutil.isSubProcessDone(pid, false) end)
         if not alive then
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
-            if opts.on_fail then opts.on_fail(opts.exit_reason or "进程无响应", "exit") end
+            if on_fail then on_fail(opts.exit_reason or "进程无响应", "exit") end
             return finish_poll()
         end
         if nowSec() - t0 > timeout then
             Err.probe("misc", "subproc.kill", ffiutil.terminateSubProcess, pid)
             Err.probe("misc", "subproc.reap2", function() ffiutil.isSubProcessDone(pid, false) end)
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
-            if opts.on_fail then opts.on_fail(opts.timeout_reason or "连接超时", "timeout") end
+            if on_fail then on_fail(opts.timeout_reason or "连接超时", "timeout") end
             return finish_poll()
         end
         return true
