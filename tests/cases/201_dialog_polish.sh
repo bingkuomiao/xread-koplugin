@@ -16,8 +16,7 @@ case_begin "TC-201 检查更新单弹窗与按钮样式统一"
 python3 - "$PLUGIN_SRC" <<'PY'
 import os, sys
 plugin = sys.argv[1]
-def read(rel):
-    return open(os.path.join(plugin, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 dialog = read("xread/uikit/dialog_card.lua")
 assert "function Card:setContent(opts)" in dialog, "Card 缺少原地 setContent 接口"

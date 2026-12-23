@@ -11,7 +11,7 @@ from pathlib import Path
 
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
 
@@ -78,7 +78,7 @@ assert "BackendSvc.ensureLogin = orig_ensure" in dh
 assert "BackendSvc.ensureLogin = function() return true end" in dh
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.33"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/87"
 lj = "/opt/koreader/lib/koreader/luajit"

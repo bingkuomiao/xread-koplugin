@@ -14,8 +14,7 @@ import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 diag = read("xread/core/diag.lua")
 assert "function Diag.copyCrashLog(plugin)" in diag, "缺少 crash.log 复制函数"
@@ -42,7 +41,7 @@ wifi = read("xread/panels/wifi_info.lua")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, "我的网络弹窗未走业务自关"
 
 meta = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/diag.lua", "xread/menus/update.lua", "xread/menus/boot_manage.lua", "xread/panels/info_panel.lua",

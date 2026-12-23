@@ -9,7 +9,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-p = root / "xread" / "cache" / "cover_pipeline.lua"
+p = __import__("xread_contract").resolve_path("xread/cache/cover_pipeline.lua", root)
 s = p.read_text(encoding="utf-8")
 assert "xread.shelf_grid" not in s, "封面管线仍引用已删除的 shelf_grid"
 assert 'local BookFilter = require("xread.data.book_filter")' in s, "封面管线缺 BookFilter require"

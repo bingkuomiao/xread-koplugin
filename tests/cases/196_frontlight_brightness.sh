@@ -11,7 +11,8 @@ PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os
 plugin = os.environ["PLUGIN_SRC"]
 def read(rel):
-    return os.path.join(plugin, rel), open(os.path.join(plugin, rel), encoding="utf-8").read()
+    p = __import__("xread_contract").resolve_path(rel, plugin)
+    return str(p), p.read_text(encoding="utf-8")
 
 _, more = read("xread/menus/more.lua")
 assert 'label = _("系统管理"), icon = "ko-reader"' in more, "「系统管理」缺少小号 KOReader 图标"

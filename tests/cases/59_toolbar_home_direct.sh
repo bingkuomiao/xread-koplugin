@@ -13,10 +13,10 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-ui = (root / "xread" / "reader" / "reader_toolbar_ui.lua").read_text(encoding="utf-8")
+ui = (__import__("xread_contract").resolve_path("xread/reader/reader_toolbar_ui.lua", root)).read_text(encoding="utf-8")
 # 0.7.0：视觉层 miui/ 改名 uikit/
-tb = (root / "xread" / "uikit" / "reader_toolbar.lua").read_text(encoding="utf-8")
-content = (root / "xread" / "uikit" / "reader_toolbar_content.lua").read_text(encoding="utf-8")
+tb = (__import__("xread_contract").resolve_path("xread/uikit/reader_toolbar.lua", root)).read_text(encoding="utf-8")
+content = (__import__("xread_contract").resolve_path("xread/uikit/reader_toolbar_content.lua", root)).read_text(encoding="utf-8")
 
 assert "SHARED.services.reader_close.closeBookToHome(self, true)" in ui, "首页回调未走 direct 分支"
 assert "_xread_direct" not in ui and "_xread_direct" not in tb, "仍在使用函数字段标记（Lua function 不能索引）"

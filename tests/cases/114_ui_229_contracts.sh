@@ -11,8 +11,7 @@ case_begin "TC-114 0.6.229 首页日期/WiFi/面板契约"
 python3 - "$PLUGIN_SRC" <<'PY'
 import os, sys
 plugin = sys.argv[1]
-def read(rel):
-    return open(os.path.join(plugin, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 for rel in ("xread/home/home_date.lua", "xread/home/home_screen.lua", "xread/home/home_ticker.lua"):
     assert os.path.exists(os.path.join(plugin, rel)), f"缺少 {rel}"

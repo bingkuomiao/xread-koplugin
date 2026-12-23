@@ -14,8 +14,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 sync = read("xread/menus/wallpaper_sync.lua")
 update = read("xread/menus/update.lua")
@@ -59,7 +58,7 @@ assert "ProgressToast.show" in flow and "finish(" in flow, "缺少进度/结果�
 assert "xread.menus.wallpaper_sync" in flow, "流程未调用同步模块"
 
 # 3) 版本号
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 print("0776_contracts=1")
 PY

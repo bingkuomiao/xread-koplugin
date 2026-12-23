@@ -13,10 +13,10 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 # 0.6.287：相邻章预取族已搬进 xread/session/prefetch.lua
-main = (root / "xread" / "session" / "prefetch.lua").read_text(encoding="utf-8")
-quick = ((root / "xread" / "feature" / "feature_quick_actions.lua").read_text(encoding="utf-8")
+main = (__import__("xread_contract").resolve_path("xread/session/prefetch.lua", root)).read_text(encoding="utf-8")
+quick = ((__import__("xread_contract").resolve_path("xread/feature/feature_quick_actions.lua", root)).read_text(encoding="utf-8")
          + "\n" + "\n".join(p.read_text(encoding="utf-8")
-                            for p in sorted((root / "xread" / "quick").glob("*.lua"))))
+                            for p in sorted((__import__("xread_contract").resolve_path("xread/quick", root)).glob("*.lua"))))
 
 assert "function api._prefetchAdjacentChapter(self, book, chapters, index, target, reason)" in main, "缺少相邻章预取入口"
 assert "function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)" in main, "缺少按页进度触发入口"

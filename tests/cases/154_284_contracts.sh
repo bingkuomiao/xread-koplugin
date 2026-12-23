@@ -19,8 +19,7 @@ import os, re
 import sys
 root = sys.argv[1]
 
-def read(rel):
-    return open(os.path.join(root, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 def lines(rel):
     return read(rel).count("\n") + 1

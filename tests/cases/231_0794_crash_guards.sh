@@ -9,7 +9,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-def read(rel): return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 for p in root.rglob("*.lua"):
     text = p.read_text(encoding="utf-8", errors="ignore")
@@ -28,7 +28,7 @@ main = read("main.lua")
 assert 'require("xread.core.queue_guard")' in main and "QueueGuard.setup()" in main, \
     "插件初始化未安装 UIManager 调度护栏"
 meta = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.94"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 for rel in ("xread/home/gesture_bridge.lua", "xread/core/queue_guard.lua", "main.lua"):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",

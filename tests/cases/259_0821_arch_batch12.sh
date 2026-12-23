@@ -11,7 +11,7 @@ from pathlib import Path
 
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) quick 层不得再静态依赖 book 层
 quick = sorted((plugin / "xread/quick").glob("*.lua"))

@@ -15,8 +15,7 @@ case_begin "TC-232 0.7.95 检查更新固定尺寸与升级进度降速"
 python3 - "$PLUGIN_SRC" <<'PY'
 import os, sys
 plugin = sys.argv[1]
-def read(rel):
-    return open(os.path.join(plugin, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 card = read("xread/uikit/dialog_card.lua")
 assert "reserve_note = false" in card, "Card 缺少 reserve_note 固定说明行高度选项"

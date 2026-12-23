@@ -16,8 +16,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
@@ -72,7 +71,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-seg = (root / "xread/uikit/icon_registry.lua").read_text(encoding="utf-8")
+seg = __import__("xread_contract").resolve_path("xread/uikit/icon_registry.lua", root).read_text(encoding="utf-8")
 i = seg.index("local function image_widget")
 body = seg[i:i + 700]
 assert "is_icon = true" in body, "图标链没有 is_icon（夜间会二次反色或抖动）"

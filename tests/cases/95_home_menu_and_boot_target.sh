@@ -11,8 +11,8 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-home = (root / "xread" / "feature" / "feature_home.lua").read_text(encoding="utf-8")
-update = (root / "xread" / "menus" / "update.lua").read_text(encoding="utf-8")
+home = (__import__("xread_contract").resolve_path("xread/feature/feature_home.lua", root)).read_text(encoding="utf-8")
+update = (__import__("xread_contract").resolve_path("xread/menus/update.lua", root)).read_text(encoding="utf-8")
 
 # 现场1：退出 ReaderUI 后 Context/SHARED.ui 可能还是已关闭的 ReaderUI，
 # 必须把 KOReader 新建的 FileManager 实例纳入候选。

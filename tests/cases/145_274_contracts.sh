@@ -12,8 +12,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
@@ -26,7 +25,7 @@ assert "page_size = columns * rows" in lay, "miui_shelf 没有给出每页张数
 assert "cover_w = cover_w, cover_h = cover_h" in lay, "miui_shelf 没给封面尺寸"
 
 # 0.6.279：旧版书架入口已删，满屏书架几何只剩 Layout.miui_shelf 一条
-assert not (root / "xread/shelf_grid.lua").exists(), "旧版书架文件仍在包里"
+assert not __import__("xread_contract").resolve_path("xread/shelf_grid.lua", root).exists(), "旧版书架文件仍在包里"
 
 fsv = read("xread/uikit/full_shelf_view.lua")
 assert "local L = Layout.miui_shelf(#(self.opts.books or {}), self.opts.layout_mode)" in fsv, \

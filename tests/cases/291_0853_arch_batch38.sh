@@ -14,7 +14,7 @@ from xread_baseline import BASELINE, VERSION, VERSION_LINE
 
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 assert VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
 assert int(os.environ["XREAD_READER_TOOLBAR_LINES_MAX"]) == BASELINE["reader_toolbar_lines_max"]
@@ -54,7 +54,7 @@ lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"], f"生产文件数异常: {len(prod)}"
 assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], f"生产行数超基线: {lines}"
 mods = {}
-for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(plugin / "main.lua")]:
+for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main.lua", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
     mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
 edges = set()

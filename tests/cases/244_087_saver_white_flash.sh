@@ -9,10 +9,10 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-def read(rel): return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.8.7"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 pin = read("xread/menus/pinlock.lua")
 for token in (
@@ -29,7 +29,7 @@ assert "local res = orig_show(self, ...); watch_saver_paint(self); return res" n
     "未开 PIN 仍走原生 Screensaver.show，休眠时会整屏刷白"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / "xread/menus/pinlock.lua")],
+p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path("xread/menus/pinlock.lua", root)],
                    capture_output=True, text=True)
 assert p.returncode == 0, "语法错误 pinlock.lua: %s" % p.stderr
 print("087_saver_white_flash_static=1")

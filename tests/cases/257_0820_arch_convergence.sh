@@ -9,10 +9,10 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-def read(rel): return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.8.21"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 # 1) menus -> net 清零：组合根注入 Net / AsyncHttp
 upd = read("xread/menus/update.lua")
@@ -35,8 +35,8 @@ assert 'function HomeWidget:raise_window(skip_dirty)' in hv, "home_view 缺 Home
 assert 'return live_widget:raise_window(skip_dirty)' in hv, "HomeView.raise 未委托 HomeWidget:raise_window"
 
 # 3) 数据/面板归位：comic_read_index -> data，book_settings_panel -> panels
-assert (root / "xread/data/comic_read_index.lua").is_file() and not (root / "xread/core/comic_read_index.lua").exists(), "comic_read_index 未迁入 data"
-assert (root / "xread/panels/book_settings_panel.lua").is_file() and not (root / "xread/book/book_settings_panel.lua").exists(), "book_settings_panel 未迁入 panels"
+assert __import__("xread_contract").resolve_path("xread/data/comic_read_index.lua", root).is_file() and not __import__("xread_contract").resolve_path("xread/core/comic_read_index.lua", root).exists(), "comic_read_index 未迁入 data"
+assert __import__("xread_contract").resolve_path("xread/panels/book_settings_panel.lua", root).is_file() and not __import__("xread_contract").resolve_path("xread/book/book_settings_panel.lua", root).exists(), "book_settings_panel 未迁入 panels"
 assert 'require("xread.data.comic_read_index")' in read("xread/feature/cache/comic_open.lua"), "comic_open 未切到 data.comic_read_index"
 assert 'require("xread.panels.book_settings_panel")' in read("xread/feature/feature_book_settings.lua"), "feature_book_settings 未切到 panels.book_settings_panel"
 

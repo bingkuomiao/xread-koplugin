@@ -15,7 +15,7 @@ from xread_baseline import BASELINE, VERSION, VERSION_LINE
 
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 assert int(VERSION.split(".")[2]) >= 54 and VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
 for env_key, base_key in (
@@ -45,7 +45,7 @@ assert "UIManager:setDirty" not in cr and 'Repaint.setDirty(self, "ui")' in cr, 
 assert "function ChapterRow:colors()" not in cv and "function ChapterRow:rebuild()" not in cv, "catalog_view 仍残留章节行实现"
 assert "MiniButton" not in cv, "catalog_view 仍残留从未引用的 MiniButton"
 assert "xread.core.text_metrics" not in cv and "xread.core.text_metrics" not in cr, "仍残留已删除的 text_metrics 引用"
-assert not (plugin / "xread/core/text_metrics.lua").exists(), "未使用的 core/text_metrics.lua 未删除"
+assert not __import__("xread_contract").resolve_path("xread/core/text_metrics.lua", plugin).exists(), "未使用的 core/text_metrics.lua 未删除"
 
 # 2) 首页同步拆分
 fh = read("xread/feature/feature_home.lua")
@@ -76,7 +76,7 @@ assert "RenderText:sizeUtf8Text(0, Screen:getWidth(), face" in uk, "ui_kit 未�
 assert 'require("ui/widget/textwidget")' not in uk and "getTextWidth" not in uk, "ui_kit 仍依赖 TextWidget 静态补丁"
 assert "local CLEAN_REFRESH_DELAY, CLEAN_REFRESH_DELAY_LOW = 2.8, 5.0" in hv, "home_view 未内联刷新延迟常量"
 assert 'require("xread.uikit.config")' not in hv, "home_view 仍残留 uikit.config 依赖"
-assert not (plugin / "xread/uikit/config.lua").exists(), "未使用的 uikit/config.lua 未删除"
+assert not __import__("xread_contract").resolve_path("xread/uikit/config.lua", plugin).exists(), "未使用的 uikit/config.lua 未删除"
 all_prod_src = "\n".join(p.read_text(encoding="utf-8") for p in
                          list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"])
 assert "xread.uikit.config" not in all_prod_src, "生产代码仍引用已删除的 uikit.config"
@@ -88,7 +88,7 @@ lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"], f"生产文件数异常: {len(prod)}"
 assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], f"生产行数超基线: {lines}"
 mods = {}
-for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(plugin / "main.lua")]:
+for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main.lua", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
     mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
 edges = set()

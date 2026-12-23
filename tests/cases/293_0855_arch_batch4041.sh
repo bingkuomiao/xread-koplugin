@@ -15,7 +15,7 @@ from pathlib import Path
 from xread_baseline import BASELINE, VERSION, VERSION_LINE
 
 plugin = Path(os.environ["PLUGIN_SRC"])
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 assert tuple(int(x) for x in VERSION.split(".")) >= (0, 8, 55) and VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
 for env_key, base_key in (
@@ -32,8 +32,8 @@ for env_key, base_key in (
 rt = read("xread/uikit/reader_toolbar.lua")
 rtc = read("xread/uikit/reader_toolbar_content.lua")
 rt_lines, rtc_lines = len(rt.splitlines()), len(rtc.splitlines())
-assert rt_lines <= BASELINE["reader_toolbar_lines_max"] == 700, f"reader_toolbar 仍超限: {rt_lines}"
-assert rtc_lines <= BASELINE["reader_toolbar_content_lines_max"] == 700, f"reader_toolbar_content 超限: {rtc_lines}"
+assert rt_lines <= BASELINE["reader_toolbar_lines_max"], f"reader_toolbar 仍超限: {rt_lines}"
+assert rtc_lines <= BASELINE["reader_toolbar_content_lines_max"], f"reader_toolbar_content 超限: {rtc_lines}"
 assert "function M.setup(deps)" in rtc and 'require("xread' not in rtc, "reader_toolbar_content 必须 setup 注入且零内部 require"
 assert 'require("xread.uikit.reader_toolbar_content").setup{' in rt, "reader_toolbar 未装配 reader_toolbar_content"
 assert "function Toolbar:_divider(" not in rt and "function Toolbar:_build_content(" not in rt, "reader_toolbar 仍残留行构建实现"
@@ -45,8 +45,8 @@ assert "local function close_transient_modals(except)" in rt and 'require("xread
 hv = read("xread/home/home_view.lua")
 hvr = read("xread/home/home_view_refresh.lua")
 hv_lines, hvr_lines = len(hv.splitlines()), len(hvr.splitlines())
-assert hv_lines <= BASELINE["home_view_lines_max"] == 650, f"home_view 仍超限: {hv_lines}"
-assert hvr_lines <= BASELINE["home_view_refresh_lines_max"] == 450, f"home_view_refresh 超限: {hvr_lines}"
+assert hv_lines <= BASELINE["home_view_lines_max"], f"home_view 仍超限: {hv_lines}"
+assert hvr_lines <= BASELINE["home_view_refresh_lines_max"], f"home_view_refresh 超限: {hvr_lines}"
 assert "function M.setup(deps)" in hvr and 'require("xread' not in hvr, "home_view_refresh 必须 setup 注入且零内部 require"
 assert 'require("xread.home.home_view_refresh").setup{' in hv, "home_view 未装配 home_view_refresh"
 assert "function HomeWidget:updateHeader(" not in hv and "function HomeWidget:updateBook(" not in hv, "home_view 仍残留刷新实现"
@@ -57,8 +57,8 @@ assert "function HomeWidget:update(opts, refresh_kind)" in hv, "home_view 未保
 cl = read("xread/net/client.lua")
 ch = read("xread/net/client_http.lua")
 cl_lines, ch_lines = len(cl.splitlines()), len(ch.splitlines())
-assert cl_lines <= BASELINE["net_client_lines_max"] == 650, f"net/client 仍超限: {cl_lines}"
-assert ch_lines <= BASELINE["net_client_http_lines_max"] == 300, f"net/client_http 超限: {ch_lines}"
+assert cl_lines <= BASELINE["net_client_lines_max"], f"net/client 仍超限: {cl_lines}"
+assert ch_lines <= BASELINE["net_client_http_lines_max"], f"net/client_http 超限: {ch_lines}"
 assert "function M.setup(deps)" in ch and 'require("xread' not in ch, "client_http 必须 setup 注入且零内部 require"
 assert 'require("xread.net.client_http").setup{' in cl, "client 未装配 client_http"
 assert "function Client:login(" not in cl and "function Client:_rawPost(" not in cl and "function Client:_request(" not in cl, "client 仍残留传输实现"
@@ -75,10 +75,10 @@ for token, needle in (("transient_guard", 'require("xread.uikit.transient_guard"
         assert needle not in f.read_text(encoding="utf-8"), f"仍残留已删除模块引用 {token}: {f}"
 prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
-assert len(prod) == BASELINE["prod_files"] == 162, f"生产文件数异常: {len(prod)}"
+assert len(prod) == BASELINE["prod_files"], f"生产文件数异常: {len(prod)}"
 assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], f"生产行数超基线: {lines}"
 mods = {}
-for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(plugin / "main.lua")]:
+for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main.lua", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
     mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
 edges = set()

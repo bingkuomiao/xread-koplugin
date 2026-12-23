@@ -10,10 +10,9 @@ import os, subprocess
 from pathlib import Path
 
 root = Path(os.environ["PLUGIN_SRC"])
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.21"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
 
 fp = read("xread/panels/form_panel.lua")
 row = fp[fp.index("local function makeFieldRow"):fp.index("function FieldRow:onTap")]

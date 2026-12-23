@@ -10,12 +10,11 @@ import os, re, subprocess
 from pathlib import Path
 
 plugin = Path(os.environ["PLUGIN_SRC"])
-def read(rel):
-    return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 meta = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.8.21"
-assert not (plugin / "xread/menus/frontlight.lua").exists(), "前光旧模块未并入 core/activity_status"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert not __import__("xread_contract").resolve_path("xread/menus/frontlight.lua", plugin).exists(), "前光旧模块未并入 core/activity_status"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert "ActivityStatus.frontlight_state()" in ui, "正文工具栏未探测前光状态"

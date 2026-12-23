@@ -12,12 +12,12 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import os, sys
 plugin = sys.argv[1]
 def read(rel):
+    C = __import__("xread_contract")
     if rel.endswith("feature_quick_actions.lua"):
-        qdir = os.path.join(plugin, "xread", "quick")
-        return (open(os.path.join(plugin, rel), encoding="utf-8").read() + "\n"
-                + "\n".join(open(os.path.join(qdir, f), encoding="utf-8").read()
-                              for f in sorted(os.listdir(qdir))))
-    return open(os.path.join(plugin, rel), encoding="utf-8").read()
+        qdir = C.resolve_path("xread/quick", plugin)
+        return (C.read_text(rel, plugin) + "\n"
+                + "\n".join(p.read_text(encoding="utf-8") for p in sorted(qdir.glob("*.lua"))))
+    return C.read_text(rel, plugin)
 
 mb = read("xread/panels/message_box.lua")
 i_cancel = mb.index('text = opts.cancel_text or _("忽略")')

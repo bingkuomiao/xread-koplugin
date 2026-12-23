@@ -23,8 +23,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 def code(s):
     # 去掉整行注释内容（Lua -- 之后），只看真实代码

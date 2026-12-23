@@ -9,10 +9,10 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-def read(rel): return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.8.9"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 cv = read("xread/book/catalog_view.lua")
 assert "LIST_GAP_BG" not in cv, "catalog_view.lua 仍残留 0.8.6 的 LIST_GAP_BG 底板变量"
@@ -22,7 +22,7 @@ assert "background = Blitbuffer.COLOR_GRAY_D," in cv.split("local right = FrameC
     "目录右侧 FrameContainer 底板未加深 COLOR_GRAY_D"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / "xread/book/catalog_view.lua")],
+p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root)],
                    capture_output=True, text=True)
 assert p.returncode == 0, "语法错误 catalog_view.lua: %s" % p.stderr
 print("089_catalog_gray_revert_static=1")

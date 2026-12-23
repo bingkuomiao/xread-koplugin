@@ -13,8 +13,7 @@ case_begin "TC-107 0.6.225 界面契约"
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, sys
 plugin = os.environ["PLUGIN_SRC"]
-def read(rel):
-    return open(os.path.join(plugin, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]

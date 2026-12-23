@@ -10,9 +10,9 @@ import os, re, subprocess
 from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.47"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
 main = read("main.lua")
 assert "function XRead:testConnection(" not in main
 assert "function XRead:_makeHeroInfo(" not in main

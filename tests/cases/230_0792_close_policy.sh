@@ -11,7 +11,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-def read(rel): return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 modal = read("xread/uikit/modal.lua")
 tap = modal[modal.index("function Overlay:onTap"):]

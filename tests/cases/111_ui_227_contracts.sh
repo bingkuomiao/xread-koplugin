@@ -12,8 +12,7 @@ case_begin "TC-111 0.6.227 书架首屏去重与计时"
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os
 plugin = os.environ["PLUGIN_SRC"]
-def read(rel):
-    return open(os.path.join(plugin, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]

@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 sys.path.insert(0, str(root.parent / "tests" / "lib"))
 from plugin_text import cache_domain
 
-footer = (root / "xread" / "reader" / "reader_footer.lua").read_text(encoding="utf-8")
+footer = (__import__("xread_contract").resolve_path("xread/reader/reader_footer.lua", root)).read_text(encoding="utf-8")
 assert "function M.forceComicFooterPaint(self, reason)" in footer, "缺少漫画页脚补画方法"
 force = footer[footer.find("function M.forceComicFooterPaint"):]
 force = force[:force.find("function M.scheduleComicFooterPaint")]

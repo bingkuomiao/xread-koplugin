@@ -73,7 +73,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8")
 assert "self._book_is_comic = is_comic" in cv, "视图没把漫画判定存下来"
 # 0.6.299 起一屏状态走 cache_states 快照：建行用局部 cache_fn(bi, book_is_comic)，
 # 局部刷新回退用 self.cache_fn(bi, self._book_is_comic)，所以带第二参的点从 3 降到 2。
@@ -84,19 +84,19 @@ assert n_self == 1, f"局部刷新回退没带 is_comic（找到 {n_self} 处）
 assert "cache_fn(bi) or" not in cv and 'cache_fn and cache_fn(bi) or ""' not in cv, \
     "仍有不带 is_comic 的 cache_fn 调用"
 
-host = (root / "xread/host/catalog.lua").read_text(encoding="utf-8")
+host = __import__("xread_contract").resolve_path("xread/host/catalog.lua", root).read_text(encoding="utf-8")
 assert host.count("function(i, is_comic) return SHARED.services.catalog.chapterCacheState(self, book, i, chapters, is_comic) end") == 1, \
     "cache_fn 闭包没带上 is_comic"
 assert "function api.chapterCacheState(self, book, i, chapters, is_comic)" in host, \
     "chapterCacheState 没转发 is_comic"
 
-fs = (root / "xread/cache/chapter_state.lua").read_text(encoding="utf-8")
+fs = __import__("xread_contract").resolve_path("xread/cache/chapter_state.lua", root).read_text(encoding="utf-8")
 assert "function M.state(self, ctx, book, i, chapters, is_comic)" in fs, "state 签名没加 is_comic"
 
-cc = (root / "xread/cache/chapter_cache.lua").read_text(encoding="utf-8")
+cc = __import__("xread_contract").resolve_path("xread/cache/chapter_cache.lua", root).read_text(encoding="utf-8")
 assert "function ChapterCache.detachNotify() _onPut = nil end" in cc, "chapter_cache 没有 detachNotify"
 
-bg = (root / "xread/session/bg_cache.lua").read_text(encoding="utf-8")
+bg = __import__("xread_contract").resolve_path("xread/session/bg_cache.lua", root).read_text(encoding="utf-8")
 assert "Safe.safe(job.cache.detachNotify, job.cache)" in bg, "预取子进程写分片前没摘 onPut"
 PY
 

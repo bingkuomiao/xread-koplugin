@@ -11,7 +11,7 @@ from pathlib import Path
 
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 upd = read("xread/menus/update.lua")
 assert "local api = SHARED.services.update or {}; SHARED.services.update = api" in upd, "update 服务未挂载"
@@ -61,7 +61,7 @@ for p in all_prod:
 assert "boot" in svc and "update" in svc and len(svc) >= 20, f"服务命名空间异常: {len(svc)} {sorted(svc)}"
 
 # 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.37"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/58"
 lj = "/opt/koreader/lib/koreader/luajit"

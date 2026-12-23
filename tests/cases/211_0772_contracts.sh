@@ -13,8 +13,7 @@ import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 card = read("xread/uikit/dialog_card.lua")
 assert "self._xread_refresh_mode = Repaint.panel_mode()" in card, "Card 未记录 panel_mode"
@@ -40,7 +39,7 @@ for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sen
     assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
 
 meta = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/uikit/dialog_card.lua", "xread/panels/message_box.lua",

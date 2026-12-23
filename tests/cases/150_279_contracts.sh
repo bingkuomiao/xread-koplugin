@@ -10,8 +10,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
@@ -49,7 +48,7 @@ assert "Prims.cover(" in fs, "书架没走 Prims.cover"
 assert "RoundedImage:new" not in fs, "书架仍在自建圆角封面容器"
 
 # ---------- ③ 旧版书架彻底删除 ----------
-assert not (root / "xread/shelf_grid.lua").exists(), "shelf_grid.lua 仍在包里"
+assert not __import__("xread_contract").resolve_path("xread/shelf_grid.lua", root).exists(), "shelf_grid.lua 仍在包里"
 for rel in ("xread/book/bookshelf_view.lua", "xread/cache/cover_pipeline.lua", "xread/feature/feature_home.lua",
             "xread/home/home_screen.lua", "main.lua"):
     t = read(rel)

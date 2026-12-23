@@ -137,7 +137,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-idle = (root / "xread/core/idle.lua").read_text(encoding="utf-8")
+idle = __import__("xread_contract").resolve_path("xread/core/idle.lua", root).read_text(encoding="utf-8")
 assert 'UIManager.event_hook:register("InputEvent"' in idle, "idle 未挂 InputEvent"
 assert "UIManager:getElapsedTimeSinceBoot()" in idle, "idle 没用 UIManager 单调钟"
 assert "scheduleIn" not in idle, "idle 不许裸用 scheduleIn（R5：不可撤、抛错会冒到 _checkTasks）"
@@ -145,13 +145,13 @@ assert "since[key] = since[key] or clock()" in idle, "同键重排会重置 max_
 assert "function M.due(quiet_s, waited_s, opts)" in idle, "缺 due 纯判定"
 assert "Timer.after(key, step, tick)" in idle, "重排未走 core/timer"
 
-ch = (root / "xread/cache/chapter_cache.lua").read_text(encoding="utf-8")
+ch = __import__("xread_contract").resolve_path("xread/cache/chapter_cache.lua", root).read_text(encoding="utf-8")
 assert 'Idle.schedule("chapter_cache.gc"' in ch, "gcSoon 未走空闲调度"
 assert 'Timer.after("chapter_cache.gc", 8' not in ch, "gcSoon 仍在用固定 8s 延时"
 assert "{ quiet = 2, max_wait = 30 }" in ch, "gcSoon 的 quiet/max_wait 参数不对"
 assert 'require("xread.core.idle")' in ch, "chapter_cache 未 require idle"
 
-co = (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8")
+co = __import__("xread_contract").resolve_path("xread/feature/cache/comic_open.lua", root).read_text(encoding="utf-8")
 assert 'Idle.schedule("cache.comic.global"' in co, "漫画全局回收未走空闲调度"
 assert "{ quiet = 2, max_wait = 20 }" in co, "漫画全局回收的 quiet/max_wait 参数不对"
 assert "schedule_global_trim(P, C, book, around)" in co, "trim_comic_cache 未调用全局空闲回收"

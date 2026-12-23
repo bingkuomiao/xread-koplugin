@@ -12,10 +12,10 @@ root = Path(sys.argv[1])
 
 def read(rel):
     if rel.endswith("feature_quick_actions.lua"):
-        qdir = root / "xread" / "quick"
-        return ((root / rel).read_text(encoding="utf-8") + "\n"
+        qdir = __import__("xread_contract").resolve_path("xread/quick", root)
+        return (__import__("xread_contract").read_text(rel, root) + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(qdir.glob("*.lua"))))
-    return (root / rel).read_text(encoding="utf-8")
+    return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
@@ -39,7 +39,7 @@ qa = read("xread/feature/feature_quick_actions.lua")
 assert "cov:trim(32)" in qa, "关书/手动清理路径没有回收封面缓存"
 
 # ---------- ③ 面板度量只有一份 ----------
-assert (root / "xread/panels/panel_metrics.lua").exists(), "缺少 panel_metrics"
+assert __import__("xread_contract").resolve_path("xread/panels/panel_metrics.lua", root).exists(), "缺少 panel_metrics"
 pm = read("xread/panels/panel_metrics.lua")
 assert "function M.new(opts)" in pm, "panel_metrics 没有构造入口"
 assert "math.floor(sh * 0.05)" in pm, "行高公式没有收口"

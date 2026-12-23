@@ -28,5 +28,7 @@
   "home_view_lines_max": 650,
   "home_view_refresh_lines_max": 450,
   "net_client_lines_max": 650,
-  "net_client_http_lines_max": 300
+  "net_client_http_lines_max": 300,
+  "legacy_test_read_defs_max": 0,
+  "test_path_literals_max": 2150
 }

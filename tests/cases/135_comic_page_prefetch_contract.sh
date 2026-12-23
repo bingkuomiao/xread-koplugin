@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 sys.path.insert(0, str(root.parent / "tests" / "lib"))
 from plugin_text import cache_domain
 # 0.6.287：按页预取族已从 main.lua 搬进 xread/session/prefetch.lua
-main = (root / "xread" / "session" / "prefetch.lua").read_text(encoding="utf-8")
+main = (__import__("xread_contract").resolve_path("xread/session/prefetch.lua", root)).read_text(encoding="utf-8")
 cache = cache_domain(root)
 
 seg = main[main.find("function api._maybePrefetchAdjacentByPage(self"):]

@@ -10,6 +10,17 @@ PLUGIN_SRC="${XREAD_PLUGIN_SRC:-$ROOT_DIR/xread.koplugin}"
 # 0.8.52：测试契约基线集中化。版本从 _meta.lua 读取；棘轮阈值统一来自 tests/baseline.json。
 # 用例通过 XREAD_VERSION_LINE / XREAD_* 环境变量或 import xread_baseline 取值，不再手写版本号与阈值。
 export PYTHONPATH="$TESTS_DIR/lib${PYTHONPATH:+:$PYTHONPATH}"
+# 0.8.59：测试契约路径解析。生产路径统一通过 paths.json 的稳定契约 ID 定位；shell 用例用 xread_src。
+export XREAD_CONTRACT_MANIFEST="$TESTS_DIR/contracts/paths.json"
+xread_src() {
+    python3 - "$PLUGIN_SRC" "$@" <<'PY'
+import sys
+from xread_contract import resolve_path
+base = sys.argv[1]
+for key in sys.argv[2:]:
+    print(resolve_path(key, base))
+PY
+}
 if [ -f "$PLUGIN_SRC/_meta.lua" ]; then
     _xread_ver="$(sed -n 's/.*version *= *"\([^"]*\)".*/\1/p' "$PLUGIN_SRC/_meta.lua" | head -1)"
     export XREAD_VERSION="$_xread_ver"

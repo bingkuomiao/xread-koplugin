@@ -12,8 +12,7 @@ case_begin "TC-206 顶栏 Wi-Fi 图标弹窗/电量与默认字号 25"
 python3 - "$PLUGIN_SRC" <<'PY'
 import os, sys
 plugin = sys.argv[1]
-def read(rel):
-    return open(os.path.join(plugin, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 status = read("xread/core/activity_status.lua")
 assert "function M.device_status()" in status, "缺少 device_status 统一读数"

@@ -15,8 +15,7 @@ import os, re
 from pathlib import Path
 root = Path(os.environ["PLUGIN_SRC"])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
 ver = re.search(r'version\s*=\s*"([0-9.]+)"', meta).group(1)

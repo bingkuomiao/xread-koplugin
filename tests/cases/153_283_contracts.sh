@@ -18,8 +18,7 @@ import os, re, sys
 
 root = sys.argv[1]
 
-def read(rel):
-    return open(os.path.join(root, rel), encoding="utf-8").read()
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 agg = read("xread/feature/feature_quick_actions.lua")
 lines = agg.count("\n") + 1

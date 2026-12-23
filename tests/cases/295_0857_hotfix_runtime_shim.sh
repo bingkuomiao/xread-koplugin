@@ -16,11 +16,11 @@ from pathlib import Path
 from xread_baseline import BASELINE, VERSION, VERSION_LINE
 
 plugin = Path(os.environ["PLUGIN_SRC"])
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert VERSION == "0.8.58" and VERSION_LINE in read("_meta.lua"), f"版本不一致: {VERSION}"
-assert BASELINE["prod_lines_baseline"] == 39952 and BASELINE["prod_lines_ceiling"] == 40000, "行数基线异常"
-assert BASELINE["xread_methods_max"] == 7, "XRead 方法上限异常"
+assert VERSION_LINE in read("_meta.lua"), f"版本来源不一致: {VERSION}"
+assert 0 < BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], "行数基线异常"
+assert BASELINE["xread_methods_max"] > 0, "XRead 方法上限异常"
 
 content = read("xread/uikit/reader_toolbar_content.lua")
 assert 'local LineWidget = require("ui/widget/linewidget")' in content, "content 缺少 LineWidget require"
@@ -38,7 +38,7 @@ assert "function XRead:extend" not in main, "extend 不应再计为 XRead 方法
 methods = re.findall(r"function XRead:([A-Za-z_][A-Za-z0-9_]*)", main + "\n" + "\n".join(
     p.read_text(encoding="utf-8", errors="ignore") for p in (plugin / "xread").rglob("*.lua")), re.M)
 assert len(methods) <= BASELINE["xread_methods_max"], f"XRead 方法超限: {methods}"
-assert len(methods) == 7, f"XRead 生命周期方法数异常: {methods}"
+assert len(methods) == BASELINE["xread_methods_max"], f"XRead 生命周期方法数异常: {methods}"
 
 prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)

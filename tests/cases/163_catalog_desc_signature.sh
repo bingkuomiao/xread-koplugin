@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8")
 
 start = cv.index("function CatalogView:_cacheSignature()")
 body = cv[start:cv.index("function CatalogView:_refreshCacheRows()", start)]
@@ -26,7 +26,7 @@ assert "cache_fn(bi, book_is_comic)" in body, "签名没把章号传给 cache_fn
 assert "self.cache_fn(i)" not in body, "签名里仍残留 cache_fn(i)"
 
 # 倒序映射本身：唯一实现在 cache_states.indexes，必须是 count - pos + 1
-cs = (root / "xread/core/cache_states.lua").read_text(encoding="utf-8")
+cs = __import__("xread_contract").resolve_path("xread/core/cache_states.lua", root).read_text(encoding="utf-8")
 assert "count - pos + 1" in cs, "快照里的倒序映射丢了（应为 count - pos + 1）"
 assert "desc and" in cs, "快照没按 desc 分支"
 

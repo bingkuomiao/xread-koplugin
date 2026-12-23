@@ -13,8 +13,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 paths = read("xread/core/paths.lua")
 main = read("main.lua")
@@ -32,7 +31,7 @@ assert "Paths.wallpaperDir()" in main, "main.lua 启动时未引用壁纸目录"
 assert "util.makePath(Paths.wallpaperDir())" in main, "main.lua 未 makePath 创建壁纸目录"
 
 # 3) 版本号
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 print("0775_contracts=1")
 PY

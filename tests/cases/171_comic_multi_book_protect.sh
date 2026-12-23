@@ -87,7 +87,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-s = (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8")
+s = __import__("xread_contract").resolve_path("xread/feature/cache/comic_open.lua", root).read_text(encoding="utf-8")
 checks = {
     "本地话号并入": "P.ReadIndex.indices(P.BOOK_DIR)" in s,
     "磁盘兜底并入": "P.ComicCache.recentIndexByStem(P.BOOK_DIR)" in s,

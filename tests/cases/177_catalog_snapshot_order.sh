@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = (root / "xread/book/catalog_view.lua").read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8")
 i_calc = cv.find("local is_comic = LocalUtil.isComic(self.book)")
 i_set = cv.find("self._book_is_comic = is_comic")
 i_sig = cv.find("self._cache_sig = self:_cacheSignature()")
@@ -38,7 +38,7 @@ assert "if self._cache_states then" in cv, "快照存在性判断丢了"
 assert "state = self.cache_fn(bi, self._book_is_comic) or nil" in cv, (
     "没有快照时的回退分支丢了（外部直接调用时仍要能算）")
 
-ch = (root / "xread/cache/chapter_cache.lua").read_text(encoding="utf-8")
+ch = __import__("xread_contract").resolve_path("xread/cache/chapter_cache.lua", root).read_text(encoding="utf-8")
 assert "return n_removed, #list - n_removed" in ch, "trimBook 第二返回值未改为 #list - n_removed"
 assert "#list - #drop" not in ch, "trimBook 仍在用计划数 #drop 充实际删除数"
 print("OK")

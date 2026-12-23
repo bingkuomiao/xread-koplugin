@@ -12,10 +12,10 @@ root = Path(sys.argv[1])
 
 def read(rel):
     if rel.endswith("feature_quick_actions.lua"):
-        qdir = root / "xread" / "quick"
-        return ((root / rel).read_text(encoding="utf-8") + "\n"
+        qdir = __import__("xread_contract").resolve_path("xread/quick", root)
+        return (__import__("xread_contract").read_text(rel, root) + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(qdir.glob("*.lua"))))
-    return (root / rel).read_text(encoding="utf-8")
+    return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta.lua")
 ver = meta.split('version = "')[1].split('"')[0]
@@ -56,7 +56,7 @@ qa = read("xread/feature/feature_quick_actions.lua")
 assert qa.count("on_swipe_back = function()") >= 1 and "self._local_back" in qa, \
     "本地书架退回首页回调丢失"
 # 0.6.279：旧版书架（shelf_grid.lua / showShelfGrid）已删除，只剩 miui 整页书架一条路
-assert not (root / "xread/shelf_grid.lua").exists(), "旧版书架文件仍在包里"
+assert not __import__("xread_contract").resolve_path("xread/shelf_grid.lua", root).exists(), "旧版书架文件仍在包里"
 cp = read("xread/cache/cover_pipeline.lua")
 assert "function XRead:showShelfGrid" not in cp, "showShelfGrid 入口未删除"
 assert "XREAD_SHELF_LEGACY" not in read("xread/book/bookshelf_view.lua"), "旧版回退开关仍在"

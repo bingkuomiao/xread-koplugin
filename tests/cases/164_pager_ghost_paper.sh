@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-st = (root / "xread/uikit/states.lua").read_text(encoding="utf-8")
+st = __import__("xread_contract").resolve_path("xread/uikit/states.lua", root).read_text(encoding="utf-8")
 start = st.index('elseif state == "disabled" then')
 block = st[start:start + 400]
 assert 'if kind ~= "ghost" then bg_role = bg_role or "surface_alt" end' in block, \
@@ -21,12 +21,12 @@ assert 'if kind ~= "ghost" then bg_role = bg_role or "surface_alt" end' in block
 assert "ghost" in block, "disabled 分支没区分 ghost"
 
 # 箭头必须仍是 ghost（改回 secondary 就又会有底）
-pg = (root / "xread/uikit/pager.lua").read_text(encoding="utf-8")
+pg = __import__("xread_contract").resolve_path("xread/uikit/pager.lua", root).read_text(encoding="utf-8")
 assert 'kind = "ghost"' in pg, "分页箭头不再是 ghost kind"
 assert "Prims.button(glyph, arrow_w, height" in pg, "分页箭头没走 Prims.button"
 
 # 0.6.291 的按钮排纸白底不许回归（159 守的是这条）
-cr = (root / "xread/home/cards.lua").read_text(encoding="utf-8")
+cr = __import__("xread_contract").resolve_path("xread/home/cards.lua", root).read_text(encoding="utf-8")
 start = cr.index("local function action_bar(")
 body = cr[start:start + 1200]
 assert "0.6.291" in body and "background = Blitbuffer.COLOR_WHITE" in body, \

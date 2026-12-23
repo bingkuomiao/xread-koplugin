@@ -13,13 +13,13 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-card = (root / "xread/uikit/dialog_card.lua").read_text(encoding="utf-8")
+card = __import__("xread_contract").resolve_path("xread/uikit/dialog_card.lua", root).read_text(encoding="utf-8")
 build = card[card.index("function Card:_build"):card.index("function Card:_redrawAfterRebuild")]
 assert "self._card_frame:getSize()" in build, "卡片刷新矩形未按 FrameContainer 实际外框计算"
 assert "local rw = (ok_frame and frame_size and tonumber(frame_size.w))" in build, "未读取实际外框宽度"
 assert "local rw, rh = self.card_w, self._card_h" not in build, "仍在用不含边框的 card_w 计算刷新矩形"
-meta = (root / "_meta.lua").read_text(encoding="utf-8")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
+meta = __import__("xread_contract").resolve_path("_meta.lua", root).read_text(encoding="utf-8")
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/uikit/dialog_card.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],

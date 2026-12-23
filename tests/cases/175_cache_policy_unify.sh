@@ -160,9 +160,9 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-jc = (root / "xread/data/json_cache.lua").read_text(encoding="utf-8")
-cc = (root / "xread/cache/comic_cache.lua").read_text(encoding="utf-8")
-ch = (root / "xread/cache/chapter_cache.lua").read_text(encoding="utf-8")
+jc = __import__("xread_contract").resolve_path("xread/data/json_cache.lua", root).read_text(encoding="utf-8")
+cc = __import__("xread_contract").resolve_path("xread/cache/comic_cache.lua", root).read_text(encoding="utf-8")
+ch = __import__("xread_contract").resolve_path("xread/cache/chapter_cache.lua", root).read_text(encoding="utf-8")
 checks = {
     "窗口唯一实现": "function M.window(kind, center, opts)" in jc
         and 'if kind == "chapter" then' in jc
@@ -181,7 +181,7 @@ checks = {
     # 窗口形状在 json_cache 定义一次，comic_cache 转供，comic_open 只传 ahead
     "漫画窗口转供": 'return JC.window("issue", reading, { ahead = ahead })' in cc,
     "漫画窗口委托": "ComicCache.readingWindow(reading, ahead)"
-        in (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8"),
+        in __import__("xread_contract").resolve_path("xread/feature/cache/comic_open.lua", root).read_text(encoding="utf-8"),
     "小说窗口走共用": 'JC.window("chapter", around, { window = window })' in ch,
     "小说淘汰走共用": "JC.plan_evict(list, { protect = keep, keep = 0, limit = math.huge })" in ch,
     "小说不再自己算窗口": "math.abs(idx - around) > window" not in ch,
@@ -190,9 +190,9 @@ checks = {
     "节流判定共用": "function M.throttle(state, key, now, force, gap)" in jc
         and "M.trimGate = JC.throttle" in cc,
     "漫画调用节流": "P.ComicCache.trimGate(gate, stem, now, force, TRIM_GAP)"
-        in (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8"),
+        in __import__("xread_contract").resolve_path("xread/feature/cache/comic_open.lua", root).read_text(encoding="utf-8"),
     "关书强制回收": "comic_open.trimCache(self, SHARED.book, idx, true)"
-        in (root / "xread/quick/close.lua").read_text(encoding="utf-8"),
+        in __import__("xread_contract").resolve_path("xread/quick/close.lua", root).read_text(encoding="utf-8"),
 }
 bad = [k for k, v in checks.items() if not v]
 for k in bad:

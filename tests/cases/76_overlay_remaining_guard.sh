@@ -12,8 +12,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 quick = read("xread/reader/quick_panel.lua")
 ui = read("xread/reader/reader_toolbar_ui.lua")

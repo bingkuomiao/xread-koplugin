@@ -10,8 +10,7 @@ import re, sys, subprocess
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 def chunk(s, start, end, from_start=0):
     i = s.index(start, from_start)

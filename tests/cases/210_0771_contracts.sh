@@ -13,8 +13,7 @@ import subprocess, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 wifi = read("xread/panels/wifi_info.lua")
 assert 'title = _("网络信息")' not in wifi, "仍保留「网络信息」分组小标题"

@@ -14,14 +14,14 @@ root = Path(sys.argv[1])
 
 def read(rel):
     if rel.endswith("home/home_view.lua"):
-        hdir = root / "xread" / "home"
-        return ((root / rel).read_text(encoding="utf-8") + "\n"
+        hdir = __import__("xread_contract").resolve_path("xread/home", root)
+        return (__import__("xread_contract").read_text(rel, root) + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(hdir.glob("*.lua"))))
     if rel.endswith("feature_quick_actions.lua"):
-        qdir = root / "xread" / "quick"
-        return ((root / rel).read_text(encoding="utf-8") + "\n"
+        qdir = __import__("xread_contract").resolve_path("xread/quick", root)
+        return (__import__("xread_contract").read_text(rel, root) + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(qdir.glob("*.lua"))))
-    return (root / rel).read_text(encoding="utf-8")
+    return __import__("xread_contract").read_text(rel, root)
 
 more = read("xread/menus/more.lua")
 panel = read("xread/panels/more_panel.lua")

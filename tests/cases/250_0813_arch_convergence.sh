@@ -11,18 +11,17 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 
-def read(rel):
-    return (root / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 META = read("_meta.lua")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in META, "版本号未推进到 0.8.21"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in META, "版本号与 _meta.lua 不一致"
 
 moved = ("layout", "ui_common", "overlay", "dialog_card", "card_autotest")
 for name in moved:
     assert (root / "xread/uikit" / (name + ".lua")).is_file(), "uikit 缺少迁移模块: " + name
     assert not (root / "xread/panels" / (name + ".lua")).exists(), "panels 仍残留旧路径: " + name
 # 0.8.56：card_text 单消费者叶子已内联进 dialog_card，不再保留独立模块
-assert not (root / "xread/uikit/card_text.lua").exists(), "card_text 已内联删除"
+assert not __import__("xread_contract").resolve_path("xread/uikit/card_text.lua", root).exists(), "card_text 已内联删除"
 assert "local CardText = {}" in read("xread/uikit/dialog_card.lua") and "CardText.wrapText" in read("xread/uikit/dialog_card.lua"), "dialog_card 未承接 card_text"
 
 old_strings = ["xread.panels." + n for n in list(moved) + ["card_text"]] + ["xread/panels/" + n + ".lua" for n in list(moved) + ["card_text"]]
@@ -35,8 +34,8 @@ for p in root.glob("xread/uikit/**/*.lua"):
     text = p.read_text(encoding="utf-8", errors="ignore")
     assert 'xread.panels.' not in text and 'xread/panels/' not in text, f"uikit 仍反向依赖 panels: {p.relative_to(root)}"
 
-assert not (root / "xread/menus/json.lua").exists(), "死模块 menus/json.lua 未删除"
-assert not (root / "xread/core/wall_clock.lua").exists(), "已合并的 core/wall_clock.lua 未删除"
+assert not __import__("xread_contract").resolve_path("xread/menus/json.lua", root).exists(), "死模块 menus/json.lua 未删除"
+assert not __import__("xread_contract").resolve_path("xread/core/wall_clock.lua", root).exists(), "已合并的 core/wall_clock.lua 未删除"
 for p in list(root.glob("xread/**/*.lua")) + [root / "main.lua", root / "dev/autotest_home_flow.lua"]:
     text = p.read_text(encoding="utf-8", errors="ignore")
     assert "xread.core.wall_clock" not in text, f"{p.relative_to(root)} 仍引用 wall_clock"

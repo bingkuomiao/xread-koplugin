@@ -11,7 +11,7 @@ from pathlib import Path
 
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) 书内偏好 getter/setter 不再挂在 XRead 上；面板与 feature 各自内联同口径读取
 book_panel = read("xread/panels/book_settings_panel.lua")

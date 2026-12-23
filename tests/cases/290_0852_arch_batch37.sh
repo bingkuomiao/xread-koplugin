@@ -14,7 +14,7 @@ from xread_baseline import BASELINE, VERSION, VERSION_LINE
 
 plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
-def read(rel): return (plugin / rel).read_text(encoding="utf-8")
+def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) 版本与基线集中化：版本来自 _meta.lua，阈值来自 baseline.json
 meta = read("_meta.lua")
@@ -27,18 +27,18 @@ for token in ("XREAD_VERSION_LINE", "PYTHONPATH", "baseline.json"):
 assert int(os.environ["XREAD_DEP_EDGES_MAX"]) == BASELINE["dep_edges_max"]
 assert int(os.environ["XREAD_XREAD_METHODS_MAX"]) == BASELINE["xread_methods_max"]
 
-# 2) 70 个历史用例不再手写版本断言
+# 2) 历史用例不再手写当前版本断言或过期「版本号未推进到 x.y.z」消息（版本唯一来源 _meta.lua）
 hard = []
+cmp_re = re.compile(r'(?:VERSION|XREAD_VERSION|version|ver)\s*(?:==|!=)\s*["\']\d+\.\d+\.\d+["\']')
+stale_re = re.compile(r'版本号未推进到\s*0\.\d+\.\d+')
 for p in sorted((root / "tests/cases").glob("*.sh")):
-    if p.name == "290_0852_arch_batch37.sh":
-        continue
     for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
         s = line.strip()
         if s.startswith("#"):
             continue
-        if "version =" in line and ("assert" in line or "need(" in line) and "0.8." in line:
+        if cmp_re.search(line) or stale_re.search(line):
             hard.append(f"{p.name}:{i}")
-assert not hard, "用例仍手写版本断言: " + ", ".join(hard[:5])
+assert not hard, "用例仍手写当前版本断言或过期版本消息: " + ", ".join(hard[:5])
 
 # 3) 核心棘轮用例已改为读取 baseline
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
@@ -78,7 +78,7 @@ lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"], f"生产文件数异常: {len(prod)}"
 assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], f"生产行数超基线: {lines}"
 mods = {}
-for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(plugin / "main.lua")]:
+for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main.lua", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
     mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
 edges = set()

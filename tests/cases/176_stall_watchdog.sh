@@ -73,8 +73,8 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import re, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-perf = (root / "xread/core/perf.lua").read_text(encoding="utf-8")
-main = (root / "main.lua").read_text(encoding="utf-8")
+perf = __import__("xread_contract").resolve_path("xread/core/perf.lua", root).read_text(encoding="utf-8")
+main = __import__("xread_contract").resolve_path("main.lua", root).read_text(encoding="utf-8")
 
 def check(cond, msg):
     if not cond:

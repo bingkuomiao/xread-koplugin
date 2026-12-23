@@ -26,8 +26,7 @@ def check(cond, msg):
         print('FAIL: ' + msg)
         sys.exit(1)
 
-def read(rel):
-    return (root / rel).read_text(encoding='utf-8')
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 metrics = read('xread/core/metrics.lua')
 # 0.8.4：clamp 叶子下沉到 core.metrics，切断 uikit->ui 两条跨层依赖；且该叶子仍零依赖、不碰 device/ui。

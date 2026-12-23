@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.57**，254 个文件（其中 Lua 162 个；`xread/` 下 160 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.59**，255 个文件（其中 Lua 163 个；`xread/` 下 161 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -14,7 +14,7 @@ xread-koplugin/
   doc/                 文档目录：README / 热更新说明 / WSL1·WSL2 测试指南 / 开书进度与输入治理 / 漫画缓存改造方案 / 开书与开漫画性能分析 / 性能优化总结
   tests/               全量回归：cases + lib + perf（reports 不入库）
   xread.koplugin/      插件源码
-    main.lua             入口装配（325 行）：只挂菜单、生命周期与转发
+    main.lua             入口装配（340 行）：只挂菜单、生命周期与转发
     _meta.lua            版本号唯一来源
     xread/
       core/              零件层：plugin_host（装配面）、poll / timer / plog / paths / json、
@@ -46,6 +46,10 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.59 测试契约与版本号/文件路径解耦（2026-12-23）：① 新增 `tests/contracts/paths.json`（schema=1，163 个生产模块稳定契约 ID → 当前路径，9061 B）与 `tests/lib/xread_contract.py`（`load_modules`/`plugin_dir`/`normalize_key`/`is_module_key`/`resolve_rel`/`resolve_path`/`read_text`/`exists`/`line_count`/`module_files`），`tests/lib/common.sh` 导出 `XREAD_CONTRACT_MANIFEST` 并新增 `xread_src`；② 约 120 个测试文件迁移 115 处 `read(rel)` 辅助函数与 104 处直接路径表达式（含 6 个自定义分支与 `196_frontlight_brightness.sh`），修复正则误改的 4 处 `str(plugin / "main.lua")`；③ 71 处过期版本失败消息统一为「版本号与 _meta.lua 不一致」，`295/296` 不再断言 `VERSION == "0.8.58"` 而只校验 `VERSION_LINE in read("_meta.lua")`，`293/294/295/296` 去除 `BASELINE[...] == 数字`、`prod_files == 162`、`prod_lines_baseline == 39967`、`dep_edges_max == 667` 等双重硬编码；④ `tests/baseline.json` 新增 `legacy_test_read_defs_max=0`、`test_path_literals_max=2150`；`TC-290` 扫描全部测试捕获硬编码版本与过期版本消息；新增 `TC-297` 守护版本唯一来源、manifest 覆盖 163 文件、alias 解析、迁移棘轮与零硬编码；⑤ 生产指标保持 163 文件 / 39952 行、依赖边 667、环 0、矩阵 violations=0、服务 34、`XRead:` 方法 7、`panels↔uikit=19/0`、`main.lua` 340 行；全量 `bash -n` 与 207 段嵌入 Python `ast.parse` 通过，lint 全通过，定向 PASS 含 `297/290/295/296/293/294/58/78/243/09_syntax/41/93/289/48/209/142/60/10_package_consistency/41_build_reproducible`，按用户指令未执行全量回归（历史 `106`、`280` 存在既有断言过期失败未修）；⑥ 发布 `release/0.8.59/v1/`（stamp `20261223-2108`，`REPRODUCIBLE`），tar `576553 B` md5 `ea4df7fddd89047f42bb58ed9b414cb4`、`.tar.gz.md5` 33 B md5 `9621763dbc2fba3b8b4558ae017698d1`、zip `709738 B` md5 `45640d7f9275f20dac6147530ee6589a`、`.zip.md5` 33 B md5 `5abf438e0c3c39a0d69965706ea94dbf`、`filelist.json` 292 B md5 `ec99e1a4a22df3213fdb7ed98b307477`；部署后 `10_package_consistency` PASS；NAS 与飞书 koplugin 五件上传并回拉 MD5 一致（飞书 token：tar `LcufbIcPco3Y7IxTjNgcWEuu6En`、tar.md5 `ULqkblr8Do2fIUx475qcS3PZ6id`、zip `YZArb3VVkobzHVxJpXvcFKJQ6F5`、zip.md5 `Zq0GbDvCgofN8UxI4eSce7Ax6Pb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；架构分析文档更新为《xread-0.8.59-架构分析.md》；按用户指令暂不推送 GitHub。
+
+0.8.58 统一页面生命周期协议 + 共享状态/异步任务收口（2026-12-23）：新增 `xread/core/lifecycle.lua`（113 行）并注册 `SHARED.services.lifecycle`（服务总数 34），提供页面/会话 scope 的 `open/current/acquire/alive/bind/add_cleanup/close/close_key/close_all/suspend/resume/stats/epoch`，关闭时递归关闭子 scope 并逆序执行 cleanup，全局 epoch 使旧 scope 与迟到回调自动失效；`core/timer.lua`、`core/poll.lua`、`core/subproc.lua`、`net/async_http.lua` 支持 scope 绑定清理；接入 `main.lua`、开书/切章/预取/后台缓存/关书/首页/目录/漫画/自动休眠链路，并删除 `session/deps.lua` 未使用的 `BackendProbe`/`Context` 抵消新增边；生产 Lua 163 文件 / 39952 行、静态依赖边 667、依赖环 0、矩阵 violations=0、`XRead:` 方法 7；新增 `TC-296`，定向静态与运行时 `02_reading_open`/`04_catalog`/`06_home` PASS，未执行全量回归；发布 `release/0.8.58/v1/`（stamp `20261223-2043`，`REPRODUCIBLE`），NAS 与飞书 koplugin 五件已上传并回拉校验一致。
 
 0.8.57 真机崩溃修复 + XRead 薄适配器运行时状态服务化（2026-12-23）：① 修复点封面进入正文后 `LineWidget`/`logger`/`chapters` 三处 nil 崩溃；② 新增 `SHARED.services.plugin_runtime`，将 `settings`/`client`/`cover_cache`/`chapter_cache`/`meta_cache`/`_scheduleIdle` 从 XRead 实例迁入运行时服务，XRead 仅保留 7 个 KOReader 生命周期入口；③ 生产 Lua 162 文件 / 39967 行，静态依赖边 667、依赖环 0、服务 33、`XRead:` 方法 7；④ 新增 `tests/cases/295_0857_hotfix_runtime_shim.sh`，定向 PASS（未执行全量回归）；⑤ 发布 `release/0.8.57/v1/`（stamp `20261223-1925`，`REPRODUCIBLE`），NAS 与飞书 koplugin 五件上传并回拉 MD5 一致，暂不推送 GitHub。
 
@@ -117,7 +121,7 @@ xread-koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器。WSL1（无 VT-x）见 `doc/WSL1模拟测试指南.md`，WSL2 见 `doc/WSL2模拟测试指南.md`。
 
-仓库自带全量回归：`tests/` 下 **293 个 case**，其中 291 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
+仓库自带全量回归：`tests/` 下 **294 个 case**，其中 292 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
 
 ```bash
 cd tests

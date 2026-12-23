@@ -23,8 +23,7 @@ def check(cond, msg):
         print('FAIL: ' + msg)
         sys.exit(1)
 
-def read(rel):
-    return (root / rel).read_text(encoding='utf-8')
+def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 poll = read('xread/core/poll.lua')
 check('function M.every(interval, step, first, scope)' in poll, 'poll.lua 未提供 M.every(interval, step, first, scope)')
