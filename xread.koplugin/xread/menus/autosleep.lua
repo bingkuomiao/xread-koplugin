@@ -32,6 +32,18 @@ local runtime = {
     last_input = 0,
     cover_checked = false,
 }
+
+local function settings_service() return runtime and runtime.shared and runtime.shared.services and runtime.shared.services.settings_log or nil end
+local function setting_value(plugin, key)
+    local svc = settings_service()
+    if not plugin or not svc or type(svc.getSetting) ~= "function" then return nil end
+    local ok, v = Safe.probe(svc.getSetting, plugin, key)
+    return ok and v or nil
+end
+local function save_setting(plugin, key, value)
+    local svc = settings_service()
+    if plugin and svc and type(svc.saveSetting) == "function" then Safe.safe(svc.saveSetting, plugin, key, value) end
+end
 local function clock()
     local ok, v = Safe.probe(function() return UIManager:getElapsedTimeSinceBoot() end)
     if ok and tonumber(v) then return tonumber(v) end
@@ -40,12 +52,6 @@ end
 local function pinlock_module()
     local ok, mod = Safe.probe(require, "xread.menus.pinlock")
     if ok and type(mod) == "table" then return mod end
-    return nil
-end
-local function setting_value(plugin, key)
-    if not plugin or type(plugin.getSetting) ~= "function" then return nil end
-    local ok, v = Safe.probe(plugin.getSetting, plugin, key, nil)
-    if ok then return v end
     return nil
 end
 --- 0.7.91：选项固定为 0/1/5/15/30；旧版 10 分钟档已移除，读到时按 15 分钟归一。
@@ -187,9 +193,7 @@ function M.set_cover_enabled(plugin, on)
     end
     local p = powerd()
     local ok = Safe.probe(function() p:onToggleHallSensor(on) end)
-    if ok and plugin and type(plugin.saveSetting) == "function" then
-        Safe.safe(plugin.saveSetting, plugin, "cover_sleep_enabled_088", on)
-    end
+    if ok then save_setting(plugin, "cover_sleep_enabled_088", on) end
     Plog.dlog("autosleep", "cover_set supported=1 on=%s ok=%s", tostring(on), tostring(ok))
     return ok
 end
@@ -205,9 +209,7 @@ function M.ensure_cover_events(plugin)
         return cur
     end
     local enabled = M.set_cover_enabled(plugin, true)
-    if plugin and type(plugin.saveSetting) == "function" then
-        Safe.safe(plugin.saveSetting, plugin, "cover_sleep_default_0788", true)
-    end
+    save_setting(plugin, "cover_sleep_default_0788", true)
     Plog.dlog("autosleep", "cover supported=1 enabled=%s action=enable", tostring(enabled))
     return enabled
 end
@@ -263,9 +265,7 @@ function M.set_idle_minutes(plugin, minutes)
     if minutes > M.MAX_IDLE_MINUTES then minutes = M.MAX_IDLE_MINUTES end
     minutes = math.floor(minutes + 0.5)
     local seconds = M.timeout_seconds(minutes)
-    if plugin and type(plugin.saveSetting) == "function" then
-        Safe.safe(plugin.saveSetting, plugin, "auto_sleep_minutes", minutes)
-    end
+    save_setting(plugin, "auto_sleep_minutes", minutes)
     local natives = collect_native()
     if #natives > 0 then
         apply_native_timeout(natives, seconds, clock())
@@ -288,14 +288,10 @@ local function defaults_once(plugin)
         if not had_enabled then
             M.set_idle_minutes(plugin, M.DEFAULT_IDLE_MINUTES)
         end
-        if plugin and type(plugin.saveSetting) == "function" then
-            Safe.safe(plugin.saveSetting, plugin, "idle_sleep_default_0788", true)
-        end
+        save_setting(plugin, "idle_sleep_default_0788", true)
         Plog.dlog("autosleep", "idle_default native=1 had_enabled=%s", tostring(had_enabled))
     else
-        if plugin and type(plugin.saveSetting) == "function" then
-            Safe.safe(plugin.saveSetting, plugin, "idle_sleep_default_0788", true)
-        end
+        save_setting(plugin, "idle_sleep_default_0788", true)
         Plog.dlog("autosleep", "idle_default native=0 source=fallback")
     end
 end

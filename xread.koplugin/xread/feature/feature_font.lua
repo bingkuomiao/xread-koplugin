@@ -19,7 +19,7 @@ function M.setup(env)
     local SHARED, api = env.SHARED, {}
     SHARED.services.font = api
     function api.fontSizePref(self)
-        local v = tonumber(self:getSetting("font_size", tostring(FONT_SIZE_DEFAULT)))
+        local v = tonumber(SHARED.services.settings_log.getSetting(self, "font_size", tostring(FONT_SIZE_DEFAULT)))
         if not v then v = FONT_SIZE_DEFAULT end
         if v < 12 then v = 12 end
         if v > 255 then v = 255 end
@@ -32,7 +32,7 @@ function M.setup(env)
         if v < 12 then v = 12 end
         if v > 255 then v = 255 end
         if math.abs(v - api.fontSizePref(self)) < 0.01 then return end
-        self:saveSetting("font_size", tostring(v))
+        SHARED.services.settings_log.saveSetting(self, "font_size", tostring(v))
         Plog.dlog("font_pref", "set size=%s", tostring(v))
     end
     --- 把插件记住的字号应用到当前文档（不等价于 KOReader 原生菜单里的改字号）

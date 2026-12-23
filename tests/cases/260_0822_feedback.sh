@@ -13,7 +13,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel):
     return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.45"' in read("_meta.lua"), "版本号未推进到 0.8.22"
+assert 'version = "0.8.46"' in read("_meta.lua"), "版本号未推进到 0.8.22"
 
 # 1) 关于本机：屏幕分辨率 -> 屏幕信息
 upd = read("xread/menus/update.lua")
@@ -79,12 +79,12 @@ for txt in ('_("上滑翻页")', '_("下滑翻页")'):
 assert 'setLabel((up and "● " or "○ ") .. _("上滑翻页"))' in bsp, "目录管理首行选中态未更新"
 assert 'setLabel((not up and "● " or "○ ") .. _("下滑翻页"))' in bsp, "目录管理次行选中态未更新"
 assert "setSelected(up)" in bsp and "setSelected(not up)" in bsp, "目录管理选中行未同步灰底"
-assert 'saveSetting("catalog_swipe", mode)' in bsp, "目录管理设置未持久化"
+assert 'saveSetting(self, "catalog_swipe", mode)' in bsp, "目录管理设置未持久化"
 cv = read("xread/book/catalog_view.lua")
 assert "swipe_reverse = false" in cv, "CatalogView 缺少目录反向滑动开关"
 assert 'if self.swipe_reverse == true then step = -step end' in cv, "目录滑动未按方向设置计算翻页"
 hc = read("xread/host/catalog.lua")
-assert 'getSetting("catalog_swipe", "up_prev")' in hc and '== "down_prev"' in hc, "目录页打开时未读取目录翻页设置"
+assert 'getSetting(self, "catalog_swipe", "up_prev")' in hc and '== "down_prev"' in hc, "目录页打开时未读取目录翻页设置"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/update.lua", "xread/reader/reader_toolbar_ui.lua",

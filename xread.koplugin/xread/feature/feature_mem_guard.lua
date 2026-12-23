@@ -16,8 +16,8 @@ M.HARD_MB = 260
 function M.guard_now(self, ctx, tag, soft_override, hard_override)
     local guard, SHARED = ctx.guard, ctx.SHARED
     local MEM_SOFT_MB, MEM_HARD_MB = M.SOFT_MB, M.HARD_MB
-    local soft = tonumber(soft_override) or tonumber(self:getSetting("mem_soft_mb", tostring(MEM_SOFT_MB))) or MEM_SOFT_MB
-    local hard = tonumber(hard_override) or tonumber(self:getSetting("mem_hard_mb", tostring(MEM_HARD_MB))) or MEM_HARD_MB
+    local soft = tonumber(soft_override) or tonumber(SHARED.services.settings_log.getSetting(self, "mem_soft_mb", tostring(MEM_SOFT_MB))) or MEM_SOFT_MB
+    local hard = tonumber(hard_override) or tonumber(SHARED.services.settings_log.getSetting(self, "mem_hard_mb", tostring(MEM_HARD_MB))) or MEM_HARD_MB
     if hard <= soft then hard = soft + 40 end
     local before = collectgarbage("count") / 1024
     if before < soft then return before, false end
@@ -28,7 +28,7 @@ function M.guard_now(self, ctx, tag, soft_override, hard_override)
         guard(function()
             local cc = self.chapter_cache
             if cc and cc.gcSoon then
-                local limit = tonumber(self:getSetting("chapter_cache_mb", 64)) or 64
+                local limit = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_mb", 64)) or 64
                 local eff = (mid >= hard) and math.max(8, math.floor(limit / 4))
                     or math.max(16, math.floor(limit / 2))
                 cc:gcSoon(eff, nil, 0)

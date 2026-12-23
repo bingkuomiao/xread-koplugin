@@ -14,10 +14,12 @@ M.MAX_ATTEMPTS = 5
 M.COOLDOWN_SECONDS = 30
 M.COOLDOWN_TIMER = "pinlock.cooldown"
 M.BOOT_TIMER = "pinlock.boot"
+local shared_ref = nil
 function M.set_ui(deps)
     deps = deps or {}
     Repaint = deps.repaint or Repaint
     ScreenClass = deps.screen_class or ScreenClass
+    shared_ref = deps.shared or shared_ref
 end
 local runtime = {
     host = nil,
@@ -42,19 +44,18 @@ local runtime = {
     saver_held = false,
     bg_bb = nil, bg_from_saver = false, allow_saver_show = false,
 }
+local function settings_service() return shared_ref and shared_ref.services and shared_ref.services.settings_log or nil end
 local function plugin_get(plugin, key, default)
-    if plugin and type(plugin.getSetting) == "function" then
-        local ok, v = Safe.probe(plugin.getSetting, plugin, key, default)
+    local svc = settings_service()
+    if plugin and svc and type(svc.getSetting) == "function" then
+        local ok, v = Safe.probe(svc.getSetting, plugin, key, default)
         if ok and v ~= nil then return v end
     end
     return default
 end
 local function plugin_save(key, value)
-    local plugin = runtime.host
-    if plugin and type(plugin.saveSetting) == "function" then
-        local ok = Safe.safe(plugin.saveSetting, plugin, key, value)
-        return ok == true
-    end
+    local plugin, svc = runtime.host, settings_service()
+    if plugin and svc and type(svc.saveSetting) == "function" then return Safe.safe(svc.saveSetting, plugin, key, value) == true end
     return false
 end
 local function widget_shown(widget)

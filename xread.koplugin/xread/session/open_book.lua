@@ -65,7 +65,7 @@ end
 local function childCloudProgress(plugin, path)
     local ok, shelf, err_text = guard(function()
         local client = plugin.client
-        client:syncSettings(function(k, d) return plugin:getSetting(k, d) end, { detach = true })
+        client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(plugin, k, d) end, { detach = true })
         return client:getBookshelf(1, { timeout = 4 })
     end)
     if not ok or type(shelf) ~= "table" then
@@ -256,12 +256,12 @@ api.openBook = function(self, book, opts)
     self._last_open_book_url = tostring((book and book.bookUrl) or "")
     -- 0.7.21（P1）：同一本书重复打开时跳过 saveSetting —— 内部每次 flush 落盘
     -- 并记一条 setting 日志，值没变时反复写只增加开书路径上的同步 IO。
-    if tostring(self:getSetting("last_book_url") or "") ~= self._last_open_book_url then
-        self:saveSetting("last_book_url", self._last_open_book_url)
+    if tostring(SHARED.services.settings_log.getSetting(self, "last_book_url") or "") ~= self._last_open_book_url then
+        SHARED.services.settings_log.saveSetting(self, "last_book_url", self._last_open_book_url)
     end
     -- 目录：优先本地缓存。**过期也先用**——点书时为了目录新章节再等后端
     -- 重新抓一遍目录（几秒）是进书慢的主因；目录刷新改由后台静默补。
-    local ttl = tonumber(self:getSetting("catalog_ttl", "1800")) or 1800
+    local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
     local chapters = self.meta_cache:getChapters(book, ttl)
     local using_stale = false
     if not chapters then

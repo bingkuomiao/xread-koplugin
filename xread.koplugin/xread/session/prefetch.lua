@@ -37,7 +37,7 @@ function api._prefetchRecentChapters(self, books, visible)
     self._prefetch_generation = (self._prefetch_generation or 0) + 1
     -- 0.6.278：选取规则收口到 MetaCache:pickRecent（这里额外要求「有进度」，只预取正在读的那本）
     local target = self.meta_cache:pickRecent(books, nil, { only_started = true })
-    local ttl = tonumber(self:getSetting("catalog_ttl", "1800")) or 1800
+    local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
     -- 只问「新不新」，不把章节数组解出来：这一步在首页每次进入都会跑，
     -- 全量解码 4 本书 ≈ 90ms + 8MB 临时堆，而它的结论只是一个布尔值。
     if target and not self.meta_cache:hasFreshChapters(target, ttl) then
@@ -186,7 +186,7 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
             -- 往前固定 1 话（0.7.12 起与保护窗口 reading-1 对齐，开书也不再补前两话）。
             -- 越界多下的话会被 trim 立刻回收，反而把配置预取下来的那几话挤掉，
             -- 看起来就像「按配置预取失效了」。ctarget 只会是 index±1，这里是防御性边界。
-            local c_batch = tonumber(self:getSetting("comic_chapters", "2")) or 2
+            local c_batch = tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2
             local c_back = 1
             if ctarget then
                 if c_batch < 1 then

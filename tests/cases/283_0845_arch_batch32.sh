@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-283 0.8.45：架构第三十二批（feedback 4 个提示/调度方法迁入 SHARED.services.feedback）
+# TC-283 0.8.46：架构第三十二批（feedback 4 个提示/调度方法迁入 SHARED.services.feedback）
 CASE_ID="283_0845_arch_batch32"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-283 0.8.45 架构第三十二批提示与调度服务化"
+case_begin "TC-283 0.8.46 架构第三十二批提示与调度服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY2"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.45"' in read("_meta.lua"), "版本号未推进到 0.8.45"
+assert 'version = "0.8.46"' in read("_meta.lua"), "版本号未推进到 0.8.46"
 fb = read("xread/panels/feedback.lua")
 assert "local M, api = {}, {}" in fb, "feedback 未声明服务表 api"
 assert "env.SHARED.services.feedback = api" in fb, "feedback 服务未挂载"
@@ -53,14 +53,14 @@ assert "feedback" in svc and len(svc) >= 30, "服务命名空间异常: %d %s" %
 methods = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 17, "XRead 方法数反弹: %d" % methods
+assert methods <= 14, "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 17" in t58, "58 棘轮未收紧到 675/17"
+assert "len(edges) <= 675" in t58 and "methods <= 14" in t58, "58 棘轮未收紧到 675/17"
 for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
@@ -72,8 +72,8 @@ for rel in ("xread/panels/feedback.lua", "xread/menus/update.lua",
             "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
-print("arch_batch32_0845=1 xread_methods<=17 edges<=675 services=%d lines=%d" % (len(svc), lines))
+print("arch_batch32_0845=1 xread_methods<=14 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2
-[ "$?" -eq 0 ] || fail "0.8.45 架构第三十二批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.46 架构第三十二批契约未通过"
 
 case_finish

@@ -35,7 +35,7 @@ assert 'prev_to' in cache and 'start_index - 1' in cache, "开书未补当前话
 assert 'math.min(1, start_index - 1)' in cache, "开书往前预取未按 1 话对齐保护窗口"
 assert 'math.min(2, start_index - 1)' not in cache, "开书往前又回退成 2 话（窗口外散落包）"
 # 0.6.271（#5）：按页预取只许补在「配置的前后窗口」里，不能顶掉按配置的预缓存
-assert 'getSetting("comic_chapters", "2")' in seg, "按页预取未读 comic_chapters 配置"
+assert 'getSetting(self, "comic_chapters", "2")' in seg, "按页预取未读 comic_chapters 配置"
 assert 'ctarget > index + c_batch' in seg, "按页预取下界未受配置约束"
 assert 'ctarget < index - c_back' in seg, "按页预取上界未受配置约束"
 assert 'c_batch < 1 then' in seg, "配置关闭预取时按页预取未被禁用"

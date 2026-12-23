@@ -16,10 +16,10 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.45"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.46"' in meta, "版本号未推进到 0.7.92"
 
 home = read("xread/home/home_screen.lua")
-assert "Layout.shelf_grid(self:shelfLayoutMode())" in home, "首页未读取书架布局模式"
+assert "Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))" in home, "首页未读取书架布局模式"
 assert "local per_page = shelf_cols * shelf_home_rows" in home, "首页每页数量未按布局列数×首页行数计算"
 assert "shelf_columns = shelf_cols" in home, "首页未把列数传给布局层"
 

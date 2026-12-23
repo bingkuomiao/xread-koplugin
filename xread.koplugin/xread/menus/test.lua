@@ -103,7 +103,7 @@ function M.setup(env)
             else
                 level = key
             end
-            self:saveSetting("log_level", level or "")
+            SHARED.services.settings_log.saveSetting(self, "log_level", level or "")
             if level then
                 LogApi.logWrite("warn", "test", "===== 前端日志级别=%s =====", tostring(level))
             end
@@ -184,7 +184,7 @@ function M.setup(env)
             key = (key == "hide") and "hide" or "center"
             if from_click and key == open_current then return end
             open_current = key
-            self:saveSetting("open_progress", key)
+            SHARED.services.settings_log.saveSetting(self, "open_progress", key)
             Safe.safe(function() require("xread.uikit.engine_progress").set_mode(key) end)
             if open_btn then open_btn:setActive(key == "hide") end
             paint()

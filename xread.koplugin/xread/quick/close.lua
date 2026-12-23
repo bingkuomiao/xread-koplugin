@@ -147,13 +147,13 @@ function M.setup(env)
                     if idx then
                         guard(function()
                             cc:trimBook(SHARED.book, idx,
-                                tonumber(self:getSetting("chapter_cache_window", 20)) or 20)
+                                tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_window", 20)) or 20)
                         end)
                     end
                     guard(function()
-                        local ttl_days = tonumber(self:getSetting("chapter_ttl_days", 30)) or 30
+                        local ttl_days = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_ttl_days", 30)) or 30
                         local ttl_sec = ttl_days > 0 and (ttl_days * 86400) or 0
-                        cc:gcSoon(tonumber(self:getSetting("chapter_cache_mb", 64)) or 64, nil, ttl_sec)
+                        cc:gcSoon(tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_mb", 64)) or 64, nil, ttl_sec)
                     end)
                     -- 0.6.280：封面缓存也按上限回收（原来只按删书清，长期只增不减）
                     local cov = self.cover_cache

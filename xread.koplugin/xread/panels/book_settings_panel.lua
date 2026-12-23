@@ -14,12 +14,12 @@ local VerticalSpan = require("ui/widget/verticalspan")
 local MenuBuilder = require("xread.panels.menu_builder")
 local Repaint = require("xread.uikit.repaint")
 local M = {}
-local function prefStr(p, key, default) return tostring(p:getSetting(key, default) or default) end
+local function prefStr(p, key, default) return tostring(SHARED.services.settings_log.getSetting(p, key, default) or default) end
 local function paraIndentOn(p) return prefStr(p, "para_indent", "1") ~= "0" end
 local function fontBoldOn(p) return prefStr(p, "font_bold", "0") == "1" end
 local function syncExitOn(p) return prefStr(p, "sync_on_exit", "0") == "1" end
 local function zhMode(p) local v = prefStr(p, "zh_convert", "none"); return (v == "s" or v == "t") and v or "none" end
-local function setZhMode(p, key) local v = (key == "s" or key == "t") and key or "none"; p:saveSetting("zh_convert", v); SHARED.zh_mode = v end
+local function setZhMode(p, key) local v = (key == "s" or key == "t") and key or "none"; SHARED.services.settings_log.saveSetting(p, "zh_convert", v); SHARED.zh_mode = v end
 function M.show(self)
         if self._book_settings_dialog then
             Safe.safe(function() UIManager:close(self._book_settings_dialog) end)
@@ -86,15 +86,15 @@ function M.show(self)
             return r
         end
         local indent_row = toggleRow(_("段落缩进"), paraIndentOn(self), function()
-            self:saveSetting("para_indent", paraIndentOn(self) and "0" or "1")
+            SHARED.services.settings_log.saveSetting(self, "para_indent", paraIndentOn(self) and "0" or "1")
             Safe.safe(function() SHARED.services.book_settings.applyParaIndent(self) end); return paraIndentOn(self)
         end)
-        local footer_row = toggleRow(_("页尾页码"), tostring(self:getSetting("reader_footer", "1")) ~= "0", function()
-            local on = tostring(self:getSetting("reader_footer", "1")) ~= "0"
-            self:saveSetting("reader_footer", on and "0" or "1"); Safe.safe(function() SHARED.services.reader_footer._applyReaderFooter(self) end); return not on
+        local footer_row = toggleRow(_("页尾页码"), tostring(SHARED.services.settings_log.getSetting(self, "reader_footer", "1")) ~= "0", function()
+            local on = tostring(SHARED.services.settings_log.getSetting(self, "reader_footer", "1")) ~= "0"
+            SHARED.services.settings_log.saveSetting(self, "reader_footer", on and "0" or "1"); Safe.safe(function() SHARED.services.reader_footer._applyReaderFooter(self) end); return not on
         end)
         local function catalogSwipeMode()
-            return tostring(self:getSetting("catalog_swipe", "up_prev") or "up_prev") == "down_prev"
+            return tostring(SHARED.services.settings_log.getSetting(self, "catalog_swipe", "up_prev") or "up_prev") == "down_prev"
                 and "down_prev" or "up_prev"
         end
         local catalog_swipe_rows
@@ -109,7 +109,7 @@ function M.show(self)
         local function pickCatalogSwipe(mode)
             return function()
                 if catalogSwipeMode() == mode then return end
-                self:saveSetting("catalog_swipe", mode)
+                SHARED.services.settings_log.saveSetting(self, "catalog_swipe", mode)
                 refreshCatalogSwipeRows()
                 repaintDialog()
             end
@@ -199,7 +199,7 @@ function M.show(self)
         end, { arrow = true })
         local bold_row = toggleRow(_("字体加粗"), fontBoldOn(self), function()
             local on = fontBoldOn(self)
-            self:saveSetting("font_bold", on and "0" or "1")
+            SHARED.services.settings_log.saveSetting(self, "font_bold", on and "0" or "1")
             Safe.safe(function() SHARED.services.book_settings.applyFontBold(self, true) end)
             return not on
         end)
@@ -230,12 +230,12 @@ function M.show(self)
         end
         local enter_sync_row = toggleRow(_("进入拉取进度"), SHARED.services.book_settings.syncOnOpenEnabled(self), function()
             local on = SHARED.services.book_settings.syncOnOpenEnabled(self)
-            self:saveSetting("sync_on_open", on and "0" or "1")
+            SHARED.services.settings_log.saveSetting(self, "sync_on_open", on and "0" or "1")
             return not on
         end)
         local exit_sync_row = toggleRow(_("退出上传进度"), syncExitOn(self), function()
             local on = syncExitOn(self)
-            self:saveSetting("sync_on_exit", on and "0" or "1")
+            SHARED.services.settings_log.saveSetting(self, "sync_on_exit", on and "0" or "1")
             return not on
         end)
         local rows = VerticalGroup:new{ align = "left" }

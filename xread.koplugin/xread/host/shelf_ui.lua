@@ -38,7 +38,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     end
     local miui_books = BookMap.toShelfBooks(books, cover_paths)
     -- 0.7.82：书架布局在插件管理里可选 4x4 / 3x3，视图、分页、封面队列共用同一模式。
-    local shelf_mode = self:shelfLayoutMode()
+    local shelf_mode = SHARED.services.settings_log.shelfLayoutMode(self)
     Perf.mark("shelf_view_books")
     -- 0.6.227：MiuiShelf 在 onShow 里会发一次 on_page_changed，页码没变。
     -- 旧回调无条件 updateItems()，导致首屏 16 张卡完整重建第二次（实测 +42ms）。
@@ -174,7 +174,7 @@ function api.showBookCatalog(self, book, cover_path, page)
         end
     end
     SHARED.services.backend.runQuiet(self, function()
-        local ttl = tonumber(self:getSetting("catalog_ttl", "1800")) or 1800
+        local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
         local chapters = self.meta_cache:getChapters(book, ttl)
         if not chapters then
             chapters = self.client:getChapterList(book)

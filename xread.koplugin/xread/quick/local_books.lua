@@ -216,7 +216,7 @@ function M.setup(env)
             books = miui_books,
             title = _("本地书架"),
             page = 1,
-            layout_mode = self:shelfLayoutMode(),
+            layout_mode = SHARED.services.settings_log.shelfLayoutMode(self),
             show_actions = true,
             -- 本地书架只要封面：去掉「已下载 ✓」角标和等比缩放留下的空白行。
             plain_covers = true,

@@ -24,7 +24,7 @@ force = force[:force.find("function M.scheduleComicFooterPaint")]
 assert "footer:updateFooterText(true)" in force, "补画没有 force 重绘页脚"
 assert 'Repaint.setDirty(footer, "ui", footer_region(footer))' in force, "补画缺少 footer 区域 dirty"
 assert "is_comic" in force, "补画未限定漫画文档"
-assert 'getSetting("reader_footer", "1") == "0"' in force, "补画没有尊重页尾页码关闭设置"
+assert 'getSetting(self, "reader_footer", "1") == "0"' in force, "补画没有尊重页尾页码关闭设置"
 
 sched = footer[footer.find("function M.scheduleComicFooterPaint"):]
 assert "self._comic_footer_paint_gen" in sched, "补画调度没有代次保护"

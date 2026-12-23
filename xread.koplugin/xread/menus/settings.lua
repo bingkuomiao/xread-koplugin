@@ -22,13 +22,13 @@ function M.setup(env)
         local Blitbuffer = require("ffi/blitbuffer")
         local draft = self._settings_draft
         if not draft then
-            local depth = tostring(self:getSetting("cache_depth", "50") or "50")
+            local depth = tostring(SHARED.services.settings_log.getSetting(self, "cache_depth", "50") or "50")
             if depth ~= "all" and depth ~= "100" and depth ~= "none" then depth = "50" end
             draft = {
-                username = tostring(self:getSetting("username", "") or ""),
-                password = tostring(self:getSetting("password", "") or ""),
-                nickname = tostring(self:getSetting("nickname", "") or ""),
-                max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3,
+                username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or ""),
+                password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or ""),
+                nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or ""),
+                max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3,
                 cache_depth = depth,
             }
             self._settings_draft = draft
@@ -49,12 +49,12 @@ function M.setup(env)
         local face_desc = Font:getFace("cfont", 15)
         local dialog  -- forward
         local function saveDraft()
-            local old_username = self:getSetting("username", "")
-            local old_password = self:getSetting("password", "")
-            local old_address = self:getSetting("address", "")
-            self:saveSetting("nickname", draft.nickname)
-            self:saveSetting("username", draft.username)
-            self:saveSetting("password", draft.password)
+            local old_username = SHARED.services.settings_log.getSetting(self, "username", "")
+            local old_password = SHARED.services.settings_log.getSetting(self, "password", "")
+            local old_address = SHARED.services.settings_log.getSetting(self, "address", "")
+            SHARED.services.settings_log.saveSetting(self, "nickname", draft.nickname)
+            SHARED.services.settings_log.saveSetting(self, "username", draft.username)
+            SHARED.services.settings_log.saveSetting(self, "password", draft.password)
             SHARED.services.backend._syncCredentials(self, old_username, old_password, old_address, true)
         end
         local function closeSelf()
@@ -160,7 +160,7 @@ function M.setup(env)
                 function()
                     local prev_key = SHARED.services.page_mode.currentPageMode(self)
                     if prev_key == mode_key then return end
-                    self:saveSetting("page_mode", mode_key)
+                    SHARED.services.settings_log.saveSetting(self, "page_mode", mode_key)
                     Safe.safe(function() SHARED.services.page_mode.setupCenterTap(self) end)   -- 阅读中即时生效
                     for k, rr in pairs(page_rows_by_key) do
                         local hit = k == mode_key

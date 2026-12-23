@@ -129,7 +129,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 s = (root / "xread/feature/cache/comic_open.lua").read_text(encoding="utf-8")
 checks = {
-    "配置读取": 'getSetting("comic_chapters"' in s,
+    "配置读取": 'getSetting(self, "comic_chapters"' in s,
     # 0.7.15：窗口形状下沉到 json_cache.window(kind="issue")，comic_cache 转供，
     # 调用方只传 ahead（comic_open 不再直连 json_cache，避免新增依赖边）
     "窗口委托": "ComicCache.readingWindow(reading, ahead)" in s,

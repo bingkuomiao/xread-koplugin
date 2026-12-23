@@ -1,7 +1,7 @@
 #!/bin/bash
 # TC-57 默认正文字号（0.6.210 起）
 # 断言：没有 font_size 设置项时，fontSizePref 返回 23（0.7.70 起默认字号 23）。
-# 0.8.45 夹具修正：feature_font.setup 需要注入 SHARED（生产由 plugin_host 注入），
+# 0.8.46 夹具修正：feature_font.setup 需要注入 SHARED（生产由 plugin_host 注入），
 # 旧 autotest flow 未传 SHARED 已过期；改为与生产同口径的纯 Lua 单测。
 CASE_ID="57_font_default_18"
 source "$(dirname "$0")/../lib/common.sh"
@@ -32,7 +32,10 @@ local settings = {}
 function fake:getSetting(k, d) local v = settings[k]; if v == nil then return d end return v end
 function fake:saveSetting(k, v) settings[k] = v end
 function fake:dlog() end
-local shared = { services = {} }
+local shared = { services = { settings_log = {
+  getSetting = function(_, k, d) local v = settings[k]; if v == nil then return d end return v end,
+  saveSetting = function(_, k, v) settings[k] = v end,
+} } }
 FF.setup({ XRead = fake, SHARED = shared })
 local ok, v = pcall(function() return shared.services.font.fontSizePref(fake) end)
 print("font_default_unit ok=" .. tostring(ok) .. " value=" .. tostring(v))

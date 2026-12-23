@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-280 0.8.45：架构第三十批（menu_entries 7 个菜单入口/面板方法服务化）
+# TC-280 0.8.46：架构第三十批（menu_entries 7 个菜单入口/面板方法服务化）
 CASE_ID="280_0842_arch_batch30"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-280 0.8.45 架构第三十批菜单入口服务化"
+case_begin "TC-280 0.8.46 架构第三十批菜单入口服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY2"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.45"' in read("_meta.lua"), "版本号未推进到 0.8.45"
+assert 'version = "0.8.46"' in read("_meta.lua"), "版本号未推进到 0.8.46"
 
 assert "Shared.services.menu_entries = api" in read("xread/menus/account.lua"), "account 服务未挂载"
 assert "SHARED.services.menu_entries = entries" in read("xread/menus/cache.lua"), "cache 服务未挂载"
@@ -70,14 +70,14 @@ assert "menu_entries" in svc and len(svc) >= 28, \
 methods = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 17, "XRead 方法数反弹: %d" % methods
+assert methods <= 14, "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 17" in t58, "58 棘轮未收紧到 675/25"
+assert "len(edges) <= 675" in t58 and "methods <= 14" in t58, "58 棘轮未收紧到 675/25"
 for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
@@ -92,6 +92,6 @@ for rel in ("xread/menus/account.lua", "xread/menus/cache.lua", "xread/menus/mor
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch30_0842=1 xread_methods<=25 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2
-[ "$?" -eq 0 ] || fail "0.8.45 架构第三十批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.46 架构第三十批契约未通过"
 
 case_finish

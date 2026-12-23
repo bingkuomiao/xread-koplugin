@@ -325,7 +325,7 @@ function M.setup(env)
                 self.meta_cache:putShelf(books)
             end)
             -- 0.6.278：选书规则收口到 MetaCache:pickRecent（与 showHome 同一条实现，别再各写一份）
-            local last_url = self._last_open_book_url or self:getSetting("last_book_url", "")
+            local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
             local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
             local layout = Layout.shelf(1)
             local cover_paths = SHARED.services.cover.prepareCovers(self, { hero_book }, 1, 1, layout, true)

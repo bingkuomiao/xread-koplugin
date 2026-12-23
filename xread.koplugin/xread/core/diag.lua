@@ -362,13 +362,13 @@ local function uploadTargetOf(path, plugin)
     -- 后端地址/账号/密码与插件主设置同源：默认 address + 同一组 username/password，
     -- 避免日志上传和正文请求各用一套凭据。可用 diag_upload_url/diag_upload_auth 覆盖。
     -- 0.7.13：兜底地址跟着当前后端走（原来写死 192.168.31.51，换机器后诊断包传错地方）
-    local addr = plugin and plugin:getSetting("address", "http://192.168.31.65:7777")
+    local addr = plugin and SHARED.services.settings_log.getSetting(plugin, "address", "http://192.168.31.65:7777")
         or "http://192.168.31.65:7777"
-    local user = plugin and plugin:getSetting("username", "bingkuomiao") or "bingkuomiao"
-    local pass = plugin and plugin:getSetting("password", "12345678") or "12345678"
-    local url = plugin and plugin:getSetting("diag_upload_url", tostring(addr) .. "/reader3/webdav/diag/") or nil
+    local user = plugin and SHARED.services.settings_log.getSetting(plugin, "username", "bingkuomiao") or "bingkuomiao"
+    local pass = plugin and SHARED.services.settings_log.getSetting(plugin, "password", "12345678") or "12345678"
+    local url = plugin and SHARED.services.settings_log.getSetting(plugin, "diag_upload_url", tostring(addr) .. "/reader3/webdav/diag/") or nil
     if not url or tostring(url) == "" then return nil, nil, nil, "diag_upload_url 未配置" end
-    local auth = plugin and plugin:getSetting("diag_upload_auth", b64(tostring(user) .. ":" .. tostring(pass))) or nil
+    local auth = plugin and SHARED.services.settings_log.getSetting(plugin, "diag_upload_auth", b64(tostring(user) .. ":" .. tostring(pass))) or nil
     local name = tostring(path):match("[^/\\]+$") or "xread-diag.zip"
     if url:sub(-1) ~= "/" then url = url .. "/" end
     return url, url .. name, auth

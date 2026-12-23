@@ -75,7 +75,7 @@ methods = 0
 for rel in mods:
     t = (root / rel).read_text(encoding='utf-8')
     methods += len(re.findall(r'function XRead:[A-Za-z_]', t))
-check(methods <= 17, f'XRead: 方法数 {methods} 超过棘轮 17（0.8.45 架构收敛第三十二批：feedback 的提示/弹层判定/后台网络调度 4 个方法迁入 SHARED.services.feedback 后实测 17，只许降不许涨；0.8.44 架构收敛第三十一批：comic_open 的漫画预取/回收/延期补全/下载打开 4 个方法迁入 SHARED.services.comic_open 后实测 21，只许降不许涨；0.8.45 架构收敛第三十批：menus/account、cache、more、settings、test、update_wallpaper 与 panels/more_panel 的 7 个菜单入口/面板方法迁入 SHARED.services.menu_entries 后实测 25，只许降不许涨；0.8.41 架构收敛第二十九批：open_book 4 个开书/切书覆盖层方法与 open_chapter 3 个切章/占位填充方法迁入 SHARED.services.open_book / open_chapter 后实测 32，只许降不许涨；0.8.40 架构收敛第二十八批：quick/close 4 个关书方法与 reader_toolbar_ui 4 个工具栏 UI 方法迁入 SHARED.services.reader_close / toolbar_ui 后实测 39，只许降不许涨；0.8.39 架构收敛第二十七批：feature_home 8 个首页方法迁入 SHARED.services.home 后实测 47，只许降不许涨；0.8.38 架构收敛第二十六批：home_ticker 2 个心跳方法与 reader_page 1 个 chrome 刷新方法迁入 SHARED.services.home_ticker / reader_page 后实测 55，只许降不许涨；0.8.33 架构收敛第二十二批：bookshelf_view/shelf_ui 5 个书架构建与展示方法并入 SHARED.services.shelf 后实测 58，只许降不许涨；0.8.37 架构收敛第二十五批：menus/update 10 个更新/启动管理方法迁入 SHARED.services.update / boot 后实测 58，只许降不许涨；0.8.33 架构收敛第二十一批：cache_ops/remove/download 6 个整本缓存、删书与导出方法并入 SHARED.services.cache_ops 后实测 73，只许降不许涨；0.8.31 架构收敛第二十批：menus/server 4 个管理入口与 cache/cover_pipeline 4 个封面流水线方法分别并入既有 SHARED.services.server / SHARED.services.cover 后实测 79，只许降不许涨；0.8.33 架构收敛第十九批：net/backend 16 个方法迁入 SHARED.services.backend 后实测 87，只许降不许涨；0.8.29 架构收敛第十八批实测 103；0.8.33 架构收敛第十七批实测 115；0.8.33 架构收敛第十六批：页脚恢复/页脚应用/目录注入、漫画落点锁、后台缓存追更 12 个方法迁入 SHARED.services.reader_footer/comic_landing/bg_cache 后实测 130，只许降不许涨；0.8.26 架构收敛第十五批：同步/日志/字体/缓存/翻页/启动/内存/封面/地址 9 组服务迁出 XRead，移除 17 个方法后实测 142，只许降不许涨；0.8.25 架构收敛第十四批：日志服务 SHARED.services.settings_log 与书内设置服务 SHARED.services.book_settings 显式化，移除 9 个 XRead 方法后实测 159，只许降不许涨；0.8.24 架构收敛第十三批：书内偏好 getter/setter 内联、工具栏内部回调下沉为模块局部函数、删除死方法后实测 168，只许降不许涨；0.8.4 第八批下沉 traceStart/_traceLine 后实测 180，只许降不许涨）')
+check(methods <= 14, f'XRead: 方法数 {methods} 超过棘轮 14（0.8.46 架构收敛第三十三批：settings_log 的 getSetting/saveSetting/shelfLayoutMode 3 个设置读写方法迁入 SHARED.services.settings_log 后实测 14，只许降不许涨；0.8.45 架构收敛第三十二批：feedback 的提示/弹层判定/后台网络调度 4 个方法迁入 SHARED.services.feedback 后实测 17，只许降不许涨；0.8.44 架构收敛第三十一批：comic_open 的漫画预取/回收/延期补全/下载打开 4 个方法迁入 SHARED.services.comic_open 后实测 21，只许降不许涨；0.8.46 架构收敛第三十批：menus/account、cache、more、settings、test、update_wallpaper 与 panels/more_panel 的 7 个菜单入口/面板方法迁入 SHARED.services.menu_entries 后实测 25，只许降不许涨；0.8.41 架构收敛第二十九批：open_book 4 个开书/切书覆盖层方法与 open_chapter 3 个切章/占位填充方法迁入 SHARED.services.open_book / open_chapter 后实测 32，只许降不许涨；0.8.40 架构收敛第二十八批：quick/close 4 个关书方法与 reader_toolbar_ui 4 个工具栏 UI 方法迁入 SHARED.services.reader_close / toolbar_ui 后实测 39，只许降不许涨；0.8.39 架构收敛第二十七批：feature_home 8 个首页方法迁入 SHARED.services.home 后实测 47，只许降不许涨；0.8.38 架构收敛第二十六批：home_ticker 2 个心跳方法与 reader_page 1 个 chrome 刷新方法迁入 SHARED.services.home_ticker / reader_page 后实测 55，只许降不许涨；0.8.33 架构收敛第二十二批：bookshelf_view/shelf_ui 5 个书架构建与展示方法并入 SHARED.services.shelf 后实测 58，只许降不许涨；0.8.37 架构收敛第二十五批：menus/update 10 个更新/启动管理方法迁入 SHARED.services.update / boot 后实测 58，只许降不许涨；0.8.33 架构收敛第二十一批：cache_ops/remove/download 6 个整本缓存、删书与导出方法并入 SHARED.services.cache_ops 后实测 73，只许降不许涨；0.8.31 架构收敛第二十批：menus/server 4 个管理入口与 cache/cover_pipeline 4 个封面流水线方法分别并入既有 SHARED.services.server / SHARED.services.cover 后实测 79，只许降不许涨；0.8.33 架构收敛第十九批：net/backend 16 个方法迁入 SHARED.services.backend 后实测 87，只许降不许涨；0.8.29 架构收敛第十八批实测 103；0.8.33 架构收敛第十七批实测 115；0.8.33 架构收敛第十六批：页脚恢复/页脚应用/目录注入、漫画落点锁、后台缓存追更 12 个方法迁入 SHARED.services.reader_footer/comic_landing/bg_cache 后实测 130，只许降不许涨；0.8.26 架构收敛第十五批：同步/日志/字体/缓存/翻页/启动/内存/封面/地址 9 组服务迁出 XRead，移除 17 个方法后实测 142，只许降不许涨；0.8.25 架构收敛第十四批：日志服务 SHARED.services.settings_log 与书内设置服务 SHARED.services.book_settings 显式化，移除 9 个 XRead 方法后实测 159，只许降不许涨；0.8.24 架构收敛第十三批：书内偏好 getter/setter 内联、工具栏内部回调下沉为模块局部函数、删除死方法后实测 168，只许降不许涨；0.8.4 第八批下沉 traceStart/_traceLine 后实测 180，只许降不许涨）')
 # 0.6.246：不依赖 self 的 6 个方法已下沉，不得再以 XRead: 方法形式出现
 demoted = ('_cancelOpenBook', '_fetchChapterListAsync', 'openBook', '_closeSwitchOverlay',
            '_beginChapterSwitch', 'openAtChapter', '_watchPlaceholderFill',
@@ -83,6 +83,7 @@ demoted = ('_cancelOpenBook', '_fetchChapterListAsync', 'openBook', '_closeSwitc
     'showTestManage', 'syncWallpapers', 'showMoreListPanel',
     '_prefetchComicChapters', 'trimComicCache', '_comicExtendIfNeeded', 'downloadComicAndOpen',
            'showInfo', '_uiHasOverlay', '_spawnNetTask', '_scheduleNetJob',
+           'getSetting', 'saveSetting', 'shelfLayoutMode',
            'listExportedBooks', '_beginChapterTurn', '_endChapterTurn', '_toMiuiBooks',
            'endOfBookTailPlan', 'checkUpdateBest', 'debugLogPath', 'clearComicCache',
            '_globalNightOn', '_currentChapterPageRange', '_bgDirPrefetchCount',
@@ -119,7 +120,11 @@ for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
     for _n in demoted:
         check(('function XRead:%s(' % _n) not in _t, f'{_n} 仍是 XRead 方法（应已下沉为模块函数）')
         # 任意接收者的方法式调用都要消失（不只 self:，曾有 owner:_beginChapterTurn 这种写法）
-        _bad = re.findall(r'[A-Za-z_][A-Za-z0-9_]*:' + re.escape(_n) + r'\s*\(', _t)
+        # 设置读写类方法同时是 KOReader LuaSettings 的原生 API（s/G_reader_settings/settings/doc_settings:saveSetting），
+        # 这类合法接收者豁免；self/plugin/p 等旧 XRead 接收者仍禁止。
+        _bad = re.findall(r'([A-Za-z_][A-Za-z0-9_]*):' + re.escape(_n) + r'\s*\(', _t)
+        if _n in ('getSetting', 'saveSetting', 'shelfLayoutMode'):
+            _bad = [_r for _r in _bad if not (_r == 's' or _r == 'fake' or _r.endswith('_settings') or _r == 'settings')]
         if _bad:
             check(False, _n + ' 仍被以方法式调用: ' + ','.join(sorted(set(_bad))))
 

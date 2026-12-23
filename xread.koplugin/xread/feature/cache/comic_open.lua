@@ -169,9 +169,9 @@ local function schedule_global_trim(P, C, book, around)
 end
 local function trim_opts(self)
     return {
-        spill_keep = tonumber(self:getSetting("comic_keep_issues", 3)) or 3,
-        quota_mb = tonumber(self:getSetting("comic_cache_mb", 128)) or 128,
-        ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2),
+        spill_keep = tonumber(SHARED.services.settings_log.getSetting(self, "comic_keep_issues", 3)) or 3,
+        quota_mb = tonumber(SHARED.services.settings_log.getSetting(self, "comic_cache_mb", 128)) or 128,
+        ahead = math.max(0, tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2),
     }
 end
 local function trim_comic_cache(P, C)
@@ -474,10 +474,10 @@ function M.setup(env)
                 guard(function() ComicPlate.close("doc_ready") end)
             end
         end
-        local batch = tonumber(self:getSetting("comic_chapters", "2")) or 2
+        local batch = tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2
         if batch < 1 then batch = 1 end
-        local budget = tonumber(self:getSetting("comic_open_budget", "30")) or 30
-        local pages_limit = tonumber(self:getSetting("comic_pages_limit", "20")) or 20
+        local budget = tonumber(SHARED.services.settings_log.getSetting(self, "comic_open_budget", "30")) or 30
+        local pages_limit = tonumber(SHARED.services.settings_log.getSetting(self, "comic_pages_limit", "20")) or 20
         local path = comicPathOf(book, start_index)
         local total = #chapters
         Plog.dlog("comic_open", "begin index=%d label=%s total=%d batch=%d budget=%ds limit=%d local=%s",
@@ -728,7 +728,7 @@ function M.setup(env)
             Plog.dlog("comic_open", "wait_prefetch index=%d pid=%s",
                 start_index, tostring(cjob.pid))
             api.prefetchChapters(self, book, chapters, start_index, 1)
-            local ahead = math.max(0, tonumber(self:getSetting("comic_chapters", "2")) or 2)
+            local ahead = math.max(0, tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2)
             trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })
             local visual = SHARED.comic_visual
             local downloading_target = (cjob.pid ~= nil and visual ~= nil

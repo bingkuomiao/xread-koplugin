@@ -11,7 +11,7 @@ local Trace = require("xread.core.trace")
 local guard = Err.scope("settings", "settings.guard").safe
 local function probe(fn, ...) return Err.probe("settings", "settings.probe", fn, ...) end
 local wallClock = WallClock.now
-local M = {}
+local M, api = {}, {}
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
@@ -20,12 +20,12 @@ function M.setup(env)
 -- ---------- 设置读写 ----------
 -- 日志分流器状态（定义提前到这里：saveSetting 要把新级别同步给它，见下）
 local log_tap = {}
-function XRead:getSetting(key, default)
+function api.getSetting(self, key, default)
     local v = self.settings:readSetting(key)
     if v == nil or v == "" then return default end
     return v
 end
-function XRead:saveSetting(key, value)
+function api.saveSetting(self, key, value)
     local old = nil
     guard(function() old = self.settings:readSetting(key) end)
     -- 0.7.48：值没变就不写盘/flush/记日志（诊断中地址页退出曾连续 4 次同值落盘）。
@@ -62,8 +62,8 @@ function XRead:saveSetting(key, value)
     end)
 end
 -- 0.7.82：书架整页布局，4x4（默认，每页 16 本）/ 3x3（每页 9 本）。
-function XRead:shelfLayoutMode()
-    local v = tostring(self:getSetting("shelf_layout", "4x4") or "4x4")
+function api.shelfLayoutMode(self)
+    local v = tostring(api.getSetting(self, "shelf_layout", "4x4") or "4x4")
     if v == "3x3" then return "3x3" end
     return "4x4"
 end
@@ -84,7 +84,6 @@ local LOG_LEVEL_RANK = { debug = 3, normal = 2, warn = 1 }
 -- 只接管本插件自己的输出，KOReader 与其它插件的日志一条都不碰
 local LOG_TAP_PREFIX = { "xread", "[XRead]", "[XRead]" }
 -- 0.8.26：日志服务挂 SHARED.services.settings_log，不再占用 XRead 方法位。
-local api = {}
 -- log_tap 已在「设置读写」前声明（saveSetting 要同步级别）
 -- 返回释放的字节数；只删文件、不立刻重建，避免「清了又写一行」看起来没清干净。
 function api.clearDebugLog()

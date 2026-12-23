@@ -22,17 +22,17 @@ function M.setup(env)
     local fileSize = env.fileSize
     local hotReload = env.hotReload
     local function paraIndentEnabled(p)
-        return tostring(p:getSetting("para_indent", "1") or "1") ~= "0"
+        return tostring(SHARED.services.settings_log.getSetting(p, "para_indent", "1") or "1") ~= "0"
     end
     local function fontBoldEnabled(p)
-        return tostring(p:getSetting("font_bold", "0") or "0") == "1"
+        return tostring(SHARED.services.settings_log.getSetting(p, "font_bold", "0") or "0") == "1"
     end
     local function zhMode(p)
-        local v = tostring(p:getSetting("zh_convert", "none") or "none")
+        local v = tostring(SHARED.services.settings_log.getSetting(p, "zh_convert", "none") or "none")
         return (v == "s" or v == "t") and v or "none"
     end
     local function syncOnExitEnabled(p)
-        return tostring(p:getSetting("sync_on_exit", "0") or "0") == "1"
+        return tostring(SHARED.services.settings_log.getSetting(p, "sync_on_exit", "0") or "0") == "1"
     end
     -- 0.8.26：书内设置动作经 SHARED.services.book_settings 显式调用。
     local api = {}
@@ -82,7 +82,7 @@ function M.setup(env)
     -- 退出同步：关闭书籍时把当前章节上传到云端。
     -- 默认「进入开、退出关」：开书位置跟随云端，关书不额外发请求。
     function api.syncOnOpenEnabled(self)
-        return tostring(self:getSetting("sync_on_open", "1") or "1") ~= "0"
+        return tostring(SHARED.services.settings_log.getSetting(self, "sync_on_open", "1") or "1") ~= "0"
     end
     SHARED.services.book_settings = api
     -- ---------- 打开书籍时的引擎加载进度条 ----------
@@ -91,7 +91,7 @@ function M.setup(env)
     -- 观感像残影/故障。这里给两种落点：居中显示 / 隐藏（0.7.70 起默认隐藏）。
     -- 实现见 xread/uikit/engine_progress.lua（替换 ReaderRolling.showEngineProgress）。
     function api.openProgressMode(self)
-        local v = tostring(self:getSetting("open_progress", "hide") or "hide")
+        local v = tostring(SHARED.services.settings_log.getSetting(self, "open_progress", "hide") or "hide")
         if v ~= "center" then v = "hide" end
         return v
     end
@@ -151,7 +151,7 @@ function M.setup(env)
             return
         end
         local ok = Safe.safe(function()
-            local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
+            local max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3
             local last = math.min(index + max_chapters - 1, #chapters)
             local parts = { chapterHtmlHead(book.name or "") }
             local n = 0

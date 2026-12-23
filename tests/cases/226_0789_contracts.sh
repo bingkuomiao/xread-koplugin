@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.45"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.46"' in meta, "版本号未推进到 0.7.92"
 
 cv = read("xread/book/catalog_view.lua")
 for token in (
@@ -148,7 +148,10 @@ function backend.refreshConnStatus(plugin, reason, on_done, keep)
     plugin.keeps[#plugin.keeps + 1] = keep
     if type(on_done) == "function" then on_done(plugin.probe_ok) end
 end
-local shared = { services = { backend = backend } }
+local shared = { services = { backend = backend, settings_log = {
+        getSetting = function(self, k, d) return self:getSetting(k, d) end,
+        saveSetting = function(self, k, v) return self:saveSetting(k, v) end,
+    } } }
 AS.setup(p, shared)
 AS.onResume()
 assert(p.clears == 1, "onResume 未清后端失败冷却")

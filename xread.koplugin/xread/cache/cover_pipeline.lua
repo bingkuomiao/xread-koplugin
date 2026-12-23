@@ -170,7 +170,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
     --     （原来每一轮都拉，5 分钟一次全量书架 + 每 12 轮一次 refresh，
     --      后端和 500MB 设备都吃不消）；
     --   · 封面都齐了、书架也没变化 → 这一轮完全不发请求。
-    local ttl_min = tonumber(self:getSetting("cover_retry_ttl", "120")) or 120
+    local ttl_min = tonumber(SHARED.services.settings_log.getSetting(self, "cover_retry_ttl", "120")) or 120
     if ttl_min < 60 then ttl_min = 60 end
     local ttl_max = math.max(ttl_min * 4, 900)
     local ttl = ttl_min
@@ -220,7 +220,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
         -- 0.6.274：尺寸按满屏书架算，查缓存走 bestPathFor，尺寸对不上也算有图，
         -- 否则每轮都会把「明明已经缓存过」的封面重下一遍。
         -- 0.7.82：跟随插件设置的书架布局（4x4 / 3x3）取封面尺寸。
-        local layout = Layout.miui_shelf(#books, self:shelfLayoutMode())
+        local layout = Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))
         local queue = {}
         for _, b in ipairs(books) do
             if not self.cover_cache:bestPathFor(b, layout.cover_w, layout.cover_h)

@@ -44,7 +44,7 @@ assert "font_size = 23" in qp and "font_size or 23" in qp, "快捷面板字号�
 
 # ③ 引擎加载进度默认隐藏
 fbs = read("xread/feature/feature_book_settings.lua")
-assert 'getSetting("open_progress", "hide")' in fbs, "openProgressMode 默认值不是 hide"
+assert 'getSetting(self, "open_progress", "hide")' in fbs, "openProgressMode 默认值不是 hide"
 assert 'if v ~= "center" then v = "hide" end' in fbs, "openProgressMode 非法值回退不是 hide"
 ep = read("xread/uikit/engine_progress.lua")
 assert 'local mode = "hide"' in ep, "engine_progress 模块默认不是 hide"

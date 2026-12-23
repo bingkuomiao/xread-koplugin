@@ -84,7 +84,7 @@ ft = read("xread/quick/footer.lua")
 assert "footer.reclaim_height = orig.reclaim_height == true" in ft, "关闭书时未还原 reclaim_height"
 assert "local FOOTER_BOTTOM_PAD = 8" in ft, "页脚底部留白未设"
 assert "footer.bottom_padding = Screen:scaleBySize(FOOTER_BOTTOM_PAD)" in ft, "页脚 bottom_padding 未生效"
-assert "local footer_visible = self:getSetting(\"reader_footer\", \"1\") ~= \"0\"" in ft, "未按 reader_footer 判定页脚可见性"
+assert "local footer_visible = SHARED.services.settings_log.getSetting(self, \"reader_footer\", \"1\") ~= \"0\"" in ft, "未按 reader_footer 判定页脚可见性"
 assert "footer.settings.reclaim_height = not footer_visible" in ft, "未在隐藏页脚时开启 reclaim_height"
 assert "footer.reclaim_height = not footer_visible" in ft, "未同步实例 reclaim_height"
 assert "local want_b = footer_visible and 2 or 5" in ft, "正文底边距未按页脚显隐收紧"

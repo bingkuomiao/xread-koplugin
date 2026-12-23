@@ -110,8 +110,8 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
         icon = "settings", label = _("设置"), direct = true, callback = function() self:showBookSettingsPanel() end,
     }
     -- 昵称单独占格（与首页同规则最多三字）；第二行显示书名，左下格显示章节名。
-    local nickname = tostring(self:getSetting("nickname", "") or "")
-    if nickname == "" then nickname = tostring(self:getSetting("username", "") or "") end
+    local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
+    if nickname == "" then nickname = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "") end
     if nickname == "" then nickname = _("书友") end
     nickname = MU.nickname_header_text(nickname)
     if nickname == "" then nickname = _("书友") end
@@ -384,7 +384,7 @@ function _showLegacyQuickPanel(self)
         cache_hint = SHARED.services.bg_cache.cacheHintText(self, book, chapters, index),
         on_catalog = function() SHARED.services.catalog.showReaderCatalog(self) end,
         on_cache = function()
-            local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
+            local max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3
             if max_chapters < 1 then max_chapters = 1 end
             if max_chapters > 200 then max_chapters = 200 end
             local ok, msg = SHARED.services.bg_cache.startCacheMore(self, max_chapters)
@@ -459,7 +459,7 @@ local PAGE_MODES = {
 -- 实际拿到 nil，点首页设置直接 pairs(nil) 崩溃。导出唯一表，禁止再复制。
 M.PAGE_MODES = PAGE_MODES
 function api.currentPageMode(self)
-    local mode = tostring(self:getSetting("page_mode", "default") or "default")
+    local mode = tostring(SHARED.services.settings_log.getSetting(self, "page_mode", "default") or "default")
     return PAGE_MODES[mode] and mode or "default"
 end
 function api.setupCenterTap(self)
@@ -591,7 +591,7 @@ end
 -- 底栏在「正文设置 → 页面管理 → 页尾页码」里被关掉时不动它，尊重用户设置。
 function onReaderFooterGuard(self, ges)
     if not (Context.current(self) and Context.current(self).document) then return false end
-    if self:getSetting("reader_footer", "1") == "0" then return false end
+    if SHARED.services.settings_log.getSetting(self, "reader_footer", "1") == "0" then return false end
     guard(function() SHARED.services.reader_footer.ensureReaderFooterVisible(self) end)
     return true
 end

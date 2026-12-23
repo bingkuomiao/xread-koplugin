@@ -188,7 +188,7 @@ end
 -- 真机日志能对上：footer_page 已经生成 "12 / 12"，但整段没有 footer_paint。
 -- 这里在门控解除后显式强制画一次，只在漫画文档生效，不改变小说路径。
 function M.forceComicFooterPaint(self, reason)
-    if self:getSetting("reader_footer", "1") == "0" then
+    if SHARED.services.settings_log.getSetting(self, "reader_footer", "1") == "0" then
         Plog.dlogd("footer_paint", "skip reason=%s why=reader_footer_off", tostring(reason))
         return false
     end

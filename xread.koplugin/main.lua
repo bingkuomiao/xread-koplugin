@@ -174,10 +174,10 @@ function XRead:init()
         end
     end)
     Perf.mark("boot_progress")
-    SHARED.zh_mode = tostring(self:getSetting("zh_convert", "none") or "none")
+    SHARED.zh_mode = tostring(SHARED.services.settings_log.getSetting(self, "zh_convert", "none") or "none")
     util.makePath(BOOK_DIR)
     self.cover_cache = CoverCache:new(BOOK_DIR .. "/covers",
-        self:getSetting("address", "http://192.168.31.51:7777"),
+        SHARED.services.settings_log.getSetting(self, "address", "http://192.168.31.51:7777"),
         function() return SHARED.client end, Client.request)
     self.chapter_cache = ChapterCache:new(BOOK_DIR .. "/chapters")
     ChapterCache.setOnPut(function(_book, _index)
@@ -189,7 +189,7 @@ function XRead:init()
     self.meta_cache.on_order_dirty = function()
         if SHARED.scheduleSilentOrderSync then SHARED.scheduleSilentOrderSync(self) end
     end
-    local address = self:getSetting("address", "http://192.168.31.51:7777")
+    local address = SHARED.services.settings_log.getSetting(self, "address", "http://192.168.31.51:7777")
     if not SHARED.client then
         SHARED.client = Client:new(address)
     else
@@ -200,10 +200,10 @@ function XRead:init()
     Perf.mark("boot_caches")
     self.client.auth_sink = function() SHARED.services.backend._persistAuthState(self) end
     guard(function()
-        local cid = tostring(self:getSetting("client_id", "") or "")
+        local cid = tostring(SHARED.services.settings_log.getSetting(self, "client_id", "") or "")
         if cid == "" then
             cid = "xread-" .. tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
-            self:saveSetting("client_id", cid)
+            SHARED.services.settings_log.saveSetting(self, "client_id", cid)
         end
         self.client.clientId = cid
         self.client.on_progress_stale = function(book, p)
@@ -240,7 +240,7 @@ function XRead:init()
         restoreEndPopup()
     end
     SHARED.fm = self
-    guard(function() require("xread.menus.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.panels.pinlock_screen") } end)
+    guard(function() require("xread.menus.pinlock").set_ui{ repaint = Repaint, screen_class = require("xread.panels.pinlock_screen"), shared = SHARED } end)
     guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.uikit.layout") } end)
     guard(function() require("xread.menus.autosleep").setup(self, SHARED) end)
     guard(function() SHARED.services.boot.applyBootTarget(self) end)

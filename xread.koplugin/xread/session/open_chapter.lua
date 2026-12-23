@@ -184,15 +184,15 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
             tostring(type(chapters) == "table" and self.chapter_cache:get(book, index) ~= nil),
             tostring(SHARED.txt_path)))
     end
-    local max_chapters = tonumber(self:getSetting("max_chapters", "3")) or 3
+    local max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3
     -- 这里统一夹到 1..200，和设置页「±」的上限一致；超界一次拼出超大 HTML 会卡死 UI。
     if max_chapters < 1 then max_chapters = 1 end
     if max_chapters > 200 then max_chapters = 200 end
-    if tonumber(self:getSetting("max_chapters", "3")) ~= max_chapters then
-        self:saveSetting("max_chapters", tostring(max_chapters))
+    if tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) ~= max_chapters then
+        SHARED.services.settings_log.saveSetting(self, "max_chapters", tostring(max_chapters))
     end
     -- 默认 400KB（可配置 150–800KB）；最多放到 max_chapters×4 章，避免一次拼出超大 HTML。
-    local target_kb = tonumber(self:getSetting("batch_target_kb", "400")) or 400
+    local target_kb = tonumber(SHARED.services.settings_log.getSetting(self, "batch_target_kb", "400")) or 400
     target_kb = math.max(150, math.min(800, target_kb))
     local target_bytes = target_kb * 1024
     local hard_end = math.min(#chapters, index + max_chapters * 4 - 1)

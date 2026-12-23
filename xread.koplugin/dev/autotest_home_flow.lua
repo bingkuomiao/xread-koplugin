@@ -615,7 +615,7 @@ function M.install(env)
             -- 0.7.82：插件管理书架布局 4x4 / 3x3。切到 3x3 后书架每页 3 行 3 列（9 本），
             -- 切回 4x4 后每页 4 行 4 列（16 本）；页面数按各自每页张数重算。
             UIManager:scheduleIn(6, function()
-                local old_mode = self:shelfLayoutMode()
+                local old_mode = SHARED.services.settings_log.shelfLayoutMode(self)
                 local books = {}
                 for i = 1, 20 do
                     books[i] = {
@@ -640,8 +640,8 @@ function M.install(env)
                     L3.rows, L3.columns, L3.page_size, L3.card_w, L3.card_h)
                 local seen = {}
                 local function open_mode(mode, next_fn)
-                    self:saveSetting("shelf_layout", mode)
-                    local got = self:shelfLayoutMode()
+                    SHARED.services.settings_log.saveSetting(self, "shelf_layout", mode)
+                    local got = SHARED.services.settings_log.shelfLayoutMode(self)
                     local ok, view = pcall(function()
                         return MiuiShelf.show{
                             books = miui_books, title = _("我的书架"), page = 1,
@@ -667,7 +667,7 @@ function M.install(env)
                 end
                 open_mode("3x3", function()
                     open_mode("4x4", function()
-                        self:saveSetting("shelf_layout", old_mode)
+                        SHARED.services.settings_log.saveSetting(self, "shelf_layout", old_mode)
                         local s3, s4 = seen["3x3"] or {}, seen["4x4"] or {}
                         local pass = (L3.rows == 3 and L3.columns == 3 and L3.page_size == 9)
                             and (L4.rows == 4 and L4.columns == 4 and L4.page_size == 16)
@@ -684,7 +684,7 @@ function M.install(env)
         elseif flow == "home_layout_follow" then
             -- 0.7.84：首页书架预览跟随 4x4 / 3x3 布局（固定两行：4 列=8 本，3 列=6 本）。
             UIManager:scheduleIn(6, function()
-                local old_mode = self:shelfLayoutMode()
+                local old_mode = SHARED.services.settings_log.shelfLayoutMode(self)
                 local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_home_layout.png"
                 local seen = {}
                 local function shot(tag)
@@ -693,7 +693,7 @@ function M.install(env)
                     Autotest.log("shot=" .. f)
                 end
                 local function open_mode(mode, next_fn)
-                    self:saveSetting("shelf_layout", mode)
+                    SHARED.services.settings_log.saveSetting(self, "shelf_layout", mode)
                     if self._home_view then
                         pcall(function() UIManager:close(self._home_view) end)
                         self._home_view = nil
@@ -715,7 +715,7 @@ function M.install(env)
                 end
                 open_mode("3x3", function()
                     open_mode("4x4", function()
-                        self:saveSetting("shelf_layout", old_mode)
+                        SHARED.services.settings_log.saveSetting(self, "shelf_layout", old_mode)
                         local m3, m4 = seen["3x3"] or {}, seen["4x4"] or {}
                         local pass = m3.cols == 3 and m3.rows == 1 and m3.n == 3
                             and m4.cols == 4 and m4.rows == 2 and m4.n > 0 and m4.n <= 8
@@ -730,7 +730,7 @@ function M.install(env)
         elseif flow == "home_layout_immediate" then
             -- 0.7.86：插件管理切换布局后无需翻页，首页预览立即重建生效。
             UIManager:scheduleIn(6, function()
-                local old_mode = self:shelfLayoutMode()
+                local old_mode = SHARED.services.settings_log.shelfLayoutMode(self)
                 local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_home_layout_now.png"
                 local function shot(tag)
                     local f = base:gsub("%.png$", "_" .. tag .. ".png")
@@ -743,20 +743,20 @@ function M.install(env)
                     return tonumber(o.shelf_columns) or 0, tonumber(o.shelf_home_rows) or 0,
                         #(o.shelf_books or {})
                 end
-                self:saveSetting("shelf_layout", "4x4")
+                SHARED.services.settings_log.saveSetting(self, "shelf_layout", "4x4")
                 SHARED.services.boot.refreshHomeForShelfLayout(self)
                 UIManager:scheduleIn(1.6, function()
                     local c4, r4, n4 = snap()
                     Autotest.logf("home_layout_immediate mode=4x4 cols=%d rows=%d books=%d", c4, r4, n4)
                     shot("4x4")
-                    self:saveSetting("shelf_layout", "3x3")
+                    SHARED.services.settings_log.saveSetting(self, "shelf_layout", "3x3")
                     local refreshed = SHARED.services.boot.refreshHomeForShelfLayout(self)
                     UIManager:scheduleIn(1.6, function()
                         local c3, r3, n3 = snap()
                         Autotest.logf("home_layout_immediate mode=3x3 refreshed=%s cols=%d rows=%d books=%d",
                             tostring(refreshed), c3, r3, n3)
                         shot("3x3")
-                        self:saveSetting("shelf_layout", old_mode)
+                        SHARED.services.settings_log.saveSetting(self, "shelf_layout", old_mode)
                         local pass = refreshed and c4 == 4 and r4 == 2 and n4 > 0 and n4 <= 8
                             and c3 == 3 and r3 == 1 and n3 == 3
                         Autotest.logf("flow=home_layout_immediate done verdict=%s",
@@ -3362,8 +3362,8 @@ function M.install(env)
             UIManager:scheduleIn(3, function()
                 self.client.address = src
                 self.client.accessToken = nil
-                self:saveSetting("comic_open_budget", "60")
-                self:saveSetting("comic_pages_limit", "0")
+                SHARED.services.settings_log.saveSetting(self, "comic_open_budget", "60")
+                SHARED.services.settings_log.saveSetting(self, "comic_pages_limit", "0")
                 local book = {
                     name = "慢速漫画夹具", author = "fixture",
                     bookUrl = "fixture://comic-home-" .. tostring(os.time()),
@@ -3485,24 +3485,24 @@ function M.install(env)
                         results[#results + 1] = { name = name, ok = cond == true }
                         if not cond then Autotest.log("pinlock_check_fail name=" .. tostring(name)) end
                     end
-                    self:saveSetting("pinlock_enabled", false)
-                    self:saveSetting("pinlock_hash", "")
-                    self:saveSetting("pinlock_salt", "")
-                    self:saveSetting("pinlock_locked", false)
-                    self:saveSetting("pinlock_fail_count", 0)
-                    self:saveSetting("pinlock_cooldown_until", 0)
+                    SHARED.services.settings_log.saveSetting(self, "pinlock_enabled", false)
+                    SHARED.services.settings_log.saveSetting(self, "pinlock_hash", "")
+                    SHARED.services.settings_log.saveSetting(self, "pinlock_salt", "")
+                    SHARED.services.settings_log.saveSetting(self, "pinlock_locked", false)
+                    SHARED.services.settings_log.saveSetting(self, "pinlock_fail_count", 0)
+                    SHARED.services.settings_log.saveSetting(self, "pinlock_cooldown_until", 0)
                     PinLock.reload(self)
                     check("saver_guard_installed", PinLock.debug_state().saver_guard == true)
                     check("set_pin", PinLock.set_pin(self, "2468"))
                     check("salted_verify", PinLock.verify_pin("2468") and not PinLock.verify_pin("2469"))
-                    local stored_hash = tostring(self:getSetting("pinlock_hash", ""))
-                    local stored_salt = tostring(self:getSetting("pinlock_salt", ""))
+                    local stored_hash = tostring(SHARED.services.settings_log.getSetting(self, "pinlock_hash", ""))
+                    local stored_salt = tostring(SHARED.services.settings_log.getSetting(self, "pinlock_salt", ""))
                     check("no_plaintext", stored_hash ~= "2468" and #stored_hash >= 32
                         and stored_salt ~= "" and stored_salt ~= "2468")
 
                     self.onSuspend()
                     check("suspend_marked", PinLock.debug_state().locked == true
-                        and self:getSetting("pinlock_locked", false) == true)
+                        and SHARED.services.settings_log.getSetting(self, "pinlock_locked", false) == true)
                     self.onResume()
                     local top = UIManager._window_stack[#UIManager._window_stack].widget
                     check("resume_shows_lock", top and top.name == "xread_pinlock"
@@ -3686,7 +3686,7 @@ function M.install(env)
                     feed(ds, "1357")
                     check("disable_after_verify", disabled_ok and not PinLock.is_enabled()
                         and PinLock.debug_state().locked == false)
-                    self:saveSetting("pinlock_enabled", false)
+                    SHARED.services.settings_log.saveSetting(self, "pinlock_enabled", false)
                     PinLock.reload(self)
                     local passed = 0
                     for _i, r in ipairs(results) do if r.ok then passed = passed + 1 end end

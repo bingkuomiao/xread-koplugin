@@ -28,7 +28,7 @@ function M.setup(XRead, env, deps)
         local ok, res, res_err = guard(function()
             local client = plugin.client
             if client and client.syncSettings then
-                client:syncSettings(function(k, d) return plugin:getSetting(k, d) end,
+                client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(plugin, k, d) end,
                     { detach = true })
             end
             local Sync = require("xread.menus.wallpaper_sync"):new{ client = client, net = Net }
@@ -116,7 +116,7 @@ function M.setup(XRead, env, deps)
         env.SHARED.services.backend.runQuiet(self, function()
             local client = self.client
             if client and client.syncSettings then
-                client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
+                client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(self, k, d) end, { detach = true })
             end
             local Sync = require("xread.menus.wallpaper_sync"):new{ client = client, net = Net }
             local res = Sync:sync{ timeout = 20 }

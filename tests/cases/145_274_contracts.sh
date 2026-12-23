@@ -35,7 +35,7 @@ assert "function GridShelfWidget:updateItem(index, book)" in fsv, "缺少单卡�
 assert "self._cards[slot + 1] = {" in fsv, "没有记录每格坐标，单卡刷新无法定位"
 
 bsv = read("xread/book/bookshelf_view.lua")
-assert "Layout.miui_shelf(#books, self:shelfLayoutMode())" in bsv, "书架页切页没有跟随布局设置"
+assert "Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))" in bsv, "书架页切页没有跟随布局设置"
 
 # 0.6.286：书架九宫格与目录已搬进 xread/host/，页范围计算跟着走
 main = read("main.lua")
@@ -52,7 +52,7 @@ cp = read("xread/cache/cover_pipeline.lua")
 assert cp.count("bestPathFor(") >= 3, "封面链路还有地方只查精确尺寸"
 assert "view:updateItem(item.i, miui_books[item.i])" in cp, \
     "补到一张封面仍整页重建（就是「反复加载」的观感来源）"
-assert "Layout.miui_shelf(#books, self:shelfLayoutMode())" in cp, "后台封面重试循环没有跟随布局设置"
+assert "Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))" in cp, "后台封面重试循环没有跟随布局设置"
 
 # ---- #2 目录脏区几何 ----
 cat = read("xread/book/catalog_view.lua")

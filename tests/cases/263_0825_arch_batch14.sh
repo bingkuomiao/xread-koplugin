@@ -54,9 +54,9 @@ assert "_beginChapterTurn" not in ro and "_endChapterTurn" not in ro, "reading_o
 assert 'require("xread.quick.turn")' not in ro, "reading_ops 未使用依赖 quick.turn 未清理"
 
 # 4) 版本、棘轮收紧与语法检查
-assert 'version = "0.8.45"' in read("_meta.lua"), "版本号未推进到 0.8.25"
+assert 'version = "0.8.46"' in read("_meta.lua"), "版本号未推进到 0.8.25"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 17" in t58, "58 棘轮未收紧到 675/142"
+assert "len(edges) <= 675" in t58 and "methods <= 14" in t58, "58 棘轮未收紧到 675/142"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/core/settings_log.lua", "xread/core/plog.lua", "xread/quick/common.lua",
             "xread/quick/reading_ops.lua", "xread/quick/reader_page.lua", "xread/quick/close.lua",

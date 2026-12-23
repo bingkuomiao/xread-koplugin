@@ -53,7 +53,7 @@ function M.setup(env)
         -- 分段计时：每个取点只累加，构建结束打一行 home_parts，避免 Perf.mark 混进被测量耗时。
         local seg = Perf.seg("home_build")
         -- 单实例收尾放在数据就绪、马上建新首页处，避免中途取书架失败只剩空白。
-        local ttl = tonumber(self:getSetting("shelf_cache_ttl", "300")) or 300
+        local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "shelf_cache_ttl", "300")) or 300
         local books = self.meta_cache:getShelf(ttl)
         seg("shelf_read")
         if not books then
@@ -138,7 +138,7 @@ function M.setup(env)
         end
         self._shelf_books = books
         -- 0.7.85：首页预览跟随书架布局：4x4 用 4 列×2 行（最多 8 本），3x3 用 3 列×1 行（最多 3 本）。
-        local shelf_cols = Layout.shelf_grid(self:shelfLayoutMode())
+        local shelf_cols = Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))
         local shelf_home_rows = (shelf_cols == 3) and 1 or 2
         local per_page = shelf_cols * shelf_home_rows
         local total_pages = math.max(1, math.ceil(#books / per_page))
@@ -164,7 +164,7 @@ function M.setup(env)
         -- 才回退到章节号。用章节号时，上月读到第 500 章的书会一直霸占首页卡片，
         -- 而昨天读到第 3 章的根本不会出现。
         -- 0.6.278：选书规则收口到 MetaCache:pickRecent（原来这里、feature_home、main 各一份）。
-        local last_url = self._last_open_book_url or self:getSetting("last_book_url", "")
+        local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
         local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
         -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
         if cover_paths[hero_book] == nil then
@@ -217,9 +217,9 @@ function M.setup(env)
         end
         week_stats = _week_stats_cache or {}
         seg("week_stats")
-        local username = tostring(self:getSetting("username", "") or "")
+        local username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
         -- 首页显示昵称：设置里的昵称优先，其次登录账号名，最后兜底「书友」
-        local nickname = tostring(self:getSetting("nickname", "") or "")
+        local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
         if nickname == "" then nickname = username end
         if nickname == "" then nickname = _("书友") end
         -- 顶部连接状态：沿用已知状态，避免「更新」等重建首页时无谓地闪成「连接中」。

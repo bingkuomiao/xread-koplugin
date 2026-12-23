@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.45"' in read("_meta.lua"), "版本号未推进到 0.8.24"
+assert 'version = "0.8.46"' in read("_meta.lua"), "版本号未推进到 0.8.24"
 
 bsp = read("xread/panels/book_settings_panel.lua")
 assert 'groupTitle(_("目录管理"))' in bsp, "设置页目录分组未改名目录管理"
@@ -23,7 +23,7 @@ assert 'setLabel((up and "● " or "○ ") .. _("上滑翻页"))' in bsp, "目�
 assert 'setLabel((not up and "● " or "○ ") .. _("下滑翻页"))' in bsp, "目录管理次行未用 radio 样式"
 assert "setSelected(up)" in bsp and "setSelected(not up)" in bsp, "目录管理选中行未同步"
 assert "selected = catalog_swipe_up" in bsp and "selected = not catalog_swipe_up" in bsp, "目录管理初始选中底色缺失"
-assert 'saveSetting("catalog_swipe", mode)' in bsp, "目录管理未持久化"
+assert 'saveSetting(self, "catalog_swipe", mode)' in bsp, "目录管理未持久化"
 assert "fullscreen = true" in bsp, "正文设置页未传 fullscreen"
 assert "点右上角 ✕ 或页面空白处关闭。" in bsp, "正文设置页关闭提示未更新"
 

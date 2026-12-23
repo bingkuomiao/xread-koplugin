@@ -18,18 +18,18 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.45"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.46"' in meta, "版本号未推进到 0.7.92"
 
 settings = read("xread/core/settings_log.lua")
-assert "function XRead:shelfLayoutMode()" in settings, "缺少 shelfLayoutMode 设置读取入口"
-assert 'getSetting("shelf_layout", "4x4")' in settings, "默认书架布局不是 4x4"
+assert "function api.shelfLayoutMode(self)" in settings, "缺少 shelfLayoutMode 设置读取入口"
+assert 'api.getSetting(self, "shelf_layout", "4x4")' in settings, "默认书架布局不是 4x4"
 assert 'v == "3x3"' in settings, "未识别 3x3 布局"
 
 upd = read("xread/menus/update.lua")
 assert 'MB.group_title(_("书架布局"))' in upd, "插件管理缺少「书架布局」区域"
 assert '_("4x4布局")' in upd and '_("3x3布局")' in upd, "缺少 4x4布局 / 3x3布局 选项"
 assert '_("每页 4 行 4 列")' in upd and '_("每页 3 行 3 列")' in upd, "缺少行列说明"
-assert 'self:saveSetting("shelf_layout", key)' in upd, "选择书架布局未持久化"
+assert 'SHARED.services.settings_log.saveSetting(self, "shelf_layout", key)' in upd, "选择书架布局未持久化"
 
 lay = read("xread/uikit/layout.lua")
 assert "function M.shelf_grid(mode)" in lay, "缺少书架网格模式归一函数"
@@ -43,14 +43,14 @@ assert "Layout.miui_shelf(#(self.opts.books or {}), self.opts.layout_mode)" in f
 assert "self.perpage = columns * rows" in fsv, "每页张数未按行列计算"
 
 bsv = read("xread/book/bookshelf_view.lua")
-assert "Layout.miui_shelf(#books, self:shelfLayoutMode())" in bsv, "书架分页未跟随布局设置"
+assert "Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))" in bsv, "书架分页未跟随布局设置"
 
 sui = read("xread/host/shelf_ui.lua")
 assert "layout_mode = shelf_mode" in sui, "书架视图未传入 layout_mode"
 assert sui.count("Layout.miui_shelf(#books, shelf_mode)") >= 2, "书架封面队列未跟随布局模式"
 
 cp = read("xread/cache/cover_pipeline.lua")
-assert "Layout.miui_shelf(#books, self:shelfLayoutMode())" in cp, "后台补封面未跟随布局设置"
+assert "Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))" in cp, "后台补封面未跟随布局设置"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/settings_log.lua", "xread/menus/update.lua", "xread/uikit/layout.lua",

@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.45"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.46"' in meta, "版本号未推进到 0.7.92"
 
 settings = read("xread/menus/settings.lua")
 assert "休眠管理" not in settings, "首页设置页仍残留休眠管理"
@@ -50,7 +50,7 @@ for token in (
 assert "M.DEFAULT_IDLE_MINUTES = 10" not in sleep, "默认自动休眠仍为 10 分钟"
 
 local_books = read("xread/quick/local_books.lua")
-assert "layout_mode = self:shelfLayoutMode()" in local_books, "本地书架未跟随书架布局设置"
+assert "layout_mode = SHARED.services.settings_log.shelfLayoutMode(self)" in local_books, "本地书架未跟随书架布局设置"
 
 mp = read("xread/panels/more_panel.lua")
 for token in (

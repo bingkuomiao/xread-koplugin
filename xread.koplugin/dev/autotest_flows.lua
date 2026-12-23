@@ -148,12 +148,12 @@ function M.run(ctx)
         elseif flow == "cache_none" then
             -- 缓存章节数全部取消（none）时，点「缓存」应先提示去首页设置
             UIManager:scheduleIn(4, function()
-                local old = self:getSetting("cache_depth", "50")
-                self:saveSetting("cache_depth", "none")
+                local old = SHARED.services.settings_log.getSetting(self, "cache_depth", "50")
+                SHARED.services.settings_log.saveSetting(self, "cache_depth", "none")
                 SHARED.services.cache_ops.doCacheBook(self, SHARED.book)
                 autotest_mark("flow=cache_none done")
                 UIManager:scheduleIn(10, function()
-                    self:saveSetting("cache_depth", tostring(old or "50"))
+                    SHARED.services.settings_log.saveSetting(self, "cache_depth", tostring(old or "50"))
                 end)
             end)
         elseif flow == "download_confirm" then
@@ -467,7 +467,7 @@ function M.run(ctx)
                             local EP = require("xread.uikit.engine_progress")
                             autotest_mark(string.format("tm_switch mode=%s saved=%s",
                                 tostring(EP.get_mode()),
-                                tostring(self:getSetting("open_progress", ""))))
+                                tostring(SHARED.services.settings_log.getSetting(self, "open_progress", ""))))
                         else
                             autotest_mark("tm_switch N UI")
                         end
@@ -539,7 +539,7 @@ function M.run(ctx)
                         autotest_mark(string.format(
                             "logswitch before=%s after=%s dbg=%d ddebug=%d saved=%s",
                             before, after, hit_dbg, hit_dd,
-                            tostring(self:getSetting("log_level", ""))))
+                            tostring(SHARED.services.settings_log.getSetting(self, "log_level", ""))))
                         UIManager:quit()
                     end)
                 end)
@@ -1708,15 +1708,15 @@ function M.run(ctx)
             -- 回归 0.6.139：账号管理里改错密码/账号都必须有且只有一条简明提示。
             -- XREAD_BADPW_MODE=password|user 决定改错哪一项。
             UIManager:scheduleIn(5, function()
-                local old_u = self:getSetting("username", "")
-                local old_p = self:getSetting("password", "")
-                local old_a = self:getSetting("address", "")
+                local old_u = SHARED.services.settings_log.getSetting(self, "username", "")
+                local old_p = SHARED.services.settings_log.getSetting(self, "password", "")
+                local old_a = SHARED.services.settings_log.getSetting(self, "address", "")
                 local mode = os.getenv("XREAD_BADPW_MODE") or "password"
                 local stamp = tostring(os.time())
                 if mode == "user" then
-                    self:saveSetting("username", "no-such-user-" .. stamp)
+                    SHARED.services.settings_log.saveSetting(self, "username", "no-such-user-" .. stamp)
                 else
-                    self:saveSetting("password", "wrong-pass-" .. stamp)
+                    SHARED.services.settings_log.saveSetting(self, "password", "wrong-pass-" .. stamp)
                 end
                 local before = self._notice_seq or 0
                 SHARED.services.backend._syncCredentials(self, old_u, old_p, old_a, false)
@@ -1727,8 +1727,8 @@ function M.run(ctx)
                         (self._notice_seq or 0) - before, tostring(self._auth_switching),
                         tostring(last))
                     -- 还原凭据，别把模拟器留在错误账号上
-                    self:saveSetting("username", old_u)
-                    self:saveSetting("password", old_p)
+                    SHARED.services.settings_log.saveSetting(self, "username", old_u)
+                    SHARED.services.settings_log.saveSetting(self, "password", old_p)
                     self.client.username, self.client.password = old_u, old_p
                     UIManager:scheduleIn(0.5, function()
                         Autotest.log("account_badpw done")
@@ -2304,8 +2304,8 @@ function M.run(ctx)
             UIManager:scheduleIn(4, function()
                 local ok, err = pcall(function()
                     local NCH, NPARA = 8, 30
-                    local orig_mc = self:getSetting("max_chapters", "3")
-                    self:saveSetting("max_chapters", "1")
+                    local orig_mc = SHARED.services.settings_log.getSetting(self, "max_chapters", "3")
+                    SHARED.services.settings_log.saveSetting(self, "max_chapters", "1")
                     local book = {
                         name = "小说分页夹具", author = "fixture",
                         bookUrl = "fixture://novel-sweep-" .. tostring(os.time()),
@@ -2468,7 +2468,7 @@ function M.run(ctx)
                         return true
                     end
                     local function emit()
-                        pcall(function() self:saveSetting("max_chapters", tostring(orig_mc)) end)
+                        pcall(function() SHARED.services.settings_log.saveSetting(self, "max_chapters", tostring(orig_mc)) end)
                         local verdict = (#fails == 0) and "PASS" or "FAIL"
                         if #fails > 0 then
                             out[#out + 1] = "fails=" .. table.concat(fails, ",")
@@ -3138,8 +3138,8 @@ function M.run(ctx)
                 end)
                 -- 预算/页数改成确定值：模拟器设置里的 15s/10 页会把 12 张图截断，
                 -- 那样测的就变成「截断包」而不是「冷开时长」。
-                self:saveSetting("comic_open_budget", "60")
-                self:saveSetting("comic_pages_limit", cmode == "trunc" and "3" or "0")
+                SHARED.services.settings_log.saveSetting(self, "comic_open_budget", "60")
+                SHARED.services.settings_log.saveSetting(self, "comic_pages_limit", cmode == "trunc" and "3" or "0")
                 local book = {
                     name = "慢速漫画夹具", author = "fixture",
                     -- 带时间戳的 bookUrl：换一个就是一个没下过的新书，绝不会命中残包
@@ -3218,8 +3218,8 @@ function M.run(ctx)
                     self.client.address = src
                     self.client.accessToken = nil
                 end)
-                self:saveSetting("comic_open_budget", "60")
-                self:saveSetting("comic_pages_limit", "3")
+                SHARED.services.settings_log.saveSetting(self, "comic_open_budget", "60")
+                SHARED.services.settings_log.saveSetting(self, "comic_pages_limit", "3")
                 local book = {
                     name = "预取跳章夹具", author = "fixture",
                     bookUrl = "fixture://comic-prefetch-" .. tostring(os.time()),

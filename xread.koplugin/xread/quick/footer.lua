@@ -227,7 +227,7 @@ function M.setup(env)
             footer:updateFooterContainer()
             -- 强制把底栏置为可见（切到 page_progress 模式），并触发可见性变化通知， 让 ReaderView 重新为底栏分配显示空间； 「正文设置 → 页面管理 →
             -- 页尾页码」关掉时改切 off 模式（footer_visible=false， 正文会把这一行的高度收回去）。
-            local footer_visible = self:getSetting("reader_footer", "1") ~= "0"
+            local footer_visible = SHARED.services.settings_log.getSetting(self, "reader_footer", "1") ~= "0"
             -- 0.7.69：隐藏页尾时让页脚不占正文空间（使用完整屏高），显示时仍由
             -- KOReader 按 footer:getHeight() 为正文预留页脚条高度。
             footer.settings.reclaim_height = not footer_visible
@@ -316,7 +316,7 @@ function M.setup(env)
     function api.ensureReaderFooterVisible(self)
         if not (Context.current(self) and Context.current(self).document) then return false end
         -- 「页尾页码」在正文设置里被关掉时不再强行显示
-        if self:getSetting("reader_footer", "1") == "0" then return false end
+        if SHARED.services.settings_log.getSetting(self, "reader_footer", "1") == "0" then return false end
         if not _footerModeDrifted(self) then return false end
         local before
         guard(function()
@@ -342,7 +342,7 @@ function M.setup(env)
                 local cur = Context.current(self)
                 if self._footer_orig_settings and cur and cur.view and cur.view.footer == f then
                     local ml = f.mode_list or {}
-                    local want = self:getSetting("reader_footer", "1") ~= "0" and ml.page_progress or ml.off
+                    local want = SHARED.services.settings_log.getSetting(self, "reader_footer", "1") ~= "0" and ml.page_progress or ml.off
                     if want ~= nil and mode ~= want then
                         Plog.dlog("footer_guard", "restore footer mode_before=%s", tostring(mode))
                         mode = want

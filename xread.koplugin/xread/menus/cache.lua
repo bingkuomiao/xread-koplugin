@@ -13,7 +13,7 @@ function M.setup(env)
     local SHARED, api = env.SHARED, {}; local entries = SHARED.services.menu_entries or {}; SHARED.services.menu_entries = entries
     SHARED.services.cache_admin = api
     function api.cacheDepthCount(self)
-        local v = tostring(self:getSetting("cache_depth", "50") or "50")
+        local v = tostring(SHARED.services.settings_log.getSetting(self, "cache_depth", "50") or "50")
         if v == "none" or v == "" then return nil end
         if v == "all" then return 0 end
         local n = tonumber(v)
@@ -21,7 +21,7 @@ function M.setup(env)
         return n
     end
     function api.cacheDepthLimit(self)
-        local v = tostring(self:getSetting("cache_depth", "50") or "50")
+        local v = tostring(SHARED.services.settings_log.getSetting(self, "cache_depth", "50") or "50")
         if v == "none" or v == "" then return 0 end
         if v == "all" then return math.huge end
         local n = tonumber(v)
@@ -68,8 +68,8 @@ function M.setup(env)
         local value_w = Screen:scaleBySize(62)
         local value_widget
         local function bumpChapters(delta)
-            local v = math.max(1, math.min(200, (tonumber(self:getSetting("max_chapters", "3")) or 3) + delta))
-            self:saveSetting("max_chapters", tostring(v))
+            local v = math.max(1, math.min(200, (tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3) + delta))
+            SHARED.services.settings_log.saveSetting(self, "max_chapters", tostring(v))
             if value_widget and value_widget.setText then
                 Safe.safe(function()
                     value_widget:setText(tostring(v))
@@ -89,7 +89,7 @@ function M.setup(env)
             }
         end
         value_widget = TextWidget:new{
-            text = tostring(tonumber(self:getSetting("max_chapters", "3")) or 3),
+            text = tostring(tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3),
             face = face_row, bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
         }
         local stepper = HorizontalGroup:new{ align = "center",
@@ -103,7 +103,7 @@ function M.setup(env)
             { key = "100", label = _("100 章") },
             { key = "all", label = _("全部") },
         }
-        local depth = tostring(self:getSetting("cache_depth", "50") or "50")
+        local depth = tostring(SHARED.services.settings_log.getSetting(self, "cache_depth", "50") or "50")
         if depth ~= "all" and depth ~= "100" and depth ~= "none" then depth = "50" end
         local seg_w = math.max(Screen:scaleBySize(56),
             math.floor((ctl_w - seg_gap * (#DEPTH_OPTIONS - 1)) / #DEPTH_OPTIONS))
@@ -119,7 +119,7 @@ function M.setup(env)
                 text = opt.label, width = seg_w, height = seg_h, active = active,
                 callback = function()
                     local next_depth = btn.active and "none" or key
-                    self:saveSetting("cache_depth", next_depth)
+                    SHARED.services.settings_log.saveSetting(self, "cache_depth", next_depth)
                     setDepthActive(next_depth ~= "none" and next_depth or nil)
                     refreshDialog()
                 end,
@@ -309,7 +309,7 @@ function M.setup(env)
         local quota_w = math.max(Screen:scaleBySize(52),
             math.floor((ctl_w - seg_gap * 3) / 4))
         local function quotaRow(label_text, setting_key, default_mb, clear_fn, clear_label, options)
-            local now = tonumber(self:getSetting(setting_key, default_mb)) or default_mb
+            local now = tonumber(SHARED.services.settings_log.getSetting(self, setting_key, default_mb)) or default_mb
             local group = HorizontalGroup:new{ align = "center" }
             local opt_btns = {}
             local function setQuotaActive(active_mb)
@@ -323,7 +323,7 @@ function M.setup(env)
                     width = quota_w, height = seg_h,
                     active = (now == mb_v),
                     callback = function()
-                        self:saveSetting(setting_key, mb_v)
+                        SHARED.services.settings_log.saveSetting(self, setting_key, mb_v)
                         setQuotaActive(mb_v)
                         refreshDialog()
                     end,
@@ -385,12 +385,12 @@ function M.setup(env)
             }
         end
         local function stepperRow(label_text, key, default_v, min_v, max_v, suffix)
-            local cur = tonumber(self:getSetting(key, tostring(default_v))) or default_v
+            local cur = tonumber(SHARED.services.settings_log.getSetting(self, key, tostring(default_v))) or default_v
             if cur < min_v then cur = min_v elseif cur > max_v then cur = max_v end
             local w_widget
             local function setVal(v)
                 v = math.max(min_v, math.min(max_v, v))
-                self:saveSetting(key, tostring(v))
+                SHARED.services.settings_log.saveSetting(self, key, tostring(v))
                 if w_widget and w_widget.setText then
                     Safe.safe(function()
                         w_widget:setText(tostring(v) .. (suffix or ""))
@@ -403,7 +403,7 @@ function M.setup(env)
             end
             local function curVal()
                 return math.max(min_v, math.min(max_v,
-                    tonumber(self:getSetting(key, tostring(default_v))) or default_v))
+                    tonumber(SHARED.services.settings_log.getSetting(self, key, tostring(default_v))) or default_v))
             end
             w_widget = TextWidget:new{
                 text = tostring(cur) .. (suffix or ""), face = face_row, bold = true,
@@ -416,7 +416,7 @@ function M.setup(env)
             })
         end
         local function segRow(label_text, key, default_key, options)
-            local cur = tostring(self:getSetting(key, default_key) or default_key)
+            local cur = tostring(SHARED.services.settings_log.getSetting(self, key, default_key) or default_key)
             local w = math.max(Screen:scaleBySize(56),
                 math.floor((ctl_w - seg_gap * (#options - 1)) / #options))
             local group = HorizontalGroup:new{ align = "center" }
@@ -430,7 +430,7 @@ function M.setup(env)
                 btn = SegButton:new{
                     text = opt.label, width = w, height = seg_h, active = (cur == k),
                     callback = function()
-                        self:saveSetting(key, k)
+                        SHARED.services.settings_log.saveSetting(self, key, k)
                         setSegActive(k)
                         refreshDialog()
                     end,

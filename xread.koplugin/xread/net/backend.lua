@@ -28,7 +28,7 @@ local BACKEND_DOWN_COOLDOWN = 25
 --- 设置里可能残留 http://host:7777/#/ 这种 Web UI 链接（用户直接粘贴的），
 --- 拼 "/reader3/..." 之前不清理，# 之后整段都会被 HTTP 当成 fragment 丢掉。
 function api.backendAddress(self)
-    local s = tostring(self:getSetting("address", "") or ""):gsub("%s", "")
+    local s = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or ""):gsub("%s", "")
     s = s:gsub("#.*$", ""):gsub("/+$", "")
     return s
 end
@@ -290,15 +290,15 @@ function api._persistAuthState(self)
         secureKey = c.secureKey,
         userNS = c.userNS,
         address = tostring(c.address or ""),
-        username = tostring(c.username or self:getSetting("username", "") or ""),
+        username = tostring(c.username or SHARED.services.settings_log.getSetting(self, "username", "") or ""),
     }
-    self:saveSetting(AUTH_STATE_KEY, rec)
+    SHARED.services.settings_log.saveSetting(self, AUTH_STATE_KEY, rec)
 end
 function api._restoreAuthState(self)
-    local rec = self:getSetting(AUTH_STATE_KEY)
+    local rec = SHARED.services.settings_log.getSetting(self, AUTH_STATE_KEY)
     if type(rec) ~= "table" or not rec.token or rec.token == "" then return false end
-    local address = tostring(self:getSetting("address", "") or "")
-    local user = tostring(self:getSetting("username", "") or "")
+    local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
+    local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
     -- 归属校验：地址或账号任一不符，旧 token 一律作废，避免带着它打新服务器
     if tostring(rec.address or "") ~= address or tostring(rec.username or "") ~= user then
         return false
@@ -310,7 +310,7 @@ function api._restoreAuthState(self)
     c.userNS = rec.userNS
     -- 恢复账号密码：token 万一失效，_reauthorize 要用它们静默重登
     c.username = user
-    c.password = tostring(self:getSetting("password", "") or "")
+    c.password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
     self._token_addr = address
     self._token_user = user
     return true
@@ -322,9 +322,9 @@ function api._clearAuthState(self)
 end
 -- ---------- 登录 ----------
 function api.ensureLogin(self)
-    local user = self:getSetting("username", "")
-    local pass = self:getSetting("password", "")
-    local address = tostring(self:getSetting("address", "") or "")
+    local user = SHARED.services.settings_log.getSetting(self, "username", "")
+    local pass = SHARED.services.settings_log.getSetting(self, "password", "")
+    local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
     -- token 必须属于「当前地址 + 当前账号」。原来只判 token 非空： 换后端地址后仍带着旧服务器的 token → 全部接口 401 → 插件看起来"书架为空/目录为空"，
     -- 必须改一次设置或重启才恢复。
     local token_valid = self.client.accessToken ~= nil
@@ -363,9 +363,9 @@ end
 -- 否则首页/地址管理/封面下载/更新检查仍会带着上一个账号的 token 和用户名。 defer_login=true 时把 login 推迟到下一个事件循环：saveAndClose 里同步登录
 -- （最长 12s）会让「点空白关闭设置页」看起来像假死。
 function api._syncCredentials(self, old_username, old_password, old_address, defer_login)
-    local username = tostring(self:getSetting("username", "") or "")
-    local password = tostring(self:getSetting("password", "") or "")
-    local address = tostring(self:getSetting("address", "") or "")
+    local username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
+    local password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
+    local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
     local changed = username ~= tostring(old_username or "")
         or password ~= tostring(old_password or "")
         or address ~= tostring(old_address or "")
@@ -392,9 +392,9 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
     local function still_current()
         if self._auth_seq ~= seq then return false end
         if tostring(self.client.address or "") ~= address then return false end
-        if tostring(self:getSetting("address", "") or "") ~= address then return false end
-        if tostring(self:getSetting("username", "") or "") ~= username then return false end
-        if tostring(self:getSetting("password", "") or "") ~= password then return false end
+        if tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "") ~= address then return false end
+        if tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "") ~= username then return false end
+        if tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "") ~= password then return false end
         return true
     end
     local function clearSwitching()

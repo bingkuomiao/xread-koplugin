@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.45"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.46"' in meta, "版本号未推进到 0.7.92"
 
 skel = read("xread/uikit/skeleton.lua")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"
@@ -156,7 +156,11 @@ local plugin = new_plugin()
 -- 升级迁移：0.7.72 遗留 G 设置 false，首次 0.7.88 默认开启盒盖休眠。
 gsettings.data["kindle_hall_effect_sensor_enabled"] = false
 gsettings.data["auto_suspend_timeout_seconds"] = 0
-AS.setup(plugin)
+local shared = { services = { settings_log = {
+        getSetting = function(self, k, d) return self:getSetting(k, d) end,
+        saveSetting = function(self, k, v) return self:saveSetting(k, v) end,
+    } } }
+AS.setup(plugin, shared)
 assert(power.hall == true, "首次升级未默认开启霍尔盒盖休眠")
 assert(gsettings.data["kindle_hall_effect_sensor_enabled"] == true, "未持久化霍尔开启状态")
 assert(plugin._settings.cover_sleep_default_0788 == true, "未写盒盖默认迁移标记")

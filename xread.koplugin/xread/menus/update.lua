@@ -42,7 +42,7 @@ local function childUpdateCheck(self, result_path)
     end
     local ok, res, res_err = guard(function()
         local client = self.client
-        client:syncSettings(function(k, d) return self:getSetting(k, d) end, { detach = true })
+        client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(self, k, d) end, { detach = true })
         local updater = require("xread.menus.updater"):new{ client = client, net = Net }
         local manifest, info = checkUpdateBest(updater)
         return { ok = true, manifest = manifest, info = info }
@@ -87,7 +87,7 @@ local function runUpdateCheckAsync(plugin, on_done, timeout_s)
     end
     local ok, manifest, info = guard(function()
         local updater = require("xread.menus.updater"):new{ client = plugin.client, net = Net }
-        plugin.client:syncSettings(function(k, d) return plugin:getSetting(k, d) end)
+        plugin.client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(plugin, k, d) end)
         return checkUpdateBest(updater)
     end)
     if ok and manifest and info then
@@ -127,7 +127,7 @@ end
 install_boot = function(XRead, env, BOOT_TARGETS, api)
     local SHARED = env.SHARED
     function api.bootTarget(self)
-        local v = tostring(self:getSetting("boot_target", "home") or "home")
+        local v = tostring(SHARED.services.settings_log.getSetting(self, "boot_target", "home") or "home")
         for _i, t in ipairs(BOOT_TARGETS) do
             if t.key == v then return v end
         end
@@ -165,7 +165,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
             { key = "4x4", label = _("4x4布局"), desc = _("每页 4 行 4 列") },
             { key = "3x3", label = _("3x3布局"), desc = _("每页 3 行 3 列") },
         }
-        local shelf_cur = self:shelfLayoutMode()
+        local shelf_cur = SHARED.services.settings_log.shelfLayoutMode(self)
         local dialog
         local close_self = function() Repaint.close(dialog) end
         local function refreshBootManage()
@@ -181,7 +181,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
             r = MB.row((active and "● " or "○ ") .. t.label, active and _("当前") or "",
                 function()
                     if key == cur then return end
-                    self:saveSetting("boot_target", key)
+                    SHARED.services.settings_log.saveSetting(self, "boot_target", key)
                     cur = key
                     for k, rr in pairs(boot_rows) do
                         local hit = k == cur
@@ -210,7 +210,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
             r = MB.row((active and "● " or "○ ") .. opt.label, active and _("当前") or opt.desc,
                 function()
                     if key == shelf_cur then return end
-                    self:saveSetting("shelf_layout", key)
+                    SHARED.services.settings_log.saveSetting(self, "shelf_layout", key)
                     shelf_cur = key
                     for k, rr in pairs(layout_rows) do
                         local hit = k == shelf_cur
@@ -530,9 +530,9 @@ install_update_check = function(XRead, env)
             end)
             if not ok then Trapper:clear() return end
             if not self.client.accessToken then
-                local u = tostring(self:getSetting("username", "") or "")
-                local p = tostring(self:getSetting("password", "") or "")
-                local addr = tostring(self:getSetting("address", "") or "")
+                local u = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
+                local p = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
+                local addr = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
                 if u ~= "" and p ~= "" then
                     guard(function()
                         self.client.address = addr
@@ -646,8 +646,8 @@ install_about = function(XRead, env)
             if addr ~= "" then self.client.address = addr end
         end)
         if self.client.accessToken == nil then
-            local user = tostring(self:getSetting("username", "") or "")
-            local pass = tostring(self:getSetting("password", "") or "")
+            local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
+            local pass = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
             if user ~= "" and pass ~= "" then
                 local ok_login, login_err_id, login_err = guard(function()
                     self.client.address = SHARED.services.backend.backendAddress(self)
@@ -1050,7 +1050,7 @@ install_apply = function(XRead, env, api)
         end
         local ok, res, res_err = guard(function()
             local client = plugin.client
-            client:syncSettings(function(k, d) return plugin:getSetting(k, d) end, { detach = true })
+            client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(plugin, k, d) end, { detach = true })
             local updater = require("xread.menus.updater"):new{ client = client, net = Net }
             local changed, skipped
             if manifest.local_file then

@@ -58,7 +58,7 @@ function M.setup(env)
             dur_index = cfg.dur_index,
             page = cfg.page or 1,
             order = cfg.order or "asc",
-            swipe_reverse = tostring(self:getSetting("catalog_swipe", "up_prev") or "up_prev") == "down_prev",
+            swipe_reverse = tostring(SHARED.services.settings_log.getSetting(self, "catalog_swipe", "up_prev") or "up_prev") == "down_prev",
             back_label = cfg.back_label,
             on_select = function(i)
                 SHARED.services.catalog.queueCatalogJump(self, view, book, chapters, i)

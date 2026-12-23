@@ -69,7 +69,11 @@ package.preload["device"] = function() return device end
 package.preload["ui/screensaver"] = function() return saver end
 
 local PinLock = require("xread.menus.pinlock")
-PinLock.set_ui{ repaint = require("xread.uikit.repaint"), screen_class = require("xread.panels.pinlock_screen") }
+PinLock.set_ui{ repaint = require("xread.uikit.repaint"), screen_class = require("xread.panels.pinlock_screen"),
+    shared = { services = { settings_log = {
+        getSetting = function(self, k, d) return self:getSetting(k, d) end,
+        saveSetting = function(self, k, v) return self:saveSetting(k, v) end,
+    } } } }
 local store = {}
 local plugin = { store = store }
 function plugin:getSetting(key, default)

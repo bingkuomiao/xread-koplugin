@@ -58,7 +58,7 @@ function M.setup(env)
             rows[#rows + 1] = {
                 label = prefix .. it.label,
                 callback = function()
-                    self:saveSetting("page_mode", it.key)
+                    SHARED.services.settings_log.saveSetting(self, "page_mode", it.key)
                     Safe.safe(function() SHARED.services.page_mode.setupCenterTap(self) end)   -- 阅读中即时生效
                 end,
             }
@@ -86,7 +86,7 @@ function M.setup(env)
                 { key = "port", label = _("服务端端口") },
             },
             hints = {
-                T(_("当前地址：%1"), tostring(self:getSetting("address", "") or "")),
+                T(_("当前地址：%1"), tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")),
             },
             reopen = function() api.showServerManage(self) end,
             on_save = function(d)
@@ -463,7 +463,7 @@ function M.setup(env)
         Repaint.setDirty(dialog, "full")
     end
     function api.serverAddressParts(self)
-        local host, port, path = split_address(self:getSetting("address", ""))
+        local host, port, path = split_address(SHARED.services.settings_log.getSetting(self, "address", ""))
         if path ~= "" then host = host .. "/" .. path end
         return host, port
     end
@@ -471,7 +471,7 @@ function M.setup(env)
         local raw = tostring(ip or "")
         local scheme = raw:match("^(%a[%w+.-]*)://")
         if not scheme then
-            scheme = tostring(self:getSetting("address", "") or ""):match("^(%a[%w+.-]*)://")
+            scheme = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or ""):match("^(%a[%w+.-]*)://")
         end
         scheme = (scheme and scheme:lower() == "https") and "https" or "http"
         local host, own_port, path = split_address(raw)
@@ -509,7 +509,7 @@ function M.setup(env)
         local addr = scheme .. "://" .. host
         if p ~= "" then addr = addr .. ":" .. p end
         if path ~= "" then addr = addr .. "/" .. path end
-        self:saveSetting("address", addr)
+        SHARED.services.settings_log.saveSetting(self, "address", addr)
         local cur = tostring(self.client.address or ""):gsub("#.*$", ""):gsub("/+$", "")
         local changed = addr ~= cur
         if changed then
