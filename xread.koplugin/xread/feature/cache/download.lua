@@ -64,7 +64,7 @@ function M.setup(env)
         -- os.clock 是 CPU 时间，空闲时窗口被拉得极长，取消一次之后要等很久才能再点。
         -- 「连点只弹一个框」由 MessageBox 的单实例保证（已有卡在屏上时不重复弹）。
         if not book then
-            self:showInfo(_("没有可下载的书"))
+            SHARED.services.feedback.showInfo(self, _("没有可下载的书"))
             return
         end
         -- 0.7.68：正在导出中 → 不再弹确认框、不再起第二个进程，只重显进度卡。
@@ -107,7 +107,7 @@ function M.setup(env)
         local stem_lock
         guard(function() stem_lock = bookCacheStem(book) end)
         if not stem_lock then
-            self:showInfo(_("无法下载这本书"))
+            SHARED.services.feedback.showInfo(self, _("无法下载这本书"))
             return
         end
         if active_exports[stem_lock] then
@@ -140,7 +140,7 @@ function M.setup(env)
             if not ok_chapters or type(chapters) ~= "table" or #chapters == 0 then
                 Trapper:clear()
                 release_export()
-                self:showInfo{ title = _("下载失败"), msg = _("无法获取目录") }
+                SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = _("无法获取目录") })
                 return
             end
             local total = #chapters
@@ -197,7 +197,7 @@ function M.setup(env)
                 Trapper:clear()
                 guard(os.remove, prog_file)
                 release_export()
-                self:showInfo{ title = _("下载失败"), msg = _("当前环境不支持后台任务") }
+                SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = _("当前环境不支持后台任务") })
                 return
             end
             -- 先关掉上面那条「正在准备目录…」：Trapper:clear() 会把它从窗口栈上摘掉，
@@ -288,7 +288,7 @@ function M.setup(env)
             guard(os.remove, res_file)
             if tag ~= "ok" or payload == "" then
                 -- 失败原因经 readable_error 清洗：去掉可能残留的路径 / URL / lua 行号
-                self:showInfo{ title = _("下载失败"), msg = readable_error(payload) }
+                SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = readable_error(payload) })
                 return
             end
             local size = fileSize(payload)
@@ -312,12 +312,12 @@ function M.setup(env)
                 Err.safe("cache", "export.reap", { book = book.name },
                     function() reapSubProcess(pid, true) end)
                 logger.warn("xread download progress error:", tostring(progress_err))
-                self:showInfo{
+                SHARED.services.feedback.showInfo(self, {
                     title = _("下载失败"),
                     msg = _("下载中断，进度窗口异常，已清理"),
                     -- 错误号只进日志（[ERR] 行），弹窗里不再拿 E 号当提示给用户看
                     note = _("可再点一次「下载」；仍失败请到设置里导出诊断包。"),
-                }
+                })
             end
         end)
     end

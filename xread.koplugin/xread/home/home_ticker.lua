@@ -51,7 +51,7 @@ function M.setup(env)
                 -- 「时间区域颜色和其他区域不一样」（顶部 15:05 和右侧大钟各一块灰）。
                 -- 这里只记下「该刷了」，等弹层消失后的下一拍再一起刷（last_minute 不动，
                 -- 下一拍仍然会判定为 changed）。
-                if self:_uiHasOverlay() then
+                if SHARED.services.feedback.uiHasOverlay(self) then
                     self._home_time_deferred = true
                 else
                     if minute_changed then
@@ -90,7 +90,7 @@ function M.setup(env)
                     -- 已知连不上：不再发请求，直接按「已断开」显示，等冷却窗口过去再自动重试。
                     self._health_ok = false
                     Safe.safe(function() ActivityStatus.setBase(ActivityStatus.statusText(false), false) end)
-                elseif not self:_uiHasOverlay() then
+                elseif not SHARED.services.feedback.uiHasOverlay(self) then
                     overlay_retry = 0
                     if self._conn_pending or self._auth_switching then
                         -- 已有统一探活/切换登录在飞：等那一份结论，禁止两条探活互相覆盖。

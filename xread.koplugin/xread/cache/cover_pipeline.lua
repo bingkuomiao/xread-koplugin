@@ -128,7 +128,7 @@ function api._queueMissingCovers(self, books, first, last, layout, miui_books, v
             -- 后端不可达时整队放弃，别一张一张撞超时（每张都是同步请求，会冻 UI）
             if not SHARED.services.backend._backendUsable(self) then finish() return end
             -- 弹层开着时封面下载让路，别让同步 HTTP 卡住弹层里的点击
-            if self:_uiHasOverlay() then
+            if SHARED.services.feedback.uiHasOverlay(self) then
                 Timer.after(Timer.key_for(self, "cover.queue"), 1.5, function() nextOne(k) end)
                 return
             end
@@ -187,7 +187,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
             return
         end
         -- 弹层开着时整轮让路，1.5s 后重试
-        if self:_uiHasOverlay() then
+        if SHARED.services.feedback.uiHasOverlay(self) then
             self._cover_retry_task = round
             Timer.after(Timer.key_for(self, "cover.round"), 1.5, round)
             return
@@ -249,7 +249,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
             local b = queue[k]
             Timer.after(Timer.key_for(self, "cover.next"), 1.0, function()
                 if generation ~= self._cover_retry_generation then return end
-                if self:_uiHasOverlay() then
+                if SHARED.services.feedback.uiHasOverlay(self) then
                     Timer.after(Timer.key_for(self, "cover.next"), 1.5, function() nextOne(k, added) end)
                     return
                 end

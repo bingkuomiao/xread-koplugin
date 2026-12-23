@@ -166,7 +166,7 @@ function M.setup(env)
             self._local_view = nil
         end
         if #files == 0 then
-            self:showInfo(_("暂无本机导出的书（在正文里按「下载」导出）"))
+            SHARED.services.feedback.showInfo(self, _("暂无本机导出的书（在正文里按「下载」导出）"))
             return
         end
         local miui_books = {}
@@ -316,7 +316,7 @@ function M.setup(env)
                 end
                 -- 重开列表：删完立刻看到结果，不留一张点不开的空卡片
                 api.showLocalBooks(self)
-                if not removed then self:showInfo(_("删除失败")) end
+                if not removed then SHARED.services.feedback.showInfo(self, _("删除失败")) end
             end,
         }
         self._local_delete_box = box

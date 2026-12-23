@@ -2337,8 +2337,8 @@ function M.install(env)
                 os.remove(self.chapter_cache:pathFor(book, 1))
                 self.chapter_cache:put(book, 2, string.rep("在读章正文。", 30), chs[2].url)
                 SHARED.book, SHARED.chapters, SHARED.index = book, chs, 2
-                local orig_overlay, orig_raw = self._uiHasOverlay, self.client.getBookContentRaw
-                self._uiHasOverlay = function() return true end
+                local orig_overlay, orig_raw = SHARED.services.feedback.uiHasOverlay, self.client.getBookContentRaw
+                SHARED.services.feedback.uiHasOverlay = function() return true end
                 self.client.getBookContentRaw = function()
                     return "<html><body>" .. string.rep("上一章自动加载正文。", 30) .. "</body></html>"
                 end
@@ -2346,7 +2346,7 @@ function M.install(env)
                 SHARED.services.prefetch._precachePrevChapter(self, book, chs, 2)
                 local tries = 0
                 local function restore()
-                    self._uiHasOverlay, self.client.getBookContentRaw = orig_overlay, orig_raw
+                    SHARED.services.feedback.uiHasOverlay, self.client.getBookContentRaw = orig_overlay, orig_raw
                 end
                 local function check()
                     tries = tries + 1
@@ -2380,7 +2380,7 @@ function M.install(env)
             UIManager:scheduleIn(6, function()
                 -- 首页可能先弹了「后端连不上」的 sticky 卡，会挡住这条提示，先清场
                 pcall(function() require("xread.panels.message_box").close() end)
-                self:showInfo(_("提示框回归：这条提示不会自动消失，请点「知道了」关闭。"))
+                SHARED.services.feedback.showInfo(self, _("提示框回归：这条提示不会自动消失，请点「知道了」关闭。"))
                 mark("flow=notice_demo shown")
             end)
         elseif flow == "modal_darken_unit" then

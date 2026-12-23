@@ -334,7 +334,7 @@ function M.setup(env)
             self._end_notified_path = path
             UIManager:nextTick(function()
                 guard(function()
-                    self:showInfo(_("已到本书最后一章"))
+                    SHARED.services.feedback.showInfo(self, _("已到本书最后一章"))
                 end)
             end)
         end
@@ -380,7 +380,7 @@ function M.setup(env)
             local mark = url .. "#" .. tostring(idx)
             if self._auto_synced_mark ~= mark then
                 local client, zero = self.client, idx - 1
-                local forked = self:_spawnNetTask(function()
+                local forked = SHARED.services.feedback.spawnNetTask(self, function()
                     guard(function() client:saveBookProgress(bk, zero) end)
                 end)
                 if forked then

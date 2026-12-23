@@ -100,7 +100,7 @@ function api.showReaderCatalog(self, page, order)
     local book, chapters = SHARED.book, SHARED.chapters
     -- 从别处打开的普通文件：退回书架去选书
     if not book or not chapters or SHARED.txt_path ~= doc.file then
-        self:showInfo(_("请从书架打开书籍"))
+        SHARED.services.feedback.showInfo(self, _("请从书架打开书籍"))
         return
     end
     -- 翻页后立刻点目录时防抖还没跑，会把「在读」标在上一章。先同步重算一次。

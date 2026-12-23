@@ -45,12 +45,12 @@ SHARED.cancelBgDirPrefetch = cancelBgDirPrefetch
 function api._bgFetchChapters(self, book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
     local gen = self._prefetch_generation or 0
-    self:_scheduleNetJob(delay, function()
+    SHARED.services.feedback.scheduleNetJob(self, delay, function()
         if (self._prefetch_generation or 0) ~= gen then return end
         if SHARED.open_path or self._opening_book then return end
         if not self.client.accessToken then return end
         -- 弹层正开着（更多/设置/账号等）时再确认一次
-        if self:_uiHasOverlay() then return end
+        if SHARED.services.feedback.uiHasOverlay(self) then return end
         if _bgDirPrefetchCount() >= BG_DIR_PREFETCH_MAX then
             Plog.dlogd("prefetch_dir", "skip book=%s reason=inflight", tostring(book and book.name))
             return

@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.44"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.45"' in meta, "版本号未推进到 0.7.92"
 
 night = read("xread/reader/reader_night.lua")
 assert "GLOBAL_NIGHT_EPOCH" in night, "缺少全局夜晚 epoch"

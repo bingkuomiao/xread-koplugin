@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-282 0.8.44：架构第三十一批（comic_open 4 个漫画预取/回收/打开方法迁入 SHARED.services.comic_open）
+# TC-282 0.8.45：架构第三十一批（comic_open 4 个漫画预取/回收/打开方法迁入 SHARED.services.comic_open）
 CASE_ID="282_0844_arch_batch31"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-282 0.8.44 架构第三十一批漫画链路服务化"
+case_begin "TC-282 0.8.45 架构第三十一批漫画链路服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY2"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.44"' in read("_meta.lua"), "版本号未推进到 0.8.44"
+assert 'version = "0.8.45"' in read("_meta.lua"), "版本号未推进到 0.8.45"
 co = read("xread/feature/cache/comic_open.lua")
 assert "api = SHARED.services.comic_open or api; SHARED.services.comic_open = api" in co, "comic_open 服务未挂载"
 assert co.find("local M, api = {}, {}") < co.find("local function install_comic_prefetch") < co.find("function api.prefetchChapters"), "api 未在预取函数前声明"
@@ -57,14 +57,14 @@ assert "comic_open" in svc and len(svc) >= 29, "服务命名空间异常: %d %s"
 methods = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 21, "XRead 方法数反弹: %d" % methods
+assert methods <= 17, "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 21" in t58, "58 棘轮未收紧到 675/21"
+assert "len(edges) <= 675" in t58 and "methods <= 17" in t58, "58 棘轮未收紧到 675/21"
 for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
@@ -75,8 +75,8 @@ for rel in ("xread/feature/cache/comic_open.lua", "xread/feature/cache/pack.lua"
             "dev/autotest_home_flow.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
-print("arch_batch31_0844=1 xread_methods<=21 edges<=675 services=%d lines=%d" % (len(svc), lines))
+print("arch_batch31_0844=1 xread_methods<=17 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2
-[ "$?" -eq 0 ] || fail "0.8.44 架构第三十一批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.45 架构第三十一批契约未通过"
 
 case_finish

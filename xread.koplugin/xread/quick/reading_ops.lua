@@ -32,7 +32,7 @@ function M.setup(env)
         local ok, view = Err.safe("misc", "quick.reading_stats", nil, function() return ReadingStats:new{} end)
         if not ok then
             logger.warn("xread reading stats failed:", tostring(view))
-            self:showInfo(_("阅读记录打开失败"))
+            SHARED.services.feedback.showInfo(self, _("阅读记录打开失败"))
             return
         end
         self._reading_stats_view = view
@@ -93,7 +93,7 @@ function M.setup(env)
         local target = XUtil.resolveReadableIndex(chapters, from + delta, delta)
         Plog.dlog("jump_panel", "delta=%d from=%s to=%s", delta, tostring(from), tostring(target))
         if not target then
-            self:showInfo(_("已经到头了"))
+            SHARED.services.feedback.showInfo(self, _("已经到头了"))
             return
         end
         api.jumpToChapter(self, target)
@@ -154,13 +154,13 @@ function M.setup(env)
         local client = self.client
         guard(function() self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time(), SHARED.chapters) end)
         self._reading_sync_pending = true
-        local forked = self:_spawnNetTask(function()
+        local forked = SHARED.services.feedback.spawnNetTask(self, function()
             guard(function() client:saveBookProgress(book, zero) end)
         end, function() self._reading_sync_pending = nil end)
         if not forked then
             self._reading_sync_pending = nil
             local ok = guard(function() client:saveBookProgress(book, zero) end)
-            if not ok then self:showInfo(_("同步失败")) return end
+            if not ok then SHARED.services.feedback.showInfo(self, _("同步失败")) return end
         end
         MessageBox.toast(_("正在后台同步进度"), 2)
     end
@@ -172,12 +172,12 @@ function M.setup(env)
     function api.switchBookSource(self)
         local book, chapters, index = SHARED.book, SHARED.chapters, SHARED.index
         if not book or not chapters or not self.client then
-            self:showInfo(_("从书架打开书后才能切换书源"))
+            SHARED.services.feedback.showInfo(self, _("从书架打开书后才能切换书源"))
             return
         end
         if LocalUtil and LocalUtil.isLocalBook
             and LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading) then
-            self:showInfo(_("本地书籍不支持切换书源"))
+            SHARED.services.feedback.showInfo(self, _("本地书籍不支持切换书源"))
             return
         end
         local origin_name = tostring(book.originName or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -212,12 +212,12 @@ function M.setup(env)
         self._switch_source_at = _sw_now
         local book, chapters, index = SHARED.book, SHARED.chapters, SHARED.index
         if not book or not chapters or not self.client then
-            self:showInfo(_("从书架打开书后才能切换书源"))
+            SHARED.services.feedback.showInfo(self, _("从书架打开书后才能切换书源"))
             return
         end
         if LocalUtil and LocalUtil.isLocalBook
             and LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading) then
-            self:showInfo(_("本地书籍不支持切换书源"))
+            SHARED.services.feedback.showInfo(self, _("本地书籍不支持切换书源"))
             return
         end
         local cur_title = chapters[index] and (chapters[index].title or chapters[index].name) or nil
@@ -233,7 +233,7 @@ function M.setup(env)
             local ok, sources = guard(function() return self.client:getBookSources() end)
             if not ok or type(sources) ~= "table" or #sources == 0 then
                 finish_progress()
-                self:showInfo(_("获取书源失败"))
+                SHARED.services.feedback.showInfo(self, _("获取书源失败"))
                 return
             end
             -- 只取启用的文字书源
@@ -245,7 +245,7 @@ function M.setup(env)
             end
             if #list == 0 then
                 finish_progress()
-                self:showInfo(_("没有可用书源"))
+                SHARED.services.feedback.showInfo(self, _("没有可用书源"))
                 return
             end
             -- 起点：优先用记忆的游标，否则从当前源的下一个开始
@@ -297,7 +297,7 @@ function M.setup(env)
                 -- 这 5 个源都没有：记住游标，下次点击接着找
                 SHARED.source_cursor[book.bookUrl] = pos
                 finish_progress()
-                self:showInfo(T(_("试了 %1 个源没找到本书，再点一次继续找"), tried))
+                SHARED.services.feedback.showInfo(self, T(_("试了 %1 个源没找到本书，再点一次继续找"), tried))
                 return
             end
             -- 新源拿目录，优先按当前章标题对位，对不上就按原章序号
@@ -305,7 +305,7 @@ function M.setup(env)
             if not ok3 or type(new_chapters) ~= "table" or #new_chapters == 0 then
                 SHARED.source_cursor[book.bookUrl] = pos
                 finish_progress()
-                self:showInfo(_("新源拿不到目录，再点一次试别的源"))
+                SHARED.services.feedback.showInfo(self, _("新源拿不到目录，再点一次试别的源"))
                 return
             end
             local new_index = nil

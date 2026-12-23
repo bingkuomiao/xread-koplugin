@@ -71,7 +71,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                 if not ok then
                     logger.warn("xread back to home failed:", tostring(err_id), tostring(err_text))
                     local body, hint = readable_error_parts(tostring(err_text or err_id))
-                    self:showInfo{ title = _("返回首页失败"), msg = body, note = hint }
+                    SHARED.services.feedback.showInfo(self, { title = _("返回首页失败"), msg = body, note = hint })
                 elseif shelf and not shelf._miu_closed then
                     guard(function() UIManager:close(shelf) end)
                 end
@@ -167,7 +167,7 @@ function api.showBookCatalog(self, book, cover_path, page)
         if not cover_path and self.cover_cache:sourceFor(book) then
             Timer.after(Timer.key_for(self, "shelf.catalog_cover"), 1.5, function()
                 if self._opening_book or SHARED.open_path then return end
-                if self:_uiHasOverlay() then return end
+                if SHARED.services.feedback.uiHasOverlay(self) then return end
                 -- 网络段进子进程，主线程只做解码
                 SHARED.services.cover._fetchCoverAsync(self, book, layout.cover_w, layout.cover_h, nil)
             end)
@@ -180,7 +180,7 @@ function api.showBookCatalog(self, book, cover_path, page)
             chapters = self.client:getChapterList(book)
             if chapters and #chapters > 0 then self.meta_cache:putChapters(book, chapters) end
         end
-        if not chapters or #chapters == 0 then self:showInfo(_("目录为空")); return end
+        if not chapters or #chapters == 0 then SHARED.services.feedback.showInfo(self, _("目录为空")); return end
         local dur_idx = tonumber(book.durChapterIndex) or 0
         -- 自动跳到当前章节所在目录页，不用从头翻
         local target_page = page

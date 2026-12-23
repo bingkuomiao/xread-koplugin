@@ -66,7 +66,7 @@ function M.setup(env)
                         -- 屏幕上的图层还是旧的，用户看到「删了书还在」。
                         guard(function() SHARED.services.cache_ops._refreshShelvesAfterRemove(self, book, fresh) end)
                     else
-                        self:showInfo(_("移除失败"))
+                        SHARED.services.feedback.showInfo(self, _("移除失败"))
                     end
                 end)
     end; XRead._doRemoveBook = _doRemoveBook

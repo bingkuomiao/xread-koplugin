@@ -331,7 +331,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
             logger.warn("xread openChapterPrefetched failed:", tostring(err_id), tostring(err_text))
             guard(function() ProgressToast.close() end)
             local body, hint = readable_error_parts(tostring(err_text or err_id))
-            self:showInfo{ title = _("失败"), msg = body, note = hint }
+            SHARED.services.feedback.showInfo(self, { title = _("失败"), msg = body, note = hint })
         end
     end
     local _hit_ch = chapters and chapters[index]

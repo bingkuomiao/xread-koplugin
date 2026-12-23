@@ -366,7 +366,7 @@ api.openBook = function(self, book, opts)
         end
         local function openWith(list)
             if not list or #list == 0 then
-                self:showInfo(_("目录为空"))
+                SHARED.services.feedback.showInfo(self, _("目录为空"))
                 api._cancelOpenBook(self)
                 return
             end

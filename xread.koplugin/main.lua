@@ -307,9 +307,9 @@ function XRead:testConnection(opts)
         end
         if quiet then return end
         if note then
-            self:showInfo{ msg = full, note = note }
+            SHARED.services.feedback.showInfo(self, { msg = full, note = note })
         else
-            self:showInfo(full)
+            SHARED.services.feedback.showInfo(self, full)
         end
     end
     local started = SHARED.services.backend.withBackend(self, function()

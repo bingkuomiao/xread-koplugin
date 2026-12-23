@@ -248,7 +248,7 @@ function api.withBackend(self, fn, opts)
             -- 0.7.19：第二个返回值是 E 号，人话原文在第三个；给用户看原文，E 号进日志。
             logger.warn("xread guarded task failed:", tostring(err_id), tostring(err_text))
             local body, hint = readable_error_parts(tostring(err_text or err_id))
-            self:showInfo{ title = _("失败"), msg = body, note = hint }
+            SHARED.services.feedback.showInfo(self, { title = _("失败"), msg = body, note = hint })
             if type(opts.on_fail) == "function" then
                 -- on_fail 仍传 E 号：调用方（如 open_book）用它区分「探活失败」与「任务内抛错」
                 Safe.safe(opts.on_fail, err_id)
@@ -276,7 +276,7 @@ function api.runQuiet(self, fn)
                 msg = msg:match("(后端返回[^|]+)") or msg
             end
             local body, hint = readable_error_parts(msg)
-            self:showInfo{ title = _("失败"), msg = body, note = hint }
+            SHARED.services.feedback.showInfo(self, { title = _("失败"), msg = body, note = hint })
         end
     end)
 end
@@ -344,7 +344,7 @@ function api.ensureLogin(self)
         Safe.safe(function() api._clearAuthState(self) end)
     end
     if user == "" or pass == "" then
-        self:showInfo(_("请先在菜单中填写后端地址与账号密码"))
+        SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
         return false
     end
     self.client.address = address
@@ -352,7 +352,7 @@ function api.ensureLogin(self)
     if not ok then
         -- 0.7.19：原因取第三个返回值（原文），只取第二个会显示成 E 号
         local body, hint = readable_error_parts(tostring(err_text or err_id))
-        self:showInfo{ title = _("登录失败"), msg = body, note = hint }
+        SHARED.services.feedback.showInfo(self, { title = _("登录失败"), msg = body, note = hint })
         return false
     end
     self._token_addr = address
@@ -409,10 +409,10 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
                 -- note 只留服务器原文（去掉「登录失败:」前缀），固定结论放 msg。
                 local body, hint = readable_error_parts(tostring(data_or_err or ""))
                 body = strip_error_prefix(body)
-                self:showInfo{
+                SHARED.services.feedback.showInfo(self, {
                     msg = _("账号已保存，登录失败，请检查用户名或密码"),
                     note = (body ~= "" and body) or hint or nil,
-                }
+                })
                 clearSwitching()
                 -- 登录失败未必是断网（密码错也会失败），探一次只取「通不通」。
                 api.refreshConnStatus(self, "login_fail")

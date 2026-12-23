@@ -141,7 +141,7 @@ need(up, "local function runUpdateInstallAsync(plugin, manifest, on_progress, on
      "更新安装缺异步包装")
 need(up, "Subproc.watch(pid, {", "更新安装主线程未轮询子进程进度/结果")
 need(up, "Subproc.read(progress_path)", "更新安装主线程未读取子进程进度")
-need(up, 'self:showInfo{ title = _("更新失败"), msg = msg }', "更新失败卡未给可读原因")
+need(up, 'SHARED.services.feedback.showInfo(self, { title = _("更新失败"), msg = msg })', "更新失败卡未给可读原因")
 need(up, "guard(on_progress, pct, d, cnt, name)", "更新进度未回传主线程刷新进度卡")
 need(ob, "local function startCloudProgressFetch(plugin)", "开书云同步缺子进程拉取入口")
 need(ob, "local function awaitCloudChapterIndex(plugin, book, cb, wait_ms)",

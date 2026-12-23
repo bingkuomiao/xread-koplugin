@@ -538,7 +538,7 @@ function M.setup(env)
                 local book_url = book.bookUrl or book.name
                 local zero = math.max(0, start_index - 1)
                 local client, meta_cache = self.client, self.meta_cache
-                local forked = self:_spawnNetTask(function()
+                local forked = SHARED.services.feedback.spawnNetTask(self, function()
                     guard(function() client:saveBookProgress(book, zero) end)
                     guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
                 end)
@@ -644,7 +644,7 @@ function M.setup(env)
                     body = _("当前话没有下载到图片")
                 end
                 guard(function() ComicPlate.close("pack_failed") end)
-                self:showInfo{ title = _("漫画加载失败"), msg = body, note = hint }
+                SHARED.services.feedback.showInfo(self, { title = _("漫画加载失败"), msg = body, note = hint })
                 return
             end
             if not still_current() then

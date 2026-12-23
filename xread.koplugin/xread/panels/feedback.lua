@@ -10,9 +10,9 @@ local ffiutil = require("ffi/util")
 local _ = require("gettext")
 local Timer = require("xread.core.timer")
 local Subproc = require("xread.core.subproc")
-local M = {}
+local M, api = {}, {}
 function M.attach(XRead, env)
-    local reapSubProcessAsync, Shared = env.reapSubProcessAsync, env.SHARED
+    local reapSubProcessAsync, Shared = env.reapSubProcessAsync, env.SHARED; env.SHARED.services.feedback = api
     -- ---------- UI 辅助 ----------
     -- 统一提示：所有 InfoMessage 都从这里出，保证样式（白底黑边黑字居中）一致。
     --
@@ -28,7 +28,7 @@ function M.attach(XRead, env)
     ---   showInfo{ title="失败：", msg="连接超时", note="（服务器无响应）" }
     --- 的第二参数 timeout 早已废弃、传了也不生效，相关传参已一并清除。
     --- 自动演验收只认 notice_shown/closed 的 id，len 保留为拼接全文长度以兼容旧日志。
-    function XRead:showInfo(text_or_opts)
+    function api.showInfo(self, text_or_opts)
         local title, msg, note, window_title
         if type(text_or_opts) == "table" then
             local o = text_or_opts
@@ -81,7 +81,7 @@ function M.attach(XRead, env)
     -- 后台同步网络任务是否该让路：首页/书架之上盖了弹层（更多/设置/账号等）时，
     -- 同步 HTTP 会卡住 UI 线程，导致弹层里的点击要等十几秒才有反应。
     -- 判定方式：栈顶可见 widget 不是首页/书架视图本身，就认为有弹层，后台任务改期。
-    function XRead:_uiHasOverlay()
+    function api.uiHasOverlay(self)
         local top = UIManager:getTopmostVisibleWidget()
         if not top then return false end
         if top == self._home_view or top == self._shelf_view then return false end
@@ -95,7 +95,7 @@ function M.attach(XRead, env)
     -- 晚几秒完全无所谓，没有理由占着主线程。
     -- 返回 true 表示已经交给子进程；false 表示环境没有 ffiutil（极老版本），
     -- 调用方自己决定要不要退化成同步请求。
-    function XRead:_spawnNetTask(fn, on_done)
+    function api.spawnNetTask(self, fn, on_done)
         if not (ffiutil and type(ffiutil.runInSubProcess) == "function") then return false end
         local ok, pid = Err.safe("net", "net.fork", nil, ffiutil.runInSubProcess, function()
             Err.safe("net", "net.task", nil, fn)
@@ -117,13 +117,13 @@ function M.attach(XRead, env)
         end
         return false
     end
-    function XRead:_scheduleNetJob(delay, job, max_wait)
+    function api.scheduleNetJob(self, delay, job, max_wait)
         local waited = 0
         local function attempt()
             -- 后端刚被判定不可达：直接放弃这轮后台请求。
             -- 否则首页心跳/封面重试会每 30s 把 UI 冻结一次，用户只会觉得「整机卡死」。
             if not Shared.services.backend._backendUsable(self) then return end
-            if self:_uiHasOverlay() and waited < (max_wait or 60) then
+            if api.uiHasOverlay(self) and waited < (max_wait or 60) then
                 waited = waited + 1.5
                 Timer.fire("feedback", 1.5, attempt)
                 return

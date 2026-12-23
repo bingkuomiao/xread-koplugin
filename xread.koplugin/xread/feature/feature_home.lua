@@ -676,7 +676,7 @@ function M.setup(env)
                     end
                     local pushed, failed = tonumber(res.pushed) or 0, tonumber(res.failed) or 0
                     if failed > 0 then
-                        self:showInfo(T(_("同步失败 %1 本"), tostring(failed)))
+                        SHARED.services.feedback.showInfo(self, T(_("同步失败 %1 本"), tostring(failed)))
                     else
                         if pushed > 0 then logger.info("xread synced", pushed, "book progress entries") end
                         if Autotest.enabled() then
@@ -744,7 +744,7 @@ function M.setup(env)
                                         Autotest.log("empty_state kind=search kw=" .. tostring(kw))
                                     end
                                 else
-                                    self:showInfo(T(_("没有找到：%1"), tostring(kw)))
+                                    SHARED.services.feedback.showInfo(self, T(_("没有找到：%1"), tostring(kw)))
                                 end
                                 return
                             end
@@ -757,7 +757,7 @@ function M.setup(env)
                                             local ok_save = Err.safe("misc", "home.book.save", nil, function() self.client:batchBooks({ r }, "upsert") end)
                                             Err.safe("misc", "home.shelf.clear", nil, function() self.meta_cache:clearShelf() end)
                                             UIManager:nextTick(function()
-                                                if not ok_save then self:showInfo(_("加入书架失败")) end
+                                                if not ok_save then SHARED.services.feedback.showInfo(self, _("加入书架失败")) end
                                             end)
                                         end)
                                     end,

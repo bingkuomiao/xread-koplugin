@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.43**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.45**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.45 第三十二批架构收敛（提示与后台网络调度服务化）：`xread/panels/feedback.lua` 的 4 个 `XRead` 方法（`showInfo`、`_uiHasOverlay`、`_spawnNetTask`、`_scheduleNetJob`）迁入新建 `SHARED.services.feedback`，统一为 `api.showInfo/uiHasOverlay/spawnNetTask/scheduleNetJob(self, ...)`；模块头合并 `local M, api = {}, {}`，`M.attach` 用 `env.SHARED.services.feedback = api` 挂载，调度器内部弹层判定改走 `api.uiHasOverlay(self)`。25 个生产/dev 模块的 62 处括号调用与 26 处表构造调用全部迁移为显式服务调用；`dev/autotest_home_flow.lua` 的 `prev_chapter_autoload` 插桩改为临时替换服务函数并恢复。服务总数 29→30，`XRead:` 方法 21→17（累计较 180 减少 163），静态依赖边保持 675、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39998 行（余量 2）；`TC-58` 收紧为 `edges <= 675` / `methods <= 17` 并登记 4 个下沉方法，新增 `TC-283`，适配 `91`/`183` 并统一版本断言到 `0.8.45`。定向静态 PASS：`09_syntax`、`10_package_consistency`、`41_build_reproducible`、`58_dependency_cycle_guard`、`78_production_slim`、`91_plugin_host_composition`、`183_0719_contracts`、`243_0800_architecture_bounds`、`282/283`；运行时 `30_comic_open`、`105_comic_prefetch_runtime`、`180_check_update_async`、`260_0822_feedback`、`273_0835_ui_feedback`、`281_0843_update_fork_cancel` PASS；按用户指令不执行全量回归测试。构建 tar/zip 与 sidecar md5 两次一致 `REPRODUCIBLE`（stamp `20261223-1006`），NAS 与飞书 koplugin 五件及架构文档已归档回拉校验。
 
 0.8.44 第三十一批架构收敛（漫画预取/回收/下载打开链路服务化）：`xread/feature/cache/comic_open.lua` 的 4 个 `XRead` 方法（`_prefetchComicChapters`、`trimComicCache`、`_comicExtendIfNeeded`、`downloadComicAndOpen`）迁入新建 `SHARED.services.comic_open`，统一为 `api.prefetchChapters/trimCache/extendIfNeeded/downloadAndOpen(self, ...)`；`pack.lua`、`quick/close.lua`、`session/open_chapter.lua`、`session/prefetch.lua`、`comic_open` 内部与 2 个 dev flow 改为显式服务调用，`api` 提升到 `install_comic_prefetch` 之前声明。服务总数 28→29，`XRead:` 方法 25→21，静态依赖边保持 675、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39998 行（余量 2）；`TC-58` 收紧为 `edges <= 675` / `methods <= 21` 并登记 4 个下沉方法，新增 `TC-282`，适配 `48/92/103/135/175` 与历史契约并将 65 个测试脚本版本断言升至 `0.8.44`。定向静态 PASS：`09_syntax`、`10_package_consistency`、`58_dependency_cycle_guard`、`78_production_slim`、`275/280/281/282/48/92/103/135/175`；运行时 `30_comic_open`、`105_comic_prefetch_runtime` PASS；按用户指令不执行全量回归测试。构建 tar/zip 与 sidecar md5 两次一致 `REPRODUCIBLE`（stamp `20261223-0945`），NAS 与飞书 koplugin 五件及架构文档已归档回拉校验。
 

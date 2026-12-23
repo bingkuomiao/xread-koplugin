@@ -73,9 +73,9 @@ for p in all_prod:
 assert "shelf" in svc and len(svc) >= 20, f"服务命名空间异常: {len(svc)} {sorted(svc)}"
 
 # 5) 版本、棘轮收紧与语法检查
-assert 'version = "0.8.44"' in read("_meta.lua"), "版本号未推进到 0.8.33"
+assert 'version = "0.8.45"' in read("_meta.lua"), "版本号未推进到 0.8.33"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 675" in t58 and "methods <= 21" in t58, "58 棘轮未收紧到 675/68"
+assert "len(edges) <= 675" in t58 and "methods <= 17" in t58, "58 棘轮未收紧到 675/68"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/book/bookshelf_view.lua", "xread/host/shelf_ui.lua",
             "xread/home/home_screen.lua", "xread/feature/cache/remove.lua",

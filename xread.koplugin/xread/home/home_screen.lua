@@ -41,7 +41,7 @@ function M.setup(env)
                         function() self:showHome(page) end)
                     self._home_skip_skeleton = nil
                     if not ok_build then
-                        self:showInfo(_("首页加载失败"))
+                        SHARED.services.feedback.showInfo(self, _("首页加载失败"))
                         logger.warn("xread home build after skeleton failed:",
                             tostring(err_build), tostring(err_build_text))
                     end
@@ -74,7 +74,7 @@ function M.setup(env)
                         if not self.client.accessToken then return end
                         -- 子进程写完缓存文件，下次 getShelf 按 mtime 自动取到新数据。
                         local client, meta = self.client, self.meta_cache
-                        local forked = self:_spawnNetTask(function()
+                        local forked = SHARED.services.feedback.spawnNetTask(self, function()
                             local ok2, fresh2 = Safe.safe(function() return client:getBookshelf() end)
                             if ok2 and fresh2 and #fresh2 > 0 then
                                 Safe.safe(function()

@@ -61,9 +61,9 @@ function M.setup(XRead, env, deps)
                 local msg = T(_("同步完成：新增 %1 张，跳过 %2 张，删除 %3 张，失败 %4 张。"),
                     tostring(result.downloaded or 0), tostring(result.skipped or 0),
                     tostring(result.removed or 0), tostring(result.failed or 0))
-                self:showInfo{ msg = msg }
+                SHARED.services.feedback.showInfo(self, { msg = msg })
             else
-                self:showInfo{ title = _("同步失败"), msg = tostring(result.err or "未知错误") }
+                SHARED.services.feedback.showInfo(self, { title = _("同步失败"), msg = tostring(result.err or "未知错误") })
             end
         end
         local function on_progress(pct, done, cnt, name)

@@ -402,14 +402,14 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     end
     -- 一个字都没有时不要打开空白文档，直接提示（比黑屏可诊断）
     if contig_end < index then
-        self:showInfo(_("正文获取失败，请稍后重试或切换书源"))
+        SHARED.services.feedback.showInfo(self, _("正文获取失败，请稍后重试或切换书源"))
         SHARED.services.open_book._closeSwitchOverlay(self)
         return
     end
     local path = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. index .. ".html"
     local f = io.open(path, "w")
     if not f then
-        self:showInfo(_("无法写入缓存文件"))
+        SHARED.services.feedback.showInfo(self, _("无法写入缓存文件"))
         SHARED.services.open_book._closeSwitchOverlay(self)
         return
     end
@@ -419,7 +419,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     -- 随后"打开"就是一本空书，而且看起来一切正常。
     if not wrote then
         Safe.probe(os.remove, path)
-        self:showInfo(_("写入缓存失败（可能磁盘已满）"))
+        SHARED.services.feedback.showInfo(self, _("写入缓存失败（可能磁盘已满）"))
         SHARED.services.open_book._closeSwitchOverlay(self)
         return
     end
@@ -456,7 +456,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         Plog.tlogd("sync.submit", "zero=%d via=open", zero)
         local client, meta_cache = self.client, self.meta_cache
         -- 0.7.19：开章上报一并落盘标题口径章号（openAtChapter 的 chapters 成 upvalue）。
-        local forked = self:_spawnNetTask(function()
+        local forked = SHARED.services.feedback.spawnNetTask(self, function()
             guard(function() client:saveBookProgress(book, zero) end)
             guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
         end, function()

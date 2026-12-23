@@ -106,11 +106,11 @@ function M.setup(env)
                 local ok, books, books_err = Safe.safe(function() return self.client:getBookshelf() end)
                 if not ok or type(books) ~= "table" then
                     local why = readable_error(tostring(books_err or books or ""))
-                    self:showInfo{ title = _("获取书架失败"), msg = why }
+                    SHARED.services.feedback.showInfo(self, { title = _("获取书架失败"), msg = why })
                     return
                 end
                 if #books == 0 then
-                    self:showInfo(_("书架为空"))
+                    SHARED.services.feedback.showInfo(self, _("书架为空"))
                     return
                 end
                 api._showShelfManageDialog(self, books, {}, 1)
@@ -257,7 +257,7 @@ function M.setup(env)
                 by_url[url] = book
                 if selected[url] then urls[#urls + 1] = url end
             end
-            if #urls == 0 then self:showInfo(_("先勾选要删除的书")); return end
+            if #urls == 0 then SHARED.services.feedback.showInfo(self, _("先勾选要删除的书")); return end
             MessageBox.confirm{
                 title = _("删除书籍"),
                 msg = T(_("删除所选 %1 本书？"), #urls),
@@ -282,7 +282,7 @@ function M.setup(env)
                             end
                         end
                         Trapper:clear()
-                        if fail_n > 0 then self:showInfo(T(_("删除失败 %1 本"), fail_n)) end
+                        if fail_n > 0 then SHARED.services.feedback.showInfo(self, T(_("删除失败 %1 本"), fail_n)) end
                         local local_before = nil
                         Safe.safe(function() local_before = self.meta_cache:getShelf(nil) end)
                         Safe.safe(function() self.meta_cache:clearShelf() end)
@@ -307,14 +307,14 @@ function M.setup(env)
                 by_url[url] = book
                 if selected[url] then targets[#targets + 1] = book end
             end
-            if #targets == 0 then self:showInfo(_("先勾选要移动的书")); return end
+            if #targets == 0 then SHARED.services.feedback.showInfo(self, _("先勾选要移动的书")); return end
             SHARED.services.backend.withBackend(self, function()
                 SHARED.services.backend.runQuiet(self, function()
                     if not SHARED.services.backend.ensureLogin(self) then return end
                     local okg, groups, groups_err = Safe.safe(function() return self.client:getBookGroups() end)
                     if not okg or type(groups) ~= "table" then
                         local why = readable_error(tostring(groups_err or groups or ""))
-                        self:showInfo{ title = _("获取分组失败"), msg = why }
+                        SHARED.services.feedback.showInfo(self, { title = _("获取分组失败"), msg = why })
                         return
                     end
                     local items = {
@@ -340,7 +340,7 @@ function M.setup(env)
                                 local okm = Safe.safe(function() self.client:batchBooks(batch, "upsert") end)
                                 if okm then ok_n = #batch else fail_n = #batch end
                                 Trapper:clear()
-                                if fail_n > 0 then self:showInfo(T(_("移动失败 %1 本"), fail_n)) end
+                                if fail_n > 0 then SHARED.services.feedback.showInfo(self, T(_("移动失败 %1 本"), fail_n)) end
                             end)
                         end
                     end
@@ -478,32 +478,32 @@ function M.setup(env)
         local p = tostring(port or ""):gsub("%s", "")
         if own_port ~= "" then p = own_port end        -- 链接自带端口优先于端口框
         if host == "" then
-            self:showInfo{
+            SHARED.services.feedback.showInfo(self, {
                 msg = _("后端地址是空的"),
                 note = _("填后端所在机器的 IP 或域名，例如 192.168.31.65"),
-            }
+            })
             return false
         end
         if host == "127.0.0.0" then
-            self:showInfo{
+            SHARED.services.feedback.showInfo(self, {
                 msg = _("127.0.0.0 不是可连接的主机"),
                 note = _("连本机请填 127.0.0.1；连局域网服务器请填它的实际 IP，例如 192.168.31.65"),
-            }
+            })
             return false
         end
         if not tostring(host):match("^[%w%.%-%_%[%]:]+$") then
-            self:showInfo{
+            SHARED.services.feedback.showInfo(self, {
                 msg = T(_("主机名「%1」不像 IP 或域名"), tostring(host)),
                 note = _("只填 IP 或域名，不要带 http://、端口和路径（端口有单独一格）"),
-            }
+            })
             return false
         end
         local pnum = tonumber(p)
         if p ~= "" and (not pnum or pnum < 1 or pnum > 65535) then
-            self:showInfo{
+            SHARED.services.feedback.showInfo(self, {
                 msg = T(_("端口「%1」不合法"), tostring(p)),
                 note = _("端口需要是 1-65535 之间的数字"),
-            }
+            })
             return false
         end
         local addr = scheme .. "://" .. host
@@ -522,16 +522,16 @@ function M.setup(env)
         if changed then
             SHARED.services.backend.refreshConnStatus(self, "server_save", function(ok, reason)
                 if ok then
-                    self:showInfo{
+                    SHARED.services.feedback.showInfo(self, {
                         msg = T(_("地址已保存：%1"), display_address(addr)),
                         note = _("连接正常"),
-                    }
+                    })
                 else
-                    self:showInfo{
+                    SHARED.services.feedback.showInfo(self, {
                         msg = T(_("地址已保存：%1"), display_address(addr)),
                         note = T(_("但连接失败：%1\n\n请核对 IP、端口，以及后端服务是否已启动。"),
                             readable_error(reason)),
-                    }
+                    })
                 end
             end)
         end

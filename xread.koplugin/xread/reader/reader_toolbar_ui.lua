@@ -235,7 +235,7 @@ end
 ui_api.showMiuiToolbar = function(self)
     local book, chapters = SHARED.book, SHARED.chapters
     if not book or not chapters or #chapters == 0 then
-        self:showInfo(_("这本书不是从阅读X打开的"))
+        SHARED.services.feedback.showInfo(self, _("这本书不是从阅读X打开的"))
         return
     end
     -- 面板已关闭（点了按钮/点外部收起）时清掉残留引用，否则会一直挡住重新呼出
@@ -265,7 +265,7 @@ ui_api.showMiuiToolbar = function(self)
     Perf.finish("quick_panel", "ok=" .. tostring(panel ~= nil))
     if not panel then
         logger.warn("xread miui toolbar failed:", tostring(err))
-        self:showInfo(_("工具栏打开失败，已改用旧面板"))
+        SHARED.services.feedback.showInfo(self, _("工具栏打开失败，已改用旧面板"))
         return _showLegacyQuickPanel(self)
     end
     -- 打开后只回显已知连接状态，不在 UI 线程重新探测。
@@ -342,7 +342,7 @@ ui_api.showQuickPanel = function(self)
     Perf.begin("quick_panel")
     local book, chapters = SHARED.book, SHARED.chapters
     if not book or not chapters or #chapters == 0 then
-        self:showInfo(_("这本书不是从阅读X打开的"))
+        SHARED.services.feedback.showInfo(self, _("这本书不是从阅读X打开的"))
         return
     end
     -- onCloseWidget 的旧面板（closed=false），旧逻辑会一直 return，表现为

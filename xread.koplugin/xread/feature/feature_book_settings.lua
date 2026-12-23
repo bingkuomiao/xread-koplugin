@@ -118,7 +118,7 @@ function M.setup(env)
         -- 0.7.19：退出同步把当前目录的标题口径章号一起落盘（hero 卡直接读）。
         -- SHARED.chapters 配属当前书，fork 前取出成 upvalue，子进程内只读。
         local chapters = SHARED.chapters
-        local forked = self:_spawnNetTask(function()
+        local forked = SHARED.services.feedback.spawnNetTask(self, function()
             Safe.safe(function() client:saveBookProgress(book, zero) end)
             Safe.safe(function()
                 meta:updateShelfProgress(book_url, zero, os.time(), chapters)
@@ -147,7 +147,7 @@ function M.setup(env)
         if not (ui and ui.document and book and chapters and index) then return end
         if SHARED.txt_path ~= ui.document.file then return end   -- 不是从阅读X打开的书
         if tostring(SHARED.txt_path or ""):sub(-4) == ".cbz" then
-            self:showInfo(_("漫画不支持简繁转换"))
+            SHARED.services.feedback.showInfo(self, _("漫画不支持简繁转换"))
             return
         end
         local ok = Safe.safe(function()
@@ -172,7 +172,7 @@ function M.setup(env)
         end)
         if not ok then
             logger.warn("xread zh convert rewrite failed")
-            self:showInfo(_("简繁切换失败，重新打开本章后生效"))
+            SHARED.services.feedback.showInfo(self, _("简繁切换失败，重新打开本章后生效"))
             return
         end
         UIManager:nextTick(function() hotReload(ui, SHARED.txt_path) end)

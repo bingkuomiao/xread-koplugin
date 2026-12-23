@@ -52,7 +52,7 @@ function M.setup(env)
         -- 只展示小说与漫画（过滤视频类条目）
         books = BookFilter.filterReadable(books)
         Perf.mark("shelf_filtered")
-        if #books == 0 then self:showInfo(_("书架中没有小说或漫画")); return end
+        if #books == 0 then SHARED.services.feedback.showInfo(self, _("书架中没有小说或漫画")); return end
         if not cached_books then
             -- 保住「刚读的书排第一」、保住本地比后端新的进度；后端已删的书才会掉。
             local local_books = self.meta_cache:getShelf(nil)
@@ -135,11 +135,11 @@ function M.setup(env)
     function api._refreshShelfInBackground(self)
         -- 错峰：书架刚显示时用户可能马上点书，刷新延后 2s；
         -- 超时由 xread/http_client 统一给（默认 12s），不再动全局 http.TIMEOUT
-        self:_scheduleNetJob(2, function()
+        SHARED.services.feedback.scheduleNetJob(self, 2, function()
             if not self.client.accessToken then return end
             -- 已经在开书就别抢网络：开书用的也是同步请求，会互相等
             if self._opening_book or SHARED.open_path then return end
-            if self:_uiHasOverlay() then return end
+            if SHARED.services.feedback.uiHasOverlay(self) then return end
             local fetch = SHARED.fetchShelfAsync
             if not fetch then return end
             fetch(self, function(ok, books)

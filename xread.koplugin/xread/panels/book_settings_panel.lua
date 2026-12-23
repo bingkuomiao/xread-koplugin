@@ -224,7 +224,7 @@ function M.show(self)
                 comic_rows[1] = row(_("按小说打开"), _("清除漫画标记"), function()
                     Safe.safe(function() SHARED.services.bg_cache.clearComicMark(self, SHARED.book) end)
                     closePanel()
-                    self:showInfo(_("已清除漫画标记，重新打开本书即按小说显示"))
+                    SHARED.services.feedback.showInfo(self, _("已清除漫画标记，重新打开本书即按小说显示"))
                 end, { arrow = true })
             end
         end

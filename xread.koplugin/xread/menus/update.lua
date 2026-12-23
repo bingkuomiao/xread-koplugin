@@ -845,7 +845,7 @@ install_apply = function(XRead, env, api)
             return
         end
         if tostring(SHARED.services.backend.backendAddress(self) or "") == "" then
-            self:showInfo(_("请先在菜单中填写后端地址与账号密码"))
+            SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
             return
         end
         self._update_checking = true
@@ -1137,15 +1137,15 @@ install_apply = function(XRead, env, api)
             self._update_info = nil
             logger.info("xread update installed:",
                 tostring(changed), "changed,", tostring(skipped), "skipped")
-            self:showInfo{
+            SHARED.services.feedback.showInfo(self, {
                 msg = T(_("更新完成（变更%1个，未变更%2个文件）"),
                     tostring(changed), tostring(skipped)),
                 note = _("正在重启 KOReader…"),
-            }
+            })
             Timer.after("menu.update.restart", 3, function()
                 local ok = guard(function() UIManager:restartKOReader() end)
                 if not ok then
-                    self:showInfo(_("自动重启失败，请手动重启 KOReader 使更新生效"))
+                    SHARED.services.feedback.showInfo(self, _("自动重启失败，请手动重启 KOReader 使更新生效"))
                 end
             end)
         end
@@ -1157,7 +1157,7 @@ install_apply = function(XRead, env, api)
             local msg = tostring(reason or "")
             if type(readable_error) == "function" then msg = readable_error(msg) end
             if msg == "" then msg = _("更新失败") end
-            self:showInfo{ title = _("更新失败"), msg = msg }
+            SHARED.services.feedback.showInfo(self, { title = _("更新失败"), msg = msg })
         end
         local function on_progress(pct, done, cnt, name)
             ProgressToast.update(T(_("正在更新 %1%（%2/%3） %4"),

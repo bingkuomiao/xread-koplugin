@@ -36,7 +36,7 @@ function M.setup(env)
         end
         local ok, books = guard(function() return self.client:getBookshelf() end)
         if not ok or type(books) ~= "table" or #books == 0 then
-            self:showInfo(_("书架为空或获取失败"))
+            SHARED.services.feedback.showInfo(self, _("书架为空或获取失败"))
             return
         end
         local items = {}
@@ -62,10 +62,10 @@ function M.setup(env)
                 local ok, books, books_err = guard(function() return self.client:getBookshelf() end)
                 if not ok or type(books) ~= "table" then
                     local why = readable_error(tostring(books_err or books or ""))
-                    self:showInfo{ title = _("获取书架失败"), msg = why }
+                    SHARED.services.feedback.showInfo(self, { title = _("获取书架失败"), msg = why })
                     return
                 end
-                if #books == 0 then self:showInfo(_("书架为空")); return end
+                if #books == 0 then SHARED.services.feedback.showInfo(self, _("书架为空")); return end
                 local items = {}
                 for _i, book in ipairs(books) do
                     items[#items + 1] = {
@@ -159,7 +159,7 @@ function M.setup(env)
             if not (ok_fork and pid) then
                 Trapper:clear()
                 guard(os.remove, prog_file)
-                self:showInfo{ title = _("缓存失败"), msg = _("当前环境不支持后台任务") }
+                SHARED.services.feedback.showInfo(self, { title = _("缓存失败"), msg = _("当前环境不支持后台任务") })
                 return
             end
             -- 主进程只轮询进度，不持有任何网络连接
