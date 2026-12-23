@@ -13,6 +13,7 @@ def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
 assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.51"
 cv = read("xread/book/catalog_view.lua")
+row = read("xread/book/catalog_row.lua")
 
 states = {
     "current": ("COLOR_GRAY_5", "COLOR_WHITE", "COLOR_BLACK"),
@@ -23,11 +24,11 @@ states = {
 }
 for name, (bg, fg, border) in states.items():
     token = "return Blitbuffer.%s, Blitbuffer.%s, Blitbuffer.%s" % (bg, fg, border)
-    assert token in cv, "目录 %s 态配色缺失: %s" % (name, token)
+    assert token in row, "目录 %s 态配色缺失: %s" % (name, token)
 
-assert "bordersize = 1, color = border, radius = scaled(6)" in cv, "目录项未统一描边"
-assert "self.frame.background = Blitbuffer.COLOR_GRAY_9" in cv, "聚焦态背景未切换"
-assert "self.frame.color = Blitbuffer.COLOR_GRAY_3" in cv, "聚焦态边框未切换"
+assert "bordersize = 1, color = border, radius = scaled(6)" in row, "目录项未统一描边"
+assert "self.frame.background = Blitbuffer.COLOR_GRAY_9" in row, "聚焦态背景未切换"
+assert "self.frame.color = Blitbuffer.COLOR_GRAY_3" in row, "聚焦态边框未切换"
 seg = cv[cv.index("local right = FrameContainer:new{"):]
 seg = seg[:seg.index("local footer_bar = Pager.footer")]
 assert "background = Blitbuffer.COLOR_GRAY_D" in seg, "目录右侧底板被意外改动"
@@ -48,7 +49,7 @@ for name, b in borders.items():
     assert abs(b - vals["panel"]) >= 60, "%s 边框与底板色差不足" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/book/catalog_view.lua", "_meta.lua"):
+for rel in ("xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("catalog_colors_0850=1 states=5 borders=1 panel=0xDD")

@@ -5,12 +5,24 @@
 local Safe = require("xread.core.err").scope("uikit")
 local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen
-local TextWidget = require("ui/widget/textwidget")
+local RenderText = require("ui/rendertext")
 local util = require("util")
 local M = {}
 -- 按屏幕缩放，四舍五入到整像素
 function M.scaled(px)
     return math.floor(px * (Screen:scaleBySize(1000) / 1000) + 0.5)
+end
+-- 标题测量不依赖 TextWidget 静态补丁：直接量 UTF-8 文本宽度，异常时按字号粗估。
+local function text_width(text, face)
+    local ok, size = Safe.safe(function()
+        return RenderText:sizeUtf8Text(0, Screen:getWidth(), face, tostring(text), false, false)
+    end)
+    if ok and size then return math.floor(size.x) end
+    local n_ascii, n_wide = 0, 0
+    for _, ch in ipairs(util.splitToChars(tostring(text))) do
+        if #ch > 1 then n_wide = n_wide + 1 else n_ascii = n_ascii + 1 end
+    end
+    return math.floor((n_wide + n_ascii * 0.55) * (face and face.size or 14))
 end
 -- 圆角矩形填充：按色深选 8bit / RGB32 接口
 function M.fill_round(bb, x, y, w, h, color, r)
@@ -26,7 +38,7 @@ function M.wrap_title(text, face, width)
     local overflow = false
     for _i, ch in ipairs(chars) do
         local test = cur .. ch
-        if cur == "" or TextWidget.getTextWidth(test, face, false, 0) <= width then
+        if cur == "" or text_width(test, face) <= width then
             cur = test
         else
             lines[#lines + 1] = cur
@@ -43,7 +55,7 @@ function M.wrap_title(text, face, width)
     if overflow and lines[2] then
         local second = util.splitToChars(lines[2])
         while #second > 0
-            and TextWidget.getTextWidth(table.concat(second) .. "…", face, false, 0) > width do
+            and text_width(table.concat(second) .. "…", face) > width do
             table.remove(second)
         end
         lines[2] = table.concat(second) .. "…"

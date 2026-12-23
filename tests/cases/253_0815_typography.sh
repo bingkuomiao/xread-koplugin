@@ -23,8 +23,9 @@ assert "fgcolor = Blitbuffer.COLOR_GRAY," not in fp, "表单说明文字仍用�
 assert "fgcolor = Blitbuffer.COLOR_GRAY_6," in fp, "表单说明文字未统一到可读灰 #666"
 
 cat = read("xread/book/catalog_view.lua")
-assert "local emphasis = is_cur or is_focus or is_active" in cat, "已缓存章节仍被加粗"
-assert "bold = emphasis, fgcolor = no_fg" in cat or "bold = emphasis" in cat, "已缓存章标题仍被加粗"
+row = read("xread/book/catalog_row.lua")
+assert "local emphasis = is_cur or is_focus or is_active" in row, "已缓存章节仍被加粗"
+assert "bold = emphasis, fgcolor = no_fg" in row or "bold = emphasis" in row, "已缓存章标题仍被加粗"
 cover = cat[cat.index("text = _(\"无封面\")"):][:240]
 assert "COLOR_GRAY_B" not in cover, "无封面占位字仍用极浅灰"
 assert "fgcolor = Blitbuffer.COLOR_DARK_GRAY" in cover, "无封面占位字未改为可读灰"
@@ -73,7 +74,7 @@ lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/panels/form_panel.lua", "xread/panels/more_panel.lua",
             "xread/panels/pinlock_screen.lua", "xread/menus/server.lua",
             "xread/home/cards.lua", "xread/home/layout.lua",
-            "xread/book/catalog_view.lua", "xread/uikit/dialog_card.lua",
+            "xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "xread/uikit/dialog_card.lua",
             "xread/uikit/full_shelf_view.lua", "xread/uikit/reader_toolbar.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

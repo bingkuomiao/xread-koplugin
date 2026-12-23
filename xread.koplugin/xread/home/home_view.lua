@@ -7,7 +7,7 @@ local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local Timer = require("xread.core.timer")
 local logger = require("logger")
-local Config = require("xread.uikit.config")
+local CLEAN_REFRESH_DELAY, CLEAN_REFRESH_DELAY_LOW = 2.8, 5.0
 local UiScale = require("xread.uikit.ui_scale")
 local Memory = require("xread.uikit.memory")
 local Repaint = require("xread.uikit.repaint")
@@ -146,9 +146,7 @@ function HomeWidget:_mark_dirty(kind, previous_region)
             local clean_region=region:copy()
             -- 低内存档（KPW3 等）用更长的补刷窗口：快速连切多个页签时把多次
             -- full 补刷合并成一次，少一次黑闪；补刷本身保留以清残影。
-            local clean_delay=math.max(.8, Memory.is_low()
-                and (tonumber(Config.HOME_SECTION_CLEAN_REFRESH_DELAY_LOW) or 5.0)
-                or (tonumber(Config.HOME_SECTION_CLEAN_REFRESH_DELAY) or 2.8))
+            local clean_delay=math.max(.8, Memory.is_low() and CLEAN_REFRESH_DELAY_LOW or CLEAN_REFRESH_DELAY)
             local task=function()
                 if self._miu_closed then return end
                 self._section_clean_refresh_task=nil

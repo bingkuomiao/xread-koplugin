@@ -36,6 +36,7 @@ assert "home_ticker" in svc and "reader_page" in svc and len(svc) >= 22, "服务
 
 # 2) 目录页：普通态恢复 0.8.31 样式，间距 5，底板加深
 cv = read("xread/book/catalog_view.lua")
+row = read("xread/book/catalog_row.lua")
 for token in (
     "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK",
     "return Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_3",
@@ -46,7 +47,7 @@ for token in (
     "self.frame.background = Blitbuffer.COLOR_GRAY_9",
     "local bg, _, border = self:colors()\n    self.frame.background = bg",
 ):
-    assert token in cv, "目录行样式契约缺失: %s" % token
+    assert token in row, "目录行样式契约缺失: %s" % token
 seg = cv[cv.index("local right = FrameContainer:new{"):]
 seg = seg[:seg.index("local footer_bar = Pager.footer")]
 assert "background = Blitbuffer.COLOR_GRAY_D" in seg, "目录右侧底板未加深到 GRAY_D"
@@ -68,7 +69,7 @@ t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="ut
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/55"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/quick/reader_page.lua",
-            "xread/book/catalog_view.lua", "xread/uikit/layout.lua",
+            "xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "xread/uikit/layout.lua",
             "xread/uikit/full_shelf_view.lua", "xread/host/shelf_ui.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)

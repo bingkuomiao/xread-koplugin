@@ -96,7 +96,7 @@ for token in ("SHARED.loginAsync", "SHARED.fetchShelfAsync", "still_current", "s
 need("if api.backendAddress(self) ~= addr then return end" in bk, "refreshConnStatus 未校验地址变更")
 need("function api.pushConnStatus(self, ready)" in bk, "缺少 pushConnStatus 唯一写入口")
 
-fh = read("xread/feature/feature_home.lua")
+fh = read("xread/feature/feature_home.lua") + read("xread/feature/home_sync.lua")
 need("local function loginAsync(plugin, address, username, password, cb)" in fh, "缺少子进程异步登录入口")
 need("SHARED.loginAsync = loginAsync" in fh, "异步登录未挂到 SHARED")
 need("local function fetchShelfAsync(plugin, cb)" in fh, "fetchShelfAsync 签名被破坏")

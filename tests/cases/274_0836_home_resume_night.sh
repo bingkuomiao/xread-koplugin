@@ -19,7 +19,7 @@ ul = read("xread/uikit/layout.lua")
 seg = ul[ul.find("function M.catalog()"):]
 seg = seg[:seg.find("function M.quick()")]
 assert "local gap = scaled(5)" in seg, "目录项间距未收紧为 5"
-cv = read("xread/book/catalog_view.lua")
+cv = read("xread/book/catalog_row.lua")
 for token in (
     "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK",
     "return Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_3",
@@ -47,7 +47,7 @@ seg = seg[:seg.find("install_apply = function")]
 assert "local SHARED = env.SHARED" in seg, "install_about 未捕获 SHARED"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/layout.lua", "xread/book/catalog_view.lua",
+for rel in ("xread/uikit/layout.lua", "xread/book/catalog_view.lua", "xread/book/catalog_row.lua",
             "xread/uikit/repaint.lua", "xread/uikit/reader_toolbar.lua",
             "xread/menus/update.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],

@@ -60,8 +60,8 @@ plate = read("xread/reader/comic_plate.lua")
 assert "function M.set_hint(text)" in plate, "加载牌没有 set_hint"
 
 # ---- #3 目录三态 ----
-cat = read("xread/book/catalog_view.lua")
-row = cat[cat.index("function ChapterRow:colors()"):]
+row = read("xread/book/catalog_row.lua")
+row = row[row.index("function ChapterRow:colors()"):]
 row = row[:1400]
 assert "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK" in row, \
     "在读项不是深灰底白字黑边"

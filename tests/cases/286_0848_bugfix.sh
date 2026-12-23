@@ -43,15 +43,16 @@ assert "function() return M.build(self, hero_book, cover_paths, SHARED) end)" in
 
 # 5) 目录项：已缓存项底色不再与右侧底板 COLOR_GRAY_D 相同
 cv = read("xread/book/catalog_view.lua")
-assert "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_7" in cv
+row = read("xread/book/catalog_row.lua")
+assert "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_7" in row
 seg = cv[cv.index("local right = FrameContainer:new{"):]
 seg = seg[:seg.index("local footer_bar = Pager.footer")]
 assert "background = Blitbuffer.COLOR_GRAY_D" in seg, "目录右侧底板被意外改动"
-assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9" in cv
+assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9" in row
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/menus/account.lua", "xread/menus/test.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua",
-            "xread/home/hero_info.lua", "xread/book/catalog_view.lua", "_meta.lua"):
+            "xread/home/hero_info.lua", "xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("bugfix_0848_static=1")
