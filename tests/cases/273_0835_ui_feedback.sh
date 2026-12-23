@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.49"' in meta, "版本号未推进到 0.8.35"
+assert 'version = "0.8.50"' in meta, "版本号未推进到 0.8.35"
 
 # 1) 翻页管理选项切换只局部刷新两行，不整屏刷
 mb = read("xread/panels/menu_builder.lua")
@@ -45,8 +45,8 @@ assert "上划上一页" not in bs and "下划上一页" not in bs, "仍残留�
 
 # 6) 目录项间隔/边框夜间可见
 cv = read("xread/book/catalog_view.lua")
-assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D" in cv, "普通目录项样式未与 0.8.31 对齐"
-assert "bordersize = is_cur and 1 or 0, color = border, radius = scaled(6)" in cv, "普通目录项边框状态异常"
+assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9" in cv, "普通目录项样式未与高对比边框对齐"
+assert "bordersize = 1, color = border, radius = scaled(6)" in cv, "普通目录项边框状态异常"
 ulayout = read("xread/uikit/layout.lua")
 assert "local gap = scaled(5)" in ulayout, "目录行间距未收紧到 5"
 

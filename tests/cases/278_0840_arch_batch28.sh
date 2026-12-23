@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.49\"" in read("_meta.lua"), "版本号未推进到 0.8.47"
+assert "version = \"0.8.50\"" in read("_meta.lua"), "版本号未推进到 0.8.47"
 
 cl = read("xread/quick/close.lua")
 assert "SHARED.services.reader_close = api" in cl, "reader_close 服务未挂载"

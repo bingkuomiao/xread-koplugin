@@ -1,13 +1,13 @@
-# xread-koplugin 架构分析报告（v0.8.49）
+# xread-koplugin 架构分析报告（v0.8.50）
 
-> 分析版本：v0.8.49（2026-12-23 第三十五批架构收敛：showHome / _openHtmlSeamless 服务化，发布后复核）  
+> 分析版本：v0.8.50（2026-12-23 目录页四态高对比配色，发布后复核）  
 > 统计口径：生产 Lua 文件（排除 `dev/`，包含 `main.lua` 与 `_meta.lua`）；依赖边按 `require("xread...")` 静态解析；`XRead:` 方法数按 `function XRead:` 统计。
 
 ## 总体判断
 
-当前 xread-koplugin 仍是围绕 `XRead` 实例组织的 KOReader 单体插件，但 0.8.5 之后连续完成多批架构收敛，**分层矩阵、棘轮与发布包护栏稳定生效**。v0.8.49 复核结果：
+当前 xread-koplugin 仍是围绕 `XRead` 实例组织的 KOReader 单体插件，但 0.8.5 之后连续完成多批架构收敛，**分层矩阵、棘轮与发布包护栏稳定生效**。v0.8.50 复核结果：
 
-- 生产 Lua：**158 个文件、39991 行**（上限 40000，余量 9 行）
+- 生产 Lua：**158 个文件、39995 行**（上限 40000，余量 5 行）
 - 静态内部依赖：**674 条**（`TC-58` 棘轮 674，只降不涨）
 - 依赖环：**0 双向依赖**；未解析依赖：**0**
 - 全层依赖矩阵：**15 层，violations=0**
@@ -54,7 +54,9 @@
 
 29. **v0.8.49 第三十五批架构收敛（showHome / _openHtmlSeamless 服务化）**：`xread/home/home_screen.lua` 的 `M.setup(env)` 去除 `local XRead = env.XRead`，在既有 `SHARED.services.home` 服务表注册 `api.showHome(self, page)`，页面内两处重入改走 `SHARED.services.home.showHome(self, page)`，19 处生产/dev `self:showHome(...)` 与 3 处 dev `inst:showHome(1)` 全部迁移；`main.lua` 将 `function XRead:_openHtmlSeamless(path, after_open)` 替换为新建 `SHARED.services.open_html.open(self, path, after_open)`，`feature/cache/comic_open.lua` 与 `session/open_chapter.lua` 两处调用迁移，main 不再定义该委托方法；同批修复 `main.lua` 中 `local function warmup(self)` 定义晚于 `XRead:init()` 调用点导致 `init` 把 `warmup` 解析为全局 nil 的隐患（模拟器日志 `attempt to call global 'warmup' (a nil value)`），把 `warmup` 函数块整体前移到 `init` 之前且未增加生产行数。服务总数 30→31（新增 `open_html`，`home` 增加 `showHome`），`XRead:` 方法 9→7（累计较 180 减少 173），静态依赖边保持 674、依赖环 0、全层矩阵 violations=0；生产 Lua 158 文件 / 39991 行（≤40000，余量 9）。`TC-58` 收紧为 `edges <= 674` / `methods <= 7` 并把 `showHome`、`_openHtmlSeamless` 登记为下沉方法；新增 `TC-287`，版本断言批量升至 `0.8.49`，`75_skeleton_guard`、`125_ui_232_contracts`、`146_275_night_skeleton`、`147_276_contracts`、`183_0719_contracts` 等契约锚点同步；lint 全通过，定向 20 例 PASS，按用户指令未执行全量回归。
 
-整体评价：**依赖矩阵与发布可复现性继续保持高水位，XRead 与静态依赖连续多批下降；v0.8.47～v0.8.49 完成入口方法收敛，`XRead:` 方法降至 7（仅剩 KOReader 生命周期/宿主入口），服务总数增至 31，依赖边保持 674，生产代码余量保持 9 行；当前主要风险仍是 `menus/update.lua` 等变化热点大文件与 40000 行生产代码上限。**
+30. **v0.8.50 目录页四态高对比配色**：`xread/book/catalog_view.lua` 的 `ChapterRow:colors()` 改为在读 `COLOR_GRAY_5/WHITE/BLACK`、聚焦 `COLOR_GRAY_9/BLACK/COLOR_GRAY_3`、正在下 `COLOR_GRAY_7/BLACK/COLOR_GRAY_2`、已缓存 `COLOR_GRAY_B/BLACK/COLOR_GRAY_7`、普通 `COLOR_WHITE/BLACK/COLOR_GRAY_9`，右侧底板维持 `COLOR_GRAY_D`；所有目录项统一 `bordersize = 1`，标题宽度扣除边框；`onFocus` 同步切背景和边框，`onUnfocus` 同时恢复背景/边框；普通章号加深到 `COLOR_GRAY_4`。夜间随全局反色保持同等亮度差（填充对底板 ≥34、边框对底色/底板 ≥60）。服务总数保持 31、`XRead:` 方法 7、静态依赖边 674、依赖环 0、全层矩阵 violations=0；生产 Lua 158 文件 / 39995 行（≤40000，余量 5）；新增 `TC-288`，同步 `144/273/274/276/286` 历史目录配色契约，版本断言升至 `0.8.50`；lint 全通过，定向 19 例 PASS（含 `04_catalog` 运行时），未执行全量回归。
+
+整体评价：**依赖矩阵与发布可复现性继续保持高水位，XRead 与静态依赖连续多批下降；v0.8.47～v0.8.49 完成入口方法收敛，`XRead:` 方法降至 7（仅剩 KOReader 生命周期/宿主入口），服务总数增至 31，依赖边保持 674，生产代码余量 5 行；当前主要风险仍是 `menus/update.lua` 等变化热点大文件与 40000 行生产代码上限。**
 
 ## 分层结构
 
@@ -92,9 +94,9 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 | `main.lua` | 1 | 326 行 |
 | `xread/menus.lua`（根模块） | 1 | 19 行 |
 | `_meta.lua` | 1 | 5 行 |
-| **合计** | **158** | **39991 行** |
+| **合计** | **158** | **39995 行** |
 
-与 v0.8.5 基线（161 文件 / 39998 行 / 688 边 / 180 方法）相比：文件数减少 3，代码量降至 39991 行（余量 9；0.8.47 把 testConnection 迁入 backend、hero 组装迁入 home、书内设置入口迁入 book_settings 并清理 main 旧依赖后净减 3 行），静态依赖边降至 674 条，`XRead:` 方法减少 173 个（v0.8.49 后为 7 个，仅剩生命周期/宿主入口）。
+与 v0.8.5 基线（161 文件 / 39998 行 / 688 边 / 180 方法）相比：文件数减少 3，代码量降至 39995 行（余量 5；0.8.47 净减 3 行、0.8.49 保持、0.8.50 目录高对比描边与聚焦恢复增加 4 行），静态依赖边降至 674 条，`XRead:` 方法减少 173 个（v0.8.49 后为 7 个，仅剩生命周期/宿主入口）。
 
 ## 架构收敛进展（0.8.5 → 0.8.47）
 
@@ -360,7 +362,7 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 
 ### 4. 代码体量余量已逼近上限
 
-生产 Lua 当前 **39991 / 40000 行（余量 9 行）**，0.8.47 通过把 `testConnection`/hero 组装迁入既有服务、清理 main 旧依赖与局部化主入口辅助函数净减 3 行，0.8.49 迁出 `showHome`/`_openHtmlSeamless` 后保持 39991 行；后续拆分或新模块必须先清理等量旧代码或注释，不能靠“拆文件”掩盖行数增长。
+生产 Lua 当前 **39995 / 40000 行（余量 5 行）**，0.8.47 通过把 `testConnection`/hero 组装迁入既有服务、清理 main 旧依赖与局部化主入口辅助函数净减 3 行，0.8.49 迁出 `showHome`/`_openHtmlSeamless` 后保持 39991 行，0.8.50 目录五态高对比描边与聚焦恢复增加 4 行至 39995 行；后续拆分或新模块必须先清理等量旧代码或注释，不能靠“拆文件”掩盖行数增长。
 
 ### 5. 测试契约与版本号/文件路径强耦合
 
@@ -386,6 +388,14 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 - 引入页面/会话统一 `open()` / `close()` / `dispose()` 与任务登记取消机制；关闭后禁止异步回调落地，休眠/唤醒统一恢复钩子。
 - 将版本基线、依赖边上限、`XRead:` 方法上限、`panels↔uikit` 棘轮集中到单一测试配置或共享常量，减少 `TC-58`/`TC-243`/历史契约的多处同步成本。
 
+## v0.8.50 发布基线
+
+- 版本号：`0.8.50`；lint 全通过：`setDirty=9 (baseline 35)`、`cross_feature=0`、`raw_full=0`、`raw_full_mode=0`、`pcall=0`、`err_id_as_text=0`、`schedule_in=6 (baseline 6)`、`bare_global=0`、`long_functions=0`、`shared_unknown=0`、`slash_require=0`、`guard_boilerplate=0`。
+- 生产包：158 文件、39995 行（≤40000，余量 5）；`TC-58` 实测 `edges=674 / cycles=0 / methods=7 / dangling=0`；`panels↔uikit=19/0`；服务总数 31；构建两次 tar/zip 与 sidecar md5 一致 `REPRODUCIBLE`（stamp `20261223-1249`）；`filelist.json` 含生成时间戳按构建目录取用；包一致性以发布产物与部署校验为准。
+- 定向验证 PASS（19 例）：`09_syntax`、`10_package_consistency`、`41_build_reproducible`、`58_dependency_cycle_guard`、`78_production_slim`、`75_skeleton_guard`、`125_ui_232_contracts`、`144_273_contracts`、`147_276_contracts`、`183_0719_contracts`、`243_0800_architecture_bounds`、`246_089_catalog_gray_revert`、`273_0835_ui_feedback`、`274_0836_home_resume_night`、`276_0838_arch_batch26_ui`、`286_0848_bugfix`、`287_0849_arch_batch35`、`288_0850_catalog_colors` 及运行时 `04_catalog`；未执行全量回归测试。
+- 产物（`release/0.8.50/v1/`）：`xread.koplugin_v0.8.50_20261223-1249.tar.gz` 587522 B md5 `84af5202ce3d9113a2f280301b066e4f`；`.tar.gz.md5` 33 B md5 `6b09959b12e30edbc7979a6394883206`；`.zip` 713119 B md5 `be4993e26ec0f4a4b5dd017c7c5bbe8e`；`.zip.md5` 33 B md5 `3bf60ac58b541b31dfd675e88688aae3`；`filelist.json` 292 B md5 `dccaac06c015b95fcf58cf2ba7ab877a`。
+- 归档：NAS `plugin/` 上传五件并回拉字节/MD5 一致；飞书 koplugin 上传五件并回拉字节/MD5 一致，token：tar `W5tGbRSXCoO15Cx5zxHcGpq86gb`、tar.md5 `JPbBbbA3Ho21paxDTdQc5HeX6Kc`、zip `UHH8bgc1RoH17HxO4zYcJyeB6yb`、zip.md5 `VI65bCHvzo9opixkQ30cKvG96sb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`；架构分析文档覆盖更新为《xread-0.8.50-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）。
+
 ## v0.8.49 发布基线
 
 - 版本号：`0.8.49`；lint 全通过：`setDirty=9 (baseline 35)`、`cross_feature=0`、`raw_full=0`、`raw_full_mode=0`、`pcall=0`、`err_id_as_text=0`、`schedule_in=6 (baseline 6)`、`bare_global=0`、`long_functions=0`、`shared_unknown=0`、`slash_require=0`、`guard_boilerplate=0`。
@@ -409,6 +419,6 @@ main.lua / core/plugin_host.lua           组合根、生命周期入口
 
 ## 结论
 
-从 v0.8.5 到 v0.8.49，架构收敛的主线从“目录语义整理”推进到“跨层依赖清零 + 组合根注入 + XRead 瘦身 + 统一显式服务命名空间”：静态依赖边 688→674，依赖环 0，全层矩阵 violations=0，`XRead:` 方法 180→7，服务总数 31，生产代码 39991 行（余量 9），`panels↔uikit` 棘轮精确收紧到 19/0。
+从 v0.8.5 到 v0.8.50，架构收敛的主线从“目录语义整理”推进到“跨层依赖清零 + 组合根注入 + XRead 瘦身 + 统一显式服务命名空间”：静态依赖边 688→674，依赖环 0，全层矩阵 violations=0，`XRead:` 方法 180→7，服务总数 31，生产代码 39995 行（余量 5），`panels↔uikit` 棘轮精确收紧到 19/0。
 
-当前最大结构风险仍是 `menus/update.lua` 等变化热点大文件的物理拆分，以及 40000 行生产代码上限（余量 9）。剩余 7 个 `XRead:` 方法均为 KOReader 生命周期/宿主入口，后续重点转向 `menus/update.lua` 等热点大文件的“先契约盘点、后物理拆分”，并保持依赖边、行数与结构棘轮只降不涨。
+当前最大结构风险仍是 `menus/update.lua` 等变化热点大文件的物理拆分，以及 40000 行生产代码上限（余量 5）。剩余 7 个 `XRead:` 方法均为 KOReader 生命周期/宿主入口，后续重点转向 `menus/update.lua` 等热点大文件的“先契约盘点、后物理拆分”，并保持依赖边、行数与结构棘轮只降不涨。

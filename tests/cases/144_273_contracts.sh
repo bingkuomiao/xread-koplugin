@@ -63,13 +63,13 @@ assert "function M.set_hint(text)" in plate, "加载牌没有 set_hint"
 cat = read("xread/book/catalog_view.lua")
 row = cat[cat.index("function ChapterRow:colors()"):]
 row = row[:1400]
-assert "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_5" in row, \
-    "在读项不是浅中灰底反白"
-assert "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B" in row, \
-    "正在下项不是浅灰底黑字"
-assert "return Blitbuffer.COLOR_GRAY_E, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D" in row, \
-    "已缓存项不是更浅灰底黑字"
-assert "Blitbuffer.COLOR_GRAY_6, Blitbuffer.COLOR_WHITE" not in row, "在读项仍过深"
+assert "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK" in row, \
+    "在读项不是深灰底白字黑边"
+assert "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_2" in row, \
+    "正在下项不是中灰底黑字"
+assert "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_7" in row, \
+    "已缓存项不是浅灰底黑字带深边框"
+assert "Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK" in row, "在读项边框未拉开"
 
 # ---- #4 检查更新失败要解释 ----
 up = read("xread/menus/update.lua")

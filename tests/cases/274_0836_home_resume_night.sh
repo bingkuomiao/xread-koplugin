@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.49"' in meta, "版本号未推进到 0.8.36"
+assert 'version = "0.8.50"' in meta, "版本号未推进到 0.8.36"
 
 # 1) 目录样式：间隔 5，普通态与 0.8.31 对齐，底板加深；聚焦/失焦恢复正确
 ul = read("xread/uikit/layout.lua")
@@ -21,12 +21,13 @@ seg = seg[:seg.find("function M.quick()")]
 assert "local gap = scaled(5)" in seg, "目录项间距未收紧为 5"
 cv = read("xread/book/catalog_view.lua")
 for token in (
-    "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_5",
-    "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B",
-    "return Blitbuffer.COLOR_GRAY_E, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D",
-    "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D",
-    "self.frame.background = Blitbuffer.COLOR_GRAY_E",
-    "local bg = self:colors()\n    self.frame.background = bg",
+    "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK",
+    "return Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_3",
+    "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_2",
+    "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_7",
+    "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9",
+    "self.frame.background = Blitbuffer.COLOR_GRAY_9",
+    "local bg, _, border = self:colors()\n    self.frame.background = bg",
 ):
     assert token in cv, "目录行颜色/焦点契约缺失: %s" % token
 

@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.49\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
+assert "version = \"0.8.50\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
 
 # 1) 第二十六批：home_ticker / reader_page 服务化
 ht = read("xread/home/home_ticker.lua")
@@ -37,13 +37,14 @@ assert "home_ticker" in svc and "reader_page" in svc and len(svc) >= 22, "服务
 # 2) 目录页：普通态恢复 0.8.31 样式，间距 5，底板加深
 cv = read("xread/book/catalog_view.lua")
 for token in (
-    "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_GRAY_5",
-    "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_B",
-    "return Blitbuffer.COLOR_GRAY_E, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D",
-    "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_D",
-    "bordersize = is_cur and 1 or 0, color = border, radius = scaled(6)",
-    "self.frame.background = Blitbuffer.COLOR_GRAY_E",
-    "local bg = self:colors()\n    self.frame.background = bg",
+    "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK",
+    "return Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_3",
+    "return Blitbuffer.COLOR_GRAY_7, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_2",
+    "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_7",
+    "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9",
+    "bordersize = 1, color = border, radius = scaled(6)",
+    "self.frame.background = Blitbuffer.COLOR_GRAY_9",
+    "local bg, _, border = self:colors()\n    self.frame.background = bg",
 ):
     assert token in cv, "目录行样式契约缺失: %s" % token
 seg = cv[cv.index("local right = FrameContainer:new{"):]
