@@ -46,10 +46,10 @@ assert 'align = edge and "top" or nil' in mb, "edge 面板未顶部对齐"
 assert "margin = edge and 0 or Screen:scaleBySize(12)" in mb, "edge 面板仍有外边距"
 
 update = read("xread/menus/update.lua")
-assert "function api.showBootManage(self)" in update, "找不到插件管理面板"
-startb = update.find("function api.showBootManage(self)")
-endb = update.find("function api.applyBootTarget", startb)
-boot = update[startb:(endb if endb > startb else startb + 6000)]
+bootm = read("xread/menus/boot_manage.lua")
+assert "function api.showBootManage(self)" in update, "找不到插件管理入口"
+assert "function M.show(self)" in bootm, "找不到插件管理面板"
+boot = bootm[bootm.find("function M.show(self)"):]
 assert "MB.card_panel{" in boot and "edge = true" in boot, "插件管理未走贴边 card_panel"
 assert '优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。' in update, "关于本机提示文案未按最新要求更新"
 

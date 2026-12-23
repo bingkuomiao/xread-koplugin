@@ -82,7 +82,7 @@ def need(cond, msg):
         sys.exit(1)
 
 meta = read("_meta.lua")
-need('version = "0.8.51"' in meta, "版本号未推进到 0.7.98")
+need(__import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.98")
 
 bk = read("xread/net/backend.lua")
 s = bk.index("function api._syncCredentials(self, ")

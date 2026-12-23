@@ -15,7 +15,7 @@ def read(rel):
     return (root / rel).read_text(encoding="utf-8")
 
 META = read("_meta.lua")
-assert 'version = "0.8.51"' in META, "版本号未推进到 0.8.21"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in META, "版本号未推进到 0.8.21"
 
 moved = ("layout", "ui_common", "overlay", "dialog_card", "card_text", "card_autotest")
 for name in moved:

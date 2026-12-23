@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.47"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.47"
 main = read("main.lua")
 assert "function XRead:testConnection(" not in main
 assert "function XRead:_makeHeroInfo(" not in main
@@ -71,15 +71,15 @@ assert len(svc) >= 30, "服务数量异常: %d" % len(svc)
 methods = 0
 for p in prod:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
-assert methods <= 7, "XRead 方法数反弹: %d" % methods
+assert methods <= int(__import__("os").environ["XREAD_XREAD_METHODS_MAX"]), "XRead 方法数反弹: %d" % methods
 lines = 0
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
-assert lines <= 40000, "生产 Lua 行数超上限: %d" % lines
+assert lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), "生产 Lua 行数超上限: %d" % lines
 assert lines <= 39991, "生产 Lua 行数较 0.8.46 未下降: %d" % lines
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 7" in t58, "58 棘轮未收紧到 674/9"
+assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 674/9"
 for name in ("testConnection", "_makeHeroInfo", "showBookSettingsPanel", "hookMenuOrder", "warmup"):
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 

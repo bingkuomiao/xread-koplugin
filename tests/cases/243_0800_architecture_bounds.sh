@@ -9,6 +9,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import re, sys
 from collections import Counter
 from pathlib import Path
+from xread_baseline import BASELINE
 
 root = Path(sys.argv[1])
 
@@ -38,7 +39,7 @@ ALLOWED["main"] = set(ALL_LAYERS)
 
 # 0.8.24 架构收敛第十三批：progress_toast 移除未使用的 uikit.repaint，panels→uikit 20→19，总边 677→676；
 # 上一批（第十二批）quick→book 清零，总边 680→677。棘轮按实测收紧，只降不涨。
-PAIR_RATCHETS = {("panels", "uikit"): 19, ("uikit", "panels"): 0}
+PAIR_RATCHETS = {("panels", "uikit"): BASELINE["panels_to_uikit_max"], ("uikit", "panels"): BASELINE["uikit_to_panels_max"]}
 pair_counts = Counter()
 
 # 组合根是唯一的动态按名装配入口；其余文件的字符串模块名也必须满足依赖矩阵。

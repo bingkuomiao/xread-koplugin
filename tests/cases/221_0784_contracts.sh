@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
 
 home = read("xread/home/home_screen.lua")
 assert "Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))" in home, "首页未读取书架布局模式"

@@ -13,7 +13,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel):
     return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.22"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.22"
 
 # 1) 关于本机：屏幕分辨率 -> 屏幕信息
 upd = read("xread/menus/update.lua")

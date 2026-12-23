@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
 
 skel = read("xread/uikit/skeleton.lua")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"
@@ -55,7 +55,7 @@ for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "o
 
 settings = read("xread/menus/settings.lua")
 assert "休眠管理" not in settings and "AutoSleep" not in settings, "首页设置页仍残留休眠管理"
-update = read("xread/menus/update.lua")
+update = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
 for token in ("休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idle_minutes", "AutoSleep.set_cover_enabled"):
     assert token in update, "插件管理页缺少休眠管理项: %s" % token
 

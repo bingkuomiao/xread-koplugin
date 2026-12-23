@@ -42,7 +42,8 @@ assert "SHARED.services.update.showAboutPanel(self)" in main
 more = read("xread/menus/more.lua")
 assert "SHARED.services.boot.showBootManage(self)" in more
 assert "SHARED.services.update.showAboutPanel(self, true)" in more
-assert "SHARED.services.boot.refreshHomeForShelfLayout(self)" in upd
+bootm = read("xread/menus/boot_manage.lua")
+assert "SHARED.services.boot.refreshHomeForShelfLayout(self)" in bootm
 assert "SHARED.services.update.confirmUpdate(self, reuse_box)" in upd
 ah = read("dev/autotest_home_flow.lua")
 assert "SHARED.services.boot.showBootManage(self)" in ah
@@ -58,9 +59,9 @@ for p in all_prod:
 assert "boot" in svc and "update" in svc and len(svc) >= 20, f"服务命名空间异常: {len(svc)} {sorted(svc)}"
 
 # 版本、棘轮收紧与语法检查
-assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.37"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.37"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 7" in t58, "58 棘轮未收紧到 675/58"
+assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/58"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/more.lua",
             "xread/home/home_screen.lua", "dev/autotest_boot.lua",

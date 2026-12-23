@@ -317,7 +317,7 @@ Mod232.ctx = {
 }
 SHARED.services.mem_guard = { guard = function(self, tag, soft, hard) return MemGuard.guard_now(self, Mod232.ctx, tag, soft, hard) end }
 require("xread.core.plugin_host").mount_features{
-    XRead = XRead, SHARED = SHARED, LocalUtil = LocalUtil,
+    XRead = XRead, SHARED = SHARED, LocalUtil = LocalUtil, Context = Context,
     BackendProbe = BackendProbe, Ctx = Mod232.ctx,
     Net = require("xread.net.api"), AsyncHttp = require("xread.net.async_http"),
     PAGE_MODES = require("xread.reader.reader_toolbar_ui").PAGE_MODES,

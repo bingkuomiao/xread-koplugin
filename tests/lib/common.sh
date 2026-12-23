@@ -7,6 +7,22 @@ ROOT_DIR="$(dirname "$TESTS_DIR")"
 # 默认用仓库内 xread.koplugin（tests/ 与源码同级）；不在仓库布局时回落开发机工作副本。
 PLUGIN_SRC="${XREAD_PLUGIN_SRC:-$ROOT_DIR/xread.koplugin}"
 [ -d "$PLUGIN_SRC" ] || PLUGIN_SRC="/root/work/xread204r2/xread.koplugin"
+# 0.8.52：测试契约基线集中化。版本从 _meta.lua 读取；棘轮阈值统一来自 tests/baseline.json。
+# 用例通过 XREAD_VERSION_LINE / XREAD_* 环境变量或 import xread_baseline 取值，不再手写版本号与阈值。
+export PYTHONPATH="$TESTS_DIR/lib${PYTHONPATH:+:$PYTHONPATH}"
+if [ -f "$PLUGIN_SRC/_meta.lua" ]; then
+    _xread_ver="$(sed -n 's/.*version *= *"\([^"]*\)".*/\1/p' "$PLUGIN_SRC/_meta.lua" | head -1)"
+    export XREAD_VERSION="$_xread_ver"
+    export XREAD_VERSION_LINE="version = \"$_xread_ver\""
+fi
+if [ -f "$TESTS_DIR/baseline.json" ]; then
+    eval "$(python3 - "$TESTS_DIR/baseline.json" <<'PY'
+import json, sys
+for k, v in json.load(open(sys.argv[1], encoding="utf-8")).items():
+    print("export XREAD_%s=%s" % (k.upper(), v))
+PY
+)"
+fi
 # 交付包目录：优先显式覆盖，否则取仓库 release/ 最近一次构建，再回落开发机。
 _default_pkg_dir="$(ls -dt "$ROOT_DIR"/release/*/v* 2>/dev/null | head -1)"
 [ -n "$_default_pkg_dir" ] || _default_pkg_dir="$(ls -dt /root/work/xread204r2/release/*/v* 2>/dev/null | head -1)"

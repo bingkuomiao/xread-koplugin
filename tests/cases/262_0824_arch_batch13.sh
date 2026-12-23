@@ -47,10 +47,10 @@ assert 'local Repaint = require("xread.uikit.repaint")' not in read("xread/panel
 
 # 4) 棘轮与矩阵同步收紧
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58, "58 依赖边棘轮未收紧到 675"
-assert "methods <= 7" in t58, "58 XRead 方法棘轮未收紧到 159"
+assert 'BASELINE["dep_edges_max"]' in t58, "58 依赖边棘轮未收紧到 675"
+assert 'BASELINE["xread_methods_max"]' in t58, "58 XRead 方法棘轮未收紧到 159"
 t243 = (root / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding="utf-8")
-assert '("panels", "uikit"): 19' in t243, "243 panels→uikit 棘轮未收紧到 19"
+assert '"panels_to_uikit_max"' in t243, "243 panels→uikit 棘轮未收紧到 19"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/core/settings_log.lua", "xread/panels/progress_toast.lua",

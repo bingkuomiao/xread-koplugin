@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.' in meta, "版本号未推进"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
 assert "{ x = 0, y = 3/8, w = 1, h = 1/4, act = 0 }" in ui, "中部呼出区未调整为 1/4"

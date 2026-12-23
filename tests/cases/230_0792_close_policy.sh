@@ -42,7 +42,7 @@ assert "dialog = DialogClass:new{}" in srv and "else\n            dialog = Cente
     "书架管理在触控-only设备上无法点外部关闭"
 assert "当前地址：%1" in srv and "点右上角 ✕ 或弹窗外区域关闭并保存。" not in srv, "地址管理应保留当前地址并去掉最后一行关闭提示"
 
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
 for token in (
     "选择启动后进入的界面；下次开机生效。",
     "修改后立即生效；我的书架与本地书架同时生效。",

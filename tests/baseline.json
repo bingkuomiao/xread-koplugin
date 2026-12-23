@@ -1,0 +1,14 @@
+{
+  "prod_files": 160,
+  "prod_lines_baseline": 39990,
+  "prod_lines_ceiling": 40000,
+  "dep_edges_max": 674,
+  "dep_cycles_max": 0,
+  "xread_methods_max": 7,
+  "services_min": 32,
+  "panels_to_uikit_max": 19,
+  "uikit_to_panels_max": 0,
+  "layers": 15,
+  "menu_update_lines_max": 850,
+  "boot_manage_lines_max": 350
+}

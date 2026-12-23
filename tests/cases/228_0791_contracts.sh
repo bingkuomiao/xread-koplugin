@@ -17,13 +17,13 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
 
 settings = read("xread/menus/settings.lua")
 assert "休眠管理" not in settings, "首页设置页仍残留休眠管理"
 assert "AutoSleep" not in settings, "首页设置页仍 require AutoSleep"
 
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
 for token in (
     "休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idle_minutes",
     "AutoSleep.set_cover_enabled", "IDLE_OPTIONS = { 0, 1, 5, 15, 30 }",

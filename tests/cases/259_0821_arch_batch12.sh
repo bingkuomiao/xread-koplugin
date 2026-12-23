@@ -50,7 +50,7 @@ assert "local function posLabel(" in rp and "CatalogView.posLabel" not in rp, "r
 t243 = (root / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding="utf-8")
 assert '"quick":   {"core", "data", "panels", "uikit", "reader", "quick"}' in t243, "243 矩阵未移除 quick→book 允许项"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58, "58 依赖边棘轮未收紧到 675"
+assert 'BASELINE["dep_edges_max"]' in t58, "58 依赖边棘轮未收紧到 675"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/core/plugin_host.lua", "xread/feature/feature_quick_actions.lua",

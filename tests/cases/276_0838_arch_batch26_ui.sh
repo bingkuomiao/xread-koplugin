@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.51\"" in read("_meta.lua"), "版本号未推进到 0.8.39"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.39"
 
 # 1) 第二十六批：home_ticker / reader_page 服务化
 ht = read("xread/home/home_ticker.lua")
@@ -65,7 +65,7 @@ assert "SHARED.services.update = api" in read("xread/menus/update.lua"), "0.8.37
 
 # 4) 棘轮与语法
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 7" in t58, "58 棘轮未收紧到 675/55"
+assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/55"
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/quick/reader_page.lua",
             "xread/book/catalog_view.lua", "xread/uikit/layout.lua",

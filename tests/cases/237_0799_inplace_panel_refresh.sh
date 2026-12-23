@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.110"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.110"
 
 settings = read("xread/menus/settings.lua")
 for token in ("address_row:setValue", "port_row:setValue", "nickname_row:setValue",
@@ -40,7 +40,7 @@ assert "if dialog then Repaint.close(dialog) end" not in form, "表单面板仍�
 assert "Repaint.setDirty(\"all\", Repaint.panel_mode())\n        if opts.reopen" not in form, \
     "表单面板刷新仍强制整屏标脏重开"
 
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
 for token in ("local items, boot_rows, boot_labels = {}, {}, {}",
               "rr:setLabel((hit and \"● \" or \"○ \") .. boot_labels[k])",
               "local layout_items, layout_rows, layout_labels, layout_descs = {}, {}, {}, {}",
@@ -79,7 +79,7 @@ for token in ("self.label_widget = label_tw", "function ParamRow:setLabel(label)
     assert token in mb, "ParamRow 缺少原地更新标签/选中态能力: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/settings.lua", "xread/menus/cache.lua", "xread/panels/form_panel.lua",
+for rel in ("xread/menus/settings.lua", "xread/menus/cache.lua", "xread/panels/form_panel.lua", "xread/menus/boot_manage.lua",
             "xread/menus/update.lua", "xread/menus/server.lua",
             "xread/panels/book_settings_panel.lua", "xread/panels/menu_builder.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],

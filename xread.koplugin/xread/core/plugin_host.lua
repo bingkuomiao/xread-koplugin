@@ -139,7 +139,7 @@ local FEATURE_SPECS = {
                "chapterTitleAgrees", "fileSize", "disableEndPopup", "restoreEndPopup",
                "hotReload" } },
     { name = "feature_menus", module = "xread.feature.feature_menus",
-      deps = { "XRead", "SHARED", "PAGE_MODES", "now_ms", "readable_error",
+      deps = { "XRead", "SHARED", "Context", "PAGE_MODES", "now_ms", "readable_error",
                "display_address", "Net", "AsyncHttp" } },
     { name = "feature_book_settings", module = "xread.feature.feature_book_settings",
       deps = { "XRead", "SHARED", "chapterHtmlHead", "chapterBlock", "fileSize",

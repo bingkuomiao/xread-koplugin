@@ -37,10 +37,10 @@ assert m and int(m.group(1)) <= 72, "更多设置行高未收紧"
 
 
 update = read("xread/menus/update.lua")
-assert "function api.showBootManage(self)" in update, "找不到加载管理面板"
-start = update.find("function api.showBootManage(self)")
-end = update.find("function api.applyBootTarget", start)
-load = update[start:(end if end > start else start + 6000)]
+bootm = read("xread/menus/boot_manage.lua")
+assert "function api.showBootManage(self)" in update, "找不到加载管理入口"
+assert "function M.show(self)" in bootm, "找不到加载管理面板"
+load = bootm[bootm.find("function M.show(self)"):]
 assert 'MB.group_title(_("开机界面"))' in load, "插件管理未使用分组标题"
 assert 'title = _("插件管理")' in load, "插件管理面板标题未改名"
 assert 'MB.group_title(_("亮度调节"))' in load, "插件管理缺少亮度调节区域"

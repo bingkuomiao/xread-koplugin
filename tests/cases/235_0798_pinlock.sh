@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.98"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.98"
 
 sleep = read("xread/menus/autosleep.lua")
 for token in (
@@ -45,7 +45,7 @@ for token in (
 ):
     assert token in screen, "pinlock_screen.lua 缺少契约: %s" % token
 
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
 for token in (
     'MB.group_title(_("屏保管理"))', 'MB.row(_("密码锁屏")', 'MB.row(_("修改密码")',
     "SHARED.services.pinlock.open_setup(self", 'after_verify = "disable"', 'after_verify = "enable"',
@@ -61,7 +61,7 @@ assert "pinlock_hash = true" in sl and "pinlock_salt = true" in sl, "PIN 哈希/
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in (
     "xread/menus/pinlock.lua", "xread/panels/pinlock_screen.lua",
-    "xread/menus/autosleep.lua", "xread/menus/update.lua",
+    "xread/menus/autosleep.lua", "xread/menus/update.lua", "xread/menus/boot_manage.lua",
     "xread/panels/menu_builder.lua", "xread/core/settings_log.lua",
     "dev/autotest_home_flow.lua", "_meta.lua",
 ):

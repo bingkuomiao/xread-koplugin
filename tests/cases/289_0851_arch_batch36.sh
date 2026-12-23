@@ -12,8 +12,9 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.51"' in read("_meta.lua"), "版本号未推进到 0.8.51"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号未推进到 0.8.51"
 up = read("xread/menus/update.lua")
+boot = read("xread/menus/boot_manage.lua")
 jobs = read("xread/menus/update_jobs.lua")
 main = read("main.lua")
 
@@ -38,23 +39,23 @@ assert len(up.splitlines()) <= 1050, f"update.lua 未瘦身到 1050 行内: {len
 # 2) pinlock 由组合根登记到 SHARED.services.pinlock，解除 update→pinlock 静态依赖
 assert 'SHARED.services.pinlock = PinLock' in main, "main 未登记 pinlock 服务"
 assert 'require("xread.menus.pinlock")' not in up, "update.lua 仍直接 require pinlock"
-assert "SHARED.services.pinlock.ui_state()" in up and "SHARED.services.pinlock.open_setup(self," in up
+assert "SHARED.services.pinlock.ui_state()" in boot and "SHARED.services.pinlock.open_setup(self," in boot
 
 # 3) 未使用依赖清理后的架构边界与行数护栏
 assert "local Trapper      = require(\"ui/trapper\")" not in main, "main 未清理未使用 Trapper"
 prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
-assert len(prod) == 159 and lines <= 40000, f"生产行数异常: {len(prod)} 文件 / {lines} 行"
+assert len(prod) == int(__import__("os").environ["XREAD_PROD_FILES"]) and lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), f"生产行数异常: {len(prod)} 文件 / {lines} 行"
 svc = set()
 for p in prod:
     svc |= set(re.findall(r"SHARED\.services\.([a-z_]+)\s*=", p.read_text(encoding="utf-8")))
-assert "pinlock" in svc and len(svc) >= 32, f"服务命名空间异常: {len(svc)} {sorted(svc)}"
+assert "pinlock" in svc and len(svc) >= int(__import__("os").environ["XREAD_SERVICES_MIN"]), f"服务命名空间异常: {len(svc)} {sorted(svc)}"
 
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
-assert "len(edges) <= 674" in t58 and "methods <= 7" in t58, "TC-58 边界被放宽"
+assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "TC-58 边界被放宽"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua", "_meta.lua"):
+for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua", "xread/menus/boot_manage.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch36_0851=1 files={len(prod)} lines={lines} services={len(svc)}")

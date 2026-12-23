@@ -25,7 +25,8 @@ assert "(no KOReader crash.log found)" in diag, "找不到 crash.log 时缺少�
 assert "Diag.copyCrashLog(plugin)" in diag, "Diag.export 未调用 crash.log 复制"
 
 update = read("xread/menus/update.lua")
-boot = update[update.index("function api.showBootManage(self)"):]
+bootm = read("xread/menus/boot_manage.lua")
+boot = bootm[bootm.index("function M.show(self)"):]
 assert 'local wall_label = _("后端壁纸文件")' in boot, "壁纸标签不是纯文本「后端壁纸文件」"
 assert "本机 %d 张" not in boot and "从服务器同步壁纸" not in boot, "壁纸行残留旧文案/括号数量"
 assert "Button:new" in boot and 'text = _("同步")' in boot, "壁纸行缺少右侧「同步」按钮"
@@ -41,10 +42,10 @@ wifi = read("xread/panels/wifi_info.lua")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, "我的网络弹窗未走业务自关"
 
 meta = read("_meta.lua")
-assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/diag.lua", "xread/menus/update.lua", "xread/panels/info_panel.lua",
+for rel in ("xread/core/diag.lua", "xread/menus/update.lua", "xread/menus/boot_manage.lua", "xread/panels/info_panel.lua",
             "xread/panels/wifi_info.lua", "_meta.lua"):
     p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

@@ -19,6 +19,7 @@ def read(rel):
 
 sync = read("xread/menus/wallpaper_sync.lua")
 update = read("xread/menus/update.lua")
+bootm = read("xread/menus/boot_manage.lua")
 wallpaper = read("xread/menus/update_wallpaper.lua")
 meta = read("_meta.lua")
 
@@ -42,9 +43,9 @@ for ui in ("ui/uimanager", "ui/widget/", "xread.panels."):
     assert ui not in sync, "同步模块不应依赖 UI: %s" % ui
 
 # 2) 插件管理页入口：showBootManage 内有按钮，先关面板再触发 syncWallpapers
-assert "function api.showBootManage(self)" in update, "showBootManage 不存在"
-boot = update[update.index("function api.showBootManage(self)"):]
-boot = boot[:boot.index("\n    end")] if "\n    end" in boot else boot
+assert "function api.showBootManage(self)" in update, "showBootManage 入口不存在"
+assert "function M.show(self)" in bootm, "boot_manage 面板不存在"
+boot = bootm[bootm.index("function M.show(self)"):]
 assert 'local wall_label = _("后端壁纸文件")' in boot, "插件管理页缺少「后端壁纸文件」标签"
 assert 'text = _("同步")' in boot and "Button:new" in boot, "插件管理页缺少右侧「同步」按钮"
 assert "本机 %d 张" not in boot, "壁纸标签仍残留括号数量内容"
@@ -58,7 +59,7 @@ assert "ProgressToast.show" in flow and "finish(" in flow, "缺少进度/结果�
 assert "xread.menus.wallpaper_sync" in flow, "流程未调用同步模块"
 
 # 3) 版本号
-assert 'version = "0.8.51"' in meta, "版本号未推进到 0.7.92"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进到 0.7.92"
 
 print("0776_contracts=1")
 PY
