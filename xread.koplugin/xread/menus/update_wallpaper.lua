@@ -3,6 +3,7 @@
 local Net; local M = {}
 function M.setup(XRead, env, deps)
     local Subproc = deps.Subproc; Net = env.Net
+    local SHARED = env.SHARED; local api = SHARED.services.menu_entries or {}; SHARED.services.menu_entries = api
     local json_update = deps.json_update
     local ProgressToast = deps.ProgressToast
     local Trapper = deps.Trapper
@@ -43,7 +44,7 @@ function M.setup(XRead, env, deps)
         Subproc.writeAtomic(result_path, (ok_enc and type(text) == "string")
             and text or '{"ok":false,"err":"结果编码失败"}')
     end
-    function XRead:syncWallpapers()
+    function api.syncWallpapers(self)
         if self._wallpaper_syncing then
             logger.info("xread wallpaper sync ignored: already running")
             return

@@ -142,7 +142,7 @@ function M.run(ctx)
             end)
         elseif flow == "settings" then
             UIManager:scheduleIn(4, function()
-                self:showSettings()
+                SHARED.services.menu_entries.showSettings(self)
                 autotest_mark("flow=settings done")
             end)
         elseif flow == "cache_none" then
@@ -296,7 +296,7 @@ function M.run(ctx)
             end)
         elseif flow == "more" then
             UIManager:scheduleIn(4, function()
-                self:showMorePanel()
+                SHARED.services.menu_entries.showMorePanel(self)
                 autotest_mark("flow=more done")
             end)
         elseif flow == "more_server" then
@@ -306,7 +306,7 @@ function M.run(ctx)
             end)
         elseif flow == "more_account" then
             UIManager:scheduleIn(4, function()
-                self:showAccountManage()
+                SHARED.services.menu_entries.showAccountManage(self)
                 autotest_mark("flow=more_account done")
             end)
         elseif flow == "more_shelf" then
@@ -327,7 +327,7 @@ function M.run(ctx)
             end)
         elseif flow == "cache_manage" then
             UIManager:scheduleIn(4, function()
-                self:showCacheManage()
+                SHARED.services.menu_entries.showCacheManage(self)
                 autotest_mark("flow=cache_manage done")
             end)
         elseif flow == "about_edge" then
@@ -410,7 +410,7 @@ function M.run(ctx)
         elseif flow == "diag_export" then
             -- 验收：一键诊断包（0.6.205 日志-4；0.7.19 起异步打包+上传，等结果再扫目录）
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1.5, function()
                     local ui = self._test_manage_ui
                     if not ui or not ui.export_diag then
@@ -448,7 +448,7 @@ function M.run(ctx)
         elseif flow == "test_manage" then
             -- 验收：测试管理弹窗（0.6.136 起含「打开进度条」一行）
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 if os.getenv("XREAD_SHOT") == "1" then
                     UIManager:scheduleIn(1.2, function()
                         pcall(function()
@@ -513,7 +513,7 @@ function M.run(ctx)
         elseif flow == "log_switch" then
             -- 验收：在「测试管理」里点级别 → 立刻生效（不重启），且新级别真的按新规则过滤
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1, function()
                     local ui = self._test_manage_ui
                     local before = tostring(require("xread.core.shared").services.settings_log.debugLogLevel())
@@ -725,13 +725,13 @@ function M.run(ctx)
                     { "sync", function() SHARED.services.home.syncProgressFromHome(self) end },
                     { "night_on", function() Night.toggleNightMode(self) end },
                     { "night_off", function() Night.toggleNightMode(self) end },
-                    { "settings", function() self:showSettings() end },
+                    { "settings", function() SHARED.services.menu_entries.showSettings(self) end },
                     { "local_stats", function() SHARED.services.local_books.showLocalBooks(self) end },
                                         { "shelf_title", function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end },
                     { "quick_panel", function() SHARED.services.shelf.openShelf(self) end },
-                    { "more_panel", function() self:showMorePanel() end },
+                    { "more_panel", function() SHARED.services.menu_entries.showMorePanel(self) end },
                     { "reader_menu", function() SHARED.services.home.openReaderMenuFromHome(self) end },
-                    { "account", function() self:showAccountManage() end },
+                    { "account", function() SHARED.services.menu_entries.showAccountManage(self) end },
                     { "server_manage", function() SHARED.services.server.showServerManage(self) end },
                 }
                 return list
@@ -985,7 +985,7 @@ function M.run(ctx)
                     end
                     autotest_mark("flow=home_more_plugin returned")
                     UIManager:scheduleIn(8, function()
-                        self:showMorePanel()
+                        SHARED.services.menu_entries.showMorePanel(self)
                         UIManager:scheduleIn(1, function()
                             self._last_home_menu = nil
                             SHARED.services.home.openReaderMenuFromHome(self)
@@ -1751,7 +1751,7 @@ function M.run(ctx)
         elseif flow == "cache_manage_shot" then
             -- 0.6.153 单例验收：缓存管理面板（分组顺序 + 漫画区文案）
             UIManager:scheduleIn(4, function()
-                self:showCacheManage()
+                SHARED.services.menu_entries.showCacheManage(self)
                 autotest_mark("flow=cache_manage_shot done")
                 if os.getenv("XREAD_SHOT") == "1" then
                     UIManager:scheduleIn(1.2, function()

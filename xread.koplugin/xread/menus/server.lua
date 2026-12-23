@@ -63,7 +63,7 @@ function M.setup(env)
                 end,
             }
         end
-        self:showMoreListPanel(_("翻页管理"), rows, {
+        SHARED.services.menu_entries.showMoreListPanel(self, _("翻页管理"), rows, {
             hint = _("四种翻页分区方案，点条目选择；中间一排即呼出阅读工具栏。选中后立即生效。"),
         })
     end

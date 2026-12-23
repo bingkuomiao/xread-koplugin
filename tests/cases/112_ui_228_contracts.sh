@@ -21,7 +21,7 @@ ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 228), f"版本号低于 0.6.228：{ver}"
 
 more = read("xread/menus/more.lua")
-assert 'showMoreListPanel(_("更多设置")' in more, "更多面板标题不是“更多设置”"
+assert 'showMoreListPanel(self, _("更多设置")' in more, "更多面板标题不是“更多设置”"
 assert "点击条目进入；点空白处返回。" not in more, "更多面板仍在显示底部提示"
 assert "hide_title = true" not in more, "更多面板仍在隐藏标题"
 assert "SHARED.services.update.showAboutPanel(self, true)" in more, "更多里的关于本机未要求贴边样式"

@@ -67,7 +67,7 @@ function M.show(self)
                     end,
                 }
             end
-            self:showMoreListPanel(title, entries, { hint = _("点击选择；点右上角 ✕ 或弹窗外区域返回。") })
+            SHARED.services.menu_entries.showMoreListPanel(self, title, entries, { hint = _("点击选择；点右上角 ✕ 或弹窗外区域返回。") })
         end
         local function segmented(options, current, on_pick)
             return MenuBuilder.segmented{

@@ -763,7 +763,7 @@ function M.setup(env)
                                     end,
                                 }
                             end
-                            self:showMoreListPanel(_("搜索结果"), items,
+                            SHARED.services.menu_entries.showMoreListPanel(self, _("搜索结果"), items,
                                 { hint = _("点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。") })
                         end)
                     end)
@@ -843,7 +843,7 @@ function M.setup(env)
                     if not ok_build then logger.warn("xread home rebuild after night toggle failed:", tostring(err_build)); Repaint.commit() end
                 end,
             },
-            { icon_key = "settings", label = _("设置"), callback = function() self:showSettings() end },
+            { icon_key = "settings", label = _("设置"), callback = function() SHARED.services.menu_entries.showSettings(self) end },
         }
     end
     require("xread.home.home_screen").setup(env)

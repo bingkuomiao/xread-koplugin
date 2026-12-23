@@ -138,7 +138,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
             sync_label = health_text,
             sync_callback = function() SHARED.services.reading_ops.syncProgress(self) end,
             home_callback = go_home,
-            more_callback = function() self:showMorePanel() end,
+            more_callback = function() SHARED.services.menu_entries.showMorePanel(self) end,
             book_callback = nil,
             chapter_callback = nil,
             progress_callback = nil,
@@ -402,7 +402,7 @@ function _showLegacyQuickPanel(self)
         end,
         on_reload = function() SHARED.services.reading_ops.reloadCurrent(self) end,
         on_sync = function() SHARED.services.reading_ops.syncProgress(self) end,
-        on_settings = function() self:showSettings() end,
+        on_settings = function() SHARED.services.menu_entries.showSettings(self) end,
         on_shelf = function() SHARED.services.reader_close.closeBookToShelf(self) end,
         on_font = function(delta) SHARED.services.reading_ops.changeFontSize(self, delta) end,
         on_close = function()

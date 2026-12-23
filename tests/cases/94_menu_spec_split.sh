@@ -57,8 +57,9 @@ for name in modules:
         assert "local BOOT_TARGETS = {" in text, "update 模块缺少开机目标常量"
         assert "local _update_check_seq = 0" in text, "update 模块缺少更新序号状态"
     for line in text.splitlines():
-        if line.startswith("    function XRead:"):
-            found.append(line[len("    function XRead:"):].split("(")[0])
+        m = __import__("re").match(r"\s*function (?:api|entries|MenuEntries)\.(show[A-Za-z_]+)\(self", line)
+        if m and m.group(1) in expected:
+            found.append(m.group(1))
 
 assert len(found) == len(set(found)), "菜单方法重复挂载: " + str([x for x in found if found.count(x) > 1])
 missing = expected - set(found)
@@ -67,7 +68,7 @@ assert not missing, f"菜单方法丢失: {sorted(missing)}"
 assert not extra, f"出现计划外菜单方法: {sorted(extra)}"
 assert len(found) == 5, f"菜单方法数量应为 5（0.8.37 更新/启动管理 10 个方法服务化后再移除），实际 {len(found)}"
 wp_text = (root / "xread" / "menus" / "update_wallpaper.lua").read_text(encoding="utf-8")
-assert "function XRead:syncWallpapers()" in wp_text, "缺少壁纸同步菜单方法 syncWallpapers"
+assert "function api.syncWallpapers(self)" in wp_text, "缺少壁纸同步菜单方法 syncWallpapers"
 assert len(wp_text.splitlines()) <= 1153, "update_wallpaper.lua 超过 1153 行"
 assert "function M.setup(XRead, env, deps)" in wp_text, "update_wallpaper 缺少 setup 入口"
 

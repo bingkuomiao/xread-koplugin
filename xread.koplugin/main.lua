@@ -284,7 +284,7 @@ function XRead:addToMainMenu(menu_items)
             },
             {
                 text = _("账号管理"),
-                callback = function() self:showAccountManage() end,
+                callback = function() SHARED.services.menu_entries.showAccountManage(self) end,
             },
             {
                 text = _("关于本机"),

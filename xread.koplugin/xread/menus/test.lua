@@ -11,6 +11,7 @@ function M.setup(env)
     local XRead, now_ms, display_address =
         env.XRead, env.now_ms, env.display_address
     local Shared = env.SHARED
+    local MenuEntries = Shared.services.menu_entries or {}; Shared.services.menu_entries = MenuEntries
     local LogApi = Shared and Shared.services.settings_log
     -- book_settings 由后装配的 feature_book_settings 挂载，调用时再取，避免 setup 期 nil。
     -- ---------- 测试管理：服务端连通性 + 前端日志级别 ----------
@@ -26,7 +27,7 @@ function M.setup(env)
         { key = "normal", label = _("正常") },
         { key = "warn",   label = _("警告") },
     }
-    function XRead:showTestManage()
+    function MenuEntries.showTestManage(self)
         local VerticalGroup, HorizontalGroup, HorizontalSpan, VerticalSpan,
             FrameContainer, CenterContainer, LeftContainer, RightContainer,
             InputContainer, TextWidget, TextBoxWidget, Button, LineWidget,
@@ -265,7 +266,7 @@ function M.setup(env)
                             dialog:close()
                         end
                     end)
-                    self:showTestManage()
+                    MenuEntries.showTestManage(self)
                 else
                     setStatus(self._test_status)
                     if panel_open then

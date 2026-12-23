@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.41**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.42**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -47,6 +47,7 @@ xread-koplugin/
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
 
+0.8.42 第三十批架构收敛（菜单入口与通用面板服务化）：`menus/account.lua`、`cache.lua`、`more.lua`、`settings.lua`、`test.lua`、`update_wallpaper.lua` 与 `panels/more_panel.lua` 的 7 个入口/面板方法（`showAccountManage`、`showCacheManage`、`showMorePanel`、`showSettings`、`showTestManage`、`syncWallpapers`、`showMoreListPanel`）迁入新建 `SHARED.services.menu_entries`；`main.lua`、`home_screen`、`feature_home`、`menus/more`、`menus/server`、`menus/update`、`book_settings_panel`、`reader_toolbar_ui` 与 dev flow 全部改为显式服务调用；`XRead:` 方法 32→25（累计较 180 减少 155），服务总数 27→28，静态依赖边保持 675、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39992 行（余量 8）；`TC-58` 收紧 `methods <= 25`，新增 `TC-280` 并适配菜单/面板历史契约；按本轮指令不执行全量回归。
 0.8.41 第二十九批架构收敛（开书与切章服务化）：`xread/session/open_book.lua` 的 `_cancelOpenBook`、`_fetchChapterListAsync`、`openBook`、`_closeSwitchOverlay` 4 个方法迁入新建 `SHARED.services.open_book`，`xread/session/open_chapter.lua` 的 `_beginChapterSwitch`、`openAtChapter`、`_watchPlaceholderFill` 3 个方法迁入新建 `SHARED.services.open_chapter`；`home/hero_info`、`home/home_screen`、`host/shelf_ui`、`host/catalog`、`quick/landing`、`quick/reading_ops`、`session/prefetch` 与 3 个 dev flow 全部改为显式服务调用，两个 session 文件的 `XRead:` 方法清零。生产 Lua 158 文件 / 39986 行（≤40000，余量 14），服务总数 25→27，`XRead:` 方法 39→32（较 180 减少 148），静态依赖边保持 675、环 0、全层矩阵 violations=0；lint 全通过；`TC-58` 收紧 675/32，新增 TC-279 并同步 7 个历史契约与 62 个版本断言到 0.8.41。
 
 0.8.37 第二十五批架构收敛（更新/启动管理服务化）：`menus/update.lua` 剩余 10 个 `XRead:` 方法迁入 `SHARED.services.boot`（`refreshHomeForShelfLayout`、`showBootManage`）与新建 `SHARED.services.update`（`_notifyUpdateWhenHomeReady`、`notifyUpdateAvailable`、`quietUpdateCheck`、`showAboutPanel`、`_showAboutPanel`、`checkForUpdateInteractive`、`confirmUpdate`、`applyUpdateFlow`）；`main.lua`、`home/home_screen.lua`、`menus/more.lua`、`menus/update.lua` 内部及 dev flow 全部改为显式服务调用，旧 `XRead:` 方法式调用清零，插件管理壁纸标签修正为「后端壁纸文件」。生产 Lua 158 文件 / 39983 行（≤40000，余量 17），`menus/update.lua` 1186 行，服务总数 20，`XRead:` 方法 58（较 180 减少 122），静态依赖边 675、环 0、全层矩阵 violations=0；lint 全通过；`TC-58` 收紧 675/58，`TC-94` 菜单期望方法 15→5，新增 TC-275 并同步 40 个遗留版本断言到 0.8.37；定向静态/运行时复测通过；tar.gz/zip 与 sidecar md5 两次构建一致 REPRODUCIBLE（stamp `20261223-0143`），NAS 与飞书 koplugin 已归档回拉校验，架构文档更新为 `xread-0.8.37-架构分析.md`。
@@ -86,7 +87,7 @@ xread-koplugin/
 
 环境：WSL Ubuntu + KOReader 模拟器。WSL1（无 VT-x）见 `doc/WSL1模拟测试指南.md`，WSL2 见 `doc/WSL2模拟测试指南.md`。
 
-仓库自带全量回归：`tests/` 下 **276 个 case**，其中 274 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
+仓库自带全量回归：`tests/` 下 **277 个 case**，其中 275 个进全量（82 / 85 是性能用例，需 `--perf` 单独跑）。
 
 ```bash
 cd tests

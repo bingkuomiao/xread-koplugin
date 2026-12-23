@@ -13,7 +13,8 @@ function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
     local PAGE_MODES = env.PAGE_MODES
-    function XRead:showSettings()
+    local api = SHARED.services.menu_entries or {}; SHARED.services.menu_entries = api
+    function api.showSettings(self)
         local VerticalGroup = require("ui/widget/verticalgroup")
         local VerticalSpan = require("ui/widget/verticalspan")
         local TextWidget = require("ui/widget/textwidget")

@@ -332,7 +332,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
             height = seg_h, active = false,
             callback = function()
                 Repaint.close(dialog)
-                UIManager:nextTick(function() self:syncWallpapers() end)
+                UIManager:nextTick(function() SHARED.services.menu_entries.syncWallpapers(self) end)
             end,
         }
         rows[#rows + 1] = MB.card({ MB.ctl_row(wall_label, wall_btn) })

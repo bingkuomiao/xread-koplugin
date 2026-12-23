@@ -278,11 +278,11 @@ function M.setup(env)
             -- 用首页已加载的书架缓存进入，避免首次进入时重复请求失败弹错窗。
             on_shelf_title = function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end,
             on_quick_panel = function() SHARED.services.shelf.openShelf(self) end,
-            on_menu = function() self:showMorePanel() end,
+            on_menu = function() SHARED.services.menu_entries.showMorePanel(self) end,
             -- 点左上角「阅读X」标题呼出 KOReader 菜单（首页/书架/阅读记录…入口所在）
             on_header_title = function() SHARED.services.home.openReaderMenuFromHome(self) end,
             -- 点昵称区域 → 账号管理；点 Wi-Fi 图标 → Wi-Fi 信息弹窗；点连接状态 → 地址管理
-            on_account = function() self:showAccountManage() end,
+            on_account = function() SHARED.services.menu_entries.showAccountManage(self) end,
             on_wifi = function() env.Ctx.WifiInfo.show() end,
             on_sync = function() SHARED.services.server.showServerManage(self) end,
         }

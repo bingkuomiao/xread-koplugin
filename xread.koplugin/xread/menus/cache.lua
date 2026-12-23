@@ -10,7 +10,7 @@ local _, T, Repaint, MenuBuilder = P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
     local XRead =
         env.XRead
-    local SHARED, api = env.SHARED, {}
+    local SHARED, api = env.SHARED, {}; local entries = SHARED.services.menu_entries or {}; SHARED.services.menu_entries = entries
     SHARED.services.cache_admin = api
     function api.cacheDepthCount(self)
         local v = tostring(self:getSetting("cache_depth", "50") or "50")
@@ -28,7 +28,7 @@ function M.setup(env)
         if not n or n < 1 then n = 50 end
         return n
     end
-    function XRead:showCacheManage()
+    function entries.showCacheManage(self)
         local VerticalGroup, HorizontalGroup, HorizontalSpan, VerticalSpan,
             FrameContainer, CenterContainer, LeftContainer, RightContainer,
             InputContainer, TextWidget, TextBoxWidget, Button, LineWidget,
@@ -51,7 +51,7 @@ function M.setup(env)
                 Repaint.setDirty(dialog, Repaint.panel_mode())
             else
                 Repaint.setDirty("all", Repaint.panel_mode())
-                self:showCacheManage()
+                entries.showCacheManage(self)
             end
         end
         local MB = MenuBuilder.new{

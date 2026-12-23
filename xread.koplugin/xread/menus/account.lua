@@ -7,7 +7,8 @@ local MU = require("xread.uikit.util")
 local M = {}
 function M.setup(env)
     local XRead, Shared = env.XRead, env.SHARED
-    function XRead:showAccountManage()
+    local api = Shared.services.menu_entries or {}; Shared.services.menu_entries = api
+    function api.showAccountManage(self)
         local FormPanel = require("xread.panels.form_panel")
         local draft = self._account_draft
         if not draft then
@@ -44,7 +45,7 @@ function M.setup(env)
                     format = function() return shown("password", true) end,
                 },
             },
-            reopen = function() self:showAccountManage() end,
+            reopen = function() api.showAccountManage(self) end,
             on_save = function(d)
                 local old_username = self:getSetting("username", "")
                 local old_password = self:getSetting("password", "")

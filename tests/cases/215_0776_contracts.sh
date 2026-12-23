@@ -48,17 +48,17 @@ boot = boot[:boot.index("\n    end")] if "\n    end" in boot else boot
 assert 'local wall_label = _("后端壁纸文件")' in boot, "插件管理页缺少「后端壁纸文件」标签"
 assert 'text = _("同步")' in boot and "Button:new" in boot, "插件管理页缺少右侧「同步」按钮"
 assert "本机 %d 张" not in boot, "壁纸标签仍残留括号数量内容"
-assert "self:syncWallpapers()" in boot, "按钮未触发 syncWallpapers"
+assert "SHARED.services.menu_entries.syncWallpapers(self)" in boot, "按钮未触发 syncWallpapers"
 assert "Repaint.close(dialog)" in boot and "UIManager:nextTick" in boot, "未先关面板再触发（弹层叠加风险）"
 # 同步流程：子进程 + 进度 + 结果提示
-assert "function XRead:syncWallpapers()" in wallpaper, "syncWallpapers 流程缺失"
-flow = wallpaper[wallpaper.index("function XRead:syncWallpapers()"):]
+assert "function api.syncWallpapers(self)" in wallpaper, "syncWallpapers 流程缺失"
+flow = wallpaper[wallpaper.index("function api.syncWallpapers(self)"):]
 assert "childSyncWallpapers" in flow and "Subproc.start" in flow, "未走子进程下载"
 assert "ProgressToast.show" in flow and "finish(" in flow, "缺少进度/结果提示"
 assert "xread.menus.wallpaper_sync" in flow, "流程未调用同步模块"
 
 # 3) 版本号
-assert 'version = "0.8.41"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.42"' in meta, "版本号未推进到 0.7.92"
 
 print("0776_contracts=1")
 PY

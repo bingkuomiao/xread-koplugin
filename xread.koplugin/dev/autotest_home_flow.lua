@@ -236,7 +236,7 @@ function M.install(env)
         elseif flow == "settings" then
             -- 0.6.184 回归：设置页不再有「滑动操作」区块（手势管理已下线）
             UIManager:scheduleIn(6, function()
-                self:showSettings()
+                SHARED.services.menu_entries.showSettings(self)
                 mark("flow=settings done")
                 if os.getenv("XREAD_SHOT") == "1" then
                     local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
@@ -868,7 +868,7 @@ function M.install(env)
         elseif flow == "more_panel_view" then
             -- 0.7.30：更多面板图标验收截图。
             UIManager:scheduleIn(4, function()
-                self:showMorePanel()
+                SHARED.services.menu_entries.showMorePanel(self)
                 mark("flow=more_panel_view done")
             end)
         elseif flow == "about_edge" then
@@ -879,7 +879,7 @@ function M.install(env)
         elseif flow == "cache_manage" then
             -- 0.6.183 回归：缓存管理面板（额度行 / 实际总占用明细不能溢出压字）
             UIManager:scheduleIn(6, function()
-                self:showCacheManage()
+                SHARED.services.menu_entries.showCacheManage(self)
                 mark("flow=cache_manage done")
                 if os.getenv("XREAD_SHOT") == "1" then
                     local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_shot.png"
@@ -1930,14 +1930,14 @@ function M.install(env)
             -- 点哪一行都只是关掉上面那层、露出下面一模一样的一层 —— 用户看到的就是
             -- 「点系统管理完全没反应」。同一 tick 里连调两次，断言第二次走了复用。
             UIManager:scheduleIn(4, function()
-                self:showMorePanel()
-                self:showMorePanel()
+                SHARED.services.menu_entries.showMorePanel(self)
+                SHARED.services.menu_entries.showMorePanel(self)
                 mark("flow=more_double done")
             end)
         elseif flow == "account_panel" then
             -- 0.6.230：账号表单改成共享 FormPanel 骨架后，必须真的建出 3 行字段。
             UIManager:scheduleIn(6, function()
-                self:showAccountManage()
+                SHARED.services.menu_entries.showAccountManage(self)
                 UIManager:scheduleIn(2, function()
                     local d = self._form_panel_dialog
                     mark("account_panel dialog=" .. tostring(d ~= nil)
@@ -1960,7 +1960,7 @@ function M.install(env)
         elseif flow == "test_manage_panel" then
             -- 0.6.226 验收：只打开测试管理面板，不自动关闭，供用例截图量底部留白。
             UIManager:scheduleIn(6, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 mark("flow=test_manage_panel done")
             end)
         elseif flow == "update_tap" then
@@ -2371,7 +2371,7 @@ function M.install(env)
             -- 量法：取弹窗左上方纯遮罩区（60,70)-(300,190) 的平均字节亮度，
             --       每点一次量一次 —— 遮罩叠遮罩时亮度会一路掉，幂等时应基本不动。
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 local function backdropLum()
                     local ok, res = pcall(function()
                         local Screen = require("device").screen
@@ -2436,7 +2436,7 @@ function M.install(env)
                         end
                     end
                 end)
-                self:showCacheManage()
+                SHARED.services.menu_entries.showCacheManage(self)
                 UIManager:scheduleIn(1.5, function()
                     local ui = self._cache_ui
                     if not ui then
@@ -2696,7 +2696,7 @@ function M.install(env)
             -- 0.7.19 回归：测试管理「测试」按钮的结论必须是具体原因（连接超时/被拒绝…），
             -- 不能只有错误码（EX0004）。异步探活结束后读状态行文案。
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1.5, function()
                     local ui = self._test_manage_ui
                     if not ui or not ui.run_test or not ui.status then
@@ -2724,7 +2724,7 @@ function M.install(env)
         elseif flow == "diag_export_async" then
             -- 0.7.19 回归：点「导出」后 UI 线程不能被打包/上传阻塞（旧版同步跑，整机卡顿）
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1.5, function()
                     local ui = self._test_manage_ui
                     if not ui or not ui.export_diag then
@@ -2762,7 +2762,7 @@ function M.install(env)
             UIManager:scheduleIn(4, function()
                 self._test_status = _("已打包并上传成功")
                 self._test_backend_url = "http://192.168.31.51:7777/reader3/webdav/diag/xread-diag-20261220-000000.zip"
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1.0, function()
                     local ui = self._test_manage_ui
                     if not ui or not ui.export_diag or not ui.dialog then
@@ -2813,7 +2813,7 @@ function M.install(env)
         elseif flow == "diag_export" then
             -- 验收：一键诊断包（0.6.205 日志-4；0.7.19 起打包+上传在子进程异步执行）
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1.5, function()
                     local ui = self._test_manage_ui
                     if not ui or not ui.export_diag then
@@ -3107,7 +3107,7 @@ function M.install(env)
                                     mark("modal_empty_close_back_closed="
                                         .. tostring(not UIManager:isWidgetShown(second)))
                                     -- 0.7.93：实测更多面板与插件管理页的真实 Gesture 派发。
-                                    self:showMorePanel()
+                                    SHARED.services.menu_entries.showMorePanel(self)
                                     UIManager:scheduleIn(1, function()
                                         local function top_panel()
                                             for i = #UIManager._window_stack, 1, -1 do
@@ -3315,7 +3315,7 @@ function M.install(env)
         elseif flow == "clear_log" then
             -- 验收：清除诊断日志（0.6.205）
             UIManager:scheduleIn(4, function()
-                self:showTestManage()
+                SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1.5, function()
                     local ui = self._test_manage_ui
                     if not ui or not ui.clear_log then
@@ -3425,13 +3425,13 @@ function M.install(env)
                     { "sync", function() SHARED.services.home.syncProgressFromHome(self) end },
                     { "night_on", function() Night.toggleNightMode(self) end },
                     { "night_off", function() Night.toggleNightMode(self) end },
-                    { "settings", function() self:showSettings() end },
+                    { "settings", function() SHARED.services.menu_entries.showSettings(self) end },
                     { "local_stats", function() SHARED.services.local_books.showLocalBooks(self) end },
                                         { "shelf_title", function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end },
                     { "quick_panel", function() SHARED.services.shelf.openShelf(self) end },
-                    { "more_panel", function() self:showMorePanel() end },
+                    { "more_panel", function() SHARED.services.menu_entries.showMorePanel(self) end },
                     { "reader_menu", function() SHARED.services.home.openReaderMenuFromHome(self) end },
-                    { "account", function() self:showAccountManage() end },
+                    { "account", function() SHARED.services.menu_entries.showAccountManage(self) end },
                     { "server_manage", function() SHARED.services.server.showServerManage(self) end },
                 }
                 return list

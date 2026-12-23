@@ -27,9 +27,10 @@ M.panel_alive = panel_alive
 function M.setup(env)
     local XRead = env.XRead
     local SHARED = env.SHARED
+    local api = SHARED.services.menu_entries or {}; SHARED.services.menu_entries = api
 -- ---------- 更多面板（首页 ≡ / 设置入口） ----------
 -- 通用：标题 + 一列功能行 + 点空白/返回键关闭的全屏浮层
-function XRead:showMoreListPanel(title, items, opts)
+function api.showMoreListPanel(self, title, items, opts)
     Perf.begin("panel_build")
     -- 连点/卡顿排队时会连续调到这里：先把上一个关掉，避免两层完全重叠的面板。
     -- 引用必须放 SHARED：FM 和 ReaderUI 各有一个插件实例（各自一份 self），

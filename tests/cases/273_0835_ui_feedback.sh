@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.41"' in meta, "版本号未推进到 0.8.35"
+assert 'version = "0.8.42"' in meta, "版本号未推进到 0.8.35"
 
 # 1) 翻页管理选项切换只局部刷新两行，不整屏刷
 mb = read("xread/panels/menu_builder.lua")
