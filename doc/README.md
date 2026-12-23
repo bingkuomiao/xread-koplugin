@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.42**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.43**，251 个文件（其中 Lua 158 个；`xread/` 下 156 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.43 更新检查异常退出修复：`AsyncHttp.get` 返回可取消请求句柄并新增 `Async.cancel(req)`（`ffiutil.terminateSubProcess(pid)` 终止在途子进程、清理临时文件、抑制回调，保留无 fork 同步退化）；`menus/update.lua` 新增 `cancel_about_fetch(self)`，打开/关闭关于页及进入检查更新前取消定时器与在途请求，回调增加面板/token 守卫，`confirmUpdate` 加 `guard`；新增 `TC-281` 覆盖静态与运行时取消行为，并同步 64 个既有测试脚本版本断言。服务总数保持 28，`XRead:` 方法 25，静态依赖边 675、环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39998 行（余量 2）；构建 tar/zip 与 sidecar md5 两次一致 `REPRODUCIBLE`（stamp `20261223-0900`），NAS 与飞书五件及架构文档已归档回拉校验；按用户指令不执行全量回归测试。真机修复效果待验证。
 
 0.8.42 第三十批架构收敛（菜单入口与通用面板服务化）：`menus/account.lua`、`cache.lua`、`more.lua`、`settings.lua`、`test.lua`、`update_wallpaper.lua` 与 `panels/more_panel.lua` 的 7 个入口/面板方法（`showAccountManage`、`showCacheManage`、`showMorePanel`、`showSettings`、`showTestManage`、`syncWallpapers`、`showMoreListPanel`）迁入新建 `SHARED.services.menu_entries`；`main.lua`、`home_screen`、`feature_home`、`menus/more`、`menus/server`、`menus/update`、`book_settings_panel`、`reader_toolbar_ui` 与 dev flow 全部改为显式服务调用；`XRead:` 方法 32→25（累计较 180 减少 155），服务总数 27→28，静态依赖边保持 675、依赖环 0、全层矩阵 violations=0，生产 Lua 158 文件 / 39992 行（余量 8）；`TC-58` 收紧 `methods <= 25`，新增 `TC-280` 并适配菜单/面板历史契约；按本轮指令不执行全量回归。
 0.8.41 第二十九批架构收敛（开书与切章服务化）：`xread/session/open_book.lua` 的 `_cancelOpenBook`、`_fetchChapterListAsync`、`openBook`、`_closeSwitchOverlay` 4 个方法迁入新建 `SHARED.services.open_book`，`xread/session/open_chapter.lua` 的 `_beginChapterSwitch`、`openAtChapter`、`_watchPlaceholderFill` 3 个方法迁入新建 `SHARED.services.open_chapter`；`home/hero_info`、`home/home_screen`、`host/shelf_ui`、`host/catalog`、`quick/landing`、`quick/reading_ops`、`session/prefetch` 与 3 个 dev flow 全部改为显式服务调用，两个 session 文件的 `XRead:` 方法清零。生产 Lua 158 文件 / 39986 行（≤40000，余量 14），服务总数 25→27，`XRead:` 方法 39→32（较 180 减少 148），静态依赖边保持 675、环 0、全层矩阵 violations=0；lint 全通过；`TC-58` 收紧 675/32，新增 TC-279 并同步 7 个历史契约与 62 个版本断言到 0.8.41。

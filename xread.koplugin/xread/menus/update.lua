@@ -20,6 +20,14 @@ local Net, AsyncHttp
 local Err = require("xread.core.err")
 local guard = Err.scope("update", "update.guard").safe
 local checkUpdateBest
+-- 0.8.43：关闭关于页/开始检查更新时取消在途版本查询子进程，避免 Kindle 多子进程并发。
+local function cancel_about_fetch(self)
+    self._about_fetch_token = (tonumber(self._about_fetch_token) or 0) + 1
+    Timer.cancel("menu.update.about_fetch"); Timer.cancel("menu.update.about_slow_hint")
+    local req = self._about_fetch_req; self._about_fetch_req = nil
+    if req and AsyncHttp and type(AsyncHttp.cancel) == "function" then guard(function() AsyncHttp.cancel(req) end) end
+    self._about_server_fetching = nil
+end
 local _update_check_seq = 0
 local function update_result_path()
     _update_check_seq = _update_check_seq + 1
@@ -584,6 +592,7 @@ install_about = function(XRead, env)
     local fetchAboutServerVersion
     function api.showAboutPanel(self, edge_panel)
         if self._about_panel_loading then return end
+        cancel_about_fetch(self)
         if self._about_panel and self._about_panel.dialog
                 and not self._about_panel.dialog._miu_closed
                 and UIManager:isWidgetShown(self._about_panel.dialog) then
@@ -614,10 +623,13 @@ install_about = function(XRead, env)
             self._about_panel_loading = false
             SHARED.services.update._showAboutPanel(self)
         end)
-        Timer.after("menu.update.about_fetch", 0.3, function() fetchAboutServerVersion(self) end)
+        local fetch_token = self._about_fetch_token
+        Timer.after("menu.update.about_fetch", 0.3, function()
+            if self._about_fetch_token ~= fetch_token or not self._about_panel then return end
+            fetchAboutServerVersion(self) end)
     end
     fetchAboutServerVersion = function(self)
-        if self._about_server_fetching then return end
+        if not self._about_panel or self._about_server_fetching then return end
         self._about_server_fetching = true
         local function setRowLabel(label)
             local panel = self._about_panel
@@ -655,7 +667,8 @@ install_about = function(XRead, env)
         end
         Timer.after("menu.update.about_slow_hint", 4, slow_hint)
         local url = self.client:apiUrl("getVersionUpdate")
-        AsyncHttp.get(url, { timeout = 22 }, function(err, code, body)
+        local req; req = AsyncHttp.get(url, { timeout = 22 }, function(err, code, body)
+            if self._about_fetch_req == req then self._about_fetch_req = nil end
             Timer.cancel("menu.update.about_slow_hint")
             self._about_server_fetching = nil
             local v, why
@@ -712,6 +725,7 @@ install_about = function(XRead, env)
                 if Autotest.enabled() then Autotest.log("about_server_version nil") end
             end
         end)
+        self._about_fetch_req = req
     end
     function api._showAboutPanel(self)
         local info = self._about_info or {}
@@ -736,15 +750,13 @@ install_about = function(XRead, env)
         local edge = self._about_panel_edge == true
         local dialog
         local close_self = function()
-            if self._more_panel_view == dialog then self._more_panel_view = nil end
-            self._about_server_row = nil
-            self._about_panel = nil
+            cancel_about_fetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
+            self._about_server_row = nil; self._about_panel = nil
             Repaint.close(dialog)
         end
         local function close_and(fn)
-            if self._more_panel_view == dialog then self._more_panel_view = nil end
-            self._about_server_row = nil
-            self._about_panel = nil
+            cancel_about_fetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
+            self._about_server_row = nil; self._about_panel = nil
             Repaint.close(dialog)
             UIManager:nextTick(fn)
         end
@@ -918,7 +930,7 @@ install_apply = function(XRead, env, api)
             local reuse_box = box
             UIManager:nextTick(function()
                 if cancelled then return end
-                SHARED.services.update.confirmUpdate(self, reuse_box)
+                guard(function() SHARED.services.update.confirmUpdate(self, reuse_box) end)
             end)
         end
         box = MessageBox.show{

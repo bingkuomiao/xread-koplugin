@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-280 0.8.42：架构第三十批（menu_entries 7 个菜单入口/面板方法服务化）
+# TC-280 0.8.43：架构第三十批（menu_entries 7 个菜单入口/面板方法服务化）
 CASE_ID="280_0842_arch_batch30"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-280 0.8.42 架构第三十批菜单入口服务化"
+case_begin "TC-280 0.8.43 架构第三十批菜单入口服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY2"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert 'version = "0.8.42"' in read("_meta.lua"), "版本号未推进到 0.8.42"
+assert 'version = "0.8.43"' in read("_meta.lua"), "版本号未推进到 0.8.43"
 
 assert "Shared.services.menu_entries = api" in read("xread/menus/account.lua"), "account 服务未挂载"
 assert "SHARED.services.menu_entries = entries" in read("xread/menus/cache.lua"), "cache 服务未挂载"
@@ -92,6 +92,6 @@ for rel in ("xread/menus/account.lua", "xread/menus/cache.lua", "xread/menus/mor
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch30_0842=1 xread_methods<=25 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2
-[ "$?" -eq 0 ] || fail "0.8.42 架构第三十批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.43 架构第三十批契约未通过"
 
 case_finish

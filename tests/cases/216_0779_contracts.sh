@@ -41,7 +41,7 @@ wifi = read("xread/panels/wifi_info.lua")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, "我的网络弹窗未走业务自关"
 
 meta = read("_meta.lua")
-assert 'version = "0.8.42"' in meta, "版本号未推进到 0.7.92"
+assert 'version = "0.8.43"' in meta, "版本号未推进到 0.7.92"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/core/diag.lua", "xread/menus/update.lua", "xread/panels/info_panel.lua",

@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-279 0.8.42：架构第二十九批（open_book/open_chapter 7 个方法服务化）
+# TC-279 0.8.43：架构第二十九批（open_book/open_chapter 7 个方法服务化）
 CASE_ID="279_0841_arch_batch29"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-279 0.8.42 架构第二十九批开书与切章服务化"
+case_begin "TC-279 0.8.43 架构第二十九批开书与切章服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY2"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.42\"" in read("_meta.lua"), "版本号未推进到 0.8.42"
+assert "version = \"0.8.43\"" in read("_meta.lua"), "版本号未推进到 0.8.43"
 
 ob = read("xread/session/open_book.lua")
 oc = read("xread/session/open_chapter.lua")
@@ -92,6 +92,6 @@ for rel in ("xread/session/open_book.lua", "xread/session/open_chapter.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch29_0841=1 xread_methods<=32 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2
-[ "$?" -eq 0 ] || fail "0.8.42 架构第二十九批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.43 架构第二十九批契约未通过"
 
 case_finish

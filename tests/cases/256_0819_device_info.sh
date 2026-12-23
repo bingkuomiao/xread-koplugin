@@ -14,7 +14,7 @@ root = Path(sys.argv[1])
 def read(rel): return (root / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.42"' in meta, "版本号未推进到 0.8.21"
+assert 'version = "0.8.43"' in meta, "版本号未推进到 0.8.21"
 upd = read("xread/menus/update.lua")
 assert 'title = _("设备信息")' in upd, "关于本机缺少「设备信息」分组"
 for label in ("设备信息", "设备固件", "屏幕信息"):

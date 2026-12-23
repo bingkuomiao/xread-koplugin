@@ -895,6 +895,24 @@ function M.install(env)
                     end
                 end
             end)
+        elseif flow == "async_http_cancel" then
+            -- 0.8.43 真机异常退出回归：取消在途异步 HTTP 子进程，回调不得触发。
+            UIManager:scheduleIn(4, function()
+                local Async = require("xread.net.async_http")
+                local callback_hit = false
+                local req = Async.get("http://10.255.255.1:7777/slow", { timeout = 20 }, function()
+                    callback_hit = true
+                end)
+                UIManager:scheduleIn(0.5, function()
+                    Async.cancel(req)
+                    UIManager:scheduleIn(1.5, function()
+                        Autotest.log("async_cancel cancelled=" .. tostring(req.cancelled == true)
+                            .. " callback=" .. tostring(callback_hit)
+                            .. " active=" .. tostring(Async._active ~= nil))
+                        mark("flow=async_http_cancel done")
+                    end)
+                end)
+            end)
         elseif flow == "update_check" then
             -- 0.6.181 回归：手动「检查更新」在没有任何可用包时，弹窗必须是
             -- 「检查更新 / 当前 x 已是最新版本」，不应出现「检查更新失败」。

@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-278 0.8.42：架构第二十八批（quick/close 4 个关书方法与 reader_toolbar_ui 4 个工具栏 UI 方法服务化）
+# TC-278 0.8.43：架构第二十八批（quick/close 4 个关书方法与 reader_toolbar_ui 4 个工具栏 UI 方法服务化）
 CASE_ID="278_0840_arch_batch28"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-278 0.8.42 架构第二十八批关书与工具栏服务化"
+case_begin "TC-278 0.8.43 架构第二十八批关书与工具栏服务化"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PY"
 import os, re, subprocess
@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return (plugin / rel).read_text(encoding="utf-8")
 
-assert "version = \"0.8.42\"" in read("_meta.lua"), "版本号未推进到 0.8.42"
+assert "version = \"0.8.43\"" in read("_meta.lua"), "版本号未推进到 0.8.43"
 
 cl = read("xread/quick/close.lua")
 assert "SHARED.services.reader_close = api" in cl, "reader_close 服务未挂载"
@@ -91,6 +91,6 @@ for rel in ("xread/quick/close.lua", "xread/reader/reader_toolbar_ui.lua",
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch28_0840=1 xread_methods<=39 edges<=675 services=25 lines=%d" % lines)
 PY
-[ "$?" -eq 0 ] || fail "0.8.42 架构第二十八批契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.43 架构第二十八批契约未通过"
 
 case_finish

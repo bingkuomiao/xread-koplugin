@@ -14,7 +14,7 @@ def read(rel):
     return (plugin / rel).read_text(encoding="utf-8")
 
 meta = read("_meta.lua")
-assert 'version = "0.8.42"' in meta, "版本号未推进到 0.8.21"
+assert 'version = "0.8.43"' in meta, "版本号未推进到 0.8.21"
 assert not (plugin / "xread/menus/frontlight.lua").exists(), "前光旧模块未并入 core/activity_status"
 
 ui = read("xread/reader/reader_toolbar_ui.lua")
