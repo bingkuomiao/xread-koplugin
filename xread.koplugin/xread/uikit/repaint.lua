@@ -93,6 +93,17 @@ function M.night_panel_mode()
     if not (ok and eink) then return "ui" end
     return (forced == "ui" or forced == "full") and forced or "[partial]"
 end
+-- 0.8.73：夜间墨水屏上 Modal 的全屏压暗（alpha 遮罩）会把整屏标脏并走整屏夜间刷新，
+-- PW3 上会出现整屏泛白的中间帧（点昵称/Wi-Fi/已连接等弹窗时明显）。夜间改为无遮罩、只刷面板矩形。
+function M.night_modal_no_dim()
+    local ok, eink_night = guard(function()
+        local Device = require("device")
+        if not (Device and Device.hasEinkScreen and Device:hasEinkScreen() == true) then return false end
+        local screen = Device.screen
+        return (screen and screen.night_mode) and true or false
+    end)
+    return ok and eink_night == true
+end
 function M.catalog_mode(dark)
     local ok, mode = guard(function()
         local Device = require("device")

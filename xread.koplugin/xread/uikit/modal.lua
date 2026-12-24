@@ -25,6 +25,8 @@ function M.show(opts)
     local dimen = Geom:new{ w = sw, h = sh }
     local on_close = opts.on_close
     local dim_backdrop = opts.dim_backdrop ~= false
+    -- 0.8.73：夜间墨水屏取消全屏压暗，改为无遮罩的面板矩形局部刷新，避免整屏泛白中间帧。
+    if dim_backdrop and Repaint.night_modal_no_dim() then dim_backdrop = false end
     local d
     local closing = false
     local function request_close()
