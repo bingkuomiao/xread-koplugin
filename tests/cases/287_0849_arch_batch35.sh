@@ -12,15 +12,15 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 
-main = read("main.lua")
+main = read("main")
 assert "function XRead:_openHtmlSeamless(" not in main
 assert "SHARED.services.open_html = { open = function(self, path, after_open)" in main
 assert "return openHtmlModule().open(Mod232.ctx, self, path, after_open)" in main
 assert main.index("local function warmup(self)") < main.index("function XRead:init()"), "warmup 局部定义晚于 init 调用点"
 
-hs = read("xread/home/home_screen.lua")
+hs = read("home/home_screen")
 assert "function XRead:showHome(" not in hs
 assert "local api = SHARED.services.home or {}; SHARED.services.home = api" in hs
 assert "api.showHome = function(self, page)" in hs
@@ -32,13 +32,13 @@ for rel in ("xread/feature/cache/comic_open.lua", "xread/session/open_chapter.lu
     assert "self:_openHtmlSeamless(" not in t, rel + " 仍调用旧入口"
     assert "SHARED.services.open_html.open(self, path, after_open)" in t, rel + " 未走 open_html 服务"
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]
 dev = list((plugin / "dev").rglob("*.lua"))
 alltext = "\n".join(p.read_text(encoding="utf-8") for p in prod + dev)
 for name in ("showHome", "_openHtmlSeamless"):
     assert ("function XRead:%s(" % name) not in alltext, "仍存在 XRead 方法定义: " + name
     assert ("self:" + name + "(") not in alltext, "生产/dev 代码仍残留 self 调用: " + name
-assert "SHARED.services.home.showHome(self, page)" in read("xread/home/home_screen.lua")
+assert "SHARED.services.home.showHome(self, page)" in read("home/home_screen")
 
 svc = set()
 for p in prod:
@@ -52,7 +52,7 @@ for p in prod:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
 assert methods <= int(__import__("os").environ["XREAD_XREAD_METHODS_MAX"]), "XRead 方法数反弹: %d" % methods
 lines = 0
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), "生产 Lua 行数超上限: %d" % lines
 

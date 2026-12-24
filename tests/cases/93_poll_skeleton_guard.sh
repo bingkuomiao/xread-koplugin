@@ -25,7 +25,7 @@ def check(cond, msg):
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-poll = read('xread/core/poll.lua')
+poll = read('core/poll')
 check('function M.every(interval, step, first, scope)' in poll, 'poll.lua 未提供 M.every(interval, step, first, scope)')
 check('require("ui/uimanager")' in poll, 'poll.lua 未接 ui/uimanager')
 # 0.6.259：poll.lua 允许且只允许 require xread.core.err —— step 抛错时「记一次 + 停止轮询」，
@@ -80,7 +80,7 @@ for rel, head, times, param in watch_sites:
     check(param in t, f'{rel} 丢失子进程轮询参数 {param}')
 
 bad = []
-for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(root / 'main.lua')]:
+for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(__import__("xread_contract").resolve_path("main", root))]:
     rel = os.path.relpath(f, str(root)).replace(os.sep, '/')
     if rel == 'xread/core/poll.lua':
         continue

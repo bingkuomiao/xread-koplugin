@@ -11,34 +11,34 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 # 1) menus -> net 清零：组合根注入 Net / AsyncHttp
-upd = read("xread/menus/update.lua")
+upd = read("menus/update")
 assert 'require("xread.net' not in upd, "menus/update 仍直接 require net"
 assert 'local Net, AsyncHttp' in upd and 'Net, AsyncHttp = env.Net, env.AsyncHttp' in upd, "update 未从 env 接 Net/AsyncHttp"
-wp = read("xread/menus/update_wallpaper.lua")
+wp = read("menus/update_wallpaper")
 assert 'require("xread.net' not in wp, "menus/update_wallpaper 仍直接 require net"
 assert 'Net = env.Net' in wp, "update_wallpaper 未从 env 接 Net"
-main = read("main.lua")
+main = read("main")
 assert 'Net = require("xread.net.api"), AsyncHttp = require("xread.net.async_http")' in main, "组合根未注入 Net/AsyncHttp"
-host = read("xread/core/plugin_host.lua")
+host = read("core/plugin_host")
 assert '"display_address", "Net", "AsyncHttp"' in host, "feature_menus 依赖声明缺 Net/AsyncHttp"
 
 # 2) quick -> home 清零：改用已有首页实例的窗口抬升方法
-close = read("xread/quick/close.lua")
+close = read("quick/close")
 assert 'require("xread.home.home_view")' not in close and "MiuiHome.raise" not in close, "quick/close 仍依赖 home.home_view"
 assert 'view:raise_window()' in close, "quick/close 未改用 view:raise_window()"
-hv = read("xread/home/home_view.lua")
+hv = read("home/home_view")
 assert 'function HomeWidget:raise_window(skip_dirty)' in hv, "home_view 缺 HomeWidget:raise_window"
 assert 'return live_widget:raise_window(skip_dirty)' in hv, "HomeView.raise 未委托 HomeWidget:raise_window"
 
 # 3) 数据/面板归位：comic_read_index -> data，book_settings_panel -> panels
-assert __import__("xread_contract").resolve_path("xread/data/comic_read_index.lua", root).is_file() and not __import__("xread_contract").resolve_path("xread/core/comic_read_index.lua", root).exists(), "comic_read_index 未迁入 data"
-assert __import__("xread_contract").resolve_path("xread/panels/book_settings_panel.lua", root).is_file() and not __import__("xread_contract").resolve_path("xread/book/book_settings_panel.lua", root).exists(), "book_settings_panel 未迁入 panels"
-assert 'require("xread.data.comic_read_index")' in read("xread/feature/cache/comic_open.lua"), "comic_open 未切到 data.comic_read_index"
-assert 'require("xread.panels.book_settings_panel")' in read("xread/feature/feature_book_settings.lua"), "feature_book_settings 未切到 panels.book_settings_panel"
+assert __import__("xread_contract").resolve_path("data/comic_read_index", root).is_file() and not __import__("xread_contract").resolve_path("xread/core/comic_read_index.lua", root).exists(), "comic_read_index 未迁入 data"
+assert __import__("xread_contract").resolve_path("panels/book_settings_panel", root).is_file() and not __import__("xread_contract").resolve_path("xread/book/book_settings_panel.lua", root).exists(), "book_settings_panel 未迁入 panels"
+assert 'require("xread.data.comic_read_index")' in read("feature/cache/comic_open"), "comic_open 未切到 data.comic_read_index"
+assert 'require("xread.panels.book_settings_panel")' in read("feature/feature_book_settings"), "feature_book_settings 未切到 panels.book_settings_panel"
 
 # 4) 矩阵与棘轮
 t243 = (root.parent / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding="utf-8")

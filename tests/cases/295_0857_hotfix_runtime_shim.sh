@@ -18,19 +18,19 @@ from xread_baseline import BASELINE, VERSION, VERSION_LINE
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert VERSION_LINE in read("_meta.lua"), f"版本来源不一致: {VERSION}"
+assert VERSION_LINE in read("_meta"), f"版本来源不一致: {VERSION}"
 assert 0 < BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], "行数基线异常"
 assert BASELINE["xread_methods_max"] > 0, "XRead 方法上限异常"
 
-content = read("xread/uikit/reader_toolbar_content.lua")
+content = read("uikit/reader_toolbar_content")
 assert 'local LineWidget = require("ui/widget/linewidget")' in content, "content 缺少 LineWidget require"
-toolbar = read("xread/uikit/reader_toolbar.lua")
+toolbar = read("uikit/reader_toolbar")
 assert 'local logger = require("logger")' in toolbar, "toolbar 缺少 logger require"
-ui = read("xread/reader/reader_toolbar_ui.lua")
+ui = read("reader/reader_toolbar_ui")
 assert 'return _showLegacyQuickPanel(self, book, chapters)' in ui, "legacy quick panel 未传 book/chapters"
 assert 'function _showLegacyQuickPanel(self, book, chapters)' in ui, "legacy quick panel 形参未接收 book/chapters"
 
-main = read("main.lua")
+main = read("main")
 for token in ("SHARED.services.plugin_runtime", "RUNTIME_FIELDS", "instance_mt", "XRead.extend = function(self, o)",
               "settings = true", "chapter_cache = true", "meta_cache = true", "_scheduleIdle = true"):
     assert token in main, f"main 缺少运行时状态服务化标记: {token}"
@@ -40,7 +40,7 @@ methods = re.findall(r"function XRead:([A-Za-z_][A-Za-z0-9_]*)", main + "\n" + "
 assert len(methods) <= BASELINE["xread_methods_max"], f"XRead 方法超限: {methods}"
 assert len(methods) == BASELINE["xread_methods_max"], f"XRead 生命周期方法数异常: {methods}"
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"] and lines == BASELINE["prod_lines_baseline"], f"生产代码统计异常: {len(prod)} 文件 / {lines} 行"
 lj = "/opt/koreader/lib/koreader/luajit"

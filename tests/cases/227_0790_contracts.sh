@@ -16,10 +16,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-rp = read("xread/uikit/repaint.lua")
+rp = read("uikit/repaint")
 for token in (
     "function M.transition_mode()",
     'if ok and eink then return "[partial]" end',
@@ -39,13 +39,13 @@ settle_body = func_body(rp, "function M.full_if_changed")
 assert "M.full_mode()" not in settle_body, "full_if_changed settle 仍在使用整屏 full_mode"
 assert rp.count('M.setDirty("all", M.transition_mode())') >= 2, "resume/settle 未全部切到 transition_mode"
 
-hv = read("xread/home/home_view.lua")
+hv = read("home/home_view")
 assert "local mode = Repaint.home_transition_mode()" in hv, "HomeView.unpark 未走昼夜感知切换模式"
 assert "Repaint.setDirty(live_widget, Repaint.home_transition_mode())" in hv, "HomeView.resume 未走昼夜感知切换模式"
 assert "local show_mode = Repaint.home_transition_mode()" in hv, "HomeView.show 未走昼夜感知切换模式"
 assert "rebuilt and Repaint.full_mode()" not in hv, "HomeView 仍按 rebuilt 整屏 full"
 
-mp = read("xread/uikit/modal.lua")
+mp = read("uikit/modal")
 for token in (
     "local dim_backdrop = opts.dim_backdrop ~= false",
     "if dim_backdrop then",
@@ -57,16 +57,16 @@ for token in (
 ):
     assert token in mp, "modal 缺少无遮罩/区域刷新契约: %s" % token
 
-ov = read("xread/uikit/overlay.lua")
+ov = read("uikit/overlay")
 assert 'Repaint.setDirty("all", "full")' not in ov, "overlay 解冻恢复仍是整屏 full"
 assert 'Repaint.setDirty("all", Repaint.transition_mode(), restore)' in ov, "overlay 解冻恢复未走局部非闪模式"
 assert "old_region = old and old._xread_refresh_region or nil" in ov, "overlay 未记录旧面板区域"
 
-mpan = read("xread/panels/more_panel.lua")
+mpan = read("panels/more_panel")
 assert "dim_backdrop = true" in mpan, "0.7.92 起更多/贴边面板需恢复全屏压暗"
 assert "dim_backdrop = not flush" not in mpan, "更多面板不能再关闭全屏压暗"
 
-fh = read("xread/feature/feature_home.lua")
+fh = read("feature/feature_home")
 assert 'local mode = "full"' not in fh, "菜单关闭补刷仍固定 full"
 assert "Repaint.transition_mode" in fh, "菜单关闭补刷未走 transition_mode"
 

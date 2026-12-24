@@ -14,8 +14,8 @@ root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) 书内偏好 getter/setter 不再挂在 XRead 上；面板与 feature 各自内联同口径读取
-book_panel = read("xread/panels/book_settings_panel.lua")
-book_feat = read("xread/feature/feature_book_settings.lua")
+book_panel = read("panels/book_settings_panel")
+book_feat = read("feature/feature_book_settings")
 for name in ("paraIndentEnabled", "fontBoldEnabled", "zhMode", "syncOnExitEnabled",
              "saveZhConvertSetting", "applyZhConvert"):
     assert f"function XRead:{name}(" not in book_feat and f"function XRead:{name}(" not in book_panel, f"{name} 仍是 XRead 方法"
@@ -31,7 +31,7 @@ assert "local function zhMode(p)" in book_feat and "local function syncOnExitEna
 assert "applyZhConvert" not in book_feat, "死方法 applyZhConvert 未删除"
 
 # 2) 工具栏内部回调下沉为模块局部函数，不再占用 XRead 方法位
-rt = read("xread/reader/reader_toolbar_ui.lua")
+rt = read("reader/reader_toolbar_ui")
 assert "local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)" in rt, "buildMiuiToolbarOptions 未下沉"
 assert "local function openReaderToc(self)" in rt, "openReaderToc 未下沉"
 assert "function onReaderTapZone(self, ges, act)" in rt and "function onReaderFooterGuard(self, ges)" in rt, "点按/页脚回调未下沉"
@@ -40,10 +40,10 @@ for name in ("buildMiuiToolbarOptions", "openReaderToc", "onReaderTapZone", "onR
     assert not re.search(r"self:" + re.escape(name) + r"\s*\(", rt), f"{name} 仍有 self: 悬空调用"
 
 # 3) 死方法 / 死导出 / 未使用依赖清理
-assert "function XRead:debugLogEnabled(" not in read("xread/core/settings_log.lua"), "debugLogEnabled 未删除"
-assert "function XRead:memGuardTick(" not in read("main.lua"), "memGuardTick 未删除"
-assert "guard_tick" not in read("xread/feature/feature_mem_guard.lua"), "guard_tick 死导出未删除"
-assert 'local Repaint = require("xread.uikit.repaint")' not in read("xread/panels/progress_toast.lua"), "progress_toast 未使用 require 未删除"
+assert "function XRead:debugLogEnabled(" not in read("core/settings_log"), "debugLogEnabled 未删除"
+assert "function XRead:memGuardTick(" not in read("main"), "memGuardTick 未删除"
+assert "guard_tick" not in read("feature/feature_mem_guard"), "guard_tick 死导出未删除"
+assert 'local Repaint = require("xread.uikit.repaint")' not in read("panels/progress_toast"), "progress_toast 未使用 require 未删除"
 
 # 4) 棘轮与矩阵同步收紧
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")

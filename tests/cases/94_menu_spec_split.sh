@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-feature = __import__("xread_contract").resolve_path("xread/feature/feature_menus.lua", root)
+feature = __import__("xread_contract").resolve_path("feature/feature_menus", root)
 lines = feature.read_text(encoding="utf-8").splitlines()
 assert len(lines) <= 80, f"feature_menus 仍有 {len(lines)} 行，未收敛为安装入口"
 assert "function XRead:" not in "\n".join(lines), "feature_menus 仍直接挂 XRead 方法"
@@ -23,7 +23,7 @@ joined = "\n".join(lines)
 assert 'require("xread.menus").setup(env)' in joined, "feature_menus 未委托 menus 合装层"
 for name in modules:
     assert ('require("xread.menus.%s")' % name) not in joined, f"feature_menus 仍直装子组 {name}"
-init_text = (__import__("xread_contract").resolve_path("xread/menus.lua", root)).read_text(encoding="utf-8")
+init_text = (__import__("xread_contract").resolve_path("menus", root)).read_text(encoding="utf-8")
 for name in modules:
     assert ('"xread.menus.%s"' % name) in init_text, f"menus 未覆盖 {name}"
 
@@ -55,7 +55,7 @@ for name in modules:
         assert "local LOG_LEVEL_OPTIONS = {" in text, "test 模块缺少共享日志级别常量"
     if name == "update":
         assert "local BOOT_TARGETS = {" in text, "update 模块缺少开机目标常量"
-        jobs = (__import__("xread_contract").resolve_path("xread/menus/update_jobs.lua", root)).read_text(encoding="utf-8")
+        jobs = (__import__("xread_contract").resolve_path("menus/update_jobs", root)).read_text(encoding="utf-8")
         assert "local seq = 0" in jobs, "update_jobs 模块缺少更新序号状态"
         assert "UpdateJobs = require(\"xread.menus.update_jobs\").setup{" in text, "update 未装配 update_jobs"
     for line in text.splitlines():
@@ -69,7 +69,7 @@ extra = set(found) - expected
 assert not missing, f"菜单方法丢失: {sorted(missing)}"
 assert not extra, f"出现计划外菜单方法: {sorted(extra)}"
 assert len(found) == 5, f"菜单方法数量应为 5（0.8.37 更新/启动管理 10 个方法服务化后再移除），实际 {len(found)}"
-wp_text = (__import__("xread_contract").resolve_path("xread/menus/update_wallpaper.lua", root)).read_text(encoding="utf-8")
+wp_text = (__import__("xread_contract").resolve_path("menus/update_wallpaper", root)).read_text(encoding="utf-8")
 assert "function api.syncWallpapers(self)" in wp_text, "缺少壁纸同步菜单方法 syncWallpapers"
 assert len(wp_text.splitlines()) <= 1153, "update_wallpaper.lua 超过 1153 行"
 assert "function M.setup(XRead, env, deps)" in wp_text, "update_wallpaper 缺少 setup 入口"

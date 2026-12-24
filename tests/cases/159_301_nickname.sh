@@ -12,11 +12,11 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 301), f"版本号低于 0.6.301：{ver}"
 
-util = read("xread/uikit/util.lua")
+util = read("uikit/util")
 assert 'require("gettext")' in util, "util.lua 没有引入 gettext，限制文案会取到 nil"
 assert "NICKNAME_MAX_WIDTH = 6" in util, "缺少 6 单位（3 汉字）上限常量"
 assert "function U.display_width" in util, "缺少 display_width 宽度判据"
@@ -27,24 +27,24 @@ assert "NICKNAME_HEADER_CHARS = 3" in util, "缺少顶栏昵称 3 字常量"
 assert "function U.nickname_header_text" in util, "缺少顶栏昵称截断函数"
 assert 'U.NICKNAME_HEADER_SAMPLE = "阅阅阅"' in util, "顶栏昵称占位样本不是三个汉字"
 
-form = read("xread/panels/form_panel.lua")
+form = read("panels/form_panel")
 assert "if opts.validate and not opts.validate(v) then" in form, \
     "editField 没有在确定时校验（不合法应保留弹窗）"
 assert "validate = field.validate" in form, "字段表单没有把 validate 透传给 editField"
 assert "invalid_text" in form, "字段表单没有透传 invalid_text"
 
-settings = read("xread/menus/settings.lua")
+settings = read("menus/settings")
 assert 'local MU = require("xread.uikit.util")' in settings, "设置页没有引用宽度判据"
 assert "validate = extra.validate" in settings, "设置页 editText 没有透传 validate"
 assert "validate = MU.nickname_width_ok" in settings, "设置页昵称行没有加长度校验"
 
-account = read("xread/menus/account.lua")
+account = read("menus/account")
 assert 'local MU = require("xread.uikit.util")' in account, "账号管理没有引用宽度判据"
 i = account.index('key = "nickname"')
 seg = account[i:i + 400]
 assert "validate = MU.nickname_width_ok" in seg, "账号管理昵称字段没有加长度校验"
 
-toolbar = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
+toolbar = read("uikit/reader_toolbar") + read("uikit/reader_toolbar_content")
 # 0.7.4：昵称改成单行，与首页顶栏共用同一字号与宽度口径
 ok_nick = toolbar.count('nickname = true, face_token = U.NICKNAME_HEADER_FACE')
 all_nick = toolbar.count('nickname_label or "", enabled = true')
@@ -59,7 +59,7 @@ assert "if entry.nickname then" in toolbar, "状态行没有对昵称套用共�
 assert "U.NICKNAME_HEADER_SAMPLE" in toolbar, "正文昵称格宽没有按三字样本量"
 assert "U.nickname_header_text(raw)" in toolbar, "正文昵称没有按三字截断"
 
-layout = read("xread/home/layout.lua")
+layout = read("home/layout")
 assert "U.nickname_cell_width(account_natural,header_w)" in layout, \
     "首页昵称宽度没有走共用口径 U.nickname_cell_width"
 assert "and .32 or .22" not in layout, "首页昵称宽度仍在用本地的 22%/32% 分档"
@@ -74,18 +74,18 @@ assert "U.NICKNAME_HEADER_FACE" in util and "U.NICKNAME_HEADER_RATIO" in util, \
 assert "function U.nickname_cell_width" in util, "util 缺少 nickname_cell_width"
 
 # 0.7.6：顶栏规格与排布都只留一份；两页各自只描述条目，不再各写一套公式
-spec = read("xread/uikit/header_spec.lua")
+spec = read("uikit/header_spec")
 for fn in ("icon_size", "inner_pad", "icon_gap", "hit_width",
-           "top_pad", "row_height", "measure", "logo_size", "brand_width", "title_face"):
+           "top_pad", "row_height", "measure", "logo_size", "brand_width"):
     assert f"function M.{fn}(" in spec, f"header_spec 缺少共用规格 {fn}"
-toolbar_src = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
+toolbar_src = read("uikit/reader_toolbar") + read("uikit/reader_toolbar_content")
 for name, src in (("首页", layout), ("正文", toolbar_src)):
     assert 'require("xread.uikit.header_spec")' in src, f"{name}顶栏没有引用共用规格"
     for fn in ("row_height", "top_pad", "brand_width", "icon_size", "hit_width"):
         assert f"HeaderSpec.{fn}(" in src, f"{name}顶栏没有走共用规格 {fn}"
     assert "UiScale.dp(42, 42, 58)" not in src and "Skin.dp(42, 42, 58)" not in src, \
         f"{name}顶栏还留着本地行高公式（会与另一页分叉）"
-arrange = read("xread/uikit/home_header_layout.lua")
+arrange = read("uikit/home_header_layout")
 assert "function M.arrange(available,items,min_gap,opts)" in arrange, "排布没有收成共用算法"
 for opt in ("no_drop", "shrink", "last_fills"):
     assert f"opts.{opt}" in arrange, f"共用排布缺少边界策略 {opt}"

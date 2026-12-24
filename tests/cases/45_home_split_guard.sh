@@ -11,7 +11,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-f = root / "xread/feature/feature_home.lua"
+f = __import__("xread_contract").resolve_path("feature/feature_home", root)
 lines = f.read_text().splitlines()
 deep = sum(1 for l in lines if l.strip() and not l.lstrip().startswith("--")
            and len(l) - len(l.lstrip(" ")) >= 16)

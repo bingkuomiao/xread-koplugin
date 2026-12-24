@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 # 0.6.287：相邻章预取族已搬进 xread/session/prefetch.lua
-main = (__import__("xread_contract").resolve_path("xread/session/prefetch.lua", root)).read_text(encoding="utf-8")
-quick = ((__import__("xread_contract").resolve_path("xread/feature/feature_quick_actions.lua", root)).read_text(encoding="utf-8")
+main = (__import__("xread_contract").resolve_path("session/prefetch", root)).read_text(encoding="utf-8")
+quick = ((__import__("xread_contract").resolve_path("feature/feature_quick_actions", root)).read_text(encoding="utf-8")
          + "\n" + "\n".join(p.read_text(encoding="utf-8")
                             for p in sorted((__import__("xread_contract").resolve_path("xread/quick", root)).glob("*.lua"))))
 

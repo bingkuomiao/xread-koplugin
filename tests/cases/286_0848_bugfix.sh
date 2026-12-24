@@ -11,23 +11,23 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 
 # 1) 账号管理：闭包内不能引用未定义全局 SHARED，应捕获局部的 Shared
-acc = read("xread/menus/account.lua")
+acc = read("menus/account")
 assert not re.search(r'(?<![A-Za-z0-9_.])SHARED\.', acc), "account.lua 仍残留全局 SHARED 引用"
 assert acc.count("Shared.services.settings_log.getSetting") >= 6
 assert acc.count("Shared.services.settings_log.saveSetting") == 3
 assert "Shared.services.backend.flushConnStatus" in acc
 
 # 2) 测试管理：同级局部 Shared 不应写成 SHARED
-mt = read("xread/menus/test.lua")
+mt = read("menus/test")
 assert not re.search(r'(?<![A-Za-z0-9_.])SHARED\.', mt), "menus/test.lua 仍残留全局 SHARED 引用"
 assert mt.count("Shared.services.settings_log.saveSetting") == 2
 
 # 3) 检查更新子进程：顶层函数显式接收 Shared，不能依赖全局 SHARED
-up = read("xread/menus/update.lua")
-jobs = read("xread/menus/update_jobs.lua")
+up = read("menus/update")
+jobs = read("menus/update_jobs")
 assert "function api.childUpdateCheck(self, path, Shared, checkBest)" in jobs
 assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)" in jobs
 assert "Shared.services.settings_log.getSetting(self, k, d)" in jobs
@@ -37,13 +37,13 @@ assert "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)"
 assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)" in up
 
 # 4) hero_info 补简介后的重建回调需继续透传 SHARED
-hi = read("xread/home/hero_info.lua")
+hi = read("home/hero_info")
 assert "function M.build(self, hero_book, cover_paths, SHARED)" in hi
 assert "function() return M.build(self, hero_book, cover_paths, SHARED) end)" in hi
 
 # 5) 目录项：已缓存项底色不再与右侧底板 COLOR_GRAY_D 相同
-cv = read("xread/book/catalog_view.lua")
-row = read("xread/book/catalog_row.lua")
+cv = read("book/catalog_view")
+row = read("book/catalog_row")
 assert "return Blitbuffer.COLOR_GRAY_B, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_7" in row
 seg = cv[cv.index("local right = FrameContainer:new{"):]
 seg = seg[:seg.index("local footer_bar = Pager.footer")]

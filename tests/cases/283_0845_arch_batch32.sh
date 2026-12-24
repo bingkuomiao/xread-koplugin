@@ -12,8 +12,8 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
-fb = read("xread/panels/feedback.lua")
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+fb = read("panels/feedback")
 assert "local M, api = {}, {}" in fb, "feedback 未声明服务表 api"
 assert "env.SHARED.services.feedback = api" in fb, "feedback 服务未挂载"
 sigs = (
@@ -27,17 +27,17 @@ for sig in sigs:
 assert "api.uiHasOverlay(self) and waited < (max_wait or 60)" in fb, "调度器未改走服务内弹层判定"
 assert "Shared.services.backend._backendUsable(self)" in fb
 
-assert "SHARED.services.feedback.showInfo(self, {" in read("xread/menus/update.lua")
-assert "SHARED.services.feedback.showInfo(self, _(\"自动重启失败，请手动重启 KOReader 使更新生效\"))" in read("xread/menus/update.lua")
-assert "SHARED.services.feedback.showInfo(self, {" in read("xread/menus/update_wallpaper.lua")
-assert "SHARED.services.feedback.showInfo(self, _(\"书架中没有小说或漫画\"))" in read("xread/book/bookshelf_view.lua")
-assert "SHARED.services.feedback.scheduleNetJob(self, 2, function()" in read("xread/book/bookshelf_view.lua")
-assert "SHARED.services.feedback.uiHasOverlay(self)" in read("xread/book/bookshelf_view.lua")
-assert "SHARED.services.feedback.spawnNetTask(self, function()" in read("xread/feature/cache/comic_open.lua")
+assert "SHARED.services.feedback.showInfo(self, {" in read("menus/update")
+assert "SHARED.services.feedback.showInfo(self, _(\"自动重启失败，请手动重启 KOReader 使更新生效\"))" in read("menus/update")
+assert "SHARED.services.feedback.showInfo(self, {" in read("menus/update_wallpaper")
+assert "SHARED.services.feedback.showInfo(self, _(\"书架中没有小说或漫画\"))" in read("book/bookshelf_view")
+assert "SHARED.services.feedback.scheduleNetJob(self, 2, function()" in read("book/bookshelf_view")
+assert "SHARED.services.feedback.uiHasOverlay(self)" in read("book/bookshelf_view")
+assert "SHARED.services.feedback.spawnNetTask(self, function()" in read("feature/cache/comic_open")
 assert "SHARED.services.feedback.uiHasOverlay = function() return true end" in read("dev/autotest_home_flow.lua")
 
 names = ("showInfo", "_uiHasOverlay", "_spawnNetTask", "_scheduleNetJob")
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 texts = {p: p.read_text(encoding="utf-8") for p in prod}
 for name in names:
     assert ("function XRead:%s(" % name) not in "\n".join(texts.values()), "仍存在 XRead 方法定义: " + name
@@ -46,16 +46,16 @@ for p, t in texts.items():
         assert (":" + name + "(") not in t, "%s 残留旧方法式调用: %s" % (p.name, name)
 
 svc = set()
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]:
     svc |= set(re.findall(r"SHARED\.services\.([a-z_]+)\s*=", p.read_text(encoding="utf-8")))
 assert "feedback" in svc and len(svc) >= 30, "服务命名空间异常: %d %s" % (len(svc), sorted(svc))
 
 methods = 0
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
 assert methods <= int(__import__("os").environ["XREAD_XREAD_METHODS_MAX"]), "XRead 方法数反弹: %d" % methods
 lines = 0
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), "生产 Lua 行数超上限: %d" % lines
 

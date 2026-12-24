@@ -14,24 +14,24 @@ import os
 plugin = os.environ["PLUGIN_SRC"]
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 227), f"版本号低于 0.6.227：{ver}"
 
-perf = read("xread/core/perf.lua")
+perf = read("core/perf")
 for fn in ("function M.now_ms()", "function M.add(key, ms, note)", "function M.flush(key, note)"):
     assert fn in perf, f"Perf 缺少聚合接口：{fn}"
 
-shelf = read("xread/uikit/full_shelf_view.lua")
+shelf = read("uikit/full_shelf_view")
 for key in ("shelf_build_header", "shelf_build_cards", "shelf_build_footer", "shelf_card", "shelf_card_image"):
     assert key in shelf, f"书架缺少分段计时 {key}"
 assert 'perf = "shelf_card_image"' in shelf, "封面造图未指定 shelf_card_image 计时标签"
 assert 'Perf.flush("shelf_card_image")' in shelf, "封面解码聚合未输出"
-prims = read("xread/uikit/ui_primitives.lua")
+prims = read("uikit/ui_primitives")
 assert 'if opts.perf then' in prims and 'Perf.add(opts.perf' in prims, "ui_primitives.cover 未按 opts.perf 记造图耗时"
 
 # 0.6.286：书架九宫格已搬进 xread/host/shelf_ui.lua
-shelf_ui = read("xread/host/shelf_ui.lua")
+shelf_ui = read("host/shelf_ui")
 assert "local last_page = tonumber(page) or 1" in shelf_ui, "首屏页码基线缺失"
 assert "local changed = page_no ~= last_page" in shelf_ui, "首屏未判断页码是否变化"
 assert "if not changed then return end" in shelf_ui, "页码未变时仍会 updateItems 重建"
@@ -39,7 +39,7 @@ assert "shelf_view:updateItem(i, mb)" in shelf_ui, "翻页封面补刷应逐格�
 assert "shelf_view:updateItems()" not in shelf_ui, "翻页走整页重建会清掉页缓存"
 assert "_page_cache" in shelf and "shelf_page_flip" in shelf, "书架缺少翻页页缓存/计时"
 
-home = read("xread/home/home_screen.lua")
+home = read("home/home_screen")
 assert 'Perf.mark("boot_net", "cold=1")' in home, "冷启动网络阶段缺少 boot_net 起点"
 assert 'Perf.mark("boot_net_done"' in home, "冷启动网络阶段缺少 boot_net 终点"
 print("ui_227_contracts=1")

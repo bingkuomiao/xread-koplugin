@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-wifi = read("xread/panels/wifi_info.lua")
+wifi = read("panels/wifi_info")
 assert 'title = _("网络信息")' not in wifi, "仍保留「网络信息」分组小标题"
 assert "groups = {\n            { rows = rows },\n        }" in wifi, "Wi-Fi 分组未改为无标题卡片"
 assert '{ label = _("网络名称"), value = name, value_bold = true }' in wifi, "网络名称取值未加粗"
@@ -25,7 +25,7 @@ for old in ('_("状态")', '_("接口")', '_("IP 地址")', '_("MAC 地址")'):
     assert old not in wifi, "仍残留旧标签：%s" % old
 assert wifi.count("value_bold = true") == 1, "加粗仅应作用于网络名称取值"
 
-ip = read("xread/panels/info_panel.lua")
+ip = read("panels/info_panel")
 assert "VerticalSpan:new{ width = Screen:scaleBySize(12) }" in ip, "无分组标题时缺少呼吸位"
 assert "无分组标题" in ip, "InfoPanel 缺少无标题分支注释"
 

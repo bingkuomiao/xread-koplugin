@@ -14,20 +14,20 @@ root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) 日志服务：4 个方法迁到 SHARED.services.settings_log，Plog 改用显式 writer 钩子
-sl = read("xread/core/settings_log.lua")
+sl = read("core/settings_log")
 for name in ("clearDebugLog", "debugLogLevel", "initLogTap", "_logWrite"):
     assert f"function XRead:{name}(" not in sl, f"{name} 仍是 XRead 方法"
 assert "SHARED.services.settings_log = api" in sl, "日志服务未挂到 SHARED.services.settings_log"
 for name in ("api.clearDebugLog", "api.debugLogLevel", "api.initLogTap", "api.logWrite"):
     assert f"function {name}(" in sl, f"缺少服务实现 {name}"
 assert "Plog.setWriter(api.logWrite)" in sl, "Plog 未绑定日志写钩子"
-assert "function M.setWriter(" in read("xread/core/plog.lua"), "Plog 缺少 setWriter"
-assert "SHARED.services.settings_log.initLogTap(self)" in read("main.lua"), "main 未改用 SHARED.services.settings_log"
-assert "LogApi.debugLogLevel()" in read("xread/menus/test.lua") and "LogApi.clearDebugLog()" in read("xread/menus/test.lua"), "测试管理未改用日志服务"
-assert "api.logWrite(" in read("xread/quick/common.lua") and "plugin._logWrite" not in read("xread/quick/common.lua"), "quick.common 仍依赖插件 _logWrite"
+assert "function M.setWriter(" in read("core/plog"), "Plog 缺少 setWriter"
+assert "SHARED.services.settings_log.initLogTap(self)" in read("main"), "main 未改用 SHARED.services.settings_log"
+assert "LogApi.debugLogLevel()" in read("menus/test") and "LogApi.clearDebugLog()" in read("menus/test"), "测试管理未改用日志服务"
+assert "api.logWrite(" in read("quick/common") and "plugin._logWrite" not in read("quick/common"), "quick.common 仍依赖插件 _logWrite"
 
 # 2) 书内设置服务：5 个动作迁到 SHARED.services.book_settings，调用方显式调用
-fbs = read("xread/feature/feature_book_settings.lua")
+fbs = read("feature/feature_book_settings")
 for name in ("applyParaIndent", "applyFontBold", "openProgressMode", "_uploadProgressOnExit", "rewriteZhConvertNow"):
     assert f"function XRead:{name}(" not in fbs, f"{name} 仍是 XRead 方法"
 assert "SHARED.services.book_settings = api" in fbs, "书内设置服务未挂到 SHARED.services.book_settings"
@@ -49,12 +49,12 @@ for rel, needles in checks.items():
         assert old not in t, f"{rel} 残留旧调用 {old}"
 
 # 3) 清理 reading_ops 死局部函数与未使用的 quick.turn 依赖
-ro = read("xread/quick/reading_ops.lua")
+ro = read("quick/reading_ops")
 assert "_beginChapterTurn" not in ro and "_endChapterTurn" not in ro, "reading_ops 死局部函数未清理"
 assert 'require("xread.quick.turn")' not in ro, "reading_ops 未使用依赖 quick.turn 未清理"
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/142"
 lj = "/opt/koreader/lib/koreader/luajit"

@@ -13,7 +13,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 
 # 1) 新服务显式注册，旧 XRead 方法定义清零
 rel = "xread/net/backend.lua"
@@ -34,7 +34,7 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧方法式调用"
 
 # 3) 调用方经 SHARED.services.backend 显式取用，服务内互调改走 api
-mn = read("main.lua")
+mn = read("main")
 for token in ("SHARED.services.backend._persistAuthState(self)",
               "SHARED.services.backend._restoreAuthState(self)"):
     assert token in mn, "main.lua 缺少显式服务调用: " + token
@@ -48,21 +48,21 @@ for rel, tokens in (
     for token in tokens:
         assert token in txt, f"{rel} 缺少显式服务调用: {token}"
 
-fh = read("xread/feature/feature_home.lua")
+fh = read("feature/feature_home")
 assert "SHARED.services.backend.withBackend(self, function()" in fh
 assert "SHARED.services.backend.ensureLogin(self)" in fh
 assert "SHARED.services.backend.showBackendIssue(self, {" in fh
 assert "SHARED.services.backend.runQuiet(self, function()" in fh
-assert "SHARED.services.backend.runQuiet(self, function()" in read("xread/book/bookshelf_view.lua")
-assert "SHARED.services.backend.withBackend(self, function()" in read("xread/menus/server.lua")
-assert "Shared.services.backend._syncCredentials(self, old_username, old_password, old_address, true)" in read("xread/menus/account.lua")
-assert "Shared.services.backend.flushConnStatus(self, \"account_page\")" in read("xread/menus/account.lua")
-assert "Shared.services.backend.backendAddress(self)" in read("xread/menus/test.lua")
-assert "Shared.services.backend._backendUsable(self)" in read("xread/panels/feedback.lua")
-assert "SHARED.services.backend.runQuiet(owner, function()" in read("xread/quick/landing.lua")
-assert "SHARED.services.backend.backendAddress(self)" in read("xread/reader/reader_toolbar_ui.lua")
-assert "SHARED.services.backend.runQuiet(self, function()" in read("xread/menus/update_wallpaper.lua")
-sl = read("xread/menus/autosleep.lua")
+assert "SHARED.services.backend.runQuiet(self, function()" in read("book/bookshelf_view")
+assert "SHARED.services.backend.withBackend(self, function()" in read("menus/server")
+assert "Shared.services.backend._syncCredentials(self, old_username, old_password, old_address, true)" in read("menus/account")
+assert "Shared.services.backend.flushConnStatus(self, \"account_page\")" in read("menus/account")
+assert "Shared.services.backend.backendAddress(self)" in read("menus/test")
+assert "Shared.services.backend._backendUsable(self)" in read("panels/feedback")
+assert "SHARED.services.backend.runQuiet(owner, function()" in read("quick/landing")
+assert "SHARED.services.backend.backendAddress(self)" in read("reader/reader_toolbar_ui")
+assert "SHARED.services.backend.runQuiet(self, function()" in read("menus/update_wallpaper")
+sl = read("menus/autosleep")
 assert "backend.clearBackendDown(plugin)" in sl
 assert 'backend.refreshConnStatus(plugin, "resume' in sl
 assert "M.setup(plugin, shared)" in sl and ".setup(self, SHARED)" in mn
@@ -83,7 +83,7 @@ assert "BackendSvc.ensureLogin = orig_ensure" in dh
 assert "BackendSvc.ensureLogin = function() return true end" in dh
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/87"
 lj = "/opt/koreader/lib/koreader/luajit"

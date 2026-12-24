@@ -12,10 +12,10 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 
 # 1) 关于本机：英文 Kindle 标签改为设备信息 / 设备固件
-upd = read("xread/menus/update.lua") + read("xread/menus/boot_manage.lua") + read("menus/update_about")
+upd = read("menus/update") + read("menus/boot_manage") + read("menus/update_about")
 for label in ("设备信息", "设备固件", "屏幕信息"):
     assert f'label = _("{label}")' in upd, f"关于本机缺「{label}」行"
 assert "Kindle 型号" not in upd and "Kindle 固件" not in upd, "关于本机仍残留 Kindle 标签"
@@ -23,7 +23,7 @@ dev = read("menus/updater") + read("menus/updater_package")
 assert "非 Kindle" not in dev, "非 Kindle 设备仍显示英文 Kindle 文案"
 
 # 2/3) 书源：按钮改名、确认弹窗、忽略/切换、本地书隐藏并拦截
-ops = read("xread/quick/reading_ops.lua")
+ops = read("quick/reading_ops")
 assert "local LocalUtil = env.LocalUtil" in ops, "reading_ops 未注入 LocalUtil"
 sw = ops[ops.index("function api.switchBookSource(self"):ops.index("function doSwitchBookSource(self)")]
 assert 'title = _("切换书源")' in sw, "换源确认弹窗标题不对"
@@ -37,27 +37,27 @@ assert 'ProgressToast.show(T(_("正在切换书源' in now, "换源进度提示�
 assert "ack = true" in now[now.index("正在切换书源"):now.index("local pos")], "换源进度卡缺少 ack 按钮契约"
 assert "本地书籍不支持切换书源" in now, "换源执行函数未本地书兜底"
 
-lu = read("xread/core/local_util.lua")
+lu = read("core/local_util")
 assert "local function isLocalBook(book, local_reading)" in lu and "M.isLocalBook = isLocalBook" in lu, "本地书识别未收口"
-ui = read("xread/reader/reader_toolbar_ui.lua")
+ui = read("reader/reader_toolbar_ui")
 assert "is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading)" in ui, "正文工具栏未识别本地书"
 assert 'icon = "sync", label = _("书源"), enabled = not is_local_book' in ui, "本地书书源按钮未保留并置灰"
 assert "if not is_local_book then\n        device_actions" not in ui, "本地书仍在隐藏书源入口"
 assert 'label = _("切换")' not in ui, "工具栏仍残留切换标签"
 
 # 4) 首页：灰字统一纯黑；hero 详情与简介字号放大
-cards = read("xread/home/cards.lua")
-hero_cards = read("xread/home/cards_hero.lua")
+cards = read("home/cards")
+hero_cards = read("home/cards_hero")
 cards_all = cards + hero_cards
 assert "muted     = Blitbuffer.COLOR_BLACK" in cards, "首页辅助信息未改纯黑"
 for old in ("COLOR_GRAY_2 }", "COLOR_GRAY_3 }", "fgcolor=Blitbuffer.COLOR_GRAY_3", "COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY"):
     assert old not in cards_all, f"首页仍有灰字：{old}"
 for row in ("author_line", "origin_line", "latest_line", "progress_line", "last_chap_line"):
     assert f"{{ text = {row}, fgcolor = Blitbuffer.COLOR_BLACK }}" in hero_cards, f"hero 详情 {row} 未改纯黑"
-lay = read("xread/home/layout.lua") + read("home/layout_dashboard")
+lay = read("home/layout") + read("home/layout_dashboard")
 assert "COLOR_GRAY_2" not in lay and "COLOR_GRAY_3" not in lay and "COLOR_GRAY_6" not in lay, "首页布局仍有灰字"
 assert "fgcolor = Blitbuffer.COLOR_BLACK" in lay, "首页时钟/周历未改纯黑"
-tok = read("xread/uikit/tokens.lua")
+tok = read("uikit/tokens")
 def role_num(name):
     m = re.search(r'\["' + re.escape(name) + r'"\] = \{"smallinfofont", ([\d.]+),', tok)
     assert m, f"缺少字号角色 {name}"
@@ -80,14 +80,14 @@ assert "M12 1.2v1.3" in fl_on, "前光开启态缺少光芒"
 assert "M12 1.2v1.3" not in fl_off, "前光关闭态不应有光芒"
 
 # 6) 目录页：右上角章节数与左栏作者/已读章节数字加深
-cat = read("xread/book/catalog_view.lua")
+cat = read("book/catalog_view")
 for marker in ("count_widget = TextWidget:new", "author_widget = TextWidget:new", "progress_widget = TextWidget:new"):
     seg = cat[cat.index(marker):]
     seg = seg[:seg.index("}", seg.index("fgcolor"))]
     assert "fgcolor = Blitbuffer.COLOR_BLACK" in seg, f"目录 {marker} 仍为浅灰"
 
 # 7) 插件管理亮度灯泡可点击开关，图标与正文工具栏统一
-tb = read("xread/uikit/reader_light_control.lua")
+tb = read("uikit/reader_light_control")
 lc = tb[tb.index("function M.buildLightControl"):]
 assert "on_toggle" in lc and "TapBox:new" in lc, "亮度灯泡未接入点击切换"
 assert "Ui.set_icon(bulb_align" in lc and "frontlight-on" in lc and "frontlight-off" in lc, "亮度灯泡未随状态切换图标"

@@ -15,17 +15,17 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-sleep = read("xread/menus/autosleep.lua")
+sleep = read("menus/autosleep")
 for token in (
     '"xread.menus.pinlock"', "pinlock_module()",
     "pin.on_suspend()", "pin.on_resume()", "pin.setup(plugin)",
 ):
     assert token in sleep, "autosleep 未接入 PIN 锁屏: %s" % token
 
-pin = read("xread/menus/pinlock.lua") + "\n" + read("menus/pinlock_state")
+pin = read("menus/pinlock") + "\n" + read("menus/pinlock_state")
 for token in (
     'require("ffi/sha2")', "sha2.sha256", "pinlock_salt", "pinlock_hash",
     "pinlock_locked", "MAX_ATTEMPTS = 5", "COOLDOWN_SECONDS = 30",
@@ -36,7 +36,7 @@ for token in (
     assert token in pin, "pinlock.lua 缺少契约: %s" % token
 assert "pin_set len=%d" in pin and "pin_set pin=" not in pin, "日志可能回显明文 PIN"
 
-screen = read("xread/panels/pinlock_screen.lua")
+screen = read("panels/pinlock_screen")
 for token in (
     'name = "xread_pinlock"', "covers_fullscreen = true", "modal = true",
     "function PinLockScreen:onKeyPress", "function PinLockScreen:onKeyRepeat",
@@ -45,7 +45,7 @@ for token in (
 ):
     assert token in screen, "pinlock_screen.lua 缺少契约: %s" % token
 
-upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
+upd = read("menus/update") + "\n" + read("menus/boot_manage")
 for token in (
     'MB.group_title(_("屏保管理"))', 'MB.row(_("密码锁屏")', 'MB.row(_("修改密码")',
     "SHARED.services.pinlock.open_setup(self", 'after_verify = "disable"', 'after_verify = "enable"',
@@ -53,9 +53,9 @@ for token in (
 ):
     assert token in upd, "插件管理屏保区域缺少 PIN 配置: %s" % token
 
-mb = read("xread/panels/menu_builder.lua")
+mb = read("panels/menu_builder")
 assert "function ParamRow:setValue(value)" in mb, "ParamRow 缺少原地更新取值接口"
-sl = read("xread/core/settings_log.lua")
+sl = read("core/settings_log")
 assert "pinlock_hash = true" in sl and "pinlock_salt = true" in sl, "PIN 哈希/盐日志未脱敏"
 
 lj = "/opt/koreader/lib/koreader/luajit"

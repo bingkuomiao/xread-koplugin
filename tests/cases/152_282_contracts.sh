@@ -17,11 +17,11 @@ root = Path(os.environ["PLUGIN_SRC"])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = re.search(r'version\s*=\s*"([0-9.]+)"', meta).group(1)
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 282), f"版本早于 0.6.282：{ver}"
 
-plog = read("xread/core/plog.lua")
+plog = read("core/plog")
 assert "function M.setLevel(" in plog, "缺少日志级别闸"
 assert "function M.setSink(" in plog, "缺少日志重定向钩子"
 assert "local function allowed(" in plog, "缺少级别判定"
@@ -32,16 +32,16 @@ for name in ("dlog", "dlogw", "dlogd", "tlog", "tlogd"):
     seg = seg[:seg.find("end")]
     assert ("emit(" in seg) or ("trace(" in seg), f"{name} 没走统一出口"
 
-hv = read("xread/home/home_view.lua")
+hv = read("home/home_view")
 assert 'require("xread.home.cards")' in hv, "home_view 未接入 cards 模块"
 assert "local Cards = require" in hv, "cards 未做本地别名"
-assert "Cards.hero_card(" in (hv + read("xread/home/layout.lua")), "卡片调用未改走 Cards"
+assert "Cards.hero_card(" in (hv + read("home/layout")), "卡片调用未改走 Cards"
 assert "local function hero_card(" not in hv, "hero_card 定义仍留在 home_view"
 lines = hv.count("\n") + 1
 assert lines <= 1000, f"home_view 行数 {lines} 超过 1000（拆分收益回吐）"
 
-layout = read("xread/home/layout.lua")
-events = read("xread/home/events.lua")
+layout = read("home/layout")
+events = read("home/events")
 assert 'require("xread.home.layout")' in hv, "home_view 未接入 layout 模块"
 assert 'require("xread.home.events")' in hv, "home_view 未接入 events 模块"
 for fn in ("function M._build_sections(", "function M._build_header(", "function M._metrics("):
@@ -51,8 +51,8 @@ for fn in ("function M.handleEvent(", "function M.onHomeShelfSwipe("):
 assert "HomeWidget.handleEvent = Events.handleEvent" in hv, "事件层未挂回 HomeWidget"
 assert "HomeWidget._build_header = Layout._build_header" in hv, "布局层未挂回 HomeWidget"
 
-cards = read("xread/home/cards.lua")
-hero_cards = read("xread/home/cards_hero.lua")
+cards = read("home/cards")
+hero_cards = read("home/cards_hero")
 for fn in ("local function shelf_book_card(", "local function action_bar("):
     assert fn in cards, f"cards 缺少 {fn}"
 assert "local function hero_card(" in hero_cards and "local function hero_card_classic(" in hero_cards, "cards_hero 缺少 Hero 构建器"

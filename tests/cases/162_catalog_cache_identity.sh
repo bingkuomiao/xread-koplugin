@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cc = __import__("xread_contract").resolve_path("xread/cache/chapter_cache.lua", root).read_text(encoding="utf-8")
+cc = __import__("xread_contract").resolve_path("cache/chapter_cache", root).read_text(encoding="utf-8")
 assert 'local HEAD = "--xread:ch="' in cc, "身份头常量丢失"
 
 start = cc.index("function ChapterCache:has(")
@@ -27,7 +27,7 @@ assert body.count("return false") >= 3, "has() 的未命中分支数目不对"
 assert 'first:sub(#HEAD + 1) ~= tostring(hash(tostring(url)))' in body, "身份比对丢失"
 
 # 写入口：后台 worker 必须带 ch.url（0.6.295 修的那处，不许回退）
-bg = __import__("xread_contract").resolve_path("xread/session/bg_cache.lua", root).read_text(encoding="utf-8")
+bg = __import__("xread_contract").resolve_path("session/bg_cache", root).read_text(encoding="utf-8")
 assert "job.cache.put, job.cache, job.book, i, content, ch and ch.url" in bg, \
     "bg_cache worker 写分片又漏传 ch.url"
 assert "job.cache:put(job.book, i, content, ch and ch.url)" in bg, \
@@ -35,7 +35,7 @@ assert "job.cache:put(job.book, i, content, ch and ch.url)" in bg, \
 assert "has(book, i, url)" in bg, "countCachedAhead 没带 url 调 has()"
 
 # 开书/预取路径也要带 url，否则收敛不了
-oc = __import__("xread_contract").resolve_path("xread/session/open_chapter.lua", root).read_text(encoding="utf-8")
+oc = __import__("xread_contract").resolve_path("session/open_chapter", root).read_text(encoding="utf-8")
 assert oc.count("cur_ch and cur_ch.url") >= 3, "open_chapter 的 put 调用点少于 3 处带 url"
 PY
 

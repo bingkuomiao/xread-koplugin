@@ -9,8 +9,8 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-more = (__import__("xread_contract").resolve_path("xread/menus/more.lua", root)).read_text(encoding="utf-8")
-main = __import__("xread_contract").resolve_path("main.lua", root).read_text(encoding="utf-8")
+more = (__import__("xread_contract").resolve_path("menus/more", root)).read_text(encoding="utf-8")
+main = __import__("xread_contract").resolve_path("main", root).read_text(encoding="utf-8")
 
 test_at = more.find('SHARED.services.menu_entries.showTestManage(self)')
 about_at = more.find('SHARED.services.update.showAboutPanel(self, true)')

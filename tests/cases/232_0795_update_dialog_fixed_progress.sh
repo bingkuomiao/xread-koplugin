@@ -17,15 +17,15 @@ import os, sys
 plugin = sys.argv[1]
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-card = read("xread/uikit/dialog_card.lua")
+card = read("uikit/dialog_card")
 assert "reserve_note = false" in card, "Card 缺少 reserve_note 固定说明行高度选项"
 assert "elseif note_reserve > 0 then" in card and "math.floor(note_reserve / 2)" in card, "Card 无 note 预留空白未上下均分，主文案不垂直居中"
 
-mbox = read("xread/panels/message_box.lua")
+mbox = read("panels/message_box")
 assert "reserve_note = opts.reserve_note == true" in mbox, "MessageBox 未透传 reserve_note"
 
-up = read("xread/menus/update.lua")
-jobs = read("xread/menus/update_jobs.lua")
+up = read("menus/update")
+jobs = read("menus/update_jobs")
 assert "local UPDATE_PROGRESS_INTERVAL_MS = 1000" in jobs, "升级进度节流未放慢到 1000ms"
 assert up.count("reserve_note = true") >= 3, "检查更新/结果/确认三阶段未统一启用固定 note 预留"
 seg = jobs[jobs.index("function api.childApplyUpdate"):]

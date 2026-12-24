@@ -13,7 +13,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 
 # 1) 新增/扩展服务全部显式注册，旧 XRead 方法定义清零
 services = {
@@ -39,17 +39,17 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧方法式调用"
 
 # 3) 调用方经 SHARED.services 显式取用
-assert "SHARED.services.reader_footer._applyReaderFooter(self)" in read("xread/panels/book_settings_panel.lua")
-assert "SHARED.services.reader_footer._restoreReaderFooter(self)" in read("xread/quick/close.lua")
-assert "SHARED.services.reader_footer._syncDocSpanFromToc(self)" in read("xread/quick/reader_page.lua")
-assert "SHARED.services.comic_landing._installChapterTurnBridge(self)" in read("xread/quick/reader_page.lua")
-assert "SHARED.services.bg_cache._bgFetchChapters(self" in read("xread/session/open_book.lua")
-assert "SHARED.services.bg_cache._bgFetchChapters(self" in read("xread/session/prefetch.lua")
-assert "SHARED.services.comic_landing._armComicLanding(self" in read("xread/session/open_chapter.lua")
-assert "SHARED.services.bg_cache.startCacheMore(self" in read("xread/reader/reader_toolbar_ui.lua")
+assert "SHARED.services.reader_footer._applyReaderFooter(self)" in read("panels/book_settings_panel")
+assert "SHARED.services.reader_footer._restoreReaderFooter(self)" in read("quick/close")
+assert "SHARED.services.reader_footer._syncDocSpanFromToc(self)" in read("quick/reader_page")
+assert "SHARED.services.comic_landing._installChapterTurnBridge(self)" in read("quick/reader_page")
+assert "SHARED.services.bg_cache._bgFetchChapters(self" in read("session/open_book")
+assert "SHARED.services.bg_cache._bgFetchChapters(self" in read("session/prefetch")
+assert "SHARED.services.comic_landing._armComicLanding(self" in read("session/open_chapter")
+assert "SHARED.services.bg_cache.startCacheMore(self" in read("reader/reader_toolbar_ui")
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/130"
 lj = "/opt/koreader/lib/koreader/luajit"

@@ -15,10 +15,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-rp = read("xread/uikit/repaint.lua")
+rp = read("uikit/repaint")
 for token in (
     "function M.catalog_mode()",
     "function M.disable_auto_full_refresh()",
@@ -28,15 +28,15 @@ for token in (
 ):
     assert token in rp, "repaint 缺少 0.7.92 无黑闪契约: %s" % token
 
-cv = read("xread/book/catalog_view.lua")
+cv = read("book/catalog_view")
 assert 'return "full", region' not in cv, "目录缓存行刷新仍直接请求 full"
 assert 'return "full", list_region' not in cv, "目录翻页仍直接请求 full"
 assert cv.count("Repaint.catalog_mode()") >= 2, "目录刷新未全部走 Repaint.catalog_mode"
 
-cat = read("xread/host/catalog.lua")
+cat = read("host/catalog")
 assert "local mode = Repaint.catalog_mode()" in cat, "目录打开未走 Repaint.catalog_mode"
 
-mp = read("xread/panels/more_panel.lua")
+mp = read("panels/more_panel")
 assert "dim_backdrop = true" in mp, "更多面板未恢复全屏压暗"
 assert "dim_backdrop = not flush" not in mp, "更多面板仍按 flush 关闭压暗"
 

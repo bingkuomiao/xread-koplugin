@@ -19,10 +19,10 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-info = read("xread/panels/info_panel.lua")
+info = read("panels/info_panel")
 
 # 根因前提：CloseButton 的 onTap 调 callback 后 return true 吞掉 tap
-uc = read("xread/uikit/ui_common.lua")
+uc = read("uikit/ui_common")
 cbtn = uc[uc.index("function CloseButton:onTap()"):]
 assert "self.callback()" in cbtn and "return true" in cbtn, "CloseButton 未吞掉 tap（根因前提变化）"
 
@@ -33,7 +33,7 @@ assert "if on_close then on_close(dialog) end" in show, "业务 on_close 未以 
 assert "UIManager:isWidgetShown(dialog)" not in show, "InfoPanel 组件层仍残留兜底"
 assert "if on_close then on_close() end" not in show, "旧无参 on_close 调用未移除"
 
-wifi = read("xread/panels/wifi_info.lua")
+wifi = read("panels/wifi_info")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, \
     "我的网络未按业务自关模式传 on_close"
 
@@ -41,7 +41,7 @@ assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, \
 assert "Repaint.setDirty(d, Repaint.panel_mode(), rect)" in info, "InfoPanel 原地改字回归了整屏 ui"
 
 # 版本号
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 # 语法

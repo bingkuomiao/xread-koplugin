@@ -95,7 +95,7 @@ def read_text(key, base=None, encoding="utf-8", errors=None):
     if errors:
         kw["errors"] = errors
     text = resolve_path(key, base).read_text(**kw)
-    rel = str(key).replace("\\", "/").lstrip("./")
+    rel = resolve_rel(key)
     pd = plugin_dir(base)
     for comp in _COMPANIONS.get(rel, ()):
         cp = pd / comp

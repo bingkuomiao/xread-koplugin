@@ -59,7 +59,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8") + "\n" + __import__("xread_contract").resolve_path("xread/book/catalog_view_pages.lua", root).read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("book/catalog_view", root).read_text(encoding="utf-8") + "\n" + __import__("xread_contract").resolve_path("book/catalog_view_pages", root).read_text(encoding="utf-8")
 assert 'require("xread.core.cache_states")' in cv, "catalog_view 没接状态与轮询策略模块"
 assert 'require("xread.core.cache_tick")' not in cv, "缓存轮询策略应已并入 cache_states"
 assert "CacheTick.interval(self._cache_idle or 0)" in cv, "排下一拍时没走 CacheTick.interval"

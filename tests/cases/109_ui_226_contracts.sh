@@ -13,11 +13,11 @@ import os
 plugin = os.environ["PLUGIN_SRC"]
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 226), f"版本号低于 0.6.226：{ver}"
 
-more = read("xread/menus/more.lua")
+more = read("menus/more")
 for key, icon in (
     ("系统管理", "ko-reader"),
     ("插件管理", "puzzle"),
@@ -29,12 +29,12 @@ for key, icon in (
     assert f'icon = "{icon}"' in more, f"{key} 未配置左侧图标 {icon}"
 assert more.count("chevron = true") >= 5, "更多面板未给每一行配置右侧箭头"
 
-panel = read("xread/panels/more_panel.lua")
+panel = read("panels/more_panel")
 assert 'require("xread.uikit.icon_registry")' in panel, "更多面板未接入图标库"
 assert "chevron-right" in panel, "更多面板未绘制右侧箭头"
 assert "self.chevron" in panel, "更多面板行未支持 chevron 开关"
 
-test = read("xread/menus/test.lua")
+test = read("menus/test")
 # 0.6.227 起测试管理面板改走 menu_builder 的 card_panel，用 gap_bottom=0 按内容收紧
 assert "MB.card_panel{" in test, "测试管理面板未走 card_panel 骨架"
 assert "gap_bottom = 0" in test, "测试管理面板底部仍留固定空隙"

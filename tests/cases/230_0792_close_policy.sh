@@ -13,7 +13,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-modal = read("xread/uikit/modal.lua")
+modal = read("uikit/modal")
 tap = modal[modal.index("function Overlay:onTap"):]
 assert "rect:contains(pos)" in tap and "request_close()" in tap, \
     "Modal 未按面板矩形判断外部点击"
@@ -23,17 +23,17 @@ assert "fullscreen_blank_close" in modal, "Modal 缺少整屏空白关闭显式�
 assert "function Overlay:onGesture" in modal and "self.ges_events = {}" in modal, \
     "Modal 仍用 Tap 事件广播，会误触子控件 onTap"
 
-stats = read("xread/book/reading_stats.lua")
+stats = read("book/reading_stats")
 stap = stats[stats.index("function ReadingStats:onTap"):stats.index("function ReadingStats:onClose")]
 assert "self:close()" in stap and "card.dimen:contains" not in stap, \
     "阅读记录整屏页未支持点页面空白关闭"
 assert "function ReadingStats:onGesture" in stats and "self.ges_events = {}" in stats, \
     "阅读记录仍用 Tap 事件广播，空白点击会误触页签"
-qp = read("xread/reader/quick_panel.lua")
+qp = read("reader/quick_panel")
 assert "function QuickPanel:onGesture" in qp and "self.ges_events = {}" in qp, \
     "快捷面板仍用 Tap 事件广播，点空白会误触子控件"
 
-srv = read("xread/menus/server.lua")
+srv = read("menus/server")
 assert "if pos and card_rect:contains(pos) then" in srv, \
     "书架管理弹窗未区分卡片内外点击"
 assert "function DialogClass:onGesture" in srv and "self.ges_events = {}" in srv, \
@@ -42,7 +42,7 @@ assert "dialog = DialogClass:new{}" in srv and "else\n            dialog = Cente
     "书架管理在触控-only设备上无法点外部关闭"
 assert "当前地址：%1" in srv and "点右上角 ✕ 或弹窗外区域关闭并保存。" not in srv, "地址管理应保留当前地址并去掉最后一行关闭提示"
 
-upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua") + "\n" + read("xread/menus/update_jobs.lua")
+upd = read("menus/update") + "\n" + read("menus/boot_manage") + "\n" + read("menus/update_jobs")
 for token in (
     "选择启动后进入的界面；下次开机生效。",
     "修改后立即生效；我的书架与本地书架同时生效。",
@@ -64,7 +64,7 @@ for rel, old, new in (
     text = read(rel)
     assert old not in text and new in text, "%s 关闭提示未更新: %s" % (rel, new)
 
-acct = read("xread/menus/account.lua")
+acct = read("menus/account")
 assert "点右上角 ✕ 或弹窗外区域关闭并保存。" not in acct and "点空白处或按返回键关闭并保存。" not in acct, "账号管理应去掉最后一行关闭保存提示"
 
 for rel in (

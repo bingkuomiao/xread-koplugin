@@ -16,10 +16,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-cv = read("xread/book/catalog_view.lua")
+cv = read("book/catalog_view")
 for token in (
     "function CatalogView:setPage(new_page, new_order)",
     "function CatalogView:_fillPageRows()",
@@ -31,13 +31,13 @@ for token in (
     "self._footer_info_region = Geom:new{",
 ):
     assert token in cv, "catalog_view 缺少原地翻页契约: %s" % token
-host = read("xread/host/catalog.lua")
+host = read("host/catalog")
 assert "if not view:setPage(new_page, view.order) then cfg.reopen(new_page, cfg.order) end" in host, \
     "目录翻页回调仍直接 reopen 整页"
 assert "if not view:setPage(1, next_order) then cfg.reopen(1, next_order) end" in host, \
     "目录倒序切换未走原地更新"
 
-rf = read("xread/reader/reader_footer.lua")
+rf = read("reader/reader_footer")
 for token in (
     "function M.repaintFooter(footer, region)",
     "function footer_partial_region(footer, ...)",
@@ -47,7 +47,7 @@ for token in (
     "UIManager:widgetRepaint(footer, 0, 0)",
 ):
     assert token in rf, "reader_footer 缺少页尾局部刷契约: %s" % token
-qf = read("xread/quick/footer.lua")
+qf = read("quick/footer")
 for token in (
     "local function split_footer_text(text)",
     "Footer.footerPartialRegion(self_footer, pt, nt)",
@@ -56,11 +56,11 @@ for token in (
     'find("    ", 1, true)',
 ):
     assert token in qf, "quick/footer 缺少页码局部刷契约: %s" % token
-rp = read("xread/quick/reader_page.lua")
+rp = read("quick/reader_page")
 assert "Footer.partialRegionForTextChange(footer, prev_text, new_text)" in rp, "reader_page 未按文本差异只刷页码区域"
 assert "footer:updateFooterText(false)" in rp, "reader_page 仍走整条页尾强制重绘"
 
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("uikit/reader_toolbar")
 for token in (
     "local text_changed=false",
     "if tostring(ref.text or \"\")==text then return false end",
@@ -68,7 +68,7 @@ for token in (
 ):
     assert token in tb, "reader_toolbar 更新文本未标脏: %s" % token
 
-sl = read("xread/menus/autosleep.lua")
+sl = read("menus/autosleep")
 for token in (
     "M.RESUME_PROBE_KEY",
     "backend.clearBackendDown(plugin)",

@@ -13,7 +13,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 
 # 1) 两组新服务显式注册，旧 XRead 方法定义清零
 services = {
@@ -37,39 +37,39 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧方法式调用"
 
 # 3) 调用方经 SHARED.services 显式取用，服务内互调改走 api
-assert "SHARED.services.catalog.showCatalog(self, book, chapters, dur_idx, target_page, cover_path)" in read("xread/host/shelf_ui.lua")
-assert "SHARED.services.catalog.showCatalog(self, book, chapters, start - 1, 1, nil, nil, {" in read("xread/session/open_book.lua")
-assert "SHARED.services.catalog.showReaderCatalog(self)" in read("xread/reader/reader_toolbar_ui.lua")
-assert "SHARED.services.catalog._notifyCatalogCache(self)" in read("main.lua")
-assert "SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)" in read("xread/session/open_book.lua")
-assert "SHARED.services.prefetch._openChapterPrefetched(self, book, list, st)" in read("xread/session/open_book.lua")
-assert "SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, index, true)" in read("xread/session/open_chapter.lua")
-assert "SHARED.services.prefetch._precachePrevChapter(self, book, chapters, index)" in read("xread/session/open_chapter.lua")
-assert "SHARED.services.prefetch._prefetchRecentChapters(self, books, visible)" in read("xread/book/bookshelf_view.lua")
-assert "SHARED.services.prefetch._openChapterPrefetched(self, book, chapters, target, nil, \"start\")" in read("xread/quick/reading_ops.lua")
+assert "SHARED.services.catalog.showCatalog(self, book, chapters, dur_idx, target_page, cover_path)" in read("host/shelf_ui")
+assert "SHARED.services.catalog.showCatalog(self, book, chapters, start - 1, 1, nil, nil, {" in read("session/open_book")
+assert "SHARED.services.catalog.showReaderCatalog(self)" in read("reader/reader_toolbar_ui")
+assert "SHARED.services.catalog._notifyCatalogCache(self)" in read("main")
+assert "SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)" in read("session/open_book")
+assert "SHARED.services.prefetch._openChapterPrefetched(self, book, list, st)" in read("session/open_book")
+assert "SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, index, true)" in read("session/open_chapter")
+assert "SHARED.services.prefetch._precachePrevChapter(self, book, chapters, index)" in read("session/open_chapter")
+assert "SHARED.services.prefetch._prefetchRecentChapters(self, books, visible)" in read("book/bookshelf_view")
+assert "SHARED.services.prefetch._openChapterPrefetched(self, book, chapters, target, nil, \"start\")" in read("quick/reading_ops")
 
-cat = read("xread/host/catalog.lua")
+cat = read("host/catalog")
 assert "SHARED.services.catalog.queueCatalogJump(self, view, book, chapters, i)" in cat
 assert "SHARED.services.catalog.chapterCacheState(self, book, i, chapters, is_comic)" in cat
 assert "api.showReaderCatalog(self, p, ord)" in cat
 assert "api.jumpToChapterFromCatalog(self, p.view, p.book, p.chapters, p.i)" in cat
 assert "api.showCatalog(self, book, chapters, dur_index, p, cover_path, ord, opts)" in cat
 assert "SHARED.services.prefetch._openChapterPrefetched(self, book, chapters, i, nil, _land)" in cat
-pf = read("xread/session/prefetch.lua")
+pf = read("session/prefetch")
 assert "api._prefetchCurrentContent(self, book, chapters, target, true)" in pf
 assert "api._prefetchAdjacentChapter(self, book, chapters, index, prev, \"open_prev\")" in pf
 assert "api._prefetchCurrentContent(self, book, chapters, index, true)" in pf
 
 # 3.1) 第十七批服务函数必须保留 self 形参（防运行期 global self 回归）
-ro = read("xread/quick/reading_ops.lua")
+ro = read("quick/reading_ops")
 for sig in ("showReadingStats", "changeFontSize", "changeLineSpacing", "jumpChapter", "jumpToChapter", "reloadCurrent", "refreshCurrentChapter", "syncProgress", "switchBookSource"):
     assert f"function api.{sig}(self" in ro, f"reading_ops.api.{sig} 缺少 self 形参"
-lb = read("xread/quick/local_books.lua")
+lb = read("quick/local_books")
 for sig in ("openLocalBook", "_installLocalExitHome", "localShelfBook", "saveLocalCover", "showLocalBooks", "confirmDeleteLocalBook"):
     assert f"function api.{sig}(self" in lb, f"local_books.api.{sig} 缺少 self 形参"
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/103"
 lj = "/opt/koreader/lib/koreader/luajit"

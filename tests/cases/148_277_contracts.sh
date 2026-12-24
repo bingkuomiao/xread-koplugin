@@ -13,7 +13,7 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 277), f"版本号低于 0.6.277：{ver}"
 
@@ -44,10 +44,10 @@ assert not bad, f"timer 仍有斜杠写法：{bad[:3]}"
 assert len({h[1] for h in timer_hits}) == 1, "timer 存在两种写法"
 
 # ---------- ③ ui_kit 不再包一层 clamp，实现在 metrics 叶子 ----------
-kit = read("xread/uikit/ui_kit.lua")
+kit = read("uikit/ui_kit")
 assert "M.clamp" not in kit, "ui_kit 仍在转发 clamp（两份入口）"
 assert "function M.scaled" in kit and "function M.fill_round" in kit, "ui_kit 其他原语被误删"
-metrics = read("xread/core/metrics.lua")
+metrics = read("core/metrics")
 assert "function M.clamp(v, a, b)" in metrics, "metrics 里的 clamp 实现丢了"
 for rel in ("xread/reader/quick_panel.lua", "xread/book/reading_stats.lua"):
     t = read(rel)

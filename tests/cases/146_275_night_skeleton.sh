@@ -12,16 +12,16 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 275), f"版本号低于 0.6.275：{ver}"
 
-feat = read("xread/feature/feature_home.lua")
+feat = read("feature/feature_home")
 # 定位首页「夜晚」按钮回调
 i = feat.index('label = _("夜晚")')
 blk = feat[i:i + 1400]
 assert "Night.toggleNightMode(self, { defer_commit = true })" in blk, "夜晚按钮没有延迟统一重绘"
-night = read("xread/reader/reader_night.lua")
+night = read("reader/reader_night")
 assert "function M.toggleNightMode(self, opts)" in night, "夜间切换未支持延迟提交"
 assert "opts.defer_commit" in night, "夜间切换未按 defer_commit 跳过立即重绘"
 assert "_home_skip_skeleton = true" in blk, "切昼夜重建首页没有跳过骨架的标志"
@@ -29,7 +29,7 @@ assert "UIManager:close(self._home_view)" not in blk, \
     "切昼夜仍在先关首页（会掉进骨架分支，闪一页正在恢复书架）"
 assert "_home_view = nil" not in blk, "切昼夜仍在置空首页实例"
 
-home = read("xread/home/home_screen.lua")
+home = read("home/home_screen")
 assert "if not self._home_view and not self._home_skip_skeleton" in home, \
     "骨架分支的进入条件被改动"
 # showHome 自己要在建新首页前收掉旧首页（单实例：旧页留屏直到新页就绪）

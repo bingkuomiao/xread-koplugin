@@ -13,7 +13,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 
 # 1) 两组新服务显式注册，旧 XRead 方法定义清零
 services = {
@@ -36,31 +36,31 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧方法式调用"
 
 # 3) 调用方经 SHARED.services 显式取用，服务内互调改走 api
-assert "SHARED.services.reading_ops.showReadingStats(self)" in read("xread/home/home_screen.lua")
-assert "SHARED.services.reading_ops.showReadingStats(self)" in read("xread/reader/reader_toolbar_ui.lua")
-assert "SHARED.services.reading_ops.switchBookSource(self)" in read("xread/reader/reader_toolbar_ui.lua")
-assert "SHARED.services.local_books.showLocalBooks(self)" in read("main.lua")
-assert "SHARED.services.local_books._installLocalExitHome(self)" in read("xread/quick/reader_page.lua")
-assert "SHARED.services.local_books.saveLocalCover(self, book, payload)" in read("xread/feature/cache/download.lua")
-ro = read("xread/quick/reading_ops.lua")
+assert "SHARED.services.reading_ops.showReadingStats(self)" in read("home/home_screen")
+assert "SHARED.services.reading_ops.showReadingStats(self)" in read("reader/reader_toolbar_ui")
+assert "SHARED.services.reading_ops.switchBookSource(self)" in read("reader/reader_toolbar_ui")
+assert "SHARED.services.local_books.showLocalBooks(self)" in read("main")
+assert "SHARED.services.local_books._installLocalExitHome(self)" in read("quick/reader_page")
+assert "SHARED.services.local_books.saveLocalCover(self, book, payload)" in read("feature/cache/download")
+ro = read("quick/reading_ops")
 assert "api.jumpToChapter(self, target)" in ro and "api.reloadCurrent(self)" in ro
-lb = read("xread/quick/local_books.lua")
+lb = read("quick/local_books")
 assert "api.openLocalBook(self, path" in lb and "api.saveLocalCover(self, item.shelf" in lb
 assert "api.showLocalBooks(self)" in lb and "api.localShelfBook(self, title)" in lb
 
 # 3.1) 第十六批服务化函数必须保留 self 形参（防运行期 global self 回归）
-f6 = read("xread/quick/footer.lua")
+f6 = read("quick/footer")
 for sig in ("_restoreReaderFooter", "_applyReaderFooter", "ensureReaderFooterVisible", "_startFooterGuard", "_syncDocSpanFromToc", "_injectTocFromText"):
     assert f"function api.{sig}(self)" in f6, f"reader_footer.api.{sig} 缺少 self 形参"
-land = read("xread/quick/landing.lua")
+land = read("quick/landing")
 assert "function api._armComicLanding(self, index, mode)" in land
 assert "function api._installChapterTurnBridge(self)" in land
-bg = read("xread/session/bg_cache.lua")
+bg = read("session/bg_cache")
 assert "function api._bgFetchChapters(self, book, delay, refresh)" in bg
 assert "function api.startCacheMore(self, count)" in bg
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/115"
 lj = "/opt/koreader/lib/koreader/luajit"

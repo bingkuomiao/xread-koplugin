@@ -15,18 +15,18 @@ for p in root.rglob("*.lua"):
     text = p.read_text(encoding="utf-8", errors="ignore")
     assert "xSafe" not in text, "残留未定义全局 xSafe: %s" % p.relative_to(root)
 
-gb = read("xread/home/gesture_bridge.lua")
+gb = read("home/gesture_bridge")
 assert "local ok_action, consumed = Safe.safe(function()" in gb, \
     "GestureBridge.dispatch 仍未走局部 Safe.safe"
 assert "local ok_base, consumed = Safe.safe(function()" in gb, \
     "GestureBridge.handle 仍未走局部 Safe.safe"
 
-main = read("main.lua")
+main = read("main")
 assert "_xread_schedule_guarded" in main and "not callable(action)" in main, \
     "UIManager 调度护栏缺少非法 action 拦截"
 assert "local function installQueueGuard()" in main and "guard(function() installQueueGuard() end)" in main, \
     "插件初始化未安装 UIManager 调度护栏"
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 for rel in ("xread/home/gesture_bridge.lua", "main.lua"):

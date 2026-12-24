@@ -14,13 +14,13 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-quick = read("xread/reader/quick_panel.lua")
-ui = read("xread/reader/reader_toolbar_ui.lua")
-toolbar = read("xread/uikit/reader_toolbar.lua")
-main = read("main.lua")
+quick = read("reader/quick_panel")
+ui = read("reader/reader_toolbar_ui")
+toolbar = read("uikit/reader_toolbar")
+main = read("main")
 # 0.6.287：目录页入口已从 main 搬到 xread/host/catalog.lua，弹层断言改指该文件
-catalog = read("xread/host/catalog.lua")
-overlay = read("xread/uikit/overlay.lua")
+catalog = read("host/catalog")
+overlay = read("uikit/overlay")
 
 # 快捷面板：关闭走 Overlay，show 也不再直接 UIManager:show(panel)
 assert 'Overlay.close(self, { channel = "quick_panel" })' in quick

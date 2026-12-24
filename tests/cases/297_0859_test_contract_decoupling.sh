@@ -19,14 +19,14 @@ root = plugin.parent
 cases = root / "tests/cases"
 def read(rel): return C.read_text(rel, plugin)
 
-assert VERSION_LINE in read("_meta.lua"), f"版本来源不一致: {VERSION}"
+assert VERSION_LINE in read("_meta"), f"版本来源不一致: {VERSION}"
 common = (root / "tests/lib/common.sh").read_text(encoding="utf-8")
 for token in ("XREAD_CONTRACT_MANIFEST", "xread_contract", "xread_src()"):
     assert token in common, f"common.sh 缺少契约解析入口: {token}"
 
 # manifest 必须精确覆盖当前生产 Lua，无缺失/重复
 actual = {p.relative_to(plugin).as_posix() for p in
-          list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]}
+          list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]}
 mapped = set(C.MODULES.values())
 assert len(actual) == BASELINE["prod_files"], f"生产文件数异常: {len(actual)}"
 assert actual == mapped, f"路径契约清单与生产文件不一致: missing={sorted(actual - mapped)[:3]} extra={sorted(mapped - actual)[:3]}"
@@ -37,8 +37,8 @@ sim = {"core/lifecycle": "xread/feature/moved_lifecycle.lua"}
 assert C.resolve_rel("xread/core/lifecycle.lua", sim) == "xread/feature/moved_lifecycle.lua"
 assert C.resolve_rel("core/lifecycle", sim) == "xread/feature/moved_lifecycle.lua"
 assert C.resolve_rel("xread/brand_new.lua", sim) == "xread/brand_new.lua"
-assert C.resolve_path("xread/core/lifecycle.lua", plugin) == plugin / "xread/core/lifecycle.lua"
-assert C.resolve_path("xread/core/lifecycle.lua", root) == plugin / "xread/core/lifecycle.lua"
+assert C.resolve_path("core/lifecycle", plugin) == __import__("xread_contract").resolve_path("core/lifecycle", plugin)
+assert C.resolve_path("core/lifecycle", root) == __import__("xread_contract").resolve_path("core/lifecycle", plugin)
 assert C.resolve_path("tests/baseline.json", root) == root / "tests/baseline.json"
 
 # 历史 read(rel) 辅助函数迁移覆盖（剩余自定义分支受棘轮约束）

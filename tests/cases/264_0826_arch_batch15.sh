@@ -14,16 +14,16 @@ root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) 统一服务命名空间：旧扁平字段清零
-shared = read("xread/core/shared.lua")
+shared = read("core/shared")
 assert "services = nil," in shared and "M.services = {}" in shared, "SHARED.services 未登记/初始化"
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 for p in prod:
     t = p.read_text(encoding="utf-8")
     assert "SHARED.settings_log" not in t and "SHARED.book_settings" not in t, f"{p.name} 残留旧扁平服务字段"
     assert "Shared.settings_log" not in t and "Shared.book_settings" not in t, f"{p.name} 残留旧 Quick/菜单服务字段"
 
 # 2) Plog 去掉 host:_logWrite 兼容兜底，只走服务 writer
-plog = read("xread/core/plog.lua")
+plog = read("core/plog")
 assert "host._logWrite" not in plog and "local host" not in plog, "Plog 仍保留 host 兜底"
 assert "M.setWriter" in plog and "writer(need, tag, fmt, ...)" in plog, "Plog 未走服务 writer 钩子"
 
@@ -45,8 +45,8 @@ for rel, (svc, old_methods) in services.items():
     for name in old_methods:
         assert f"function XRead:{name}(" not in t, f"{name} 仍是 {rel} 的 XRead 方法"
         assert f"function api.{name}(" in t, f"{rel} 缺少服务实现 api.{name}"
-assert "SHARED.services.mem_guard = {" in read("main.lua"), "memGuard 未挂到 SHARED.services.mem_guard"
-assert "function XRead:memGuard(" not in read("main.lua"), "memGuard 仍是 XRead 方法"
+assert "SHARED.services.mem_guard = {" in read("main"), "memGuard 未挂到 SHARED.services.mem_guard"
+assert "function XRead:memGuard(" not in read("main"), "memGuard 仍是 XRead 方法"
 
 old_names = ("syncOnOpenEnabled", "fontSizePref", "rememberFontSize", "applyFontSizePref",
              "cacheDepthCount", "cacheDepthLimit", "cacheHintText", "countCachedAhead", "clearComicMark",
@@ -59,7 +59,7 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧 self: 服务调用"
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/142"
 lj = "/opt/koreader/lib/koreader/luajit"

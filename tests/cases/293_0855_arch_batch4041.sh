@@ -17,7 +17,7 @@ from xread_baseline import BASELINE, VERSION, VERSION_LINE
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert tuple(int(x) for x in VERSION.split(".")) >= (0, 8, 55) and VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
+assert tuple(int(x) for x in VERSION.split(".")) >= (0, 8, 55) and VERSION_LINE in read("_meta"), f"版本基线不一致: {VERSION}"
 for env_key, base_key in (
     ("XREAD_READER_TOOLBAR_LINES_MAX", "reader_toolbar_lines_max"),
     ("XREAD_READER_TOOLBAR_CONTENT_LINES_MAX", "reader_toolbar_content_lines_max"),
@@ -29,8 +29,8 @@ for env_key, base_key in (
     assert int(os.environ[env_key]) == BASELINE[base_key], f"基线未导出/不一致: {base_key}"
 
 # 1) 正文工具栏拆分
-rt = read("xread/uikit/reader_toolbar.lua")
-rtc = read("xread/uikit/reader_toolbar_content.lua")
+rt = read("uikit/reader_toolbar")
+rtc = read("uikit/reader_toolbar_content")
 rt_lines, rtc_lines = len(rt.splitlines()), len(rtc.splitlines())
 assert rt_lines <= BASELINE["reader_toolbar_lines_max"], f"reader_toolbar 仍超限: {rt_lines}"
 assert rtc_lines <= BASELINE["reader_toolbar_content_lines_max"], f"reader_toolbar_content 超限: {rtc_lines}"
@@ -42,8 +42,8 @@ assert "M.buildLightControl = LightControl.buildLightControl" in rt, "reader_too
 assert "local function close_transient_modals(except)" in rt and 'require("xread.uikit.transient_guard")' not in rt, "transient_guard 未内联可追溯"
 
 # 2) 首页刷新拆分
-hv = read("xread/home/home_view.lua")
-hvr = read("xread/home/home_view_refresh.lua")
+hv = read("home/home_view")
+hvr = read("home/home_view_refresh")
 hv_lines, hvr_lines = len(hv.splitlines()), len(hvr.splitlines())
 assert hv_lines <= BASELINE["home_view_lines_max"], f"home_view 仍超限: {hv_lines}"
 assert hvr_lines <= BASELINE["home_view_refresh_lines_max"], f"home_view_refresh 超限: {hvr_lines}"
@@ -54,8 +54,8 @@ assert "function M.updateHeader(self," in hvr and "function M.updateBook(self," 
 assert "function HomeWidget:update(opts, refresh_kind)" in hv, "home_view 未保留 update 兼容门面"
 
 # 3) 网络客户端分层拆分
-cl = read("xread/net/client.lua")
-ch = read("xread/net/client_http.lua")
+cl = read("net/client")
+ch = read("net/client_http")
 cl_lines, ch_lines = len(cl.splitlines()), len(ch.splitlines())
 assert cl_lines <= BASELINE["net_client_lines_max"], f"net/client 仍超限: {cl_lines}"
 assert ch_lines <= BASELINE["net_client_http_lines_max"], f"net/client_http 超限: {ch_lines}"
@@ -71,14 +71,14 @@ for dead_rel in ("xread/uikit/transient_guard.lua", "xread/uikit/shelf_progress.
 for token, needle in (("transient_guard", 'require("xread.uikit.transient_guard")'),
                       ("shelf_progress", 'require("xread.uikit.shelf_progress")'),
                       ("swipe_gate", 'require("xread.core.swipe_gate")')):
-    for f in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
+    for f in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]:
         assert needle not in f.read_text(encoding="utf-8"), f"仍残留已删除模块引用 {token}: {f}"
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"], f"生产文件数异常: {len(prod)}"
 assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], f"生产行数超基线: {lines}"
 mods = {}
-for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main.lua", plugin))]:
+for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
     mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
 edges = set()

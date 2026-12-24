@@ -11,10 +11,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-rp = read("xread/uikit/repaint.lua")
+rp = read("uikit/repaint")
 for token in (
     "function M.home_transition_mode()",
     "if night or changed then return M.full_mode() end; return M.transition_mode()",
@@ -22,7 +22,7 @@ for token in (
 ):
     assert token in rp, "repaint.lua 缺少夜间首页清残影契约: %s" % token
 
-hv = read("xread/home/home_view.lua")
+hv = read("home/home_view")
 for token in (
     "local mode = Repaint.home_transition_mode()",
     "Repaint.setDirty(live_widget, Repaint.home_transition_mode())",

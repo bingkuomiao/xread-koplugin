@@ -16,11 +16,11 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-sync = read("xread/menus/wallpaper_sync.lua")
-update = read("xread/menus/update.lua")
-bootm = read("xread/menus/boot_manage.lua")
-wallpaper = read("xread/menus/update_wallpaper.lua")
-meta = read("_meta.lua")
+sync = read("menus/wallpaper_sync")
+update = read("menus/update")
+bootm = read("menus/boot_manage")
+wallpaper = read("menus/update_wallpaper")
+meta = read("_meta")
 
 # 1) wallpaper_sync：WebDAV 通道指向 /wallpaper（不是 /plugin）
 assert "getWebdavFileList?path=/wallpaper" in sync, "列目录未指向 /wallpaper"

@@ -11,9 +11,9 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 
-bsp = read("xread/panels/book_settings_panel.lua")
+bsp = read("panels/book_settings_panel")
 assert 'groupTitle(_("目录管理"))' in bsp, "设置页目录分组未改名目录管理"
 assert 'groupTitle(_("目录翻页"))' not in bsp, "设置页仍保留旧目录翻页分组名"
 assert 'face_desc = Font:getFace("cfont", 15)' in bsp, "目录管理右侧描述字号缺失"
@@ -27,13 +27,13 @@ assert 'saveSetting(self, "catalog_swipe", mode)' in bsp, "目录管理未持久
 assert "fullscreen = true" in bsp, "正文设置页未传 fullscreen"
 assert "点右上角 ✕ 或页面空白处关闭。" in bsp, "正文设置页关闭提示未更新"
 
-upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
+upd = read("menus/update") + "\n" + read("menus/boot_manage")
 assert 'group_title(_("屏保管理"))' in upd, "插件管理屏保区域未改名屏保管理"
 assert '_("后端壁纸文件")' in upd, "插件管理缺少后端壁纸文件标签"
 assert '_("后端壁纸")' not in upd, "插件管理壁纸标签不应改名"
 assert "fullscreen = true" in upd, "插件管理未传 fullscreen"
 
-mb = read("xread/panels/menu_builder.lua")
+mb = read("panels/menu_builder")
 assert "local function no_bar_scroll" in mb, "缺少无滚动条容器"
 assert "function MenuBuilder.layout(opts)" in mb and "fullscreen and sw" in mb, "layout 未支持 fullscreen"
 assert "local fullscreen = opts.fullscreen == true" in mb and mb.count("no_bar_scroll(") >= 3, "超屏时未切无滚动条容器"
@@ -41,7 +41,7 @@ assert "close_w - pad - (opts.title_extra or 0)" in mb, "标题行关闭按钮�
 assert "fullscreen_blank_close = fullscreen" in mb and "dim_backdrop = not fullscreen" in mb, "整屏面板未启用空白关闭且关闭背景暗化"
 assert "frame.width, frame.height = sw, sh" in mb, "整屏面板未铺满屏幕"
 
-modal = read("xread/uikit/modal.lua")
+modal = read("uikit/modal")
 assert "opts.fullscreen_blank_close == true" in modal, "Modal 未识别整屏空白关闭"
 assert "function M.current()" in modal, "Modal 缺少当前实例读取口"
 

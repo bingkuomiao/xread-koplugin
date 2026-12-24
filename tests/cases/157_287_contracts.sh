@@ -35,14 +35,14 @@ def strip_comments(t):
         out.append(line if i < 0 else line[:i])
     return "\n".join(out)
 
-main = read("main.lua")
-host = read("xread/core/plugin_host.lua")
-deps = read("xread/session/deps.lua")
+main = read("main")
+host = read("core/plugin_host")
+deps = read("session/deps")
 mods = {
-    "xread/session/bg_cache.lua": read("xread/session/bg_cache.lua"),
-    "xread/session/prefetch.lua": read("xread/session/prefetch.lua"),
-    "xread/session/open_chapter.lua": read("xread/session/open_chapter.lua"),
-    "xread/session/open_book.lua": read("xread/session/open_book.lua"),
+    "xread/session/bg_cache.lua": read("session/bg_cache"),
+    "xread/session/prefetch.lua": read("session/prefetch"),
+    "xread/session/open_chapter.lua": read("session/open_chapter"),
+    "xread/session/open_book.lua": read("session/open_book"),
 }
 
 # ---------- 1) 模块形态与规模 ----------
@@ -108,7 +108,7 @@ for key in ("open_book.comic_guard", "open_chapter.switch_toast",
 # ---------- 7) 顺手修的两个存量 nil 崩溃不许回退 ----------
 assert "openHtmlModule().open(Mod232.ctx, self, path, after_open)" in main, \
     "OpenHtml 懒加载被改回裸调用（0.6.287 前的存量 nil 崩溃）"
-assert 'require("xread.home.home_view").update_hero(hero2)' in read("xread/home/hero_info.lua"), \
+assert 'require("xread.home.home_view").update_hero(hero2)' in read("home/hero_info"), \
     "hero_info 的 MiuiHome 懒加载被改回裸调用"
 
 print("session=%d deps=%d main=%d" % (len(mods), nlines(deps), n))

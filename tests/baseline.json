@@ -30,7 +30,7 @@
   "net_client_lines_max": 650,
   "net_client_http_lines_max": 300,
   "legacy_test_read_defs_max": 0,
-  "test_path_literals_max": 2150,
+  "test_path_literals_max": 1059,
   "util_lines_max": 600,
   "updater_lines_max": 600,
   "pinlock_lines_max": 600,

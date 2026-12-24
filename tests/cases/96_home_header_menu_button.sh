@@ -16,7 +16,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-home = (__import__("xread_contract").resolve_path("xread/feature/feature_home.lua", root)).read_text(encoding="utf-8")
+home = (__import__("xread_contract").resolve_path("feature/feature_home", root)).read_text(encoding="utf-8")
 flows = (root / "dev" / "autotest_flows.lua").read_text(encoding="utf-8")
 
 # 候选数组必须是压缩后的 table，不能用带 nil 的 table 交给 ipairs。

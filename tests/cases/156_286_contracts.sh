@@ -25,13 +25,13 @@ def read(rel): return __import__("xread_contract").read_text(rel, root)
 def nlines(t):
     return t.count("\n") + 1
 
-main  = read("main.lua")
-host  = read("xread/core/plugin_host.lua")
-close = read("xread/quick/close.lua")
-rpage = read("xread/quick/reader_page.lua")
-bg    = read("xread/core/bg_state.lua")
-sh    = read("xread/host/shelf_ui.lua")
-cat   = read("xread/host/catalog.lua")
+main  = read("main")
+host  = read("core/plugin_host")
+close = read("quick/close")
+rpage = read("quick/reader_page")
+bg    = read("core/bg_state")
+sh    = read("host/shelf_ui")
+cat   = read("host/catalog")
 
 # ---------- 1) bg_state：句柄的唯一所有者 ----------
 for name in ("function M.get()", "function M.set(job)", "function M.clear()",
@@ -46,7 +46,7 @@ assert 'require("xread.core.bg_state")' not in main, "main 又 require 了 bg_st
 assert "local BG = {" not in main, "main 又自己造了 BG 表（应归 bg_state）"
 assert "local BG = BgState" not in main, "main 又把 BG 别名加回来了"
 # 0.6.287：后台缓存整段已搬进 xread/session/bg_cache.lua，注册动作跟着走
-bgc = read("xread/session/bg_cache.lua")
+bgc = read("session/bg_cache")
 # 0.6.287：bg_cache 走 session/deps 收口，BG 从 D.BG 取；两条路径都算合规
 assert ('local BG = require("xread.core.bg_state")' in bgc) or ('require("xread.session.deps")' in bgc and "D.BG" in bgc), \
     "bg_cache 没拿到 bg_state 句柄（既不直接 require，也不走 deps）"

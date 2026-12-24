@@ -12,8 +12,8 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
-sl = read("xread/core/settings_log.lua")
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+sl = read("core/settings_log")
 assert "local M, api = {}, {}" in sl, "settings_log 未合并声明服务表 api"
 assert "local api = {}\n" not in sl, "settings_log 仍有重复 api 声明"
 assert "function api.getSetting(self, key, default)" in sl
@@ -22,31 +22,31 @@ assert "function api.shelfLayoutMode(self)" in sl
 assert 'api.getSetting(self, "shelf_layout", "4x4")' in sl, "shelfLayoutMode 未走服务内部 getSetting"
 assert "SHARED.services.settings_log = api" in sl, "settings_log 服务未挂载"
 
-assert 'SHARED.services.settings_log.getSetting(self, "zh_convert", "none")' in read("main.lua")
-assert 'SHARED.services.settings_log.saveSetting(self, "client_id", cid)' in read("main.lua")
+assert 'SHARED.services.settings_log.getSetting(self, "zh_convert", "none")' in read("main")
+assert 'SHARED.services.settings_log.saveSetting(self, "client_id", cid)' in read("main")
 assert 'SHARED.services.settings_log.saveSetting(self, "shelf_layout", key)' in (read("menus/update") + read("menus/boot_manage"))
-assert "SHARED.services.settings_log.shelfLayoutMode(self)" in read("xread/book/bookshelf_view.lua")
-assert "SHARED.services.settings_log.getSetting(p, " in read("xread/panels/book_settings_panel.lua")
-assert 'SHARED.services.settings_log.saveSetting(p, "zh_convert", v)' in read("xread/panels/book_settings_panel.lua")
-assert "SHARED.services.settings_log.getSetting(plugin, " in read("xread/core/diag.lua")
-assert "SHARED.services.settings_log.getSetting(p, " in read("xread/feature/feature_book_settings.lua")
+assert "SHARED.services.settings_log.shelfLayoutMode(self)" in read("book/bookshelf_view")
+assert "SHARED.services.settings_log.getSetting(p, " in read("panels/book_settings_panel")
+assert 'SHARED.services.settings_log.saveSetting(p, "zh_convert", v)' in read("panels/book_settings_panel")
+assert "SHARED.services.settings_log.getSetting(plugin, " in read("core/diag")
+assert "SHARED.services.settings_log.getSetting(p, " in read("feature/feature_book_settings")
 assert 'Shared.services.settings_log.getSetting(plugin, k, d)' in read("menus/update_jobs")
-assert 'SHARED.services.settings_log.getSetting(plugin, k, d)' in read("xread/session/open_book.lua")
-assert "SHARED.services.settings_log.getSetting(plugin, " in read("xread/menus/update_wallpaper.lua")
+assert 'SHARED.services.settings_log.getSetting(plugin, k, d)' in read("session/open_book")
+assert "SHARED.services.settings_log.getSetting(plugin, " in read("menus/update_wallpaper")
 
 # autosleep / pinlock 原直接访问 plugin:getSetting/saveSetting，改由 SHARED 服务注入
-asl = read("xread/menus/autosleep.lua")
+asl = read("menus/autosleep")
 assert "local function settings_service()" in asl and "runtime.shared" in asl
 assert "svc.getSetting" in asl and "svc.saveSetting" in asl
 assert "plugin.getSetting" not in asl and "plugin.saveSetting" not in asl, "autosleep 仍直接依赖插件设置方法"
-pin = read("xread/menus/pinlock.lua")
+pin = read("menus/pinlock")
 assert "local shared_ref" in pin and "shared_ref.services.settings_log" in pin
 assert "svc.getSetting" in pin and "svc.saveSetting" in pin
 assert "plugin.getSetting" not in pin and "plugin.saveSetting" not in pin, "pinlock 仍直接依赖插件设置方法"
-assert 'screen_class = require("xread.panels.pinlock_screen"), shared = SHARED' in read("main.lua"), "main 未向 pinlock 注入 SHARED"
+assert 'screen_class = require("xread.panels.pinlock_screen"), shared = SHARED' in read("main"), "main 未向 pinlock 注入 SHARED"
 
 names = ("getSetting", "saveSetting", "shelfLayoutMode")
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]
 alltext = "\n".join(p.read_text(encoding="utf-8") for p in prod)
 for name in names:
     assert ("function XRead:%s(" % name) not in alltext, "仍存在 XRead 方法定义: " + name
@@ -64,7 +64,7 @@ for p in prod:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
 assert methods <= int(__import__("os").environ["XREAD_XREAD_METHODS_MAX"]), "XRead 方法数反弹: %d" % methods
 lines = 0
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), "生产 Lua 行数超上限: %d" % lines
 

@@ -14,15 +14,15 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-home = read("xread/home/home_screen.lua")
+home = read("home/home_screen")
 assert "local shelf_home_rows = (shelf_cols == 3) and 1 or 2" in home, "3x3 首页行数未固定为 1 行"
 assert "local per_page = shelf_cols * shelf_home_rows" in home, "首页每页数量未按列数×首页行数计算"
 assert "shelf_home_rows = shelf_home_rows" in home, "首页未把行数传给布局层"
 
-layout = read("xread/home/layout.lua")
+layout = read("home/layout")
 assert "self.opts.shelf_home_rows or 2" in layout, "首页网格未读取布局行数"
 assert layout.count("self.opts.shelf_home_rows or 2") >= 2, "首页横竖屏渲染未全部接入首页行数"
 

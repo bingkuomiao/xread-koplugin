@@ -136,7 +136,7 @@ def check(cond, msg):
         sys.exit(1)
 
 # ---------- P1：doc_switching 兜底 + 显式退出清零 ----------
-fh = read('xread/feature/feature_open_html.lua')
+fh = read('feature/feature_open_html')
 check('SHARED.doc_switching_gen = (SHARED.doc_switching_gen or 0) + 1' in fh,
       'M.open 未递增 doc_switching_gen')
 check('local switch_gen = SHARED.doc_switching_gen' in fh, '未捕获本次 switch_gen')
@@ -148,7 +148,7 @@ check('Plog.dlogw("doc_switch", "timeout clear gen=%d", switch_gen)' in tail,
       '超时清 doc_switching 未留痕')
 check('SHARED.doc_switching = nil' in tail, '超时未清 doc_switching')
 
-cl = read('xread/quick/close.lua')
+cl = read('quick/close')
 check('local function _clearDocSwitching(reason)' in cl, 'close 缺少显式退出清零助手')
 cs_i = cl.index('api.closeBookToShelf = function(self)')
 home_i = cl.index('api.closeBookToHome = function(self, direct)')
@@ -164,12 +164,12 @@ check(home.index('_clearDocSwitching("home")') < home.index('api._commitReadProg
 oc = cl[cl.index('function XRead:onCloseDocument()'):cs_i]
 check('_clearDocSwitching' not in oc, 'onCloseDocument 里不能无条件清 doc_switching（换章会误放行）')
 
-sh = read('xread/core/shared.lua')
+sh = read('core/shared')
 check('doc_switching = nil, doc_switching_gen = nil' in sh, 'shared 未登记 doc_switching_gen')
 check('"doc_switching_gen",' in sh, 'SESSION_FIELDS 缺 doc_switching_gen')
 
 # ---------- P2 ----------
-co = read('xread/feature/cache/comic_open.lua')
+co = read('feature/cache/comic_open')
 check('local reading = C.reading_fixed and tonumber(C.reading) or tonumber(P.SHARED.index)' in co,
       '延迟 trim 未优先用排期时捕获的读点')
 check('local reading_at = reading' in co and 'reading = reading_at, reading_fixed = true' in co,
@@ -178,30 +178,30 @@ i_bad = co.index('if not ComicCache.packOk(path) then\n                Plog.dlog
 bad = co[i_bad:i_bad + 900]
 check('ComicPlate.close("pack_failed")' in bad, '坏包校验失败未关闭加载牌')
 
-cv = read('xread/book/catalog_view.lua')
+cv = read('book/catalog_view')
 i_sig = cv.index('if sig ~= self._cache_sig then')
 seg = cv[i_sig:cv.index('self:_scheduleCacheTick()', i_sig)]
 check('self._cache_idle = 0' in seg, '目录签名变化未归零 _cache_idle')
 
-up = read('xread/uikit/ui_primitives.lua')
+up = read('uikit/ui_primitives')
 check('Idle.frame() ~= LAST_TAP.frame' in up, 'TapBox 去重未收窄到同一输入帧')
 check('logger.warn("xread tap_cross blocked"' in up, 'TapBox 吞点击未升到 warn')
-il = read('xread/core/idle.lua')
+il = read('core/idle')
 check('function M.frame()' in il and 'frame_no = frame_no + 1' in il,
       'Idle 未提供按输入帧递增的帧号')
 
-cn = read('xread/net/client.lua')
+cn = read('net/client')
 check('local q = u:find("?", 1, true)' in cn, 'clean_url 未按 query 分段')
 check('u:sub(1, q - 1):gsub("([^:])//+", "%1/")' in cn, 'clean_url 仍对整串压 //')
 
 # ---------- P3 ----------
-pf = read('xread/core/perf.lua')
+pf = read('core/perf')
 check('local PHASE_TTL = 5' in pf and 'M.current_at' in pf, 'Perf.phase 无过期标记')
 check('phase_now()' in pf, 'stall 行未使用带 TTL 的 phase')
 check('M.current_at = now()' in pf.split('function M.phase(name)', 1)[1],
       'Perf.phase 未刷新时间戳')
 
-cc = read('xread/cache/comic_cache.lua')
+cc = read('cache/comic_cache')
 check('local function eocd_entries(data)' in cc, 'EOCD 未改为末尾合法记录校验')
 check('if found + 22 + clen - 1 == #data then' in cc, 'EOCD 校验未检查记录结束于文件尾')
 check('return ok and removed and true or false' in cc, 'removePack 未返回真实删除结果')

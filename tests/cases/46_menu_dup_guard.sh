@@ -11,8 +11,8 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import re, hashlib, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-a = root / "xread/feature/feature_book_settings.lua"
-b = root / "xread/feature/feature_menus.lua"
+a = __import__("xread_contract").resolve_path("feature/feature_book_settings", root)
+b = __import__("xread_contract").resolve_path("feature/feature_menus", root)
 def norm(l):
     l = l.strip()
     l = re.sub(r"\s+", "", l)

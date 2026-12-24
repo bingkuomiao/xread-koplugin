@@ -12,8 +12,8 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
-main = read("main.lua")
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+main = read("main")
 assert "function XRead:testConnection(" not in main
 assert "function XRead:_makeHeroInfo(" not in main
 assert "function XRead:showBookSettingsPanel(" not in main
@@ -23,38 +23,38 @@ assert "hookMenuOrder(self)" in main and "warmup(self)" in main
 assert "self:testConnection" not in main and "self:_makeHeroInfo" not in main
 assert 'local HeroInfo = require("xread.home.hero_info")' not in main
 
-be = read("xread/net/backend.lua")
+be = read("net/backend")
 assert "local Plog = require(\"xread.core.plog\")" in be
 assert "local now_ms = env.now_ms" in be
 assert "function api.testConnection(self, opts)" in be
 assert "local ok, res, res_text = Safe.safe(function() return self.client:health({ timeout = 3 }) end)" in be
 assert "pushConnStatus(self, false)" in be
 
-mt = read("xread/menus/test.lua")
+mt = read("menus/test")
 assert "Shared.services.backend.testConnection(self, {" in mt, "测试管理未走 backend 服务"
 assert "self:testConnection" not in mt
 assert "SHARED.services.backend.testConnection(self)" in read("dev/autotest_boot.lua")
 assert "SHARED.services.backend.testConnection(self)" in read("dev/autotest_home_flow.lua")
 
-fh = read("xread/feature/feature_home.lua")
+fh = read("feature/feature_home")
 assert 'local HeroInfo = require("xread.home.hero_info")' in fh
 assert "function api.heroInfo(self, hero_book, cover_paths)" in fh
 assert "HeroInfo.build(self, hero_book, cover_paths, SHARED)" in fh
 assert "api.heroInfo(self, " in fh and "self:_makeHeroInfo" not in fh
-hs = read("xread/home/home_screen.lua")
+hs = read("home/home_screen")
 assert "SHARED.services.home.heroInfo(self, hero_book, cover_paths)" in hs
 assert "self:_makeHeroInfo" not in hs
 
-bp = read("xread/panels/book_settings_panel.lua")
+bp = read("panels/book_settings_panel")
 assert "function SHARED.services.book_settings.showPanel(self)" in bp
 assert "function XRead:showBookSettingsPanel(" not in bp
-tb = read("xread/reader/reader_toolbar_ui.lua")
+tb = read("reader/reader_toolbar_ui")
 assert tb.count("SHARED.services.book_settings.showPanel(self)") == 3
 assert "self:showBookSettingsPanel" not in tb
 af = read("dev/autotest_flows.lua")
 assert "self:showBookSettingsPanel" not in af
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]
 alltext = "\n".join(p.read_text(encoding="utf-8") for p in prod)
 for name in ("testConnection", "_makeHeroInfo", "showBookSettingsPanel", "hookMenuOrder", "warmup"):
     assert ("function XRead:%s(" % name) not in alltext, "仍存在 XRead 方法定义: " + name
@@ -73,7 +73,7 @@ for p in prod:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
 assert methods <= int(__import__("os").environ["XREAD_XREAD_METHODS_MAX"]), "XRead 方法数反弹: %d" % methods
 lines = 0
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), "生产 Lua 行数超上限: %d" % lines
 assert lines <= 39991, "生产 Lua 行数较 0.8.46 未下降: %d" % lines

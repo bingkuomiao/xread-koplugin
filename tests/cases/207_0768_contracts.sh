@@ -30,31 +30,31 @@ def code(s):
     return "\n".join(line.split("--")[0] for line in s.splitlines())
 
 # ---------- 1) 刷新收敛 ----------
-modal = read("xread/uikit/modal.lua")
+modal = read("uikit/modal")
 assert "baseline = opts.full_baseline == true" in modal, "Modal 仍默认 show 前整屏 baseline full"
 assert "local panel_mode = opts.show_mode or Repaint.panel_mode()" in modal, "Modal 未按 panel_mode 上屏"
 assert "d._xread_refresh_mode = panel_mode" in modal, "Modal 未记录面板刷新模式"
 assert "show_mode = panel_mode" in modal, "Modal 未用 panel_mode 上屏"
 assert "Repaint.after(" not in code(modal), "Modal 关闭仍在补 Repaint.after 整屏 full"
 
-overlay = read("xread/uikit/overlay.lua")
+overlay = read("uikit/overlay")
 assert "if opts.commit ~= false then Repaint.commit() end" not in overlay, "Overlay show 后仍默认整屏 full commit"
 assert "Repaint.resume_deferred()" in overlay, "Overlay 未解冻 defer 关闭（会由 watchdog 补整屏 full）"
 assert 'if opts.show_mode == nil then opts.show_mode = opts.repaint_mode or "ui" end' in overlay, "Overlay 未默认 ui 上屏"
 assert 'UIManager:show(widget, opts.show_mode, show_dimen)' in overlay, "Overlay show 未走可配置刷新模式"
 
-repaint = read("xread/uikit/repaint.lua")
+repaint = read("uikit/repaint")
 assert "function M.panel_mode()" in repaint, "Repaint 缺少 panel_mode"
 assert "UIManager:close(widget, close_mode, region)" in repaint, "Repaint.close 未走可配置刷新模式"
 assert "widget._xread_refresh_mode" in repaint, "Repaint.close 未沿用面板记录模式"
 assert "function M.resume_deferred()" in repaint, "Repaint 缺少 resume_deferred"
 
-toast = read("xread/panels/progress_toast.lua")
+toast = read("panels/progress_toast")
 assert "dismissable = false" in toast, "进度卡仍可点外关闭"
 assert "block_back = true" in toast, "进度卡返回键仍可收卡"
 assert "Repaint.after(" not in code(toast), "ProgressToast 关窗仍补 Repaint.after（连闪两下）"
 
-card = read("xread/uikit/dialog_card.lua")
+card = read("uikit/dialog_card")
 redraw = card[card.index("function Card:_redrawAfterRebuild"):card.index("function Card:setContent")]
 assert '"full"' not in redraw, "Card 重建仍会用整屏 full"
 assert 'Repaint.setDirty("all", mode or "ui", rect)' in code(redraw), "Card 重建未按卡片区域可配置刷新"
@@ -63,7 +63,7 @@ assert "self._card_rect" in card, "Card 未记录卡片矩形"
 assert "old_rect = self._card_rect" in card, "setText/setContent 未带旧矩形（变矮残影）"
 assert "if self.block_back then return true end" in card, "Card:onClose 未拦截进度卡返回键"
 
-rt = read("xread/reader/reader_toolbar_ui.lua")
+rt = read("reader/reader_toolbar_ui")
 qi = rt.index('channel = "quick_panel"')
 qpanel = rt[qi - 300:qi + 400]
 assert 'Repaint.setDirty(panel, "full")' not in rt, "正文快捷面板仍显式整屏 full"
@@ -71,7 +71,7 @@ assert 'baseline = true' not in qpanel, "正文快捷面板仍 baseline 整屏 f
 assert 'show_mode = "ui"' in qpanel, "正文快捷面板未改 ui 上屏"
 
 # ---------- 2) 下载单飞锁 + 文件隔离 ----------
-dl = read("xread/feature/cache/download.lua")
+dl = read("feature/cache/download")
 assert "local active_exports = {}" in dl, "缺少下载单飞锁表"
 assert "download_dup_guard" in dl, "重复点下载未走互斥分支"
 assert "reshowActiveExport" in dl, "重复点下载未重显现有进度卡"

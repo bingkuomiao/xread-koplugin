@@ -13,19 +13,19 @@ import os, sys
 plugin = sys.argv[1]
 def read(rel):
     C = __import__("xread_contract")
-    if rel.endswith("feature_quick_actions.lua"):
+    if __import__("xread_contract").resolve_rel(rel).endswith("feature_quick_actions.lua"):
         qdir = C.resolve_path("xread/quick", plugin)
         return (C.read_text(rel, plugin) + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(qdir.glob("*.lua"))))
     return C.read_text(rel, plugin)
 
-mb = read("xread/panels/message_box.lua")
+mb = read("panels/message_box")
 i_cancel = mb.index('text = opts.cancel_text or _("忽略")')
 i_ok = mb.index('text = opts.ok_text or "确定"')
 assert i_cancel < i_ok, "MessageBox.confirm 按钮顺序不是「忽略在左、功能按钮在右」"
 assert "主操作（确定/删除/修改）在右" in mb, "确认框顺序注释未更新"
 
-quick = read("xread/quick/local_books.lua")
+quick = read("quick/local_books")
 seg = quick[quick.index("function api.confirmDeleteLocalBook(self"):]
 assert 'ok_text = _("移除")' in seg, "本地删除按钮未统一为「移除」"
 assert 'ok_text = _("删除")' not in seg, "本地删除按钮仍使用「删除」"
@@ -34,7 +34,7 @@ assert "dismissable = false" in seg and "sticky = true" in seg, "本地删除框
 assert "self._local_delete_box" in seg and "UIManager:isWidgetShown(prev)" in seg, "本地删除未按「框在屏」防重入"
 assert "_local_delete_key" not in seg, "本地删除仍在用 2s 时间去重"
 
-update = read("xread/menus/update.lua")
+update = read("menus/update")
 start = update.index("notice = MessageBox.show")
 end = update.index("function api.quietUpdateCheck")
 seg = update[start:end]

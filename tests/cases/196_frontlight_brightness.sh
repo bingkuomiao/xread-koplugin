@@ -14,15 +14,15 @@ def read(rel):
     p = __import__("xread_contract").resolve_path(rel, plugin)
     return str(p), p.read_text(encoding="utf-8")
 
-_, more = read("xread/menus/more.lua")
+_, more = read("menus/more")
 assert 'label = _("系统管理"), icon = "ko-reader"' in more, "「系统管理」缺少小号 KOReader 图标"
 assert 'label = _("插件管理"), icon = "puzzle"' in more, "「插件管理」未沿用 puzzle 图标"
 assert 'label = _("加载管理")' not in more, "更多菜单仍残留「加载管理」"
 assert more.find('label = _("系统管理")') < more.find('label = _("插件管理")'), "系统管理/插件管理顺序不对"
 
-_, update = read("xread/menus/update.lua")
-_, about = read("xread/menus/update_about.lua")
-_, bootm = read("xread/menus/boot_manage.lua")
+_, update = read("menus/update")
+_, about = read("menus/update_about")
+_, bootm = read("menus/boot_manage")
 panel = update + about + bootm
 hint = "优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。"
 assert hint in about, "关于本机提示文案不是要求原文"
@@ -34,13 +34,13 @@ assert "enabled = light_supported" in panel and "本机不支持亮度调节。"
 assert "Frontlight.frontlight_state()" in panel and "Toolbar.buildLightControl" in panel, "亮度调节未接入前光探测/控件"
 assert "require(\"xread.core.activity_status\")" in update, "update 未接入 ActivityStatus 前光能力"
 
-_, toolbar = read("xread/uikit/reader_light_control.lua")
-_, tb_parent = read("xread/uikit/reader_toolbar.lua")
+_, toolbar = read("uikit/reader_light_control")
+_, tb_parent = read("uikit/reader_toolbar")
 assert "M.buildLightControl = LightControl.buildLightControl" in tb_parent, "reader_toolbar 未保留亮度控件兼容导出"
 assert "function M.buildLightControl(opts)" in toolbar, "缺少亮度滑条控件构造入口"
 assert "circle_icon_button(\"minus\"" in toolbar and "circle_icon_button(\"plus\"" in toolbar, "亮度控件缺少 +/- 圆形按钮"
 
-path, fl = read("xread/core/activity_status.lua")
+path, fl = read("core/activity_status")
 assert "Device:hasFrontlight()" in fl, "未用 Device:hasFrontlight 判断机型支持"
 assert "fl_min" in fl and "fl_max" in fl, "未读取前光档位范围"
 assert "setIntensity" in fl and "updateResumeFrontlightState" in fl, "未调用前光设置/状态同步"

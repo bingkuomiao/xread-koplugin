@@ -12,21 +12,21 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 279), f"版本号低于 0.6.279：{ver}"
 
 # ---------- ① 分页条只有一份实现 ----------
-pager = read("xread/uikit/pager.lua")
+pager = read("uikit/pager")
 for fn in ("function M.avail(", "function M.arrowWidth(", "function M.footer("):
     assert fn in pager, f"pager.lua 缺 {fn}"
 assert "page < pages" in pager, "分页条没有末页判据"
 # 0.6.282：页脚装配已迁到 xread/home/layout.lua
-view = read("xread/home/home_view.lua") + read("xread/home/layout.lua")
+view = read("home/home_view") + read("home/layout")
 assert "Pager.footer(" in view, "首页没走 pager"
 assert view.count("show_page = false") >= 2, "首页两处调用点没有关掉页码"
 assert '"‹"' not in view and '"›"' not in view, "首页仍在自己画箭头"
-shelf = read("xread/uikit/full_shelf_view.lua")
+shelf = read("uikit/full_shelf_view")
 assert "Pager.footer(" in shelf, "书架没走 pager"
 assert '"‹"' not in shelf and '"›"' not in shelf, "书架仍在自己画箭头"
 assert "Tokens.tf(\"grid.pager\")" not in shelf, "书架的页码文案没进 pager"
@@ -35,15 +35,15 @@ for rel in ("xread/home/home_view.lua", "xread/uikit/full_shelf_view.lua"):
     assert "math.floor(Screen:getWidth() * 0.20)" not in t, f"{rel} 仍在自算箭头宽度"
 
 # ---------- ② 封面只有一份实现 ----------
-prim = read("xread/uikit/ui_primitives.lua")
+prim = read("uikit/ui_primitives")
 assert "function M.cover(" in prim, "ui_primitives 缺 cover"
 assert "Tokens.rd(\"md\", 5, 13)" in prim, "封面的圆角不再在唯一实现里"
 assert "cover_cache_limit()" in prim, "封面没有按内存策略决定是否进本地封面缓存"
 # 0.6.282：首页卡片构建器搬到 xread/home/cards.lua，封面入口跟着走
-hv = read("xread/home/cards.lua")
+hv = read("home/cards")
 assert "Prims.cover(" in hv and "ImageWidget:new" not in hv.split("local function image_widget")[0], \
     "首页仍在自建封面 ImageWidget"
-fs = read("xread/uikit/full_shelf_view.lua")
+fs = read("uikit/full_shelf_view")
 assert "Prims.cover(" in fs, "书架没走 Prims.cover"
 assert "RoundedImage:new" not in fs, "书架仍在自建圆角封面容器"
 
@@ -56,9 +56,9 @@ for rel in ("xread/book/bookshelf_view.lua", "xread/cache/cover_pipeline.lua", "
         .replace("旧版书架视图（xread/shelf_grid.lua）已删除", "") \
         .replace("Layout.shelf_grid", ""), f"{rel} 仍引用 shelf_grid"
     assert "GridShelf." not in t, f"{rel} 仍调 GridShelf"
-assert "XREAD_SHELF_LEGACY" not in read("xread/book/bookshelf_view.lua"), "旧版回退开关仍在"
-assert "function XRead:showShelfGrid" not in read("xread/cache/cover_pipeline.lua"), "showShelfGrid 仍在"
-layout = read("xread/uikit/layout.lua")
+assert "XREAD_SHELF_LEGACY" not in read("book/bookshelf_view"), "旧版回退开关仍在"
+assert "function XRead:showShelfGrid" not in read("cache/cover_pipeline"), "showShelfGrid 仍在"
+layout = read("uikit/layout")
 assert "function M.shelf(" in layout and "function M.miui_shelf(" in layout, "布局入口丢了"
 
 print("contracts_279=1")

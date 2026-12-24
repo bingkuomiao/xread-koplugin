@@ -42,11 +42,11 @@ if data.get("pcall_count", 9999) > 700:
     print(f"FAIL: 基线 pcall_count={data.get('pcall_count')} > 700")
     sys.exit(1)
 
-home = (__import__("xread_contract").resolve_path("xread/feature/feature_home.lua", root)).read_text(encoding="utf-8")
+home = (__import__("xread_contract").resolve_path("feature/feature_home", root)).read_text(encoding="utf-8")
 if home.count("Err.safe(") < 20:
     print("FAIL: feature_home Err.safe 覆盖不足")
     sys.exit(1)
-main = __import__("xread_contract").resolve_path("main.lua", root).read_text(encoding="utf-8")
+main = __import__("xread_contract").resolve_path("main", root).read_text(encoding="utf-8")
 if "XREAD_AUTOTEST_FLOW" not in main or 'require, "dev.autotest_flows"' not in main:
     print("FAIL: main 未按需从 dev 加载 reader flow")
     sys.exit(1)

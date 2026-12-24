@@ -28,13 +28,13 @@ def check(cond, msg):
     else:
         print("ok:", msg)
 
-meta = io.open(root / "_meta.lua", encoding="utf-8").read()
+meta = io.open(__import__("xread_contract").resolve_path("_meta", root), encoding="utf-8").read()
 m = re.search(r'version\s*=\s*"([\d.]+)"', meta)
 ver = tuple(int(x) for x in m.group(1).split(".")) if m else (0,)
 check(ver >= (0, 6, 230), f"版本号 >= 0.6.230（当前 {m.group(1) if m else '?'}）")
 
-fp = root / "xread/panels/form_panel.lua"
-sr = root / "xread/panels/setting_rows.lua"
+fp = __import__("xread_contract").resolve_path("panels/form_panel", root)
+sr = __import__("xread_contract").resolve_path("panels/setting_rows", root)
 check(fp.exists(), "xread/panels/form_panel.lua 存在")
 check(sr.exists(), "xread/panels/setting_rows.lua 存在")
 fps = io.open(fp, encoding="utf-8").read() if fp.exists() else ""
@@ -44,21 +44,21 @@ for name in ("function M.metrics", "function M.editField", "function M.show"):
 for name in ("function M.segButton", "function M.group", "function M.stepper"):
     check(name in srs, f"setting_rows 提供 {name.split()[-1]}")
 
-acc = io.open(root / "xread/menus/account.lua", encoding="utf-8").read()
-srv = io.open(root / "xread/menus/server.lua", encoding="utf-8").read()
+acc = io.open(__import__("xread_contract").resolve_path("menus/account", root), encoding="utf-8").read()
+srv = io.open(__import__("xread_contract").resolve_path("menus/server", root), encoding="utf-8").read()
 check("FieldRow" not in acc, "account.lua 不再自带字段行")
 check("InputDialog" not in acc, "account.lua 不再自带输入弹窗")
 check("FieldRow" not in srv, "server.lua 不再自带字段行")
 check("FormPanel.show" in acc and "FormPanel.show" in srv, "account/server 都走 FormPanel.show")
 
-cache = io.open(root / "xread/menus/cache.lua", encoding="utf-8").read()
-test = io.open(root / "xread/menus/test.lua", encoding="utf-8").read()
+cache = io.open(__import__("xread_contract").resolve_path("menus/cache", root), encoding="utf-8").read()
+test = io.open(__import__("xread_contract").resolve_path("menus/test", root), encoding="utf-8").read()
 for rel, src in (("cache.lua", cache), ("test.lua", test)):
     check("SegButton = InputContainer:extend" not in src, f"{rel} 不再自带分段按钮类")
     check("SettingRows.segButton" in src, f"{rel} 使用共享分段按钮")
 
 # 8 行重复窗口（只算进包代码：xread/** + main.lua）
-files = sorted([p for p in (root / "xread").rglob("*.lua")] + [root / "main.lua"])
+files = sorted([p for p in (root / "xread").rglob("*.lua")] + [__import__("xread_contract").resolve_path("main", root)])
 def windows(text):
     ls = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines()]
     ls = [l for l in ls if l and not l.startswith("--")]

@@ -16,31 +16,31 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-diag = read("xread/core/diag.lua")
+diag = read("core/diag")
 assert "function Diag.copyCrashLog(plugin)" in diag, "缺少 crash.log 复制函数"
 assert "crashLogCandidates(plugin)" in diag and "koreaderDirFromPlugin" in diag, "缺少多候选 crash.log 路径探测"
 assert 'log/crash.log' in diag and "MAX_CRASH" in diag, "crash.log 未纳入诊断包或缺少大小上限"
 assert "(no KOReader crash.log found)" in diag, "找不到 crash.log 时缺少占位说明"
 assert "Diag.copyCrashLog(plugin)" in diag, "Diag.export 未调用 crash.log 复制"
 
-update = read("xread/menus/update.lua")
-bootm = read("xread/menus/boot_manage.lua")
+update = read("menus/update")
+bootm = read("menus/boot_manage")
 boot = bootm[bootm.index("function M.show(self)"):]
 assert 'local wall_label = _("后端壁纸文件")' in boot, "壁纸标签不是纯文本「后端壁纸文件」"
 assert "本机 %d 张" not in boot and "从服务器同步壁纸" not in boot, "壁纸行残留旧文案/括号数量"
 assert "Button:new" in boot and 'text = _("同步")' in boot, "壁纸行缺少右侧「同步」按钮"
 assert "SHARED.services.menu_entries.syncWallpapers(self)" in boot, "同步按钮未触发 syncWallpapers"
 
-info = read("xread/panels/info_panel.lua")
+info = read("panels/info_panel")
 show = info[info.index("function InfoPanel:show()"):info.index("function InfoPanel:row(")]
 assert "if on_close then on_close(dialog) end" in show, "on_close 未以 dialog 参数调用"
 assert "UIManager:isWidgetShown(dialog)" not in show, "InfoPanel 组件层兜底未移除"
 assert 'local UIManager = require("ui/uimanager")' not in info, "InfoPanel 残留无用的 UIManager require"
 
-wifi = read("xread/panels/wifi_info.lua")
+wifi = read("panels/wifi_info")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, "我的网络弹窗未走业务自关"
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"

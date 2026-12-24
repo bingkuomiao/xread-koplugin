@@ -17,7 +17,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert int(VERSION.split(".")[2]) >= 54 and VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
+assert int(VERSION.split(".")[2]) >= 54 and VERSION_LINE in read("_meta"), f"版本基线不一致: {VERSION}"
 for env_key, base_key in (
     ("XREAD_CATALOG_VIEW_LINES_MAX", "catalog_view_lines_max"),
     ("XREAD_CATALOG_ROW_LINES_MAX", "catalog_row_lines_max"),
@@ -27,8 +27,8 @@ for env_key, base_key in (
     assert int(os.environ[env_key]) == BASELINE[base_key], f"基线未导出/不一致: {base_key}"
 
 # 1) 目录章节行拆分
-cv = read("xread/book/catalog_view.lua")
-cr = read("xread/book/catalog_row.lua")
+cv = read("book/catalog_view")
+cr = read("book/catalog_row")
 cv_lines, cr_lines = len(cv.splitlines()), len(cr.splitlines())
 assert cv_lines <= BASELINE["catalog_view_lines_max"], f"catalog_view 仍超限: {cv_lines}"
 assert cr_lines <= BASELINE["catalog_row_lines_max"], f"catalog_row 仍超限: {cr_lines}"
@@ -48,8 +48,8 @@ assert "xread.core.text_metrics" not in cv and "xread.core.text_metrics" not in 
 assert not __import__("xread_contract").resolve_path("xread/core/text_metrics.lua", plugin).exists(), "未使用的 core/text_metrics.lua 未删除"
 
 # 2) 首页同步拆分
-fh = read("xread/feature/feature_home.lua")
-hs = read("xread/feature/home_sync.lua")
+fh = read("feature/feature_home")
+hs = read("feature/home_sync")
 fh_lines, hs_lines = len(fh.splitlines()), len(hs.splitlines())
 assert fh_lines <= BASELINE["feature_home_lines_max"], f"feature_home 仍超限: {fh_lines}"
 assert hs_lines <= BASELINE["home_sync_lines_max"], f"home_sync 仍超限: {hs_lines}"
@@ -69,8 +69,8 @@ assert "api.syncProgressFromHome = function(self, opts)" in fh, "feature_home �
 assert 'local Screen = require("device").screen' not in fh, "feature_home 仍残留未使用的 Screen 依赖"
 
 # 3) 抵消边与清理未使用依赖
-uk = read("xread/uikit/ui_kit.lua")
-hv = read("xread/home/home_view.lua")
+uk = read("uikit/ui_kit")
+hv = read("home/home_view")
 assert 'local RenderText = require("ui/rendertext")' in uk and "local function text_width(text, face)" in uk, "ui_kit 未本地化标题测量"
 assert "RenderText:sizeUtf8Text(0, Screen:getWidth(), face" in uk, "ui_kit 未直接调用 RenderText 测量"
 assert 'require("ui/widget/textwidget")' not in uk and "getTextWidth" not in uk, "ui_kit 仍依赖 TextWidget 静态补丁"
@@ -78,17 +78,17 @@ assert "local CLEAN_REFRESH_DELAY, CLEAN_REFRESH_DELAY_LOW = 2.8, 5.0" in hv, "h
 assert 'require("xread.uikit.config")' not in hv, "home_view 仍残留 uikit.config 依赖"
 assert not __import__("xread_contract").resolve_path("xread/uikit/config.lua", plugin).exists(), "未使用的 uikit/config.lua 未删除"
 all_prod_src = "\n".join(p.read_text(encoding="utf-8") for p in
-                         list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"])
+                         list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)])
 assert "xread.uikit.config" not in all_prod_src, "生产代码仍引用已删除的 uikit.config"
 assert "xread.core.text_metrics" not in all_prod_src, "生产代码仍引用已删除的 text_metrics"
 
 # 4) 生产体量、依赖边、服务数（单一基线口径）
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"], f"生产文件数异常: {len(prod)}"
 assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], f"生产行数超基线: {lines}"
 mods = {}
-for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main.lua", plugin))]:
+for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
     mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
 edges = set()

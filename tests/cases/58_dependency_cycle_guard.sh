@@ -28,19 +28,19 @@ def check(cond, msg):
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-metrics = read('xread/core/metrics.lua')
+metrics = read('core/metrics')
 # 0.8.4：clamp 叶子下沉到 core.metrics，切断 uikit->ui 两条跨层依赖；且该叶子仍零依赖、不碰 device/ui。
 check('function M.clamp(v, a, b)' in metrics, 'metrics 未定义 clamp')
 check('require("xread' not in metrics, 'metrics 不是叶子：仍 require xread 模块')
 check('require("device' not in metrics and 'require("ui/' not in metrics,
       'metrics 不是纯函数层：引用了 device/ui')
 
-layout = read('xread/uikit/layout.lua')
+layout = read('uikit/layout')
 check('require("xread.core.metrics")' in layout, 'layout 未接 core.metrics')
 check('M.clamp = Metrics.clamp' in layout, 'layout.clamp 未委托 metrics')
 check('function M.clamp(v, a, b)' not in layout, 'layout 仍自己实现 clamp（应只委托）')
 
-ukit = read('xread/uikit/ui_kit.lua')
+ukit = read('uikit/ui_kit')
 check('"xread.uikit.layout"' not in ukit, 'ui_kit 仍引用 layout（双向依赖未解）')
 check('M.clamp' not in ukit, 'ui_kit 又出现 clamp 入口（0.6.277 已删，唯一实现留在 metrics）')
 
@@ -52,7 +52,7 @@ for rel, pat in (('xread/uikit/ui_scale.lua', 'require("xread.core.metrics").cla
 
 # 静态 require 图
 mods = {}
-for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(root / 'main.lua')]:
+for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(__import__("xread_contract").resolve_path("main", root))]:
     rel = os.path.relpath(f, str(root)).replace(os.sep, '/')
     if rel == 'main.lua':
         mods[rel] = 'main'
@@ -116,7 +116,7 @@ demoted = ('_cancelOpenBook', '_fetchChapterListAsync', 'openBook', '_closeSwitc
            '_startHomeTicker', '_stopHomeTicker', '_refreshReaderChromeFromPage',
            'releaseReadingState', '_commitReadProgress', 'closeBookToShelf', 'closeBookToHome',
            '_plateTapOpenMenu', '_flushPlateTapPending', 'showMiuiToolbar', 'showQuickPanel')
-for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
+for _p in list((root / 'xread').rglob('*.lua')) + [__import__("xread_contract").resolve_path("main", root)]:
     _t = _p.read_text(encoding='utf-8')
     for _n in demoted:
         check(('function XRead:%s(' % _n) not in _t, f'{_n} 仍是 XRead 方法（应已下沉为模块函数）')
@@ -139,7 +139,7 @@ _lib_methods = {'write', 'read', 'close', 'seek', 'flush', 'lines', 'info', 'war
                 'keys', 'open', 'exists', 'stat', 'remove', 'rename', 'mkdir', 'touch'}
 _local_defs, _method_defs = set(), set()
 _all = {}
-for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
+for _p in list((root / 'xread').rglob('*.lua')) + [__import__("xread_contract").resolve_path("main", root)]:
     _t = _p.read_text(encoding='utf-8')
     _all[str(_p)] = _t
     # 含「前置声明 + function name(」这种下沉写法，不只看 local function
@@ -204,7 +204,7 @@ for _rel, _t in _all.items():
     check('self:toast(' not in _t, f'{os.path.basename(_rel)} 仍在使用 self:toast(')
 _toast_calls = sum(_t.count('MessageBox.toast(') for _t in _all.values())
 check(_toast_calls >= 8, f'MessageBox.toast 调用点只有 {_toast_calls} 处（应为 12 处）')
-check('Paths.set(BOOK_DIR)' in (root / 'main.lua').read_text(encoding='utf-8'), 'main 未把 BOOK_DIR 登记到 core/paths')
+check('Paths.set(BOOK_DIR)' in (__import__("xread_contract").resolve_path("main", root)).read_text(encoding='utf-8'), 'main 未把 BOOK_DIR 登记到 core/paths')
 # 0.6.253：路径只允许走 core/paths 单例，不得再通过装配 env 透传 BOOK_DIR
 _env_bookdir = []
 for _p in root.rglob('*.lua'):
@@ -225,7 +225,7 @@ for _p in root.rglob('*.lua'):
     if 'ctx.BOOK_DIR' in _p.read_text(encoding='utf-8', errors='ignore'):
         _ctx_bookdir.append(_rel)
 check(not _ctx_bookdir, '仍在从 ctx 取 BOOK_DIR: ' + ','.join(sorted(_ctx_bookdir)))
-_ctx_block = (root / 'main.lua').read_text(encoding='utf-8').split('Mod232.ctx = {', 1)[1].split('\n}', 1)[0]
+_ctx_block = (__import__("xread_contract").resolve_path("main", root)).read_text(encoding='utf-8').split('Mod232.ctx = {', 1)[1].split('\n}', 1)[0]
 check('BOOK_DIR' not in _ctx_block, 'main 的 Mod232.ctx 仍暴露 BOOK_DIR')
 
 print(f'PASS: edges={len(edges)} cycles=0 clamp_leaf=1 xread_methods={methods} dangling=0 export_pts={len(_exports)} toast_calls={_toast_calls}')

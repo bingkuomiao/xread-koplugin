@@ -18,9 +18,9 @@ import os, sys
 plugin = sys.argv[1]
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-dialog = read("xread/uikit/dialog_card.lua")
+dialog = read("uikit/dialog_card")
 assert "function Card:setContent(opts)" in dialog, "Card 缺少原地 setContent 接口"
-assert "box:setContent" in read("xread/menus/update.lua"), "检查更新未原地更新卡片"
+assert "box:setContent" in read("menus/update"), "检查更新未原地更新卡片"
 assert "local action_w = self.card_w" in dialog, "按钮未铺满卡片内宽（第三段整行）"
 assert "Screen:scaleBySize(ACTION_H)" in dialog, "第三段未使用压低后的目标高度"
 assert "bottom_fill" in dialog, "压低第三段后未回填正文区以保持弹窗总高度"
@@ -29,7 +29,7 @@ assert "math.floor(inner_w / 2)" not in dialog, "单按钮仍缩成半宽"
 assert "background = nil" in dialog and "paintRoundedRect" in dialog, "三段式弹窗按钮区仍铺满直角白底，未保留下方圆角"
 assert "corner_radius = math.max(0, m.radius - m.border)" in dialog, "按钮按下黑底未按卡片圆角裁剪"
 
-update = read("xread/menus/update.lua")
+update = read("menus/update")
 seg = update[update.index("function api.checkForUpdateInteractive"):update.index("function api.confirmUpdate")]
 assert "ProgressToast.show" not in seg, "检查更新仍先弹独立进度卡"
 assert "MessageBox.show{" in seg, "检查更新过程卡未走统一 MessageBox"

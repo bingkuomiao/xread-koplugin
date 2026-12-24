@@ -11,7 +11,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-settings = read("xread/menus/settings.lua")
+settings = read("menus/settings")
 for needle in (
     'local face_title = Font:getFace("cfont", 24)',
     'local face_group = Font:getFace("cfont", 17)',
@@ -22,7 +22,7 @@ for needle in (
 ):
     assert needle in settings, "设置页字号未放大: %s" % needle
 
-server = read("xread/menus/server.lua")
+server = read("menus/server")
 for needle in (
     'local face_title = Font:getFace("cfont", 24)',
     'local face_row = Font:getFace("cfont", 19)',
@@ -31,7 +31,7 @@ for needle in (
 ):
     assert needle in server, "书架管理字号未放大: %s" % needle
 
-form = read("xread/panels/form_panel.lua")
+form = read("panels/form_panel")
 for needle in (
     'face_title = Font:getFace("cfont", 24)',
     'face_row = Font:getFace("cfont", 19)',
@@ -39,7 +39,7 @@ for needle in (
 ):
     assert needle in form, "表单面板字号未放大: %s" % needle
 
-stats = read("xread/book/reading_stats.lua")
+stats = read("book/reading_stats")
 for needle in (
     'face = Font:getFace("tfont", scaled(19))',
     'face = Font:getFace("cfont", scaled(14))',

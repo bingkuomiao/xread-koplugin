@@ -12,9 +12,9 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 
-fh = read("xread/feature/feature_home.lua")
+fh = read("feature/feature_home")
 assert "SHARED.services.home = api" in fh, "home 服务未挂载"
 for name, sig in (
     ("openHome", "api.openHome = function(self)"),
@@ -32,32 +32,32 @@ old_defs = ("openHome", "_rebuildHomeNow", "_refreshHomeIfOpen", "refreshRecentB
 for name in old_defs:
     assert "function XRead:%s(" % name not in fh, "feature_home 仍有 XRead 方法: %s" % name
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 pat = re.compile(r"(?:self|XRead):(?:_rebuildHomeNow|_refreshHomeIfOpen|refreshRecentBook|openReaderMenuFromHome|syncProgressFromHome|searchAndAddBook|buildHomeActions|openHome)\s*\(")
 for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), "%s 残留旧 XRead 方法式调用" % p.name
 
-assert "SHARED.services.home.openHome(self)" in read("main.lua")
-assert "SHARED.services.home.openHome(self)" in read("xread/menus/update.lua")
-assert "SHARED.services.home.refreshHomeIfOpen(self)" in read("xread/net/backend.lua")
-assert "Shared.services.home.refreshHomeIfOpen(self)" in read("xread/menus/account.lua")
-assert "SHARED.services.home.openReaderMenuFromHome(self)" in read("xread/menus/more.lua")
-assert "SHARED.services.home.buildHomeActions(self)" in read("xread/home/home_screen.lua")
-assert "function M.build(self, hero_book, cover_paths, SHARED)" in read("xread/home/hero_info.lua")
-assert "SHARED.services.home.refreshRecentBook(self)" in read("xread/home/hero_info.lua")
-assert "HeroInfo.build(self, hero_book, cover_paths, SHARED)" in read("xread/feature/feature_home.lua")
+assert "SHARED.services.home.openHome(self)" in read("main")
+assert "SHARED.services.home.openHome(self)" in read("menus/update")
+assert "SHARED.services.home.refreshHomeIfOpen(self)" in read("net/backend")
+assert "Shared.services.home.refreshHomeIfOpen(self)" in read("menus/account")
+assert "SHARED.services.home.openReaderMenuFromHome(self)" in read("menus/more")
+assert "SHARED.services.home.buildHomeActions(self)" in read("home/home_screen")
+assert "function M.build(self, hero_book, cover_paths, SHARED)" in read("home/hero_info")
+assert "SHARED.services.home.refreshRecentBook(self)" in read("home/hero_info")
+assert "HeroInfo.build(self, hero_book, cover_paths, SHARED)" in read("feature/feature_home")
 
 svc = set()
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]:
     svc |= set(re.findall(r"SHARED\.services\.([a-z_]+)\s*=", p.read_text(encoding="utf-8")))
 assert "home" in svc and len(svc) >= 23, "服务命名空间异常: %d %s" % (len(svc), sorted(svc))
 
 methods = 0
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]:
     methods += len(re.findall(r"function XRead:", p.read_text(encoding="utf-8")))
 assert methods <= int(__import__("os").environ["XREAD_XREAD_METHODS_MAX"]), "XRead 方法数反弹: %d" % methods
 lines = 0
-for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]:
+for p in list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]:
     lines += len(p.read_text(encoding="utf-8").splitlines())
 assert lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), "生产 Lua 行数超上限: %d" % lines
 

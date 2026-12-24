@@ -17,7 +17,7 @@ root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) 版本与基线集中化：版本来自 _meta.lua，阈值来自 baseline.json
-meta = read("_meta.lua")
+meta = read("_meta")
 assert VERSION_LINE in meta, f"版本基线不一致: {VERSION}"
 assert (root / "tests/baseline.json").is_file(), "缺少 tests/baseline.json"
 assert (root / "tests/lib/xread_baseline.py").is_file(), "缺少 tests/lib/xread_baseline.py"
@@ -49,8 +49,8 @@ t243 = (root / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding
 assert 'BASELINE["panels_to_uikit_max"]' in t243 and 'BASELINE["uikit_to_panels_max"]' in t243
 
 # 4) menus/update.lua 拆分：面板逻辑迁到 boot_manage.lua
-up = read("xread/menus/update.lua")
-boot = read("xread/menus/boot_manage.lua")
+up = read("menus/update")
+boot = read("menus/boot_manage")
 up_lines, boot_lines = len(up.splitlines()), len(boot.splitlines())
 assert up_lines <= BASELINE["menu_update_lines_max"], f"update.lua 仍超过 {BASELINE['menu_update_lines_max']} 行: {up_lines}"
 assert boot_lines <= BASELINE["boot_manage_lines_max"], f"boot_manage.lua 超过 {BASELINE['boot_manage_lines_max']} 行: {boot_lines}"
@@ -65,20 +65,20 @@ assert 'MB.group_title(_("开机界面"))' not in up, "update.lua 仍残留插�
 assert 'BootManage = require("xread.menus.boot_manage").setup{' in up, "update 未装配 boot_manage"
 assert 'require("xread.core.context")' not in up, "update 仍直接依赖 Context（应经 env 注入）"
 assert "local Context = env.Context" in up or "Context = env.now_ms" in up or "env.Context" in up, "update 未从 env 接 Context"
-host = read("xread/core/plugin_host.lua")
+host = read("core/plugin_host")
 assert '{ name = "feature_menus", module = "xread.feature.feature_menus",' in host
 start = host.index('{ name = "feature_menus"')
 assert '"Context"' in host[start:host.index('feature_book_settings', start)], "feature_menus 未注入 Context"
-main = read("main.lua")
+main = read("main")
 assert "Context = Context" in main, "main 未把 Context 注入 feature 装配面"
 
 # 5) 生产体量与依赖边（单一基线口径）
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"], f"生产文件数异常: {len(prod)}"
 assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], f"生产行数超基线: {lines}"
 mods = {}
-for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main.lua", plugin))]:
+for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
     mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
 edges = set()

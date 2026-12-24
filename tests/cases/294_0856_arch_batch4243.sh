@@ -19,7 +19,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert tuple(int(x) for x in VERSION.split(".")) >= (0, 8, 56) and VERSION_LINE in read("_meta.lua"), f"版本基线不一致: {VERSION}"
+assert tuple(int(x) for x in VERSION.split(".")) >= (0, 8, 56) and VERSION_LINE in read("_meta"), f"版本基线不一致: {VERSION}"
 for env_key, base_key in (
     ("XREAD_COMIC_OPEN_LINES_MAX", "comic_open_lines_max"),
     ("XREAD_COMIC_OPEN_PREFETCH_LINES_MAX", "comic_open_prefetch_lines_max"),
@@ -33,8 +33,8 @@ for env_key, base_key in (
     assert int(os.environ[env_key]) == BASELINE[base_key], f"基线未导出/不一致: {base_key}"
 
 # 1) comic_open 拆分
-co = read("xread/feature/cache/comic_open.lua")
-cop = read("xread/feature/cache/comic_open_prefetch.lua")
+co = read("feature/cache/comic_open")
+cop = read("feature/cache/comic_open_prefetch")
 co_lines, cop_lines = len(co.splitlines()), len(cop.splitlines())
 assert co_lines <= BASELINE["comic_open_lines_max"], f"comic_open 仍超限: {co_lines}"
 assert cop_lines <= BASELINE["comic_open_prefetch_lines_max"], f"comic_open_prefetch 超限: {cop_lines}"
@@ -47,8 +47,8 @@ assert "function methods.trimQueue(SHARED, job, ahead, anchor, ranges)" in cop, 
 assert "SHARED.cancelComicPrefetch = cancelComicPrefetch" in cop, "comic_open_prefetch 未挂载取消预取服务"
 
 # 2) home/layout 拆分
-lay = read("xread/home/layout.lua")
-dash = read("xread/home/layout_dashboard.lua")
+lay = read("home/layout")
+dash = read("home/layout_dashboard")
 lay_lines, dash_lines = len(lay.splitlines()), len(dash.splitlines())
 assert lay_lines <= BASELINE["home_layout_lines_max"], f"home/layout 仍超限: {lay_lines}"
 assert dash_lines <= BASELINE["layout_dashboard_lines_max"], f"layout_dashboard 超限: {dash_lines}"
@@ -60,8 +60,8 @@ assert "function methods.build_dashboard(self, children, x, y, w, h, gap, clock_
 assert "function M._build_dashboard(self, children, x, y, w, h, gap, clock_min, clock_ratio, gap_factor) return Dashboard.build_dashboard(" in lay, "home/layout 缺少 _build_dashboard 兼容门面"
 
 # 3) book/reading_stats 拆分
-rs = read("xread/book/reading_stats.lua")
-rsd = read("xread/book/reading_stats_data.lua")
+rs = read("book/reading_stats")
+rsd = read("book/reading_stats_data")
 rs_lines, rsd_lines = len(rs.splitlines()), len(rsd.splitlines())
 assert rs_lines <= BASELINE["reading_stats_lines_max"], f"reading_stats 仍超限: {rs_lines}"
 assert rsd_lines <= BASELINE["reading_stats_data_lines_max"], f"reading_stats_data 超限: {rsd_lines}"
@@ -74,8 +74,8 @@ assert "function ReadingStats.record(book_name, seconds) return StatsData.record
 assert "function ReadingStats.getHomeStats() return StatsData.getHomeStats() end" in rs, "reading_stats 缺少 getHomeStats 兼容门面"
 
 # 4) menus/update 拆分
-up = read("xread/menus/update.lua")
-about = read("xread/menus/update_about.lua")
+up = read("menus/update")
+about = read("menus/update_about")
 up_lines, about_lines = len(up.splitlines()), len(about.splitlines())
 assert up_lines <= BASELINE["menu_update_lines_max"], f"menus/update 仍超限: {up_lines}"
 assert about_lines <= BASELINE["update_about_lines_max"], f"update_about 超限: {about_lines}"
@@ -93,21 +93,21 @@ assert "function api.confirmUpdate" in up and "function api.applyUpdateFlow" in 
 # 5) 单消费者叶子内联删除与抵消静态边
 for dead_rel in ("xread/cache/cover_index.lua", "xread/uikit/reader_skin.lua", "xread/core/cache_tick.lua", "xread/uikit/card_text.lua"):
     assert not (plugin / dead_rel).exists(), f"未删除单消费者叶子: {dead_rel}"
-cc = read("xread/cache/cover_cache.lua")
+cc = read("cache/cover_cache")
 assert "local CoverIndex = {}" in cc and 'require("xread.cache.cover_index")' not in cc, "cover_index 未内联进 cover_cache"
-rt = read("xread/uikit/reader_toolbar.lua")
+rt = read("uikit/reader_toolbar")
 assert "local Skin = {}" in rt and 'require("xread.uikit.reader_skin")' not in rt, "reader_skin 未内联进 reader_toolbar"
-cs = read("xread/core/cache_states.lua")
+cs = read("core/cache_states")
 assert "function M.interval(idle)" in cs and "function M.should_stop(idle)" in cs, "cache_tick 策略未并入 cache_states"
-cv = read("xread/book/catalog_view.lua")
+cv = read("book/catalog_view")
 assert "= CacheStates" in cv and "local CacheTick" in cv and 'require("xread.core.cache_tick")' not in cv, "catalog_view 未改用 cache_states"
-dc = read("xread/uikit/dialog_card.lua")
+dc = read("uikit/dialog_card")
 assert "local CardText = {}" in dc and "function CardText.wrapText(" in dc and 'require("xread.uikit.card_text")' not in dc, "card_text 未内联进 dialog_card"
 
 # 6) 基线与语法
 assert 0 < BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"], "生产行数基线异常"
 assert BASELINE["dep_edges_max"] > 0, "依赖边上限基线缺失"
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"] and lines == BASELINE["prod_lines_baseline"], f"生产代码统计异常: {len(prod)} 文件 / {lines} 行"
 lj = "/opt/koreader/lib/koreader/luajit"

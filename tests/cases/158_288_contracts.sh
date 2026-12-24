@@ -23,10 +23,10 @@ tests = sys.argv[2]
 def read(p):
     return open(p, encoding="utf-8").read()
 
-main = read(str(__import__("xread_contract").resolve_path("main.lua", root)))
-host = read(str(__import__("xread_contract").resolve_path("xread/core/plugin_host.lua", root)))
-cat = read(str(__import__("xread_contract").resolve_path("xread/host/catalog.lua", root)))
-bgc = read(str(__import__("xread_contract").resolve_path("xread/session/bg_cache.lua", root)))
+main = read(str(__import__("xread_contract").resolve_path("main", root)))
+host = read(str(__import__("xread_contract").resolve_path("core/plugin_host", root)))
+cat = read(str(__import__("xread_contract").resolve_path("host/catalog", root)))
+bgc = read(str(__import__("xread_contract").resolve_path("session/bg_cache", root)))
 
 def strip(t):
     return "\n".join(l.split("--")[0] for l in t.split("\n"))

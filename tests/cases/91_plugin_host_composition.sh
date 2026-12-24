@@ -12,12 +12,12 @@ import re, sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-main = (root / 'main.lua').read_text(encoding='utf-8')
-host = (root / 'xread/core/plugin_host.lua').read_text(encoding='utf-8')
-util = (root / 'xread/core/local_util.lua').read_text(encoding='utf-8')
-feedback = (root / 'xread/panels/feedback.lua').read_text(encoding='utf-8')
-shelf = (root / 'xread/book/bookshelf_view.lua').read_text(encoding='utf-8')
-meta = (root / '_meta.lua').read_text(encoding='utf-8')
+main = (__import__("xread_contract").resolve_path("main", root)).read_text(encoding='utf-8')
+host = (__import__("xread_contract").resolve_path("core/plugin_host", root)).read_text(encoding='utf-8')
+util = (__import__("xread_contract").resolve_path("core/local_util", root)).read_text(encoding='utf-8')
+feedback = (__import__("xread_contract").resolve_path("panels/feedback", root)).read_text(encoding='utf-8')
+shelf = (__import__("xread_contract").resolve_path("book/bookshelf_view", root)).read_text(encoding='utf-8')
+meta = (__import__("xread_contract").resolve_path("_meta", root)).read_text(encoding='utf-8')
 
 def check(cond, msg):
     if not cond:
@@ -51,11 +51,11 @@ for _fn in ('home', 'font', 'quick_actions', 'menus', 'book_settings', 'book_cac
     check('function M.setup(env)' in _mod, f'feature_{_fn} 未改为 setup(env)')
     check('function M.install(' not in _mod, f'feature_{_fn} 仍定义 M.install')
 # 0.6.240：菜单层七个规格组合装进 xread/menus.lua，feature_menus 只做委托
-menus_init = (root / 'xread/menus.lua').read_text(encoding='utf-8')
+menus_init = (__import__("xread_contract").resolve_path("menus", root)).read_text(encoding='utf-8')
 check('function M.setup' in menus_init, 'menus.lua 缺少合装 setup')
 for _mn in ('more', 'update', 'test', 'server', 'account', 'cache', 'settings'):
     check(f'"xread.menus.{_mn}"' in menus_init, f'menus 未覆盖 {_mn}')
-feat_menus = (root / 'xread/feature/feature_menus.lua').read_text(encoding='utf-8')
+feat_menus = (__import__("xread_contract").resolve_path("feature/feature_menus", root)).read_text(encoding='utf-8')
 check('require("xread.menus").setup(env)' in feat_menus, 'feature_menus 未委托 menus 合装层')
 for _mn in ('more', 'update', 'test', 'server', 'account', 'cache', 'settings'):
     check(f'require("xread.menus.{_mn}")' not in feat_menus, f'feature_menus 仍直装子组 {_mn}')
@@ -101,10 +101,10 @@ check(vm and tuple(int(x) for x in vm.group(1).split('.')) >= (0, 6, 218), '版�
 # 0.6.242：装配动词全量收敛到 setup，install 只允许出现在非装配语义处（0 处）
 check(re.search(r'mount\(CORE_SPECS, \w+\(?env\)?, "core", "setup"\)', host),
       'host 未以 setup 装配 core')
-check('function M.set_mode(next_mode)' in (root / 'xread/uikit/engine_progress.lua').read_text(encoding='utf-8'),
+check('function M.set_mode(next_mode)' in (__import__("xread_contract").resolve_path("uikit/engine_progress", root)).read_text(encoding='utf-8'),
       'engine_progress 未把运行时模式设置器改名为 set_mode')
 prod_install = []
-for _p in list((root / 'xread').rglob('*.lua')) + [root / 'main.lua']:
+for _p in list((root / 'xread').rglob('*.lua')) + [__import__("xread_contract").resolve_path("main", root)]:
     if 'dev' in _p.parts:
         continue
     _t = _p.read_text(encoding='utf-8')
@@ -120,7 +120,7 @@ for _layer, _sm in (('book', 'bookshelf_view'), ('home', 'home_screen'),
                     ('home', 'home_ticker'), ('panels', 'book_settings_panel')):
     _t = (root / f'xread/{_layer}/{_sm}.lua').read_text(encoding='utf-8')
     check('function M.setup(env)' in _t, f'{_sm} 未改为 setup(env)')
-_t = (root / 'xread/home/home_screen.lua').read_text(encoding='utf-8')
+_t = (__import__("xread_contract").resolve_path("home/home_screen", root)).read_text(encoding='utf-8')
 check('function M.setup(' in _t, 'home_screen 缺 setup')
 print(f'PASS: main={lines} core_specs=5 feature_specs={len(feat_names)} deps_ok=1 moved=9')
 PY

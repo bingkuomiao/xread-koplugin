@@ -22,27 +22,27 @@ for p in quick:
         assert 'require("xread.book.' not in code, f"{p.name}:{lineno} 仍有 quick→book 反向边"
 
 # 2) 组合根经 Ctx 注入 BookExport / ReadingStats，且保持顶层装配面不扩张
-main = read("main.lua")
+main = read("main")
 assert 'local ReadingStats = require("xread.book.reading_stats")' in main, "组合根未加载 ReadingStats"
 assert "BookExport = BookExport, ReadingStats = ReadingStats" in main, "Ctx 未注入 BookExport/ReadingStats"
-host = read("xread/core/plugin_host.lua")
+host = read("core/plugin_host")
 m = re.search(r'name = "feature_quick_actions".*?deps = \{([^}]*)\}', host, re.S)
 assert m and '"Ctx"' in m.group(1), "feature_quick_actions 依赖声明缺 Ctx"
 
 # 3) quick 各模块改为从 env.Ctx 取依赖；local_index 提供 init
-qa = read("xread/feature/feature_quick_actions.lua")
+qa = read("feature/feature_quick_actions")
 assert 'require("xread.quick.local_index").init(env)' in qa, "feature_quick_actions 未初始化 local_index"
-idx = read("xread/quick/local_index.lua")
+idx = read("quick/local_index")
 assert "function M.init(env)" in idx and "env.Ctx and env.Ctx.BookExport" in idx, "local_index 未从 Ctx 接 BookExport"
-lb = read("xread/quick/local_books.lua")
+lb = read("quick/local_books")
 assert 'require("xread.book' not in lb and "env.Ctx and env.Ctx.BookExport" in lb, "local_books 未从 Ctx 接 BookExport"
-close = read("xread/quick/close.lua")
+close = read("quick/close")
 assert 'require("xread.book' not in close and "env.Ctx and env.Ctx.ReadingStats" in close, "close 未从 Ctx 接 ReadingStats"
-ops = read("xread/quick/reading_ops.lua")
+ops = read("quick/reading_ops")
 assert 'require("xread.book' not in ops and "env.Ctx and env.Ctx.ReadingStats" in ops, "reading_ops 未从 Ctx 接 ReadingStats"
 
 # 4) reader_page 位置文案改用 core.chapter_no 纯函数，不再依赖 book.catalog_view
-rp = read("xread/quick/reader_page.lua")
+rp = read("quick/reader_page")
 assert 'require("xread.core.chapter_no")' in rp and '"xread.book.catalog_view"' not in rp, "reader_page 未切到 core.chapter_no"
 assert "local function posLabel(" in rp and "CatalogView.posLabel" not in rp, "reader_page 仍调用 CatalogView.posLabel"
 

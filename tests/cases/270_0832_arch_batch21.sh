@@ -13,12 +13,12 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"] + list((plugin / "dev").rglob("*.lua"))
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 
 # 1) 三文件共同扩展同一 cache_ops 服务，旧 XRead 定义清零
-co = read("xread/feature/cache/cache_ops.lua")
-rm = read("xread/feature/cache/remove.lua")
-dl = read("xread/feature/cache/download.lua")
+co = read("feature/cache/cache_ops")
+rm = read("feature/cache/remove")
+dl = read("feature/cache/download")
 for rel, txt in (("cache_ops.lua", co), ("remove.lua", rm), ("download.lua", dl)):
     assert "SHARED.services.cache_ops or {}; SHARED.services.cache_ops = api" in txt, f"{rel} 未扩展 cache_ops 服务"
 co_methods = ["removeBookFlow", "chooseBookToCache", "doCacheBook"]
@@ -41,11 +41,11 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧方法式调用"
 
 # 3) 调用方显式经 SHARED.services.cache_ops
-hs = read("xread/home/home_screen.lua")
+hs = read("home/home_screen")
 assert "SHARED.services.cache_ops.removeBookFlow(self, mbook._xread_book)" in hs
-su = read("xread/host/shelf_ui.lua")
+su = read("host/shelf_ui")
 assert "SHARED.services.cache_ops.removeBookFlow(self, mbook._xread_book)" in su
-rt = read("xread/reader/reader_toolbar_ui.lua")
+rt = read("reader/reader_toolbar_ui")
 assert "SHARED.services.cache_ops.doCacheBook(self, book, count)" in rt
 assert "SHARED.services.cache_ops.chooseBookToCache(self)" in rt
 assert "SHARED.services.cache_ops.downloadBookToDevice(self, book)" in rt
@@ -63,7 +63,7 @@ assert "SHARED.services.cache_ops.doCacheBook(self, book)" in co
 assert "SHARED.services.cache_ops._refreshShelvesAfterRemove(self, book, fresh)" in rm
 
 # 4) 服务总数为 19 且包含 cache_ops
-all_prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]
+all_prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]
 svc = set()
 for p in all_prod:
     svc |= set(re.findall(r"SHARED\.services\.([a-z_]+)\s*=", p.read_text(encoding="utf-8")))
@@ -73,7 +73,7 @@ assert "cache_ops" in svc and len(svc) >= 20, f"服务命名空间异常: {len(s
 #    已在 0.8.35 冗余清理中移除，不再保留契约断言。
 
 # 6) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/68"
 lj = "/opt/koreader/lib/koreader/luajit"

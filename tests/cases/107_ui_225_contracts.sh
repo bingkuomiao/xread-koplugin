@@ -15,21 +15,21 @@ import os, sys
 plugin = os.environ["PLUGIN_SRC"]
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 225), f"版本号低于 0.6.225：{ver}"
 
-home = read("xread/home/home_screen.lua")
+home = read("home/home_screen")
 assert ('to_shelf first' in home or 'to_shelf direct' in home), "首页第一下滑未改为直进完整书架"
 assert "to_home page=" not in home, "首页仍在先翻自己的分页"
 
-panel = read("xread/panels/more_panel.lua")
+panel = read("panels/more_panel")
 assert "hide_title" in panel, "更多面板未支持标题开关"
 assert "local edge_margin = flush and 0" in panel, "贴边面板仍有外边距"
 assert "local W = flush and sw" in panel, "贴边面板未贴左右边"
 assert "edge_panel" in panel, "更多面板未支持 edge_panel 贴边模式"
 
-more = read("xread/menus/more.lua")
+more = read("menus/more")
 assert "_(\"更多设置\")" in more, "「更多」标题未改为“更多设置”"
 assert "hide_title = true" not in more, "「更多」仍在隐藏标题"
 assert "half_screen = true" in more, "「更多」未走半屏"
@@ -38,15 +38,15 @@ assert 'label = _("插件管理")' in more and "SHARED.services.boot.showBootMan
 
 # 0.6.227 起「加载管理 / 缓存管理 / 测试管理 / 更多」统一走 menu_builder 的 card_panel，
 # 贴边几何在 menu_builder 收成一处：edge=true → 无边框 / 无外边距 / 顶部对齐。
-mb = read("xread/panels/menu_builder.lua")
+mb = read("panels/menu_builder")
 assert "local edge = opts.edge == true" in mb, "card_panel 未集中处理 edge 贴边"
 assert "bordersize = edge and 0 or 2" in mb, "edge 面板仍有外框"
 assert 'align = edge and "top" or nil' in mb, "edge 面板未顶部对齐"
 assert "margin = edge and 0 or Screen:scaleBySize(12)" in mb, "edge 面板仍有外边距"
 
-update = read("xread/menus/update.lua")
-about_src = read("xread/menus/update_about.lua")
-bootm = read("xread/menus/boot_manage.lua")
+update = read("menus/update")
+about_src = read("menus/update_about")
+bootm = read("menus/boot_manage")
 assert "function api.showBootManage(self)" in update, "找不到插件管理入口"
 assert "function M.show(self)" in bootm, "找不到插件管理面板"
 boot = bootm[bootm.find("function M.show(self)"):]

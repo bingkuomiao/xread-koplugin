@@ -94,7 +94,7 @@ def check(cond, msg):
         sys.exit(1)
 
 # ---------- ① 开书进度优先级 ----------
-ob = read('xread/session/open_book.lua')
+ob = read('session/open_book')
 check('api.openBook = function(self, book, opts)' in ob, 'openBook 未接受 opts（显式目标章）')
 check('local explicit = tonumber(opts and opts.index)' in ob, 'openBook 未解析显式 index')
 check('local start = explicit or ((tonumber(book.durChapterIndex) or 0) + 1)' in ob,
@@ -115,18 +115,18 @@ check('SHARED.cancelPrefetchCurrent(book, _old_start, "cloud_newer")' in ob,
       '云端改章后未取消旧目标章的在途预取（0.7.24 P0-a）')
 
 # ---------- ② 后端地址归一化 ----------
-cl = read('xread/net/client.lua')
+cl = read('net/client')
 check('local function clean_url(url)' in cl, 'client 缺少 clean_url 收口')
 check('u = u:gsub("#/+", "/"):gsub("#", "")' in cl, 'clean_url 未把 #/ 折成 /')
 check('[#?].*$' not in cl, 'clean_url 误删 query（accessToken 挂在 query 上）')
 # 0.7.18：重复斜杠只压 path 段，query 原样保留
 check('local q = u:find("?", 1, true)' in cl and 'u:sub(1, q - 1):gsub("([^:])//+", "%1/")' in cl,
       'clean_url 仍对整串压 //（会改坏 query 参数）')
-ch = read('xread/net/client_http.lua')
+ch = read('net/client_http')
 check('url = self.clean_url(url)' in ch, '_request 未调用 clean_url')
 check('Client.clean_url = clean_url' in cl, 'clean_url 未导出（单测/排障要用）')
 
-sv = read('xread/menus/server.lua')
+sv = read('menus/server')
 check('local function split_address(addr)' in sv, 'server 缺少 split_address')
 check('s = s:gsub("#.*$", "")' in sv, 'split_address 未去掉 #/ 前端路由')
 check('if own_port ~= "" then p = own_port end' in sv, '链接自带端口未优先于端口框')
@@ -135,17 +135,17 @@ check('只填 IP 或域名' in sv, '地址校验缺少给用户看的正确写�
 check('scheme = (scheme and scheme:lower() == "https") and "https" or "http"' in sv,
       '粘贴 https 链接会被降级成 http')
 
-bk = read('xread/net/backend.lua')
+bk = read('net/backend')
 check('function api.backendAddress(self)' in bk and 's = s:gsub("#.*$", ""):gsub("/+$", "")' in bk,
       'backendAddress 未做最小归一化')
 check('s = s:gsub("#.*$", "")                    -- 0.7.13' in bk,
       'display_address 仍会把 #/ 显示给用户')
 
-dg = read('xread/core/diag.lua')
+dg = read('core/diag')
 check('http://192.168.31.65:7777' in dg, '诊断上传兜底地址未跟进当前后端')
 
 # ---------- ③ 点击穿透护栏 ----------
-up = read('xread/uikit/ui_primitives.lua')
+up = read('uikit/ui_primitives')
 check('local function cross_tap_blocked(gx, gy, now)' in up, '缺少跨控件点击去重')
 check('local CROSS_TAP_WINDOW = 0.15' in up, '跨控件去重窗口不是 0.15s')
 check('if Idle.frame() ~= LAST_TAP.frame then return false end' in up,
@@ -159,7 +159,7 @@ check(up.index('cross_tap_blocked(gx, gy, now)') < up.index('self._tap_block_unt
       '去重必须早于单控件 debounce')
 
 # ---------- ④ [ERR] 不双写 ----------
-sl = read('xread/core/settings_log.lua')
+sl = read('core/settings_log')
 check('log_tap.last_write = { body = tostring(body or text), at = os.time() }' in sl,
       'log_append 未记录刚写入的正文（无法判双写）')
 check('and tostring(last.body or ""):find(body, 1, true) then' in sl,
@@ -167,7 +167,7 @@ check('and tostring(last.body or ""):find(body, 1, true) then' in sl,
 check('log_append(string.format("%s [%s] %s",\n                            os.date("[%m-%d %H:%M:%S]"), kind, body), body)' in sl,
       'logger 通道未把正文交给 log_append（去重键缺失）')
 
-er = read('xread/core/err.lua')
+er = read('core/err')
 check('local function is_net_failure(text)' in er, '缺少网络类失败判定')
 check('local function dup_count_of(sig, now)' in er, '去重仍是单槽（应改成 sig 小表）')
 check('local last_sig, last_at, dup_count' not in er, '旧单槽去重残留')

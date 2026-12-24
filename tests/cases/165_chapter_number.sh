@@ -92,13 +92,13 @@ import sys, re
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = __import__("xread_contract").resolve_path("xread/book/catalog_view.lua", root).read_text(encoding="utf-8")
+cv = __import__("xread_contract").resolve_path("book/catalog_view", root).read_text(encoding="utf-8")
 assert 'require("xread.core.chapter_no")' in cv, "catalog_view 没有接统一章号模块"
 assert "CatalogView.chapterPos(chapters, dur + 1, total)" in cv, "目录左栏「已读 N/M」没走 chapterPos"
 assert "CatalogView.totalNo(chapters" in cv, "目录页头总数没走 totalNo"
 assert "CatalogView.chapterLabel(ch.title)" in cv, "目录行标题没归一章号"
 
-hero = __import__("xread_contract").resolve_path("xread/home/hero_info.lua", root).read_text(encoding="utf-8")
+hero = __import__("xread_contract").resolve_path("home/hero_info", root).read_text(encoding="utf-8")
 # 0.7.17：原断言写的是 `"dur + 1)" in hero`，但 0.6.297 起源码就是
 # `chapterPos(hero_chapters, dur + 1, total)` —— 子串带右括号永远匹配不上，
 # 本用例自那时起就挂在静态段（和 TC-48 一样属于「改了没复跑」的欠账）。
@@ -112,7 +112,7 @@ for rel, needle in (("xread/quick/reader_page.lua", "CatalogView.posLabel("),
                     ("xread/reader/reader_toolbar_ui.lua", "posLabel(chapters, index, total, SHARED.is_comic)")):
     txt = (root / rel).read_text(encoding="utf-8")
     assert needle in txt, f"{rel} 丢了 posLabel 调用"
-tb = __import__("xread_contract").resolve_path("xread/reader/reader_toolbar_ui.lua", root).read_text(encoding="utf-8")
+tb = __import__("xread_contract").resolve_path("reader/reader_toolbar_ui", root).read_text(encoding="utf-8")
 assert "xread.book.catalog_view" not in tb, "正文工具栏又直连 book.catalog_view"
 assert 'require("xread.core.chapter_no")' in tb, "正文工具栏未走统一章号模块"
 PY

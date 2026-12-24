@@ -31,7 +31,7 @@ def bad(msg):
     sys.exit(0)
 
 # ① updateShelfProgress 必须支持第 4 参数 chapters，并用统一章号模块计算
-mc = read("xread/cache/meta_cache.lua")
+mc = read("cache/meta_cache")
 if 'require("xread.core.chapter_no")' not in mc:
     bad("meta_cache 未接入统一章号模块")
 if "when_ts, chapters)" not in mc:
@@ -64,7 +64,7 @@ for rel, needle in points.items():
         bad("%s 的进度落盘没有传 chapters" % rel)
 
 # ④ hero 优先读落盘字段，门禁是 durChapterNoAt==dur，且保留 chapterPos 回退分支
-hero = read("xread/home/hero_info.lua")
+hero = read("home/hero_info")
 if "tonumber(hero_book.durChapterNoAt) == dur" not in hero:
     bad("hero 未校验 durChapterNoAt==dur（云同步改章会错配）")
 if "landed_no or CatalogView.chapterPos" not in hero:

@@ -12,11 +12,11 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
-up = read("xread/menus/update.lua")
-boot = read("xread/menus/boot_manage.lua")
-jobs = read("xread/menus/update_jobs.lua")
-main = read("main.lua")
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+up = read("menus/update")
+boot = read("menus/boot_manage")
+jobs = read("menus/update_jobs")
+main = read("main")
 
 # 1) 更新检查/安装子进程作业独立成模块，且保持依赖倒置（不直接 require 内部模块）
 assert 'require("xread.menus.update_jobs").setup{' in up, "update 未装配 update_jobs"
@@ -29,7 +29,7 @@ for old in ("local function cancel_about_fetch(", "local function update_result_
             "local function update_check_failure_text(", "local function childApplyUpdate(",
             "local function runUpdateInstallAsync("):
     assert old not in up, f"update.lua 仍残留旧作业函数 {old}"
-about = read("xread/menus/update_about.lua")
+about = read("menus/update_about")
 for call in ("UpdateJobs.cancelAboutFetch(self)", "UpdateJobs.resultPath()",
              "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)",
              "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)",
@@ -45,7 +45,7 @@ assert "SHARED.services.pinlock.ui_state()" in boot and "SHARED.services.pinlock
 
 # 3) 未使用依赖清理后的架构边界与行数护栏
 assert "local Trapper      = require(\"ui/trapper\")" not in main, "main 未清理未使用 Trapper"
-prod = list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua", plugin / "_meta.lua"]
+prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin), __import__("xread_contract").resolve_path("_meta", plugin)]
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == int(__import__("os").environ["XREAD_PROD_FILES"]) and lines <= int(__import__("os").environ["XREAD_PROD_LINES_CEILING"]), f"生产行数异常: {len(prod)} 文件 / {lines} 行"
 svc = set()

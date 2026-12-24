@@ -14,18 +14,18 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-upd = read("xread/menus/update.lua")
-bootm = read("xread/menus/boot_manage.lua")
+upd = read("menus/update")
+bootm = read("menus/boot_manage")
 assert "function api.refreshHomeForShelfLayout(self)" in upd, "缺少首页布局即时刷新方法"
 assert "SHARED.services.boot.refreshHomeForShelfLayout(self)" in bootm, "布局切换回调未调用首页即时刷新"
 idx = bootm.find("SHARED.services.boot.refreshHomeForShelfLayout(self)")
 assert idx > 0 and "refreshBootManage()" in bootm[idx:idx + 220], "布局切换后未局部刷新插件管理"
 assert "Repaint.close(dialog)\n                    UIManager:nextTick(function()\n                        SHARED.services.boot.refreshHomeForShelfLayout(self)" not in bootm, "布局切换仍关闭重开插件管理"
 
-layout = read("xread/home/layout.lua")
+layout = read("home/layout")
 assert "force_cols" in layout, "_grid_geometry 未支持固定列数基线"
 assert layout.count("self:_grid_geometry(m, shelf_w, shelf_grid_h, #books, 2, 4)") == 1, "横屏 hero 封面未固定 4列×2行基线"
 assert layout.count("self:_grid_geometry(m, w, shelf_grid_h, #books, 2, 4)") == 1, "竖屏 hero 封面未固定 4列×2行基线"

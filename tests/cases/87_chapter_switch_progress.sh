@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 # 0.6.287：切章链路已搬进 xread/session/open_chapter.lua
-main = (__import__("xread_contract").resolve_path("xread/session/open_chapter.lua", root)).read_text(encoding="utf-8")
-toast = __import__("xread_contract").resolve_path("xread/panels/progress_toast.lua", root).read_text(encoding="utf-8")
+main = (__import__("xread_contract").resolve_path("session/open_chapter", root)).read_text(encoding="utf-8")
+toast = __import__("xread_contract").resolve_path("panels/progress_toast", root).read_text(encoding="utf-8")
 
 assert "api._beginChapterSwitch = function(self, book, chapters, index)" in main, "缺少切章进度入口"
 assert "local toast_delay = is_comic and 1.2 or 0.15" in main, "漫画/小说延迟分支缺失（漫画 1.2s 才提示，小说 0.15s）"

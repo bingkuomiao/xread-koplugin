@@ -11,10 +11,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号未推进"
 
-ui = read("xread/reader/reader_toolbar_ui.lua")
+ui = read("reader/reader_toolbar_ui")
 assert "{ x = 0, y = 3/8, w = 1, h = 1/4, act = 0 }" in ui, "中部呼出区未调整为 1/4"
 assert "{ x = 0, y = 2/5, w = 1, h = 1/5, act = 0 }" not in ui, "仍残留 1/5 中部呼出区"
 assert "{ x = 0, y = 2/5, w = 1, h = 1/3, act = 0 }" not in ui, "仍残留 1/3 中部呼出区"
@@ -23,14 +23,14 @@ assert 'label = _("字号"), value = fontLabel(), direct = true' in ui, "字号�
 assert 'label = _("行距"), value = spacingLabel(), direct = true' in ui, "行距入口未走 direct 直达"
 assert 'Repaint.cancel("reader.switch.settle1")' not in ui, "仍依赖工具栏单点取消 settle"
 
-rp = read("xread/uikit/repaint.lua")
+rp = read("uikit/repaint")
 assert "input_frame" in rp and "st.frame ~= nil and input_frame() ~= st.frame" in rp, "full_if_changed 缺少输入帧变化防护"
 
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("uikit/reader_toolbar")
 assert '_xread_skip_transition = true' in tb, "Toolbar 直达链路缺少跳过 after_close 标记"
 assert 'DialogTransition.cancel_pending(); Repaint.cancel_paint("dialog.restore")' in tb, "直达链路未清理挂起的旧画面恢复"
 
-fh = read("xread/feature/feature_home.lua")
+fh = read("feature/feature_home")
 assert "if home and top and top ~= home then" in fh, "首页菜单关闭延迟全刷缺少前台遮挡防护"
 
 lj = "/opt/koreader/lib/koreader/luajit"

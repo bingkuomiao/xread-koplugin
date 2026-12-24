@@ -11,22 +11,22 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-upd = read("xread/menus/update.lua")
+upd = read("menus/update")
 assert 'xread.home' not in upd, "menus/update 仍直接依赖 home 层"
 assert "local function home_shown(self)" in upd and "self._home_view" in upd, "update 未改查 self._home_view"
 assert upd.count("home_shown(self)") == 3, "update 的首页显示判断未全部替换"
 assert "MiuiHome" not in upd, "update 仍残留 MiuiHome 引用"
 
-home = read("xread/home/home_screen.lua")
+home = read("home/home_screen")
 assert 'xread.panels.wifi_info' not in home, "home_screen 仍直接 require panels.wifi_info"
 assert "env.Ctx.WifiInfo.show()" in home, "home_screen 未经 Ctx 注入获取 WifiInfo"
 
-main = read("main.lua")
+main = read("main")
 assert 'WifiInfo = require("xread.panels.wifi_info")' in main, "组合根 main 未注入 WifiInfo"
-host = read("xread/core/plugin_host.lua")
+host = read("core/plugin_host")
 assert 'deps = { "XRead", "SHARED", "BackendProbe", "Ctx" }' in host, "feature_home 依赖声明缺少 Ctx"
 
 t243 = (root.parent / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding="utf-8")

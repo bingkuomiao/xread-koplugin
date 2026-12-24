@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-card = read("xread/uikit/dialog_card.lua")
+card = read("uikit/dialog_card")
 assert "self._xread_refresh_mode = Repaint.panel_mode()" in card, "Card 未记录 panel_mode"
 assert 'Repaint.setDirty("all", mode or "ui", rect)' in card, "Card 重建未支持可配置模式"
 set_content = card[card.index("function Card:setContent"):card.index("function Card:setText")]
@@ -25,20 +25,20 @@ assert "Repaint.panel_mode()" in hide_btn, "hideButtons 未用 panel_mode 清底
 set_text = card[card.index("function Card:setText"):card.index("function Card:buttonCenter")]
 assert 'Repaint.panel_mode()' in set_text and '"ui"' in set_text, "setText 未按高度变化切换清底模式"
 
-mb = read("xread/panels/message_box.lua")
+mb = read("panels/message_box")
 assert "show_mode = box._xread_refresh_mode" in mb, "MessageBox 上屏未沿用 Card 模式"
 assert "repaint_mode = box._xread_refresh_mode" in mb, "MessageBox 清底未沿用 Card 模式"
 assert mb.count("repaint_mode = box._xread_refresh_mode") == 2, "toast 通道未沿用 Card 模式"
-pt = read("xread/panels/progress_toast.lua")
+pt = read("panels/progress_toast")
 assert "show_mode = card._xread_refresh_mode" in pt, "ProgressToast 上屏未沿用 Card 模式"
 assert "repaint_mode = card._xread_refresh_mode" in pt, "ProgressToast 清底未沿用 Card 模式"
 
-main = read("main.lua")
+main = read("main")
 for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sensor_enabled",
               "onToggleHallSensor", "hasHallSensor"):
     assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"

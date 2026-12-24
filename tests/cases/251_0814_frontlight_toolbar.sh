@@ -12,11 +12,11 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 assert not __import__("xread_contract").resolve_path("xread/menus/frontlight.lua", plugin).exists(), "前光旧模块未并入 core/activity_status"
 
-ui = read("xread/reader/reader_toolbar_ui.lua")
+ui = read("reader/reader_toolbar_ui")
 assert "ActivityStatus.frontlight_state()" in ui, "正文工具栏未探测前光状态"
 assert "ActivityStatus.frontlight_toggle()" in ui, "正文工具栏未接入前光开关"
 assert "LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading)" in ui, "正文工具栏未识别本地书"
@@ -31,7 +31,7 @@ assert "enabled = light ~= nil" in block, "无前光机型未禁用前光按钮"
 assert 'icon = "sync", label = _("书源"), enabled = not is_local_book' in block, "本地书书源按钮未保留并置灰"
 assert "if not is_local_book then\n        device_actions" not in block, "本地书仍在隐藏书源按钮"
 
-tb = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
+tb = read("uikit/reader_toolbar") + read("uikit/reader_toolbar_content")
 assert "entry.active == true and entry.icon_on" in tb and "entry.icon_off" in tb, "工具栏未按 active 切换前光开关图标"
 assert "local item_w = math.floor(width / 5)" in tb, "设备行未按 5 列布局"
 assert "if count >= 5 then item_w = math.floor(width / count) end" in tb, "5 项时未按整行等分"
@@ -44,7 +44,7 @@ gap = (width - item_w * 5) // 4
 centers_bottom = [x + i * (item_w + gap) + item_w / 2 for i in range(5)]
 assert centers_top == centers_bottom, f"五按钮列中心未对齐: {centers_top} != {centers_bottom}"
 
-for p in list(plugin.rglob("*.lua")) + [plugin / "main.lua"]:
+for p in list(plugin.rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]:
     text = p.read_text(encoding="utf-8", errors="ignore")
     assert "xread.menus.frontlight" not in text, f"{p.relative_to(plugin)} 仍引用旧前光模块"
 

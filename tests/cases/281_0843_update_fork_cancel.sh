@@ -11,10 +11,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-aa = read("xread/net/async_http.lua")
+aa = read("net/async_http")
 for token in (
     "function Async.cancel(req)",
     "req.cancelled = true",
@@ -25,8 +25,8 @@ for token in (
 ):
     assert token in aa, "async_http 取消失效: %s" % token
 
-up = read("xread/menus/update.lua") + read("xread/menus/update_about.lua")
-jobs = read("xread/menus/update_jobs.lua")
+up = read("menus/update") + read("menus/update_about")
+jobs = read("menus/update_jobs")
 for token in (
     "function api.cancelAboutFetch(self)",
     "if req and D.AsyncHttp and type(D.AsyncHttp.cancel) == \"function\" then",

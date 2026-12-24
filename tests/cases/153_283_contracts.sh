@@ -20,13 +20,13 @@ root = sys.argv[1]
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-agg = read("xread/feature/feature_quick_actions.lua")
+agg = read("feature/feature_quick_actions")
 lines = agg.count("\n") + 1
 assert lines <= 60, f"装配层 {lines} 行，超过 60"
 assert "Chapter" not in agg
 for mod in ("local_books", "reading_ops", "reader_page", "comic_landing", "footer", "close"):
     assert f'require("xread.quick.{mod}").setup(env)' in agg, f"装配层缺 {mod}"
-assert 'require("xread.quick.landing")' in read("xread/quick/reader_page.lua"), \
+assert 'require("xread.quick.landing")' in read("quick/reader_page"), \
     "换章桥安装调用不在 reader_page 原位置"
 assert "M.endOfBookTailPlan" in agg and "M.listExportedBooks" in agg, "旧导出入口没转发"
 
@@ -40,7 +40,7 @@ for m in mods:
     n = src.count("\n") + 1
     assert n <= 800, f"{p} {n} 行，超过 800"
 
-turn = read("xread/quick/turn.lua")
+turn = read("quick/turn")
 assert "function M.begin(SHARED, reason)" in turn and "function M.finish(SHARED)" in turn, "换章闭环入口不对"
 for p in ("xread/quick/reader_page.lua", "xread/quick/landing.lua", "xread/quick/close.lua"):
     assert "_chapter_turning = true" not in read(p), f"{p} 又出现开环直写 _chapter_turning"

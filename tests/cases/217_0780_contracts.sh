@@ -17,14 +17,14 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-up = read("xread/menus/update.lua")
-about_src = read("xread/menus/update_about.lua")
+up = read("menus/update")
+about_src = read("menus/update_about")
 about = about_src[about_src.index("function api._showAboutPanel(self)"):]
 close_and = about[about.index("local function close_and(fn)"):about.index("local Panel = InfoPanel.new")]
 assert 'Repaint.close(dialog, "defer")' not in close_and, "关于本机仍用 defer 关闭（会产生两层弹窗/残影）"
 assert "Repaint.close(dialog)" in close_and, "关于本机未走正常 Repaint.close(dialog)"
 
-bootm = read("xread/menus/boot_manage.lua")
+bootm = read("menus/boot_manage")
 boot = bootm[bootm.index("function M.show(self)"):]
 btn = boot[boot.index("local wall_btn = SegButton:new"):boot.index("row = MB.ctl_row" if "row = MB.ctl_row" in boot else "rows[#rows + 1] = MB.card({ MB.ctl_row")]
 assert 'height = seg_h' in btn, "同步按钮高度未对齐测试管理页 SegButton"
@@ -40,18 +40,18 @@ assert "box:setContent{" in conf, "升级确认未复用检查更新卡片"
 assert "MessageBox.show{" in conf, "升级确认兜底未统一走 MessageBox.show"
 assert "candidate = self._update_check_box" in conf, "未接管仍在屏的检查更新卡片"
 
-card = read("xread/uikit/dialog_card.lua")
+card = read("uikit/dialog_card")
 rebuild = card[card.index("function Card:_redrawAfterRebuild"):card.index("function Card:setContent")]
 assert "self._xread_refresh_region = self._card_rect" in rebuild, \
     "setContent 重建后未同步关闭刷新区域（关窗残留根因）"
 
-overlay = read("xread/uikit/overlay.lua")
+overlay = read("uikit/overlay")
 assert "resumed_deferred = Repaint.resume_deferred() == true" in overlay, "Overlay 未记录 defer 接手状态"
 assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_region' in overlay \
     and 'Repaint.transition_mode()' in overlay, \
     "Overlay 接手 defer 后未按旧∪新面板矩形 + transition_mode 刷新（0.7.90 防整屏反相）"
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"

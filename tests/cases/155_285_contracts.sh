@@ -53,7 +53,7 @@ for call in (
     assert call in boot, f"验收分支的关键调用丢了：{call}"
 
 # ---------- 2) main.lua 侧只剩「按需加载」 ----------
-main = read("main.lua")
+main = read("main")
 assert 'require, "dev.autotest_boot")' in main, "main 没有按需加载 dev.autotest_boot"
 assert "Boot.run({ self = self, SETTINGS_FILE = SETTINGS_FILE })" in main, \
     "main 没有把实例与设置路径交给 autotest_boot"
@@ -76,7 +76,7 @@ assert "exclude_dev=True" in build, "build_release.py 不再排除 dev/（验收
 assert "rel.startswith(\"dev/\")" in build, "build_release.py 的 dev 排除规则被改掉了"
 
 # ---------- 3) 依赖契约 ----------
-host = read("xread/core/plugin_host.lua")
+host = read("core/plugin_host")
 assert "local LOCAL_TOKENS" in host, "plugin_host 没有依赖契约表"
 sec = host.split("local LOCAL_TOKENS")[1].split("}")[0]
 tokens = re.findall(r'"(\w+)"', sec)

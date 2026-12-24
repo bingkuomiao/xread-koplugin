@@ -14,7 +14,7 @@ import os, sys
 plugin = sys.argv[1]
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-status = read("xread/core/activity_status.lua")
+status = read("core/activity_status")
 assert "function M.device_status()" in status, "缺少 device_status 统一读数"
 assert "function M.wifi_status()" in status, "缺少 wifi_status"
 assert "function M.wifi_info()" in status, "缺少 wifi_info 网络明细读数"
@@ -24,37 +24,37 @@ assert '"ffi/netinfo"' in status, "网络明细未走 KOReader ffi/netinfo"
 assert "getCapacity" in status, "电量未走 PowerDevice:getCapacity"
 
 # 0.7.66：Wi-Fi 信息弹窗只有一份实现，首页与正文共用
-wifi = read("xread/panels/wifi_info.lua")
+wifi = read("panels/wifi_info")
 assert "function M.show()" in wifi, "Wi-Fi 信息弹窗缺少 show"
 assert "function M.texts(" in wifi, "Wi-Fi 信息弹窗缺少可单测的文案组装"
 assert "function M.spec(" in wifi, "Wi-Fi 信息弹窗缺少 InfoPanel 分组描述"
 assert "InfoPanel.new(M.spec(info)):show()" in wifi, "Wi-Fi 信息弹窗没有走关于本机同款 InfoPanel"
 assert "ActivityStatus.wifi_info()" in wifi, "Wi-Fi 信息弹窗没有读 ActivityStatus.wifi_info"
 
-layout = read("xread/home/layout.lua")
+layout = read("home/layout")
 assert 'self.opts.wifi_icon or "wifi"' in layout, "首页 header 没有渲染 Wi-Fi 图标"
 assert "self.opts.battery_text" in layout, "首页 header 未渲染 battery_text"
 assert "end,self.opts.on_wifi,0)" in layout, "Wi-Fi 仍不应回退到书架快捷入口"
 assert "self.opts.wifi_text" not in layout, "首页 header 仍在顶栏渲染 SSID 文本"
 
-home = read("xread/home/home_screen.lua")
+home = read("home/home_screen")
 assert "wifi_text = dev_status.wifi_text" not in home, "首页初始 opts 仍带 wifi_text（SSID 不该进顶栏）"
 assert "battery_text = dev_status.battery_text" in home, "首页初始 opts 未带 battery_text"
 assert "on_wifi = function() env.Ctx.WifiInfo.show() end" in home, "首页 Wi-Fi 图标没有接到信息弹窗"
-ticker = read("xread/home/home_ticker.lua")
+ticker = read("home/home_ticker")
 assert "ActivityStatus.device_status()" in ticker and "updateHeader(patch)" in ticker, "首页心跳未刷新电量"
 assert "patch.wifi_text" not in ticker, "首页心跳仍在按 SSID 重排顶栏"
 
-rt = read("xread/reader/reader_toolbar_ui.lua")
+rt = read("reader/reader_toolbar_ui")
 assert "dev_status.battery_text" in rt, "正文顶栏未用真实电量"
 assert "wifi_callback = function() WifiInfo.show() end" in rt, "正文 Wi-Fi 图标没有接到信息弹窗"
 assert "wifi_label" not in rt, "正文顶栏仍传 wifi_label（SSID 不该进顶栏）"
-toolbar = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
+toolbar = read("uikit/reader_toolbar") + read("uikit/reader_toolbar_content")
 assert 'label = header.wifi_label' not in toolbar, "正文顶栏仍在显示 Wi-Fi 名称"
 assert toolbar.count('{icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function"') == 2, \
     "正文 Wi-Fi 不是纯图标（有/无蓝牙两条分支都要改）"
 
-font = read("xread/feature/feature_font.lua")
+font = read("feature/feature_font")
 assert "local FONT_SIZE_DEFAULT = 23" in font, "默认正文字号不是 23"
 
 print("device_status_contracts=1")

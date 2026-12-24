@@ -12,30 +12,30 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta.lua"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
 
 # 1) 关于本机：屏幕分辨率 -> 屏幕信息
-upd = read("xread/menus/update.lua") + read("xread/menus/update_about.lua")
+upd = read("menus/update") + read("menus/update_about")
 assert 'label = _("屏幕信息")' in upd and 'label = _("屏幕分辨率")' not in upd, "关于本机屏幕标签未改为屏幕信息"
 
 # 2) 本地书仍显示书源，且与前光一样置灰不可用
-ui = read("xread/reader/reader_toolbar_ui.lua")
+ui = read("reader/reader_toolbar_ui")
 assert 'icon = "sync", label = _("书源"), enabled = not is_local_book' in ui, "本地书书源未保留并置灰"
 assert "if not is_local_book then\n        device_actions" not in ui, "本地书仍在隐藏书源入口"
 assert "if not is_local_book then SHARED.services.reading_ops.switchBookSource(self) end" in ui, "本地书书源回调缺少兜底"
 assert "enabled = light ~= nil" in ui, "前光置灰契约被破坏"
 
 # 3) 换源确认弹窗：去掉当前阅读行并精简提示
-ops = read("xread/quick/reading_ops.lua")
+ops = read("quick/reading_ops")
 sw = ops[ops.index("function api.switchBookSource(self"):ops.index("function doSwitchBookSource(self)")]
 assert "当前阅读" not in sw, "换源确认弹窗仍显示当前阅读行"
 assert 'local msg = origin_name ~= "" and T(_("当前书源：%1"), origin_name)' in sw, "当前书源行丢失"
 assert "最多尝试 5 个启用文字书源查找本书并定位当前章节，未找到则保留当前书源。" in sw, "换源提示未精简"
 
 # 4) 「知道了」点击立即关闭，不走 0.18s 延时定时器
-pt = read("xread/panels/progress_toast.lua")
+pt = read("panels/progress_toast")
 assert '{ text = _("知道了"), bold = true, immediate = true }' in pt, "知道了按钮未启用即时关闭"
-dc = read("xread/uikit/dialog_card.lua")
+dc = read("uikit/dialog_card")
 assert "immediate = false," in dc and "if self.immediate then" in dc, "CardButton 缺少即时回调分支"
 assert "immediate = btn.immediate == true" in dc, "按钮 immediate 未传入 CardButton"
 assert "if btn.immediate then UIManager:forceRePaint() end" in dc, "即时关闭后未强制上屏"
@@ -44,16 +44,16 @@ assert tap.index("if self.immediate then") < tap.index("Timer.fire("), "即时�
 assert "BTN_PRESS_FEEDBACK_DELAY" in tap, "普通按钮按压反馈被破坏"
 
 # 5) 首页「我的书架 共 N 本」数量小字恢复灰色，与本地书架一致
-cards = read("xread/home/cards.lua") + read("xread/home/cards_hero.lua")
+cards = read("home/cards") + read("home/cards_hero")
 seg = cards[cards.index("local function section_header"):cards.index("local function notice_strip")]
 assert 'face = Tokens.tf("list.meta"), fgcolor = Blitbuffer.COLOR_GRAY_6' in seg, "我的书架数量小字未恢复灰色"
 assert "muted     = Blitbuffer.COLOR_BLACK" in cards, "首页其它辅助信息纯黑回退"
-full = read("xread/uikit/full_shelf_view.lua")
+full = read("uikit/full_shelf_view")
 assert 'face = Tokens.tf("list.header_count"), fgcolor = Blitbuffer.COLOR_GRAY_6' in full, "本地书架数量灰色基准被破坏"
 
 # 6) 仪表盘「本周阅读」前加与 hero 最近阅读一致的黑块竖条
-lay = read("xread/home/layout.lua") + read("xread/home/layout_dashboard.lua")
-dash_src = read("xread/home/layout_dashboard.lua")
+lay = read("home/layout") + read("home/layout_dashboard")
+dash_src = read("home/layout_dashboard")
 dash = dash_src[dash_src.index("local function dashboard_stats_card"):]
 assert "local caption_widget" in dash and "caption_text = TextWidget:new" in dash, "本周阅读标题未改为带图标行"
 assert "background = Blitbuffer.COLOR_GRAY_4" in dash, "本周阅读竖条颜色未与最近阅读一致"
@@ -64,15 +64,15 @@ assert "background = INK.current" in hero and "current   = Blitbuffer.COLOR_GRAY
 assert "local mark_w = UiScale.dp(3, 2, 4)" in cards and "local mark_h = UiScale.dp(10, 9, 13)" in cards, "最近阅读竖条尺寸基准改变"
 
 # 7) 段落缩进自动纠正：HTML 段落统一由 CSS 2em 控制，源文本自带的半角/全角缩进先剔除
-lu = read("xread/core/local_util.lua")
+lu = read("core/local_util")
 assert "local function trimUnicodeSpaces(s)" in lu, "缺少段首空白自动纠正函数"
 assert "line = trimUnicodeSpaces(line)" in lu, "textToHtmlParas 未调用段首空白自动纠正"
 assert "p { text-indent: 2em; margin: 0; }" in lu, "统一 2em 段落缩进 CSS 被破坏"
-fbs = read("xread/feature/feature_book_settings.lua")
+fbs = read("feature/feature_book_settings")
 assert "p { text-indent: 0 !important; }" in fbs, "关闭段落缩进样式被破坏"
 
 # 8) 目录管理设置：正文设置新增「目录管理」区域与两种方向（radio 样式），目录滑动按设置执行
-bsp = read("xread/panels/book_settings_panel.lua")
+bsp = read("panels/book_settings_panel")
 assert 'groupTitle(_("目录管理"))' in bsp, "设置页缺少目录管理区域"
 for txt in ('_("上滑翻页")', '_("下滑翻页")'):
     assert txt in bsp, f"缺少目录管理选项文案：{txt}"
@@ -80,10 +80,10 @@ assert 'setLabel((up and "● " or "○ ") .. _("上滑翻页"))' in bsp, "目�
 assert 'setLabel((not up and "● " or "○ ") .. _("下滑翻页"))' in bsp, "目录管理次行选中态未更新"
 assert "setSelected(up)" in bsp and "setSelected(not up)" in bsp, "目录管理选中行未同步灰底"
 assert 'saveSetting(self, "catalog_swipe", mode)' in bsp, "目录管理设置未持久化"
-cv = read("xread/book/catalog_view.lua")
+cv = read("book/catalog_view")
 assert "swipe_reverse = false" in cv, "CatalogView 缺少目录反向滑动开关"
 assert 'if self.swipe_reverse == true then step = -step end' in cv, "目录滑动未按方向设置计算翻页"
-hc = read("xread/host/catalog.lua")
+hc = read("host/catalog")
 assert 'getSetting(self, "catalog_swipe", "up_prev")' in hc and '== "down_prev"' in hc, "目录页打开时未读取目录翻页设置"
 
 lj = "/opt/koreader/lib/koreader/luajit"

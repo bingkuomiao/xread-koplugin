@@ -14,16 +14,16 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-night = read("xread/reader/reader_night.lua")
+night = read("reader/reader_night")
 assert "GLOBAL_NIGHT_EPOCH" in night, "缺少全局夜晚 epoch"
 assert "xread_book_night_epoch" in night, "书级夜晚未记录 epoch"
 assert 'G_reader_settings:saveSetting(BOOK_NIGHT_MAP, {})' in night, "全局夜晚切换未清理书级覆盖"
 assert "epoch_now" in night and "me == epoch_now" in night, "bookNightOn 未按 epoch 过滤陈旧书级覆盖"
 
-close = read("xread/quick/close.lua")
+close = read("quick/close")
 assert "local function ensureFileManagerBase(ui, file)" in close, "缺少 FileManager 底座补齐函数"
 assert "ensureFileManagerBase(ui, doc_file)" in close, "closeBookToHome 未调用底座补齐"
 assert 'base_ui fm=%s fm_shown=%s action=%s reader=%s' in close, "缺少底座补齐日志"

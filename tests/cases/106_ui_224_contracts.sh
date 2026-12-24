@@ -13,27 +13,27 @@ from pathlib import Path
 root = Path(sys.argv[1])
 
 def read(rel):
-    if rel.endswith("home/home_view.lua"):
+    if __import__("xread_contract").resolve_rel(rel).endswith("home/home_view.lua"):
         hdir = __import__("xread_contract").resolve_path("xread/home", root)
         return (__import__("xread_contract").read_text(rel, root) + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(hdir.glob("*.lua"))))
-    if rel.endswith("feature_quick_actions.lua"):
+    if __import__("xread_contract").resolve_rel(rel).endswith("feature_quick_actions.lua"):
         qdir = __import__("xread_contract").resolve_path("xread/quick", root)
         return (__import__("xread_contract").read_text(rel, root) + "\n"
                 + "\n".join(p.read_text(encoding="utf-8") for p in sorted(qdir.glob("*.lua"))))
     return __import__("xread_contract").read_text(rel, root)
 
-more = read("xread/menus/more.lua")
-panel = read("xread/panels/more_panel.lua")
-modal = read("xread/uikit/modal.lua")
-main = read("main.lua")
-test = read("xread/menus/test.lua")
-diag = read("xread/core/diag.lua")
-update = read("xread/menus/update.lua")
-quick = read("xread/feature/feature_quick_actions.lua")
-home = read("xread/home/home_screen.lua")
-home_view = read("xread/home/home_view.lua")
-meta = read("_meta.lua")
+more = read("menus/more")
+panel = read("panels/more_panel")
+modal = read("uikit/modal")
+main = read("main")
+test = read("menus/test")
+diag = read("core/diag")
+update = read("menus/update")
+quick = read("feature/feature_quick_actions")
+home = read("home/home_screen")
+home_view = read("home/home_view")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 225), f"版本号低于 0.6.225：{ver}"
 
@@ -68,7 +68,7 @@ assert ("Paths.debugLogPath()" in test or "self:debugLogPath()" in test), \
 
 # 3) 进度卡三段式统一「知道了」，点击后静默继续
 # 0.6.287：切章链路已搬进 xread/session/open_chapter.lua
-open_ch = read("xread/session/open_chapter.lua")
+open_ch = read("session/open_chapter")
 assert "ack = true" in open_ch.split("api._beginChapterSwitch = function(self, book, chapters, index)", 1)[1].split("api.openAtChapter = function(self, book, chapters, index, after_open, land)", 1)[0], "切章进度卡未开启 ack"
 assert "ack = true" in quick.split("正在切换书源", 1)[1].split("local pos", 1)[0], "切源进度卡未开启 ack"
 assert "ack = true" in update.split("正在下载更新包", 1)[1].split("local changed", 1)[0], "更新进度卡未开启 ack"

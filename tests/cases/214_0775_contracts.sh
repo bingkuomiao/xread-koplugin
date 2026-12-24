@@ -15,9 +15,9 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-paths = read("xread/core/paths.lua")
-main = read("main.lua")
-meta = read("_meta.lua")
+paths = read("core/paths")
+main = read("main")
+meta = read("_meta")
 
 # 1) paths.lua：wallpaperDir 是统一根下的单一出口
 assert "function M.wallpaperDir()" in paths, "paths.lua 未定义 M.wallpaperDir()"

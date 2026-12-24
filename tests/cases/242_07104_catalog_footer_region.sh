@@ -11,10 +11,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-cv = read("xread/book/catalog_view.lua")
+cv = read("book/catalog_view")
 for token in (
     'local Pager = require("xread.uikit.pager")',
     "Pager.footer(L.screen_w, L.footer_h, self.page, page_count,",
@@ -34,7 +34,7 @@ assert 'self._page_info_text = footer_bar[2] and footer_bar[2][1]' in cv, "页�
 assert "w = L.screen_w, h = L.footer_h" not in cv, "目录底栏仍在整条/整屏宽度刷新"
 assert 'Repaint.setDirty(self, "ui", footer_region)' not in cv, "目录翻页仍刷新整条底栏"
 assert "function CatalogView:setPage(new_page, new_order)" in cv
-btn = read("xread/uikit/ui_primitives.lua")
+btn = read("uikit/ui_primitives")
 assert 'UIManager:widgetRepaint(self, self.dimen.x, self.dimen.y)' in btn, "自定义按钮点击未重绘自身"
 assert 'Repaint.setDirty(nil, "ui", self.dimen:copy())' in btn, "自定义按钮点击未按局部区域刷新"
 assert 'UIManager:setDirty(self, "ui")' not in btn, "自定义按钮点击仍整窗标脏"

@@ -16,14 +16,14 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-settings = read("xread/menus/settings.lua")
+settings = read("menus/settings")
 assert "休眠管理" not in settings, "首页设置页仍残留休眠管理"
 assert "AutoSleep" not in settings, "首页设置页仍 require AutoSleep"
 
-upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
+upd = read("menus/update") + "\n" + read("menus/boot_manage")
 for token in (
     "休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idle_minutes",
     "AutoSleep.set_cover_enabled", "IDLE_OPTIONS = { 0, 1, 5, 15, 30 }",
@@ -34,7 +34,7 @@ assert "{ 0, 5, 10, 15, 30 }" not in upd, "自动休眠仍包含 10 分钟选项
 opt_line = next(l for l in upd.splitlines() if "IDLE_OPTIONS =" in l)
 assert "10" not in opt_line, "自动休眠选项行仍含 10 分钟"
 
-sleep = read("xread/menus/autosleep.lua")
+sleep = read("menus/autosleep")
 for token in (
     "M.DEFAULT_IDLE_MINUTES = 15",
     "function M.normalize_minutes(value)",
@@ -49,10 +49,10 @@ for token in (
     assert token in sleep, "autosleep 缺少 0.7.91 契约: %s" % token
 assert "M.DEFAULT_IDLE_MINUTES = 10" not in sleep, "默认自动休眠仍为 10 分钟"
 
-local_books = read("xread/quick/local_books.lua")
+local_books = read("quick/local_books")
 assert "layout_mode = SHARED.services.settings_log.shelfLayoutMode(self)" in local_books, "本地书架未跟随书架布局设置"
 
-mp = read("xread/panels/more_panel.lua")
+mp = read("panels/more_panel")
 for token in (
     "local function panel_alive(w)",
     "UIManager:isWidgetShown(w)",

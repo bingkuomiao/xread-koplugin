@@ -104,11 +104,11 @@ def check(cond, msg):
         sys.exit(1)
 
 # ---------- ① 连接状态：唯一写入口 ----------
-asf = read('xread/core/activity_status.lua')
+asf = read('core/activity_status')
 check('function M.setConnecting()' in asf, '状态通道缺少「连接中」入口')
 check('base, network_ready = text, nil' in asf, 'setConnecting 未把联通标志置回未知')
 
-bk = read('xread/net/backend.lua')
+bk = read('net/backend')
 check('function api.pushConnStatus(self, ready)' in bk, 'backend 缺少 pushConnStatus 唯一写入口')
 check('self._health_ok = ready and true or false' in bk, 'pushConnStatus 未同步首页重建用的 _health_ok')
 check('ActivityStatus.setBase(ActivityStatus.statusText(ready), ready)' in bk,
@@ -118,7 +118,7 @@ check('api.pushConnStatus(self, true)' in bk, '探活通过未纠正顶部')
 check(bk.index('api.pushConnStatus(self, false)') < bk.index('if type(opts.on_fail)'),
       'quiet 失败路径仍未纠正顶部')
 
-ht = read('xread/home/home_ticker.lua')
+ht = read('home/home_ticker')
 check('if rounds % 4 == 1 or self._health_ok ~= true then' in ht,
       '首页心跳仍是固定 4 分钟一轮（断线恢复要等 4 分钟）')
 check('local delay = (self._health_ok == false) and 25 or next_tick_delay()' in ht,
@@ -134,43 +134,43 @@ check('function api.flushConnStatus(self, reason)' in bk, 'backend 缺少 flushC
 check('if self._health_ok ~= true and not self._conn_pending then' in bk,
       '关页补推时未顺手真探一次（仍是等定时检测）')
 
-acct = read('xread/menus/account.lua')
+acct = read('menus/account')
 check('Shared.services.backend.flushConnStatus(self, "account_page")' in acct, '账号页关闭未补推顶栏状态')
 check('api.refreshConnStatus(self, "login_fail")' in bk, '登录失败未区分「密码错」与「连不上」')
 check(bk.index('api.pushConnStatus(self, true)') < bk.index('Timer.fire("net", 0.35'),
       '登录成功未立刻写「已连接」（要等书架回填才变）')
 
-st = read('xread/menus/settings.lua')
+st = read('menus/settings')
 check('SHARED.services.backend.flushConnStatus(self, "settings_page")' in st, '设置页关闭未补推顶栏状态')
 
-sv = read('xread/menus/server.lua')
+sv = read('menus/server')
 check('SHARED.services.backend.refreshConnStatus(self, "server_save", function(ok, reason)' in sv,
       '地址保存未走统一探活入口')
 check('SHARED.services.backend.flushConnStatus(self, "server_page")' in sv, '地址页关闭未补推顶栏状态')
 check('BackendProbe.check' not in sv, '地址页仍自带一条探活路径（与统一入口重复）')
 
-mn = read('main.lua')
+mn = read('main')
 check('ActivityStatus = ActivityStatus,' in mn, 'main 未把 ActivityStatus 注入 backend')
 # 0.7.14 真机踩过：注入写进 mount_features 而不是 mount_core，backend 是 CORE_SPECS，
 # 缺键直接装配失败——插件整个不加载，模拟器停在 FileManager（24 超时才暴露）。
 check(mn.index('mount_core{') < mn.index('ActivityStatus = ActivityStatus,')
       < mn.index('mount_features{'),
       'ActivityStatus 注入位置不在 mount_core（backend 是 CORE_SPECS，会装配失败）')
-tst = read('xread/menus/test.lua')
+tst = read('menus/test')
 check('Shared.services.backend.testConnection(self' in tst and 'api.pushConnStatus(self, false)' in bk, '测试连接失败未纠正顶部')
 
-ph = read('xread/core/plugin_host.lua')
+ph = read('core/plugin_host')
 check('"ActivityStatus"' in ph,
       'backend 的依赖声明未包含 ActivityStatus')
 
 # ---------- ② 加载牌：标题能改、开书会改 ----------
-cp = read('xread/reader/comic_plate.lua')
+cp = read('reader/comic_plate')
 check('function M.set_title(text)' in cp, '加载牌缺少 set_title')
 check('live.title_text = s' in cp and 'live.title:setText(s)' in cp, 'set_title 未换标题文字')
 check('live.ch_h = ts.h + ((live.sub_text or "") ~= "" and (live.gap + ss.h) or 0)' in cp,
       'set_title 未按新字重算整块高度（会按旧高度排版）')
 
-ob = read('xread/session/open_book.lua')
+ob = read('session/open_book')
 check('local plate_shown = isComic(book) and not cached_first' in ob,
       '开书未记住这一屏牌是不是自己上的')
 check('if plate_shown then' in ob and 'ComicPlate.set_title' in ob,

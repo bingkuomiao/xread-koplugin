@@ -11,16 +11,16 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 # 1) 退出 KOReader 时恢复 Kindle 状态栏 / pillow
-main = read("main.lua")
+main = read("main")
 start = main.index("function XRead:onExit()")
 block = main[start:start + 1800]
 assert "showKindleStatusBar" in block, "onExit 未恢复 Kindle 状态栏"
 assert "xread.menus.autosleep" in block, "onExit 缺少 autosleep 兜底恢复"
-sleep = read("xread/menus/autosleep.lua")
+sleep = read("menus/autosleep")
 for token in (
     "function M.show_kindle_statusbar()",
     "disableEnablePillow enable",
@@ -50,9 +50,9 @@ assert "M12 1.2v1.3" not in fl_off and "M4 4 20 20" not in fl_off, "前光关闭
 assert fl == fl_off, "frontlight.svg 未同步为关闭灯泡图标"
 for svg in (fl, fl_on, fl_off):
     assert 'viewBox="0 0 24 24"' in svg and "a6.7 6.7" in svg, "前光灯泡未加胖到统一图标体量"
-ui = read("xread/reader/reader_toolbar_ui.lua")
+ui = read("reader/reader_toolbar_ui")
 assert 'icon_on = "frontlight-on"' in ui and 'icon_off = "frontlight-off"' in ui, "前光按钮未配置开关双图标"
-tb = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
+tb = read("uikit/reader_toolbar") + read("uikit/reader_toolbar_content")
 assert "entry.active == true and entry.icon_on" in tb and "entry.icon_off" in tb, "工具栏未按 active 切换前光图标"
 
 # 3) 四格电池图标与 25% 分档
@@ -62,7 +62,7 @@ for level in range(5):
     assert bars == level, f"battery-{level}.svg 竖线数量 {bars} != {level}"
 fb = read("resources/icons/xread/battery.svg")
 assert len(re.findall(r'd="M[\d.]+ 10v4"', fb)) == 4, "battery.svg 兜底应为四条竖线"
-icon = read("xread/uikit/icon_registry.lua")
+icon = read("uikit/icon_registry")
 for token in ("if pct <= 25 then return 1 end", "if pct <= 50 then return 2 end",
               "if pct <= 75 then return 3 end", "return 4"):
     assert token in icon, "电池四格分档缺失: %s" % token

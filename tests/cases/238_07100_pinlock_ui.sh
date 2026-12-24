@@ -13,10 +13,10 @@ def read(rel): return __import__("xread_contract").read_text(rel, root)
 def runtime_allow_guard_ok(pin):
     return pin.index("runtime.allow_saver_show = true") < pin.index("Safe.probe(orig_show") < pin.index("runtime.allow_saver_show = false")
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-screen = read("xread/panels/pinlock_screen.lua")
+screen = read("panels/pinlock_screen")
 for token in (
     "WallpaperBg", "self.wallpaper_bg", "bb:blitFrom", "self.bg_bb",
     'title = tostring(self.title or _("输入密码"))', "input_placeholder",
@@ -32,7 +32,7 @@ assert "digit_btn(" not in screen, "旧版大矩形按键模板仍在"
 assert 'Repaint.setDirty(self, Repaint.panel_mode())\n' not in screen, \
     "输入刷新仍存在整屏 setDirty，会每输一位闪屏"
 
-pin = read("xread/menus/pinlock.lua")
+pin = read("menus/pinlock")
 for token in (
     "capture_bg()", "Screen.bb:copy()", "release_bg()", "bg_bb = runtime.bg_bb",
     "input_display(flow)", 'placeholder = runtime.input == ""',

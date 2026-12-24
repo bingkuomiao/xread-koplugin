@@ -56,7 +56,7 @@ def layer_of(rel):
         return parts[1]
     return None
 
-prod_files = sorted(root.glob("xread/**/*.lua")) + [root / "main.lua"]
+prod_files = sorted(root.glob("xread/**/*.lua")) + [__import__("xread_contract").resolve_path("main", root)]
 for path in prod_files:
     rel = path.relative_to(root).as_posix()
     layer = layer_of(rel)

@@ -11,15 +11,15 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 # 1) 目录样式：间隔 5，普通态与 0.8.31 对齐，底板加深；聚焦/失焦恢复正确
-ul = read("xread/uikit/layout.lua")
+ul = read("uikit/layout")
 seg = ul[ul.find("function M.catalog()"):]
 seg = seg[:seg.find("function M.quick()")]
 assert "local gap = scaled(5)" in seg, "目录项间距未收紧为 5"
-cv = read("xread/book/catalog_row.lua")
+cv = read("book/catalog_row")
 for token in (
     "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK",
     "return Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_3",
@@ -32,16 +32,16 @@ for token in (
     assert token in cv, "目录行颜色/焦点契约缺失: %s" % token
 
 # 2) 首页直返：resume_render 支持显式模式，工具栏首页传入 home_transition_mode
-rp = read("xread/uikit/repaint.lua")
+rp = read("uikit/repaint")
 assert "function M.resume_render(gen, mode_override)" in rp, "resume_render 未支持显式刷新模式"
 assert "local mode = mode_override or M.transition_mode()" in rp, "resume_render 未采用显式模式"
-tb = read("xread/uikit/reader_toolbar.lua")
+tb = read("uikit/reader_toolbar")
 assert 'direct == true and label == "首页"' in tb, "工具栏首页直返未标记页面模式"
 assert "Repaint.home_transition_mode()" in tb, "工具栏首页直返未沿用夜间 full"
 assert "Repaint.resume_render(freeze_gen, resume_mode)" in tb, "resume_render 未接收首页刷新模式"
 
 # 3) 关于页安装捕获 SHARED，避免 fetchAboutServerVersion 异步回调 nil 报错
-up = read("xread/menus/update.lua")
+up = read("menus/update")
 seg = up[up.find("install_about = function(XRead, env)"):]
 seg = seg[:seg.find("install_apply = function")]
 assert "local SHARED = env.SHARED" in seg, "install_about 未捕获 SHARED"

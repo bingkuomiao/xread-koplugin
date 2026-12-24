@@ -81,10 +81,10 @@ def need(cond, msg):
         print("FAIL: " + msg)
         sys.exit(1)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 need(__import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致")
 
-bk = read("xread/net/backend.lua")
+bk = read("net/backend")
 s = bk.index("function api._syncCredentials(self, ")
 e = bk.index("\nend\nend\nreturn M", s)
 sync_block = bk[s:e]
@@ -96,7 +96,7 @@ for token in ("SHARED.loginAsync", "SHARED.fetchShelfAsync", "still_current", "s
 need("if api.backendAddress(self) ~= addr then return end" in bk, "refreshConnStatus 未校验地址变更")
 need("function api.pushConnStatus(self, ready)" in bk, "缺少 pushConnStatus 唯一写入口")
 
-fh = read("xread/feature/feature_home.lua") + read("xread/feature/home_sync.lua")
+fh = read("feature/feature_home") + read("feature/home_sync")
 need("local function loginAsync(plugin, address, username, password, cb)" in fh, "缺少子进程异步登录入口")
 need("SHARED.loginAsync = loginAsync" in fh, "异步登录未挂到 SHARED")
 need("local function fetchShelfAsync(plugin, cb)" in fh, "fetchShelfAsync 签名被破坏")
@@ -106,20 +106,20 @@ need('deliver({ ok = false, why = "无法启动同步进程" })' in fh, "首页�
 need('deliver(false, "无法启动请求进程")' in fh, "书架拉取 fork 失败未走失败回调")
 need('finish(false, "无法启动登录进程")' in fh, "登录 fork 失败未走失败回调")
 
-hs = read("xread/home/home_screen.lua")
+hs = read("home/home_screen")
 need("return self.client:getBookshelf()" not in hs, "home_screen 仍有同步 getBookshelf 兜底")
 need("ActivityStatus.statusText(sync_ready)" in hs, "首页顶栏未走统一状态文案出口")
 
-ht = read("xread/home/home_ticker.lua")
+ht = read("home/home_ticker")
 need("probe_seq" in ht and "SHARED.services.backend.backendAddress(self) ~= probe_addr" in ht, "首页心跳未丢弃旧地址迟到探活")
 need("self._conn_pending or self._auth_switching" in ht, "首页心跳在切换登录/探活期间仍重复探活")
 
-tb = read("xread/reader/reader_toolbar_ui.lua")
+tb = read("reader/reader_toolbar_ui")
 need("client:health()" not in tb, "正文工具栏仍在 UI 线程同步 health")
 need("BackendProbe.check(addr, 2.5" in tb, "正文工具栏未知状态未改异步探活")
 need("ActivityStatus.statusText(self._health_ok)" in tb, "正文工具栏未知状态仍被强制当作已连接")
 
-sl = read("xread/menus/autosleep.lua")
+sl = read("menus/autosleep")
 need("plugin._conn_seq = (tonumber(plugin._conn_seq) or 0) + 1" in sl, "休眠未作废在飞探活")
 need('backend.refreshConnStatus(plugin, "resume' in sl, "唤醒未走统一探活入口")
 need("attempt < 3" in sl, "唤醒探活未保留前两次失败为连接中")

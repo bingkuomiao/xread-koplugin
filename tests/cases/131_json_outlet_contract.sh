@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-outlet = __import__("xread_contract").resolve_path("xread/core/json.lua", root)
+outlet = __import__("xread_contract").resolve_path("core/json", root)
 assert outlet.exists(), "缺少 xread/core/json.lua"
 src = outlet.read_text(encoding="utf-8")
 assert 'type(m.decode) == "function"' in src, "出口没有「有 decode 才算可用」判定"

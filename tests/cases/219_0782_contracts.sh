@@ -16,39 +16,39 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-settings = read("xread/core/settings_log.lua")
+settings = read("core/settings_log")
 assert "function api.shelfLayoutMode(self)" in settings, "缺少 shelfLayoutMode 设置读取入口"
 assert 'api.getSetting(self, "shelf_layout", "4x4")' in settings, "默认书架布局不是 4x4"
 assert 'v == "3x3"' in settings, "未识别 3x3 布局"
 
-upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
+upd = read("menus/update") + "\n" + read("menus/boot_manage")
 assert 'MB.group_title(_("书架布局"))' in upd, "插件管理缺少「书架布局」区域"
 assert '_("4x4布局")' in upd and '_("3x3布局")' in upd, "缺少 4x4布局 / 3x3布局 选项"
 assert '_("每页 4 行 4 列")' in upd and '_("每页 3 行 3 列")' in upd, "缺少行列说明"
 assert 'SHARED.services.settings_log.saveSetting(self, "shelf_layout", key)' in upd, "选择书架布局未持久化"
 
-lay = read("xread/uikit/layout.lua")
+lay = read("uikit/layout")
 assert "function M.shelf_grid(mode)" in lay, "缺少书架网格模式归一函数"
 assert '["3x3"] = 3' in lay, "缺少 3x3 网格尺寸"
 assert "function M.miui_shelf(num_books, mode)" in lay, "miui_shelf 未接收布局模式"
 assert "local columns, rows = M.shelf_grid(mode)" in lay, "miui_shelf 未按模式同步行列"
 
-fsv = read("xread/uikit/full_shelf_view.lua")
+fsv = read("uikit/full_shelf_view")
 assert "Layout.miui_shelf(#(self.opts.books or {}), self.opts.layout_mode)" in fsv, \
     "书架视图未使用 layout_mode"
 assert "self.perpage = columns * rows" in fsv, "每页张数未按行列计算"
 
-bsv = read("xread/book/bookshelf_view.lua")
+bsv = read("book/bookshelf_view")
 assert "Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))" in bsv, "书架分页未跟随布局设置"
 
-sui = read("xread/host/shelf_ui.lua")
+sui = read("host/shelf_ui")
 assert "layout_mode = shelf_mode" in sui, "书架视图未传入 layout_mode"
 assert sui.count("Layout.miui_shelf(#books, shelf_mode)") >= 2, "书架封面队列未跟随布局模式"
 
-cp = read("xread/cache/cover_pipeline.lua")
+cp = read("cache/cover_pipeline")
 assert "Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))" in cp, "后台补封面未跟随布局设置"
 
 lj = "/opt/koreader/lib/koreader/luajit"

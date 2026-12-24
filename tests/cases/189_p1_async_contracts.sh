@@ -18,8 +18,8 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-oc = (__import__("xread_contract").resolve_path("xread/session/open_chapter.lua", root)).read_text(encoding="utf-8")
-ob = (__import__("xread_contract").resolve_path("xread/session/open_book.lua", root)).read_text(encoding="utf-8")
+oc = (__import__("xread_contract").resolve_path("session/open_chapter", root)).read_text(encoding="utf-8")
+ob = (__import__("xread_contract").resolve_path("session/open_book", root)).read_text(encoding="utf-8")
 
 # --- open_chapter：占位先行 ---
 assert "defer_net" in oc, "缺少 defer_net 占位先行分支"

@@ -18,11 +18,11 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
 # 1) 壁纸同步严格镜像
-sync = read("xread/menus/wallpaper_sync.lua")
+sync = read("menus/wallpaper_sync")
 assert "local function removePath(p)" in sync, "缺少递归删除函数 removePath"
 assert "removePath(path)" in sync, "同步清理未调用 removePath"
 assert "result.removed = result.removed + 1" in sync, "未统计删除数量 removed"
@@ -31,9 +31,9 @@ assert "not keep[name]" in sync, "未按远端清单筛选本地多余条目"
 assert "for name in lfs.dir(dir)" in sync, "未遍历本地壁纸目录执行镜像清理"
 assert "removePath(p .. \"/\" .. name)" in sync, "子目录未递归清理"
 
-update = read("xread/menus/update.lua")
-panel = update + read("xread/menus/boot_manage.lua")
-wallpaper = read("xread/menus/update_wallpaper.lua")
+update = read("menus/update")
+panel = update + read("menus/boot_manage")
+wallpaper = read("menus/update_wallpaper")
 assert "删除 %3 张" in wallpaper and "删除多余 %3 个" not in wallpaper, "同步完成提示未改为删除 N 张"
 assert "tostring(result.removed or 0)" in wallpaper, "完成提示未读取 removed"
 assert "并删除本机多余文件" in panel, "插件管理页说明未同步严格镜像语义"
@@ -47,27 +47,27 @@ b0 = read("resources/icons/xread/battery.svg")
 assert len(re.findall(r'd="M[\d.]+ 10v4"', b0)) == 4, "battery.svg 兜底应改为四条竖线"
 
 # 3) 图标档位映射与三处接入
-icon = read("xread/uikit/icon_registry.lua")
+icon = read("uikit/icon_registry")
 assert "function Registry.batteryLevel(value)" in icon, "缺少 batteryLevel"
 assert "function Registry.batteryKey(value)" in icon, "缺少 batteryKey"
 assert "pct <= 25" in icon and "pct <= 50" in icon and "pct <= 75" in icon, "25%/50%/75% 分档阈值缺失"
 assert "battery-0" in icon or '"battery-" .. tostring(level)' in icon, "未映射到 battery-N 图标"
 
-layout = read("xread/home/layout.lua")
+layout = read("home/layout")
 assert "IconRegistry.batteryKey(battery)" in layout, "首页 header 未按电量选图标"
 assert "Ui.icon(battery_icon_key" in layout, "首页 header 未使用 battery_icon_key"
 assert "_header_battery_icon_key=battery_icon_key" in layout, "首页未记录电池图标档位"
 
-hv = read("xread/home/home_view.lua") + read("xread/home/home_view_refresh.lua")
+hv = read("home/home_view") + read("home/home_view_refresh")
 assert "battery_icon_changed" in hv, "首页电量跨档未触发布局重建"
 assert "IconRegistry.batteryKey(value)" in hv, "updateHeader 未计算新档位"
 
-tb = read("xread/uikit/reader_toolbar.lua") + read("xread/uikit/reader_toolbar_content.lua")
+tb = read("uikit/reader_toolbar") + read("uikit/reader_toolbar_content")
 assert "IconRegistry.batteryKey(header.battery_label or \"\")" in tb, "正文顶栏未按电量选图标"
 assert tb.count('icon_ref_key = "battery"') == 2, "正文两条状态栏分支未都挂电池图标引用"
 assert "Ui.set_icon(battery_ref.widget,key,battery_ref.size" in tb, "正文电量跨档未原地替换图标"
 
-ui = read("xread/uikit/ui_components.lua")
+ui = read("uikit/ui_components")
 assert "function Ui.set_icon(align_widget, value, size, opts)" in ui, "缺少 Ui.set_icon 原地替换图标"
 
 lj = "/opt/koreader/lib/koreader/luajit"

@@ -11,10 +11,10 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-sleep = read("xread/menus/autosleep.lua")
+sleep = read("menus/autosleep")
 for token in (
     "local function is_kindle_device()",
     'if type(Device.isKindle) == "function" then',

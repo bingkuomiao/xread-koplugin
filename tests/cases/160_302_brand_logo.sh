@@ -18,17 +18,17 @@ root = Path(sys.argv[1])
 
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 ver = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 302), f"版本号低于 0.6.302：{ver}"
 
-registry = read("xread/uikit/icon_registry.lua")
+registry = read("uikit/icon_registry")
 assert "function Registry.asset" in registry, "icon_registry 缺少 Registry.asset（非 svg 资源取名入口）"
 i = registry.index("function Registry.asset")
 seg = registry[i:i + 400]
 assert 'lfs.attributes(path, "mode") == "file"' in seg, "Registry.asset 没有校验文件存在"
 
-layout = read("xread/home/layout.lua")
+layout = read("home/layout")
 assert 'IconRegistry.asset("brand-x.png")' in layout, "首页标题没有接官方 logo 资源"
 assert 'title_text:match("^(.-)X(.*)$")' in layout, "首页标题没有按末尾 X 切分"
 assert 'title_prefix~="" and title_suffix==""' in layout, \
@@ -39,7 +39,7 @@ assert "if title_logo_size<=0 then" in layout, "缺少 logo 不可用时的纯�
 
 # 0.7.6 顶栏布局共用化：边长推导搬到 xread/uikit/header_spec.lua，
 # 断言跟到新位置，避免实现再搬家时假红。
-spec = read("xread/uikit/header_spec.lua")
+spec = read("uikit/header_spec")
 assert "function M.logo_size" in spec, "header_spec 缺少 logo_size 入口"
 assert 'M.measure("阅", title_face, true)' in spec, "logo 边长没有跟随中文字面大小"
 assert "height * .95" in spec, "logo 边长没有用标题行高封顶"
@@ -71,7 +71,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-seg = __import__("xread_contract").resolve_path("xread/uikit/icon_registry.lua", root).read_text(encoding="utf-8")
+seg = __import__("xread_contract").resolve_path("uikit/icon_registry", root).read_text(encoding="utf-8")
 i = seg.index("local function image_widget")
 body = seg[i:i + 700]
 assert "is_icon = true" in body, "图标链没有 is_icon（夜间会二次反色或抖动）"

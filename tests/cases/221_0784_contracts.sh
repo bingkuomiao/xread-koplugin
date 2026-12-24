@@ -15,26 +15,26 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-home = read("xread/home/home_screen.lua")
+home = read("home/home_screen")
 assert "Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))" in home, "首页未读取书架布局模式"
 assert "local per_page = shelf_cols * shelf_home_rows" in home, "首页每页数量未按布局列数×首页行数计算"
 assert "shelf_columns = shelf_cols" in home, "首页未把列数传给布局层"
 
-layout = read("xread/home/layout.lua")
+layout = read("home/layout")
 assert "self.opts and self.opts.shelf_columns" in layout, "首页网格列数未从 opts 读取"
 assert "columns ~= 3 and columns ~= 4" in layout, "首页网格列数未限定 3/4"
 
-upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
+upd = read("menus/update") + "\n" + read("menus/boot_manage")
 assert "SettingRows.segButton(Font:getFace(\"cfont\", 17))" in upd, "同步按钮字体/组件未对齐测试管理页"
 assert 'SegButton:new{' in upd and 'text = _("同步")' in upd, "同步按钮未改用 SegButton"
 assert "MB.ctl_row(wall_label, wall_btn)" in upd, "同步按钮行未改用 MB.ctl_row"
 assert "height = seg_h" in upd and "width = math.min(ctl_w, Screen:scaleBySize(120))" in upd, "同步按钮尺寸未对齐测试管理页"
 assert "local wall_btn = Button:new{" not in upd, "同步按钮仍保留旧 Button 实现"
 
-skel = read("xread/uikit/skeleton.lua")
+skel = read("uikit/skeleton")
 assert "FrameContainer" not in skel and "cards" not in skel, "加载页仍残留占位卡/竖线实现"
 assert 'IconRegistry.asset("brand-x.png")' in skel, "加载页品牌 X 未使用首页同款 brand-x.png"
 assert 'IconRegistry.widget("brand-x"' in skel and 'fallback_text = "X"' in skel, "加载页品牌 logo 未装配或缺少 X 兜底"

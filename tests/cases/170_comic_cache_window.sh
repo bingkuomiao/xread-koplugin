@@ -127,7 +127,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-s = __import__("xread_contract").resolve_path("xread/feature/cache/comic_open.lua", root).read_text(encoding="utf-8") + "\n" + __import__("xread_contract").resolve_path("xread/feature/cache/comic_open_prefetch.lua", root).read_text(encoding="utf-8")
+s = __import__("xread_contract").resolve_path("feature/cache/comic_open", root).read_text(encoding="utf-8") + "\n" + __import__("xread_contract").resolve_path("feature/cache/comic_open_prefetch", root).read_text(encoding="utf-8")
 checks = {
     "配置读取": 'getSetting(self, "comic_chapters"' in s,
     # 0.7.15：窗口形状下沉到 json_cache.window(kind="issue")，comic_cache 转供，
@@ -152,7 +152,7 @@ checks = {
     "话号双格式归一": "local function idx_of(v)" in s
         and "if type(v) == \"table\" then return tonumber(v.index) end" in s,
 }
-jc = __import__("xread_contract").resolve_path("xread/data/json_cache.lua", root).read_text(encoding="utf-8")
+jc = __import__("xread_contract").resolve_path("data/json_cache", root).read_text(encoding="utf-8")
 for name, ok in checks.items():
     if not ok:
         print("FAIL: " + name)

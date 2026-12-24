@@ -14,7 +14,7 @@ root = Path(sys.argv[1])
 # 0.7.2：cache 域已拆成 feature/cache/*，统一合并读取（见 tests/lib/plugin_text.py）
 sys.path.insert(0, str(root.parent / "tests" / "lib"))
 from plugin_text import cache_domain
-toast = __import__("xread_contract").resolve_path("xread/panels/progress_toast.lua", root).read_text(encoding="utf-8")
+toast = __import__("xread_contract").resolve_path("panels/progress_toast", root).read_text(encoding="utf-8")
 cache = cache_domain(root)
 
 assert "function M.abort()" in toast, "缺少外部取消入口 ProgressToast.abort"

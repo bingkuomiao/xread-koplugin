@@ -40,8 +40,8 @@ assert 'require("xread.panels.panel_metrics")' in src and 'require("xread.panels
     "info_panel 没有复用 panel_metrics / menu_builder"
 
 # 2) 关于本机改为声明式
-up = read("xread/menus/update.lua")
-about_src = read("xread/menus/update_about.lua")
+up = read("menus/update")
+about_src = read("menus/update_about")
 assert 'require("xread.panels.info_panel")' in up, "关于本机没接 info_panel"
 about = about_src[about_src.index("function api._showAboutPanel(self)"):]
 assert "MB.card_panel" not in about and "PanelMetrics.new" not in about, "关于本机仍自己拼版式"
@@ -53,14 +53,14 @@ for label in ("插件版本", "后端版本", "固件版本", "检查更新"):
     assert label in about, f"关于本机缺「{label}」行"
 
 # 3) 死代码回流闸
-assert "strip_error_prefix" not in read("xread/core/local_util.lua"), "strip_error_prefix 死函数回流"
-assert "local function probe(" not in read("xread/reader/reader_toolbar_ui.lua"), "toolbar.probe 死包装回流"
-hv = read("xread/home/home_view.lua")
+assert "strip_error_prefix" not in read("core/local_util"), "strip_error_prefix 死函数回流"
+assert "local function probe(" not in read("reader/reader_toolbar_ui"), "toolbar.probe 死包装回流"
+hv = read("home/home_view")
 for dead in ('require("xread.core.autotest")', 'require("xread.home.gesture_bridge")',
              'require("xread.uikit.pager")', 'require("xread.uikit.shelf_progress")',
              'local T = require("ffi/util").template'):
     assert dead not in hv, f"home_view 死 require 回流：{dead}"
-cards = read("xread/home/cards.lua")
+cards = read("home/cards")
 assert "local live_widget" not in cards, "cards 的 live_widget 死变量回流"
 
 # 4) 环境变量分支白名单棘轮：0.6.284 逐条审计过的 23 个开关，
@@ -81,7 +81,7 @@ for dirpath, _dirs, files in os.walk(os.path.join(root, "xread")):
     for f in files:
         if f.endswith(".lua"):
             used |= set(re.findall(r'os\.getenv\("([A-Z_0-9]+)"\)', open(os.path.join(dirpath, f), encoding="utf-8").read()))
-used |= set(re.findall(r'os\.getenv\("([A-Z_0-9]+)"\)', read("main.lua")))
+used |= set(re.findall(r'os\.getenv\("([A-Z_0-9]+)"\)', read("main")))
 # 0.6.285：启动验收分发外移到 dev/autotest_boot.lua 后，几个 XREAD_AUTOTEST_* 开关
 # 只在那里出现。只补扫这一个文件：开关名字还得在，白名单照旧锁着，只是允许它
 # 住在 dev 资产里（dev/ 其余文件是夹具，开关不进白名单）。

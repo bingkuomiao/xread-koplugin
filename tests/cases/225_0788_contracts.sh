@@ -17,17 +17,17 @@ from pathlib import Path
 root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-meta = read("_meta.lua")
+meta = read("_meta")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-skel = read("xread/uikit/skeleton.lua")
+skel = read("uikit/skeleton")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"
 assert 'IconRegistry.widget("brand-x"' in skel, "骨架页未装配品牌 logo 控件"
 assert 'fallback_text = "X"' in skel, "骨架页缺少 logo 缺失时 X 兜底"
 assert 'text = "阅读"' in skel and "HorizontalGroup:new{" in skel, "骨架页标题未按「阅读 + 品牌 logo」组合"
 assert 'text = "阅读X"' not in skel.split('if not title then')[0], "骨架页正常路径仍直接渲染纯文字 阅读X"
 
-sleep = read("xread/menus/autosleep.lua")
+sleep = read("menus/autosleep")
 for token in (
     "function M.setup(plugin, shared)",
     "function M.suspend_now",
@@ -48,14 +48,14 @@ for token in (
     assert token in sleep, "autosleep 缺少契约片段: %s" % token
 assert "pcall" not in sleep, "autosleep 不得裸 pcall"
 
-main = read("main.lua")
+main = read("main")
 assert 'require("xread.menus.autosleep").setup(self, SHARED)' in main, "main.lua 未接入 autosleep.setup"
 for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "onToggleHallSensor", "hasHallSensor"):
     assert token not in main, "main.lua 不应重新内联霍尔代码: %s" % token
 
-settings = read("xread/menus/settings.lua")
+settings = read("menus/settings")
 assert "休眠管理" not in settings and "AutoSleep" not in settings, "首页设置页仍残留休眠管理"
-update = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
+update = read("menus/update") + "\n" + read("menus/boot_manage")
 for token in ("休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idle_minutes", "AutoSleep.set_cover_enabled"):
     assert token in update, "插件管理页缺少休眠管理项: %s" % token
 
