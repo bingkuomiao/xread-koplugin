@@ -4,33 +4,33 @@ local Timer = require("xread.core.timer")
 local M = {}
 M.DEDUPE_SEC = 4
     function M.begin(SHARED, reason)
-        local gen = (SHARED._chapter_turning_gen or 0) + 1
-        SHARED._chapter_turning_gen = gen
-        SHARED._chapter_turning = true
-        SHARED._chapter_turn_reason = reason
+        local gen = (SHARED.tasks._chapter_turning_gen or 0) + 1
+        SHARED.tasks._chapter_turning_gen = gen
+        SHARED.tasks._chapter_turning = true
+        SHARED.tasks._chapter_turn_reason = reason
         if Autotest.enabled() then
             Autotest.logf("chapter_turn begin reason=%s gen=%s", tostring(reason), tostring(gen))
         end
         Timer.fire("turn", 8, function()
-            if SHARED._chapter_turning_gen == gen then
-                SHARED._chapter_turning = nil
-                SHARED._chapter_turn_reason = nil
+            if SHARED.tasks._chapter_turning_gen == gen then
+                SHARED.tasks._chapter_turning = nil
+                SHARED.tasks._chapter_turn_reason = nil
                 -- 「已在排队」，用户再点下一页只会看到等待提示，实际没有任何任务在跑。
-                SHARED._end_turn_path, SHARED._end_turn_target, SHARED._end_turn_at = nil, nil, nil
+                SHARED.tasks._end_turn_path, SHARED.tasks._end_turn_target, SHARED.tasks._end_turn_at = nil, nil, nil
                 if Autotest.enabled() then Autotest.log("chapter_turn timeout_unlock") end
             end
         end)
         return gen
     end
     function M.finish(SHARED)
-        SHARED._end_turn_path, SHARED._end_turn_target, SHARED._end_turn_at = nil, nil, nil
-        if not SHARED._chapter_turning then return end
+        SHARED.tasks._end_turn_path, SHARED.tasks._end_turn_target, SHARED.tasks._end_turn_at = nil, nil, nil
+        if not SHARED.tasks._chapter_turning then return end
         if Autotest.enabled() then
-            Autotest.logf("chapter_turn end reason=%s", tostring(SHARED._chapter_turn_reason))
+            Autotest.logf("chapter_turn end reason=%s", tostring(SHARED.tasks._chapter_turn_reason))
         end
-        SHARED._chapter_turning = nil
-        SHARED._chapter_turn_reason = nil
+        SHARED.tasks._chapter_turning = nil
+        SHARED.tasks._chapter_turn_reason = nil
         -- 让 _beginChapterTurn 挂起的 8s 兜底定时器自动失效
-        SHARED._chapter_turning_gen = (SHARED._chapter_turning_gen or 0) + 1
+        SHARED.tasks._chapter_turning_gen = (SHARED.tasks._chapter_turning_gen or 0) + 1
     end
 return M

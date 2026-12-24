@@ -125,14 +125,14 @@ local function readTail(path, max)
     return data
 end
 local function pluginRoot(plugin)
-    -- `plugin.path`；旧实现只看 SHARED.plugin.path，而 SHARED.plugin 在部分
+    -- `plugin.path`；旧实现只看 SHARED.runtime.plugin.path，而 SHARED.runtime.plugin 在部分
     -- 时序下是空的，于是 info/meta 全落到 "."（真机诊断包 version=?、meta 0 字节）。
     local p
     if plugin and plugin.path and tostring(plugin.path) ~= "" then
         p = tostring(plugin.path)
     else
         local ok, v = Safe.safe(function()
-            return tostring(SHARED and SHARED.plugin and SHARED.plugin.path or "")
+            return tostring(SHARED and SHARED.runtime.plugin and SHARED.runtime.plugin.path or "")
         end)
         p = ok and v or ""
     end

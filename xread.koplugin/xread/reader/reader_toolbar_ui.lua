@@ -51,12 +51,12 @@ function M.setup(env)
         Context = Context, ChapterNo = ChapterNo, ActivityStatus = ActivityStatus, Autotest = Autotest,
         Night = Night, LocalUtil = LocalUtil, MU = MU, WifiInfo = WifiInfo, MessageBox = MessageBox }
 -- 冷开漫画时牌比阅读器先上屏，那几秒 ReaderUI 还没建好，工具栏（挂在 ReaderUI 上）
--- 根本无处可弹；旧写法还要求 SHARED.book + 非空目录，那会儿两者都还没有，
+-- 根本无处可弹；旧写法还要求 SHARED.session.book + 非空目录，那会儿两者都还没有，
 -- 于是点了完全没反应。现在分两段：就绪了就立刻弹；没就绪先记下来，
 -- 把牌上提示行改成「菜单会在打开后自动显示」，onReaderReady 到位后补弹一次。
 ui_api._plateTapOpenMenu = function(self)
     local ui = Context.current(self)
-    if ui and ui.document and SHARED.book then
+    if ui and ui.document and SHARED.session.book then
         self._plate_tap_pending = nil
         guard(function() ui_api.showMiuiToolbar(self) end)
         return true
@@ -77,26 +77,26 @@ ui_api._flushPlateTapPending = function(self)
     end)
 end
 ui_api.showMiuiToolbar = function(self)
-    local book, chapters = SHARED.book, SHARED.chapters
+    local book, chapters = SHARED.session.book, SHARED.session.chapters
     if not book or not chapters or #chapters == 0 then
         SHARED.services.feedback.showInfo(self, _("这本书不是从阅读X打开的"))
         return
     end
     -- 面板已关闭（点了按钮/点外部收起）时清掉残留引用，否则会一直挡住重新呼出
-    if SHARED.panel then
-        if SHARED.panel.closed then SHARED.panel = nil else return end
+    if SHARED.runtime.panel then
+        if SHARED.runtime.panel.closed then SHARED.runtime.panel = nil else return end
     end
     -- 原调用 _refreshReaderChromeFromPage 会重建 header，还可能触发下一批预取（fork），
     -- 真机表现为点中部后要等一会儿才弹面板。这里只同步重算 index。
     guard(function()
         local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
         local p = tonumber(footer and footer.pageno)
-        if not p or not SHARED.chapters then return end
-        local ok_idx, idx = guard(LocalUtil.pageChapterIndex, Context.current(self), p, SHARED.chapters,
-            SHARED.doc_first, SHARED.doc_last)
-        if ok_idx and idx and idx >= 1 then SHARED.index = idx end
+        if not p or not SHARED.session.chapters then return end
+        local ok_idx, idx = guard(LocalUtil.pageChapterIndex, Context.current(self), p, SHARED.session.chapters,
+            SHARED.session.doc_first, SHARED.session.doc_last)
+        if ok_idx and idx and idx >= 1 then SHARED.session.index = idx end
     end)
-    local index = math.max(1, math.min(SHARED.index or 1, #chapters))
+    local index = math.max(1, math.min(SHARED.session.index or 1, #chapters))
     local font_size = 23
     guard(function()
         local f = Context.current(self) and Context.current(self).font
@@ -106,7 +106,7 @@ ui_api.showMiuiToolbar = function(self)
     end)
     local opts = buildMiuiToolbarOptions(self, book, chapters, index, font_size)
     opts.night_dark = Night.visualNightOn(self) == true
-    local panel, err = ReaderToolbar.show(opts, "xread-" .. tostring(SHARED.open_path or "reader"))
+    local panel, err = ReaderToolbar.show(opts, "xread-" .. tostring(SHARED.session.open_path or "reader"))
     Perf.finish("quick_panel", "ok=" .. tostring(panel ~= nil))
     if not panel then
         logger.warn("xread miui toolbar failed:", tostring(err))
@@ -164,9 +164,9 @@ ui_api.showMiuiToolbar = function(self)
             end)
         end
     end
-    SHARED.panel = panel
+    SHARED.runtime.panel = panel
     -- 空闲时几乎不走，0.6s 会变成几十秒：面板开着时点中部长期收不起来。
-    SHARED._panel_just_opened = true; Timer.next_tick(function() SHARED._panel_just_opened = nil end)
+    SHARED.tasks._panel_just_opened = true; Timer.next_tick(function() SHARED.tasks._panel_just_opened = nil end)
     -- 首帧用 fast（A2）抢时间，0.45s 后再用 ui 局部刷新把文字精修一遍
     Timer.fire("toolbar_ui", 0.45, function()
         if not (panel and panel.panel_dimen) or panel.closed or panel._night_dark then return end
@@ -177,31 +177,31 @@ ui_api.showMiuiToolbar = function(self)
 end
 local _qp_missing_warned = false
 ui_api.showQuickPanel = function(self)
-    logger.info("[XRead][ReaderToolbar] center tap", "guard=" .. tostring(SHARED._quick_panel_guard == true), "panel=" .. tostring(SHARED.panel ~= nil), "open=" .. tostring(ReaderToolbar.isOpen and ReaderToolbar.isOpen() or false))
+    logger.info("[XRead][ReaderToolbar] center tap", "guard=" .. tostring(SHARED.tasks._quick_panel_guard == true), "panel=" .. tostring(SHARED.runtime.panel ~= nil), "open=" .. tostring(ReaderToolbar.isOpen and ReaderToolbar.isOpen() or false))
     -- 下一 tick 就解除。原来用 os.clock() 量 0.12s/0.6s——那是 CPU 时间，
     -- 界面空闲时窗口被拉长到几十秒，用户连点「中部」呼不出面板、面板也收不起。
-    if SHARED._quick_panel_guard then return end
-    SHARED._quick_panel_guard = true
-    Timer.next_tick(function() SHARED._quick_panel_guard = nil end)
+    if SHARED.tasks._quick_panel_guard then return end
+    SHARED.tasks._quick_panel_guard = true
+    Timer.next_tick(function() SHARED.tasks._quick_panel_guard = nil end)
     Perf.begin("quick_panel")
-    local book, chapters = SHARED.book, SHARED.chapters
+    local book, chapters = SHARED.session.book, SHARED.session.chapters
     if not book or not chapters or #chapters == 0 then
         SHARED.services.feedback.showInfo(self, _("这本书不是从阅读X打开的"))
         return
     end
     -- onCloseWidget 的旧面板（closed=false），旧逻辑会一直 return，表现为
     -- 「点中部没反应/卡住」。这里以 ReaderToolbar 的真实存活状态为准清理。
-    if SHARED.panel then
+    if SHARED.runtime.panel then
         local live = ReaderToolbar.isOpen and ReaderToolbar.isOpen()
-        if SHARED.panel.closed or not live then
-            SHARED.panel = nil
+        if SHARED.runtime.panel.closed or not live then
+            SHARED.runtime.panel = nil
         else
             -- 不再用 os.clock 的 0.6s 窗口（空闲时等价于永久忽略）。
-            if SHARED._panel_just_opened then return end
+            if SHARED.tasks._panel_just_opened then return end
             guard(function()
                 if ReaderToolbar.close then ReaderToolbar.close() end
             end)
-            SHARED.panel = nil
+            SHARED.runtime.panel = nil
             return
         end
     end
@@ -211,7 +211,7 @@ ui_api.showQuickPanel = function(self)
     return _showLegacyQuickPanel(self, book, chapters)
 end
 function _showLegacyQuickPanel(self, book, chapters)
-    local index = math.max(1, math.min(SHARED.index or 1, #chapters))
+    local index = math.max(1, math.min(SHARED.session.index or 1, #chapters))
     local font_size = 23
     guard(function()
         local f = Context.current(self) and Context.current(self).font
@@ -250,10 +250,10 @@ function _showLegacyQuickPanel(self, book, chapters)
         on_shelf = function() SHARED.services.reader_close.closeBookToShelf(self) end,
         on_font = function(delta) SHARED.services.reading_ops.changeFontSize(self, delta) end,
         on_close = function()
-            if SHARED.panel == panel then SHARED.panel = nil end
+            if SHARED.runtime.panel == panel then SHARED.runtime.panel = nil end
         end,
     }
-    SHARED.panel = panel
+    SHARED.runtime.panel = panel
     -- 走 Overlay 默认 ui 波形上屏，关闭也走 ui 局部刷新。
     Overlay.show(panel, {
         channel = "quick_panel",
@@ -400,11 +400,11 @@ function onReaderTapZone(self, ges, act)
     local doc = Context.current(self) and Context.current(self).document
     if not doc or not doc.file then return false end
     -- 只认领阅读X打开的书（正文文件都在 BOOK_DIR 下）；非 xread 书不拦截
-    if not SHARED.book or not doc.file:find(BOOK_DIR, 1, true) then return false end
+    if not SHARED.session.book or not doc.file:find(BOOK_DIR, 1, true) then return false end
     -- 自愈：跳章/重开等瞬间 txt_path 可能短暂错位，直接认领并修复，
     -- 绝不把点击泄漏给 KOReader 原生菜单/设置面板（表现为正文里弹出双栏/屏幕方向设置）
-    if SHARED.txt_path ~= doc.file then
-        SHARED.txt_path, SHARED.txt_size = doc.file, fileSize(doc.file)
+    if SHARED.session.txt_path ~= doc.file then
+        SHARED.session.txt_path, SHARED.session.txt_size = doc.file, fileSize(doc.file)
     end
     if act == 0 then
         -- 「showQuickPanel not a function」（EX0003→EX0054 同一根因）。中部点按
@@ -439,11 +439,11 @@ function onReaderFooterGuard(self, ges)
 end
 -- 打开阅读器内的目录弹窗（右滑触发）。
 -- 阅读X 的书有自己的一套目录页（能显示缓存状态、在读高亮），优先用它；
--- 本地书架导入的 epub 没有 SHARED.book/chapters，退回 KOReader 原生目录弹窗。
+-- 本地书架导入的 epub 没有 SHARED.session.book/chapters，退回 KOReader 原生目录弹窗。
 local function openReaderToc(self)
     local doc = Context.current(self) and Context.current(self).document
-    local book, chapters = SHARED.book, SHARED.chapters
-    if book and chapters and doc and doc.file == SHARED.txt_path then
+    local book, chapters = SHARED.session.book, SHARED.session.chapters
+    if book and chapters and doc and doc.file == SHARED.session.txt_path then
         SHARED.services.catalog.showReaderCatalog(self)
         return true
     end
@@ -465,8 +465,8 @@ function XRead:onReaderSwipe(ges, edge)
     local doc = Context.current(self) and Context.current(self).document
     if not doc or not doc.file then return false end
     local file = doc.file
-    local is_local = (SHARED.local_reading == file)
-    local is_shelf = (SHARED.txt_path == file) or (SHARED.book ~= nil and file:find(BOOK_DIR, 1, true) ~= nil)
+    local is_local = (SHARED.session.local_reading == file)
+    local is_shelf = (SHARED.session.txt_path == file) or (SHARED.session.book ~= nil and file:find(BOOK_DIR, 1, true) ~= nil)
     if not (is_local or is_shelf) then return false end
     local from = is_local and "local" or "shelf"
     local mode = "edge"
@@ -498,7 +498,7 @@ function XRead:onReaderSwipe(ges, edge)
             from, tostring(edge), file:match("[^/\\]+$") or file)
     end)
     if is_local then
-        SHARED.local_reading = nil
+        SHARED.session.local_reading = nil
         SHARED.services.reader_close.closeBookToHome(self)
     else
         SHARED.services.reader_close.closeBookToShelf(self)

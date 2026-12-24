@@ -87,9 +87,9 @@ function M.setup(env)
         end)
     end
     function api.jumpChapter(self, delta)
-        local chapters = SHARED.chapters
+        local chapters = SHARED.session.chapters
         if not chapters then return end
-        local from = SHARED.index or 1
+        local from = SHARED.session.index or 1
         local target = XUtil.resolveReadableIndex(chapters, from + delta, delta)
         Plog.dlog("jump_panel", "delta=%d from=%s to=%s", delta, tostring(from), tostring(target))
         if not target then
@@ -99,16 +99,16 @@ function M.setup(env)
         api.jumpToChapter(self, target)
     end
     function api.jumpToChapter(self, target)
-        local book, chapters = SHARED.book, SHARED.chapters
+        local book, chapters = SHARED.session.book, SHARED.session.chapters
         if not book or not chapters or not chapters[target] then return end
         local readable = XUtil.resolveReadableIndex(chapters, target, 1)
         if not readable then return end
         Plog.dlog("jump_chapter", "target=%d readable=%d from=%s", target, readable,
-            tostring(SHARED.index))
+            tostring(SHARED.session.index))
         target = readable
-        if SHARED.panel then
-            local p = SHARED.panel
-            SHARED.panel = nil
+        if SHARED.runtime.panel then
+            local p = SHARED.runtime.panel
+            SHARED.runtime.panel = nil
             Repaint.close(p)
         end
         SHARED.services.backend.runQuiet(self, function()
@@ -120,7 +120,7 @@ function M.setup(env)
         local ui = Context.current(self)
         if not ui or not ui.document then return end
         local path = ui.document.file
-        SHARED.txt_size = fileSize(path)
+        SHARED.session.txt_size = fileSize(path)
         Timer.next_tick(function() hotReload(ui, path) end)
     end
     -- 正文菜单里的「刷新」：重载当前章节文件 + 全屏重绘。 之前这里只 setDirty("all","full")，除了清残影什么都不做，用户点了 屏幕几乎没变化。xread 的正文是本地
@@ -147,12 +147,12 @@ function M.setup(env)
             MessageBox.toast(_("正在后台同步进度"), 2)
             return
         end
-        local book, index = SHARED.book, SHARED.index
+        local book, index = SHARED.session.book, SHARED.session.index
         if not book or not self.client then return end
         Plog.dlog("sync_manual", "chapter=%d book=%s", tonumber(index) or 0, tostring(book.name))
         local zero = math.max(0, (index or 1) - 1)
         local client = self.client
-        guard(function() self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time(), SHARED.chapters) end)
+        guard(function() self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time(), SHARED.session.chapters) end)
         self._reading_sync_pending = true
         local forked = SHARED.services.feedback.spawnNetTask(self, function()
             guard(function() client:saveBookProgress(book, zero) end)
@@ -170,13 +170,13 @@ function M.setup(env)
     -- 执行体用模块内局部函数，避免给 XRead 增加方法（架构棘轮限制方法数）。
     local doSwitchBookSource
     function api.switchBookSource(self)
-        local book, chapters, index = SHARED.book, SHARED.chapters, SHARED.index
+        local book, chapters, index = SHARED.session.book, SHARED.session.chapters, SHARED.session.index
         if not book or not chapters or not self.client then
             SHARED.services.feedback.showInfo(self, _("从书架打开书后才能切换书源"))
             return
         end
         if LocalUtil and LocalUtil.isLocalBook
-            and LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading) then
+            and LocalUtil.isLocalBook(book, SHARED and SHARED.session.local_reading) then
             SHARED.services.feedback.showInfo(self, _("本地书籍不支持切换书源"))
             return
         end
@@ -210,13 +210,13 @@ function M.setup(env)
             return
         end
         self._switch_source_at = _sw_now
-        local book, chapters, index = SHARED.book, SHARED.chapters, SHARED.index
+        local book, chapters, index = SHARED.session.book, SHARED.session.chapters, SHARED.session.index
         if not book or not chapters or not self.client then
             SHARED.services.feedback.showInfo(self, _("从书架打开书后才能切换书源"))
             return
         end
         if LocalUtil and LocalUtil.isLocalBook
-            and LocalUtil.isLocalBook(book, SHARED and SHARED.local_reading) then
+            and LocalUtil.isLocalBook(book, SHARED and SHARED.session.local_reading) then
             SHARED.services.feedback.showInfo(self, _("本地书籍不支持切换书源"))
             return
         end
@@ -249,8 +249,8 @@ function M.setup(env)
                 return
             end
             -- 起点：优先用记忆的游标，否则从当前源的下一个开始
-            SHARED.source_cursor = SHARED.source_cursor or {}
-            local start_i = tonumber(SHARED.source_cursor[book.bookUrl])
+            SHARED.session.source_cursor = SHARED.session.source_cursor or {}
+            local start_i = tonumber(SHARED.session.source_cursor[book.bookUrl])
             if not start_i then
                 local cur_origin = tostring(book.origin or ""):match("^([^#]+)") or ""
                 start_i = 1
@@ -294,7 +294,7 @@ function M.setup(env)
             end
             if not found_book then
                 -- 这 5 个源都没有：记住游标，下次点击接着找
-                SHARED.source_cursor[book.bookUrl] = pos
+                SHARED.session.source_cursor[book.bookUrl] = pos
                 finish_progress()
                 SHARED.services.feedback.showInfo(self, T(_("试了 %1 个源没找到本书，再点一次继续找"), tried))
                 return
@@ -302,7 +302,7 @@ function M.setup(env)
             -- 新源拿目录，优先按当前章标题对位，对不上就按原章序号
             local ok3, new_chapters = guard(function() return self.client:getChapterList(found_book) end)
             if not ok3 or type(new_chapters) ~= "table" or #new_chapters == 0 then
-                SHARED.source_cursor[book.bookUrl] = pos
+                SHARED.session.source_cursor[book.bookUrl] = pos
                 finish_progress()
                 SHARED.services.feedback.showInfo(self, _("新源拿不到目录，再点一次试别的源"))
                 return
@@ -328,8 +328,8 @@ function M.setup(env)
                 Autotest.logf("switch_source save_book_failed err=%s", tostring(replaced))
             end
             -- 清旧游标，新书记录下次起点
-            SHARED.source_cursor[book.bookUrl] = nil
-            SHARED.source_cursor[found_book.bookUrl] = pos
+            SHARED.session.source_cursor[book.bookUrl] = nil
+            SHARED.session.source_cursor[found_book.bookUrl] = pos
             found_book.durChapterIndex = new_index - 1
             finish_progress()
             if Autotest.enabled() then
@@ -343,7 +343,7 @@ function M.setup(env)
     -- PosUpdate。 用于「正常翻到下一章后，菜单里的章节名还是旧的」这个问题。
     -- ----------------------------------------------------------------
     --
-    -- 「乱」的根源：目录跳章 / 往前翻桥 / 章末续章三条路径里，后面两条各自写了 一遍 SHARED._chapter_turning = true + 「1.5s 后无条件清
+    -- 「乱」的根源：目录跳章 / 往前翻桥 / 章末续章三条路径里，后面两条各自写了 一遍 SHARED.tasks._chapter_turning = true + 「1.5s 后无条件清
     -- nil」。这是开环控制： · 文档还没就绪就到了 1.5s -> 守卫提前失效，连点会二次 switchDocument； · 文档早已就绪但没到 1.5s ->
     -- 这段时间内往前翻被守卫吞掉（翻页「失灵」）。 改为闭环：以 onReaderReady（新文档真正就绪）为唯一解锁点，8s 定时器只在 网络失败/正文写入失败导致永远等不到 ready
     -- 时兜底，且带代次校验。 ----------------------------------------------------------------

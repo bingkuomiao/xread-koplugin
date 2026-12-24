@@ -99,7 +99,7 @@ function M.setup(env)
                 local orig_title = toc.getTocTitleByPage
                 local wrapped_title = function(toc_self, page)
                     local text = orig_title(toc_self, page)
-                    local mode = SHARED.zh_mode
+                    local mode = SHARED.runtime.zh_mode
                     local zh = LocalUtil.zhText
                     if text == nil or (mode ~= "s" and mode ~= "t")
                         or type(zh) ~= "function" then
@@ -127,7 +127,7 @@ function M.setup(env)
                     local gated = function(self_footer, force, full)
                         -- 两个参数都要降级：force 走「只画页尾 + 局部刷」，full 走 「整屏 ui 刷 ReaderUI」，两者都是「页尾抢先落地」的形态。
                         -- 门控窗口内一律只重算文本，等正文那一帧一起画。
-                        if SHARED.footer_gate then
+                        if SHARED.tasks.footer_gate then
                             if force then force = false end
                             if full then full = false end
                             self_footer._xread_last_footer_region = nil
@@ -360,12 +360,12 @@ function M.setup(env)
     function api._syncDocSpanFromToc(self)
         local ui = Context.current(self)
         local doc = ui and ui.document
-        if not (doc and doc.file and SHARED.txt_path == doc.file) or SHARED.is_comic then return end
-        if type(SHARED.chapters) ~= "table" then return end
-        local ok, f, l = guard(function() return LocalUtil.docSpanFromToc(ui, SHARED.chapters) end)
+        if not (doc and doc.file and SHARED.session.txt_path == doc.file) or SHARED.session.is_comic then return end
+        if type(SHARED.session.chapters) ~= "table" then return end
+        local ok, f, l = guard(function() return LocalUtil.docSpanFromToc(ui, SHARED.session.chapters) end)
         if not ok or not f or not l then return end
-        if tonumber(SHARED.doc_first) == f and tonumber(SHARED.doc_last) == l then return end
-        SHARED.doc_first, SHARED.doc_last = f, l
+        if tonumber(SHARED.session.doc_first) == f and tonumber(SHARED.session.doc_last) == l then return end
+        SHARED.session.doc_first, SHARED.session.doc_last = f, l
         Plog.dlog("doc_span", "first=%d last=%d file=%s", f, l,
             tostring(doc.file:match("[^/\\]+$")))
     end
@@ -373,9 +373,9 @@ function M.setup(env)
         local ui = Context.current(self)
         local doc = ui and ui.document
         if not (doc and ui.toc) then return end
-        if not (doc.file and SHARED.txt_path == doc.file) then return end
+        if not (doc.file and SHARED.session.txt_path == doc.file) then return end
         -- （几百页 × 每帧 25 页的扫描会拖慢首屏和翻页），目录直接用 comic_layout。
-        if SHARED.is_comic then return end
+        if SHARED.session.is_comic then return end
         -- 原生 TOC 已有内容（HTML h2）：直接用，不注入
         local native = ui.toc.toc
         if type(native) == "table" and #native > 0 then

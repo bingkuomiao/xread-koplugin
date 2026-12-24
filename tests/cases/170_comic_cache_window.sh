@@ -144,7 +144,7 @@ checks = {
     "跳章裁剪纯函数": "local function prune_comic_order(job, anchor, ahead, ranges)" in s,
     "裁剪含入队区间": "for _r, range in ipairs(ranges or {})" in s,
     "裁剪子进程终止": "local function trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)" in s,
-    "openIt 统一裁剪": "trim_queue(SHARED, SHARED._comic_job, math.max(0, batch), start_index, ranges)" in s,
+    "openIt 统一裁剪": "trim_queue(SHARED, SHARED.tasks._comic_job, math.max(0, batch), start_index, ranges)" in s,
     "wait 跳回裁剪": "trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })" in s,
     "裁剪锚点稳定": "local idx = anchor + k" in s,
     # 0.7.10 方案B：全局保护所有书 + 话号来源归一化

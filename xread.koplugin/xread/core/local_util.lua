@@ -129,7 +129,7 @@ local function docFirstFromToc(ui, chapters)
     end
     if #hits == 1 then return hits[1] end
     if #hits == 0 then return nil end
-    local near = tonumber(SHARED.index) or tonumber(SHARED.doc_first) or hits[1]
+    local near = tonumber(SHARED.session.index) or tonumber(SHARED.session.doc_first) or hits[1]
     local best, bd
     for _, i in ipairs(hits) do
         local d = math.abs(i - near)
@@ -138,7 +138,7 @@ local function docFirstFromToc(ui, chapters)
     return best
 end
 local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
-    local cl = SHARED.comic_layout
+    local cl = SHARED.session.comic_layout
     if type(cl) == "table" and #cl > 0 then
         local hit = comicLayout().at(cl, pageno)
         if hit and hit.chapter then
@@ -155,7 +155,7 @@ local function pageChapterIndex(ui, pageno, chapters, doc_first, doc_last)
     local first = tonumber(doc_first) or 1
     local doc_count = (tonumber(doc_last) or 0) - first + 1
     local doc_file = ui and ui.document and ui.document.file
-    if doc_file and SHARED.doc_path and doc_file ~= SHARED.doc_path then
+    if doc_file and SHARED.session.doc_path and doc_file ~= SHARED.session.doc_path then
         first, doc_count = 1, 0
     end
     if doc_count > 0 and has_toc and #toc > doc_count + 1 then
@@ -223,7 +223,7 @@ local function chapterTitleAgrees(ui, pageno, chapters, idx)
 end
 local ZhConvert
 zhText = function(s)
-    local mode = SHARED.zh_mode
+    local mode = SHARED.runtime.zh_mode
     if mode == "s" or mode == "t" then
         if not ZhConvert then
             local ok_req, mod = Err.safe("misc", "main.zh.load", nil, require, "xread.core.zh_convert")
@@ -265,7 +265,7 @@ local function trimUnicodeSpaces(s)
 end
 local function textToHtmlParas(text)
     local body = tostring(text or "")
-    if SHARED.zh_mode == "s" or SHARED.zh_mode == "t" then body = zhText(body) end
+    if SHARED.runtime.zh_mode == "s" or SHARED.runtime.zh_mode == "t" then body = zhText(body) end
     local out = {}
     for line in body:gmatch("[^\n]+") do
         line = trimUnicodeSpaces(line)
@@ -349,8 +349,8 @@ local function readWhole(path)
 end
 local function isComicBook(book)
     if type(book) ~= "table" then return false end
-    if SHARED.is_comic and SHARED.book then
-        local a = tostring(SHARED.book.bookUrl or SHARED.book.name)
+    if SHARED.session.is_comic and SHARED.session.book then
+        local a = tostring(SHARED.session.book.bookUrl or SHARED.session.book.name)
         local b = tostring(book.bookUrl or book.name)
         if a == b then return true end
     end
@@ -388,27 +388,27 @@ local function fileSize(path)
 end
 local function disableEndPopup()
     if not G_reader_settings then return end
-    if SHARED.prev_end_action == nil then
-        SHARED.prev_end_action = G_reader_settings:readSetting("end_document_action") or "pop-up"
-        if SHARED.prev_end_action ~= "nothing" then
+    if SHARED.runtime.prev_end_action == nil then
+        SHARED.runtime.prev_end_action = G_reader_settings:readSetting("end_document_action") or "pop-up"
+        if SHARED.runtime.prev_end_action ~= "nothing" then
             G_reader_settings:saveSetting("end_document_action", "nothing")
             G_reader_settings:flush()
-            if SHARED.settings then
-                SHARED.settings:saveSetting("_prev_end_action", SHARED.prev_end_action)
-                SHARED.settings:flush()
+            if SHARED.runtime.settings then
+                SHARED.runtime.settings:saveSetting("_prev_end_action", SHARED.runtime.prev_end_action)
+                SHARED.runtime.settings:flush()
             end
         end
     end
 end
 local function restoreEndPopup()
-    if G_reader_settings and SHARED.prev_end_action then
-        G_reader_settings:saveSetting("end_document_action", SHARED.prev_end_action)
+    if G_reader_settings and SHARED.runtime.prev_end_action then
+        G_reader_settings:saveSetting("end_document_action", SHARED.runtime.prev_end_action)
         G_reader_settings:flush()
     end
-    SHARED.prev_end_action = nil
-    if SHARED.settings then
-        SHARED.settings:delSetting("_prev_end_action")
-        SHARED.settings:flush()
+    SHARED.runtime.prev_end_action = nil
+    if SHARED.runtime.settings then
+        SHARED.runtime.settings:delSetting("_prev_end_action")
+        SHARED.runtime.settings:flush()
     end
 end
 local function drop_pending_repaint()
@@ -419,7 +419,7 @@ local function drop_pending_repaint()
 end
 local function hotReload(ui, path, on_ok)
     if not ui or not ui.document or ui.document.file ~= path then return false end
-    SHARED.reloading = true
+    SHARED.session.reloading = true
     local resume_page = 1
     local ok_page, page_val = Err.safe("misc", "main.reload.page", nil, function()
         return tonumber(ui.document:getCurrentPage()) or 1
@@ -448,7 +448,7 @@ local function hotReload(ui, path, on_ok)
             end)
         end)
     end)
-    SHARED.reloading = false
+    SHARED.session.reloading = false
     if not ok then
         logger.warn("xread hot reload failed:", tostring(err))
         Timer.after("local_util.reload_recover", 0.2, function()

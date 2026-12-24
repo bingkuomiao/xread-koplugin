@@ -35,19 +35,19 @@ function api.showMoreListPanel(self, title, items, opts)
     -- 引用必须放 SHARED：FM 和 ReaderUI 各有一个插件实例（各自一份 self），
     -- 用 self._more_panel_view 时两个实例互相看不见对方弹的面板，叠两层后
     -- 点哪一行都只是关掉最上面那层、露出下面一模一样的一层，看起来「完全没反应」。
-    local prev = SHARED.more_panel or self._more_panel_view
+    local prev = SHARED.runtime.more_panel or self._more_panel_view
     -- 先按 UIManager 真实窗口栈确认 survived，失效引用立刻清掉再正常新建。
     if prev and not panel_alive(prev) then
-        if SHARED.more_panel == prev then SHARED.more_panel = nil end
+        if SHARED.runtime.more_panel == prev then SHARED.runtime.more_panel = nil end
         if self._more_panel_view == prev then self._more_panel_view = nil end
-        SHARED.more_panel_sig = nil
+        SHARED.runtime.more_panel_sig = nil
         prev = nil
     end
     local sig = tostring(title) .. "|" .. tostring(opts and opts.hint or "")
     for _, it in ipairs(items or {}) do
         sig = sig .. "|" .. tostring(it.label) .. "=" .. tostring(it.key or "")
     end
-    if prev and SHARED.more_panel_sig == sig then
+    if prev and SHARED.runtime.more_panel_sig == sig then
         if Autotest.enabled() then Autotest.log("more_panel_reuse") end
         Perf.finish("panel_build", "reused")
         return
@@ -56,8 +56,8 @@ function api.showMoreListPanel(self, title, items, opts)
         Safe.safe(function() UIManager:close(prev) end)
         if Autotest.enabled() then Autotest.log("more_panel_reuse") end
     end
-    SHARED.more_panel_sig = sig
-    SHARED.more_panel, self._more_panel_view = nil, nil
+    SHARED.runtime.more_panel_sig = sig
+    SHARED.runtime.more_panel, self._more_panel_view = nil, nil
     local VerticalGroup = require("ui/widget/verticalgroup")
     local HorizontalGroup = require("ui/widget/horizontalgroup")
     local HorizontalSpan = require("ui/widget/horizontalspan")
@@ -91,8 +91,8 @@ function api.showMoreListPanel(self, title, items, opts)
     -- 收敛到一处，既避免 four-copy 漂移，也保证 autotest 的 more_panel_reuse 语义。
     local function dismiss(defer)
         if self._more_panel_view == dialog then self._more_panel_view = nil end
-        if SHARED.more_panel == dialog then SHARED.more_panel = nil end
-        SHARED.more_panel_sig = nil
+        if SHARED.runtime.more_panel == dialog then SHARED.runtime.more_panel = nil end
+        SHARED.runtime.more_panel_sig = nil
         if defer then
             Repaint.close(dialog, "defer")
         else
@@ -309,7 +309,7 @@ function api.showMoreListPanel(self, title, items, opts)
     }
     dialog._owner = self
     self._more_panel_view = dialog
-    SHARED.more_panel = dialog
+    SHARED.runtime.more_panel = dialog
     Perf.finish("panel_build", "rows=" .. tostring(#items))
     if opts and type(opts.on_rows_built) == "function" then
         Safe.safe(opts.on_rows_built, rows_map)

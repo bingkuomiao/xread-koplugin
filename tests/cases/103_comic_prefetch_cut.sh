@@ -22,7 +22,7 @@ seg = cache[cache.find("function api.downloadAndOpen(self, book, chapters, start
 assert "local wait_cap = math.min(8, math.max(4" in seg, "缺少 8s 预取等待上限"
 assert "prefetch_cut index=" in seg, "超时没有可诊断的 prefetch_cut 日志"
 assert "prefetch_skip_wait index=" in seg, "缺少 P0-c 立即跳过空等的 prefetch_skip_wait 日志"
-assert 'SHARED.cancelComicPrefetch("open_priority")' in seg, "超时未取消后台预取 worker"
+assert 'SHARED.hooks.cancelComicPrefetch("open_priority")' in seg, "超时未取消后台预取 worker"
 assert "startAsyncPack(quickPackOpts(), true)" in seg, "超时后没有 quick 异步包兜底"
 assert "prefetch_timeout" not in seg, "旧的 90s 干等分支仍在"
 assert "local function startAsyncPack(pack_opts, fallback_quick)" in seg, "缺少统一异步下包入口"
@@ -30,7 +30,7 @@ assert "startAsyncPack(opts, false)" in seg, "冷开路径没有复用统一异�
 assert "fallbackSync(fallback_quick)" in seg, "fork 失败兜底未按 quick/normal 分流"
 # P0-c：skip_wait 分支必须紧跟「正在下别的话」判定，且用 cancel + quick，而不是复用 8s 空等
 assert "downloading_target ~= start_index" in seg, "缺少『正在下别的话』判定"
-assert "SHARED.comic_visual" in seg, "缺少对 worker 正在下哪一话的读取（comic_visual）"
+assert "SHARED.session.comic_visual" in seg, "缺少对 worker 正在下哪一话的读取（comic_visual）"
 print("comic_prefetch_cut=1")
 PY
 [ "$?" -eq 0 ] || fail "漫画预取等待契约未通过"

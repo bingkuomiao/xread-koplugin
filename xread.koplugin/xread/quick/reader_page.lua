@@ -61,42 +61,42 @@ function M.setup(env)
             local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
             print(string.format("[XREAD_DIAG] page_changed pageno=%s pages=%s idx=%s first=%s last=%s",
                 tostring(footer and footer.pageno), tostring(footer and footer.pages),
-                tostring(SHARED.index), tostring(SHARED.doc_first), tostring(SHARED.doc_last)))
+                tostring(SHARED.session.index), tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last)))
         end
         -- 0.6.214（rev2）：按阅读进度触发相邻章预取。必须在下面的 0.3s chrome 防抖之前判断， 否则连续快速翻页时最后几页可能被合并掉，错过「过半」这个点。
         local prefetchSvc = SHARED.services and SHARED.services.prefetch
         if prefetchSvc and type(prefetchSvc._maybePrefetchAdjacentByPage) == "function" then
             guard(function()
                 local ui = Context.current(self)
-                if not (ui and ui.document and SHARED.txt_path == ui.document.file) then ui = SHARED.ui end
+                if not (ui and ui.document and SHARED.session.txt_path == ui.document.file) then ui = SHARED.runtime.ui end
                 local docp = prefetchPageNo(ui, SHARED)
-                local idxp = docp and pageChapterIndex(ui, docp, SHARED.chapters,
-                    SHARED.doc_first, SHARED.doc_last)
+                local idxp = docp and pageChapterIndex(ui, docp, SHARED.session.chapters,
+                    SHARED.session.doc_first, SHARED.session.doc_last)
                 if idxp then prefetchSvc._maybePrefetchAdjacentByPage(self, ui, docp, idxp) end
             end)
         end
         -- 此时页脚不单独重绘（这行能解释「文本对了但像素没变」）。
         guard(function()
             local ui = Context.current(self)
-            if not (ui and ui.document and SHARED.txt_path == ui.document.file) then ui = SHARED.ui end
+            if not (ui and ui.document and SHARED.session.txt_path == ui.document.file) then ui = SHARED.runtime.ui end
             local doc = ui and ui.document
             local footer = ui and ui.view and ui.view.footer
             local docp = doc and doc.getCurrentPage and doc:getCurrentPage()
-            -- 别用 SHARED.index：它由 PosUpdate 写入，常比 doc 页码慢一拍， 会让日志看起来「正文 488、日志 487」。这里按 docp 现算。
-            local idxp = docp and pageChapterIndex(ui, docp, SHARED.chapters,
-                SHARED.doc_first, SHARED.doc_last)
+            -- 别用 SHARED.session.index：它由 PosUpdate 写入，常比 doc 页码慢一拍， 会让日志看起来「正文 488、日志 487」。这里按 docp 现算。
+            local idxp = docp and pageChapterIndex(ui, docp, SHARED.session.chapters,
+                SHARED.session.doc_first, SHARED.session.doc_last)
             Plog.dlogd("page_turn", "docp=%s footp=%s pages=%s idx=%s first=%s last=%s gate=%s",
                 tostring(docp),
                 tostring(footer and footer.pageno), tostring(footer and footer.pages),
-                tostring(idxp), tostring(SHARED.doc_first), tostring(SHARED.doc_last),
-                tostring(SHARED.footer_gate and 1 or 0))
+                tostring(idxp), tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last),
+                tostring(SHARED.tasks.footer_gate and 1 or 0))
         end)
         -- → 页脚文本更新了但像素 一直停在跳章那一章（用户截图：正文 488、页尾 486）。这里只在页脚文本 真的变了时补一次「页脚区域 ui 刷」，不会每页双刷。
-        if not SHARED.footer_gate then
+        if not SHARED.tasks.footer_gate then
             guard(function()
                 local ui = Context.current(self)
-                if not (ui and ui.document and SHARED.txt_path == ui.document.file) then
-                    ui = SHARED.ui
+                if not (ui and ui.document and SHARED.session.txt_path == ui.document.file) then
+                    ui = SHARED.runtime.ui
                 end
                 local footer = ui and ui.view and ui.view.footer
                 if not (footer and footer.genFooterText and footer.updateFooterText) then return end
@@ -104,12 +104,12 @@ function M.setup(env)
                 local pageno = doc and doc.getCurrentPage and doc:getCurrentPage()
                 if pageno and footer.pageno ~= pageno then footer.pageno = pageno end
                 local text = footer:genFooterText()
-                if type(text) == "string" and text ~= SHARED._footer_painted_text then
+                if type(text) == "string" and text ~= SHARED.session._footer_painted_text then
                     -- 0.7.89：prev 必须取「上一次真正上屏的文本」；footer.footer_text.text 可能
                     -- 已被 KOReader 原生 onPageUpdate(false) 提前写成新文本，拿它比较会永远相等
                     -- 从而丢掉局部刷判定。
-                    local prev_text = tostring(SHARED._footer_painted_text or "")
-                    SHARED._footer_painted_text = text
+                    local prev_text = tostring(SHARED.session._footer_painted_text or "")
+                    SHARED.session._footer_painted_text = text
                     -- 先无重绘更新文本/布局，再按前后文本差异只标脏右端页码小区域；
                     -- 章节名变了才回退整条页尾区域（不整屏）。
                     footer:updateFooterText(false)
@@ -139,12 +139,12 @@ function M.setup(env)
             Plog.dlogd("footer_paint", "repaint=0 why=footer_gate")
         end
         -- 真机上表现为「章内向上翻页卡一下」。
-        local cl = SHARED.comic_layout
+        local cl = SHARED.session.comic_layout
         if type(cl) == "table" and #cl > 0 then
             local ui = Context.current(self)
             local footer = ui and ui.view and ui.view.footer
             local hit = ComicLayout.at(cl, footer and footer.pageno or 1)
-            if hit and hit.chapter == tonumber(SHARED.index) and hit.in_page > 1 then
+            if hit and hit.chapter == tonumber(SHARED.session.index) and hit.in_page > 1 then
                 return
             end
         end
@@ -165,27 +165,27 @@ function M.setup(env)
     api.refreshReaderChrome = function(self, retry)
         Perf.begin("page_chrome")
         local ui = Context.current(self)
-        if not (ui and SHARED.book) then return end
+        if not (ui and SHARED.session.book) then return end
         local doc = ui.document
-        if not (doc and doc.file and SHARED.txt_path == doc.file) then return end
+        if not (doc and doc.file and SHARED.session.txt_path == doc.file) then return end
         local footer = ui.view and ui.view.footer
-        local total = type(SHARED.chapters) == "table" and #SHARED.chapters or 0
+        local total = type(SHARED.session.chapters) == "table" and #SHARED.session.chapters or 0
         local pageno = (doc.getCurrentPage and doc:getCurrentPage())
             or (footer and footer.pageno)
         -- 顺手把页脚页码纠回文档真值，否则页脚文本还会按旧页码重算
         if footer and pageno and footer.pageno ~= pageno then footer.pageno = pageno end
-        local idx = pageChapterIndex(ui, pageno, SHARED.chapters,
-            SHARED.doc_first, SHARED.doc_last)
-        if idx then SHARED.index = idx end
+        local idx = pageChapterIndex(ui, pageno, SHARED.session.chapters,
+            SHARED.session.doc_first, SHARED.session.doc_last)
+        if idx then SHARED.session.index = idx end
         -- reload」， 实测边界停顿 466ms；预热后只剩拼 HTML/reload。
         _maybePrefetchNextBatch(self)
         -- refreshHeader 一遍（新建 TextWidget）， KPW3 上就是「章内翻页要顿一下」。只有跨章或换文档时才真正重建。
-        local chrome_changed = (SHARED._chrome_idx ~= idx) or (SHARED._chrome_file ~= doc.file)
+        local chrome_changed = (SHARED.session._chrome_idx ~= idx) or (SHARED.session._chrome_file ~= doc.file)
         if chrome_changed then SHARED.services.reader_footer._syncDocSpanFromToc(self) end
         retry = tonumber(retry) or 0
         -- 标题」和算出来的章标题对一下，不一致就 0.4s 后重算（最多 3 次）： TOC 重建完自然收敛，比一直显示错章号强。 只在章号变化时做（页内翻页不必每次查 TOC）。
         if chrome_changed and idx and retry < 3 and chapterTitleAgrees then
-            local agree = chapterTitleAgrees(ui, pageno, SHARED.chapters, idx)
+            local agree = chapterTitleAgrees(ui, pageno, SHARED.session.chapters, idx)
             if agree == false then
                 if Autotest.enabled() then
                     Autotest.logf("chrome_retry idx=%s retry=%s pageno=%s",
@@ -197,8 +197,8 @@ function M.setup(env)
             end
         end
         if Autotest.enabled() and idx then
-            local first = tonumber(SHARED.doc_first)
-            local last = tonumber(SHARED.doc_last)
+            local first = tonumber(SHARED.session.doc_first)
+            local last = tonumber(SHARED.session.doc_last)
             if first and last and (idx < first or idx > last) then
                 Autotest.log("chapter_index_out_of_range idx=" .. tostring(idx)
                     .. " first=" .. tostring(first) .. " last=" .. tostring(last))
@@ -207,22 +207,22 @@ function M.setup(env)
         if os.getenv("XREAD_DIAG") == "1" then
             local toc = ui and ui.toc and ui.toc.toc
             print(string.format("[XREAD_DIAG] refresh pageno=%s toc=%s first=%s last=%s pages=%s idx=%s total=%s",
-                tostring(footer and footer.pageno), tostring(toc and #toc), tostring(SHARED.doc_first),
-                tostring(SHARED.doc_last), tostring(footer and footer.pages), tostring(idx), tostring(total)))
+                tostring(footer and footer.pageno), tostring(toc and #toc), tostring(SHARED.session.doc_first),
+                tostring(SHARED.session.doc_last), tostring(footer and footer.pages), tostring(idx), tostring(total)))
         end
-        local cur = math.max(1, math.min(tonumber(SHARED.index) or 1, math.max(1, total)))
-        local ch = (SHARED.chapters and SHARED.chapters[cur]) or {}
+        local cur = math.max(1, math.min(tonumber(SHARED.session.index) or 1, math.max(1, total)))
+        local ch = (SHARED.session.chapters and SHARED.session.chapters[cur]) or {}
         local ch_title = ch.title or ch.name
         if not ch_title or ch_title == "" then
             ch_title = T(_("第 %1 章"), tostring(cur))
         end
         if chrome_changed then
-            SHARED._chrome_idx, SHARED._chrome_file = idx, doc.file
+            SHARED.session._chrome_idx, SHARED.session._chrome_file = idx, doc.file
             guard(function()
                 ReaderToolbar.refreshHeader({
-                    title = SHARED.book.name or _("未知书籍"),
+                    title = SHARED.session.book.name or _("未知书籍"),
                     chapter_label = tostring(ch_title),
-                    location_label = posLabel(SHARED.chapters, cur, total, SHARED.is_comic),
+                    location_label = posLabel(SHARED.session.chapters, cur, total, SHARED.session.is_comic),
                     progress_label = (total > 0 and tostring(math.floor(cur / total * 100 + 0.5)) or "0") .. "%",
                 })
             end)
@@ -230,81 +230,81 @@ function M.setup(env)
         -- ReaderFooter:onUpdateFooter() -> updateFooterText(false)，readerfooter.lua 注释明确写了跳过翻页重绘：
         -- 「We skip repaints on page turns/pos update, as that is redundant and slow」。
         -- not forced and not footer_gate 恒为 false（_footerUpdate 返回 true 等价于不在 footer_gate 窗口内），
-        -- 是死代码，实测从未执行。这里一并删掉，避免误导。 换文档窗口内的页尾门控仍由 _footerUpdate + SHARED.footer_gate 负责，
+        -- 是死代码，实测从未执行。这里一并删掉，避免误导。 换文档窗口内的页尾门控仍由 _footerUpdate + SHARED.tasks.footer_gate 负责，
         -- 与正常翻页路径互不干扰。
         Perf.finish("page_chrome")
     end
     function _maybePrefetchNextBatch(self)
-        if SHARED.is_comic then return end
-        local book, chapters = SHARED.book, SHARED.chapters
+        if SHARED.session.is_comic then return end
+        local book, chapters = SHARED.session.book, SHARED.session.chapters
         if type(book) ~= "table" or type(chapters) ~= "table" then return end
-        local last = tonumber(SHARED.doc_last)
-        local cur = tonumber(SHARED.index)
+        local last = tonumber(SHARED.session.doc_last)
+        local cur = tonumber(SHARED.session.index)
         local total = #chapters
         if not last or not cur or total <= last then return end
         if cur < last - 1 then return end
         local target = last + 1
         if target > total then return end
         local key = tostring(book.bookUrl or book.name or "") .. "#next#" .. tostring(target)
-        if SHARED._next_batch_prefetch_key == key then return end
-        SHARED._next_batch_prefetch_key = key
+        if SHARED.tasks._next_batch_prefetch_key == key then return end
+        SHARED.tasks._next_batch_prefetch_key = key
         Plog.dlogd("prefetch_next_batch", "cur=%d doc_last=%d target=%d", cur, last, target)
         guard(function() SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, target, true) end)
     end
     -- 每次阅读器加载好文档记一个会话起点，退出时结算到阅读记录
     -- （_plateTapOpenMenu 在 reader_toolbar_ui.lua，跟工具栏放一起）
     function XRead:onReaderReady()
-        SHARED.plugin = self
+        SHARED.runtime.plugin = self
         local doc = Context.current(self) and Context.current(self).document
         guard(function()
             local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
             local path = tostring(doc and doc.file)
             Plog.dlog("reader_ready", "kind=%s file=%s pages=%s chapter=%s/%s",
-                tostring(SHARED.doc_switching and "switch" or "open"),
+                tostring(SHARED.tasks.doc_switching and "switch" or "open"),
                 path:match("[^/\\]+$") or path,
-                tostring(footer and footer.pages), tostring(SHARED.index),
-                tostring(SHARED.chapters and #SHARED.chapters))
+                tostring(footer and footer.pages), tostring(SHARED.session.index),
+                tostring(SHARED.session.chapters and #SHARED.session.chapters))
         end)
-        SHARED.doc_switching = nil
+        SHARED.tasks.doc_switching = nil
         -- 0.6.289：跳章与首次开书的收尾撞车时（首页构建变快后，跳章会更早发出），
-        -- 新文档就绪的这一刻 SHARED.chapters 可能还是空的，页脚就算不出章号，
+        -- 新文档就绪的这一刻 SHARED.session.chapters 可能还是空的，页脚就算不出章号，
         -- 会一直钉在上一章。这里兜一次：书还在、章表没了，就用目录缓存补回来。
-        if SHARED.book and type(SHARED.chapters) ~= "table" then
+        if SHARED.session.book and type(SHARED.session.chapters) ~= "table" then
             guard(function()
                 local mc = self.meta_cache
                 local chs
-                if mc and mc.peekChapters then chs = mc:peekChapters(SHARED.book) end
+                if mc and mc.peekChapters then chs = mc:peekChapters(SHARED.session.book) end
                 if type(chs) ~= "table" and mc and mc.getChapters then
-                    chs = mc:getChapters(SHARED.book)
+                    chs = mc:getChapters(SHARED.session.book)
                 end
                 if type(chs) == "table" and #chs > 0 then
-                    SHARED.chapters = chs
+                    SHARED.session.chapters = chs
                     Plog.dlogd("chapters_restored", "n=%d index=%s",
-                        #chs, tostring(SHARED.index))
+                        #chs, tostring(SHARED.session.index))
                 end
             end)
         end
         SHARED.services.toolbar_ui._flushPlateTapPending(self)  -- 0.6.273 #2：牌上点过中间 → 就绪后补弹工具栏
-        if SHARED.local_reading and doc and doc.file ~= SHARED.local_reading then
-            SHARED.local_reading = nil
+        if SHARED.session.local_reading and doc and doc.file ~= SHARED.session.local_reading then
+            SHARED.session.local_reading = nil
         end
-        if SHARED.local_reading then
+        if SHARED.session.local_reading then
             guard(function() SHARED.services.local_books._installLocalExitHome(self) end)
         end
         _endChapterTurn()
-        -- 跳章（switchDocument）会先关旧文档：onCloseDocument 把 SHARED.txt_path 清成 nil，
-        -- 新文档就绪时若 SHARED.book 仍在（说明是从阅读X打开的书），必须把 txt_path 指回当前文件。
-        -- 否则 onReaderTapZone 的 doc.file == SHARED.txt_path 判定失败，点正文中央呼不出工具栏。
-        if doc and doc.file and not SHARED.txt_path and SHARED.book then
-            SHARED.txt_path, SHARED.txt_size = doc.file, fileSize(doc.file)
+        -- 跳章（switchDocument）会先关旧文档：onCloseDocument 把 SHARED.session.txt_path 清成 nil，
+        -- 新文档就绪时若 SHARED.session.book 仍在（说明是从阅读X打开的书），必须把 txt_path 指回当前文件。
+        -- 否则 onReaderTapZone 的 doc.file == SHARED.session.txt_path 判定失败，点正文中央呼不出工具栏。
+        if doc and doc.file and not SHARED.session.txt_path and SHARED.session.book then
+            SHARED.session.txt_path, SHARED.session.txt_size = doc.file, fileSize(doc.file)
         end
-        if doc and doc.file and SHARED.book then
-            SHARED.doc_path = doc.file
+        if doc and doc.file and SHARED.session.book then
+            SHARED.session.doc_path = doc.file
         end
         -- show 出去的时候把插件记住的号数应用一次，保证整本书一致。 只认 xread_books 目录下的文档，用户用 KOReader 直接看本地书不受影响。
         guard(function()
             local f = doc and doc.file
-            if f and (not SHARED.txt_path or SHARED.txt_path == f)
+            if f and (not SHARED.session.txt_path or SHARED.session.txt_path == f)
                 and isOurDoc(f) then
                 SHARED.services.font.applyFontSizePref(self)
             end
@@ -315,14 +315,14 @@ function M.setup(env)
             local f = doc and doc.file
             if f and f:lower():sub(-4) == ".cbz" and isOurDoc(f) then
                 local CL = require("xread.reader.comic_layout")
-                SHARED.is_comic = true
+                SHARED.session.is_comic = true
                 local layout = CL.build(f)
                 if layout then
-                    SHARED.comic_layout = layout
+                    SHARED.session.comic_layout = layout
                     local first, last = CL.chapterRange(layout)
                     if first and last then
-                        SHARED.doc_first, SHARED.doc_last = first, last
-                        SHARED.file_last = last
+                        SHARED.session.doc_first, SHARED.session.doc_last = first, last
+                        SHARED.session.file_last = last
                     end
                 end
             end
@@ -337,15 +337,15 @@ function M.setup(env)
         -- 0.6.283：换章桥/落点原来就在这段位置内联定义，改为同一位置安装模块，时机不变。
         require("xread.quick.landing").setup(env)
     -- 与关闭路径相同），但新文档就绪后 onReaderReady 以前 只恢复 txt_path、不恢复 open_path。后果：后台补章任务 bgStep 检测 `not
-    -- SHARED.open_path` 会停摆 15 轮后被 stopBg("reader never opened") 杀掉——于是跳章后的文档永远只有
+    -- SHARED.session.open_path` 会停摆 15 轮后被 stopBg("reader never opened") 杀掉——于是跳章后的文档永远只有
     -- 拼接那一刻缓存里已有的章节（真机表现为只有 6 页），读到页尾就误报「已到本书最后一章」， 向前/向后翻章也没有可翻的新内容。这里在新文档就绪后把 open_path/ui
     -- 指回当前文件， 让后台补章继续接上，翻到页尾能持续热加载后续章节。
-        if doc and doc.file and SHARED.book and SHARED.txt_path == doc.file then
-            SHARED.open_path = doc.file
+        if doc and doc.file and SHARED.session.book and SHARED.session.txt_path == doc.file then
+            SHARED.session.open_path = doc.file
             Context.set_ui(Context.current(self), "reader_ready")
         end
-        if doc and doc.file and SHARED.txt_path == doc.file then
-            SHARED.read_start = os.time()
+        if doc and doc.file and SHARED.session.txt_path == doc.file then
+            SHARED.session.read_start = os.time()
             -- 跳章会先关旧文档（onCloseDocument 恢复了结束动作），新文档就绪后必须重新关掉；
             -- 否则读到本批末尾仍会执行 KOReader 原生结束动作，闪回书架/文件管理器。
             disableEndPopup()
@@ -368,20 +368,20 @@ function M.setup(env)
         _ensureReaderPageWatcher(self)
         -- switchDocument 会重建 ReaderUI + paging，所以每个新实例都要装一次。
         SHARED.services.comic_landing._installChapterTurnBridge(self)
-        -- 换书/切书源/跳章后，工具栏若还开着，标题仍是上一本书的名字（正文已变）。 用当前 SHARED.book 原地刷新标题/章节名，不必关掉重建。
-        if SHARED.book and SHARED.chapters then
-            local total = #SHARED.chapters
-            local idx = SHARED.index or 1
-            local ch = SHARED.chapters[idx] or {}
+        -- 换书/切书源/跳章后，工具栏若还开着，标题仍是上一本书的名字（正文已变）。 用当前 SHARED.session.book 原地刷新标题/章节名，不必关掉重建。
+        if SHARED.session.book and SHARED.session.chapters then
+            local total = #SHARED.session.chapters
+            local idx = SHARED.session.index or 1
+            local ch = SHARED.session.chapters[idx] or {}
             local ch_title = ch.title or ch.name
             if not ch_title or ch_title == "" then
                 ch_title = T(_("第 %1 章"), tostring(idx))
             end
             guard(function()
                 ReaderToolbar.refreshHeader({
-                    title = SHARED.book.name or _("未知书籍"),
+                    title = SHARED.session.book.name or _("未知书籍"),
                     chapter_label = tostring(ch_title),
-                    location_label = posLabel(SHARED.chapters, idx, total, SHARED.is_comic),
+                    location_label = posLabel(SHARED.session.chapters, idx, total, SHARED.session.is_comic),
                     progress_label = (total > 0 and tostring(math.floor(idx / total * 100 + 0.5)) or "0") .. "%",
                 })
             end)
@@ -395,9 +395,9 @@ function M.setup(env)
         -- 自动关闭，于是「目录/缓存/下载…那一行面板 + 目录列表」 一起叠在正文上（真机截图复现）。这里随目录浮层一并收掉，并补一次整屏刷
         -- 清掉局部刷新范围外的旧像素，避免还要再点一下才消失。
         local panel_closed = false
-        if SHARED.panel then
-            local panel = SHARED.panel
-            SHARED.panel = nil
+        if SHARED.runtime.panel then
+            local panel = SHARED.runtime.panel
+            SHARED.runtime.panel = nil
             guard(function() Repaint.close(panel) end)
             panel_closed = true
         end

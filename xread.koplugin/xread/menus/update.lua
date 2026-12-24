@@ -60,13 +60,13 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
     local BOOT_RETRY_MAX = 200
     function api.applyBootTarget(self)
         if Autotest.enabled() and not os.getenv("XREAD_AUTOTEST_BOOT") then return end
-        if SHARED.boot_target_started then return end
-        SHARED.boot_target_started = true
+        if SHARED.runtime.boot_target_started then return end
+        SHARED.runtime.boot_target_started = true
         local target = api.bootTarget(self)
         if target == "koreader" then return end
         local function go(attempt)
             attempt = tonumber(attempt) or 1
-            if SHARED.open_path or self._opening_book then return end
+            if SHARED.session.open_path or self._opening_book then return end
             local top = UIManager:getTopmostVisibleWidget()
             local own_top = (top == self._home_view) or (top == self._shelf_view)
             local base_ui = self.ui or Context.current(self)
@@ -99,7 +99,7 @@ install_update_check = function(XRead, env)
     local SHARED = env.SHARED; local api = SHARED.services.update or {}; SHARED.services.update = api
     function api._notifyUpdateWhenHomeReady(self, attempt)
         attempt = tonumber(attempt) or 0
-        if SHARED.open_path or self._opening_book or not home_shown(self) then
+        if SHARED.session.open_path or self._opening_book or not home_shown(self) then
             self._update_pending_notice = true
             return
         end
@@ -157,7 +157,7 @@ install_update_check = function(XRead, env)
             self._update_notes = tostring(manifest.notes or "")
             logger.info("xread update available",
                 tostring(info.local_version), "->", tostring(info.remote_version))
-            if SHARED.open_path or self._opening_book then
+            if SHARED.session.open_path or self._opening_book then
                 self._update_pending_notice = true
             else
                 SHARED.services.update._notifyUpdateWhenHomeReady(self)
@@ -378,7 +378,7 @@ install_apply = function(XRead, env, api)
         if self._more_panel_view then
             local panel = self._more_panel_view
             self._more_panel_view = nil
-            if SHARED.more_panel == panel then SHARED.more_panel = nil end
+            if SHARED.runtime.more_panel == panel then SHARED.runtime.more_panel = nil end
             guard(function() Repaint.close(panel) end)   -- 0.6.132
             if Autotest.enabled() then
                 Autotest.log("confirm_closed_about_panel")

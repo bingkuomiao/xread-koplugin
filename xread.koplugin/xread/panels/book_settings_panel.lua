@@ -19,7 +19,7 @@ local function paraIndentOn(p) return prefStr(p, "para_indent", "1") ~= "0" end
 local function fontBoldOn(p) return prefStr(p, "font_bold", "0") == "1" end
 local function syncExitOn(p) return prefStr(p, "sync_on_exit", "0") == "1" end
 local function zhMode(p) local v = prefStr(p, "zh_convert", "none"); return (v == "s" or v == "t") and v or "none" end
-local function setZhMode(p, key) local v = (key == "s" or key == "t") and key or "none"; SHARED.services.settings_log.saveSetting(p, "zh_convert", v); SHARED.zh_mode = v end
+local function setZhMode(p, key) local v = (key == "s" or key == "t") and key or "none"; SHARED.services.settings_log.saveSetting(p, "zh_convert", v); SHARED.runtime.zh_mode = v end
 function M.show(self)
         if self._book_settings_dialog then
             Safe.safe(function() UIManager:close(self._book_settings_dialog) end)
@@ -218,11 +218,11 @@ function M.show(self)
         do
             local is_comic = false
             Safe.safe(function()
-                is_comic = LocalUtil.isComic(SHARED.book)
+                is_comic = LocalUtil.isComic(SHARED.session.book)
             end)
             if is_comic then
                 comic_rows[1] = row(_("按小说打开"), _("清除漫画标记"), function()
-                    Safe.safe(function() SHARED.services.bg_cache.clearComicMark(self, SHARED.book) end)
+                    Safe.safe(function() SHARED.services.bg_cache.clearComicMark(self, SHARED.session.book) end)
                     closePanel()
                     SHARED.services.feedback.showInfo(self, _("已清除漫画标记，重新打开本书即按小说显示"))
                 end, { arrow = true })

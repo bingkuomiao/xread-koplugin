@@ -123,7 +123,7 @@ local function log_level_of(settings)
 end
 -- 当前级别："debug" | "normal" | "warn" | nil(关闭)
 function api.debugLogLevel()
-    return log_level_of(log_tap.settings or (SHARED.plugin and SHARED.plugin.settings))
+    return log_level_of(log_tap.settings or (SHARED.runtime.plugin and SHARED.runtime.plugin.settings))
 end
 -- 诊断日志单文件上限：超过就把当前文件挪成 .1（只保留 .1 一份，再满直接覆盖）。
 local LOG_MAX_BYTES = 2 * 1024 * 1024
@@ -333,7 +333,7 @@ local function traceLine(op, fmt, ...)
         tostring(Trace.open_trace_book or "-"), tonumber(Trace.open_trace_chap) or 0,
         extra)
 end
-SHARED.traceStart = traceStart
+SHARED.hooks.traceStart = traceStart
 M.traceStart = traceStart
 M.traceLine = traceLine
 SHARED.services.settings_log = api

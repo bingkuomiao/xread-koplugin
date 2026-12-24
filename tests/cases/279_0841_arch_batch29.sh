@@ -42,7 +42,7 @@ assert "api._watchPlaceholderFill(self, book, chapters, index, path, tries + 1)"
 assert "SHARED.services.open_book.openBook(self, hero_book)" in read("home/hero_info")
 assert "SHARED.services.open_book.openBook(self, mbook._xread_book)" in read("home/home_screen")
 assert "SHARED.services.open_book.openBook(self, mbook._xread_book)" in read("host/shelf_ui")
-assert "SHARED.services.open_chapter.openAtChapter(owner, SHARED.book, SHARED.chapters, target, nil, \"end\")" in read("quick/landing")
+assert "SHARED.services.open_chapter.openAtChapter(owner, SHARED.session.book, SHARED.session.chapters, target, nil, \"end\")" in read("quick/landing")
 assert "SHARED.services.open_chapter.openAtChapter(self, found_book, new_chapters, new_index)" in read("quick/reading_ops")
 assert "SHARED.services.open_chapter.openAtChapter(self, book, chapters, index, after_open, land)" in read("session/prefetch")
 assert "SHARED.services.open_chapter._beginChapterSwitch(self, book, chapters, i)" in read("host/catalog")

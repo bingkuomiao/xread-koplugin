@@ -150,7 +150,7 @@ function M.run(ctx)
             UIManager:scheduleIn(4, function()
                 local old = SHARED.services.settings_log.getSetting(self, "cache_depth", "50")
                 SHARED.services.settings_log.saveSetting(self, "cache_depth", "none")
-                SHARED.services.cache_ops.doCacheBook(self, SHARED.book)
+                SHARED.services.cache_ops.doCacheBook(self, SHARED.session.book)
                 autotest_mark("flow=cache_none done")
                 UIManager:scheduleIn(10, function()
                     SHARED.services.settings_log.saveSetting(self, "cache_depth", tostring(old or "50"))
@@ -160,14 +160,14 @@ function M.run(ctx)
             -- 本地已导出过同一本书：确认框按钮应为「覆盖」
             UIManager:scheduleIn(4, function()
                 local p
-                pcall(function() p = BookExport:exportPath(SHARED.book) end)
+                pcall(function() p = BookExport:exportPath(SHARED.session.book) end)
                 if p then
                     pcall(function() util.makePath(p:match("^(.*)/[^/]+$") or ".") end)
                     local f = io.open(p, "w")
                     if f then f:write("x") f:close() end
                 end
                 autotest_mark("flow=download_confirm path=" .. tostring(p))
-                SHARED.services.cache_ops.downloadBookToDevice(self, SHARED.book)
+                SHARED.services.cache_ops.downloadBookToDevice(self, SHARED.session.book)
             end)
         elseif flow == "chapter_sync" then
             -- 正常翻到最后一页（跨章），菜单/底栏章节名应随之更新
@@ -176,9 +176,9 @@ function M.run(ctx)
                 local pages = tonumber(footer and footer.pages) or 1
                 pcall(function() self.ui:handleEvent(Event:new("GotoPage", pages)) end)
                 UIManager:scheduleIn(2.5, function()
-                    local ch = (SHARED.chapters or {})[SHARED.index or 1] or {}
-                    autotest_mark("flow=chapter_sync idx=" .. tostring(SHARED.index)
-                        .. " last=" .. tostring(SHARED.doc_last)
+                    local ch = (SHARED.session.chapters or {})[SHARED.session.index or 1] or {}
+                    autotest_mark("flow=chapter_sync idx=" .. tostring(SHARED.session.index)
+                        .. " last=" .. tostring(SHARED.session.doc_last)
                         .. " title=" .. tostring(ch.title))
                 end)
             end)
@@ -249,7 +249,7 @@ function M.run(ctx)
         elseif flow == "cache" then
             UIManager:scheduleIn(4, function()
                 SHARED.services.toolbar_ui.showQuickPanel(self)
-                if SHARED.panel then SHARED.services.bg_cache.startCacheMore(self, 10) end
+                if SHARED.runtime.panel then SHARED.services.bg_cache.startCacheMore(self, 10) end
                 autotest_mark("flow=cache done")
             end)
         elseif flow == "actions_probe" then
@@ -784,8 +784,8 @@ function M.run(ctx)
                 attempt = function()
                     tries = tries + 1
                     -- 换章会重建 ReaderUI：self.ui 可能指向已拆除的那个，
-                    -- 这里以 SHARED.ui（当前阅读器）为准，测完再还原。
-                    local ui_now = SHARED.ui or self.ui
+                    -- 这里以 SHARED.runtime.ui（当前阅读器）为准，测完再还原。
+                    local ui_now = SHARED.runtime.ui or self.ui
                     local doc = ui_now and ui_now.document
                     if (not doc or not doc.file) and tries < 60 then
                         UIManager:scheduleIn(1, attempt)
@@ -799,11 +799,11 @@ function M.run(ctx)
                     self.ui = saved_ui
                     local confirm = self._swipe_confirm and "set" or "nil"
                     local f = (doc and doc.file) or "?"
-                    local is_local = (SHARED.local_reading == f) and "1" or "0"
-                    local is_shelf = ((SHARED.txt_path == f) or (SHARED.book ~= nil)) and "1" or "0"
+                    local is_local = (SHARED.session.local_reading == f) and "1" or "0"
+                    local is_shelf = ((SHARED.session.txt_path == f) or (SHARED.session.book ~= nil)) and "1" or "0"
                     autotest_mark(string.format("swipe_unit ok=%s ret=%s confirm=%s file=%s local=%s shelf=%s shared_book=%s try=%d",
                         tostring(ok), tostring(ret), tostring(confirm), tostring(f),
-                        is_local, is_shelf, tostring(SHARED.book ~= nil), tries))
+                        is_local, is_shelf, tostring(SHARED.session.book ~= nil), tries))
                 end
                 attempt()
             end)
@@ -834,7 +834,7 @@ function M.run(ctx)
             end)
         elseif flow == "home_btn_toolbar_menu" then
             -- 验收：从正文用工具栏「首页」直返，再点左上角「阅读X」。
-            -- 这是现场路径：退出 ReaderUI 后 Context/SHARED.ui 可能仍指向旧 ReaderUI，
+            -- 这是现场路径：退出 ReaderUI 后 Context/SHARED.runtime.ui 可能仍指向旧 ReaderUI，
             -- 菜单候选数组绝不能被开头的 nil 截断。
             UIManager:scheduleIn(16, function()
                 SHARED.services.toolbar_ui.showMiuiToolbar(self)
@@ -943,8 +943,8 @@ function M.run(ctx)
                         if ok_fm and FileManager then
                             FileManager.instance = nil
                         end
-                        SHARED.fm = nil
-                        SHARED.ui = nil
+                        SHARED.runtime.fm = nil
+                        SHARED.runtime.ui = nil
                         self._last_home_menu = nil
                         SHARED.services.home.openReaderMenuFromHome(self)
                         autotest_mark("flow=home_btn_toolbar_menu_nofm invoked")
@@ -1051,7 +1051,7 @@ function M.run(ctx)
                 Night.toggleBookNightMode(self)
                 Night.toggleBookNightMode(self)
                 local pre_global, pre_book = Night.globalNightOn(), Night.bookNightOn(self)
-                local saved_book = SHARED and SHARED.book
+                local saved_book = SHARED and SHARED.session.book
                 SHARED.services.reader_close.closeBookToHome(self, true)
                 UIManager:scheduleIn(3, function()
                     local FM, ReaderUI, Home = nil, nil, nil
@@ -1129,7 +1129,7 @@ function M.run(ctx)
         elseif flow == "reload" then
             -- 验收：热加载（追加章节后 reload）期间不得露出书架/首页
             UIManager:scheduleIn(16, function()
-                hotReload(self.ui, SHARED.txt_path)
+                hotReload(self.ui, SHARED.session.txt_path)
                 autotest_mark("flow=reload done")
             end)
         elseif flow == "defer_probe" then
@@ -1141,11 +1141,11 @@ function M.run(ctx)
                 tries = tries + 1
                 local ui = self.ui
                 local ok = ui and ui.document and ui.document.file
-                    and SHARED.book and SHARED.chapters
+                    and SHARED.session.book and SHARED.session.chapters
                     and not self._opening_book
-                    and not SHARED.doc_switching and not SHARED._chapter_turning
-                    and not SHARED.footer_gate
-                    and SHARED.txt_path == ui.document.file
+                    and not SHARED.tasks.doc_switching and not SHARED.tasks._chapter_turning
+                    and not SHARED.tasks.footer_gate
+                    and SHARED.session.txt_path == ui.document.file
                 if ok then stable = stable + 1 else stable = 0 end
                 -- 必须连续稳定 3 拍（约 1.5s）再发跳章：首次开书的 open_done 收尾回调
                 -- 可能晚于 reader_ready，撞上会把新开的占位章按旧开书收尾重置（TC-190）。
@@ -1153,12 +1153,12 @@ function M.run(ctx)
                     UIManager:scheduleIn(0.5, wait_ready)
                     return
                 end
-                local book, chapters = SHARED.book, SHARED.chapters
+                local book, chapters = SHARED.session.book, SHARED.session.chapters
                 if not (book and chapters and #chapters > 0) then
                     autotest_mark("flow=defer_probe skipped no_book")
                     return
                 end
-                local cur = SHARED.index or 1
+                local cur = SHARED.session.index or 1
                 local target = nil
                 for i = #chapters, cur + 1, -1 do
                     local ch = chapters[i]
@@ -1180,11 +1180,11 @@ function M.run(ctx)
                     local cached = self.chapter_cache:has(book, target,
                         chapters[target] and (chapters[target].url or chapters[target].chapterUrl))
                     local ui_doc = self.ui and self.ui.document and self.ui.document.file
-                    local settled = SHARED.index == target and cached
-                        and not SHARED.doc_switching and not SHARED._chapter_turning
-                        and SHARED.txt_path == ui_doc
+                    local settled = SHARED.session.index == target and cached
+                        and not SHARED.tasks.doc_switching and not SHARED.tasks._chapter_turning
+                        and SHARED.session.txt_path == ui_doc
                     if settled or n > 80 then
-                        autotest_mark("flow=defer_probe done idx=" .. tostring(SHARED.index)
+                        autotest_mark("flow=defer_probe done idx=" .. tostring(SHARED.session.index)
                             .. " target=" .. tostring(target)
                             .. " cached=" .. tostring(cached) .. " tries=" .. tostring(n))
                         return
@@ -1197,7 +1197,7 @@ function M.run(ctx)
         elseif flow == "catalog_jump" then
             -- 验收：目录点章节（目录保持到新文档就绪）
             -- 0.6.288：原来固定 4s 后开目录。XREAD_AUTOTEST_JUMP 指的章要现下正文时，
-            -- 4s 时 SHARED.txt_path 还没对上 doc.file，showReaderCatalog 会走
+            -- 4s 时 SHARED.session.txt_path 还没对上 doc.file，showReaderCatalog 会走
             -- 「请从书架打开书籍」的守卫直接 return，接着 jump 看见 _catalog_view 是 nil
             -- 就什么也不做，但 flow 仍然打 done —— 用例拿到的是「没跳过的页脚」（假通过/假失败）。
             -- 现在先轮询到阅读器真的就绪（书、章表、文档路径三者对齐）再开目录。
@@ -1207,9 +1207,9 @@ function M.run(ctx)
             local function wait_ready()
                 tries = tries + 1
                 -- 0.7.24：开书换文档会重建 ReaderUI，flow 闭包里的 self.ui 可能已是被拆除的
-                -- 旧实例（document=nil）。与其它 flow 同口径，优先取当前登记的 SHARED.ui；
+                -- 旧实例（document=nil）。与其它 flow 同口径，优先取当前登记的 SHARED.runtime.ui；
                 -- 拿到带 document 的实例后同步回 self.ui，后续 showReaderCatalog/jump 才用得上。
-                local ui = SHARED.ui or self.ui
+                local ui = SHARED.runtime.ui or self.ui
                 if ui and ui.document then self.ui = ui end
                 -- 0.6.289：还要等首次开书的换文档真正收尾（doc_switching 清空）。
                 -- 首页构建提速后，flow 会比「开书收尾」更早走到这里，抢跑会出现
@@ -1222,17 +1222,17 @@ function M.run(ctx)
                 -- 正文换了、记账还停在上一章，撞上就是「跳飞」（停在 _10.html）。
                 -- 所以两个静默标记一起等，并要求 txt_path 连续 3 次对齐当前文档。
                 local doc_ok = ui and ui.document and ui.document.file
-                    and SHARED.book and SHARED.chapters
-                    and not SHARED.doc_switching
-                    and not SHARED._chapter_turning
-                local path_ok = doc_ok and (SHARED.txt_path == ui.document.file)
+                    and SHARED.session.book and SHARED.session.chapters
+                    and not SHARED.tasks.doc_switching
+                    and not SHARED.tasks._chapter_turning
+                local path_ok = doc_ok and (SHARED.session.txt_path == ui.document.file)
                 local ready = path_ok and true or false
                 if not ready then
                     why = string.format("doc=%s book=%s ch=%s ds=%s turn=%s txt=%s",
                         tostring(ui and ui.document and ui.document.file),
-                        tostring(SHARED.book ~= nil), tostring(SHARED.chapters ~= nil),
-                        tostring(SHARED.doc_switching), tostring(SHARED._chapter_turning),
-                        tostring(SHARED.txt_path))
+                        tostring(SHARED.session.book ~= nil), tostring(SHARED.session.chapters ~= nil),
+                        tostring(SHARED.tasks.doc_switching), tostring(SHARED.tasks._chapter_turning),
+                        tostring(SHARED.session.txt_path))
                 end
                 -- 0.6.289：ready 只代表「此刻状态齐」，不代表「开书收尾已经停下来」。
                 -- 连续 3 次（约 1.5s）都齐才算稳。
@@ -1246,14 +1246,14 @@ function M.run(ctx)
                     .. " stable=" .. tostring(stable) .. " why=" .. tostring(why))
                 SHARED.services.catalog.showReaderCatalog(self)
                 UIManager:scheduleIn(2, function()
-                    local book, chapters = SHARED.book, SHARED.chapters
-                    local idx = math.min((SHARED.index or 1) + 1,
+                    local book, chapters = SHARED.session.book, SHARED.session.chapters
+                    local idx = math.min((SHARED.session.index or 1) + 1,
                         chapters and #chapters or 1)
                     -- XREAD_JUMP_TO=章号：跳到指定章（验证漫画远跳只下这一话）
                     local force = tonumber(os.getenv("XREAD_JUMP_TO") or "")
                     if force and force > 0 then idx = force end
                     -- XREAD_JUMP_SAME=1：重跳当前章（验证「同一份文档内只定位不重载」）
-                    if os.getenv("XREAD_JUMP_SAME") == "1" then idx = SHARED.index or 1 end
+                    if os.getenv("XREAD_JUMP_SAME") == "1" then idx = SHARED.session.index or 1 end
                     local view = self._catalog_view
                     if view then
                         SHARED.services.catalog.jumpToChapterFromCatalog(self, view, book, chapters, idx)
@@ -1272,19 +1272,19 @@ function M.run(ctx)
                     local ui = self.ui
                     local footer = ui and ui.view and ui.view.footer
                     local toc = ui and ui.toc and ui.toc.toc
-                    local chapters = SHARED.chapters or {}
-                    local cur = tonumber(SHARED.index) or 1
+                    local chapters = SHARED.session.chapters or {}
+                    local cur = tonumber(SHARED.session.index) or 1
                     local ch = chapters[cur] or {}
                     print(string.format(
                         "[XREAD_DIAG] %s index=%s first=%s last=%s toc=%s page=%s pages=%s total=%s title=%s next=%s",
-                        tag, tostring(SHARED.index), tostring(SHARED.doc_first), tostring(SHARED.doc_last),
+                        tag, tostring(SHARED.session.index), tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last),
                         tostring(toc and #toc), tostring(footer and footer.pageno),
                         tostring(footer and footer.pages), tostring(#chapters),
                         tostring(ch.title), tostring((chapters[cur + 1] or {}).title)))
                 end
                 dump("at_open")
                 if os.getenv("XREAD_DIAG") == "1" then
-                    local cps = SHARED.chapters or {}
+                    local cps = SHARED.session.chapters or {}
                     for i = 1, math.min(8, #cps) do
                         print("[XREAD_DIAG] head " .. i .. " = " .. tostring(cps[i] and cps[i].title))
                     end
@@ -1303,13 +1303,13 @@ function M.run(ctx)
                     dumpEntry("1", 1)
                     dumpEntry("2", 2)
                     dumpEntry("3", 3)
-                    dumpEntry("cur", tonumber(SHARED.index) or 1)
+                    dumpEntry("cur", tonumber(SHARED.session.index) or 1)
                 end
-                local nchap = #(SHARED.chapters or {})
+                local nchap = #(SHARED.session.chapters or {})
                 local target = tonumber(os.getenv("XREAD_DIAG_JUMP") or "")
-                    or math.min(nchap, (tonumber(SHARED.index) or 1) + 100)
+                    or math.min(nchap, (tonumber(SHARED.session.index) or 1) + 100)
                 if nchap > 0 then target = math.max(1, math.min(nchap, target)) end
-                local book, chapters = SHARED.book, SHARED.chapters
+                local book, chapters = SHARED.session.book, SHARED.session.chapters
                 if book and chapters then
                     SHARED.services.open_chapter.openAtChapter(self, book, chapters, target)
                     UIManager:scheduleIn(8, function()
@@ -1325,10 +1325,10 @@ function M.run(ctx)
             -- 只落日志，由 tests/cases/13_title_consistency.sh 比对，不在运行期断言。
             -- 顺序：数据 → 页脚 → 目录（读完立即关）→ 菜单栏（Modal，放最后开）。
             UIManager:scheduleIn(10, function()
-                local ui = SHARED.ui or self.ui
+                local ui = SHARED.runtime.ui or self.ui
                 local footer = ui and ui.view and ui.view.footer
-                local chapters = SHARED.chapters or {}
-                local idx = tonumber(SHARED.index) or 0
+                local chapters = SHARED.session.chapters or {}
+                local idx = tonumber(SHARED.session.index) or 0
                 local ch = chapters[idx] or {}
                 autotest_mark("title_probe data=" .. tostring(ch.title or ch.name or ""))
                 -- 页脚取「已经画在屏上的那串」，比反调生成器更接近用户所见
@@ -1346,11 +1346,11 @@ function M.run(ctx)
                     autotest_mark("title_probe pre="
                         .. " switch=" .. tostring(self._switch_overlay ~= nil)
                         .. " doc=" .. tostring(d and d.file or "nil")
-                        .. " txt=" .. tostring(SHARED.txt_path)
+                        .. " txt=" .. tostring(SHARED.session.txt_path)
                         .. " catalog=" .. tostring(self._catalog_view ~= nil))
                 end)
-                -- 跳章会重建 ReaderUI，flow 闭包里的 self 可能是旧实例；SHARED.plugin 才是当前在屏的那个
-                local p = SHARED.plugin or self
+                -- 跳章会重建 ReaderUI，flow 闭包里的 self 可能是旧实例；SHARED.runtime.plugin 才是当前在屏的那个
+                local p = SHARED.runtime.plugin or self
                 local ok_open, err = pcall(function() SHARED.services.catalog.showReaderCatalog(p) end)
                 if not ok_open then
                     autotest_mark("title_probe catalog_error=" .. tostring(err))
@@ -1410,14 +1410,14 @@ function M.run(ctx)
                     pcall(function()
                         native = ui.toc:getTocTitleByPage(footer and footer.pageno or 1)
                     end)
-                    local chapters = SHARED.chapters or {}
-                    local cur = tonumber(SHARED.index) or 1
+                    local chapters = SHARED.session.chapters or {}
+                    local cur = tonumber(SHARED.session.index) or 1
                     local mine = tostring((chapters[cur] or {}).title or "")
                     print(string.format(
                         "[XREAD_DIAG] %s page=%s pages=%s toc=%s first=%s last=%s index=%s mine=%s native=%s",
                         tag, tostring(footer and footer.pageno), tostring(footer and footer.pages),
-                        tostring(toc and #toc), tostring(SHARED.doc_first),
-                        tostring(SHARED.doc_last), tostring(SHARED.index),
+                        tostring(toc and #toc), tostring(SHARED.session.doc_first),
+                        tostring(SHARED.session.doc_last), tostring(SHARED.session.index),
                         mine, tostring(native)))
                 end
                 dump("pg0")
@@ -1472,7 +1472,7 @@ function M.run(ctx)
                             "[XREAD_DIAG] stack at=%.1f depth=%d top_is_home=%s top_is_fm=%s open_path=%s",
                             at, depth, tostring(home ~= nil and top == home),
                             tostring(top ~= nil and top == self.ui),
-                            tostring(SHARED.open_path)))
+                            tostring(SHARED.session.open_path)))
                     end
                     if at > 30 then
                         autotest_mark(string.format("exit_worst=%.2f at=%.2f", worst, worst_at))
@@ -1547,14 +1547,14 @@ function M.run(ctx)
             UIManager:scheduleIn(6, function()
                 local function dump(tag)
                     -- 注意：跳章会新建 ReaderUI，self.ui 可能还是「触发跳章的那个旧实例」，
-                    -- 必须用 SHARED.ui（onReaderReady 里刷新的当前实例）才看得到新文档。
-                    local ui = SHARED.ui or self.ui
+                    -- 必须用 SHARED.runtime.ui（onReaderReady 里刷新的当前实例）才看得到新文档。
+                    local ui = SHARED.runtime.ui or self.ui
                     local footer = ui and ui.view and ui.view.footer
-                    local chapters = SHARED.chapters or {}
-                    local idx = tonumber(SHARED.index) or 0
+                    local chapters = SHARED.session.chapters or {}
+                    local idx = tonumber(SHARED.session.index) or 0
                     local mine = tostring((chapters[idx] or {}).title or "")
                     local docfile = tostring(ui and ui.document and ui.document.file)
-                    local lay = SHARED.comic_layout
+                    local lay = SHARED.session.comic_layout
                     local hit
                     pcall(function()
                         local CL = require("xread.reader.comic_layout")
@@ -1568,11 +1568,11 @@ function M.run(ctx)
                     end)
                     Autotest.logf("comic %s page=%s/%s doc=%s..%s index=%s in=%s/%s footer_pp=%s title=%s layout=%s file=%s",
                         tag, tostring(footer and footer.pageno), tostring(footer and footer.pages),
-                        tostring(SHARED.doc_first), tostring(SHARED.doc_last), tostring(SHARED.index),
+                        tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last), tostring(SHARED.session.index),
                         tostring(hit and hit.in_page), tostring(hit and hit.in_pages),
                         tostring(footer_pp),
                         mine,
-                        tostring(SHARED.comic_layout and require("xread.reader.comic_layout").describe(SHARED.comic_layout) or "nil"),
+                        tostring(SHARED.session.comic_layout and require("xread.reader.comic_layout").describe(SHARED.session.comic_layout) or "nil"),
                         docfile:match("[^/\\]+$") or docfile)
                 end
                 local function turn(diff, n, done)
@@ -1612,9 +1612,9 @@ function M.run(ctx)
                             UIManager:scheduleIn(7, function()
                                 dump("after_prev")
                                 -- ③ 主动触发「读到本批末尾」：应续到下一话而不是跳回第 1 话。
-                                -- 用 SHARED.ui 派发 Event：跳章后 self 可能是旧实例，
+                                -- 用 SHARED.runtime.ui 派发 Event：跳章后 self 可能是旧实例，
                                 -- 直接调 self:onEndOfBook() 会因旧 ui 的 document 不匹配而提前返回。
-                                local live = SHARED.ui
+                                local live = SHARED.runtime.ui
                                 if live then
                                     pcall(function()
                                         live:handleEvent(Event:new("EndOfBook"))
@@ -1639,25 +1639,25 @@ function M.run(ctx)
             -- 旧版：缓存里"有正文"→ 跳过漫画判定 → 用 .html 渲染出一屏 [图 N]。
             -- 新版：占位缓存被作废 + 落盘漫画标记 → 依然打开 .cbz。
             UIManager:scheduleIn(8, function()
-                local book = SHARED.book
-                local idx = tonumber(SHARED.index) or 1
-                local doc0 = tostring(SHARED.ui and SHARED.ui.document and SHARED.ui.document.file)
+                local book = SHARED.session.book
+                local idx = tonumber(SHARED.session.index) or 1
+                local doc0 = tostring(SHARED.runtime.ui and SHARED.runtime.ui.document and SHARED.runtime.ui.document.file)
                 local path = self.chapter_cache:pathFor(book, idx)
                 local dir = path:match("^(.*)/[^/]+$")
                 if dir then pcall(function() util.makePath(dir) end) end
                 local f = io.open(path, "w")
                 if f then f:write("[图 1]\n[图 2]\n[图 3]\n"); f:close() end
                 Autotest.logf("comic_reopen t0 doc=%s is_comic=%s poison=%s has=%s",
-                    (doc0:match("[^/\\]+$") or doc0), tostring(SHARED.is_comic),
+                    (doc0:match("[^/\\]+$") or doc0), tostring(SHARED.session.is_comic),
                     path, tostring(self.chapter_cache:has(book, idx)))
-                SHARED.is_comic, SHARED.comic_layout = nil, nil   -- 模拟重启进程
-                pcall(function() SHARED.services.open_chapter.openAtChapter(self, book, SHARED.chapters, idx, nil) end)
+                SHARED.session.is_comic, SHARED.session.comic_layout = nil, nil   -- 模拟重启进程
+                pcall(function() SHARED.services.open_chapter.openAtChapter(self, book, SHARED.session.chapters, idx, nil) end)
                 UIManager:scheduleIn(10, function()
-                    local ui = SHARED.ui or self.ui
+                    local ui = SHARED.runtime.ui or self.ui
                     local doc = tostring(ui and ui.document and ui.document.file)
                     local rec = self.chapter_cache:get(book, idx)   -- 新版命中坏缓存会顺手删
                     Autotest.logf("comic_reopen t1 doc=%s is_comic=%s poison_file=%s body_len=%s",
-                        (doc:match("[^/\\]+$") or doc), tostring(SHARED.is_comic),
+                        (doc:match("[^/\\]+$") or doc), tostring(SHARED.session.is_comic),
                         tostring(lfs.attributes(path, "mode")), tostring(rec and #rec))
                     Autotest.log("comic_reopen done")
                     UIManager:quit()
@@ -1669,7 +1669,7 @@ function M.run(ctx)
             UIManager:scheduleIn(6, function()
                 local Screen = require("device").screen
                 local function fs()
-                    local ui = SHARED.ui or self.ui
+                    local ui = SHARED.runtime.ui or self.ui
                     local v
                     pcall(function()
                         v = ui and ui.font and ui.font.configurable and ui.font.configurable.font_size
@@ -1680,12 +1680,12 @@ function M.run(ctx)
                 local function pref()
                     local f = require("xread.core.shared").services.font; return f and tostring(f.fontSizePref(self)) or "n/a"
                 end
-                local idx = tonumber(SHARED.index) or 1
+                local idx = tonumber(SHARED.session.index) or 1
                 local v0, d0 = fs()
                 Autotest.logf("font t0 size=%s pref=%s file=%s", v0, pref(), d0)
                 -- 等价于「正文设置 → 字号」里选 26
                 pcall(function()
-                    local ui = SHARED.ui or self.ui
+                    local ui = SHARED.runtime.ui or self.ui
                     ui.font.configurable.font_size = 26
                     ui.document:setFontSize(Screen:scaleBySize(26))
                     local f = require("xread.core.shared").services.font; if f then f.rememberFontSize(self, 26) end
@@ -1740,9 +1740,9 @@ function M.run(ctx)
             UIManager:scheduleIn(4, function()
                 SHARED.services.toolbar_ui.showQuickPanel(self)
                 UIManager:scheduleIn(2, function()
-                    if SHARED.panel then
-                        UIManager:close(SHARED.panel)
-                        SHARED.panel = nil
+                    if SHARED.runtime.panel then
+                        UIManager:close(SHARED.runtime.panel)
+                        SHARED.runtime.panel = nil
                         SHARED.services.reading_ops.showReadingStats(self)
                     end
                     autotest_mark("flow=panel_stats done")
@@ -1882,7 +1882,7 @@ function M.run(ctx)
                             local n = type(key) == "string" and tonumber(key:match("^(%d+)"))
                             if n then return n end
                         end
-                        local ui = SHARED.ui or ui_live or (self and self.ui)
+                        local ui = SHARED.runtime.ui or ui_live or (self and self.ui)
                         local doc = ui and ui.document
                         if doc and doc.getCurrentPage then
                             return tonumber(doc:getCurrentPage()) or 0
@@ -1891,7 +1891,7 @@ function M.run(ctx)
                         return tonumber(p and p.current_page) or 0
                     end
                     local function record(tag, want_idx, want_page, nxt)
-                        local got_idx, got_page = tonumber(SHARED.index) or 0, pageNo()
+                        local got_idx, got_page = tonumber(SHARED.session.index) or 0, pageNo()
                         out[#out + 1] = string.format("%s idx=%d page=%d want=%d/%d",
                             tag, got_idx, got_page, want_idx, want_page)
                         if got_idx == want_idx and got_page == want_page then
@@ -1912,10 +1912,10 @@ function M.run(ctx)
                             record(tag, want_idx, want_page, nxt)
                         end)
                     end
-                    -- 真机上 SHARED.ui 恒为 nil；这里用它只做手势派发，随时抓活的实例。
+                    -- 真机上 SHARED.runtime.ui 恒为 nil；这里用它只做手势派发，随时抓活的实例。
                     local ui_live = nil
                     local function stray(diff)
-                        local ui = SHARED.ui or ui_live or (self and self.ui)
+                        local ui = SHARED.runtime.ui or ui_live or (self and self.ui)
                         local p = ui and (ui.paging or ui.rolling)
                         pcall(function() p:onGotoViewRel(diff) end)
                     end
@@ -1966,14 +1966,14 @@ function M.run(ctx)
                         -- 0.6.229（缺陷回归）：服务端布局把第2话记成 2 页，包内其实 3 页。
                         -- 修复前页脚在真正的末页仍显示「2 / 2」，用户以为到底了，再点
                         -- 一下才跳章（真机第22话「两个末页，都是 9 / 9」）。
-                        -- 真机上 SHARED.ui 一直是 nil（插件从没赋值），这里也置空，
+                        -- 真机上 SHARED.runtime.ui 一直是 nil（插件从没赋值），这里也置空，
                         -- 否则「页脚用自己那份 ui」这条会被测试环境的便利变量掩盖。
                         use_foot_page = true
                         SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                             UIManager:scheduleIn(1.6, function()
-                                ui_live = SHARED.ui or (self and self.ui)
-                                SHARED.ui = nil
-                                local cl = SHARED.comic_layout
+                                ui_live = SHARED.runtime.ui or (self and self.ui)
+                                SHARED.runtime.ui = nil
+                                local cl = SHARED.session.comic_layout
                                 if type(cl) == "table" and cl[2] then
                                     cl[2].pages = 2
                                     cl[2].end_page = (cl[2].start_page or 1) + 1
@@ -1986,11 +1986,11 @@ function M.run(ctx)
                                         UIManager:scheduleIn(0.9, function()
                                             out[#out + 1] = "last_footer=" .. footout()
                                             record("short_p3", 2, 3, function()
-                                                SHARED.ui = ui_live
+                                                SHARED.runtime.ui = ui_live
                                                 -- 真末页：+1 交原生不一定发 EndOfBook，显式打一发
                                                 stray(1)
                                                 UIManager:scheduleIn(1.2, function()
-                                                    local rui = SHARED.ui or ui_live
+                                                    local rui = SHARED.runtime.ui or ui_live
                                                     if rui then
                                                         rui:handleEvent(Event:new("EndOfBook"))
                                                     end
@@ -2029,7 +2029,7 @@ function M.run(ctx)
                             record("catalog_jump", 3, 1, phase_lastpage)
                         end
                         local function watch_lock(tries)
-                            local lk = SHARED._comic_land_lock
+                            local lk = SHARED.tasks._comic_land_lock
                             if type(lk) == "table" and tonumber(lk.index) == 3 and lk.mode == "start" then
                                 arms[#arms + 1] = "3:start"
                                 return
@@ -2078,7 +2078,7 @@ function M.run(ctx)
                         UIManager:scheduleIn(0.15, function()
                             stray(1)
                             UIManager:scheduleIn(0.15, function()
-                                local ui = SHARED.ui
+                                local ui = SHARED.runtime.ui
                                 pcall(function() ui:handleEvent(Event:new("EndOfBook")) end)
                                 -- EndOfBook 到新文档就绪约 1s，落点锁再持续 1.25s；
                                 -- 等锁释放后再校验并做反向跨章，避免把测试动作本身吞掉。
@@ -2148,7 +2148,7 @@ function M.run(ctx)
                     end
                     local out = {}
                     local function curUi()
-                        return SHARED.ui or (self and self.ui)
+                        return SHARED.runtime.ui or (self and self.ui)
                     end
                     local function pageNo()
                         local ui = curUi()
@@ -2208,7 +2208,7 @@ function M.run(ctx)
                             table.concat(names, " / "))
                     end
                     local function check(tag, want_idx, want_page)
-                        local got_idx, got_page = tonumber(SHARED.index) or 0, pageNo()
+                        local got_idx, got_page = tonumber(SHARED.session.index) or 0, pageNo()
                         local hit = (got_idx == want_idx) and (want_page > 0)
                             and (got_page == want_page)
                         local rec = string.format("%s idx=%d page=%d want=%d/%d ok=%d",
@@ -2332,7 +2332,7 @@ function M.run(ctx)
                     local function bad(t) fails[#fails + 1] = t end
 
                     local ui_live = nil
-                    local function curUi() return SHARED.ui or ui_live or (self and self.ui) end
+                    local function curUi() return SHARED.runtime.ui or ui_live or (self and self.ui) end
                     local function docOf()
                         local ui = curUi()
                         return ui and ui.document
@@ -2415,7 +2415,7 @@ function M.run(ctx)
                         local ms = marks(pgno)
                         local n = #r.pages + 1
                         r.pages[n] = pgno
-                        r.chs[n] = tonumber(SHARED.index) or 0
+                        r.chs[n] = tonumber(SHARED.session.index) or 0
                         r.firsts[n] = ms[1]
                         r.lasts[n] = ms[#ms]
                         return pgno, ms
@@ -2519,9 +2519,9 @@ function M.run(ctx)
                             ui_live = self.ui
                             local pgno, ms = snap(back)
                             local f = ms[1]
-                            addf("B_cross idx=%d p=%d pages=%d mark=%s", tonumber(SHARED.index) or 0,
+                            addf("B_cross idx=%d p=%d pages=%d mark=%s", tonumber(SHARED.session.index) or 0,
                                 pgno, docPages(), f and string.format("%d:%d", f[1], f[2]) or "-")
-                            if (tonumber(SHARED.index) or 0) ~= nextIdx then bad("B_cross:chapter") end
+                            if (tonumber(SHARED.session.index) or 0) ~= nextIdx then bad("B_cross:chapter") end
                             if not (f and f[1] == nextIdx and f[2] == 1) then bad("B_cross:content") end
                             phaseC()
                         end)
@@ -2568,15 +2568,15 @@ function M.run(ctx)
 
                     -- D：跨文档反向（doc2 第 1 页再往前翻）
                     phaseD = function()
-                        local want = (tonumber(SHARED.index) or 0) - 1
+                        local want = (tonumber(SHARED.session.index) or 0) - 1
                         turn(-1)
                         UIManager:scheduleIn(3.0, function()
                             ui_live = self.ui
                             local pgno, ms = snap(back)
                             local l = ms[#ms]
-                            addf("D_prev_cross idx=%d p=%d mark=%s", tonumber(SHARED.index) or 0, pgno,
+                            addf("D_prev_cross idx=%d p=%d mark=%s", tonumber(SHARED.session.index) or 0, pgno,
                                 l and string.format("%d:%d", l[1], l[2]) or "-")
-                            if (tonumber(SHARED.index) or 0) ~= want then bad("D_prev_cross:chapter") end
+                            if (tonumber(SHARED.session.index) or 0) ~= want then bad("D_prev_cross:chapter") end
                             if not (l and l[1] == want and l[2] == NPARA) then
                                 bad("D_prev_cross:content")
                             end
@@ -2591,15 +2591,15 @@ function M.run(ctx)
                                 ui_live = self.ui
                                 local pgno, ms = snap(back)
                                 local f = ms[1]
-                                addf("E_jump idx=%d p=%d mark=%s toc=%d", tonumber(SHARED.index) or 0,
+                                addf("E_jump idx=%d p=%d mark=%s toc=%d", tonumber(SHARED.session.index) or 0,
                                     pgno, f and string.format("%d:%d", f[1], f[2]) or "-", tocStart(3))
-                                if (tonumber(SHARED.index) or 0) ~= 3 then bad("E_jump:chapter") end
+                                if (tonumber(SHARED.session.index) or 0) ~= 3 then bad("E_jump:chapter") end
                                 if not (f and f[1] == 3 and f[2] == 1) then bad("E_jump:content") end
                                 turn(1)
                                 UIManager:scheduleIn(1.2, function()
                                     local pg2, ms2 = snap(back)
                                     local f2 = ms2[1]
-                                    addf("E_fwd idx=%d p=%d mark=%s", tonumber(SHARED.index) or 0, pg2,
+                                    addf("E_fwd idx=%d p=%d mark=%s", tonumber(SHARED.session.index) or 0, pg2,
                                         f2 and string.format("%d:%d", f2[1], f2[2]) or "-")
                                     if pg2 ~= pgno + 1 then bad("E_fwd:page") end
                                     if not (f2 and f2[1] == 3 and f2[2] >= 2) then bad("E_fwd:content") end
@@ -2608,9 +2608,9 @@ function M.run(ctx)
                                         local pg3, ms3 = snap(back)
                                         local f3 = ms3[1]
                                         addf("E_back idx=%d p=%d mark=%s",
-                                            tonumber(SHARED.index) or 0, pg3,
+                                            tonumber(SHARED.session.index) or 0, pg3,
                                             f3 and string.format("%d:%d", f3[1], f3[2]) or "-")
-                                        if pg3 ~= pgno or (tonumber(SHARED.index) or 0) ~= 3 then
+                                        if pg3 ~= pgno or (tonumber(SHARED.session.index) or 0) ~= 3 then
                                             bad("E_back:page")
                                         end
                                         if not (f3 and f3[1] == 3) then bad("E_back:content") end
@@ -2619,9 +2619,9 @@ function M.run(ctx)
                                             local pg4, ms4 = snap(back)
                                             local l4 = ms4[#ms4]
                                             addf("E_back_cross idx=%d p=%d mark=%s",
-                                                tonumber(SHARED.index) or 0, pg4,
+                                                tonumber(SHARED.session.index) or 0, pg4,
                                                 l4 and string.format("%d:%d", l4[1], l4[2]) or "-")
-                                            if (tonumber(SHARED.index) or 0) ~= 2 then
+                                            if (tonumber(SHARED.session.index) or 0) ~= 2 then
                                                 bad("E_back_cross:chapter")
                                             end
                                             if not (l4 and l4[1] == 2 and l4[2] == NPARA) then
@@ -2641,9 +2641,9 @@ function M.run(ctx)
                             local pgno, ms = snap(fwd)
                             local f = ms[1]
                             addf("A_start idx=%d p=%d pages=%d mark=%s toc=%d",
-                                tonumber(SHARED.index) or 0, pgno, docPages(),
+                                tonumber(SHARED.session.index) or 0, pgno, docPages(),
                                 f and string.format("%d:%d", f[1], f[2]) or "-", tocStart(1))
-                            if (tonumber(SHARED.index) or 0) ~= 1 then bad("A_start:chapter") end
+                            if (tonumber(SHARED.session.index) or 0) ~= 1 then bad("A_start:chapter") end
                             if not (f and f[1] == 1 and f[2] == 1) then bad("A_start:content") end
                             phaseA()
                         end)
@@ -2700,7 +2700,7 @@ function M.run(ctx)
                     local function addf(fmt, ...) out[#out + 1] = string.format(fmt, ...) end
                     local function bad(t) fails[#fails + 1] = t end
                     local ui_live = nil
-                    local function curUi() return SHARED.ui or ui_live or (self and self.ui) end
+                    local function curUi() return SHARED.runtime.ui or ui_live or (self and self.ui) end
                     local function pageNo()
                         local ui = curUi()
                         local d = ui and ui.document
@@ -2792,7 +2792,7 @@ function M.run(ctx)
                         end
                         UIManager:scheduleIn(s.wait or 1.7, function()
                             local pg = pageNo()
-                            local ix = tonumber(SHARED.index) or 0
+                            local ix = tonumber(SHARED.session.index) or 0
                             local ft = foot()
                             addf("%s idx=%d p=%d want=%d/%d foot=%s", s.tag, ix, pg, s.idx, s.page, ft)
                             if ix ~= s.idx then bad(s.tag .. ":chapter") end
@@ -2813,32 +2813,32 @@ function M.run(ctx)
                         SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                             UIManager:scheduleIn(2.8, function()
                                 local pg = pageNo()
-                                addf("j_start idx=%d p=%d foot=%s", tonumber(SHARED.index) or 0, pg, foot())
-                                if (tonumber(SHARED.index) or 0) ~= 2 or pg ~= 1 then
+                                addf("j_start idx=%d p=%d foot=%s", tonumber(SHARED.session.index) or 0, pg, foot())
+                                if (tonumber(SHARED.session.index) or 0) ~= 2 or pg ~= 1 then
                                     bad("j_start")
                                 end
                                 turn(1)
                                 UIManager:scheduleIn(1.7, function()
                                     local p2 = pageNo()
                                     addf("j_fwd idx=%d p=%d foot=%s",
-                                        tonumber(SHARED.index) or 0, p2, foot())
-                                    if p2 ~= 2 or (tonumber(SHARED.index) or 0) ~= 2 then
+                                        tonumber(SHARED.session.index) or 0, p2, foot())
+                                    if p2 ~= 2 or (tonumber(SHARED.session.index) or 0) ~= 2 then
                                         bad("j_fwd")
                                     end
                                     turn(-1)
                                     UIManager:scheduleIn(1.7, function()
                                         local p3 = pageNo()
                                         addf("j_back idx=%d p=%d foot=%s",
-                                            tonumber(SHARED.index) or 0, p3, foot())
-                                        if p3 ~= 1 or (tonumber(SHARED.index) or 0) ~= 2 then
+                                            tonumber(SHARED.session.index) or 0, p3, foot())
+                                        if p3 ~= 1 or (tonumber(SHARED.session.index) or 0) ~= 2 then
                                             bad("j_back")
                                         end
                                         turn(-1)
                                         UIManager:scheduleIn(2.8, function()
                                             local p4 = pageNo()
                                             addf("j_back_cross idx=%d p=%d foot=%s",
-                                                tonumber(SHARED.index) or 0, p4, foot())
-                                            if (tonumber(SHARED.index) or 0) ~= 1 or p4 ~= PER then
+                                                tonumber(SHARED.session.index) or 0, p4, foot())
+                                            if (tonumber(SHARED.session.index) or 0) ~= 1 or p4 ~= PER then
                                                 bad("j_back_cross")
                                             end
                                             emit()
@@ -2853,8 +2853,8 @@ function M.run(ctx)
                         UIManager:scheduleIn(2.8, function()
                             ui_live = self.ui
                             local pg = pageNo()
-                            addf("start idx=%d p=%d foot=%s", tonumber(SHARED.index) or 0, pg, foot())
-                            if (tonumber(SHARED.index) or 0) ~= 1 or pg ~= 1 then bad("start") end
+                            addf("start idx=%d p=%d foot=%s", tonumber(SHARED.session.index) or 0, pg, foot())
+                            if (tonumber(SHARED.session.index) or 0) ~= 1 or pg ~= 1 then bad("start") end
                             runSteps()
                         end)
                     end, "start")
@@ -2900,7 +2900,7 @@ function M.run(ctx)
                     local out, fails = {}, {}
                     local function addf(fmt, ...) out[#out + 1] = string.format(fmt, ...) end
                     local function bad(t) fails[#fails + 1] = t end
-                    local function curUi() return SHARED.ui or ui_live or (self and self.ui) end
+                    local function curUi() return SHARED.runtime.ui or ui_live or (self and self.ui) end
                     local function pageNo()
                         local ui = curUi()
                         local d = ui and ui.document
@@ -3002,20 +3002,20 @@ function M.run(ctx)
                     end
                     local fake = { document = { file = "/tmp/xr_docspan_fixture.txt" },
                         toc = { toc = tocOf(3, 8) } }
-                    SHARED.txt_path = fake.document.file
-                    SHARED.chapters = chapters
-                    SHARED.is_comic = false
-                    SHARED.doc_first, SHARED.doc_last = 3, 3
+                    SHARED.session.txt_path = fake.document.file
+                    SHARED.session.chapters = chapters
+                    SHARED.session.is_comic = false
+                    SHARED.session.doc_first, SHARED.session.doc_last = 3, 3
                     Context.set_ui(fake)
-                    addf("stale=%s..%s", tostring(SHARED.doc_first), tostring(SHARED.doc_last))
+                    addf("stale=%s..%s", tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last))
                     local f0, l0 = XUtil.docSpanFromToc(fake, chapters)
                     addf("derive=%s..%s", tostring(f0), tostring(l0))
                     SHARED.services.reader_footer._syncDocSpanFromToc(self)
-                    addf("span_after=%s..%s", tostring(SHARED.doc_first), tostring(SHARED.doc_last))
+                    addf("span_after=%s..%s", tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last))
                     fake.toc.toc = tocOf(5, 6)
-                    SHARED.doc_first, SHARED.doc_last = 2, 2
+                    SHARED.session.doc_first, SHARED.session.doc_last = 2, 2
                     SHARED.services.reader_footer._syncDocSpanFromToc(self)
-                    addf("span_partial=%s..%s", tostring(SHARED.doc_first), tostring(SHARED.doc_last))
+                    addf("span_partial=%s..%s", tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last))
                     autotest_mark("doc_span_unit " .. table.concat(out, " | ") .. " verdict=PASS")
                     UIManager:quit()
                 end)
@@ -3157,7 +3157,7 @@ function M.run(ctx)
                     local tapped2 = false
                     local function tap2_when_inflight()
                         if tapped2 then return end
-                        local f = SHARED._comic_open_fork
+                        local f = SHARED.tasks._comic_open_fork
                         if type(f) == "table" and f.pid then
                             tapped2 = true
                             Autotest.log("comic_slow_unit tap2 t=" .. tostring(os.time() - t0))
@@ -3176,11 +3176,11 @@ function M.run(ctx)
                     UIManager:scheduleIn(0.1, tap2_when_inflight)
                 end
                 -- 0.6.231 夹具修正：只认夹具自己这本书。启动时若自动打开了上一本漫画，
-                -- SHARED.is_comic/doc_first 会提前满足，flow 会误判 opened 立刻 quit。
+                -- SHARED.session.is_comic/doc_first 会提前满足，flow 会误判 opened 立刻 quit。
                 local function fixture_opened()
-                    return SHARED.is_comic and tonumber(SHARED.doc_first) == 1
-                        and type(SHARED.book) == "table"
-                        and tostring(SHARED.book.bookUrl) == tostring(book.bookUrl)
+                    return SHARED.session.is_comic and tonumber(SHARED.session.doc_first) == 1
+                        and type(SHARED.session.book) == "table"
+                        and tostring(SHARED.session.book.bookUrl) == tostring(book.bookUrl)
                 end
                 local deadline = t0 + 75
                 local function poll()
@@ -3238,11 +3238,11 @@ function M.run(ctx)
                 end)
                 local jumped = false
                 -- 0.6.231 夹具修正：只认夹具自己这本书。启动时若自动打开了上一本漫画，
-                -- SHARED.is_comic/doc_first 会提前满足，flow 会误判 opened 立刻 quit。
+                -- SHARED.session.is_comic/doc_first 会提前满足，flow 会误判 opened 立刻 quit。
                 local function fixture_opened()
-                    return SHARED.is_comic and tonumber(SHARED.doc_first) == 1
-                        and type(SHARED.book) == "table"
-                        and tostring(SHARED.book.bookUrl) == tostring(book.bookUrl)
+                    return SHARED.session.is_comic and tonumber(SHARED.session.doc_first) == 1
+                        and type(SHARED.session.book) == "table"
+                        and tostring(SHARED.session.book.bookUrl) == tostring(book.bookUrl)
                 end
                 local function poll()
                     if fixture_opened() and not jumped then
@@ -3257,7 +3257,7 @@ function M.run(ctx)
                             -- 删掉刚打开的 1 话包和完成标记，再请求同一话。
                             -- 后台 worker 仍在预取 2 话；旧逻辑会等它整话下完，
                             -- 新逻辑 8s 切断并 quick 重下 3 页把 1 话打开。
-                            local p = SHARED.txt_path
+                            local p = SHARED.session.txt_path
                             Autotest.logf("comic_prefetch_cut reopen index=1 path=%s", tostring(p))
                             if p then
                                 os.remove(p)
@@ -3287,7 +3287,7 @@ function M.run(ctx)
             -- 0.6.260 长数组（开书/关书循环）：同一进程内反复「开书 → 关书」，
             -- 每轮采 Lua 堆（GC 前/后）与 RSS。用于抓「开关书多了堆/内存不回落」。
             local rounds = tonumber(os.getenv("XREAD_CYCLE_ROUNDS") or "12") or 12
-            local book = SHARED.book
+            local book = SHARED.session.book
             local r = 0
             local function rss_kb()
                 local kb = 0
@@ -3306,7 +3306,7 @@ function M.run(ctx)
                 collectgarbage("collect")
                 local live = math.floor(collectgarbage("count"))
                 local stack = UIManager._window_stack or {}
-                local shelf_n = #(SHARED.shelf_books or SHARED.books or {})
+                local shelf_n = #(SHARED.runtime.books or SHARED.runtime.books or {})
                 local qn = #(UIManager._task_queue or {})
                 local infl = 0
                 if type(self._cover_inflight) == "table" then
@@ -3334,7 +3334,7 @@ function M.run(ctx)
                 -- 用来判断 160KB/轮 的增长是压在首页重建还是开书路径上。
                 UIManager:scheduleIn(2, function()
                     sample("home")
-                    local b = (os.getenv("XREAD_CYCLE_SKIP_OPEN") == "1") and nil or (book or SHARED.book)
+                    local b = (os.getenv("XREAD_CYCLE_SKIP_OPEN") == "1") and nil or (book or SHARED.session.book)
                     if b then Err.probe("misc", "cycle.open", function() SHARED.services.open_book.openBook(self, b) end) end
                     UIManager:scheduleIn(6, function()
                         sample("tick")
@@ -3365,11 +3365,11 @@ function M.run(ctx)
                 collectgarbage("collect")
                 local live = math.floor(collectgarbage("count"))
                 Autotest.logf("cycle %s kind=xchapter round=%d lua_kb=%d lua_after_gc=%d rss_kb=%d idx=%s",
-                    tag, r, peak, live, rss_kb(), tostring(SHARED.index))
+                    tag, r, peak, live, rss_kb(), tostring(SHARED.session.index))
                 Autotest.flush()
             end
             local function step()
-                local chapters = SHARED.chapters or {}
+                local chapters = SHARED.session.chapters or {}
                 if r >= rounds or #chapters == 0 then
                     sample("end")
                     autotest_mark("flow=xchapter_cycle done rounds=" .. tostring(r))
@@ -3377,7 +3377,7 @@ function M.run(ctx)
                     return
                 end
                 r = r + 1
-                local idx = tonumber(SHARED.index) or 1
+                local idx = tonumber(SHARED.session.index) or 1
                 local target = idx + 1
                 if target > #chapters then target = 1 end
                 Err.probe("misc", "cycle.jump", function() SHARED.services.reading_ops.jumpToChapter(self, target) end)
@@ -3391,7 +3391,7 @@ function M.run(ctx)
             -- 0.6.260 长数组（开书/关书循环）：同一进程内反复「开书 → 关书」，
             -- 每轮采 Lua 堆（GC 前/后）与 RSS。用于抓「开关书多了堆/内存不回落」。
             local rounds = tonumber(os.getenv("XREAD_CYCLE_ROUNDS") or "12") or 12
-            local book = SHARED.book
+            local book = SHARED.session.book
             local r = 0
             local function rss_kb()
                 local kb = 0
@@ -3422,11 +3422,11 @@ function M.run(ctx)
                 end
                 r = r + 1
                 Err.probe("misc", "cycle.close", function()
-                    local ui = SHARED.ui or self.ui
+                    local ui = SHARED.runtime.ui or self.ui
                     if ui and ui.onClose then ui:onClose() end
                 end)
                 UIManager:scheduleIn(2, function()
-                    local b = book or SHARED.book
+                    local b = book or SHARED.session.book
                     if b then Err.probe("misc", "cycle.open", function() SHARED.services.open_book.openBook(self, b) end) end
                     UIManager:scheduleIn(5, function()
                         sample("tick")
@@ -3457,11 +3457,11 @@ function M.run(ctx)
                 collectgarbage("collect")
                 local live = math.floor(collectgarbage("count"))
                 Autotest.logf("cycle %s kind=xchapter round=%d lua_kb=%d lua_after_gc=%d rss_kb=%d idx=%s",
-                    tag, r, peak, live, rss_kb(), tostring(SHARED.index))
+                    tag, r, peak, live, rss_kb(), tostring(SHARED.session.index))
                 Autotest.flush()
             end
             local function step()
-                local chapters = SHARED.chapters or {}
+                local chapters = SHARED.session.chapters or {}
                 if r >= rounds or #chapters == 0 then
                     sample("end")
                     autotest_mark("flow=xchapter_cycle done rounds=" .. tostring(r))
@@ -3469,7 +3469,7 @@ function M.run(ctx)
                     return
                 end
                 r = r + 1
-                local idx = tonumber(SHARED.index) or 1
+                local idx = tonumber(SHARED.session.index) or 1
                 local target = idx + 1
                 if target > #chapters then target = 1 end
                 Err.probe("misc", "cycle.jump", function() SHARED.services.reading_ops.jumpToChapter(self, target) end)

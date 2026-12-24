@@ -38,7 +38,7 @@ package.loaded["xread.core.plog"] = { dlog = function() end }
 package.loaded["xread.home.home_view"] = { update_header = function(a, b)
     note((b or a) and (b or a).sync_text)
 end }
-package.loaded["xread.core.shared"] = { panel = nil }
+package.loaded["xread.core.shared"] = { runtime = { panel = nil } }
 
 local AS = require("xread.core.activity_status")
 AS.set_home_updater(package.loaded["xread.home.home_view"].update_header)
@@ -90,7 +90,7 @@ e = bk.index("\nend\nend\nreturn M", s)
 sync_block = bk[s:e]
 need("self.client:login" not in sync_block, "_syncCredentials 仍在 UI 线程同步 client:login")
 need("self.client:getBookshelf" not in sync_block, "_syncCredentials 仍在 UI 线程同步 getBookshelf")
-for token in ("SHARED.loginAsync", "SHARED.fetchShelfAsync", "still_current", "self._auth_seq",
+for token in ("SHARED.hooks.loginAsync", "SHARED.hooks.fetchShelfAsync", "still_current", "self._auth_seq",
               "self._conn_seq", 'Timer.fire("net", 0.35'):
     need(token in sync_block, "异步凭据同步缺少契约: " + token)
 need("if api.backendAddress(self) ~= addr then return end" in bk, "refreshConnStatus 未校验地址变更")
@@ -98,7 +98,7 @@ need("function api.pushConnStatus(self, ready)" in bk, "缺少 pushConnStatus �
 
 fh = read("feature/feature_home") + read("feature/home_sync")
 need("local function loginAsync(plugin, address, username, password, cb)" in fh, "缺少子进程异步登录入口")
-need("SHARED.loginAsync = loginAsync" in fh, "异步登录未挂到 SHARED")
+need("SHARED.hooks.loginAsync = loginAsync" in fh, "异步登录未挂到 SHARED")
 need("local function fetchShelfAsync(plugin, cb)" in fh, "fetchShelfAsync 签名被破坏")
 need(fh.count("client:reorderBooks(urls)") == 1, "静默排序仍有 UI 线程同步兜底")
 need('finish(false, "无法启动排序进程")' in fh, "排序 fork 失败未走失败回调")

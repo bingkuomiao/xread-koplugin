@@ -378,7 +378,7 @@ local function packComicRange(self, book, chapters, opts)
     guard(function() BC.SHARED.services.comic_open.trimCache(self, book, opts.first, true) end)
     return total_img, total_ch, nil, not truncated
 end
---- SHARED.open_path（换话时 onCloseDocument 清掉，队列死掉，下一话退回同步下载）；每次打开
+--- SHARED.session.open_path（换话时 onCloseDocument 清掉，队列死掉，下一话退回同步下载）；每次打开
 --- 新起队列，切话时旧队列子进程无人回收成僵尸。现在 job 绑 bookKey，切话只追加范围，
 --- 真离开/删书/换书才 cancel（terminate + 非阻塞 waitpid + 清 .part 残片）。
 local install_remove, install_download, install_cache, install_comic

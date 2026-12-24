@@ -44,7 +44,7 @@ assert "Prefetch.install(XRead, SHARED, api)" in co, "comic_open 未安装预取
 assert "function api.prefetchChapters(self, book, chapters, from_index, count)" not in co, "comic_open 仍残留预取实现"
 assert "function api.prefetchChapters(self, book, chapters, from_index, count)" in cop, "comic_open_prefetch 缺少预取实现"
 assert "function methods.trimQueue(SHARED, job, ahead, anchor, ranges)" in cop, "comic_open_prefetch 缺少 trimQueue 导出"
-assert "SHARED.cancelComicPrefetch = cancelComicPrefetch" in cop, "comic_open_prefetch 未挂载取消预取服务"
+assert "SHARED.hooks.cancelComicPrefetch = cancelComicPrefetch" in cop, "comic_open_prefetch 未挂载取消预取服务"
 
 # 2) home/layout 拆分
 lay = read("home/layout")

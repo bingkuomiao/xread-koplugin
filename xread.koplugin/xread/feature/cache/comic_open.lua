@@ -96,7 +96,7 @@ end
 local function compute_global_trim(P, C)
     local protect = book_protect(P, {
         book = C.book, around = C.around,
-        reading = tonumber(P.SHARED.index), ahead = C.ahead,
+        reading = tonumber(P.SHARED.session.index), ahead = C.ahead,
     })
     extend_global_protect(protect,
         function(s, idx) return P.BOOK_DIR .. "/" .. s .. "_" .. idx .. ".cbz" end,
@@ -124,7 +124,7 @@ local function trim_opts(self, SHARED)
 end
 local function trim_comic_cache(P, C)
     local book, around, force = C.book, C.around, C.force == true
-    local reading = C.reading_fixed and tonumber(C.reading) or tonumber(P.SHARED.index)
+    local reading = C.reading_fixed and tonumber(C.reading) or tonumber(P.SHARED.session.index)
     local stem = P.stem_of(book)
     if reading then
         guard(function() P.ReadIndex.set(P.BOOK_DIR, stem, reading) end)
@@ -193,7 +193,7 @@ function M.setup(env)
         local path = comicPathOf(book, index)
         if not ComicCache.packOk(path) then return end
         if ComicCache.hasDone(path) then return end
-        local cur = tonumber(SHARED.index) or tonumber(SHARED.doc_first) or 0
+        local cur = tonumber(SHARED.session.index) or tonumber(SHARED.session.doc_first) or 0
         if cur == tonumber(index) then
             Timer.fire("cache.comic", 30, function()
                 api.extendIfNeeded(self, book, chapters, index, attempt + 1)
@@ -219,7 +219,7 @@ function M.setup(env)
             guard(function() MessageBox.toast(T(_("正在取 %1…"), _ch_label), 2.5) end)
         end
         local _plate_book_key = tostring(book.bookUrl or book.name or "")
-        local _plate_prev = tonumber(SHARED.index)
+        local _plate_prev = tonumber(SHARED.session.index)
         if type(after_open) == "function" then
             local _base_after_open = after_open
             after_open = function()
@@ -273,13 +273,13 @@ function M.setup(env)
             do
                 local pland = self._comic_prime_land
                 self._comic_prime_land = nil
-                if pland and type(SHARED.primeComicSidecar) == "function" then
-                    guard(function() SHARED.primeComicSidecar(path, start_index, pland) end)
+                if pland and type(SHARED.hooks.primeComicSidecar) == "function" then
+                    guard(function() SHARED.hooks.primeComicSidecar(path, start_index, pland) end)
                 end
             end
-            SHARED.book, SHARED.chapters, SHARED.index = book, chapters, start_index
-            SHARED.is_comic = true
-            SHARED.comic_layout = layout
+            SHARED.session.book, SHARED.session.chapters, SHARED.session.index = book, chapters, start_index
+            SHARED.session.is_comic = true
+            SHARED.session.comic_layout = layout
             markComicBook(book)
             guard(function()
                 ComicReadIndex.set(Paths.bookDir(), bookCacheStem(book), start_index)
@@ -287,14 +287,14 @@ function M.setup(env)
             local first_ch, last_ch = start_index, start_index
             if layout then
                 first_ch, last_ch = ComicLayout.chapterRange(layout)
-                SHARED.doc_first, SHARED.doc_last = first_ch, last_ch
+                SHARED.session.doc_first, SHARED.session.doc_last = first_ch, last_ch
             else
-                SHARED.doc_first, SHARED.doc_last = start_index, start_index
+                SHARED.session.doc_first, SHARED.session.doc_last = start_index, start_index
             end
-            SHARED.txt_path, SHARED.txt_size = path, fileSize(path)
-            SHARED.file_last = last_ch
+            SHARED.session.txt_path, SHARED.session.txt_size = path, fileSize(path)
+            SHARED.session.file_last = last_ch
             Plog.dlog("comic_open", "layout=%s bytes=%d doc=%d..%d",
-                ComicLayout.describe(layout), tonumber(SHARED.txt_size) or 0, first_ch, last_ch)
+                ComicLayout.describe(layout), tonumber(SHARED.session.txt_size) or 0, first_ch, last_ch)
             Timer.fire("cache.comic", 0.5, function()
                 local book_url = book.bookUrl or book.name
                 local zero = math.max(0, start_index - 1)
@@ -319,7 +319,7 @@ function M.setup(env)
                 if prev_to >= 1 then
                     ranges[#ranges + 1] = { math.max(1, start_index - prev_to), start_index - 1 }
                 end
-                trim_queue(SHARED, SHARED._comic_job, math.max(0, batch), start_index, ranges)
+                trim_queue(SHARED, SHARED.tasks._comic_job, math.max(0, batch), start_index, ranges)
             end
             api.extendIfNeeded(self, book, chapters, start_index, 0)
             if not ComicCache.packOk(path) then
@@ -352,7 +352,7 @@ function M.setup(env)
             ComicCache.clearDone(path)
             ComicCache.clearMan(path)
         end
-        local _doc = tostring(SHARED.txt_path or "")
+        local _doc = tostring(SHARED.session.txt_path or "")
         local _doc_stem = _doc:match("([^/\\]+)_%d+%.cbz$")
         local _stem = tostring(bookCacheStem(book) or "")
         local _plate_wanted = (_doc == "")
@@ -442,7 +442,7 @@ function M.setup(env)
                 tostring(pid), start_index, tostring(fallback_quick and true or false))
             waitToast()
             local started = os.time()
-            SHARED._comic_open_fork = { path = path, pid = pid, started = started }
+            SHARED.tasks._comic_open_fork = { path = path, pid = pid, started = started }
             Poll.every(0.4, function()
                 if not still_current() then
                     drop_stale("poll_pack", "left_while_packing")
@@ -452,8 +452,8 @@ function M.setup(env)
                     Plog.dlog("comic_open", "async done index=%d bytes=%d wait=%ds quick=%s",
                         start_index, tonumber(lfs.attributes(path, "size")) or 0,
                         os.time() - started, tostring(fallback_quick and true or false))
-                    if SHARED._comic_open_fork and SHARED._comic_open_fork.pid == pid then
-                        SHARED._comic_open_fork = nil
+                    if SHARED.tasks._comic_open_fork and SHARED.tasks._comic_open_fork.pid == pid then
+                        SHARED.tasks._comic_open_fork = nil
                     end
                     openIt()
                     return false
@@ -462,8 +462,8 @@ function M.setup(env)
                 if (not alive) or (os.time() - started > 90) then
                     Plog.dlogw("comic_open", "async failed index=%d alive=%s wait=%ds",
                         start_index, tostring(alive), os.time() - started)
-                    if SHARED._comic_open_fork and SHARED._comic_open_fork.pid == pid then
-                        SHARED._comic_open_fork = nil
+                    if SHARED.tasks._comic_open_fork and SHARED.tasks._comic_open_fork.pid == pid then
+                        SHARED.tasks._comic_open_fork = nil
                     end
                     if alive then
                         guard(function() ffiutil.terminateSubProcess(pid, false) end)
@@ -485,20 +485,20 @@ function M.setup(env)
             end, 0.4, open_ctx.scope)
         end
         local pref_key = tostring(book.bookUrl or book.name or "")
-        local cjob = SHARED._comic_job
+        local cjob = SHARED.tasks._comic_job
         if cjob and not cjob.cancelled and cjob.key == pref_key then
             Plog.dlog("comic_open", "wait_prefetch index=%d pid=%s",
                 start_index, tostring(cjob.pid))
             api.prefetchChapters(self, book, chapters, start_index, 1)
             local ahead = math.max(0, tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2)
             trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })
-            local visual = SHARED.comic_visual
+            local visual = SHARED.session.comic_visual
             local downloading_target = (cjob.pid ~= nil and visual ~= nil
                 and visual.key == pref_key) and tonumber(visual.index) or nil
             if downloading_target ~= nil and downloading_target ~= start_index then
                 Plog.dlogw("comic_open", "prefetch_skip_wait index=%d busy=%d wait=0s",
                     start_index, downloading_target)
-                SHARED.cancelComicPrefetch("open_priority")
+                SHARED.hooks.cancelComicPrefetch("open_priority")
                 startAsyncPack(quickPackOpts(), true)
                 waitToast()
                 return
@@ -516,12 +516,12 @@ function M.setup(env)
                     openIt()
                     return false
                 end
-                local job_alive = (SHARED._comic_job == cjob) and not cjob.cancelled
+                local job_alive = (SHARED.tasks._comic_job == cjob) and not cjob.cancelled
                 local waited = os.time() - started
                 if (not job_alive) or waited > wait_cap then
                     Plog.dlogw("comic_open", "prefetch_cut index=%d wait=%ds alive=%s cap=%ds",
                         start_index, waited, tostring(job_alive), wait_cap)
-                    SHARED.cancelComicPrefetch("open_priority")
+                    SHARED.hooks.cancelComicPrefetch("open_priority")
                     startAsyncPack(quickPackOpts(), true)
                     return false
                 end
@@ -531,7 +531,7 @@ function M.setup(env)
             return
         end
         do
-            local inflight = SHARED._comic_open_fork
+            local inflight = SHARED.tasks._comic_open_fork
             if inflight and inflight.path == path and inflight.pid then
                 local alive = true
                 guard(function() alive = not ffiutil.isSubProcessDone(inflight.pid, false) end)

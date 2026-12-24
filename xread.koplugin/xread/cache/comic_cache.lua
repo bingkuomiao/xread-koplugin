@@ -8,7 +8,7 @@ local JC = require("xread.data.json_cache")
 local lfs = require("libs/libkoreader-lfs")
 local M = {}
 M.MIN_BYTES = 1024
---- 后台「缓存更多」在往 SHARED.txt_path 追加章节 HTML，漫画书那个路径就是 .cbz，
+--- 后台「缓存更多」在往 SHARED.session.txt_path 追加章节 HTML，漫画书那个路径就是 .cbz，
 --- 追加进去等于把 zip 写废。调用方漏判漫画时，用它做最后一道闸。
 function M.pathIsComicPack(path)
     return tostring(path or ""):sub(-4):lower() == ".cbz"

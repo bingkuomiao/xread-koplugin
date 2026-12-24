@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-166 目录缓存判定不再逐行重算漫画身份（0.6.298）
-# 背景：一屏 12 行 state() 原来每行调一次 isComicBook()，小说书不吃 SHARED.is_comic 短路，
+# 背景：一屏 12 行 state() 原来每行调一次 isComicBook()，小说书不吃 SHARED.session.is_comic 短路，
 # 等于每屏 12 次 lfs.attributes。现在视图构建期算一次、随 cache_fn 传进来。
 # 断言：① 传入 is_comic 时 ctx.isComicBook 调用 0 次；② 不传时仍回退（12 行 12 次）；
 #       ③ is_comic=true 真的走漫画分支；④ 调用链三处都传了第二参、子进程会摘 onPut。
@@ -28,7 +28,7 @@ local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 local comic_calls = 0
 local ctx = {
     guard = function(fn, ...) return fn(...) end,
-    SHARED = {},
+    SHARED = { session = {} },
     bookCacheStem = function() return "book" end,
     isComic = function() comic_calls = comic_calls + 1; return false end,
 }

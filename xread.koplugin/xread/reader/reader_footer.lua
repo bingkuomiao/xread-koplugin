@@ -111,13 +111,13 @@ end
 --   仍保留上一章的像素 —— 表现就是「页码先出现、正文还是上一章」。
 --
 -- 因此所有页尾刷新都走这里：
---   · 换文档窗口内（SHARED.footer_gate）一律降级为 false：只更新文本与布局，
+--   · 换文档窗口内（SHARED.tasks.footer_gate）一律降级为 false：只更新文本与布局，
 --     不单独刷；文本由随后的整屏刷（settle 0.35s / 1.1s）带出来。
 -- 返回值：本次是否真的执行了「强制重绘页尾」。
 function M.footerUpdate(self, force)
     local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
     if not footer or not footer.updateFooterText then return false end
-    if force and SHARED.footer_gate then force = false end
+    if force and SHARED.tasks.footer_gate then force = false end
     local ok = guard(function() footer:updateFooterText(force) end)
     return ok and force and true or false
 end
@@ -128,13 +128,13 @@ end
 function M.refreshChapterNow(self, idx)
     -- 换章时触发方常常是「旧插件实例」（Context.current(self) 还指向已拆掉的 ReaderUI），
     -- 那样拿到的 footer 是死的、重算等于没做（真机：新章正文已出、页尾还是上一章，
-    -- 翻一页才恢复）。优先用 SHARED.ui，只有它才跟着新文档走。
+    -- 翻一页才恢复）。优先用 SHARED.runtime.ui，只有它才跟着新文档走。
     local ui = Context.current(self)
-    if not (ui and ui.document and SHARED.txt_path == ui.document.file) then
-        ui = SHARED.ui
+    if not (ui and ui.document and SHARED.session.txt_path == ui.document.file) then
+        ui = SHARED.runtime.ui
     end
     local doc = ui and ui.document
-    if not (doc and doc.file and SHARED.txt_path == doc.file) then return end
+    if not (doc and doc.file and SHARED.session.txt_path == doc.file) then return end
     local footer = ui.view and ui.view.footer
     if not (footer and footer.updateFooterText) then return end
     -- 换文档后 footer.pages 可能还停在旧文档/重排瞬间的值（真机：跳章后页脚
@@ -155,9 +155,9 @@ function M.refreshChapterNow(self, idx)
     guard(function()
         local dname = doc and doc.file and doc.file:match("[^/\\]+$") or "-"
         Plog.dlogd("footer_refresh", "pageno=%s idx=%s land=%s pages=%s first=%s last=%s doc=%s gate=%s",
-            tostring(footer.pageno), tostring(SHARED.index), tostring(idx), tostring(footer.pages),
-            tostring(SHARED.doc_first), tostring(SHARED.doc_last), dname,
-            tostring(SHARED.footer_gate and 1 or 0))
+            tostring(footer.pageno), tostring(SHARED.session.index), tostring(idx), tostring(footer.pages),
+            tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last), dname,
+            tostring(SHARED.tasks.footer_gate and 1 or 0))
     end)
     if os.getenv("XREAD_DIAG") == "1" then
         guard(function()
@@ -166,8 +166,8 @@ function M.refreshChapterNow(self, idx)
             local pcd = 0
             guard(function() pcd = doc:getPageCount() end)
             print(string.format("[XREAD_DIAG] footer_refresh pageno=%s idx=%s pages=%s docpages=%s first=%s last=%s text=%s",
-                tostring(footer.pageno), tostring(SHARED.index), tostring(footer.pages),
-                tostring(pcd), tostring(SHARED.doc_first), tostring(SHARED.doc_last), tostring(t)))
+                tostring(footer.pageno), tostring(SHARED.session.index), tostring(footer.pages),
+                tostring(pcd), tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last), tostring(t)))
         end)
     end
 end
@@ -190,18 +190,18 @@ function M.forceComicFooterPaint(self, reason)
         return false
     end
     local ui = Context.current(self)
-    if not (ui and ui.document and SHARED.txt_path == ui.document.file) then
-        ui = SHARED.ui
+    if not (ui and ui.document and SHARED.session.txt_path == ui.document.file) then
+        ui = SHARED.runtime.ui
     end
     local doc = ui and ui.document
-    if not (doc and doc.file and SHARED.txt_path == doc.file) then
+    if not (doc and doc.file and SHARED.session.txt_path == doc.file) then
         Plog.dlogd("footer_paint", "skip reason=%s why=doc_mismatch txt=%s doc=%s",
-            tostring(reason), tostring(SHARED.txt_path), tostring(doc and doc.file))
+            tostring(reason), tostring(SHARED.session.txt_path), tostring(doc and doc.file))
         return false
     end
-    -- 以屏上文档扩展名为准：switchDocument 期间 SHARED.is_comic 可能被
+    -- 以屏上文档扩展名为准：switchDocument 期间 SHARED.session.is_comic 可能被
     -- 下一轮 openBook 提前清掉，但 .cbz 文档仍是漫画。
-    if not (tostring(doc.file):match("%.cbz$") or SHARED.is_comic) then
+    if not (tostring(doc.file):match("%.cbz$") or SHARED.session.is_comic) then
         Plog.dlogd("footer_paint", "skip reason=%s why=not_comic", tostring(reason))
         return false
     end

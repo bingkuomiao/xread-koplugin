@@ -21,14 +21,14 @@ end
     -- 而且真正的末页要点两下才跨章。单话一包时以包内页数为准。
 local function comicDocPages(env, index, ui)
     local SHARED = env.SHARED
-        -- 注意：SHARED.ui 在插件里从来没有被赋值（一直是 nil）， 所以这里必须由调用方把 footer.ui / pager.ui 传进来， 否则整段判据永远返回 nil
+        -- 注意：SHARED.runtime.ui 在插件里从来没有被赋值（一直是 nil）， 所以这里必须由调用方把 footer.ui / pager.ui 传进来， 否则整段判据永远返回 nil
         -- —— 0.6.229 第一版就是这么「没生效」的。
-        ui = ui or (SHARED.plugin and Context.current(SHARED.plugin))
+        ui = ui or (SHARED.runtime.plugin and Context.current(SHARED.runtime.plugin))
         local d = ui and ui.document
         if not (d and d.getPageCount) then return nil end
         local n = tonumber(d:getPageCount())
-        local first = tonumber(SHARED.doc_first) or index
-        local last = tonumber(SHARED.doc_last) or index
+        local first = tonumber(SHARED.session.doc_first) or index
+        local last = tonumber(SHARED.session.doc_last) or index
         if n and n > 0 and first == last and (not index or first == index) then
             return n
         end
@@ -41,7 +41,7 @@ local function prefetchPageNo(ui, SHARED)
     local doc = ui and ui.document
     local p = doc and doc.getCurrentPage and doc:getCurrentPage()
     if p then return tonumber(p) end
-    if SHARED.is_comic or type(SHARED.comic_layout) == "table" then
+    if SHARED.session.is_comic or type(SHARED.session.comic_layout) == "table" then
         local ft = ui and ui.view and ui.view.footer
         return tonumber(ft and ft.pageno)
     end

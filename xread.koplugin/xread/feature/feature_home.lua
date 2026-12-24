@@ -27,9 +27,9 @@ function M.setup(env)
         SHARED = SHARED, Safe = Safe, Err = Err, Autotest = Autotest, Subproc = Subproc, Json = Json,
         ProgressToast = ProgressToast, MessageBox = MessageBox, Repaint = Repaint, WallClock = WallClock }
     function api.heroInfo(self, hero_book, cover_paths) return HeroInfo.build(self, hero_book, cover_paths, SHARED) end
-    SHARED.scheduleSilentOrderSync = function(plugin, delay) HomeSync.scheduleSilentOrderSync(plugin, delay) end
+    SHARED.hooks.scheduleSilentOrderSync = function(plugin, delay) HomeSync.scheduleSilentOrderSync(plugin, delay) end
     api.openHome = function(self)
-        SHARED.scheduleSilentOrderSync(self, 0.5)
+        SHARED.hooks.scheduleSilentOrderSync(self, 0.5)
         if not (Context.current(self) and Context.current(self).document) then
             SHARED.services.reader_close.releaseReadingState(self, "open_home", true)
         end
@@ -61,14 +61,14 @@ function M.setup(env)
         return os.time()
     end
     api.rebuildHomeNow = function(self)
-        if self._opening_book or SHARED.open_path then return end
+        if self._opening_book or SHARED.session.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         self._home_rebuild_at = precise_now()
         Err.safe("misc", "home.show", nil, function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
     end
     api.refreshHomeIfOpen = function(self)
-        if self._opening_book or SHARED.open_path then return end
+        if self._opening_book or SHARED.session.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
         if not (self._home_view and not self._home_view._miu_closed) then return end
         local now = precise_now()
@@ -85,15 +85,15 @@ function M.setup(env)
         api.rebuildHomeNow(self)
     end
     local function loginAsync(plugin, address, username, password, cb) return HomeSync.loginAsync(plugin, address, username, password, cb) end
-    SHARED.loginAsync = loginAsync
+    SHARED.hooks.loginAsync = loginAsync
     local function fetchShelfAsync(plugin, cb) return HomeSync.fetchShelfAsync(plugin, cb) end
-    SHARED.fetchShelfAsync = fetchShelfAsync
+    SHARED.hooks.fetchShelfAsync = fetchShelfAsync
     -- 最近阅读卡片右上角刷新：只更新 hero 一张卡；网络请求放子进程，不阻塞首页。
     api.refreshRecentBook = function(self)
         if Autotest.enabled() then
             Autotest.log("hero_refresh tapped shown=" .. tostring(MiuiHome.is_shown()))
         end
-        if not MiuiHome.is_shown() or self._opening_book or SHARED.open_path then return end
+        if not MiuiHome.is_shown() or self._opening_book or SHARED.session.open_path then return end
         if self._hero_refresh_pending then return end
         self._hero_refresh_pending = true
         fetchShelfAsync(self, function(ok, books)
@@ -108,7 +108,7 @@ function M.setup(env)
                 if Autotest.enabled() then Autotest.log("hero_refresh empty books=0 no_notice") end
                 return
             end
-            if self._opening_book or SHARED.open_path or not MiuiHome.is_shown() then return end
+            if self._opening_book or SHARED.session.open_path or not MiuiHome.is_shown() then return end
             Safe.safe(function()
                 local local_books = self.meta_cache:getShelf(nil)
                 books = self.meta_cache:mergeShelf(books, local_books) or books
@@ -189,7 +189,7 @@ function M.setup(env)
             local last = stack[#stack]
             return last and last.widget or nil
         end
-        -- 返回首页后 Context/SHARED.ui 可能仍指着已关闭的 ReaderUI；真正还活着的是 FileManager，必须也进候选。
+        -- 返回首页后 Context/SHARED.runtime.ui 可能仍指着已关闭的 ReaderUI；真正还活着的是 FileManager，必须也进候选。
         local ok_fm, FileManager = Safe.probe(require, "apps/filemanager/filemanager")
         local fm_inst = ok_fm and FileManager and FileManager.instance or nil
         local fm_ready = fm_inst and type(fm_inst.menu) == "table"
@@ -214,9 +214,9 @@ function M.setup(env)
         add_candidate(Context.current(self))
         add_candidate(fm_inst)
         add_candidate(fm_inst and fm_inst.ui or nil)
-        add_candidate(SHARED.fm and SHARED.fm.ui or nil)
-        add_candidate(SHARED.ui)
-        add_candidate(SHARED.fm)
+        add_candidate(SHARED.runtime.fm and SHARED.runtime.fm.ui or nil)
+        add_candidate(SHARED.runtime.ui)
+        add_candidate(SHARED.runtime.fm)
         local seen = {}
         for _, ui in ipairs(candidates) do
             local menu = type(ui) == "table" and ui.menu or nil
@@ -227,7 +227,7 @@ function M.setup(env)
                         "menu.probe ui=%s menu=%s doc=%s in_stack=%s fm=%s shared_fm=%s",
                         tostring(ui.name), tostring(menu.name), tostring(ui.document ~= nil),
                         tostring(Context.in_stack(ui)), tostring(ui == fm_inst),
-                        tostring(ui == SHARED.fm)))
+                        tostring(ui == SHARED.runtime.fm)))
                 end
                 if menu.menu_container then
                     if Context.in_stack(menu.menu_container) then
@@ -412,13 +412,13 @@ function M.setup(env)
                                     books = self.meta_cache:mergeShelf(books, local_books) or books
                                     self.meta_cache:putShelf(books)
                                 end)
-                                if not self._opening_book and not SHARED.open_path
+                                if not self._opening_book and not SHARED.session.open_path
                                     and not (self._shelf_view and not self._shelf_view._miu_closed) then
                                     SHARED.services.home.showHome(self, self._home_shelf_page or 1)
                                 elseif self._home_view and not self._home_view._miu_closed then
                                     api.refreshHomeIfOpen(self)
                                 end
-                            elseif not self._opening_book and not SHARED.open_path then
+                            elseif not self._opening_book and not SHARED.session.open_path then
                                 if not (self._shelf_view and not self._shelf_view._miu_closed) then
                                     SHARED.services.home.showHome(self, self._home_shelf_page or 1)
                                 end

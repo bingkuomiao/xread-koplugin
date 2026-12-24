@@ -51,8 +51,8 @@ assert "SHARED.services.cache_ops.chooseBookToCache(self)" in rt
 assert "SHARED.services.cache_ops.downloadBookToDevice(self, book)" in rt
 assert "SHARED.services.cache_ops.removeBookFlow(self, book)" in rt
 af = read("dev/autotest_flows.lua")
-assert "SHARED.services.cache_ops.doCacheBook(self, SHARED.book)" in af
-assert "SHARED.services.cache_ops.downloadBookToDevice(self, SHARED.book)" in af
+assert "SHARED.services.cache_ops.doCacheBook(self, SHARED.session.book)" in af
+assert "SHARED.services.cache_ops.downloadBookToDevice(self, SHARED.session.book)" in af
 ah = read("dev/autotest_home_flow.lua")
 assert "SHARED.services.cache_ops.removeBookFlow(self, book)" in ah
 assert "SHARED.services.cache_ops._refreshShelvesAfterRemove(self, victim, remaining)" in ah

@@ -3,7 +3,7 @@
 -- 背景：Lua 堆只在「开书/关书」这种大动作后才会自然回落，长时间读书时封面解码、
 -- 目录分段缓存、正文 HTML 会一路涨；真机 512MB 机型上主要表现为越读越卡。
 -- 两条线：soft 只做一次 full GC + 章节缓存降到半额度；hard 再加清 KOReader
--- ImageCache + SHARED.cover_paths（会重下封面，但换来可用性）。
+-- ImageCache + SHARED.runtime.cover_paths（会重下封面，但换来可用性）。
 -- 只做「贵但偶发」的动作，不进热路径；调用点是开书完成、关书回首页。
 local M = { name = "mem_guard" }
 local Plog = require("xread.core.plog")
@@ -55,7 +55,7 @@ function M.guard_now(self, ctx, tag, soft_override, hard_override)
             local Cache = package.loaded["cache"]
             if Cache and Cache.cache and Cache.clear then Cache:clear() end
         end)
-        guard(function() SHARED.cover_paths = nil end)
+        guard(function() SHARED.runtime.cover_paths = nil end)
         collectgarbage("collect")
         acted = true
     end

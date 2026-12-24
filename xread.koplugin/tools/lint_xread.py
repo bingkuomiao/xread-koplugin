@@ -51,10 +51,13 @@ GUARD_BOILER_RE = re.compile(
 # R6：顶层裸赋值
 GLOBAL_ASSIGN_RE = re.compile(r'^([A-Za-z_]\w*)\s*=(?!=)')
 LOCAL_DECL_RE = re.compile(r'\blocal[ \t]+(?:function[ \t]+)?([A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*)')
-# R8：SHARED 字段契约（0.6.266）。xread/core/shared.lua 的返回表是唯一登记处，
-# 任何未登记的 SHARED.xxx 读写都算隐式状态，直接失败。
+# R8：SHARED 顶层只允许显式对象；字段登记在 core/shared.lua 的 FIELDS 中并封口。
+# 0.8.70 起识别嵌套字段、顶层泄露和本地别名写入，防止绕过登记表。
 SHARED_FIELD_RE = re.compile(r"SHARED\.([A-Za-z_][A-Za-z0-9_]*)")
-SHARED_DECL_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:nil|\"none\")")
+SHARED_MEMBER_RE = re.compile(r"SHARED\.([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
+SHARED_ALIAS_DECL_RE = re.compile(r"\blocal\s+([A-Za-z_]\w*)\s*=\s*(?:env\.)?SHARED(?:\.([A-Za-z_]\w*))?(?![\w.])")
+SHARED_WRITE_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)\s*=(?!=)")
+SHARED_METHODS = {"clear", "set_ui", "clear_ui", "bind", "clear_context", "clear_session"}
 
 
 SLASH_REQ_RE = re.compile(r'require\("(xread/[^"]*)"\)')
@@ -96,23 +99,58 @@ def slash_requires():
     return out
 
 
-def shared_declared():
+def shared_fields():
     text = (SRC / 'core' / 'shared.lua').read_text(encoding='utf-8')
-    return set(SHARED_DECL_RE.findall(text))
+    m = re.search(r"local\s+FIELDS\s*=\s*\{(.*?)\n\}", text, re.S)
+    if not m:
+        return {}
+    out = {}
+    for line in m.group(1).splitlines():
+        mm = re.match(r"\s*([A-Za-z_]\w*)\s*=\s*\{([^}]*)\}", line)
+        if mm:
+            out[mm.group(1)] = set(re.findall(r'"([A-Za-z_][A-Za-z0-9_]*)"', mm.group(2)))
+    return out
 
 
 def shared_unknown():
-    ok = shared_declared()
+    fields = shared_fields()
+    top_ok = set(fields) | {'services'}
     bad = []
     for f in sorted(list(SRC.rglob('*.lua')) + [ROOT / 'main.lua']):
         if f == SRC / 'core' / 'shared.lua':
             continue
+        rel = f.relative_to(ROOT)
         for i, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
             if line.lstrip().startswith('--'):
                 continue
             for name in SHARED_FIELD_RE.findall(line):
-                if name not in ok:
-                    bad.append(f'{f.relative_to(ROOT)}:{i}: SHARED.{name}')
+                if name not in top_ok:
+                    bad.append(f'{rel}:{i}: SHARED.{name}（顶层只允许 services/runtime/session/tasks/hooks）')
+            for ns, member in SHARED_MEMBER_RE.findall(line):
+                if ns in fields and member not in fields[ns] and member not in SHARED_METHODS:
+                    bad.append(f'{rel}:{i}: SHARED.{ns}.{member}（未在 shared.lua FIELDS.{ns} 登记）')
+    return bad
+
+
+def shared_alias_writes():
+    bad = []
+    for f in sorted(list(SRC.rglob('*.lua')) + [ROOT / 'main.lua']):
+        if f == SRC / 'core' / 'shared.lua':
+            continue
+        rel = f.relative_to(ROOT)
+        aliases = {}
+        for i, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
+            if line.lstrip().startswith('--'):
+                continue
+            for name, member in SHARED_ALIAS_DECL_RE.findall(line):
+                if name == 'SHARED':
+                    continue
+                # 只跟踪指向 SHARED 顶层或命名空间对象的别名；指向具体字段对象（如 job）的局部变量是正常用法。
+                if not member or member in shared_fields():
+                    aliases[name] = member or '__shared__'
+            for var, field in SHARED_WRITE_RE.findall(line):
+                if var in aliases and field not in ('clear',):
+                    bad.append(f'{rel}:{i}: {var}.{field} = ...（禁止经 SHARED 本地别名写入）')
     return bad
 
 # R7：函数起点与长度
@@ -334,6 +372,10 @@ def main():
     if unknown_shared:
         fails.append(f'R8 未登记的 SHARED 字段 {len(unknown_shared)} 处（先在 xread/core/shared.lua 登记）')
         fails.extend('  - ' + x for x in unknown_shared)
+    alias_writes = shared_alias_writes()
+    if alias_writes:
+        fails.append(f'R8 经 SHARED 别名写入未登记字段 {len(alias_writes)} 处（改走显式对象方法）')
+        fails.extend('  - ' + x for x in alias_writes)
     for key, ln in funcs.items():
         limit = b_funcs.get(key)
         if limit is None:
@@ -354,6 +396,7 @@ def main():
           f'bare_global={len(bare_globals)} (must be 0), '
           f'long_functions={len(funcs)} (baseline {len(b_funcs)}), '
           f'shared_unknown={len(shared_unknown())} (must be 0), '
+          f'shared_alias_writes={len(shared_alias_writes())} (must be 0), '
           f'slash_require={len(slash_requires())} (must be 0), '
           f'guard_boilerplate={len(guard_boiler)} (must be 0)')
     return 0

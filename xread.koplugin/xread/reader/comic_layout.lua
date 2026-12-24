@@ -1,6 +1,6 @@
 -- xread.koplugin/xread/reader/comic_layout.lua 漫画（CBZ）包内的「第几页 ↔ 第几话」映射。 
 -- 为什么需要它：小说正文是拼出来的 HTML，crengine 会按 <h2> 生成原生 TOC， 于是「当前页 → 第几章」可以靠 TOC 二分。CBZ 走 mupdf（每张图一页），
--- 完全没有 TOC —— 于是： · 工具栏/底栏的章节名永远停在打开那一刻； · pageChapterIndex 返回 nil，SHARED.index 不再更新，目录页的「在读」
+-- 完全没有 TOC —— 于是： · 工具栏/底栏的章节名永远停在打开那一刻； · pageChapterIndex 返回 nil，SHARED.session.index 不再更新，目录页的「在读」
 --     高亮和页尾章节名全错； · onEndOfBook 里 tonumber(doc_last) or 0 变成 0，续章把用户送回第 1 话
 --     （真机反馈的「跳章异常：实际跳到第 1 话 / 第 8 话」）。  打包时图片按 `%04d_%04d.jpg`（全书章号_话内页号）命名，所以只要扫一遍
 -- 条目名就能还原「每话多少页、起始页是第几页」，无需额外索引文件， 对历史遗留的「5 话一包」cbz 同样成立。

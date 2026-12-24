@@ -2,7 +2,7 @@
 # TC-102 诊断包字段完整性（0.6.223）
 # 背景：用户导出的 xread-diag-20261207-144558.zip 里 info.txt 是 version=?/mode=?/
 #       screen=0x0/pluginRoot=.，meta/_meta.lua 与 log.1 都是 0 字节。zip 结构没坏，
-#       坏在导出器：用了 SHARED.plugin.path 和全局 Screen，拿不到插件根与屏幕。
+#       坏在导出器：用了 SHARED.runtime.plugin.path 和全局 Screen，拿不到插件根与屏幕。
 # 验收：真实点「导出」后，info 的 version/fullname/model/koreader/screen/pluginRoot
 #       必须有效；meta 非空；log.1 不能是 0 字节（没有轮转文件时要有占位说明）。
 CASE_ID="102_diag_completeness"

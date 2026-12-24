@@ -26,7 +26,7 @@ assert "local mid = math.floor((start_page + end_page) / 2)" in main, "未按章
 assert "dir > 0 and pageno >= mid" in main, "向下翻页未在过半时预取下一章"
 assert "dir < 0 and pageno <= mid" in main, "向上翻页未在半程内预取上一章"
 assert "self._page_prefetch_next = true" in main and "self._page_prefetch_prev = true" in main, "每章每方向未去重"
-for guard in ("self._chapter_switch_token", "self._opening_book", "SHARED.doc_switching"):
+for guard in ("self._chapter_switch_token", "self._opening_book", "SHARED.tasks.doc_switching"):
     assert guard in main, f"预取缺少互斥校验: {guard}"
 assert "self.chapter_cache:has(book, target, ch.url or ch.chapterUrl)" in main, "已缓存章节未跳过"
 assert "api._prefetchCurrentContent(self, book, chapters, target, true)" in main, "相邻章未复用正文预取链路"
@@ -40,8 +40,8 @@ assert "Poll.every(0.5" in seg, "上一章预热未改成开书即入队的轮�
 assert 'Plog.dlog("precache_prev", "enqueue index=%d target=%d", index, prev)' in seg, "缺少入队日志"
 assert 'api._prefetchAdjacentChapter(self, book, chapters, index, prev, "open_prev")' in seg, "上一章预热未复用相邻预取入口"
 assert "runInSubProcess" not in seg, "上一章预热仍在独立 fork"
-assert "tonumber(SHARED.index) ~= tonumber(index)" in seg, "预热延迟任务缺少当前章校验"
-assert "SHARED.doc_switching and tries <= 6" in seg, "换文档不应直接放弃（应短等后无条件入队）"
+assert "tonumber(SHARED.session.index) ~= tonumber(index)" in seg, "预热延迟任务缺少当前章校验"
+assert "SHARED.tasks.doc_switching and tries <= 6" in seg, "换文档不应直接放弃（应短等后无条件入队）"
 print("adjacent_prefetch_page_based=1 prev_precache_merged=1 prev_precache_no_yield=1")
 PY
 [ "$?" -eq 0 ] || fail "相邻章预取契约未通过"

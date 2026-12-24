@@ -14,7 +14,7 @@ root = Path(sys.argv[1])
 home = (__import__("xread_contract").resolve_path("feature/feature_home", root)).read_text(encoding="utf-8")
 update = (__import__("xread_contract").resolve_path("menus/update", root)).read_text(encoding="utf-8")
 
-# 现场1：退出 ReaderUI 后 Context/SHARED.ui 可能还是已关闭的 ReaderUI，
+# 现场1：退出 ReaderUI 后 Context/SHARED.runtime.ui 可能还是已关闭的 ReaderUI，
 # 必须把 KOReader 新建的 FileManager 实例纳入候选。
 assert '"apps/filemanager/filemanager"' in home, "未引入 FileManager 实例"
 assert "FileManager.instance" in home, "菜单候选未包含 FileManager.instance"

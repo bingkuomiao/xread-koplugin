@@ -12,15 +12,15 @@ function M.setup(env)
     local pageChapterIndex = env.pageChapterIndex
     local SHARED = env.SHARED
     local pageChapterIndex = env.pageChapterIndex
-    -- 章内页码：覆盖 KOReader footer 的 page_progress 生成器。 只对「从阅读X打开的书」生效（doc.file == SHARED.txt_path）： 显示
+    -- 章内页码：覆盖 KOReader footer 的 page_progress 生成器。 只对「从阅读X打开的书」生效（doc.file == SHARED.session.txt_path）： 显示
     -- 当前章内第几页 / 本章总页数（如 3/10）；其他书保留 KOReader 原生行为。
     do
         local ok_rf, ReaderFooter = guard(require, "apps/reader/modules/readerfooter")
         if ok_rf and ReaderFooter and type(ReaderFooter.textGeneratorMap) == "table" then
             ReaderFooter.textGeneratorMap.page_progress = function(footer)
-                local is_xread = SHARED.txt_path
+                local is_xread = SHARED.session.txt_path
                     and footer.ui and footer.ui.document
-                    and footer.ui.document.file == SHARED.txt_path
+                    and footer.ui.document.file == SHARED.session.txt_path
                 if is_xread then
                     -- footer.pageno/pages 可能还是 上一份文档的缓存值（真机就是「跳 174 后右下角 1 / 73」——73 是旧
                     -- 文档的页数，新文档其实只有 6 页/章）。
@@ -44,13 +44,13 @@ function M.setup(env)
                                 "src=%s out=%s pageno=%s pages=%s toc=%s first=%s last=%s doc=%s dpath=%s",
                                 tostring(src), tostring(out), tostring(pageno), tostring(pages),
                                 tostring(type(toc) == "table" and #toc or 0),
-                                tostring(SHARED.doc_first), tostring(SHARED.doc_last), dname,
-                                tostring(SHARED.doc_path and SHARED.doc_path:match("[^/\\]+$") or "-"))
+                                tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last), dname,
+                                tostring(SHARED.session.doc_path and SHARED.session.doc_path:match("[^/\\]+$") or "-"))
                         end
                         return out
                     end
                     -- 而不是整包页码（一包 5 话时后者会显示成 137/300 这种，对不上任何一话）。
-                    local cl = SHARED.comic_layout
+                    local cl = SHARED.session.comic_layout
                     if type(cl) == "table" and #cl > 0 then
                         local hit = ComicLayout.at(cl, pageno)
                         if hit then
@@ -73,8 +73,8 @@ function M.setup(env)
                     -- 用「文档总页数」兜底， 真机表现为跳章后右下图示成「1 / 73」，翻一页才变回「1 / 6」。
                     -- 这里先把条目整理成「有效页码序列」：过滤空标题、要求页码单调递增； 不满足就退回同一份文档上一次算好的快照（TOC 中途被清空时也能顶住）。
                     local entries, valid = {}, false
-                    local expect = (tonumber(SHARED.doc_last) or 0)
-                        - (tonumber(SHARED.doc_first) or 0) + 1
+                    local expect = (tonumber(SHARED.session.doc_last) or 0)
+                        - (tonumber(SHARED.session.doc_first) or 0) + 1
                     if type(toc) == "table" and #toc > 0 then
                         for _, e in ipairs(toc) do
                             local t = e and e.title
@@ -95,15 +95,15 @@ function M.setup(env)
                     local doc_file = footer.ui and footer.ui.document and footer.ui.document.file
                     -- 失败时屏上还是上一份文档（真机：11 章 66 页， 记账却只有 1 章），按它估章页数会算出「1 / 7」这种恒定值。
                     local doc_span
-                    if not (doc_file and SHARED.doc_path and doc_file ~= SHARED.doc_path) then
-                        doc_span = (tonumber(SHARED.doc_last) or 0)
-                            - (tonumber(SHARED.doc_first) or 0) + 1
+                    if not (doc_file and SHARED.session.doc_path and doc_file ~= SHARED.session.doc_path) then
+                        doc_span = (tonumber(SHARED.session.doc_last) or 0)
+                            - (tonumber(SHARED.session.doc_first) or 0) + 1
                     end
                     local pages_src = "toc"
                     if valid then
-                        SHARED._toc_page_snap = { file = doc_file, pages = entries, doc_pages = pages }
+                        SHARED.session._toc_page_snap = { file = doc_file, pages = entries, doc_pages = pages }
                     elseif doc_file then
-                        local snap = SHARED._toc_page_snap
+                        local snap = SHARED.session._toc_page_snap
                         -- 快照只在「同一份文档、页数没因重排而大幅变化」时可用， 否则会把旧分页的页码带进新排版。
                         if snap and snap.file == doc_file and type(snap.pages) == "table"
                             and tonumber(snap.doc_pages) == pages
@@ -166,8 +166,8 @@ function M.setup(env)
             -- 底栏左侧章节名：跳章 / 换文档后 toc 可能还没重建， getTocTitleByPage 返回空串 → 底栏只剩右边页码（用户反馈的「只有右边没有左边」）。
             -- xread 的书用章节表兜底，保证左边永远有可读的章节名。
             ReaderFooter.textGeneratorMap.book_chapter = function(footer)
-                local is_xread = SHARED.txt_path and footer.ui and footer.ui.document
-                    and footer.ui.document.file == SHARED.txt_path
+                local is_xread = SHARED.session.txt_path and footer.ui and footer.ui.document
+                    and footer.ui.document.file == SHARED.session.txt_path
                 local title
                 if is_xread then
                     -- 的落点钉章（hold），理由见 _refreshFooterChapterNow 顶部注释：它会掩盖真实错章。
@@ -182,17 +182,17 @@ function M.setup(env)
                     local dpg = (footer.ui and footer.ui.document
                         and footer.ui.document.getCurrentPage
                         and footer.ui.document:getCurrentPage()) or footer.pageno
-                    if tonumber(dpg) == 1 and tonumber(SHARED.doc_first)
-                        and (not SHARED.doc_path
+                    if tonumber(dpg) == 1 and tonumber(SHARED.session.doc_first)
+                        and (not SHARED.session.doc_path
                             or (footer.ui and footer.ui.document
-                                and footer.ui.document.file == SHARED.doc_path)) then
-                        idx, idx_src = tonumber(SHARED.doc_first), "first"
+                                and footer.ui.document.file == SHARED.session.doc_path)) then
+                        idx, idx_src = tonumber(SHARED.session.doc_first), "first"
                     else
-                        idx = pageChapterIndex(footer.ui, dpg, SHARED.chapters,
-                            SHARED.doc_first, SHARED.doc_last) or SHARED.index or 1
+                        idx = pageChapterIndex(footer.ui, dpg, SHARED.session.chapters,
+                            SHARED.session.doc_first, SHARED.session.doc_last) or SHARED.session.index or 1
                         idx_src = "calc"
                     end
-                    local ch = (SHARED.chapters and SHARED.chapters[idx]) or {}
+                    local ch = (SHARED.session.chapters and SHARED.session.chapters[idx]) or {}
                     title = ch.title or ch.name
                     local toc_title, doc_name, toc_n = "", "-", 0
                     guard(function()
@@ -214,8 +214,8 @@ function M.setup(env)
                             "pageno=%s pages=%s toc=%s idx=%s src=%s title=%s ttoc=%s first=%s last=%s doc=%s dpath=%s v=%s",
                             tostring(footer.pageno), tostring(footer.pages), tostring(toc_n),
                             tostring(idx), idx_src, tostring(title), tostring(toc_title),
-                            tostring(SHARED.doc_first), tostring(SHARED.doc_last), doc_name,
-                            tostring(SHARED.doc_path and SHARED.doc_path:match("[^/\\]+$") or "-"),
+                            tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last), doc_name,
+                            tostring(SHARED.session.doc_path and SHARED.session.doc_path:match("[^/\\]+$") or "-"),
                             verdict)
                     end
                     -- 章号真的不一致时用「警告」再记一条：用户只开「正常」也能抓到失败
@@ -224,7 +224,7 @@ function M.setup(env)
                             "pageno=%s idx=%s src=%s title=%s ttoc=%s doc=%s first=%s last=%s",
                             tostring(footer.pageno), tostring(idx), idx_src, tostring(title),
                             tostring(toc_title), doc_name,
-                            tostring(SHARED.doc_first), tostring(SHARED.doc_last))
+                            tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last))
                     end
                 end
                 if not title or title == "" then

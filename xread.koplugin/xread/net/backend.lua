@@ -394,7 +394,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
     end
     local function doLogin()
         if not still_current() then return end
-        local login_async = SHARED and SHARED.loginAsync
+        local login_async = SHARED and SHARED.hooks.loginAsync
         local function on_login(ok, data_or_err)
             if not still_current() then return end
             if not ok then
@@ -424,7 +424,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             -- 换账号后书架缓存已清：后台异步回填，绝不在 UI 线程同步拉取。
             Timer.fire("net", 0.35, function()
                 if not still_current() then return end
-                local fetch = SHARED and SHARED.fetchShelfAsync
+                local fetch = SHARED and SHARED.hooks.fetchShelfAsync
                 if type(fetch) ~= "function" then clearSwitching() return end
                 fetch(self, function(ok_shelf, books)
                     if not still_current() then return end

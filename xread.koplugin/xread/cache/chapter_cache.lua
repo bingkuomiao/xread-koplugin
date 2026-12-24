@@ -259,8 +259,8 @@ function ChapterCache:gcSoon(limit_mb, keep_dir, ttl_sec)
         local ok_shared = Safe.probe(require, "xread.core.shared")
         local SHARED = ok_shared and require("xread.core.shared") or nil
         local guard = keep_dir
-        if not guard and SHARED and SHARED.open_path and SHARED.book then
-            Safe.safe(function() guard = self_cc:dirFor(SHARED.book) end)
+        if not guard and SHARED and SHARED.session.open_path and SHARED.session.book then
+            Safe.safe(function() guard = self_cc:dirFor(SHARED.session.book) end)
         end
         Safe.safe(function() self_cc:gc(limit_mb, guard) end)
         Safe.safe(function() self_cc:gcByAge(ttl_sec, guard) end)

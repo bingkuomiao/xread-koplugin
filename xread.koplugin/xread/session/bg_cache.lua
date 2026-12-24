@@ -19,13 +19,13 @@ function M.setup(env)
     local BG_DIR_PREFETCH_MAX = 2
     -- 在途目录预取计数（原 main 的同名私有函数，随本段一起搬）
 local function _bgDirPrefetchCount()
-    local t = SHARED._bg_dir_pids
+    local t = SHARED.tasks._bg_dir_pids
     local n = 0
     if t then for _ in pairs(t) do n = n + 1 end end
     return n
 end
 local function cancelBgDirPrefetch(reason)
-    local t = SHARED._bg_dir_pids
+    local t = SHARED.tasks._bg_dir_pids
     if not t then return 0 end
     local n = 0
     for pid in pairs(t) do
@@ -33,11 +33,11 @@ local function cancelBgDirPrefetch(reason)
         Safe.safe(ffiutil.terminateSubProcess, pid)
         if reapSubProcessAsync then Safe.safe(reapSubProcessAsync, pid, 1) end
     end
-    SHARED._bg_dir_pids = {}
+    SHARED.tasks._bg_dir_pids = {}
     if n > 0 then Plog.dlog("prefetch_dir", "cancel n=%d reason=%s", n, tostring(reason)) end
     return n
 end
-SHARED.cancelBgDirPrefetch = cancelBgDirPrefetch
+SHARED.hooks.cancelBgDirPrefetch = cancelBgDirPrefetch
 function api._bgFetchChapters(self, book, delay, refresh)
     -- 记下排队时的代次：开书/重建页面会 +1，排队的预取自动作废
     local gen = self._prefetch_generation or 0
@@ -45,7 +45,7 @@ function api._bgFetchChapters(self, book, delay, refresh)
     SHARED.services.feedback.scheduleNetJob(self, delay, function()
         if scope and not scope.alive then return end
         if (self._prefetch_generation or 0) ~= gen then return end
-        if SHARED.open_path or self._opening_book then return end
+        if SHARED.session.open_path or self._opening_book then return end
         if not self.client.accessToken then return end
         -- 弹层正开着（更多/设置/账号等）时再确认一次
         if SHARED.services.feedback.uiHasOverlay(self) then return end
@@ -54,8 +54,8 @@ function api._bgFetchChapters(self, book, delay, refresh)
             return
         end
         local backoff_key = tostring((book and (book.bookUrl or book.name)) or "")
-        local backoff = SHARED._bg_dir_fail or {}
-        SHARED._bg_dir_fail = backoff
+        local backoff = SHARED.tasks._bg_dir_fail or {}
+        SHARED.tasks._bg_dir_fail = backoff
         if (backoff[backoff_key] or 0) > os.time() then
             Plog.dlogd("prefetch_dir", "skip book=%s reason=backoff", tostring(book and book.name))
             return
@@ -84,12 +84,12 @@ function api._bgFetchChapters(self, book, delay, refresh)
         end
         -- 非阻塞轮询；isSubProcessDone(pid,false) 内部 waitpid(WNOHANG)，
         -- 子进程一退出就顺手回收，不产生僵尸。失败无声，下次再补。
-        SHARED._bg_dir_pids = SHARED._bg_dir_pids or {}
-        SHARED._bg_dir_pids[pid] = book and tostring(book.name or "") or "?"
+        SHARED.tasks._bg_dir_pids = SHARED.tasks._bg_dir_pids or {}
+        SHARED.tasks._bg_dir_pids[pid] = book and tostring(book.name or "") or "?"
         local entry
         if scope and scope.alive then
             entry = { done = false, fn = function()
-                if SHARED._bg_dir_pids then SHARED._bg_dir_pids[pid] = nil end
+                if SHARED.tasks._bg_dir_pids then SHARED.tasks._bg_dir_pids[pid] = nil end
                 Safe.safe(ffiutil.terminateSubProcess, pid)
                 Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
             end }
@@ -100,7 +100,7 @@ function api._bgFetchChapters(self, book, delay, refresh)
             Perf.phase("prefetch_poll")
             if not ffiutil.isSubProcessDone(pid, false) then return true end
             if entry then entry.done = true end
-            if SHARED._bg_dir_pids then SHARED._bg_dir_pids[pid] = nil end
+            if SHARED.tasks._bg_dir_pids then SHARED.tasks._bg_dir_pids[pid] = nil end
             if Autotest.enabled() then
                 Autotest.log("prefetch chapters done")
             end
@@ -120,7 +120,7 @@ end
 local function stopBg(reason)
     local job = BG.job
     BG.job = nil
-    SHARED.cache_visual = nil
+    SHARED.session.cache_visual = nil
     -- 后台静默缓存也在顶部同步图标显示「缓存中」；结束即回落（带最短展示时长）。
     guard(function() ActivityStatus.clear() end)
     -- 阅读中后台缓存跑完也不能恢复「文档结束」动作：
@@ -201,7 +201,7 @@ bgStep = function()
     if not job then return end
     if job.stopped then BG.job = nil; return end
     -- 书还没真正打开：等一会儿；始终没打开就放弃
-    if not SHARED.open_path then
+    if not SHARED.session.open_path then
         job.waits = (job.waits or 0) + 1
         if job.waits > 15 then
             stopBg("reader never opened")
@@ -211,7 +211,7 @@ bgStep = function()
         return
     end
     -- 用户已经退出这本书 / 换了别的书：立刻中断
-    if SHARED.open_path ~= job.path then
+    if SHARED.session.open_path ~= job.path then
         stopBg("left book")
         return
     end
@@ -223,7 +223,7 @@ bgStep = function()
     if not job.proc_pid then
         local i = job.next
         local ch = job.chapters[i]
-        SHARED.cache_visual = {
+        SHARED.session.cache_visual = {
             book_url = job.book and job.book.bookUrl,
             active = i,
             last = job.last,
@@ -242,7 +242,7 @@ bgStep = function()
                 job.last = math.min(job.last, job.end_index)
             end
             -- doc_last 代表「当前已加载进阅读器的文档章数」，只在 hotReload 成功后才推进，
-            SHARED.file_last = math.max(SHARED.file_last or 0, job.end_index)
+            SHARED.session.file_last = math.max(SHARED.session.file_last or 0, job.end_index)
             job.ok = (job.ok or 0) + 1
         else
             job.failed = (job.failed or 0) + 1
@@ -253,14 +253,14 @@ bgStep = function()
         if job.on_progress then Safe.safe(job.on_progress, job) end
         if job.want_reload then
             job.want_reload = false
-            SHARED.txt_size = fileSize(job.path)
+            SHARED.session.txt_size = fileSize(job.path)
             -- doc_last 推到 file_last。旧代码只在「用户手动读到末尾」那条路径同步，
             -- 后台追加/重解析走这里时 doc_last 仍停在旧批次末章，于是下一批已经
             -- 能翻页了，账本却认为「下一章越界」，出现 chapter_index_out_of_range。
-            if job.path == SHARED.txt_path and (SHARED.file_last or 0) >= (SHARED.doc_last or 0) then
-                SHARED.doc_last = SHARED.file_last
+            if job.path == SHARED.session.txt_path and (SHARED.session.file_last or 0) >= (SHARED.session.doc_last or 0) then
+                SHARED.session.doc_last = SHARED.session.file_last
             end
-            local ui = SHARED.ui
+            local ui = SHARED.runtime.ui
             Timer.next_tick(function() hotReload(ui, job.path) end)
         end
         if job.next > job.last then
@@ -290,7 +290,7 @@ bgStep = function()
                     if end_i then
                         job.end_index = end_i
                         -- doc_last 留到 hotReload 成功后同步（见 feature_quick_actions）。
-                        SHARED.file_last = math.max(SHARED.file_last or 0, end_i)
+                        SHARED.session.file_last = math.max(SHARED.session.file_last or 0, end_i)
                     end
                     changed = true
                 end
@@ -302,7 +302,7 @@ bgStep = function()
         end
     end
     -- 目录页预加载高亮状态：active = 正在下载的那一章（cache_visual.lua 侧读取）
-    SHARED.cache_visual = (job.next <= job.last) and {
+    SHARED.session.cache_visual = (job.next <= job.last) and {
         book_url = job.book and job.book.bookUrl,
         active = job.next,
         last = job.last,
@@ -315,16 +315,16 @@ bgStep = function()
             logger.info("xread bg cache progress", tostring(job.end_index) .. "/" .. tostring(job.last),
                 "ok=" .. tostring(job.ok or 0), "fail=" .. tostring(job.failed or 0))
         end
-        if SHARED.catalog_cache_notify then Safe.safe(SHARED.catalog_cache_notify) end
+        if SHARED.hooks.catalog_cache_notify then Safe.safe(SHARED.hooks.catalog_cache_notify) end
     end
     -- 用户已经读到本批末尾、正在等新章节：补上章后热加载
     if job.want_reload and changed then
         job.want_reload = false
-        SHARED.txt_size = fileSize(job.path)
-        if job.path == SHARED.txt_path and (SHARED.file_last or 0) >= (SHARED.doc_last or 0) then
-            SHARED.doc_last = SHARED.file_last
+        SHARED.session.txt_size = fileSize(job.path)
+        if job.path == SHARED.session.txt_path and (SHARED.session.file_last or 0) >= (SHARED.session.doc_last or 0) then
+            SHARED.session.doc_last = SHARED.session.file_last
         end
-        local ui = SHARED.ui
+        local ui = SHARED.runtime.ui
         Timer.next_tick(function() hotReload(ui, job.path) end)
     end
     if done or job.next > job.last then
@@ -363,7 +363,7 @@ function startBg(job)
         "path=" .. tostring(job.path))
     job.ok = job.ok or 0
     job.failed = job.failed or 0
-    SHARED.cache_visual = nil
+    SHARED.session.cache_visual = nil
     disableEndPopup()
     -- 后台静默缓存：无进度卡，但顶部同步图标显示「缓存中」，让用户看得见在干活。
     guard(function() ActivityStatus.set(_("缓存中")) end)
@@ -376,8 +376,8 @@ function api.startCacheMore(self, count)
         Plog.dlog("cache_more", "dedupe running")
         return false, _("正在缓存中")
     end
-    local book, chapters = SHARED.book, SHARED.chapters
-    local path = SHARED.txt_path
+    local book, chapters = SHARED.session.book, SHARED.session.chapters
+    local path = SHARED.session.txt_path
     if not book or not chapters or not path then
         return false, _("当前书无法缓存")
     end
@@ -386,7 +386,7 @@ function api.startCacheMore(self, count)
         Plog.dlog("cache_more", "skip reason=comic book=%s", tostring(book.name))
         return false, _("漫画不支持按章缓存，请使用漫画预取")
     end
-    local index = SHARED.index or 1
+    local index = SHARED.session.index or 1
     local cached = api.countCachedAhead(self, book, chapters, index)
     local from = index + cached
     if from > #chapters then
@@ -395,7 +395,7 @@ function api.startCacheMore(self, count)
     local last = math.min(from + count - 1, #chapters)
     local total = last - from + 1
     Plog.dlog("cache_more", "begin from=%d to=%d count=%d", from, last, total)
-    local panel = SHARED.panel
+    local panel = SHARED.runtime.panel
     startBg{
         client = self.client,
         cache = self.chapter_cache,
@@ -408,13 +408,13 @@ function api.startCacheMore(self, count)
         last = last,
         manual = true,
         on_progress = function(job)
-            if panel and SHARED.panel == panel then
+            if panel and SHARED.runtime.panel == panel then
                 panel:setCacheHint(T(_("缓存中 %1/%2"),
                     tostring(job.progress_done or 0), tostring(total)))
             end
         end,
         on_done = function()
-            if panel and SHARED.panel == panel then
+            if panel and SHARED.runtime.panel == panel then
                 panel:setCacheHint(api.cacheHintText(self, book, chapters, index))
             end
         end,
@@ -457,7 +457,7 @@ local function primeComicSidecar(path, index, land)
     if land == "start" then
         page = 1
     else
-        local cl = SHARED.comic_layout
+        local cl = SHARED.session.comic_layout
         if type(cl) == "table" and #cl > 0 then
             local ok, _sp, ep = guard(function() return ComicLayout.rangeOf(cl, index) end)
             if ok and tonumber(ep) then page = tonumber(ep) end
@@ -488,7 +488,7 @@ local function primeComicSidecar(path, index, land)
     Plog.dlogd("comic_prime", "path=%s land=%s page=%d flush=%s",
         tostring(path:match("[^/\\]+$")), tostring(land), page, tostring(ok3))
 end
-SHARED.primeComicSidecar = primeComicSidecar
+SHARED.hooks.primeComicSidecar = primeComicSidecar
 local function comicPackPath(book, i)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
 end
@@ -529,13 +529,13 @@ XRead.pageChapterIndex = pageChapterIndex
 XRead.chapterTitleAgrees = chapterTitleAgrees
 -- 只删标记 + 清掉该书可能残留的「[图 N]」文本分片，正文下次打开走网络。
 function api.clearComicMark(self, book)
-    book = book or SHARED.book
+    book = book or SHARED.session.book
     if type(book) ~= "table" then return false end
     Safe.probe(os.remove, comicMarkPath(book))
-    if SHARED.book then
-        local a = tostring(SHARED.book.bookUrl or SHARED.book.name)
+    if SHARED.session.book then
+        local a = tostring(SHARED.session.book.bookUrl or SHARED.session.book.name)
         local b = tostring(book.bookUrl or book.name)
-        if a == b then SHARED.is_comic = false end
+        if a == b then SHARED.session.is_comic = false end
     end
     guard(function() self.chapter_cache:remove(book) end)
     guard(function() Plog.dlog("comic_mark", "cleared book=%s", tostring(book.name)) end)

@@ -48,7 +48,7 @@ package.loaded["xread.home.home_view"] = {
     -- 所以这层桩要兼容「(opts)」与「(self, opts)」两种调用形态。
     update_header = function(a, b) note((b or a) and (b or a).sync_text) end,
 }
-package.loaded["xread.core.shared"] = { panel = nil }
+package.loaded["xread.core.shared"] = { runtime = { panel = nil } }
 
 local AS = require("xread.core.activity_status")
 -- 0.8.3 架构收敛：core 不再反向 require home，由首页层把顶栏更新回调注册给状态通道。

@@ -37,7 +37,7 @@ end
 local function reader_update(text)
     local ok, SHARED = Safe.probe(require, "xread.core.shared")
     if not ok or not SHARED then return end
-    local panel = SHARED.panel
+    local panel = SHARED.runtime.panel
     if not panel or not panel.opts then return end
     local header = panel.opts.header
     if not header then return end

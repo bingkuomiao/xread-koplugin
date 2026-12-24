@@ -17,7 +17,7 @@ python3 - "$PLUGIN_SRC" <<'PY'
 import sys
 from pathlib import Path
 s = (Path(sys.argv[1]) / "xread/feature/feature_home.lua").read_text(encoding="utf-8")
-guard = "if self._opening_book or SHARED.open_path then return end"
+guard = "if self._opening_book or SHARED.session.open_path then return end"
 for name, marker in (("rebuildHomeNow", "api.rebuildHomeNow = function(self)"),
                      ("refreshHomeIfOpen", "api.refreshHomeIfOpen = function(self)")):
     body = s.split(marker, 1)[-1].split("function XRead:", 1)[0]

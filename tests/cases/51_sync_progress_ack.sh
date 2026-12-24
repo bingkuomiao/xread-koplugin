@@ -31,7 +31,7 @@ grep -q 'mergeShelf(remote, local_books)' "$PLUGIN_SRC/xread/feature/home_sync.l
 grep -q 'client:reorderBooks(local_order)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
     || fail "同步未把本地书架顺序推送到后端（多前端顺序一致）"
 grep -q 'on_order_dirty' "$PLUGIN_SRC/main.lua" || fail "main 未挂载 order_dirty 通知钩子"
-grep -q 'SHARED.scheduleSilentOrderSync' "$PLUGIN_SRC/xread/feature/feature_home.lua" || fail "缺少静默同步排序调度入口"
+grep -q 'SHARED.hooks.scheduleSilentOrderSync' "$PLUGIN_SRC/xread/feature/feature_home.lua" || fail "缺少静默同步排序调度入口"
 grep -q 'Subproc.in_child' "$PLUGIN_SRC/xread/feature/home_sync.lua" || fail "静默同步未防子进程内重复调度"
 grep -q 'order_dirty' "$PLUGIN_SRC/xread/cache/meta_cache.lua" || fail "书架缓存缺少 order_dirty 持久化"
 grep -q 'self._scheduleIdle("home.silent_order"' "$PLUGIN_SRC/xread/feature/home_sync.lua" || fail "静默同步排序未走空闲队列"

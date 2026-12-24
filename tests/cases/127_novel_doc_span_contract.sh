@@ -24,7 +24,7 @@ grep -q 'M.docSpanFromToc = docSpanFromToc' "$SRC/xread/core/local_util.lua" \
     || fail "docSpanFromToc 未导出"
 [ "$(grep -c '_syncDocSpanFromToc(self)' "$QA_SRC")" -ge 3 ] \
     || fail "_syncDocSpanFromToc 调用点不足（应在刷新/就绪/落点三处）"
-grep -q 'local last_ch = math.max(tonumber(SHARED.doc_last) or 0, tonumber(SHARED.index) or 0)' \
+grep -q 'local last_ch = math.max(tonumber(SHARED.session.doc_last) or 0, tonumber(SHARED.session.index) or 0)' \
     "$QA_SRC" || fail "续章起点没有取 max(doc_last, 当前章)"
 grep -q 'document:getCurrentPage()' "$QA_SRC" \
     || fail "页脚章节判定没有改用 document:getCurrentPage()"

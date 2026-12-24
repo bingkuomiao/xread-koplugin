@@ -226,7 +226,7 @@ function XRead:init()
     guard(function() installQueueGuard() end)
     Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
-    SHARED.plugin = self
+    SHARED.runtime.plugin = self
     guard(function() SHARED.services.settings_log.initLogTap(self) end)
     guard(function() Perf.stall_watch() end)
     Perf.mark("boot_settings")
@@ -248,29 +248,29 @@ function XRead:init()
         end
     end)
     Perf.mark("boot_progress")
-    SHARED.zh_mode = tostring(SHARED.services.settings_log.getSetting(self, "zh_convert", "none") or "none")
+    SHARED.runtime.zh_mode = tostring(SHARED.services.settings_log.getSetting(self, "zh_convert", "none") or "none")
     util.makePath(BOOK_DIR)
     self.cover_cache = CoverCache:new(BOOK_DIR .. "/covers",
         SHARED.services.settings_log.getSetting(self, "address", "http://192.168.31.51:7777"),
-        function() return SHARED.client end, Client.request)
+        function() return SHARED.runtime.client end, Client.request)
     self.chapter_cache = ChapterCache:new(BOOK_DIR .. "/chapters")
     ChapterCache.setOnPut(function(_book, _index)
         SHARED.services.catalog._notifyCatalogCache(self)
     end)
-    SHARED.catalog_cache_notify = function() SHARED.services.catalog._notifyCatalogCache(self) end
+    SHARED.hooks.catalog_cache_notify = function() SHARED.services.catalog._notifyCatalogCache(self) end
     self.meta_cache = MetaCache:new(BOOK_DIR .. "/meta")
     self._scheduleIdle = ChapterCache.scheduleIdle
     self.meta_cache.on_order_dirty = function()
-        if SHARED.scheduleSilentOrderSync then SHARED.scheduleSilentOrderSync(self) end
+        if SHARED.hooks.scheduleSilentOrderSync then SHARED.hooks.scheduleSilentOrderSync(self) end
     end
     local address = SHARED.services.settings_log.getSetting(self, "address", "http://192.168.31.51:7777")
-    if not SHARED.client then
-        SHARED.client = Client:new(address)
+    if not SHARED.runtime.client then
+        SHARED.runtime.client = Client:new(address)
     else
-        SHARED.client.address = address
+        SHARED.runtime.client.address = address
     end
-    self.client = SHARED.client
-    SHARED.settings = self.settings
+    self.client = SHARED.runtime.client
+    SHARED.runtime.settings = self.settings
     Perf.mark("boot_caches")
     self.client.auth_sink = function() SHARED.services.backend._persistAuthState(self) end
     guard(function()
@@ -290,8 +290,8 @@ function XRead:init()
     Perf.mark("boot_menu")
     if self.ui.document then
         Context.set_ui(self.ui, "reader_init")
-        SHARED.open_path = self.ui.document.file
-        if SHARED.txt_path == self.ui.document.file then disableEndPopup() end
+        SHARED.session.open_path = self.ui.document.file
+        if SHARED.session.txt_path == self.ui.document.file then disableEndPopup() end
         SHARED.services.page_mode.setupCenterTap(self)
         local flow_env = os.getenv("XREAD_AUTOTEST_FLOW")
         if flow_env and flow_env ~= "" then
@@ -310,16 +310,16 @@ function XRead:init()
     end
     local leftover = self.settings:readSetting("_prev_end_action")
     if leftover and G_reader_settings then
-        SHARED.prev_end_action = leftover
+        SHARED.runtime.prev_end_action = leftover
         restoreEndPopup()
     end
-    SHARED.fm = self
+    SHARED.runtime.fm = self
     guard(function() local PinLock = require("xread.menus.pinlock"); PinLock.set_ui{ timer = WallClock, err = Err, repaint = Repaint, screen_class = require("xread.panels.pinlock_screen"), shared = SHARED }; SHARED.services.pinlock = PinLock end)
     guard(function() require("xread.core.plugin_host").set_ui_hooks{ repaint = Repaint, progress_toast = ProgressToast, layout = require("xread.uikit.layout") } end)
     guard(function() require("xread.menus.autosleep").setup(self, SHARED) end)
     guard(function() SHARED.services.boot.applyBootTarget(self) end)
     guard(function() warmup(self) end)
-    guard(function() SHARED.scheduleSilentOrderSync(self, 2.0) end)
+    guard(function() SHARED.hooks.scheduleSilentOrderSync(self, 2.0) end)
     local autotest = os.getenv("XREAD_AUTOTEST")
     if autotest == "" then autotest = nil end
     if autotest then

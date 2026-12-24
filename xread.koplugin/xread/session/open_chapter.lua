@@ -68,7 +68,7 @@ api._beginChapterSwitch = function(self, book, chapters, index)
         if self._chapter_switch_token ~= token then return end
         if ComicPlate.is_active() then return end   -- 0.6.233：加载牌在时不叠小卡
         if is_comic then
-            local seen = SHARED._chapter_switch_seen
+            local seen = SHARED.session._chapter_switch_seen
             if seen and seen[toast_state_key] then
                 if Autotest.enabled() then
                     Autotest.logf("chapter_switch_text_skip key=%s", toast_state_key)
@@ -76,7 +76,7 @@ api._beginChapterSwitch = function(self, book, chapters, index)
                 return
             end
             seen = seen or {}
-            SHARED._chapter_switch_seen = seen
+            SHARED.session._chapter_switch_seen = seen
             seen[toast_state_key] = true
         end
         local msg = switch_message()
@@ -147,18 +147,18 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
             end
         end
     end
-    SHARED.traceStart(book, index, land or "open")
+    SHARED.hooks.traceStart(book, index, land or "open")
     Perf.begin("open_at_chapter")
     Perf.mark("at_begin")
     Perf.finish("open_book")
     -- 继续跑只会和开书抢同一路网络；这里 terminate + waitpid 收掉。
-    guard(function() SHARED.cancelBgDirPrefetch("open_book") end)
-    -- SHARED.comic_layout 是全局单例，小说读完接着开小说时若不清，
+    guard(function() SHARED.hooks.cancelBgDirPrefetch("open_book") end)
+    -- SHARED.session.comic_layout 是全局单例，小说读完接着开小说时若不清，
     -- pageChapterIndex 会拿漫画的页表去算小说的章节号（直接算错章）。
-    local same_book = SHARED.book and book and
-        tostring(SHARED.book.bookUrl or SHARED.book.name) == tostring(book.bookUrl or book.name)
+    local same_book = SHARED.session.book and book and
+        tostring(SHARED.session.book.bookUrl or SHARED.session.book.name) == tostring(book.bookUrl or book.name)
     if not same_book then
-        SHARED.is_comic, SHARED.comic_layout = nil, nil
+        SHARED.session.is_comic, SHARED.session.comic_layout = nil, nil
     end
     -- 「标题占位不弹窗」根治，跳过反而让卷标题跳到别的章。翻页桥/续章的跳过
     -- 仍在各自的调用方（feature_quick_actions）保留，不影响章内/跨章翻页。
@@ -170,7 +170,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
             tostring(dch and ((type(dch.url) == "string" and dch.url ~= "")
                 or (type(dch.chapterUrl) == "string" and dch.chapterUrl ~= ""))),
             tostring(type(chapters) == "table" and self.chapter_cache:get(book, index) ~= nil),
-            tostring(SHARED.txt_path)))
+            tostring(SHARED.session.txt_path)))
     end
     local max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3
     -- 这里统一夹到 1..200，和设置页「±」的上限一致；超界一次拼出超大 HTML 会卡死 UI。
@@ -206,9 +206,9 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     local raw, raw_ok = nil, false
     local cur_ch = type(chapters) == "table" and chapters[index] or nil
     local ph_skip = false
-    if SHARED._ph_skip_net == index then
+    if SHARED.tasks._ph_skip_net == index then
         ph_skip = true
-        SHARED._ph_skip_net = nil
+        SHARED.tasks._ph_skip_net = nil
     end
     local cached_first = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
@@ -264,7 +264,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         guard(function()
             SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, index, true)
             local k = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
-            defer_ok = SHARED._prefetch_tasks and SHARED._prefetch_tasks[k] ~= nil
+            defer_ok = SHARED.tasks._prefetch_tasks and SHARED.tasks._prefetch_tasks[k] ~= nil
         end)
         if defer_ok then
             ph_skip = true
@@ -401,24 +401,24 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         SHARED.services.open_book._closeSwitchOverlay(self)
         return
     end
-    SHARED.book, SHARED.chapters, SHARED.index = book, chapters, index
+    SHARED.session.book, SHARED.session.chapters, SHARED.session.index = book, chapters, index
     -- doc_last 必须是「真正写进文件的最后一章」：原来填的是计划范围的上界 last，
     -- 中途某章没缓存上时上界比实际大，TOC 条目数就和 doc_count 对不上，
     -- 页码→章节换算会走进比例兜底，显示成完全不相干的章节。
-    SHARED.doc_first, SHARED.doc_last = index, math.max(index, contig_end)
+    SHARED.session.doc_first, SHARED.session.doc_last = index, math.max(index, contig_end)
     -- 「SHARED 的章范围是不是屏上这份文档的」，错位时不能再拿它钉章。
-    SHARED.doc_path = path
+    SHARED.session.doc_path = path
     -- 之后后台补章会把文件追加变长，doc_first/doc_last 却要等 hotReload 才更新，
     -- 页脚对不上时，拿这条和 footer_page 的 first/last 一比就能看出记账过期。
     Plog.dlog("open_range", "file=%s first=%d last=%d bytes=%s",
         tostring(path and path:match("[^/\\]+$")), index, contig_end, tostring(wrote))
     -- 与 doc_last（当前已加载进阅读器的文档章数）分开：后台补章会把新章追加到文件，
     -- 但没有 hotReload 之前阅读器里的文档还是旧的，二者不能混用。
-    SHARED.file_last = math.max(index, contig_end)
-    SHARED.txt_path, SHARED.txt_size = path, fileSize(path)
+    SHARED.session.file_last = math.max(index, contig_end)
+    SHARED.session.txt_path, SHARED.session.txt_size = path, fileSize(path)
     Plog.tlog("open.written", "path=%s src=%s chapters=%d..%d bytes=%d first_len=%d cost_ms=%d",
         tostring(path), tostring(content_src or "?"), index, math.max(index, contig_end),
-        tonumber(SHARED.txt_size) or 0, #tostring(cached_first or ""),
+        tonumber(SHARED.session.txt_size) or 0, #tostring(cached_first or ""),
         math.floor(((Trace.open_trace_t0 and (wallClock() - Trace.open_trace_t0)) or 0) * 1000))
     Perf.mark("at_written")
     Perf.finish("open_at_chapter")
@@ -448,9 +448,9 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     -- 开发验收：XREAD_AUTOTEST_JUMP=<章号> 首份文档真正打开（after_open）后再跳章；
     -- 旧写法固定 3s 后跳，首开慢时会和并发 switchDocument 撞车被吞掉。
     local jump_to
-    if Autotest.enabled() and not SHARED._autotest_jump_done then
+    if Autotest.enabled() and not SHARED.session._autotest_jump_done then
         jump_to = tonumber(os.getenv("XREAD_AUTOTEST_JUMP") or "")
-        if jump_to and jump_to > 0 then SHARED._autotest_jump_done = true end
+        if jump_to and jump_to > 0 then SHARED.session._autotest_jump_done = true end
     end
     -- 开书全程静默：不再弹「已就绪 X 章 / 正在打开」提示；剩余章节后台补，退出书籍即中断。
     local pending_bg_job
@@ -475,7 +475,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
             if not L.alive(scope) then return end
             local job = pending_bg_job
             pending_bg_job = nil
-            if SHARED.txt_path ~= path or SHARED.book ~= book then return end
+            if SHARED.session.txt_path ~= path or SHARED.session.book ~= book then return end
             if job then guard(function() startBg(job) end) end
             if jump_to then
                 Timer.after(Timer.key_for(self, "open_chapter.autotest_jump"), 0.8, function()
@@ -513,7 +513,7 @@ api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
         Plog.dlogw("placeholder_fill", "give_up index=%s tries=%d", tostring(index), tries)
         return
     end
-    if SHARED.book ~= book or SHARED.index ~= index or SHARED.txt_path ~= path then
+    if SHARED.session.book ~= book or SHARED.session.index ~= index or SHARED.session.txt_path ~= path then
         Plog.dlogd("placeholder_fill", "abandon index=%s user_left=1", tostring(index))
         return
     end

@@ -111,7 +111,7 @@ check('SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, st
       '开书首章预取未按 force 立即起跑（0.7.24 P0-a：sync_on_open 不再挡预取）')
 check('explicit ~= nil)' not in ob,
       '旧的 explicit ~= nil 预取判断又回来了（会触发 skip reason=sync_on_open）')
-check('SHARED.cancelPrefetchCurrent(book, _old_start, "cloud_newer")' in ob,
+check('SHARED.hooks.cancelPrefetchCurrent(book, _old_start, "cloud_newer")' in ob,
       '云端改章后未取消旧目标章的在途预取（0.7.24 P0-a）')
 
 # ---------- ② 后端地址归一化 ----------

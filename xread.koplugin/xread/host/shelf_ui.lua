@@ -24,7 +24,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         guard(function() self:hideKindleStatusBar(false) end)
     end
     Perf.mark("shelf_view_begin")
-    SHARED.cover_paths = cover_paths
+    SHARED.runtime.cover_paths = cover_paths
     if self._shelf_view then
         UIManager:close(self._shelf_view)
         self._shelf_view = nil
@@ -40,7 +40,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     local function returnToHome()
             local shelf = self._shelf_view
             self._shelf_view = nil
-            SHARED.shelf_view = nil
+            SHARED.runtime.shelf_view = nil
             local home = self._home_view
             if home and not home._miu_closed then
                 -- 首页还在栈里：关书架直接唤醒；不做整屏 full，避免把文件管理器也标脏闪屏。
@@ -52,7 +52,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                 -- 略后仅当首页可见数据确有变化才重建，纯返回不再二次整屏刷新。
                 local sig_before = self._home_content_sig
                 Timer.after(Timer.key_for(self, "shelf.return_home"), 1.2, function()
-                    if self._opening_book or SHARED.open_path or self._home_view ~= home or home._miu_closed then return end
+                    if self._opening_book or SHARED.session.open_path or self._home_view ~= home or home._miu_closed then return end
                     local sig_fn = SHARED.services.home.homeContentSig
                     if sig_before and sig_fn then
                         local ok_s, sig_now = guard(sig_fn, self)
@@ -110,7 +110,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                     if shelf_view then shelf_view:updateItem(i, mb) end
                 end
             end
-            SHARED.cover_paths = paths
+            SHARED.runtime.cover_paths = paths
             if shelf_view then
                 SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, shelf_view)
             end
@@ -121,13 +121,13 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         on_close = function()
             self._shelf_view = nil
             -- 书架以任何方式关闭后首页心跳要接回来；开书中由 openBook 自己管，别在这里抢
-            if self._opening_book or SHARED.open_path then return end
+            if self._opening_book or SHARED.session.open_path then return end
             local home = self._home_view
             if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
         end,
     }
     self._shelf_view = view
-    SHARED.shelf_view = view
+    SHARED.runtime.shelf_view = view
     Perf.mark("shelf_view_show")
     -- 首屏未缓存的封面走后台补，不阻塞书架显示。
     -- 0.6.274：页范围以视图实际的 perpage/page 为准，别再按另一套 layout 猜。
@@ -156,7 +156,7 @@ function api.showBookCatalog(self, book, cover_path, page)
         -- 不在打开目录前同步下载封面：先渲染占位块，目录出来后再空闲补图。
         if not cover_path and self.cover_cache:sourceFor(book) then
             Timer.after(Timer.key_for(self, "shelf.catalog_cover"), 1.5, function()
-                if self._opening_book or SHARED.open_path then return end
+                if self._opening_book or SHARED.session.open_path then return end
                 if SHARED.services.feedback.uiHasOverlay(self) then return end
                 -- 网络段进子进程，主线程只做解码
                 SHARED.services.cover._fetchCoverAsync(self, book, layout.cover_w, layout.cover_h, nil)

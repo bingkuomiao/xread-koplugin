@@ -31,7 +31,7 @@ function M.setup(env)
         if not cover_path or cover_path == "" then
             -- 优先复用本地已缓存封面（任意尺寸）：本地有图却显示「无封面」是用户实测过的毛病
             local layout = Layout.shelf(1)
-            cover_path = SHARED.cover_paths and SHARED.cover_paths[book]
+            cover_path = SHARED.runtime.cover_paths and SHARED.runtime.cover_paths[book]
             if not cover_path then
                 cover_path = self.cover_cache:bestPathFor(book, layout.cover_w, layout.cover_h)
             end
@@ -84,13 +84,13 @@ function api.showReaderCatalog(self, page, order)
         Plog.dlog("catalog", "dedupe open")
         return
     end
-    -- 跳章切文档期间：目录只是等新文档就绪的遮罩；SHARED.txt_path 暂时为空时静默跳过。
+    -- 跳章切文档期间：目录只是等新文档就绪的遮罩；SHARED.session.txt_path 暂时为空时静默跳过。
     if self._switch_overlay then return end
     local doc = self.ui.document
     if not doc or not doc.file then return end
-    local book, chapters = SHARED.book, SHARED.chapters
+    local book, chapters = SHARED.session.book, SHARED.session.chapters
     -- 从别处打开的普通文件：退回书架去选书
-    if not book or not chapters or SHARED.txt_path ~= doc.file then
+    if not book or not chapters or SHARED.session.txt_path ~= doc.file then
         SHARED.services.feedback.showInfo(self, _("请从书架打开书籍"))
         return
     end
@@ -101,11 +101,11 @@ function api.showReaderCatalog(self, page, order)
     -- 默认翻到当前章所在的那一页，不用从头翻
     if not page then
         local L = CatalogView.computeLayout()
-        local idx = math.max(1, math.min(SHARED.index or 1, #chapters))
+        local idx = math.max(1, math.min(SHARED.session.index or 1, #chapters))
         page = math.max(1, math.ceil(idx / math.max(1, L.page_size)))
     end
     openCatalogView(self, book, chapters, {
-        dur_index = (SHARED.index or 1) - 1,
+        dur_index = (SHARED.session.index or 1) - 1,
         page = page,
         order = order,
         -- 阅读器内呼出：返回按钮只收目录，露出下面的正文
@@ -149,22 +149,22 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
     if os.getenv("XREAD_DIAG") == "1" then
         print(string.format("[XREAD_DIAG] catalog_tap i=%s total=%s title=%s cur=%s",
             tostring(i), tostring(chapters and #chapters),
-            tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.index)))
+            tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.session.index)))
     end
     Plog.dlogd("catalog_tap", "i=%s total=%s title=%s cur=%s",
         tostring(i), tostring(chapters and #chapters),
-        tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.index))
+        tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.session.index))
     -- 真机反馈：当前章双击会黑一下并重载（漫画要重解 CBZ）；同文档内跳章只需 GotoPage。
     do
         local ui = self.ui
-        local df = tonumber(SHARED.doc_first)
-        local dl = tonumber(SHARED.doc_last)
+        local df = tonumber(SHARED.session.doc_first)
+        local dl = tonumber(SHARED.session.doc_last)
         local same_doc = ui and ui.document and ui.document.file
-            and SHARED.txt_path == ui.document.file
+            and SHARED.session.txt_path == ui.document.file
         -- 同章也算：用户双击的正是当前章，重解文档纯属白等，定位到章首即可。
         if same_doc and df and dl and i >= df and i <= dl then
             local page
-            local cl = SHARED.comic_layout
+            local cl = SHARED.session.comic_layout
             if type(cl) == "table" and #cl > 0 then
                 page = select(1, ComicLayout.rangeOf(cl, i))
             else

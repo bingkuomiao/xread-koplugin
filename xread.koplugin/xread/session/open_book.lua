@@ -236,7 +236,7 @@ api.openBook = function(self, book, opts)
     -- 这里每 2s 复查一次，最多 80s 硬上限，子进程一收就立刻放开。
     local function releaseOpenGuard(ticks)
         if self._open_generation ~= open_gen then return end
-        local job = SHARED._comic_open_fork
+        local job = SHARED.tasks._comic_open_fork
         if job and job.pid then
             local alive = true
             guard(function() alive = not ffiutil.isSubProcessDone(job.pid, false) end)
@@ -315,7 +315,7 @@ api.openBook = function(self, book, opts)
                 book.durChapterIndex = cloud - 1
                 if chapters and start > #chapters then start = #chapters end
                 if _old_start ~= start and not isComic(book) then
-                    guard(function() SHARED.cancelPrefetchCurrent(book, _old_start, "cloud_newer") end)
+                    guard(function() SHARED.hooks.cancelPrefetchCurrent(book, _old_start, "cloud_newer") end)
                     if chapters then
                         SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)
                     end
