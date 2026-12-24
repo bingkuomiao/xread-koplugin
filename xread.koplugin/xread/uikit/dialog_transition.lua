@@ -5,7 +5,7 @@ local Geometry = require("xread.uikit.modal_geometry")
 local Repaint = require("xread.uikit.repaint")
 local M = {generation = 0}
 function M.cancel_pending()
-    M.generation = M.generation + 1
+    M.generation = M.generation + 1; Repaint.cancel_paint("dialog.restore")
     return M.generation
 end
 -- CloseWidget can run before the widget is removed from UIManager's stack.
@@ -44,8 +44,8 @@ function M.after_close(region, action, label, mode, skip_final)
         -- Never run a stale action after a newer explicit navigation.
         -- A newer modal may have superseded the pending action, but its
         -- appearance does not erase the old surface's physical ink pixels.
-        -- Restore the retired frame even when the action is stale.
-        M.restore(old, mode)
+        -- Restore the retired frame even when stale, unless the action covers it full-screen.
+        if not skip_final then M.restore(old, mode) end
         if token ~= M.generation then return end
         if type(action) ~= "function" then return end
         -- The next turn follows the retired widget's removal, not an

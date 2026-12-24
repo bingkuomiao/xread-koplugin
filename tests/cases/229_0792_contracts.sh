@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-229 0.7.92：真机刷新黑帧/夜模式目录残页修复契约
-# ① 目录打开/翻页/缓存行刷新不再直接请求 full：白天 e-ink 用 [partial]，夜间用 full 清底；
+# ① 目录打开/翻页/缓存行刷新不再直接请求 full：白天 e-ink 用 [partial]，夜间用 flashpartial 强清底（REAGL 设备不闪白）；
 # ② 墨水屏停用 partial→full 自动晋升与章节边界全刷，正文跨章后不再黑一帧；
 # ③ 「更多」面板恢复全屏压暗（dim_backdrop=true），仍走 [partial] 上屏不整屏反相；
 # ④ 版本号推进到 0.7.92。
@@ -20,7 +20,8 @@ assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _me
 
 rp = read("uikit/repaint")
 for token in (
-    "function M.catalog_mode()",
+    "function M.catalog_mode(dark)",
+    "function M.night_panel_mode()",
     "function M.disable_auto_full_refresh()",
     "M.disable_auto_full_refresh()",
     "UIManager.FULL_REFRESH_COUNT = 0",
@@ -34,7 +35,7 @@ assert 'return "full", list_region' not in cv, "目录翻页仍直接请求 full
 assert cv.count("Repaint.catalog_mode()") >= 2, "目录刷新未全部走 Repaint.catalog_mode"
 
 cat = read("host/catalog")
-assert "local mode = Repaint.catalog_mode()" in cat, "目录打开未走 Repaint.catalog_mode"
+assert "local mode = Repaint.catalog_mode(dark)" in cat, "目录打开未走 Repaint.catalog_mode"
 
 mp = read("panels/more_panel")
 assert "dim_backdrop = true" in mp, "更多面板未恢复全屏压暗"
@@ -85,7 +86,7 @@ fake_eink = true
 fake_night = false
 assert(R.catalog_mode() == "[partial]", "墨水屏白天目录模式应为 [partial]")
 fake_night = true
-assert(R.catalog_mode() == "full", "墨水屏夜间目录模式应为 full 清底")
+assert(R.catalog_mode() == "flashpartial", "墨水屏夜间目录模式应为 flashpartial 清底")
 print("catalog_mode_unit=1")
 LUA
 /opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "目录刷新模式纯 Lua 单测未通过"

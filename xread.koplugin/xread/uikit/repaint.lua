@@ -87,14 +87,18 @@ function M.panel_mode()
     if ok and eink then return "[partial]" end
     return "ui"
 end
+function M.night_panel_mode()
+    local ok, eink = guard(function() local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true end)
+    local forced = os.getenv("XREAD_REPAINT_MODE")
+    if not (ok and eink) then return "ui" end
+    return (forced == "ui" or forced == "full") and forced or "flashpartial"
+end
 function M.catalog_mode(dark)
     local ok, mode = guard(function()
         local Device = require("device")
-        if not (Device and Device.hasEinkScreen and Device:hasEinkScreen() == true) then
-            return "ui"
-        end
+        if not (Device and Device.hasEinkScreen and Device:hasEinkScreen() == true) then return "ui" end
         local screen = Device.screen
-        if dark == true or (screen and screen.night_mode) then return "full" end
+        if dark == true or (screen and screen.night_mode) then return M.night_panel_mode() end
         return "[partial]"
     end)
     return ok and mode or "ui"
@@ -231,7 +235,7 @@ function M.debounce(key, delay, fn)
     _timers[key] = entry
     Timer.after_global("repaint.db." .. key, delay or 0, entry.fn)
 end
-local _PAINT_RANK = { ui = 1, partial = 2, ["[partial]"] = 3, full = 4 }
+local _PAINT_RANK = { ui = 1, partial = 2, ["[partial]"] = 3, full = 4, flashpartial = 5 }
 local function paint_rank(mode)
     return _PAINT_RANK[mode] or 1
 end
@@ -273,11 +277,7 @@ function M.paint(key, mode, rect, window)
         pending.rect and string.format("%dx%d+%d+%d", pending.rect.w, pending.rect.h,
             pending.rect.x, pending.rect.y) or "all")
 end
-function M.full_later(key, delay, target)
-    M.debounce(key, delay, function()
-        M.setDirty(target or "all", "full")
-    end)
-end
+function M.full_later(key, delay, target) M.debounce(key, delay, function() M.setDirty(target or "all", "full") end) end
 local SURFACE_KEY = "surface.after"
 local surface_gen = 0   -- 代次：commit 后递增，使挂起的 after 回调自动失效
 local DEFER_WINDOW = 0.25

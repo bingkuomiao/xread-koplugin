@@ -17,8 +17,8 @@ night = read("reader/reader_night")
 assert "function M.visualNightOn(self) return M.globalNightOn() or M.bookNightOn(self) end" in night, "缺少夜间视觉统一判定"
 
 rp = read("uikit/repaint")
-assert "function M.catalog_mode(dark)" in rp, "catalog_mode 未支持显式暗色参数"
-assert "if dark == true or (screen and screen.night_mode) then return \"full\" end" in rp, "目录夜间/暗色必须 full"
+assert "function M.catalog_mode(dark)" in rp and "function M.night_panel_mode()" in rp, "catalog_mode 未支持显式暗色参数"
+assert "if dark == true or (screen and screen.night_mode) then return M.night_panel_mode() end" in rp, "目录夜间/暗色必须走非闪强清底"
 
 rtui = read("reader/reader_toolbar_ui")
 assert "opts.night_dark = Night.visualNightOn(self) == true" in rtui, "工具栏未传递夜间暗色标记"
@@ -28,19 +28,19 @@ rt = read("uikit/reader_toolbar")
 for token in (
     "local night_dark = (opts and opts.night_dark == true) or false",
     "toolbar._night_dark = night_dark",
-    "local rt = night_dark and Repaint.panel_mode() or tostring((opts or {}).refresh or \"fast\")",
+    "local rt = night_dark and Repaint.night_panel_mode() or tostring((opts or {}).refresh or \"fast\")",
     "repaint_mode = night_dark and rt or nil,",
-    "self._night_dark and Repaint.panel_mode() or nil",
+    "self._night_dark and Repaint.night_panel_mode() or nil",
 ):
     assert token in rt, "工具栏夜间非闪清残影契约缺失: %s" % token
-assert "night_dark and Repaint.full_mode()" not in rt, "夜间工具栏不得再用 full（墨水屏会黑→白→黑闪）"
+assert "night_dark and Repaint.full_mode()" not in rt and "Repaint.panel_mode()" not in rt, "夜间工具栏不得再用 full/普通 [partial]"
 
 cat = read("host/catalog")
 assert "tb.visualNightOn" in cat and "Repaint.catalog_mode(dark)" in cat, "目录页未按当前阅读夜间状态选 full"
 
 dt = read("uikit/dialog_transition")
 assert "function M.after_close(region, action, label, mode, skip_final)" in dt, "after_close 未支持透传刷新模式/跳末端恢复"
-assert "M.restore(old, mode)" in dt and "M.restore(Geometry.union(old, current_modal_frame()), mode)" in dt, "关闭恢复未透传 full 模式"
+assert "if not skip_final then M.restore(old, mode) end" in dt and "M.restore(Geometry.union(old, current_modal_frame()), mode)" in dt, "关闭恢复未跳过 full-screen 动作前的旧区恢复"
 
 hs = read("home/home_screen")
 assert "api.homeContentSig = function(self)" in hs and "self._home_content_sig = contentSig(" in hs, "首页缺少可见内容签名"
@@ -91,9 +91,9 @@ package.preload["device"] = function() return { hasEinkScreen = function() retur
 package.path = plugin_root .. "/?.lua;" .. package.path
 local R = dofile(repaint_path)
 assert(R.catalog_mode(false) == "[partial]", "日间目录应保持 [partial]")
-assert(R.catalog_mode(true) == "full", "本书夜晚目录必须 full 清残影")
+assert(R.catalog_mode(true) == "flashpartial", "本书夜晚目录必须 flashpartial 清残影")
 screen.night_mode = true
-assert(R.catalog_mode(false) == "full", "全局夜晚目录必须 full 清残影")
+assert(R.catalog_mode(false) == "flashpartial", "全局夜晚目录必须 flashpartial 清残影")
 print("catalog_night_mode_unit=1")
 LUA
 REPAINT_PATH="$(PLUGIN_SRC="$PLUGIN_SRC" python3 -c 'import os, xread_contract as C; print(C.resolve_path("uikit/repaint", os.environ["PLUGIN_SRC"]))')"
