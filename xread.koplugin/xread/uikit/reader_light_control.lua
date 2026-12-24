@@ -2,11 +2,11 @@
 -- 0.8.53：从 reader_toolbar 拆出的亮度滑条与控件构造；内部依赖由 setup 注入，零内部 require。
 local Blitbuffer = require("ffi/blitbuffer"); local CenterContainer = require("ui/widget/container/centercontainer"); local Device = require("device")
 local Geom = require("ui/geometry"); local GestureRange = require("ui/gesturerange"); local HorizontalGroup = require("ui/widget/horizontalgroup")
-local HorizontalSpan = require("ui/widget/horizontalspan"); local InputContainer = require("ui/widget/container/inputcontainer"); local logger = require("logger")
+local HorizontalSpan = require("ui/widget/horizontalspan"); local InputContainer = require("ui/widget/container/inputcontainer"); local TextWidget = require("ui/widget/textwidget"); local logger = require("logger")
 local M = {}
-local Safe, Skin, Tokens, Ui, U, Repaint, TapBox, icon_box
+local Safe, Skin, Tokens, Ui, U, Repaint, TapBox, icon_box, OffsetContainer
 function M.setup(deps)
-    deps = deps or {}; Safe, Skin, Tokens, Ui, U, Repaint, TapBox, icon_box = deps.Safe, deps.Skin, deps.Tokens, deps.Ui, deps.U, deps.Repaint, deps.TapBox, deps.icon_box
+    deps = deps or {}; Safe, Skin, Tokens, Ui, U, Repaint, TapBox, icon_box, OffsetContainer = deps.Safe, deps.Skin, deps.Tokens, deps.Ui, deps.U, deps.Repaint, deps.TapBox, deps.icon_box, deps.OffsetContainer
     return M
 end
 local Screen = Device.screen
@@ -267,6 +267,83 @@ function M.buildLightControl(opts)
     slider.owner = control
     control.panel_dimen = control.dimen
     return control
+end
+function M._light_row(self, root, setting, x, y, width, height)
+    if type(setting) ~= "table" then return end
+    local enabled = setting.enabled ~= false
+    local label_w = math.max(Skin.dp(132, 112, 170), math.floor(width * .25))
+    local button_w = Skin.dp(50, 43, 64)
+    local gap = Skin.dp(9, 7, 12)
+    local slider_w = math.max(1, width - label_w - button_w * 2 - gap * 2)
+    local icon_w = Skin.dp(36, 31, 46)
+    local icon_size = Skin.dp(24, 20, 31)
+    local light_icon = setting.icon or (setting.active == true and "frontlight-on" or "frontlight-off")
+    local value_text_w = Skin.dp(46, 39, 58)
+    local label_text_w = math.max(1, label_w - icon_w - value_text_w)
+    local value_widget = TextWidget:new{
+        text = tostring(math.floor((tonumber(setting.value) or 0) + .5)),
+        face = Tokens.tf("toolbar.menu_item"),
+        bold = true,
+        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
+    }
+    local label_content = HorizontalGroup:new{
+        align = "center",
+        icon_box(light_icon, icon_w, height, enabled, icon_size),
+        Ui.textbox(tostring(setting.label or ""), label_text_w, height,
+            Tokens.tf("toolbar.menu_hint"), {alignment = "left", halign = "left", bold = true}),
+        CenterContainer:new{dimen = Geom:new{w = value_text_w, h = height}, value_widget},
+    }
+    local label = TapBox:new{dimen = Geom:new{w = label_w, h = height}, enabled = false}
+    label[1] = label_content
+    local slider = SliderBar:new{
+        dimen = Geom:new{w = slider_w, h = height},
+        track_w = slider_w,
+        min = tonumber(setting.min) or 0,
+        max = tonumber(setting.max) or 100,
+        value = tonumber(setting.value) or 0,
+        owner = self,
+        value_widget = value_widget,
+        on_change = function(target, interaction)
+            if type(setting.on_set) ~= "function" then return target end
+            local result = setting.on_set(target, interaction)
+            if result == false then return false end
+            return tonumber(result) or target
+        end,
+    }
+    slider.refresh_dimen=Geom:new{x=x,y=y,w=width,h=height}
+    local slider_key=tostring(setting.icon or "frontlight")
+    self._sliders[slider_key]=slider
+    local function adjust(callback, direction)
+        if type(callback) ~= "function" then return end
+        local ok, result = Safe.safe(callback)
+        if not ok then
+            logger.warn("[XRead][ReaderToolbar] light step failed", tostring(direction), tostring(result))
+            return
+        end
+        if result ~= false then slider:setValue(tonumber(result) or slider.value, true) end
+    end
+    local minus = TapBox:new{
+        dimen = Geom:new{w = button_w, h = height}, enabled = enabled and type(setting.on_decrease) == "function",
+        callback = function() adjust(setting.on_decrease, "-") end,
+    }
+    minus[1] = circle_icon_button("minus", button_w, height, enabled)
+    local plus = TapBox:new{
+        dimen = Geom:new{w = button_w, h = height}, enabled = enabled and type(setting.on_increase) == "function",
+        callback = function() adjust(setting.on_increase, "+") end,
+    }
+    plus[1] = circle_icon_button("plus", button_w, height, enabled)
+    root[#root + 1] = OffsetContainer:new{
+        x_off = x, y_off = y,
+        HorizontalGroup:new{
+            align = "center",
+            label,
+            minus,
+            HorizontalSpan:new{width = gap},
+            slider,
+            HorizontalSpan:new{width = gap},
+            plus,
+        },
+    }
 end
 M.SliderBar = SliderBar
 M.circle_icon_button = circle_icon_button

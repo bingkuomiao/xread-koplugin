@@ -1,3 +1,4 @@
+local _ = require("gettext")
 -- xread 纯函数工具：跨模块共享、无副作用的字符串/表处理。
 -- 这里只放"逐字一致"的公共实现，不依赖任何 KOReader widget / UI 模块，
 -- 便于在 mock 环境里单独验证。
@@ -141,4 +142,86 @@ end
 function M.nowMs()
     return os.time() * 1000
 end
+local function htmlEscape(s)
+    s = tostring(s or "")
+    s = s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+    return s
+end
+local function visibleTextLen(html)
+    local s = tostring(html or ""):lower()
+    s = s:gsub("<script.-</%s*script", " ")
+    s = s:gsub("<style.-</%s*style", " ")
+    s = s:gsub("<!%-%-.-%-%->", " ")
+    s = s:gsub("<[^>]*>", " ")
+    s = s:gsub("&nbsp;", " "):gsub("&#%d+;", " "):gsub("&%a+;", " ")
+    s = s:gsub("%s+", "")
+    return #s
+end
+local COMIC_TEXT_MAX = 150
+local function looksLikeComic(html, urls)
+    if type(urls) ~= "table" or #urls < 2 then return false end
+    return visibleTextLen(html) < COMIC_TEXT_MAX
+end
+local function readable_error(msg)
+    local s = tostring(msg or "")
+    s = s:gsub("[%w_%-%./]+%.lua:%d+:%s*", "")
+    s = s:gsub("https?://%S+", _("（服务器地址）"))
+    s = s:gsub("/[%w%.%-%_]+(:/?[%w%.%-%_]+)+/?", _("（本机文件）"))
+    s = s:gsub("%s+", " ")
+    local low = s:lower()
+    if low:find("endpoint is not connected", 1, true)
+            or low:find("connection refused", 1, true)
+            or low:find("connect failed", 1, true) then
+        return _("无法连接服务器（地址或端口不通）")
+    elseif low:find("timed out", 1, true) or low:find("timeout", 1, true) then
+        return _("连接超时（服务器无响应）")
+    elseif low:find("name or service not known", 1, true)
+            or low:find("host not found", 1, true) then
+        return _("服务器地址无法解析")
+    elseif low:find("network is unreachable", 1, true) then
+        return _("网络不可达（检查 Wi-Fi）")
+    end
+    if #s > 90 then s = s:sub(1, 90) .. "…" end
+    return s
+end
+local function readable_error_parts(msg)
+    local s = readable_error(msg)
+    local ob = s:find("（", 1, true)
+    if ob and s:match("）$") then
+        local cb = s:find("）", ob, true)
+        if cb and cb > ob then
+            return s:sub(1, ob - 1), s:sub(ob, cb + 2)
+        end
+    end
+    return s, nil
+end
+local function moveItemAfter(tab_item_table, key, after_key)
+    if type(tab_item_table) ~= "table" then return false end
+    for _i, tab in ipairs(tab_item_table) do
+        if type(tab) == "table" then
+            local key_pos, after_pos
+            for j, item in ipairs(tab) do
+                if type(item) == "table" then
+                    if item.id == key then key_pos = j end
+                    if item.id == after_key then after_pos = j end
+                end
+            end
+            if key_pos then
+                if after_pos and key_pos ~= after_pos + 1 then
+                    local item = table.remove(tab, key_pos)
+                    if key_pos < after_pos then after_pos = after_pos - 1 end
+                    table.insert(tab, after_pos + 1, item)
+                elseif not after_pos and key_pos ~= 1 then
+                    local item = table.remove(tab, key_pos)
+                    table.insert(tab, 1, item)
+                end
+                return true
+            end
+        end
+    end
+    return false
+end
+
+M.htmlEscape, M.visibleTextLen, M.looksLikeComic = htmlEscape, visibleTextLen, looksLikeComic
+M.readable_error, M.readable_error_parts, M.moveItemAfter = readable_error, readable_error_parts, moveItemAfter
 return M

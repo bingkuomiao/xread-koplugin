@@ -24,7 +24,7 @@ local function icon_box(icon, width, height, enabled, size)
     })
 end
     local LightControl = LightControlModule.setup{
-        Safe = Safe, Skin = Skin, Tokens = Tokens, Ui = Ui, U = U, Repaint = Repaint, TapBox = TapBox, icon_box = icon_box, }
+        Safe = Safe, Skin = Skin, Tokens = Tokens, Ui = Ui, U = U, Repaint = Repaint, TapBox = TapBox, icon_box = icon_box, OffsetContainer = OffsetContainer, }
     local circle_icon_button, SliderBar = LightControl.circle_icon_button, LightControl.SliderBar
 local function dynamic_value(text, width, height, face, bold)
     local widget = TextWidget:new{
@@ -450,83 +450,7 @@ function M._typeset_row(self, root, typeset, x, y, width, height)
     self:_stepper(root, typeset.spacing or {}, x + edge + inner_w - group_w, y, group_w, height,
         "spacing_value", "left", "right")
 end
-function M._light_row(self, root, setting, x, y, width, height)
-    if type(setting) ~= "table" then return end
-    local enabled = setting.enabled ~= false
-    local label_w = math.max(Skin.dp(132, 112, 170), math.floor(width * .25))
-    local button_w = Skin.dp(50, 43, 64)
-    local gap = Skin.dp(9, 7, 12)
-    local slider_w = math.max(1, width - label_w - button_w * 2 - gap * 2)
-    local icon_w = Skin.dp(36, 31, 46)
-    local icon_size = Skin.dp(24, 20, 31)
-    local light_icon = setting.icon or (setting.active == true and "frontlight-on" or "frontlight-off")
-    local value_text_w = Skin.dp(46, 39, 58)
-    local label_text_w = math.max(1, label_w - icon_w - value_text_w)
-    local value_widget = TextWidget:new{
-        text = tostring(math.floor((tonumber(setting.value) or 0) + .5)),
-        face = Tokens.tf("toolbar.menu_item"),
-        bold = true,
-        fgcolor = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY,
-    }
-    local label_content = HorizontalGroup:new{
-        align = "center",
-        icon_box(light_icon, icon_w, height, enabled, icon_size),
-        Ui.textbox(tostring(setting.label or ""), label_text_w, height,
-            Tokens.tf("toolbar.menu_hint"), {alignment = "left", halign = "left", bold = true}),
-        CenterContainer:new{dimen = Geom:new{w = value_text_w, h = height}, value_widget},
-    }
-    local label = TapBox:new{dimen = Geom:new{w = label_w, h = height}, enabled = false}
-    label[1] = label_content
-    local slider = SliderBar:new{
-        dimen = Geom:new{w = slider_w, h = height},
-        track_w = slider_w,
-        min = tonumber(setting.min) or 0,
-        max = tonumber(setting.max) or 100,
-        value = tonumber(setting.value) or 0,
-        owner = self,
-        value_widget = value_widget,
-        on_change = function(target, interaction)
-            if type(setting.on_set) ~= "function" then return target end
-            local result = setting.on_set(target, interaction)
-            if result == false then return false end
-            return tonumber(result) or target
-        end,
-    }
-    slider.refresh_dimen=Geom:new{x=x,y=y,w=width,h=height}
-    local slider_key=tostring(setting.icon or "frontlight")
-    self._sliders[slider_key]=slider
-    local function adjust(callback, direction)
-        if type(callback) ~= "function" then return end
-        local ok, result = Safe.safe(callback)
-        if not ok then
-            logger.warn("[XRead][ReaderToolbar] light step failed", tostring(direction), tostring(result))
-            return
-        end
-        if result ~= false then slider:setValue(tonumber(result) or slider.value, true) end
-    end
-    local minus = TapBox:new{
-        dimen = Geom:new{w = button_w, h = height}, enabled = enabled and type(setting.on_decrease) == "function",
-        callback = function() adjust(setting.on_decrease, "-") end,
-    }
-    minus[1] = circle_icon_button("minus", button_w, height, enabled)
-    local plus = TapBox:new{
-        dimen = Geom:new{w = button_w, h = height}, enabled = enabled and type(setting.on_increase) == "function",
-        callback = function() adjust(setting.on_increase, "+") end,
-    }
-    plus[1] = circle_icon_button("plus", button_w, height, enabled)
-    root[#root + 1] = OffsetContainer:new{
-        x_off = x, y_off = y,
-        HorizontalGroup:new{
-            align = "center",
-            label,
-            minus,
-            HorizontalSpan:new{width = gap},
-            slider,
-            HorizontalSpan:new{width = gap},
-            plus,
-        },
-    }
-end
+M._light_row = LightControlModule._light_row
 function M._device_row(self, root, entries, x, y, width, height)
     entries = type(entries) == "table" and entries or {}
     local count = math.max(1, #entries)
