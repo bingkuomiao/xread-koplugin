@@ -170,6 +170,20 @@ function M.setDirty(target, mode, region)
     end
     UIManager:setDirty(target, mode, region)
 end
+function M.region_of(...)
+    local x1, y1, x2, y2
+    for i = 1, select("#", ...) do
+        local w = select(i, ...); local d = w and (w._screen_rect or w.dimen)
+        if type(d) == "table" and d.x and d.y and d.w and d.h and d.w > 0 and d.h > 0 then
+            local a, b, c, e = math.floor(d.x) - 2, math.floor(d.y) - 2, math.ceil(d.x + d.w) + 2, math.ceil(d.y + d.h) + 2
+            x1 = (not x1 or a < x1) and a or x1; y1 = (not y1 or b < y1) and b or y1
+            x2 = (not x2 or c > x2) and c or x2; y2 = (not y2 or e > y2) and e or y2
+        end
+    end
+    if not x1 then return nil end
+    x1, y1 = math.max(0, x1), math.max(0, y1)
+    return Geom:new{ x = x1, y = y1, w = math.max(1, x2 - x1), h = math.max(1, y2 - y1) }
+end
 do
     local ok = guard(function()
         local Device = require("device")

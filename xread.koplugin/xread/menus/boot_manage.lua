@@ -37,8 +37,8 @@ function M.show(self)
     local shelf_cur = SHARED.services.settings_log.shelfLayoutMode(self)
     local dialog
     local close_self = function() Repaint.close(dialog) end
-    local function refreshBootManage()
-        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
+    local function refreshBootManage(region)
+        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect) end
     end
     local rows = VerticalGroup:new{ align = "left" }
     rows[#rows + 1] = MB.group_title(_("开机界面"))
@@ -50,6 +50,7 @@ function M.show(self)
         r = MB.row((active and "● " or "○ ") .. t.label, active and _("当前") or "",
             function()
                 if key == cur then return end
+                local region = Repaint.region_of(boot_rows[cur], boot_rows[key])
                 SHARED.services.settings_log.saveSetting(self, "boot_target", key)
                 cur = key
                 for k, rr in pairs(boot_rows) do
@@ -57,7 +58,7 @@ function M.show(self)
                     rr:setLabel((hit and "● " or "○ ") .. boot_labels[k])
                     rr:setValue(hit and _("当前") or "")
                 end
-                refreshBootManage()
+                refreshBootManage(region)
             end, { value_bold = active })
         boot_rows[key] = r
         items[#items + 1] = r
@@ -79,6 +80,7 @@ function M.show(self)
         r = MB.row((active and "● " or "○ ") .. opt.label, active and _("当前") or opt.desc,
             function()
                 if key == shelf_cur then return end
+                local region = Repaint.region_of(layout_rows[shelf_cur], layout_rows[key])
                 SHARED.services.settings_log.saveSetting(self, "shelf_layout", key)
                 shelf_cur = key
                 for k, rr in pairs(layout_rows) do
@@ -87,7 +89,7 @@ function M.show(self)
                     rr:setValue(hit and _("当前") or layout_descs[k])
                 end
                 SHARED.services.boot.refreshHomeForShelfLayout(self)
-                refreshBootManage()
+                refreshBootManage(region)
             end, { value_bold = active })
         layout_rows[key] = r
         layout_items[#layout_items + 1] = r
@@ -125,7 +127,7 @@ function M.show(self)
         AutoSleep.set_idle_minutes(self, next_idle)
         cur_idle = next_idle
         idle_row:setValue(idle_text(cur_idle))
-        refreshBootManage()
+        refreshBootManage(Repaint.region_of(idle_row))
     end, { value_bold = true, arrow = true })
     local cover_supported = AutoSleep.cover_supported()
     local cover_on = AutoSleep.cover_enabled()
@@ -138,7 +140,7 @@ function M.show(self)
             cover_on_now = not cover_on_now
             AutoSleep.set_cover_enabled(self, cover_on_now)
             cover_row:setValue(cover_on_now and _("开启") or _("关闭"))
-            refreshBootManage()
+            refreshBootManage(Repaint.region_of(cover_row))
         end,
         { value_bold = cover_supported, arrow = cover_supported })
     rows[#rows + 1] = MB.card({ idle_row, cover_row })
@@ -223,7 +225,7 @@ function M.show(self)
         local st = SHARED.services.pinlock.ui_state()
         if pin_row then pin_row:setValue(st.lock_value) end
         if pin_change_row then pin_change_row:setValue(st.change_value) end
-        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode()) end
+        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), Repaint.region_of(pin_row, pin_change_row) or dialog._xread_panel_rect) end
     end
     local function after_pin_change(ok)
         if ok then syncPinRows() end

@@ -46,9 +46,9 @@ function M.setup(env)
         local function closeSelf()
             Repaint.close(dialog)
         end
-        local function refreshDialog()
+        local function refreshDialog(region)
             if dialog then
-                Repaint.setDirty(dialog, Repaint.panel_mode())
+                Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect)
             else
                 Repaint.setDirty("all", Repaint.panel_mode())
                 entries.showCacheManage(self)
@@ -67,6 +67,7 @@ function M.setup(env)
         local step_btn_w = Screen:scaleBySize(46)
         local value_w = Screen:scaleBySize(62)
         local value_widget
+        local stepper_row
         local function bumpChapters(delta)
             local v = math.max(1, math.min(200, (tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3) + delta))
             SHARED.services.settings_log.saveSetting(self, "max_chapters", tostring(v))
@@ -75,7 +76,7 @@ function M.setup(env)
                     value_widget:setText(tostring(v))
                     value_widget:getSize()
                 end)
-                Repaint.setDirty(dialog or "all", Repaint.panel_mode())
+                refreshDialog(Repaint.region_of(stepper_row and stepper_row[3]))
             else
                 refreshDialog()
             end
@@ -97,7 +98,7 @@ function M.setup(env)
             CenterContainer:new{ dimen = Geom:new{ w = value_w, h = row_h }, value_widget },
             stepButton("＋", 1),
         }
-        local stepper_row = ctlRow(_("前端缓存预加载章节"), stepper)
+        stepper_row = ctlRow(_("前端缓存预加载章节"), stepper)
         local DEPTH_OPTIONS = {
             { key = "50", label = _("50 章") },
             { key = "100", label = _("100 章") },
@@ -109,6 +110,7 @@ function M.setup(env)
             math.floor((ctl_w - seg_gap * (#DEPTH_OPTIONS - 1)) / #DEPTH_OPTIONS))
         local depth_group = HorizontalGroup:new{ align = "center" }
         local depth_btns = {}
+        local depth_row
         local function setDepthActive(active_key)
             for k, btn in pairs(depth_btns) do btn:setActive(k == active_key) end
         end
@@ -121,7 +123,7 @@ function M.setup(env)
                     local next_depth = btn.active and "none" or key
                     SHARED.services.settings_log.saveSetting(self, "cache_depth", next_depth)
                     setDepthActive(next_depth ~= "none" and next_depth or nil)
-                    refreshDialog()
+                    refreshDialog(Repaint.region_of(depth_row and depth_row[3]))
                 end,
             }
             depth_btns[key] = btn
@@ -130,7 +132,7 @@ function M.setup(env)
                 depth_group[#depth_group + 1] = HorizontalSpan:new{ width = seg_gap }
             end
         end
-        local depth_row = ctlRow(_("后端缓存预加载章节"), depth_group)
+        depth_row = ctlRow(_("后端缓存预加载章节"), depth_group)
         local usage_total_tw, usage_detail_tw
         local XUtil = require("xread.core.util")
         local lfs = require("libs/libkoreader-lfs")
@@ -240,11 +242,12 @@ function M.setup(env)
                     mbText(comic_b), mbText(cover_b), mbText(meta_b))
         end
         local usage_updaters = {}
+        local usage_boxes = {}
         local function refreshUsage()
             for _i, fn in ipairs(usage_updaters) do Safe.safe(fn) end
             local panel_mode = Repaint.panel_mode()
             if dialog then
-                Repaint.setDirty(dialog, panel_mode)
+                Repaint.setDirty(dialog, panel_mode, Repaint.region_of(usage_boxes[1], usage_boxes[2]) or dialog._xread_panel_rect)
             else
                 Repaint.setDirty("all", panel_mode)
             end
@@ -291,7 +294,11 @@ function M.setup(env)
                     Safe.safe(function() detail_tw:setText(detail_s2) end)
                 end
             end
-            return VerticalGroup:new{ align = "left", head, detail }, total_tw, detail_tw
+            local vg = VerticalGroup:new{ align = "left", head, detail }
+            local box
+            Safe.safe(function() box = LeftContainer:new{ dimen = Geom:new{ w = inner_w, h = math.max(1, vg:getSize().h) }, vg } end)
+            if box then usage_boxes[#usage_boxes + 1] = box end
+            return box or vg, total_tw, detail_tw
         end
         local default_quota_mb = 64
         Safe.safe(function()
@@ -312,6 +319,7 @@ function M.setup(env)
             local now = tonumber(SHARED.services.settings_log.getSetting(self, setting_key, default_mb)) or default_mb
             local group = HorizontalGroup:new{ align = "center" }
             local opt_btns = {}
+            local opt_row
             local function setQuotaActive(active_mb)
                 for mb_k, btn in pairs(opt_btns) do btn:setActive(mb_k == active_mb) end
             end
@@ -325,7 +333,7 @@ function M.setup(env)
                     callback = function()
                         SHARED.services.settings_log.saveSetting(self, setting_key, mb_v)
                         setQuotaActive(mb_v)
-                        refreshDialog()
+                        refreshDialog(Repaint.region_of(opt_row and opt_row[3]))
                     end,
                 }
                 opt_btns[mb_v] = btn
@@ -343,7 +351,8 @@ function M.setup(env)
                 end,
             }
             group[#group + 1] = clear_btn
-            return ctlRow(label_text, group), clear_btn
+            opt_row = ctlRow(label_text, group)
+            return opt_row, clear_btn
         end
         local function clearChapterCache()
             if self.chapter_cache and self.chapter_cache.clearAll then
@@ -388,6 +397,7 @@ function M.setup(env)
             local cur = tonumber(SHARED.services.settings_log.getSetting(self, key, tostring(default_v))) or default_v
             if cur < min_v then cur = min_v elseif cur > max_v then cur = max_v end
             local w_widget
+            local row
             local function setVal(v)
                 v = math.max(min_v, math.min(max_v, v))
                 SHARED.services.settings_log.saveSetting(self, key, tostring(v))
@@ -396,7 +406,7 @@ function M.setup(env)
                         w_widget:setText(tostring(v) .. (suffix or ""))
                         w_widget:getSize()
                     end)
-                    Repaint.setDirty(dialog or "all", Repaint.panel_mode())
+                    refreshDialog(Repaint.region_of(row and row[3]))
                 else
                     refreshDialog()
                 end
@@ -409,11 +419,12 @@ function M.setup(env)
                 text = tostring(cur) .. (suffix or ""), face = face_row, bold = true,
                 fgcolor = Blitbuffer.COLOR_BLACK,
             }
-            return ctlRow(label_text, HorizontalGroup:new{ align = "center",
+            row = ctlRow(label_text, HorizontalGroup:new{ align = "center",
                 mkStepBtn("－", function() setVal(curVal() - 1) end),
                 CenterContainer:new{ dimen = Geom:new{ w = value_w, h = row_h }, w_widget },
                 mkStepBtn("＋", function() setVal(curVal() + 1) end),
             })
+            return row
         end
         local function segRow(label_text, key, default_key, options)
             local cur = tostring(SHARED.services.settings_log.getSetting(self, key, default_key) or default_key)
@@ -421,6 +432,7 @@ function M.setup(env)
                 math.floor((ctl_w - seg_gap * (#options - 1)) / #options))
             local group = HorizontalGroup:new{ align = "center" }
             local seg_btns = {}
+            local seg_row
             local function setSegActive(active_key)
                 for kk, btn in pairs(seg_btns) do btn:setActive(kk == active_key) end
             end
@@ -432,7 +444,7 @@ function M.setup(env)
                     callback = function()
                         SHARED.services.settings_log.saveSetting(self, key, k)
                         setSegActive(k)
-                        refreshDialog()
+                        refreshDialog(Repaint.region_of(seg_row and seg_row[3]))
                     end,
                 }
                 seg_btns[k] = btn
@@ -441,7 +453,8 @@ function M.setup(env)
                     group[#group + 1] = HorizontalSpan:new{ width = seg_gap }
                 end
             end
-            return ctlRow(label_text, group)
+            seg_row = ctlRow(label_text, group)
+            return seg_row
         end
         local pref_row = stepperRow(_("前端缓存预加载话数"), "comic_chapters", 2, 1, 5, "")
         local budget_row = segRow(_("首屏预缓存最长时间"), "comic_open_budget", "30", {

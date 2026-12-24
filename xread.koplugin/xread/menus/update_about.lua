@@ -225,7 +225,7 @@ function methods.install(env, api)
                     rows = {
                         { label = _("检查更新"), value = "", arrow = true,
                             on_tap = function()
-                                close_and(function() SHARED.services.update.checkForUpdateInteractive(self) end)
+                                SHARED.services.update.checkForUpdateInteractive(self)
                             end },
                     },
                 },

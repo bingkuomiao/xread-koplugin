@@ -50,12 +50,12 @@ assert 'Repaint.setDirty(target, "ui")' not in seg and \
 
 cache = read("menus/cache")
 assert 'UIManager:setDirty(dialog or "all", "ui")' not in cache, "缓存管理原地改字仍用 ui"
-assert cache.count("Repaint.setDirty(dialog or \"all\", Repaint.panel_mode())") == 2, \
-    "缓存管理原地改字未全部切 panel_mode"
+assert cache.count("Repaint.setDirty(dialog or \"all\", Repaint.panel_mode())") == 0 and \
+    "Repaint.region_of" in cache, "缓存管理原地改字未切到局部区域刷新"
 
 test_menu = read("menus/test")
 assert 'UIManager:setDirty(dialog, "ui")' not in test_menu and \
-    "Repaint.setDirty(dialog, Repaint.panel_mode())" in test_menu, "测试管理面板改高后未使用 panel_mode"
+    "Repaint.setDirty(dialog, Repaint.panel_mode()," in test_menu, "测试管理面板改高后未使用 panel_mode 局部刷新"
 
 main = read("main")
 for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sensor_enabled",

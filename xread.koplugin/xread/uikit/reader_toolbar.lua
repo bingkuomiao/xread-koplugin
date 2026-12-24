@@ -335,7 +335,7 @@ function Toolbar:onCloseWidget()
         self._xread_skip_transition = nil
         return
     end
-    DialogTransition.after_close(region, action, "ReaderToolbar", self._night_dark and Repaint.full_mode() or nil, self._xread_cover_action == true)
+    DialogTransition.after_close(region, action, "ReaderToolbar", self._night_dark and Repaint.panel_mode() or nil, self._xread_cover_action == true)
 end
 local M = {}
 function M.close()
@@ -388,11 +388,11 @@ function M.show(opts,key)
     toolbar.cache_key=key
     toolbar.closed=false
     live_toolbar=toolbar
-    -- 「ui」要等一次完整局部刷新才可见，手感就是慢半拍。默认先用 fast（A2）把内容
-    -- 立刻砸到屏上，再在 0.5s 后用 ui 精修一次；清晰度最终一致，但首帧快得多。
+    -- 日间先用 fast（A2）抢首帧、0.45s 后用 ui 精修；夜间直接走 panel_mode（e-ink 为
+    -- [partial]）非闪刷新，既清 A2 残影又避免 full 在墨水屏上黑→白→黑闪。
     local night_dark = (opts and opts.night_dark == true) or false
     toolbar._night_dark = night_dark
-    local rt = night_dark and Repaint.full_mode() or tostring((opts or {}).refresh or "fast")
+    local rt = night_dark and Repaint.panel_mode() or tostring((opts or {}).refresh or "fast")
     local shown,show_err=Safe.safe(Overlay.show, toolbar, {
         channel = "toolbar",
         commit = false,

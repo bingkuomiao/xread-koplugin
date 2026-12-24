@@ -22,7 +22,7 @@ bootm = read("menus/boot_manage")
 assert "function api.refreshHomeForShelfLayout(self)" in upd, "缺少首页布局即时刷新方法"
 assert "SHARED.services.boot.refreshHomeForShelfLayout(self)" in bootm, "布局切换回调未调用首页即时刷新"
 idx = bootm.find("SHARED.services.boot.refreshHomeForShelfLayout(self)")
-assert idx > 0 and "refreshBootManage()" in bootm[idx:idx + 220], "布局切换后未局部刷新插件管理"
+assert idx > 0 and "refreshBootManage(region)" in bootm[idx:idx + 300], "布局切换后未局部刷新插件管理"
 assert "Repaint.close(dialog)\n                    UIManager:nextTick(function()\n                        SHARED.services.boot.refreshHomeForShelfLayout(self)" not in bootm, "布局切换仍关闭重开插件管理"
 
 layout = read("home/layout")

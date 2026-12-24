@@ -28,8 +28,8 @@ for token in ("setDepthActive", "depth_btns[key] = btn", "setQuotaActive",
     assert token in cache, "缓存管理缺少原地刷新契约: %s" % token
 assert "if dialog then Repaint.close(dialog) end" not in cache, "缓存管理仍关闭重开面板"
 assert "UIManager:setDirty(dialog or \"all\", \"ui\")" not in cache, "缓存管理仍用 ui 标脏"
-assert cache.count('Repaint.setDirty(dialog or "all", Repaint.panel_mode())') == 2, \
-    "缓存管理原有两处原地改字契约被破坏"
+assert cache.count('Repaint.setDirty(dialog or "all", Repaint.panel_mode())') == 0 and \
+    "Repaint.region_of" in cache, "缓存管理原地改字未切到局部区域刷新"
 
 form = read("panels/form_panel")
 for token in ("function FieldRow:setValue(value)", "self.value_widget = value_w",
@@ -47,8 +47,8 @@ for token in ("local items, boot_rows, boot_labels = {}, {}, {}",
               "rr:setLabel((hit and \"● \" or \"○ \") .. layout_labels[k])",
               "cur_idle = next_idle", "idle_row:setValue(idle_text(cur_idle))",
               "cover_row:setValue(cover_on_now and _(\"开启\") or _(\"关闭\"))",
-              "SHARED.services.boot.refreshHomeForShelfLayout(self)", "refreshBootManage()",
-              "Repaint.setDirty(dialog, Repaint.panel_mode())"):
+              "SHARED.services.boot.refreshHomeForShelfLayout(self)", "refreshBootManage(region)",
+              "Repaint.setDirty(dialog, Repaint.panel_mode(),"):
     assert token in upd, "插件管理缺少原地刷新契约: %s" % token
 assert "self:showBootManage()" not in upd, "插件管理仍关闭重开面板"
 assert "if dialog then Repaint.close(dialog) end" not in upd, "刷新回调仍关闭插件管理"

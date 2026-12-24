@@ -5,19 +5,13 @@ local Paths = require("xread.core.paths")
 local Autotest, UIManager, Screen = P.Autotest, P.UIManager, P.Screen
 local logger, _, T, Repaint, MenuBuilder = P.logger, P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
-    -- 0.7.7：连通测试按钮要用 display_address 把后端地址显示成可读文本。
-    -- 该能力由 feature_menus 的依赖声明注入 env；此前漏取，点「测试」直接
-    -- attempt to call global 'display_address' (a nil value) 把插件崩掉。
+    -- display_address 由 feature_menus 注入 env（0.7.7 修复漏取崩溃）。
     local XRead, now_ms, display_address =
         env.XRead, env.now_ms, env.display_address
     local Shared = env.SHARED
     local MenuEntries = Shared.services.menu_entries or {}; Shared.services.menu_entries = MenuEntries
     local LogApi = Shared and Shared.services.settings_log
-    -- book_settings 由后装配的 feature_book_settings 挂载，调用时再取，避免 setup 期 nil。
-    -- ---------- 测试管理：设备 / 日志两个分区 ----------
-    -- 白底圆角分组卡片、行内「左侧粗体标签 + 右侧分段按钮」，选中黑底白字；
-    -- 交互与设置页一致：点一次生效，再点一次取消。
-    -- 分区：设备（引擎加载进度、系统设备管理）/ 日志（后端连通测试、前端日志级别、前端日志文件）
+    -- 测试管理：设备（引擎加载进度、系统设备管理）/ 日志（连通测试、日志级别、日志文件）两分区。
     local LOG_LEVEL_OPTIONS = {
         { key = "debug",  label = _("调试") },
         { key = "normal", label = _("正常") },
@@ -40,7 +34,6 @@ function M.setup(env)
         local level = LogApi.debugLogLevel()   -- "debug"|"normal"|"warn"|nil
         local test_running = false
         local test_gen = 0
-        -- 0.6.230：分段按钮收到 xread.panels.setting_rows（与缓存管理/设置页同一份实现）
         local SettingRows = require("xread.panels.setting_rows")
         local SegButton = SettingRows.segButton(face_seg)
         local test_btn
@@ -50,9 +43,12 @@ function M.setup(env)
         local body_rows   -- 0.6.265（问题归档 #9）：状态行改高度后要重排
         local backend_tw, backend_box
         local level_btns = {}
-        local function paint()
+        local level_box
+        local force_panel = false
+        local function paint(region)
             if dialog and not dialog._closed then
-                Repaint.setDirty(dialog, Repaint.panel_mode())
+                if force_panel then region = dialog._xread_panel_rect; force_panel = false end
+                Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect)
             end
         end
         local function setText(tw, text)
@@ -64,20 +60,17 @@ function M.setup(env)
         end
         local function setStatus(text)
             setText(status_tw, text)
-            -- 状态行高度跟随实际文本行数：1 行不留空，3 行不裁切。
-            -- 固定高度会让短提示下面多出一条空白，用户看到的就是「消息和级别
-            -- 之间凭空空一行」。改完高度手动重排 VerticalGroup，页面立即贴合。
+            -- 状态行高度跟随文本行数，改高后重排 VerticalGroup。
             if status_tw and status_box then
                 local ok, sz = Safe.safe(function() return status_tw:getSize() end)
                 if ok and sz and sz.h and sz.h > 0 then
+                    if status_box.dimen and math.abs((status_box.dimen.h or 0) - sz.h) > 0.5 then force_panel = true end
                     status_box.dimen.h = sz.h
                     -- 0.6.265（#9）：子项 y 在创建时算死，改高后必须重排，否则压行。
                     if body_rows then
                         Safe.safe(function() body_rows:resetLayout() end)
                     end
-                    -- 0.6.259：box 是 MB.card_panel 组合对象，没有 resetLayout（真机即
-                    -- [ERR] test.lua:76 attempt to call method 'resetLayout'）。改高度后
-                    -- 只需重画：面板行高由 VerticalGroup 在下次绘制时按 dimen 计算。
+                    -- card_panel 无 resetLayout；改高后直接重画。
                     if box and type(box.resetLayout) == "function" then
                         Safe.safe(function() box:resetLayout() end)
                     else
@@ -92,7 +85,6 @@ function M.setup(env)
             normal = _("当前级别：正常（关注的诊断）"),
             warn   = _("当前级别：警告（只记失败与降级）"),
         }
-        -- 日志级别：点一次生效，点同一个再取消（= 关闭诊断日志）
         local function setLevel(key)
             if level == key then
                 level = nil
@@ -107,17 +99,16 @@ function M.setup(env)
                 btn:setActive(btn.level_key == level)
             end
             setLevelText(level and LEVEL_STATUS[level] or _("当前级别：已关闭诊断日志"))
-            paint()
+            paint(Repaint.region_of(level_btns[1], level_btns[2], level_btns[3], level_box))
         end
         local function runTest()
             if test_running then
-                -- 再点一次 = 取消本次测试（已经发出的探测结果丢弃）
                 test_running = false
                 test_gen = test_gen + 1
                 test_btn:setActive(false)
                 test_btn:setText(_("测试"))
                 setStatus(_("已取消本次测试。"))
-                paint()
+                paint(Repaint.region_of(test_btn, status_box))
                 return
             end
             test_running = true
@@ -126,7 +117,7 @@ function M.setup(env)
             test_btn:setActive(true)
             test_btn:setText(_("测试中…"))
             setStatus(T(_("正在检测 %1 …"), display_address(Shared.services.backend.backendAddress(self))))
-            paint()
+            paint(Repaint.region_of(test_btn, status_box))
             Shared.services.backend.testConnection(self, {
                 quiet = true,
                 on_result = function(ok, short)
@@ -135,11 +126,10 @@ function M.setup(env)
                     test_btn:setActive(false)
                     test_btn:setText(_("测试"))
                     setStatus(short or (ok and _("已连接") or _("连接失败")))
-                    paint()
+                    paint(Repaint.region_of(test_btn, status_box))
                 end,
             })
         end
-        -- ---------- 行零件（与设置页共用 menu_builder） ----------
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_w = label_w, ctl_w = ctl_w,
@@ -171,9 +161,7 @@ function M.setup(env)
         end
         local test_row = ctlRow(_("后端连通测试"), test_btn)
         local level_row = ctlRow(_("前端日志级别"), seg_group)
-        -- 进度条默认就是屏幕居中的，没有「居中还选什么」的问题，所以不再是
-        -- 「居中 / 隐藏」两态分段按钮，而是一个开关：关 = 按默认居中画，开 = 隐藏。
-        -- 用户能决定的只有「要不要藏起来」这一件事。
+        -- 引擎加载进度只有一个开关：高亮=隐藏，不亮=按默认居中画。
         local open_current = Shared.services.book_settings.openProgressMode(self) == "hide" and "hide" or "center"
         local open_btn
         local function setOpenProgress(key, from_click)
@@ -183,10 +171,9 @@ function M.setup(env)
             Shared.services.settings_log.saveSetting(self, "open_progress", key)
             Safe.safe(function() require("xread.uikit.engine_progress").set_mode(key) end)
             if open_btn then open_btn:setActive(key == "hide") end
-            paint()
+            paint(Repaint.region_of(open_btn))
         end
-        -- 文案固定写「隐藏」：它是一个「要不要藏起来」的勾选框，
-        -- 高亮 = 已隐藏，不亮 = 按默认居中画（不再有「居中」这个选项）。
+        -- 文案固定「隐藏」：高亮=已隐藏。
         open_btn = SegButton:new{
             text = _("隐藏"),
             width = math.min(ctl_w, Screen:scaleBySize(120)),
@@ -194,20 +181,20 @@ function M.setup(env)
             callback = function() setOpenProgress(open_current == "hide" and "center" or "hide", true) end,
         }
         local open_row = ctlRow(_("引擎加载进度"), open_btn)
-        -- 日志+设置快照+版本设备信息打成 zip；配置了 diag_upload_url 时顺带 PUT 到 WebDAV。
-        -- 0.7.19：打包（最多 3MB 日志 CRC32）+ 上传（30s 超时 PUT）整体挪进子进程，
-        -- 主线程只轮询结果文件。旧实现同步跑：无网时点「导出」整机冻十几到几十秒，
-        -- 且完成后还要关面板重开一次 —— 用户反馈的「点导出等按钮出现卡顿」就是它。
+        -- 日志+设置快照+设备信息打包 zip（子进程），配置了 diag_upload_url 时顺带上传。
         local diag_btn
         local backend_url_shown = ""
         local wrapFixedLines   -- 前向声明：finish() 原地更新后端地址行时也要用
+        local function exportPaint()
+            paint(Repaint.region_of(diag_btn, status_box, backend_box))
+        end
         local function exportDiag()
             if diag_btn._busy then return end
             diag_btn._busy = true
             diag_btn:setActive(true)
             diag_btn:setText(_("打包中…"))
             setStatus(_("正在打包诊断信息…"))
-            paint()
+            exportPaint()
             self._diag_export_result = nil
             local ok_d, D = Safe.probe(require, "xread.core.diag")
             if not ok_d or not D then
@@ -216,7 +203,7 @@ function M.setup(env)
                 diag_btn:setText(_("导出"))
                 setStatus(_("诊断模块加载失败"))
                 self._diag_export_result = { ok = false, msg = _("诊断模块加载失败") }
-                paint()
+                exportPaint()
                 return
             end
             -- 结果统一出口：path=nil 表示打包失败；否则展示上传成功/失败与远端目标地址
@@ -229,11 +216,10 @@ function M.setup(env)
                     self._test_status = T(_("打包失败：%1"), msg)
                     self._diag_export_result = { ok = false, msg = msg }
                     setStatus(self._test_status)
-                    paint()
+                    exportPaint()
                     return
                 end
                 if up_ok then
-                    -- 0.6.224：提示路径以后端为准。D.upload 成功返回的就是 WebDAV 目标 URL。
                     Safe.safe(function() logger.info("xread diag upload OK " .. tostring(up_msg)) end)
                     self._test_status = _("已打包并上传成功")
                     self._test_backend_url = tostring(up_msg)
@@ -248,10 +234,7 @@ function M.setup(env)
                 self._diag_export_result = { ok = true, path = path,
                     uploaded = up_ok and true or false, msg = tostring(up_msg or ""),
                     target = tostring(up_target or "") }
-                -- 0.7.97：重复导出只原地更新「后端日志文件」行，不再关掉重开整个
-                -- 面板（旧实现每次 URL 变化都 close + showTestManage，真机墨水屏会
-                -- 出现整屏褪色/黑块/新旧按钮叠影）。只有首次出现该块（此前从未导出
-                -- 过，backend_box 还没创建）时才重开一次，让卡片给新增的两行让位。
+                -- 重复导出只原地更新后端日志文件行；首次出现该块时才重开一次。
                 local panel_open = dialog and not dialog._closed
                 local new_url = tostring(self._test_backend_url or "")
                 local need_reopen = panel_open and not backend_box and new_url ~= ""
@@ -272,7 +255,7 @@ function M.setup(env)
                                 _("后端日志文件：") .. new_url, 2), "\n"))
                             backend_url_shown = new_url
                         end
-                        paint()
+                        exportPaint()
                     end
                 end
             end
@@ -350,19 +333,17 @@ function M.setup(env)
                     return
                 end
             end
-            -- 极老环境没有 fork/Poll：退回同步执行（能出结果，只是会卡一下）
             applyResult(packAndUpload())
         end
         diag_btn = SegButton:new{
             text = _("导出"), width = math.min(ctl_w, Screen:scaleBySize(120)),
             height = seg_h, active = false, callback = exportDiag,
         }
-        -- 导出 = 原来的「诊断包（日志+设置）」；清除 = 删除本地 xread_debug.log。
         local log_btn
         local function clearLog()
             local freed = LogApi.clearDebugLog() or 0
             setStatus(T(_("已清除诊断日志，释放 %1 KB"), string.format("%.1f", freed / 1024)))
-            paint()
+            paint(Repaint.region_of(log_btn, status_box))
         end
         local btn_gap = Screen:scaleBySize(8)
         local diag_w = math.min(Screen:scaleBySize(120),
@@ -388,12 +369,9 @@ function M.setup(env)
         local power_row = ctlRow(_("系统设备管理"), power_group)
         local device_card = card{ open_row, power_row }
         local log_card = card{ test_row, level_row, diag_row }
-        -- 状态行固定高度：文字变了也不会把整张卡片顶得上下跳
-        -- 0.7.69：弹窗内除提示类外一律黑色；状态/级别/路径均用纯黑加粗。
+        -- 弹窗提示统一纯黑加粗；状态行高度随文本。
         local HINT_FG = Blitbuffer.COLOR_BLACK
-        -- 状态可能是「完整包路径 + 上传结果」多行；宽度固定，行数由实际文本决定。
-        -- 0.6.271（#1）：导出成功后要重开面板才能「让后端日志文件那一行出现」，
-        -- 所以上次的结论记在 self 上，重开时还原子原位，不退回「尚未测试」。
+        -- 状态可能是多行；上次结论记在 self 上，重开时还原。
         local init_status = tostring(self._test_status or "")
         status_tw = TextBoxWidget:new{
             text = init_status ~= "" and init_status
@@ -408,7 +386,7 @@ function M.setup(env)
         status_box = LeftContainer:new{
             dimen = Geom:new{ w = inner_w, h = status_tw:getSize().h }, status_tw,
         }
-        local level_box = LeftContainer:new{
+        level_box = LeftContainer:new{
             dimen = Geom:new{ w = inner_w, h = level_tw:getSize().h }, level_tw,
         }
         body_rows = VerticalGroup:new{ align = "left" }
@@ -420,9 +398,7 @@ function M.setup(env)
         body_rows[#body_rows + 1] = status_box
         body_rows[#body_rows + 1] = level_box
         body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
-        -- 0.6.268（#1）：路径里没有空格，TextBoxWidget 折不了行，长路径直接顶出卡片
-        -- 右边被裁掉，就是用户看到的「日志路径显示异常」。这里按「/」切段、按实际字宽
-        -- 贪心拼行，标签单独一行，保证每一行都落在卡片宽度内。
+        -- 长路径按「/」切段贪心折行，避免顶出卡片右边。
         local log_full = tostring(Paths.debugLogPath() or "")
         local function wrapPathText(path)
             local txt = tostring(path or "")
@@ -447,8 +423,7 @@ function M.setup(env)
             if cur ~= "" then lines[#lines + 1] = cur end
             return table.concat(lines, "\n")
         end
-        -- 0.6.271（#1）：用户要求提示写成「前端日志文件：路径」一行起排，
-        -- 不再标签独占一行、路径另起。
+        -- 「前端日志文件：路径」一行起排。
         local log_tw = TextBoxWidget:new{
             text = _("前端日志文件：") .. wrapPathText(log_full),
             face = face_hint, fgcolor = Blitbuffer.COLOR_BLACK, width = inner_w,
@@ -457,9 +432,7 @@ function M.setup(env)
         body_rows[#body_rows + 1] = LeftContainer:new{
             dimen = Geom:new{ w = inner_w, h = log_tw:getSize().h }, log_tw,
         }
-        -- 0.6.270（#1）：后端日志文件单独成块、固定两行高度。原来它拼在状态行里，
-        -- 长的 WebDAV 地址把状态区顶高、还顶出面板右边缘。这里按字宽自己折行，
-        -- 最多两行，超出加省略号；块高恒定，导出前后面板不跳。
+        -- 后端日志文件单独成块、固定两行高度，超长加省略号。
         local function width_of_hint(str)
             return TextWidget:new{ text = str, face = face_hint }:getSize().w
         end
@@ -490,9 +463,7 @@ function M.setup(env)
         end
         local hint_line_h = math.max(1, TextBoxWidget:new{
             text = _("测"), face = face_hint, width = inner_w }:getSize().h)
-        -- 0.6.271（#1）：没导出过就完全不显示这一块（不是显示「尚未导出」占两行）。
-        -- 首次导出完成后面板会重开一次让该块出现；之后再导出原地更新文本，
-        -- 不再关闭重开面板（0.7.97）。
+        -- 没导出过不显示后端日志文件块；首次导出后重开一次出现。
         local backend_url = tostring(self._test_backend_url or "")
         backend_url_shown = backend_url
         if backend_url ~= "" then

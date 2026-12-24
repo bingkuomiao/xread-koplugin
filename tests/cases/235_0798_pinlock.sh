@@ -49,7 +49,7 @@ upd = read("menus/update") + "\n" + read("menus/boot_manage")
 for token in (
     'MB.group_title(_("屏保管理"))', 'MB.row(_("密码锁屏")', 'MB.row(_("修改密码")',
     "SHARED.services.pinlock.open_setup(self", 'after_verify = "disable"', 'after_verify = "enable"',
-    "syncPinRows()", "pin_row:setValue", "Repaint.setDirty(dialog, Repaint.panel_mode())",
+    "syncPinRows()", "pin_row:setValue", "Repaint.setDirty(dialog, Repaint.panel_mode(),",
 ):
     assert token in upd, "插件管理屏保区域缺少 PIN 配置: %s" % token
 

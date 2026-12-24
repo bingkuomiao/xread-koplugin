@@ -181,10 +181,14 @@ function M.install(env)
                                     .. tostring(b._card_rect and b._card_rect.w) .. "x"
                                     .. tostring(b._card_rect and b._card_rect.h))
                                 b:close()
-                                UIManager:scheduleIn(1.0, function()
-                                    shot("after")
-                                    Autotest.log("flow=about_check_update done")
-                                    UIManager:quit()
+                                UIManager:scheduleIn(0.4, function()
+                                    local ap = self._about_panel
+                                    if ap and type(ap.close) == "function" then ap:close() end
+                                    UIManager:scheduleIn(1.0, function()
+                                        shot("after")
+                                        Autotest.log("flow=about_check_update done")
+                                        UIManager:quit()
+                                    end)
                                 end)
                             end)
                         elseif tries < 40 then

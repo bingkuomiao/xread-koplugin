@@ -28,11 +28,12 @@ rt = read("uikit/reader_toolbar")
 for token in (
     "local night_dark = (opts and opts.night_dark == true) or false",
     "toolbar._night_dark = night_dark",
-    "local rt = night_dark and Repaint.full_mode() or tostring((opts or {}).refresh or \"fast\")",
+    "local rt = night_dark and Repaint.panel_mode() or tostring((opts or {}).refresh or \"fast\")",
     "repaint_mode = night_dark and rt or nil,",
-    "self._night_dark and Repaint.full_mode() or nil",
+    "self._night_dark and Repaint.panel_mode() or nil",
 ):
-    assert token in rt, "工具栏夜间清残影契约缺失: %s" % token
+    assert token in rt, "工具栏夜间非闪清残影契约缺失: %s" % token
+assert "night_dark and Repaint.full_mode()" not in rt, "夜间工具栏不得再用 full（墨水屏会黑→白→黑闪）"
 
 cat = read("host/catalog")
 assert "tb.visualNightOn" in cat and "Repaint.catalog_mode(dark)" in cat, "目录页未按当前阅读夜间状态选 full"
