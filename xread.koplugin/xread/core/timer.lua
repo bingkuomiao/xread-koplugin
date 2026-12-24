@@ -40,6 +40,17 @@ function M.after(key, delay, fn, scope)
 end
 local fire_seq = 0
 --- @return string key 需要提前撤销时传给 M.cancel
+--- 生命周期无关定时器：用于 UI 刷新合并/冻结 watchdog，不随页面 scope 关闭被撤销。
+function M.after_global(key, delay, fn)
+    key = tostring(key or "global"); M.cancel(key)
+    if type(fn) ~= "function" then return key end
+    local task; task = function()
+        if tasks[key] ~= task then return end
+        tasks[key] = nil; Err.safe("timer", "task:" .. tostring(key), nil, fn)
+    end
+    tasks[key] = task; UIManager:scheduleIn(delay or 0, task)
+    return key
+end
 function M.fire(prefix, delay, fn, scope)
     fire_seq = fire_seq + 1
     local key = tostring(prefix or "fire") .. "#" .. tostring(fire_seq)

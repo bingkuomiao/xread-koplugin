@@ -215,7 +215,7 @@ function M.debounce(key, delay, fn)
         end
     end
     _timers[key] = entry
-    Timer.after("repaint.db." .. key, delay or 0, entry.fn)
+    Timer.after_global("repaint.db." .. key, delay or 0, entry.fn)
 end
 local _PAINT_RANK = { ui = 1, partial = 2, ["[partial]"] = 3, full = 4 }
 local function paint_rank(mode)
@@ -245,7 +245,7 @@ function M.paint(key, mode, rect, window)
                     pending.rect and Geom:new(pending.rect) or nil)
             end)
         end
-        Timer.after("repaint.paint." .. key, window or 0.12, pending.timer)
+        Timer.after_global("repaint.paint." .. key, window or 0.12, pending.timer)
         return
     end
     if paint_rank(mode) > paint_rank(pending.mode) then
@@ -335,7 +335,7 @@ function M.suspend_render(timeout)
     end
     _freeze.gen = _freeze.gen + 1
     local gen = _freeze.gen
-    Timer.after("repaint.freeze." .. tostring(gen), timeout or 6, function()
+    Timer.after_global("repaint.freeze." .. tostring(gen), timeout or 6, function()
         if _freeze.active and _freeze.gen == gen then
             guard(function() M.resume_render(gen) end)
         end
@@ -368,6 +368,7 @@ function M.resume_deferred()
     perf("resume_deferred gen=%s", tostring(g))
     return true
 end
+function M.flush_deferred() local ok = M.resume_deferred(); if ok then M.setDirty("all", M.transition_mode()) end; return ok end
 function M.is_render_suspended()
     return _freeze.active == true
 end

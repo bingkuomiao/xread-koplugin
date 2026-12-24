@@ -1,7 +1,7 @@
 -- xread/menus/updater_package.lua — 0.8.60：更新包校验、安装与本地包管理子模块。
 local M = {}; function M.setup(deps)
     local Updater, Err, guard, guardText, probe = deps.Updater, deps.Err, deps.guard, deps.guardText, deps.probe
-    local lfs, md5lib, logger, archiveExt, paths_update, pvf, pvn = deps.lfs, deps.md5lib, deps.logger, deps.archiveExt, deps.paths_update, deps.parseVersionFromFile, deps.parseVersionFromName
+    local lfs, md5lib, logger, archiveExt, paths_update, paths_update_local, pvf, pvn = deps.lfs, deps.md5lib, deps.logger, deps.archiveExt, deps.paths_update, deps.paths_update_local, deps.parseVersionFromFile, deps.parseVersionFromName
 local function safeRelPath(path)
     if type(path) ~= "string" or path == "" then return nil end
     if path:sub(1, 1) == "/" or path:find("\\", 1, true) then return nil end
@@ -340,7 +340,7 @@ function Updater:applyPackage(manifest, on_progress)
     return changed, skipped
 end
 function Updater:findLocalPackages()
-    local dir = (self.plugin_root or Updater.getPluginRoot()):gsub("/+$", "") .. "/"
+    local dir = (paths_update_local and paths_update_local() or (paths_update() .. "/local")):gsub("/+$", "") .. "/"
     local out = {}
     local ok, iter, obj = probe(lfs.dir, dir)
     if ok then

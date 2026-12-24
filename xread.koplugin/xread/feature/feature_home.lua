@@ -239,6 +239,7 @@ function M.setup(env)
                 end
                 local before = top_widget()
                 Err.safe("misc", "home.menu.show", nil, function() menu:onShowMenu() end)
+                Safe.safe(function() Repaint.flush_deferred() end) -- 原生菜单不经 Overlay：立即解冻补脏，不等 0.25s watchdog
                 local after = top_widget()
                 local shown = menu.menu_container ~= nil
                 if shown and after == before then

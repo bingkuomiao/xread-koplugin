@@ -24,7 +24,7 @@ _, update = read("menus/update")
 _, about = read("menus/update_about")
 _, bootm = read("menus/boot_manage")
 panel = update + about + bootm
-hint = "优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。"
+hint = "优先请求后端版本校验；后端不可访问或不存在更新时，加载 xread/update/local 本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。"
 assert hint in about, "关于本机提示文案不是要求原文"
 old_hint = "优先从服务端检查更新；不可用或无新版时"
 assert old_hint not in about, "关于本机仍残留旧提示文案"

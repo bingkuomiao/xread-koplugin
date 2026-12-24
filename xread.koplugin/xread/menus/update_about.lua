@@ -230,7 +230,7 @@ function methods.install(env, api)
                     },
                 },
             },
-            hints = { _("优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。") },
+            hints = { _("优先请求后端版本校验；后端不可访问或不存在更新时，加载 xread/update/local 本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。") },
             on_close = close_self,
         }
         dialog = Panel:show()

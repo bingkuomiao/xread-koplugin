@@ -114,7 +114,7 @@ install_update_check = function(XRead, env)
         if not info or not info.newer then return end
         local via_local = tostring(info.via or "") == "local"
         local text = via_local
-            and T(_("插件目录里已备好新版本 %1，更新后自动重启。"),
+            and T(_("本地更新目录里已备好新版本 %1，更新后自动重启。"),
                 tostring(info.remote_version or ""))
             or T(_("发现新版本 %1（当前 %2）。"),
                 tostring(info.remote_version or ""), tostring(info.local_version or ""))
@@ -241,15 +241,18 @@ install_apply = function(XRead, env, api)
             logger.info("xread update check ignored: already running")
             return
         end
+        local function local_update()
+            local ok_l, lm, li = guard(function() local u = require("xread.menus.updater"):new{ client = self.client, net = Net }; return u:checkLocal() end)
+            if ok_l and lm and li and li.newer then if Autotest.enabled() then Autotest.log("update_local_found version=" .. tostring(li.remote_version)) end; return lm, li end
+        end
         if tostring(SHARED.services.backend.backendAddress(self) or "") == "" then
-            SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
-            return
+            local lm, li = local_update()
+            if not lm then SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码")); return end
+            self._update_manifest, self._update_info, self._update_pending_notice, self._update_notified = lm, li, nil, li.remote_version
+            Timer.next_tick(function() guard(function() SHARED.services.update.confirmUpdate(self) end) end); return
         end
         self._update_checking = true
-        local done = function()
-            self._update_checking = false
-            Timer.cancel("menu.update.interactive_lock")
-        end
+        local function done() self._update_checking = false; Timer.cancel("menu.update.interactive_lock") end
         Timer.after("menu.update.interactive_lock", 40, done)
         local box
         local cancelled = false
@@ -258,9 +261,7 @@ install_apply = function(XRead, env, api)
             if self._update_check_box == box then self._update_check_box = nil end
             if self._update_confirm_box == box then self._update_confirm_box = nil end
         end
-        local function box_alive()
-            return box ~= nil and not box._closed and UIManager:isWidgetShown(box)
-        end
+        local function box_alive() return box ~= nil and not box._closed and UIManager:isWidgetShown(box) end
         local function record_notice(msg, note)
             if Autotest.enabled() then
                 self._last_notice_text = tostring(msg or "") .. " || " .. tostring(note or "")
@@ -313,8 +314,9 @@ install_apply = function(XRead, env, api)
             done()
             if cancelled then return end
             if not ok or not manifest or not info then
-                fail_with(err_text)
-                return
+                manifest, info = local_update()
+                if not manifest then fail_with(err_text); return end
+                ok = true
             end
             self._update_manifest = manifest
             self._update_info = info
@@ -349,10 +351,7 @@ install_apply = function(XRead, env, api)
             end
         end, {
             force = true, quiet = true, timeout = 2.5,
-            on_fail = function(reason)
-                done()
-                fail_with(reason)
-            end,
+            on_fail = function(reason) on_result(false, nil, nil, reason) end,
         })
         if accepted == false then
             if self._update_checking then

@@ -107,7 +107,7 @@ local function archiveExt(name)
 end
 require("xread.menus.updater_package").setup{ Updater = Updater, Err = Err, guard = guard, guardText = guardText,
     probe = probe, lfs = lfs, md5lib = md5lib, logger = logger, archiveExt = archiveExt,
-    parseVersionFromFile = parseVersionFromFile, parseVersionFromName = parseVersionFromName, paths_update = function() return Paths.updateDir() end }
+    parseVersionFromFile = parseVersionFromFile, parseVersionFromName = parseVersionFromName, paths_update = function() return Paths.updateDir() end, paths_update_local = function() return Paths.updateLocalDir() end }
 function Updater:getRawUrlRoot()
     if self.url_root then return self.url_root end
     local env_url = os.getenv("XREAD_UPDATER_URL")

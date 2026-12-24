@@ -2,7 +2,7 @@
 # 一次产出「发布版 + 测试版」两个包（0.6.291 起的统一出包入口）
 #
 #   发布版：xread.koplugin_v<版本>_<stamp>.tar.gz  → 进 filelist.json，插件自动更新会装它
-#   测试版：xread.koplugin_v<版本>_<stamp>.zip     → 不进 filelist，手动下载放插件目录，
+#   测试版：xread.koplugin_v<版本>_<stamp>.zip     → 不进 filelist，手动下载放 xread/update/local/，
 #            「更多 → 关于本机 → 检查更新」按本地包安装，不会推给所有设备
 #
 # 同一份源码 + 同一个 --stamp 可复现：脚本内先连打两次比对 md5，再取其中一份作为产物。
@@ -70,4 +70,4 @@ echo "  发布版：$BASE.tar.gz + .md5  并覆盖 filelist.json（插件自动�
 echo "  测试版：$BASE.zip + .md5     （只放包，不改 filelist）"
 echo
 echo "== 测试版手动安装"
-echo "  下载 $BASE.zip → 放进插件目录 → 更多 → 关于本机 → 检查更新 → 安装本地包"
+echo "  下载 $BASE.zip → 放进 xread/update/local/ → 更多 → 关于本机 → 检查更新 → 安装本地包"

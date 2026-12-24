@@ -87,6 +87,7 @@ do
         end)
     end
     guard(function() util.makePath(Paths.wallpaperDir()) end)
+    guard(function() util.makePath(Paths.updateLocalDir()) end)
 end
 local BOOK_DIR = Paths.bookDir()
 Paths.set(BOOK_DIR)

@@ -95,7 +95,7 @@ function M.setup(deps)
         if not denied then
             return T(_("原因：%1"), text)
         end
-        return T(_("后端拒绝了这次检查更新：当前账号没有读取更新目录的权限。\n\n服务器返回：%1\n\n可以这样处理：\n· 在 NAS 的后端管理页，把这个账号加进 /plugin 目录的可读名单；\n· 或先用有权限的账号登录再检查；\n· 也可以把本地安装包放到插件目录（xread.koplugin）后，在「关于本机 → 检查更新」重试。"), text)
+        return T(_("后端拒绝了这次检查更新：当前账号没有读取更新目录的权限。\n\n服务器返回：%1\n\n可以这样处理：\n· 在 NAS 的后端管理页，把这个账号加进 /plugin 目录的可读名单；\n· 或先用有权限的账号登录再检查；\n· 也可以把本地安装包放到 xread/update/local 目录后，在「关于本机 → 检查更新」重试。"), text)
     end
     function api.childApplyUpdate(plugin, manifest, progress_path, result_path, Shared)
         local last_t = 0
