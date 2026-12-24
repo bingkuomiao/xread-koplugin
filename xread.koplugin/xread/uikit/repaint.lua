@@ -138,6 +138,36 @@ function M.disable_auto_full_refresh()
             UIManager._xread_quiet_rate = true
         end
     end)
+    -- 0.8.72：首页打开 KOReader 原生菜单 / 键盘 / 弹窗时，KOReader 会请求 flashui（PW3 上为
+    -- 全屏闪烁刷新，夜间先白后黑、日间先黑后白）。首页在栈中时把 flashui/flashpartial
+    -- 降级为非闪 [partial]；进入 Reader/FileManager 后不干预原刷新模式。
+    guard(function()
+        if type(UIManager._refresh) == "function" and not UIManager._xread_home_quiet then
+            local orig = UIManager._refresh
+            UIManager._refresh = function(self, mode, region, dither)
+                if mode == "flashui" or mode == "flashpartial" then
+                    local home_active = false
+                    guard(function()
+                        local stack = self._window_stack or {}
+                        for i = #stack, 1, -1 do
+                            local w = stack[i] and stack[i].widget
+                            local name = w and w.name
+                            if name == "xread_home" then
+                                home_active = true
+                                break
+                            elseif name == "ReaderUI" or name == "FileManager" then
+                                home_active = false
+                                break
+                            end
+                        end
+                    end)
+                    if home_active then mode = "[partial]" end
+                end
+                return orig(self, mode, region, dither)
+            end
+            UIManager._xread_home_quiet = true
+        end
+    end)
 end
 function M.transition_mode()
     local forced = os.getenv("XREAD_REPAINT_MODE")
