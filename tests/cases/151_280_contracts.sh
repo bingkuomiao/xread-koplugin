@@ -44,14 +44,15 @@ pm = read("xread/panels/panel_metrics.lua")
 assert "function M.new(opts)" in pm, "panel_metrics 没有构造入口"
 assert "math.floor(sh * 0.05)" in pm, "行高公式没有收口"
 upd = read("xread/menus/update.lua")
-assert "local PanelMetrics = require(\"xread.panels.panel_metrics\")" in upd, "update 没引 panel_metrics"
-# 0.6.284：关于本机改走 ui/info_panel，度量随之下沉；update 里只剩「加载管理」自建
-assert upd.count("PanelMetrics.new{ W = W, sh = sh }") == 1, "update 里应只剩加载管理一处度量"
+bootm = read("xread/menus/boot_manage.lua")
 ip = read("xread/panels/info_panel.lua")
+assert 'PanelMetrics = require("xread.panels.panel_metrics")' in upd or 'require("xread.panels.panel_metrics")' in upd, "update 没引 panel_metrics"
+assert "PanelMetrics.new{" not in upd, "update 又自建面板度量（应下沉到 boot_manage/info_panel）"
+assert "PanelMetrics.new{ W = W, sh = sh }" in bootm, "加载管理的度量没有下沉到 boot_manage"
 assert "PanelMetrics.new{ W = W, sh = sh }" in ip, "关于本机的度量没有下沉到 info_panel"
 assert "local row_h = math.max(Screen:scaleBySize(44)" not in ip, "行高公式又被抄进 info_panel"
-assert "local row_h = math.max(Screen:scaleBySize(44)" not in upd, "行高公式仍在面板里各写一份"
-assert upd.count('local VerticalGroup = require("ui/widget/verticalgroup")') == 1, \
+assert "local row_h = math.max(Screen:scaleBySize(44)" not in bootm, "行高公式仍在面板里各写一份"
+assert bootm.count('local VerticalGroup = require("ui/widget/verticalgroup")') == 1, \
     "widget require 仍在函数体里重复"
 
 print("contracts_280=1")

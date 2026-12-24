@@ -48,7 +48,7 @@ forks=$(grep -c 'comic_open.*async fork' "$EMU_LOG" 2>/dev/null || echo 0)
 grep -q '\[comic_open\] layout=' "$EMU_LOG" || fail "没有 layout 日志（包没建起来或打开失败）"
 grep -q 'comic_open\] layout_fastpath' "$EMU_LOG" || fail "新包开漫画未走布局清单快路径（layout_fastpath）"
 grep -q 'fetch_image_batch' "$PLUGIN_SRC/xread/feature/cache/pack.lua" || fail "当前话打包未走并发下载（pack.lua 缺 fetch_image_batch）"
-grep -q 'Pack.fetchImageBatch' "$PLUGIN_SRC/xread/feature/cache/comic_open.lua" || fail "后续话预取未走并发下载（comic_open.lua 缺 Pack.fetchImageBatch）"
+grep -q 'Pack.fetchImageBatch' "$PLUGIN_SRC/xread/feature/cache/comic_open_prefetch.lua" || fail "后续话预取未走并发下载（comic_open_prefetch.lua 缺 Pack.fetchImageBatch）"
 grep -q 'comic_open.*fail index=' "$EMU_LOG" && fail "出现 comic_open fail（下载/写包失败）"
 grep -q '无法写入漫画文件' "$EMU_LOG" && fail "出现「无法写入漫画文件」（两个 fork 抢同一个 .part 的典型症状）"
 

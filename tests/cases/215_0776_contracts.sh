@@ -49,7 +49,7 @@ assert 'local wall_label = _("后端壁纸文件")' in boot, "插件管理页缺
 assert 'text = _("同步")' in boot and "Button:new" in boot, "插件管理页缺少右侧「同步」按钮"
 assert "本机 %d 张" not in boot, "壁纸标签仍残留括号数量内容"
 assert "SHARED.services.menu_entries.syncWallpapers(self)" in boot, "按钮未触发 syncWallpapers"
-assert "Repaint.close(dialog)" in boot and "UIManager:nextTick" in boot, "未先关面板再触发（弹层叠加风险）"
+assert "Repaint.close(dialog)" in boot and "lifecycle.next_tick(function()" in boot, "未先关面板再触发（弹层叠加风险）"
 # 同步流程：子进程 + 进度 + 结果提示
 assert "function api.syncWallpapers(self)" in wallpaper, "syncWallpapers 流程缺失"
 flow = wallpaper[wallpaper.index("function api.syncWallpapers(self)"):]

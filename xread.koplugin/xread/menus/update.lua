@@ -80,6 +80,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
                 return
             end
             logger.info("xread boot_target open", target, "attempt=" .. tostring(attempt))
+            if os.getenv("XREAD_AUTOTEST") == "open" then return end
             if target == "shelf" then
                 if self._home_view and not self._home_view._miu_closed then
                     UIManager:close(self._home_view)

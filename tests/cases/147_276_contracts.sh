@@ -77,7 +77,7 @@ assert "CatalogView.countLabel(chap_total, hero_comic)" in hero_info, "首页卡
 assert "api._commitReadProgress = function(self)" in qa, "缺少统一的进度落盘入口"
 i_shelf = qa.index("api.closeBookToShelf = function(self)")
 i_commit_shelf = qa.index("api._commitReadProgress(self)", i_shelf)
-i_tick = qa.index("UIManager:nextTick(function()", i_shelf)
+i_tick = qa.index("Timer.next_tick(function()", i_shelf)
 assert i_commit_shelf < i_tick, "回书架时进度落盘晚于重建书架"
 i_home = qa.index("local function do_return_home()")
 i_commit_home = qa.index("api._commitReadProgress(self)", i_home)

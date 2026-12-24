@@ -21,16 +21,15 @@ assert "local ok_action, consumed = Safe.safe(function()" in gb, \
 assert "local ok_base, consumed = Safe.safe(function()" in gb, \
     "GestureBridge.handle 仍未走局部 Safe.safe"
 
-qg = read("xread/core/queue_guard.lua")
-assert "_xread_schedule_guarded" in qg and "not callable(action)" in qg, \
-    "UIManager 调度护栏缺少非法 action 拦截"
 main = read("main.lua")
-assert 'require("xread.core.queue_guard")' in main and "QueueGuard.setup()" in main, \
+assert "_xread_schedule_guarded" in main and "not callable(action)" in main, \
+    "UIManager 调度护栏缺少非法 action 拦截"
+assert "local function installQueueGuard()" in main and "guard(function() installQueueGuard() end)" in main, \
     "插件初始化未安装 UIManager 调度护栏"
 meta = read("_meta.lua")
 assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
 
-for rel in ("xread/home/gesture_bridge.lua", "xread/core/queue_guard.lua", "main.lua"):
+for rel in ("xread/home/gesture_bridge.lua", "main.lua"):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
                         "assert(loadfile([[%s]]))" % (root / rel)],
                        capture_output=True, text=True)

@@ -316,7 +316,7 @@ function M._top_status_row(self, root, header, x, y, width, height)
     -- 两页后面的格子才会落在同一列。0.7.66：格内内容也居中（与首页「阅读X」的居中一致），
     -- 否则宽格里「首页」贴左，昵称左侧的空白就比右侧大一截。
     if count > 1 then
-        local brand_w = HeaderSpec.brand_width(height, HeaderSpec.title_face())
+        local brand_w = HeaderSpec.brand_width(height, Tokens.tf("tip.title"))
         if brand_w > items[1].width then items[1].width = brand_w end
     end
     local arranged = HeaderLayout.arrange(width, items, min_gap, {

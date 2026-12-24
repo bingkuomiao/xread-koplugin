@@ -45,7 +45,7 @@ assert "SHARED.services.home.openReaderMenuFromHome(self)" in read("xread/menus/
 assert "SHARED.services.home.buildHomeActions(self)" in read("xread/home/home_screen.lua")
 assert "function M.build(self, hero_book, cover_paths, SHARED)" in read("xread/home/hero_info.lua")
 assert "SHARED.services.home.refreshRecentBook(self)" in read("xread/home/hero_info.lua")
-assert "HeroInfo.build(self, hero_book, cover_paths, SHARED)" in read("main.lua")
+assert "HeroInfo.build(self, hero_book, cover_paths, SHARED)" in read("xread/feature/feature_home.lua")
 
 svc = set()
 for p in list((plugin / "xread").rglob("*.lua")) + [plugin / "main.lua"]:

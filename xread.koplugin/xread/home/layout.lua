@@ -67,7 +67,7 @@ function M._build_header(self, children, m)
             items[#items+1]={key=key,width=math.max(min_hit,math.floor(w)),make=make,callback=callback,priority=priority or 0}
         end
     end
-    local title_face=HeaderSpec.title_face()
+    local title_face=Tokens.tf("tip.title")
     local label_face=Tokens.tf("tip.label")
     local measured=HeaderSpec.measure
     local account=tostring(self.opts.account_name or "")

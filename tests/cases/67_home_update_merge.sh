@@ -54,7 +54,7 @@ if hs.find('hv:updateDashboard({ local_stats = stats })') > hs.find('hv:update({
     bad("home_screen 周统计回填仍优先走整页重建")
 
 # 0.7.59：周统计整库扫描必须走空闲调度，不能再固定上屏后 0.15s 压主线程；静默排序重排收口到同一入口。
-fh = io.open(root + "/xread/feature/feature_home.lua", encoding="utf-8").read()
+fh = io.open(root + "/xread/feature/home_sync.lua", encoding="utf-8").read()
 if 'self._scheduleIdle("home.week_stats"' not in hs:
     bad("home_screen 周统计扫描未走空闲调度（会压在首页点击窗口上）")
 if 'Timer.after(Timer.key_for(self, "home.week_stats")' in hs:

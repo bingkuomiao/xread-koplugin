@@ -34,9 +34,11 @@ assert "function M.statusText(ready)" in st, "缺 statusText"
 assert "function M.statusPending()" in st, "缺 statusPending"
 assert 'text == _("已连接")' not in st, "setBase 仍在用显示文案反推联通性"
 assert "missing_ready" in st, "漏传 ready 时没有诊断日志"
-for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/reader/reader_toolbar_ui.lua"):
+for rel in ("xread/home/home_ticker.lua", "xread/reader/reader_toolbar_ui.lua"):
     t = read(rel)
     assert "ActivityStatus.statusText(" in t, f"{rel} 没有走 statusText"
+for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/reader/reader_toolbar_ui.lua"):
+    t = read(rel)
     assert '_("已连接")' not in t and '_("已断开")' not in t, f"{rel} 仍在自拼连接状态文案"
 
 print("contracts_278=1")

@@ -687,6 +687,18 @@ function M.install(env)
                 local old_mode = SHARED.services.settings_log.shelfLayoutMode(self)
                 local base = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_home_layout.png"
                 local seen = {}
+                local mc = self.meta_cache
+                local saved_shelf = mc:getShelf(nil)
+                local seed_shelf = {}
+                for i = 1, 10 do
+                    local src = saved_shelf and saved_shelf[((i - 1) % math.max(1, #saved_shelf)) + 1] or {}
+                    local b = {}
+                    for k, v in pairs(src) do b[k] = v end
+                    b.name = "布局夹具书" .. tostring(i)
+                    b.bookUrl = "http://mock.local/layout/" .. tostring(i)
+                    seed_shelf[i] = b
+                end
+                pcall(function() mc:putShelf(seed_shelf) end)
                 local function shot(tag)
                     local f = base:gsub("%.png$", "_" .. tag .. ".png")
                     pcall(function() Screen.bb:writePNG(f) end)
@@ -716,6 +728,7 @@ function M.install(env)
                 open_mode("3x3", function()
                     open_mode("4x4", function()
                         SHARED.services.settings_log.saveSetting(self, "shelf_layout", old_mode)
+                        pcall(function() mc:putShelf(saved_shelf or {}) end)
                         local m3, m4 = seen["3x3"] or {}, seen["4x4"] or {}
                         local pass = m3.cols == 3 and m3.rows == 1 and m3.n == 3
                             and m4.cols == 4 and m4.rows == 2 and m4.n > 0 and m4.n <= 8
@@ -2343,10 +2356,14 @@ function M.install(env)
                     return "<html><body>" .. string.rep("上一章自动加载正文。", 30) .. "</body></html>"
                 end
                 local t0 = socket.gettime()
+                local L = require("xread.core.lifecycle")
+                local book_scope = L.current("book") or L.acquire("book", "autotest_prev")
+                local chapter_scope = L.open("chapter", "chapter", book_scope)
                 SHARED.services.prefetch._precachePrevChapter(self, book, chs, 2)
                 local tries = 0
                 local function restore()
                     SHARED.services.feedback.uiHasOverlay, self.client.getBookContentRaw = orig_overlay, orig_raw
+                    L.close(chapter_scope)
                 end
                 local function check()
                     tries = tries + 1
@@ -2990,15 +3007,22 @@ function M.install(env)
                         return { safe = stub_safe, probe = function(fn) return pcall(fn) end }
                     end,
                 }
+                local fake_settings = {
+                    address = "http://127.0.0.1:7777",
+                    username = "u",
+                    password = "p",
+                    diag_upload_url = "http://127.0.0.1:7777/reader3/webdav/diag/",
+                }
                 local plugin = {
+                    settings = {
+                        readSetting = function(_, key) return fake_settings[key] end,
+                        saveSetting = function() end,
+                        flush = function() end,
+                    },
                     getSetting = function(_, key, default)
-                        if key == "address" then return "http://127.0.0.1:7777" end
-                        if key == "username" then return "u" end
-                        if key == "password" then return "p" end
-                        if key == "diag_upload_url" then
-                            return "http://127.0.0.1:7777/reader3/webdav/diag/"
-                        end
-                        return default
+                        local v = fake_settings[key]
+                        if v == nil then return default end
+                        return v
                     end,
                 }
                 local ok_run, ok_up, msg = pcall(function()
@@ -3199,7 +3223,6 @@ function M.install(env)
         elseif flow == "crash_guard_unit" then
             -- 0.7.94：UIManager 非法延时任务护栏 + GestureBridge 真回调路径。
             UIManager:scheduleIn(3, function()
-                require("xread.core.queue_guard").setup()
                 local queue = UIManager._task_queue or {}
                 local before = #queue
                 local ok_call = pcall(function()

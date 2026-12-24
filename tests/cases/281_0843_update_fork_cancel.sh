@@ -18,7 +18,7 @@ aa = read("xread/net/async_http.lua")
 for token in (
     "function Async.cancel(req)",
     "req.cancelled = true",
-    "if req.cancelled then return end",
+    "if req.cancelled or (scope and not scope.alive) then return end",
     "req.pid, req.path, Async._active = pid, path, req",
     "ffiutil.terminateSubProcess(pid)",
     "return req",

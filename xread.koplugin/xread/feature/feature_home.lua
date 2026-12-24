@@ -14,7 +14,7 @@ local Repaint = require("xread.uikit.repaint")
 local ProgressToast = require("xread.panels.progress_toast")
 local ActivityStatus = require("xread.core.activity_status")
 local Err = require("xread.core.err")
-local WallClock = require("xread.core.timer")
+local WallClock = require("xread.core.timer"); local Timer = WallClock
 local Night = require("xread.reader.reader_night")
 local Subproc = require("xread.core.subproc")
 local Json = require("xread.core.json")

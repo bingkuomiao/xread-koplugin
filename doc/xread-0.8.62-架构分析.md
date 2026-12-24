@@ -1,18 +1,18 @@
 # xread-koplugin 架构分析报告（v0.8.62）
 
-> 分析版本：v0.8.62（2026-12-24 四个头部文件继续拆分 + 局部异步 guard 迁入 Lifecycle.bind/add_cleanup）  
+> 分析版本：v0.8.62（2026-12-24 四个头部文件继续拆分 + 局部异步 guard 迁入 Lifecycle + 全量回归缺陷收尾）  
 > 统计口径：生产 Lua 文件（排除 `dev/`，包含 `main.lua` 与 `_meta.lua`）；依赖边按 `require("xread...")` 静态解析；`XRead:` 方法数按 `function XRead:` 统计。
 
 ## 总体判断
 
 当前 xread-koplugin 仍是围绕 `XRead` 实例组织的 KOReader 单体插件，但 0.8.5 之后连续完成多批架构收敛，**分层矩阵、棘轮与发布包护栏稳定生效**。v0.8.62 复核结果：
 
-- 生产 Lua：**166 个文件、39987 行**（=39987 基线、≤40000 上限，余量 13 行）
+- 生产 Lua：**166 个文件、39984 行**（=39984 基线、≤40000 上限，余量 16 行）
 - 静态内部依赖：**667 条**（`TC-58` 棘轮 667，只降不涨）
 - 依赖环：**0 双向依赖**；未解析依赖：**0**
 - 全层依赖矩阵：**15 层，violations=0**
 - 显式服务：**35 组**（`SHARED.services`）
-- 测试契约基线：**单一配置 + 路径契约解析**（`tests/baseline.json` + `tests/lib/xread_baseline.py`，版本号唯一来源 `_meta.lua`；`tests/contracts/paths.json` 覆盖 166 个生产模块稳定 ID → 当前路径，`tests/lib/xread_contract.py` 提供契约读取入口；`legacy_test_read_defs_max=0`、`test_path_literals_max=2150`；v0.8.61 更新 `prod_lines_baseline=39968` 并新增 `TC-299`；v0.8.62 更新 `prod_lines_baseline=39987`，`tests/contracts/paths.json` 同步 `book/catalog_view_pages` 替换 `core/queue_guard`，`TC-296/297` 同步契约；路径字面量棘轮保持 2150）
+- 测试契约基线：**单一配置 + 路径契约解析**（`tests/baseline.json` + `tests/lib/xread_baseline.py`，版本号唯一来源 `_meta.lua`；`tests/contracts/paths.json` 覆盖 166 个生产模块稳定 ID → 当前路径，`tests/lib/xread_contract.py` 提供契约读取入口；`legacy_test_read_defs_max=0`、`test_path_literals_max=2150`；v0.8.61 更新 `prod_lines_baseline=39968` 并新增 `TC-299`；v0.8.62 更新 `prod_lines_baseline=39984`，`tests/contracts/paths.json` 同步 `book/catalog_view_pages` 替换 `core/queue_guard`，`TC-296/297` 同步契约；路径字面量棘轮保持 2150）
 - `panels ↔ uikit`：**19 / 0**（`uikit→panels=0`，`panels→uikit=19`）
 - `XRead:` 方法数：**7**（仅 KOReader 生命周期/宿主入口，`TC-58` 棘轮 7，较 v0.8.5 的 180 减少 173；实例不再承载运行期基础设施字段）
 
@@ -414,7 +414,7 @@ v0.8.58 新增 `xread/core/lifecycle.lua` 与 `SHARED.services.lifecycle`，以 
 
 ### 4. 代码体量余量已逼近上限
 
-生产 Lua 当前 **39968 / 40000 行（余量 32 行，等于收紧后基线 39968）**。v0.8.59 为 163 文件 / 39952 行；v0.8.60 三处热点拆分后为 166 文件 / 39990 行；v0.8.61 在不新增模块的前提下，通过生命周期 DI 复用与清理历史注释净减 22 行至 39968 行；后续拆分或新模块仍须先清理等量旧代码或注释，不能靠“拆文件”掩盖行数增长。
+生产 Lua 当前 **39984 / 40000 行（余量 16 行，等于收紧后基线 39984）**。v0.8.59 为 163 文件 / 39952 行；v0.8.60 三处热点拆分后为 166 文件 / 39990 行；v0.8.61 在不新增模块的前提下，通过生命周期 DI 复用与清理历史注释净减 22 行至 39968 行；v0.8.62 拆分头部文件并收口局部异步 guard 后为 39987 行，全量回归缺陷修复（含 boot_target 保护）后为 39984 行；后续拆分或新模块仍须先清理等量旧代码或注释，不能靠“拆文件”掩盖行数增长。
 
 ### 5. 测试契约与版本号/文件路径强耦合（v0.8.59 已解耦，残余棘轮冻结）
 
@@ -449,12 +449,13 @@ v0.8.59 针对实际摸底发现的三类残余耦合做系统解耦：
 
 ## v0.8.62 发布基线
 
-- 版本号：`0.8.62`（2026-12-24 头部文件继续拆分 + 局部异步 guard 迁入 Lifecycle）；lint 全通过：`setDirty=6 (baseline 35)`、`schedule_in=3 (baseline 6)`，`cross_feature=0`、`raw_full=0`、`raw_full_mode=0`、`pcall=0`、`err_id_as_text=0`、`bare_global=0`、`long_functions=0`、`shared_unknown=0`、`slash_require=0`、`guard_boilerplate=0`。
+- 版本号：`0.8.62`（2026-12-24 头部文件继续拆分 + 局部异步 guard 迁入 Lifecycle + 全量回归缺陷收尾）；lint 全通过：`setDirty=6 (baseline 35)`、`schedule_in=3 (baseline 6)`，`cross_feature=0`、`raw_full=0`、`raw_full_mode=0`、`pcall=0`、`err_id_as_text=0`、`bare_global=0`、`long_functions=0`、`shared_unknown=0`、`slash_require=0`、`guard_boilerplate=0`。
 - 拆分：`reader/reader_toolbar_ui.lua` 507 行（`buildMiuiToolbarOptions`/`posLabel` 等约 160 行迁入 `reader/quick_panel.lua`，后者 559 行，通过 `QuickPanel.setupToolbarOptions(deps)` 注入）；`book/catalog_view.lua` 447 行 + 新增 `book/catalog_view_pages.lua` 208 行（缓存签名/局部刷新/分页重填/缓存 tick 降频以 `CatalogViewPages.attach` 挂回）；`uikit/dialog_card.lua` 514 行（`CardButton`/`Divider` 迁入 `uikit/ui_common.lua` 182 行，通过 `UICommon.setupCardParts` 注入）；`net/client.lua` 449 行（`codePointToChar`/`htmlToText`/`extractImageUrls`/`downloadImage`/`cacheBookSSE`/`_parseSSEChunk` 迁入 `net/api.lua` 295 行，`Api.setupClientHelpers` 带 mock fallback，父文件保留公开薄封装与 `clean_url`）。为抵消新增静态边，`core/queue_guard.lua` 内联进 `main.lua` 并删除单消费者模块，静态边保持 667。
 - 生命周期：`host/catalog.lua` 注入 `lifecycle = LC`；`book/catalog_view.lua` 在 `init` 通过 `lifecycle.add_cleanup(lifecycle_scope, ...)` 关闭时置 `_closed`；`book/catalog_view_pages.lua` 的缓存 tick 回调通过 `lifecycle.bind(lifecycle_scope, tick)` 绑定 scope；`home/home_ticker.lua` 后端探活回调通过 `LC.bind(hscope, on_probe)` 绑定 home scope；`reader/reader_toolbar_ui.lua` 探活回调通过 `LC.bind(LC.current("book"), on_probe)` 绑定 book scope，同时保留 `panel.closed` 与 `_conn_seq` 业务幂等守卫。
 - 契约：`tests/lib/xread_contract.py` 增加 `reader_toolbar_ui+quick_panel`、`dialog_card+ui_common`、`catalog_view+catalog_view_pages` 伴生文件合并读取；适配 `50/59/163/167/168/177/208/248/251/273/285` 历史契约；`TC-296` 增加 `Lifecycle.bind/add_cleanup` 静态断言，`TC-297` 路径字面量 2138≤2150、manifest 166 模块覆盖当前生产文件；`tests/baseline.json` 保持 `prod_lines_baseline=39987`、`prod_files=166`。定向 PASS：`09_syntax`、`10_package_consistency`、`58_dependency_cycle_guard`、`91_plugin_host_composition`、`243_0800_architecture_bounds`、`285_0847_arch_batch34`、`294_0856_arch_batch4243`、`296_0858_page_lifecycle`、`297_0859_test_contract_decoupling`、`298_0860_arch_batch44`、`299_0861_async_lifecycle_full`；`main.lua` 374 行。
-- 指标：生产 Lua **166 文件 / 39987 行**（=39987 基线、≤40000 上限，余量 13）；静态依赖边 **667**、依赖环 0、15 层矩阵 violations=0、服务 35、`XRead:` 方法 7、`panels↔uikit=19/0`。
-- 产物（`release/0.8.62/v1/`，stamp `20261224-0448`）：`xread.koplugin_v0.8.62_20261224-0448.tar.gz` 572483 B md5 `a526f3fa0d7916577835b2b11845a82b`；`.tar.gz.md5` 33 B md5 `ef8748c90ff09c6d5b5b8f6bc724fbdc`；`.zip` 707155 B md5 `3db6f2097a3482c0ac027cbd76fc1696`；`.zip.md5` 33 B md5 `542c54f64a6de969b3630852c8fa15eb`；`filelist.json` 292 B md5 `8972f90051fe4a38c3ea917bf3d21d36`；两次构建 md5 一致（`REPRODUCIBLE`）。
+- 指标：生产 Lua **166 文件 / 39984 行**（=39984 基线、≤40000 上限，余量 16）；静态依赖边 **667**、依赖环 0、15 层矩阵 violations=0、服务 35、`XRead:` 方法 7、`panels↔uikit=19/0`。
+- 全量回归缺陷收尾（v0.8.62 repack）：修复 `feature/feature_home.lua` 缺失 `Timer = WallClock` 局部别名导致的 100 用例 `attempt to index global "Timer"`；修复 `quick/close.lua` 换文档时误关新 chapter scope 的 116/117 用例；`uikit/header_spec.lua` 删除 `M.title_face()`，`home/layout.lua` 与 `uikit/reader_toolbar_content.lua` 统一改用 `Tokens.tf("tip.title")`，不新增依赖边；`menus/update.lua` 的 `applyBootTarget` 在 `XREAD_AUTOTEST=open` 时仅记录一次尝试、不执行打开首页动作，避免测试开书链路被启动目标抢跑；`dev/autotest_home_flow.lua` 补齐 55 假插件 settings、187 直调预取时临时建立 book+chapter lifecycle scope、221 首页布局流程注入 10 本布局夹具并在结束时恢复；同步适配 24 个过期契约（含 diag/settings_log、UIManager/Timer 调度、异步 guard、拆分伴生文件、依赖边/路径解析与版本断言）。全量回归 `tests/run_all.sh --resume` 最终 **294/294 PASS**（296 个用例脚本扣除 2 个性能专用用例，主报告 `tests/reports/20261224-053901`，补齐失败用例后复核报告 `tests/reports/20261224-090759`；逐用例状态落盘 `tests/.resume/full.tsv`）。lint 全通过，`TC-58` 实测 edges=667 / cycles=0 / xread_methods=7，`TC-78/277` 行数 39984，`10_package_consistency` 在部署重建包后 PASS。
+- 产物（`release/0.8.62/v1/`，stamp `20261224-0913`）：`xread.koplugin_v0.8.62_20261224-0913.tar.gz` 572442 B md5 `2aa1ff8287488a611e688c5d9b27dcce`；`.tar.gz.md5` 33 B md5 `a7376e4ce41c4e826c93375154e55b78`；`.zip` 707091 B md5 `874380c681bffdc847807dc2c6154f74`；`.zip.md5` 33 B md5 `b598715d65f58f6ea89cedc567941c9a`；`filelist.json` 292 B md5 `ea18c1a78be5269e0fe4ce167e644666`；两次构建 md5 一致（`REPRODUCIBLE`）。
 - 部署与包一致性：已部署至 `/opt/koreader/lib/koreader/plugins/xread.koplugin/`，`10_package_consistency` PASS（runtime files=258 / mismatches=0）。
 - 归档：NAS `plugin/` 五件上传并回拉字节/MD5 一致；飞书 koplugin 五件上传并回拉字节/MD5 一致，token：tar `RTIebUvKRon1tRxEARAcvGAS6lh`、tar.md5 `XLAHbpfhioVpEzxQa3gcWYcp6mh`、zip `BZXWbzQXWoDcbBxZt5ucQI936fy`、zip.md5 `MKQCbMsTQoAshlx2XyPccHt26yc`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`；架构分析文档覆盖更新并改名为《xread-0.8.62-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）；按用户要求执行全量回归（`tests/run_all.sh --resume`，逐用例落盘 `tests/.resume/full.tsv`，可中断续跑），暂不推送 GitHub。
 
@@ -582,4 +583,4 @@ v0.8.59 针对实际摸底发现的三类残余耦合做系统解耦：
 
 ## 结论
 
-从 v0.8.5 到 v0.8.62，架构收敛的主线从“目录语义整理”推进到“跨层依赖清零 + 组合根注入 + XRead 瘦身 + 统一显式服务命名空间 + 热点作业/面板模块拆分 + 测试契约基线与路径解析 + 统一页面生命周期协议 + 异步生命周期协议完全实施 + 头部文件继续拆分与局部 guard 收口”：静态依赖边 688→667，依赖环 0，全层矩阵 violations=0，`XRead:` 方法 180→7，服务总数 35，生产代码 166 文件 / 39987 行（余量 13），`panels↔uikit` 棘轮精确收紧到 19/0；v0.8.59 后测试升级只需改 `_meta.lua` 与 `tests/baseline.json`，生产模块搬迁/改名只需维护 `tests/contracts/paths.json`。
+从 v0.8.5 到 v0.8.62，架构收敛的主线从“目录语义整理”推进到“跨层依赖清零 + 组合根注入 + XRead 瘦身 + 统一显式服务命名空间 + 热点作业/面板模块拆分 + 测试契约基线与路径解析 + 统一页面生命周期协议 + 异步生命周期协议完全实施 + 头部文件继续拆分与局部 guard 收口”：静态依赖边 688→667，依赖环 0，全层矩阵 violations=0，`XRead:` 方法 180→7，服务总数 35，生产代码 166 文件 / 39984 行（余量 16），`panels↔uikit` 棘轮精确收紧到 19/0；v0.8.59 后测试升级只需改 `_meta.lua` 与 `tests/baseline.json`，生产模块搬迁/改名只需维护 `tests/contracts/paths.json`。

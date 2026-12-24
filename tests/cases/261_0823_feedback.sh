@@ -27,7 +27,7 @@ assert 'saveSetting(self, "catalog_swipe", mode)' in bsp, "目录管理未持久
 assert "fullscreen = true" in bsp, "正文设置页未传 fullscreen"
 assert "点右上角 ✕ 或页面空白处关闭。" in bsp, "正文设置页关闭提示未更新"
 
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
 assert 'group_title(_("屏保管理"))' in upd, "插件管理屏保区域未改名屏保管理"
 assert '_("后端壁纸文件")' in upd, "插件管理缺少后端壁纸文件标签"
 assert '_("后端壁纸")' not in upd, "插件管理壁纸标签不应改名"

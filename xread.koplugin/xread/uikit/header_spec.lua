@@ -58,5 +58,4 @@ function M.brand_width(height, title_face)
         + UiScale.dp(2, 1, 3) + M.logo_size(height, title_face)
         + M.inner_pad() * 2
 end
-function M.title_face() return UiScale.face("cfont", 18.4, 23, nil) end -- 标题字体，两处共用同一字号规格（tip.title）。
 return M

@@ -13,7 +13,7 @@ CASES_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - "$ROOT" <<"PY"
+PYTHONPATH="$CASES_DIR/../lib${PYTHONPATH:+:$PYTHONPATH}" python3 - "$ROOT" <<"PY"
 import os, re, sys
 
 root = sys.argv[1]

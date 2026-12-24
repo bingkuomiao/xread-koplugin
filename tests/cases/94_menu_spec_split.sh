@@ -37,7 +37,7 @@ expected = {
 
 found = []
 for name in modules:
-    path = __import__("xread_contract").resolve_path("xread/menus", root) / (name + ".lua")
+    path = root / "xread/menus" / (name + ".lua")
     assert path.exists(), f"缺少模块 {path}"
     text = path.read_text(encoding="utf-8")
     n = len(text.splitlines())

@@ -88,7 +88,7 @@ check("enabled()" in body, "stall_watch 未在 XREAD_PERF=1 时启用")
 check("opts.force == true" in body, "stall_watch 缺少显式 force 入口")
 check("return false" in body, "stall_watch 未在默认关闭时提前返回")
 check("installPaintCounter()" in body, "stall_watch 未装重绘计数（无法区分「该慢」与卡顿）")
-check("Timer.after(STALL_KEY, tick, tick_fn)" in body, "stall_watch 未自调度下一拍（只会跑一次）")
+check("Timer.after(STALL_KEY, tick, tick_fn" in body, "stall_watch 未自调度下一拍（只会跑一次）")
 check("UIManager:scheduleIn" not in body, "stall_watch 用了裸 scheduleIn（R5 硬规则：走 core/timer）")
 
 # 时序：先 initLogTap（分流器决定落不落盘），再装看门狗

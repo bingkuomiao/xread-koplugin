@@ -14,7 +14,7 @@ ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 TESTS="${XREAD_TESTS:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - "$ROOT" "$TESTS" <<"PY"
+PYTHONPATH="$TESTS/lib${PYTHONPATH:+:$PYTHONPATH}" python3 - "$ROOT" "$TESTS" <<"PY"
 import os, re
 import sys
 root = sys.argv[1]

@@ -72,9 +72,6 @@ function M.setup(env)
         -- 热加载（追加新章节后刷新同一个文件）不算退出书籍
         if SHARED.reloading then return end
         Timer.cancel("quick.footer_guard")
-        if SHARED.doc_switching and SHARED.services.lifecycle then
-            SHARED.services.lifecycle.close_key("chapter", "document_switch")
-        end
         -- 结算本次阅读会话（阅读记录），跳章切换文档时也会走这里，之后由 onReaderReady 重新计时
         if SHARED.read_start and SHARED.book then
             local elapsed = os.time() - SHARED.read_start

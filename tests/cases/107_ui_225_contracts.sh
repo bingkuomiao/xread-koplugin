@@ -45,18 +45,19 @@ assert 'align = edge and "top" or nil' in mb, "edge 面板未顶部对齐"
 assert "margin = edge and 0 or Screen:scaleBySize(12)" in mb, "edge 面板仍有外边距"
 
 update = read("xread/menus/update.lua")
+about_src = read("xread/menus/update_about.lua")
 bootm = read("xread/menus/boot_manage.lua")
 assert "function api.showBootManage(self)" in update, "找不到插件管理入口"
 assert "function M.show(self)" in bootm, "找不到插件管理面板"
 boot = bootm[bootm.find("function M.show(self)"):]
 assert "MB.card_panel{" in boot and "edge = true" in boot, "插件管理未走贴边 card_panel"
-assert '优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。' in update, "关于本机提示文案未按最新要求更新"
+assert '优先请求后端版本校验；后端不可访问或不存在更新时，加载插件目录本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。' in about_src, "关于本机提示文案未按最新要求更新"
 
 for rel in ("xread/menus/cache.lua", "xread/menus/test.lua"):
     s = read(rel)
     assert "MB.card_panel{" in s and "edge = true" in s, f"{rel} 未走贴边 card_panel"
 
-about = update
+about = about_src
 assert "self._about_panel_edge = edge_panel == true" in about, "关于本机未按入口区分贴边/居中"
 assert "local edge = self._about_panel_edge == true" in about, "关于本机未把入口标记接到 edge"
 print("ui_225_contracts=1")

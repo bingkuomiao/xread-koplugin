@@ -24,7 +24,7 @@ assert "function api.shelfLayoutMode(self)" in settings, "缺少 shelfLayoutMode
 assert 'api.getSetting(self, "shelf_layout", "4x4")' in settings, "默认书架布局不是 4x4"
 assert 'v == "3x3"' in settings, "未识别 3x3 布局"
 
-upd = read("xread/menus/update.lua")
+upd = read("xread/menus/update.lua") + "\n" + read("xread/menus/boot_manage.lua")
 assert 'MB.group_title(_("书架布局"))' in upd, "插件管理缺少「书架布局」区域"
 assert '_("4x4布局")' in upd and '_("3x3布局")' in upd, "缺少 4x4布局 / 3x3布局 选项"
 assert '_("每页 4 行 4 列")' in upd and '_("每页 3 行 3 列")' in upd, "缺少行列说明"

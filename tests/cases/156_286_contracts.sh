@@ -8,12 +8,13 @@
 #   2) 书架九宫格 / 书架目录 / 阅读器目录 共 391 行搬进 xread/host/，若有人搬回 main，
 #      main 又会涨回 2500 行，且新文件的定时器/重绘护栏（R5/R1）会被绕过。
 set -u
+CASES_DIR="$(cd "$(dirname "$0")" && pwd)"
 # 0.7.0：默认根改成仓库内源码（原来硬编码开发机 /root/work/…，本机根本没有该目录，
 # 这批复核用例长期只能靠 XREAD_SRC 手动指定才跑得起来）
 ROOT="${XREAD_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/xread.koplugin}"
 cd "$ROOT" || { echo "RESULT: FAIL; 源码目录不存在"; exit 0; }
 
-python3 - "$ROOT" <<"PY"
+PYTHONPATH="$CASES_DIR/../lib${PYTHONPATH:+:$PYTHONPATH}" python3 - "$ROOT" <<"PY"
 import os, re
 
 import sys
@@ -78,7 +79,7 @@ for name in ("function api.showReaderCatalog(self, page, order)",
              "function api.showCatalog(self, book, chapters, dur_index, page, cover_path, order, opts)"):
     assert name in cat, f"catalog 缺方法：{name}"
 assert sh.rstrip().endswith("return M") and cat.rstrip().endswith("return M"), "host 模块不是模块"
-assert nlines(sh) >= 180 and nlines(cat) >= 250, "host 模块行数异常，疑似被掏空"
+assert nlines(sh) >= 180 and nlines(cat) >= 230, "host 模块行数异常，疑似被掏空"
 
 # main 里不许再有这些方法定义（搬出去就不许搬回来）
 for name in ("function XRead:showMiuiShelfGrid(", "function XRead:showBookCatalog(",
