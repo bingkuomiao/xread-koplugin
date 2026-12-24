@@ -153,6 +153,33 @@ function M.show(self)
         face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
         width = inner_w, alignment = "left",
     }
+    rows[#rows + 1] = VerticalSpan:new{ width = section_gap }
+    rows[#rows + 1] = MB.group_title(_("锁屏管理"))
+    local pin_row, pin_change_row
+    local function syncPinRows()
+        local st = SHARED.services.pinlock.ui_state()
+        if pin_row then pin_row:setValue(st.lock_value) end; if pin_change_row then pin_change_row:setValue(st.change_value) end
+        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), Repaint.region_of(pin_row, pin_change_row) or dialog._xread_panel_rect) end
+    end
+    local function after_pin_change(ok) if ok then syncPinRows() end end
+    local pin_state = SHARED.services.pinlock.ui_state(); pin_row = MB.row(_("密码锁屏"), pin_state.lock_value, function()
+        local st = SHARED.services.pinlock.ui_state()
+        if not st.has_pin then
+            SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
+        elseif st.lock_enabled then
+            SHARED.services.pinlock.open_setup(self, { after_verify = "disable", on_done = after_pin_change })
+        else
+            SHARED.services.pinlock.open_setup(self, { after_verify = "enable", on_done = after_pin_change })
+        end
+    end, { value_bold = true, arrow = true })
+    pin_change_row = MB.row(_("密码修改"), pin_state.change_value, function() SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change }) end, { value_bold = true, arrow = true })
+    rows[#rows + 1] = MB.card({ pin_row, pin_change_row })
+    rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
+    rows[#rows + 1] = TextBoxWidget:new{
+        text = _("开启后休眠唤醒需输入数字密码；修改或关闭前需验证当前密码。"),
+        face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
+        width = inner_w, alignment = "left",
+    }
     local light = Frontlight.frontlight_state()
     local light_supported = light ~= nil
     local light_h = math.max(row_h, Screen:scaleBySize(52))

@@ -47,9 +47,9 @@ assert "local function refreshBootManage(region)" in boot and \
 for token in ("Repaint.region_of(boot_rows[cur], boot_rows[key])",
               "Repaint.region_of(layout_rows[shelf_cur], layout_rows[key])",
               "Repaint.region_of(idle_row)",
-              "Repaint.region_of(cover_row)"):
+              "Repaint.region_of(cover_row)",
+              "Repaint.region_of(pin_row, pin_change_row)"):
     assert token in boot, "插件管理按钮刷新缺少区域: %s" % token
-assert "Repaint.region_of(pin_row, pin_change_row)" in test, "维护管理 PIN 行刷新缺少区域"
 
 about = read_text("menus/update_about", root)
 assert "close_and(function() SHARED.services.update.checkForUpdateInteractive(self) end)" not in about, \

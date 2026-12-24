@@ -45,13 +45,15 @@ for token in (
 ):
     assert token in screen, "pinlock_screen.lua 缺少契约: %s" % token
 
-upd = read("menus/update") + "\n" + read("menus/boot_manage") + "\n" + read("menus/test")
+boot = read("menus/boot_manage")
+maint = read("menus/test")
 for token in (
-    'MB.row(_("密码锁屏")', 'MB.row(_("修改密码")',
+    'MB.group_title(_("锁屏管理"))', 'MB.row(_("密码锁屏")', 'MB.row(_("密码修改")',
     "SHARED.services.pinlock.open_setup(self", 'after_verify = "disable"', 'after_verify = "enable"',
     "syncPinRows()", "pin_row:setValue", "Repaint.setDirty(dialog, Repaint.panel_mode(),",
 ):
-    assert token in upd, "维护管理设备区域缺少 PIN 配置: %s" % token
+    assert token in boot, "插件管理锁屏管理区域缺少 PIN 配置: %s" % token
+assert "pinlock" not in maint, "维护管理仍残留 PIN 锁屏配置"
 
 mb = read("panels/menu_builder")
 assert "function ParamRow:setValue(value)" in mb, "ParamRow 缺少原地更新取值接口"

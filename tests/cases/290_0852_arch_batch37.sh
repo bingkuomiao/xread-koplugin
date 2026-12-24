@@ -57,12 +57,15 @@ assert boot_lines <= BASELINE["boot_manage_lines_max"], f"boot_manage.lua 超过
 assert "function M.setup(deps)" in boot and "function M.show(self)" in boot, "boot_manage 缺少 setup/show"
 assert 'require("xread' not in boot, "boot_manage 不得直接 require xread 内部模块（应依赖注入）"
 for token in ('D.LightControl', 'D.BootTargets', 'SHARED.services.boot.bootTarget(self)',
-              'MB.group_title(_("开机界面"))', 'MB.group_title(_("亮度调节"))'):
+              'MB.group_title(_("开机界面"))', 'MB.group_title(_("休眠管理"))',
+              'MB.group_title(_("锁屏管理"))', 'SHARED.services.pinlock.open_setup(self',
+              'MB.row(_("密码锁屏")', 'MB.row(_("密码修改")',
+              'MB.group_title(_("亮度调节"))'):
     assert token in boot, f"boot_manage 缺少契约: {token}"
-assert '屏保管理' not in boot and 'pinlock.open_setup' not in boot, "boot_manage 仍残留屏保管理区域"
+assert '屏保管理' not in boot, "boot_manage 仍残留屏保管理区域"
 maint = read("menus/test")
-for token in ('SHARED.services.pinlock.open_setup(self', 'SHARED.services.menu_entries.syncWallpapers(self)'):
-    assert token in maint, f"维护管理缺少契约: {token}"
+assert 'SHARED.services.menu_entries.syncWallpapers(self)' in maint, "维护管理缺少壁纸同步"
+assert 'pinlock' not in maint, "维护管理仍残留锁屏管理配置"
 assert 'function api.showBootManage(self) return BootManage.show(self) end' in up, "update 未保留薄入口"
 assert 'MB.group_title(_("开机界面"))' not in up, "update.lua 仍残留插件管理面板体"
 assert 'BootManage = require("xread.menus.boot_manage").setup{' in up, "update 未装配 boot_manage"

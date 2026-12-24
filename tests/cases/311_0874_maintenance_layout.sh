@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-311 0.8.74：更多菜单「测试管理」改名「维护管理」；插件管理屏保管理并入维护管理设备区最上方；插件管理分区间距加大。
+# TC-311 0.8.74：更多菜单「测试管理」改名「维护管理」；维护管理设备区含后端壁纸文件同步；插件管理分区间距加大。
 CASE_ID="311_0874_maintenance_layout"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -27,23 +27,15 @@ for token in (
     'text = _("同步")',
     "MB.ctl_row(wall_label, wall_btn)",
     "SHARED.services.menu_entries.syncWallpapers(self)",
-    'MB.row(_("密码锁屏")',
-    'MB.row(_("修改密码")',
-    "SHARED.services.pinlock.open_setup(self",
-    "syncPinRows()",
-    "Repaint.region_of(pin_row, pin_change_row)",
-    "local device_card = card{ wall_row, pin_row, pin_change_row, open_row, power_row }",
+    "local device_card = card{ wall_row, open_row, power_row }",
 ):
-    assert token in test, "维护管理设备区缺少屏保管理内容: %s" % token
-i_wall = test.index("local wall_label =")
-i_open = test.index("local open_row =")
-i_device = test.index("local device_card =")
-assert i_wall < i_device and i_open < i_device, "屏保管理内容未并入设备卡片"
+    assert token in test, "维护管理设备区缺少背板壁纸同步: %s" % token
+assert 'pinlock' not in test and '密码锁屏' not in test and '修改密码' not in test, "维护管理不应保留锁屏配置"
 
 boot = read("menus/boot_manage")
-assert "屏保管理" not in boot and "wall_label" not in boot and "pinlock.open_setup" not in boot, "插件管理仍残留屏保管理区域"
+assert "屏保管理" not in boot, "插件管理仍残留屏保管理区域"
 assert "local section_gap = Screen:scaleBySize(14)" in boot and "local hint_gap = Screen:scaleBySize(4)" in boot, "插件管理分区间距未加大"
-assert boot.count("VerticalSpan:new{ width = section_gap }") == 3, "插件管理分区标题前未统一使用加大间距"
+assert boot.count("VerticalSpan:new{ width = section_gap }") == 4, "插件管理分区标题前未统一使用加大间距"
 assert "gap_top = Screen:scaleBySize(8)" in boot, "插件管理分区标题上边距未加大"
 
 lj = "/opt/koreader/lib/koreader/luajit"
