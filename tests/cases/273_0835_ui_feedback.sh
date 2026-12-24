@@ -48,7 +48,7 @@ cv = read("book/catalog_view") + read("book/catalog_row")
 assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9" in cv, "普通目录项样式未与高对比边框对齐"
 assert "bordersize = 1, color = border, radius = scaled(6)" in cv, "普通目录项边框状态异常"
 ulayout = read("uikit/layout")
-assert "local gap = scaled(5)" in ulayout, "目录行间距未收紧到 5"
+assert "local gap = scaled(4)" in ulayout, "目录行间距未收紧到 4"
 
 # 7) 呼出菜单区域 1/5 -> 1/4
 assert "h = 1/5, act = 0" not in ui, "仍残留 1/5 呼出区"

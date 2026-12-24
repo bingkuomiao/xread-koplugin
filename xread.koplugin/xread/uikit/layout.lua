@@ -30,7 +30,7 @@ function M.catalog()
     -- 单列列表：一屏 12 章（列表区大小不变，行高比 14 行时更高，章节名更松快）
     local cols = 1
     local rows = 12
-    local gap = scaled(5)
+    local gap = scaled(4)
     local list_h = body_h - 2 * pad - right_header_h - 1
     local row_h = math.max(scaled(30), math.floor(list_h / rows))
     local cell_w = right_w - 2 * pad

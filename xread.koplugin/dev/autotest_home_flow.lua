@@ -1995,22 +1995,24 @@ function M.install(env)
                 mark("flow=test_manage_panel done")
             end)
         elseif flow == "test_manage_power" then
-            -- 验收：测试管理「系统重启退出」行的重启/退出按钮回调
+            -- 验收：测试管理「系统设备管理」行的休眠/重启/退出按钮回调
             UIManager:scheduleIn(6, function()
                 SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1, function()
                     local ui = self._test_manage_ui
-                    local n_r, n_q = 0, 0
-                    local orig_r, orig_q = UIManager.restartKOReader, UIManager.quit
+                    local n_s, n_r, n_q = 0, 0, 0
+                    local orig_s, orig_r, orig_q = UIManager.suspend, UIManager.restartKOReader, UIManager.quit
+                    UIManager.suspend = function() n_s = n_s + 1 end
                     UIManager.restartKOReader = function() n_r = n_r + 1 end
                     UIManager.quit = function() n_q = n_q + 1 end
-                    if ui and ui.restart_btn and ui.exit_btn then
+                    if ui and ui.sleep_btn and ui.restart_btn and ui.exit_btn then
+                        ui.sleep_btn.callback()
                         ui.restart_btn.callback()
                         ui.exit_btn.callback()
                     end
-                    UIManager.restartKOReader, UIManager.quit = orig_r, orig_q
-                    mark(string.format("tm_power has_ui=%s r=%d q=%d",
-                        tostring(ui ~= nil and ui.restart_btn ~= nil and ui.exit_btn ~= nil), n_r, n_q))
+                    UIManager.suspend, UIManager.restartKOReader, UIManager.quit = orig_s, orig_r, orig_q
+                    mark(string.format("tm_power has_ui=%s s=%d r=%d q=%d",
+                        tostring(ui ~= nil and ui.sleep_btn ~= nil and ui.restart_btn ~= nil and ui.exit_btn ~= nil), n_s, n_r, n_q))
                     mark("flow=test_manage_power done")
                     UIManager:quit()
                 end)

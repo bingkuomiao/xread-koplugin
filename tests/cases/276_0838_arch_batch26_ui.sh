@@ -54,7 +54,7 @@ assert "background = Blitbuffer.COLOR_GRAY_D" in seg, "目录右侧底板未加�
 ul = read("uikit/layout")
 cs = ul[ul.index("function M.catalog()"):]
 cs = cs[:cs.index("function M.quick()")]
-assert "local gap = scaled(5)" in cs, "目录项间距未收紧到 5"
+assert "local gap = scaled(4)" in cs, "目录项间距未收紧到 4"
 
 # 3) 书架返回：沿用 home_transition_mode，卡片局部更新走视图刷新模式
 fs = read("uikit/full_shelf_view")

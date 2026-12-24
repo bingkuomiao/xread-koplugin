@@ -14,14 +14,10 @@ function M.setup(env)
     local MenuEntries = Shared.services.menu_entries or {}; Shared.services.menu_entries = MenuEntries
     local LogApi = Shared and Shared.services.settings_log
     -- book_settings 由后装配的 feature_book_settings 挂载，调用时再取，避免 setup 期 nil。
-    -- ---------- 测试管理：服务端连通性 + 前端日志级别 ----------
-    -- 白底圆角分组卡片、行内「左侧粗体标签 + 右侧分段按钮」，选中黑底白字。
-    -- 交互也与设置页一致：点一次生效，再点一次取消（取消 = 回到默认/关闭）。
-    -- 原来这里是「更多面板」式的一列长条，和设置页是两套观感。
-    --
-    -- 两行：
-    --   后端连通测试  [测试]                    点一下开始，再点一下取消
-    --   前端日志级别      [调试][正常][警告]        点一下生效，再点一下取消
+    -- ---------- 测试管理：设备 / 日志两个分区 ----------
+    -- 白底圆角分组卡片、行内「左侧粗体标签 + 右侧分段按钮」，选中黑底白字；
+    -- 交互与设置页一致：点一次生效，再点一次取消。
+    -- 分区：设备（引擎加载进度、系统设备管理）/ 日志（后端连通测试、前端日志级别、前端日志文件）
     local LOG_LEVEL_OPTIONS = {
         { key = "debug",  label = _("调试") },
         { key = "normal", label = _("正常") },
@@ -147,9 +143,10 @@ function M.setup(env)
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
             label_w = label_w, ctl_w = ctl_w,
-            faces = { row = face_row },
+            faces = { group = face_seg, row = face_row },
+            title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(14) },
         }
-        local ctlRow, rowLine = MB.ctl_row, MB.row_line
+        local ctlRow, groupTitle, card = MB.ctl_row, MB.group_title, MB.card
         test_btn = SegButton:new{
             text = _("测试"), width = math.min(ctl_w, Screen:scaleBySize(120)),
             height = seg_h, active = false, callback = runTest,
@@ -377,19 +374,20 @@ function M.setup(env)
         local diag_group = HorizontalGroup:new{ align = "center",
             diag_btn, HorizontalSpan:new{ width = btn_gap }, log_btn }
         local diag_row = ctlRow(_("前端日志文件"), diag_group)
-        local restart_btn = SegButton:new{ text = _("重启"), width = diag_w, height = seg_h, active = false,
+        local power_w = math.max(Screen:scaleBySize(52),
+            math.floor((ctl_w - seg_gap * 2) / 3))
+        local sleep_btn = SegButton:new{ text = _("休眠"), width = power_w, height = seg_h, active = false,
+            callback = function() Safe.safe(function() UIManager:suspend() end) end }
+        local restart_btn = SegButton:new{ text = _("重启"), width = power_w, height = seg_h, active = false,
             callback = function() Safe.safe(function() UIManager:restartKOReader() end) end }
-        local exit_btn = SegButton:new{ text = _("退出"), width = diag_w, height = seg_h, active = false,
+        local exit_btn = SegButton:new{ text = _("退出"), width = power_w, height = seg_h, active = false,
             callback = function() Safe.safe(function() UIManager:quit() end) end }
-        local power_group = HorizontalGroup:new{ align = "center", restart_btn, HorizontalSpan:new{ width = btn_gap }, exit_btn }
-        local power_row = ctlRow(_("系统重启退出"), power_group)
-        local card = FrameContainer:new{
-            bordersize = 1, color = Blitbuffer.COLOR_GRAY_B, radius = 8,
-            padding = 0, margin = 0, background = Blitbuffer.COLOR_WHITE,
-            width = inner_w,
-            VerticalGroup:new{ align = "left", test_row, rowLine(), level_row,
-                rowLine(), open_row, rowLine(), diag_row, rowLine(), power_row },
-        }
+        local power_group = HorizontalGroup:new{ align = "center", sleep_btn,
+            HorizontalSpan:new{ width = seg_gap }, restart_btn,
+            HorizontalSpan:new{ width = seg_gap }, exit_btn }
+        local power_row = ctlRow(_("系统设备管理"), power_group)
+        local device_card = card{ open_row, power_row }
+        local log_card = card{ test_row, level_row, diag_row }
         -- 状态行固定高度：文字变了也不会把整张卡片顶得上下跳
         -- 0.7.69：弹窗内除提示类外一律黑色；状态/级别/路径均用纯黑加粗。
         local HINT_FG = Blitbuffer.COLOR_BLACK
@@ -414,8 +412,10 @@ function M.setup(env)
             dimen = Geom:new{ w = inner_w, h = level_tw:getSize().h }, level_tw,
         }
         body_rows = VerticalGroup:new{ align = "left" }
-        body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(12) }
-        body_rows[#body_rows + 1] = card
+        body_rows[#body_rows + 1] = groupTitle(_("设备"))
+        body_rows[#body_rows + 1] = device_card
+        body_rows[#body_rows + 1] = groupTitle(_("日志"))
+        body_rows[#body_rows + 1] = log_card
         body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
         body_rows[#body_rows + 1] = status_box
         body_rows[#body_rows + 1] = level_box
@@ -525,7 +525,7 @@ function M.setup(env)
                 run_test = runTest, set_level = setLevel,
                 open_progress = open_btn, set_open_progress = setOpenProgress,
                 diag = diag_btn, export_diag = exportDiag,
-                clear_log_btn = log_btn, clear_log = clearLog, restart_btn = restart_btn, exit_btn = exit_btn,
+                clear_log_btn = log_btn, clear_log = clearLog, sleep_btn = sleep_btn, restart_btn = restart_btn, exit_btn = exit_btn,
                 -- 状态行控件（验收用：读「测试」/「导出」后的最终文案）
                 status = status_tw,
                 -- 0.7.97：重复导出不重开面板的回归用例要对比前后 dialog 是否为同一实例

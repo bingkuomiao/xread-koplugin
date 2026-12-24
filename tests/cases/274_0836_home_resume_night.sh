@@ -18,7 +18,7 @@ assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _me
 ul = read("uikit/layout")
 seg = ul[ul.find("function M.catalog()"):]
 seg = seg[:seg.find("function M.quick()")]
-assert "local gap = scaled(5)" in seg, "目录项间距未收紧为 5"
+assert "local gap = scaled(4)" in seg, "目录项间距未收紧为 4"
 cv = read("book/catalog_row")
 for token in (
     "return Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK",
