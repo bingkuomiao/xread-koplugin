@@ -11,7 +11,7 @@ function M.setup(env)
     local Shared = env.SHARED
     local MenuEntries = Shared.services.menu_entries or {}; Shared.services.menu_entries = MenuEntries
     local LogApi = Shared and Shared.services.settings_log
-    -- 测试管理：设备（引擎加载进度、系统设备管理）/ 日志（连通测试、日志级别、日志文件）两分区。
+    -- 维护管理：设备（屏保管理、引擎加载进度、系统设备管理）/ 日志（连通测试、日志级别、日志文件）两分区。
     local LOG_LEVEL_OPTIONS = {
         { key = "debug",  label = _("调试") },
         { key = "normal", label = _("正常") },
@@ -367,7 +367,42 @@ function M.setup(env)
             HorizontalSpan:new{ width = seg_gap }, restart_btn,
             HorizontalSpan:new{ width = seg_gap }, exit_btn }
         local power_row = ctlRow(_("系统设备管理"), power_group)
-        local device_card = card{ open_row, power_row }
+        -- 屏保管理（由插件管理并入）：后端壁纸同步、密码锁屏配置，放在设备区最上方。
+        local wall_label = _("后端壁纸文件")
+        local wall_btn = SegButton:new{
+            text = _("同步"), width = math.min(ctl_w, Screen:scaleBySize(120)),
+            height = seg_h, active = false,
+            callback = function()
+                Repaint.close(dialog)
+                SHARED.services.lifecycle.next_tick(function() SHARED.services.menu_entries.syncWallpapers(self) end)
+            end,
+        }
+        local wall_row = MB.ctl_row(wall_label, wall_btn)
+        local pin_row, pin_change_row
+        local function syncPinRows()
+            local st = SHARED.services.pinlock.ui_state()
+            if pin_row then pin_row:setValue(st.lock_value) end
+            if pin_change_row then pin_change_row:setValue(st.change_value) end
+            if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), Repaint.region_of(pin_row, pin_change_row) or dialog._xread_panel_rect) end
+        end
+        local function after_pin_change(ok)
+            if ok then syncPinRows() end
+        end
+        local pin_state = SHARED.services.pinlock.ui_state()
+        pin_row = MB.row(_("密码锁屏"), pin_state.lock_value, function()
+            local st = SHARED.services.pinlock.ui_state()
+            if not st.has_pin then
+                SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
+            elseif st.lock_enabled then
+                SHARED.services.pinlock.open_setup(self, { after_verify = "disable", on_done = after_pin_change })
+            else
+                SHARED.services.pinlock.open_setup(self, { after_verify = "enable", on_done = after_pin_change })
+            end
+        end, { value_bold = true, arrow = true })
+        pin_change_row = MB.row(_("修改密码"), pin_state.change_value, function()
+            SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
+        end, { value_bold = true, arrow = true })
+        local device_card = card{ wall_row, pin_row, pin_change_row, open_row, power_row }
         local log_card = card{ test_row, level_row, diag_row }
         -- 弹窗提示统一纯黑加粗；状态行高度随文本。
         local HINT_FG = Blitbuffer.COLOR_BLACK
@@ -392,6 +427,10 @@ function M.setup(env)
         body_rows = VerticalGroup:new{ align = "left" }
         body_rows[#body_rows + 1] = groupTitle(_("设备"))
         body_rows[#body_rows + 1] = device_card
+        body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(3) }
+        body_rows[#body_rows + 1] = TextBoxWidget:new{ text = _("从服务器 wallpaper 目录同步屏保图片，并删除本机多余文件。"), face = face_hint, fgcolor = HINT_FG, width = inner_w }
+        body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+        body_rows[#body_rows + 1] = TextBoxWidget:new{ text = _("开启后休眠唤醒需输入数字密码；修改或关闭前需验证当前密码。"), face = face_hint, fgcolor = HINT_FG, width = inner_w }
         body_rows[#body_rows + 1] = groupTitle(_("日志"))
         body_rows[#body_rows + 1] = log_card
         body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(10) }
@@ -479,7 +518,7 @@ function M.setup(env)
             body_rows[#body_rows + 1] = backend_box
         end
         box = MB.card_panel{
-            title = _("测试管理"), rows = body_rows,
+            title = _("维护管理"), rows = body_rows,
             inner_w = inner_w, pad = pad, sh = sh, W = W,
             face_title = face_title, edge = true,
             gap_top = pad,
@@ -502,6 +541,7 @@ function M.setup(env)
                 -- 0.7.97：重复导出不重开面板的回归用例要对比前后 dialog 是否为同一实例
                 dialog = dialog,
                 backend = backend_tw, backend_box = backend_box,
+                wall_btn = wall_btn, pin_row = pin_row, pin_change_row = pin_change_row,
             }
             Autotest.logf("test_manage_open level=%s open_progress=%s",
                 tostring(level), tostring(open_current))

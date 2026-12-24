@@ -24,11 +24,11 @@ assert "(no KOReader crash.log found)" in diag, "找不到 crash.log 时缺少�
 assert "Diag.copyCrashLog(plugin)" in diag, "Diag.export 未调用 crash.log 复制"
 
 update = read("menus/update")
-bootm = read("menus/boot_manage")
-boot = bootm[bootm.index("function M.show(self)"):]
+bootm = read("menus/test")
+boot = bootm[bootm.index("function MenuEntries.showTestManage(self)"):]
 assert 'local wall_label = _("后端壁纸文件")' in boot, "壁纸标签不是纯文本「后端壁纸文件」"
 assert "本机 %d 张" not in boot and "从服务器同步壁纸" not in boot, "壁纸行残留旧文案/括号数量"
-assert "Button:new" in boot and 'text = _("同步")' in boot, "壁纸行缺少右侧「同步」按钮"
+assert "SegButton:new" in boot and 'text = _("同步")' in boot, "壁纸行缺少右侧「同步」按钮"
 assert "SHARED.services.menu_entries.syncWallpapers(self)" in boot, "同步按钮未触发 syncWallpapers"
 
 info = read("panels/info_panel")

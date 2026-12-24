@@ -28,9 +28,10 @@ assert "fullscreen = true" in bsp, "正文设置页未传 fullscreen"
 assert "点右上角 ✕ 或页面空白处关闭。" in bsp, "正文设置页关闭提示未更新"
 
 upd = read("menus/update") + "\n" + read("menus/boot_manage")
-assert 'group_title(_("屏保管理"))' in upd, "插件管理屏保区域未改名屏保管理"
-assert '_("后端壁纸文件")' in upd, "插件管理缺少后端壁纸文件标签"
-assert '_("后端壁纸")' not in upd, "插件管理壁纸标签不应改名"
+maint = read("menus/test")
+assert '屏保管理' not in read("menus/boot_manage"), "插件管理仍残留屏保管理区域"
+assert '_("后端壁纸文件")' in maint, "维护管理缺少后端壁纸文件标签"
+assert '_("后端壁纸")' not in maint, "维护管理壁纸标签不应改名"
 assert "fullscreen = true" in upd, "插件管理未传 fullscreen"
 
 mb = read("panels/menu_builder")

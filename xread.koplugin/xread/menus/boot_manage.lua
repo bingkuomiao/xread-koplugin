@@ -25,7 +25,7 @@ function M.show(self)
         inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
         label_w = label_w, ctl_w = ctl_w,
         faces = { group = face_group, row = face_row, value = face_value },
-        title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(4) },
+        title = { color = Blitbuffer.COLOR_BLACK, gap_top = Screen:scaleBySize(8) },
     }
     local SegButton = SettingRows.segButton(Font:getFace("cfont", 17))
     local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
@@ -36,6 +36,9 @@ function M.show(self)
     }
     local shelf_cur = SHARED.services.settings_log.shelfLayoutMode(self)
     local dialog
+    -- 分区之间留足呼吸间距；卡片与说明文字之间保留紧凑间距。
+    local section_gap = Screen:scaleBySize(14)
+    local hint_gap = Screen:scaleBySize(4)
     local close_self = function() Repaint.close(dialog) end
     local function refreshBootManage(region)
         if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect) end
@@ -64,13 +67,13 @@ function M.show(self)
         items[#items + 1] = r
     end
     rows[#rows + 1] = MB.card(items)
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+    rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
     rows[#rows + 1] = TextBoxWidget:new{
         text = _("选择启动后进入的界面；下次开机生效。"),
         face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
         width = inner_w, alignment = "left",
     }
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+    rows[#rows + 1] = VerticalSpan:new{ width = section_gap }
     rows[#rows + 1] = MB.group_title(_("书架布局"))
     local layout_items, layout_rows, layout_labels, layout_descs = {}, {}, {}, {}
     for _i, opt in ipairs(SHELF_LAYOUT_OPTIONS) do
@@ -95,13 +98,13 @@ function M.show(self)
         layout_items[#layout_items + 1] = r
     end
     rows[#rows + 1] = MB.card(layout_items)
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+    rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
     rows[#rows + 1] = TextBoxWidget:new{
         text = _("选择每页行列布局，修改后立即生效；我的书架与本地书架同时生效。"),
         face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
         width = inner_w, alignment = "left",
     }
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+    rows[#rows + 1] = VerticalSpan:new{ width = section_gap }
     rows[#rows + 1] = MB.group_title(_("休眠管理"))
     local IDLE_OPTIONS = { 0, 1, 5, 15, 30 }
     local function idle_text(minutes)
@@ -144,7 +147,7 @@ function M.show(self)
         end,
         { value_bold = cover_supported, arrow = cover_supported })
     rows[#rows + 1] = MB.card({ idle_row, cover_row })
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+    rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
     rows[#rows + 1] = TextBoxWidget:new{
         text = _("无操作达到设定时间后自动休眠；合盖休眠仅在设备支持时可用。"),
         face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
@@ -185,7 +188,7 @@ function M.show(self)
             return { on = st.on == true, value = st.value }
         end,
     }
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+    rows[#rows + 1] = VerticalSpan:new{ width = section_gap }
     rows[#rows + 1] = MB.group_title(_("亮度调节"))
     rows[#rows + 1] = MB.card({
         HorizontalGroup:new{
@@ -195,60 +198,10 @@ function M.show(self)
             HorizontalSpan:new{ width = hpad },
         },
     })
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
+    rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
     rows[#rows + 1] = TextBoxWidget:new{
         text = light and _("拖动滑块或点击两侧按钮调节前光亮度，点击灯泡可开关前光，立即生效。")
             or _("本机不支持亮度调节。"),
-        face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
-        width = inner_w, alignment = "left",
-    }
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
-    rows[#rows + 1] = MB.group_title(_("屏保管理"))
-    local wall_label = _("后端壁纸文件")
-    local wall_btn = SegButton:new{
-        text = _("同步"), width = math.min(ctl_w, Screen:scaleBySize(120)),
-        height = seg_h, active = false,
-        callback = function()
-            Repaint.close(dialog)
-            SHARED.services.lifecycle.next_tick(function() SHARED.services.menu_entries.syncWallpapers(self) end)
-        end,
-    }
-    rows[#rows + 1] = MB.card({ MB.ctl_row(wall_label, wall_btn) })
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
-    rows[#rows + 1] = TextBoxWidget:new{
-        text = _("从服务器 wallpaper 目录同步屏保图片，并删除本机多余文件。"),
-        face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
-        width = inner_w, alignment = "left",
-    }
-    local pin_row, pin_change_row
-    local function syncPinRows()
-        local st = SHARED.services.pinlock.ui_state()
-        if pin_row then pin_row:setValue(st.lock_value) end
-        if pin_change_row then pin_change_row:setValue(st.change_value) end
-        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), Repaint.region_of(pin_row, pin_change_row) or dialog._xread_panel_rect) end
-    end
-    local function after_pin_change(ok)
-        if ok then syncPinRows() end
-    end
-    local pin_state = SHARED.services.pinlock.ui_state()
-    pin_row = MB.row(_("密码锁屏"), pin_state.lock_value, function()
-        local st = SHARED.services.pinlock.ui_state()
-        if not st.has_pin then
-            SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
-        elseif st.lock_enabled then
-            SHARED.services.pinlock.open_setup(self, { after_verify = "disable", on_done = after_pin_change })
-        else
-            SHARED.services.pinlock.open_setup(self, { after_verify = "enable", on_done = after_pin_change })
-        end
-    end, { value_bold = true, arrow = true })
-    pin_change_row = MB.row(_("修改密码"), pin_state.change_value, function()
-        SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change })
-    end, { value_bold = true, arrow = true })
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
-    rows[#rows + 1] = MB.card({ pin_row, pin_change_row })
-    rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(2) }
-    rows[#rows + 1] = TextBoxWidget:new{
-        text = _("开启后休眠唤醒需输入数字密码；修改或关闭前需验证当前密码。"),
         face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
         width = inner_w, alignment = "left",
     }

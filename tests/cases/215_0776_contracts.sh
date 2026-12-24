@@ -41,15 +41,16 @@ assert "function safeName" in sync and '"[^/\\\\]+$"' in sync, "文件名未清�
 for ui in ("ui/uimanager", "ui/widget/", "xread.panels."):
     assert ui not in sync, "同步模块不应依赖 UI: %s" % ui
 
-# 2) 插件管理页入口：showBootManage 内有按钮，先关面板再触发 syncWallpapers
+# 2) 维护管理页入口：showTestManage 内有按钮，先关面板再触发 syncWallpapers
 assert "function api.showBootManage(self)" in update, "showBootManage 入口不存在"
 assert "function M.show(self)" in bootm, "boot_manage 面板不存在"
-boot = bootm[bootm.index("function M.show(self)"):]
-assert 'local wall_label = _("后端壁纸文件")' in boot, "插件管理页缺少「后端壁纸文件」标签"
-assert 'text = _("同步")' in boot and "Button:new" in boot, "插件管理页缺少右侧「同步」按钮"
-assert "本机 %d 张" not in boot, "壁纸标签仍残留括号数量内容"
-assert "SHARED.services.menu_entries.syncWallpapers(self)" in boot, "按钮未触发 syncWallpapers"
-assert "Repaint.close(dialog)" in boot and "lifecycle.next_tick(function()" in boot, "未先关面板再触发（弹层叠加风险）"
+maint = read("menus/test")
+maint = maint[maint.index("function MenuEntries.showTestManage(self)"):]
+assert 'local wall_label = _("后端壁纸文件")' in maint, "维护管理页缺少「后端壁纸文件」标签"
+assert 'text = _("同步")' in maint and "SegButton:new" in maint, "维护管理页缺少右侧「同步」按钮"
+assert "本机 %d 张" not in maint, "壁纸标签仍残留括号数量内容"
+assert "SHARED.services.menu_entries.syncWallpapers(self)" in maint, "按钮未触发 syncWallpapers"
+assert "Repaint.close(dialog)" in maint and "lifecycle.next_tick(function()" in maint, "未先关面板再触发（弹层叠加风险）"
 # 同步流程：子进程 + 进度 + 结果提示
 assert "function api.syncWallpapers(self)" in wallpaper, "syncWallpapers 流程缺失"
 flow = wallpaper[wallpaper.index("function api.syncWallpapers(self)"):]

@@ -22,7 +22,7 @@ for key, icon in (
     ("系统管理", "ko-reader"),
     ("插件管理", "puzzle"),
     ("缓存管理", "cache"),
-    ("测试管理", "diagnostics"),
+    ("维护管理", "diagnostics"),
     ("关于本机", "info"),
 ):
     assert f'label = _("{key}")' in more, f"更多面板缺少 {key}"
