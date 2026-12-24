@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-245 0.8.8：夜晚模式首页封面残缺/正文穿透修复（夜间整屏切换强制 full 清残影）
+# TC-245 0.8.8：夜晚模式首页封面残缺/正文穿透修复（昼夜切换 full，夜间稳态 [partial]）
 CASE_ID="245_088_night_home_clean"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -17,7 +17,7 @@ assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _me
 rp = read("uikit/repaint")
 for token in (
     "function M.home_transition_mode()",
-    "if night or changed then return M.full_mode() end; return M.transition_mode()",
+    "if changed then return M.full_mode() end; return M.transition_mode()",
     "night = (s and s.night_mode) and true or false",
 ):
     assert token in rp, "repaint.lua 缺少夜间首页清残影契约: %s" % token
@@ -83,7 +83,8 @@ fake_eink = true
 screen.night_mode = false
 assert(R.home_transition_mode() == "[partial]", "日间墨水屏应保持非闪 [partial]，实际=" .. tostring(R.home_transition_mode()))
 screen.night_mode = true
-assert(R.home_transition_mode() == "full", "夜间墨水屏回首页必须 full 清残影，实际=" .. tostring(R.home_transition_mode()))
+assert(R.home_transition_mode() == "full", "日→夜首次切换必须 full 换反色帧，实际=" .. tostring(R.home_transition_mode()))
+assert(R.home_transition_mode() == "[partial]", "夜间稳态回首页应走非闪 [partial]，实际=" .. tostring(R.home_transition_mode()))
 screen.night_mode = false
 assert(R.home_transition_mode() == "full", "夜间→日间切换后的首次上屏必须 full 清残影，实际=" .. tostring(R.home_transition_mode()))
 screen.night_mode = false

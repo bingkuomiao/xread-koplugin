@@ -91,9 +91,9 @@ package.preload["device"] = function() return { hasEinkScreen = function() retur
 package.path = plugin_root .. "/?.lua;" .. package.path
 local R = dofile(repaint_path)
 assert(R.catalog_mode(false) == "[partial]", "日间目录应保持 [partial]")
-assert(R.catalog_mode(true) == "flashpartial", "本书夜晚目录必须 flashpartial 清残影")
+assert(R.catalog_mode(true) == "[partial]", "本书夜晚目录必须非闪 [partial] 清残影")
 screen.night_mode = true
-assert(R.catalog_mode(false) == "flashpartial", "全局夜晚目录必须 flashpartial 清残影")
+assert(R.catalog_mode(false) == "[partial]", "全局夜晚目录必须非闪 [partial] 清残影")
 print("catalog_night_mode_unit=1")
 LUA
 REPAINT_PATH="$(PLUGIN_SRC="$PLUGIN_SRC" python3 -c 'import os, xread_contract as C; print(C.resolve_path("uikit/repaint", os.environ["PLUGIN_SRC"]))')"

@@ -412,7 +412,7 @@ function M.onResume()
         local lc = runtime.shared and runtime.shared.services.lifecycle
         if lc then lc.resume() end
         local plugin, shared = runtime.plugin, runtime.shared
-        if plugin and shared and not shared.open_path and plugin._home_view
+        if plugin and shared and not shared.session.open_path and plugin._home_view
             and not plugin._home_view._miu_closed then
             shared.services.home_ticker.startHomeTicker(plugin, plugin._home_view)
         end

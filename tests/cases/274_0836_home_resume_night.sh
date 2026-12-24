@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-274 0.8.36：目录深度微调 + 工具栏首页直返夜间 full 刷新 + 关于页 SHARED 捕获
+# TC-274 0.8.36：目录深度微调 + 工具栏首页直返夜间非闪 [partial] 刷新 + 关于页 SHARED 捕获
 CASE_ID="274_0836_home_resume_night"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -37,7 +37,7 @@ assert "function M.resume_render(gen, mode_override)" in rp, "resume_render 未�
 assert "local mode = mode_override or M.transition_mode()" in rp, "resume_render 未采用显式模式"
 tb = read("uikit/reader_toolbar")
 assert 'direct == true and label == "首页"' in tb, "工具栏首页直返未标记页面模式"
-assert "Repaint.home_transition_mode()" in tb, "工具栏首页直返未沿用夜间 full"
+assert "Repaint.home_transition_mode()" in tb, "工具栏首页直返未沿用 home_transition_mode"
 assert "Repaint.resume_render(freeze_gen, resume_mode)" in tb, "resume_render 未接收首页刷新模式"
 
 # 3) 关于页安装捕获 SHARED，避免 fetchAboutServerVersion 异步回调 nil 报错
@@ -93,12 +93,12 @@ package.path = plugin_root .. "/?.lua;" .. package.path
 local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
 local g1 = R.suspend_render(1)
 assert(R.resume_render(g1, R.home_transition_mode()) == true, "resume with home mode failed")
-assert(last_mode == "full", "night home resume mode should be full, got " .. tostring(last_mode))
+assert(last_mode == "[partial]", "night home resume mode should be [partial], got " .. tostring(last_mode))
 local g2 = R.suspend_render(1)
 assert(R.resume_render(g2) == true, "resume without override failed")
 assert(last_mode == "[partial]", "generic resume should keep [partial], got " .. tostring(last_mode))
 print("0836_resume_mode=1")
 LUA
-/opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "resume_render 夜间 full 模式测试失败"
+/opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "resume_render 夜间 [partial] 模式测试失败"
 
 case_finish

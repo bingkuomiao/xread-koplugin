@@ -145,7 +145,7 @@ function Toolbar:_activate(action, label, direct)
                 tostring(label or "unknown"), tostring(err))
         end
         if freeze_gen then
-            -- 首页直返在夜间必须沿用 home_transition_mode() 的 full 清残影；
+            -- 首页直返沿用 home_transition_mode()：昼夜切换时 full，夜间稳态 [partial] 非闪清残影；
             -- 通用 resume 模式 [partial]/ui 会覆盖 HomeView.show 已请求的 full。
             local resume_mode = (direct == true and label == "首页")
                 and Repaint.home_transition_mode() or nil

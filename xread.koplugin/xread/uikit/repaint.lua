@@ -91,7 +91,7 @@ function M.night_panel_mode()
     local ok, eink = guard(function() local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true end)
     local forced = os.getenv("XREAD_REPAINT_MODE")
     if not (ok and eink) then return "ui" end
-    return (forced == "ui" or forced == "full") and forced or "flashpartial"
+    return (forced == "ui" or forced == "full") and forced or "[partial]"
 end
 function M.catalog_mode(dark)
     local ok, mode = guard(function()
@@ -153,13 +153,13 @@ function M.transition_mode()
 end
 local _home_night
 function M.home_transition_mode()
-    -- 0.8.8：夜间反色下 [partial] 清不掉日间/正文残影，回首页及昼夜切换必须 full。
+    -- 仅昼夜切换时用 full（换反色帧）；夜间稳态走 [partial]（非 REAGL 映射 GC16、REAGL 映射 GL16_INV+FULL），避免每次回首页白屏闪刷。
     local forced = os.getenv("XREAD_REPAINT_MODE")
     if forced == "full" or forced == "ui" or forced == "partial" or forced == "[partial]" or forced == "fast" then return forced end
     local ok, eink = guard(function() local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true end); if not (ok and eink) then return "ui" end
     local night = false; guard(function() local s = require("device").screen; night = (s and s.night_mode) and true or false end)
     local changed = _home_night ~= nil and _home_night ~= night; _home_night = night
-    if night or changed then return M.full_mode() end; return M.transition_mode()
+    if changed then return M.full_mode() end; return M.transition_mode()
 end
 function M.setDirty(target, mode, region)
     if type(mode) == "function" then

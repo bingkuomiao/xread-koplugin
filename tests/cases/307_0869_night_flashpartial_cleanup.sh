@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-307 0.8.69：夜间残影与目录返回白天闪现修复契约
-# ① 夜间工具栏/目录改用 flashpartial：REAGL 夜间映射 GL16_INV+FULL 更新，非闪清残影；
+# ① 夜间工具栏/目录改用非闪 [partial]：REAGL 映射 GL16_INV+FULL，非 REAGL(PW3) 映射 GC16 非闪更新，不产生白屏闪帧；
 # ② dialog_transition.cancel_pending 同时撤销延迟 dialog.restore，且 skip_final 动作（目录全屏）不再先排旧区恢复；
 # ③ 目录/工具栏返回正文不再用 full，避免夜间先显示白天帧。
 CASE_ID="307_0869_night_flashpartial_cleanup"
@@ -18,7 +18,7 @@ def read(rel): return C.read_text(rel, plugin)
 
 rp = read("uikit/repaint")
 assert "function M.night_panel_mode()" in rp, "缺少夜间非闪强清底模式"
-assert 'and forced or "flashpartial"' in rp, "night_panel_mode 未返回 flashpartial"
+assert 'and forced or "[partial]"' in rp, "night_panel_mode 未返回非闪 [partial]"
 assert "flashpartial = 5" in rp, "Repaint.paint 未登记 flashpartial 合并优先级"
 assert "then return M.night_panel_mode() end" in rp, "目录夜间未走 night_panel_mode"
 assert 'then return "full" end' not in rp.split("function M.catalog_mode(dark)", 1)[1].split("end\nfunction", 1)[0], "目录夜间仍请求 full"
@@ -64,9 +64,9 @@ package.path = plugin_root .. "/?.lua;" .. package.path
 local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
 assert(R.night_panel_mode() == "ui", "非墨水屏夜间面板模式应为 ui")
 fake_eink = true
-assert(R.night_panel_mode() == "flashpartial", "墨水屏夜间面板模式应为 flashpartial")
+assert(R.night_panel_mode() == "[partial]", "墨水屏夜间面板模式应为非闪 [partial]")
 fake_night = true
-assert(R.catalog_mode(true) == "flashpartial", "墨水屏夜间目录应为 flashpartial")
+assert(R.catalog_mode(true) == "[partial]", "墨水屏夜间目录应为非闪 [partial]")
 assert(R.panel_mode() == "[partial]", "管理面板普通 panel_mode 不应被改动")
 print("0869_night_unit=1")
 LUA
