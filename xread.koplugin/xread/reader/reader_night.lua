@@ -98,6 +98,7 @@ function M.bookNightOn(self)
 end
 --- 正文局部夜晚的源色是否需要写成深色：
 --- 全局夜晚靠整屏反色实现，源色只有在「书本地夜晚 ≠ 全局夜晚」时才该写深色。
+function M.visualNightOn(self) return M.globalNightOn() or M.bookNightOn(self) end
 function M.bookNightSourceDark(self)
     return M.bookNightOn(self) ~= M.globalNightOn()
 end

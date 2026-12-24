@@ -70,7 +70,7 @@ package.preload["ui/uimanager"] = function()
     }
 end
 package.preload["xread.core.timer"] = function()
-    return { after = function() return "t" end, cancel = function() end }
+    return { after = function() return "t" end, after_global = function() return "t" end, cancel = function() end }
 end
 package.preload["logger"] = function()
     return { info = function() end, dbg = function() end, warn = function() end }

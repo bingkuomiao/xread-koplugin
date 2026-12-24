@@ -127,6 +127,7 @@ end
 function Toolbar:_activate(action, label, direct)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
     self.action_locked = true
+    if label == "目录" then self._xread_cover_action = true end
     logger.info("[XRead][ReaderToolbar] tapped", tostring(label or "unknown"))
     -- direct=true（首页、设置类面板）先以 repaint=false 摘面板并跳过 after_close；冻屏执行 action，再 resume 一次整体上屏。
     if direct == true and type(action) == "function" then
@@ -334,7 +335,7 @@ function Toolbar:onCloseWidget()
         self._xread_skip_transition = nil
         return
     end
-    DialogTransition.after_close(region, action, "ReaderToolbar")
+    DialogTransition.after_close(region, action, "ReaderToolbar", self._night_dark and Repaint.full_mode() or nil, self._xread_cover_action == true)
 end
 local M = {}
 function M.close()
@@ -389,11 +390,14 @@ function M.show(opts,key)
     live_toolbar=toolbar
     -- 「ui」要等一次完整局部刷新才可见，手感就是慢半拍。默认先用 fast（A2）把内容
     -- 立刻砸到屏上，再在 0.5s 后用 ui 精修一次；清晰度最终一致，但首帧快得多。
-    local rt = tostring((opts or {}).refresh or "fast")
+    local night_dark = (opts and opts.night_dark == true) or false
+    toolbar._night_dark = night_dark
+    local rt = night_dark and Repaint.full_mode() or tostring((opts or {}).refresh or "fast")
     local shown,show_err=Safe.safe(Overlay.show, toolbar, {
         channel = "toolbar",
         commit = false,
         show_mode = rt,
+        repaint_mode = night_dark and rt or nil,
         show_dimen = toolbar.panel_dimen,
     })
     if not shown then

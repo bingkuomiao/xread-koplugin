@@ -87,14 +87,14 @@ function M.panel_mode()
     if ok and eink then return "[partial]" end
     return "ui"
 end
-function M.catalog_mode()
+function M.catalog_mode(dark)
     local ok, mode = guard(function()
         local Device = require("device")
         if not (Device and Device.hasEinkScreen and Device:hasEinkScreen() == true) then
             return "ui"
         end
         local screen = Device.screen
-        if screen and screen.night_mode then return "full" end
+        if dark == true or (screen and screen.night_mode) then return "full" end
         return "[partial]"
     end)
     return ok and mode or "ui"

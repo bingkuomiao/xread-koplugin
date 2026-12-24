@@ -37,7 +37,7 @@ local function current_modal_frame()
     end
     return nil
 end
-function M.after_close(region, action, label)
+function M.after_close(region, action, label, mode, skip_final)
     local token = M.cancel_pending()
     local old = Geometry.rect(region, 3)
     Safe.next_tick(function()
@@ -45,7 +45,7 @@ function M.after_close(region, action, label)
         -- A newer modal may have superseded the pending action, but its
         -- appearance does not erase the old surface's physical ink pixels.
         -- Restore the retired frame even when the action is stale.
-        M.restore(old)
+        M.restore(old, mode)
         if token ~= M.generation then return end
         if type(action) ~= "function" then return end
         -- The next turn follows the retired widget's removal, not an
@@ -61,8 +61,8 @@ function M.after_close(region, action, label)
             -- unless the action navigated to a full-screen page (which calls
             -- cancel_pending(): its own full/clean refresh already covers old).
             Safe.next_tick(function()
-                if token ~= M.generation then return end
-                M.restore(Geometry.union(old, current_modal_frame()))
+                if token ~= M.generation or skip_final then return end
+                M.restore(Geometry.union(old, current_modal_frame()), mode)
             end)
         end)
     end)

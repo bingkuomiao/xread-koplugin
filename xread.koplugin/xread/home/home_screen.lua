@@ -21,6 +21,19 @@ local M = {}
 function M.setup(env)
     local SHARED = env.SHARED
     local api = SHARED.services.home or {}; SHARED.services.home = api
+    local function bookSig(b) if type(b) ~= "table" then return "" end return table.concat({tostring(b.bookUrl or b.name or ""), tostring(b.title or ""), tostring(b.author or ""), tostring(b.durChapterIndex or 0), tostring(b.durChapterTime or 0), tostring(b.progress or 0), tostring(b.totalChapterNum or 0), tostring(b.latestChapterTitle or ""), tostring(b.durChapterNoAt or ""), tostring(b.durChapterNo or ""), tostring(b.chapterTotalNo or "")}, "\1") end
+    local function contentSig(books, page, page_books, hero_book, last_url)
+        local parts = { tostring(#books), tostring(page), tostring(last_url or "") }; for i = 1, #page_books do parts[#parts + 1] = bookSig(page_books[i]) end; parts[#parts + 1] = "H" .. bookSig(hero_book); return table.concat(parts, "\2")
+    end
+    api.homeContentSig = function(self)
+        local ok, sig = Safe.safe(function()
+            local books = self.meta_cache and self.meta_cache:getShelf(nil); books = books and BookFilter.filterReadable(books) or {}; if #books == 0 then return "" end
+            local cols = Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self)); local per_page = cols * ((cols == 3) and 1 or 2); local pages = math.max(1, math.ceil(#books / per_page)); local page = math.max(1, math.min(tonumber(self._home_shelf_page) or 1, pages))
+            local page_books, start_i = {}, (page - 1) * per_page + 1; for i = start_i, math.min(#books, start_i + per_page - 1) do page_books[#page_books + 1] = books[i] end
+            local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", ""); local hero_book = self.meta_cache and self.meta_cache:pickRecent(books, last_url) or books[1]
+            return contentSig(books, page, page_books, hero_book, last_url)
+        end); return ok and sig or nil
+    end
     api.showHome = function(self, page)
         local LC = SHARED.services.lifecycle
         local lscope = LC and LC.acquire("home", "home")
@@ -159,11 +172,10 @@ function M.setup(env)
         seg("covers")
         local miui_books = BookMap.toShelfBooks(page_books, cover_paths)
         seg("data")
-        -- hero = 最近读的书：按最后阅读时间（durChapterTime）挑，没有时间信息的老数据
-        -- 才回退到章节号。用章节号时，上月读到第 500 章的书会一直霸占首页卡片，
-        -- 而昨天读到第 3 章的根本不会出现。
+        -- hero = 最近读的书：优先按最后阅读时间（durChapterTime），无时间信息才回退章节号。
         local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
         local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
+        self._home_content_sig = contentSig(books, page, page_books, hero_book, last_url)
         -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
         if cover_paths[hero_book] == nil then
             local ok_hero_cover, hero_covers = Safe.safe(function()
@@ -216,8 +228,7 @@ function M.setup(env)
         local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
         if nickname == "" then nickname = username end
         if nickname == "" then nickname = _("书友") end
-        -- 顶部连接状态：沿用已知状态，避免「更新」等重建首页时无谓地闪成「连接中」。
-        -- 只有从未探测过（_health_ok==nil）才先显示「连接中」，0.5s 后 health 检查纠正。
+        -- 顶部连接状态：沿用已知状态；只有从未探测过才先显示「连接中」，随后由 health 检查纠正。
         local sync_ready = self._health_ok
         local sync_text = ActivityStatus.statusText(sync_ready)
         -- 同步状态通道的联通标志：此后若有后台操作，「已断开/连接中」会优先于「×中」显示。
@@ -263,8 +274,7 @@ function M.setup(env)
                     Plog.dlog("home_shelf_page", "no_prev_page")
                 end
             end,
-            -- 点「我的书架」标题（含书架页签外的标题文字）→ 进入插件书架页
-            -- 用首页已加载的书架缓存进入，避免首次进入时重复请求失败弹错窗。
+            -- 点「我的书架」标题 → 用首页已加载缓存进入插件书架页，避免重复请求失败弹错窗。
             on_shelf_title = function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end,
             on_quick_panel = function() SHARED.services.shelf.openShelf(self) end,
             on_menu = function() SHARED.services.menu_entries.showMorePanel(self) end,
@@ -303,8 +313,7 @@ function M.setup(env)
                 if miui_books[i] then view:updateBook(miui_books[i].bookId) end
             end,
             function() self._home_covers_busy = false end)
-        -- hero 封面异步补救：不在当前书架页 / 首次打开时缓存还没好，
-        -- 单独拉一张并在完成后只刷新「最近阅读」这一张卡（不动整页）。
+        -- hero 封面异步补救：不在当前书架页/缓存未好时单独拉一张，只刷新最近阅读卡（不动整页）。
         if hero and hero_book and not hero.cover_path
             and self.cover_cache:sourceFor(hero_book) then
             SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h, function(p)
@@ -329,6 +338,5 @@ function M.setup(env)
             end, lscope)
         end
     end
-    -- 首页顶部「已同步」= 服务器连接状态；首页时钟 + 日期定时刷新
 end
 return M

@@ -1994,6 +1994,27 @@ function M.install(env)
                 SHARED.services.menu_entries.showTestManage(self)
                 mark("flow=test_manage_panel done")
             end)
+        elseif flow == "test_manage_power" then
+            -- 验收：测试管理「系统重启退出」行的重启/退出按钮回调
+            UIManager:scheduleIn(6, function()
+                SHARED.services.menu_entries.showTestManage(self)
+                UIManager:scheduleIn(1, function()
+                    local ui = self._test_manage_ui
+                    local n_r, n_q = 0, 0
+                    local orig_r, orig_q = UIManager.restartKOReader, UIManager.quit
+                    UIManager.restartKOReader = function() n_r = n_r + 1 end
+                    UIManager.quit = function() n_q = n_q + 1 end
+                    if ui and ui.restart_btn and ui.exit_btn then
+                        ui.restart_btn.callback()
+                        ui.exit_btn.callback()
+                    end
+                    UIManager.restartKOReader, UIManager.quit = orig_r, orig_q
+                    mark(string.format("tm_power has_ui=%s r=%d q=%d",
+                        tostring(ui ~= nil and ui.restart_btn ~= nil and ui.exit_btn ~= nil), n_r, n_q))
+                    mark("flow=test_manage_power done")
+                    UIManager:quit()
+                end)
+            end)
         elseif flow == "update_tap" then
             -- 回归（v0.6.44）：首页「更新」走网络守卫，但**不该**再弹「正在连接…」
             -- 过程卡（用户要求这个过程提示只在「测试连接」里出现）。

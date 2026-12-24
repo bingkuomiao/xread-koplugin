@@ -1,11 +1,5 @@
 -- xread/host/shelf_ui.lua —— 书架入口的 UI 壳（0.6.286，286-D）。
---
--- 从 main.lua 原样搬出 showMiuiShelfGrid / showBookCatalog：这两个方法只负责
--- 「把数据装进 miui 书架视图」和「书架长按进目录」，不碰开书链路与后台缓存，
--- 也不共享任何模块级可变状态，是 main 里最适合先切出去的一块。
---
--- 依赖全部在本文件 require；只有宿主类 XRead 经 env 传入（方法仍挂在同一个类上）。
--- 两处延时任务改用 core/timer（带 key，重复排会撤旧的一拍），不再裸 scheduleIn。
+-- 仅负责书架视图展示与返回首页收尾；依赖本文件 require，延时任务统一走 core/timer。
 local M = {}
 local Err = require("xread.core.err")
 local _ = require("gettext")
@@ -49,18 +43,21 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
             SHARED.shelf_view = nil
             local home = self._home_view
             if home and not home._miu_closed then
-                -- 首页还在栈里：关书架后直接唤醒它，瞬间回首页。
-                -- 不做 setDirty("all","full")：那会把栈底的文件管理器一起
-                -- 标脏并触发整屏刷新，真机上就是「闪一下 KOReader 页面」。
+                -- 首页还在栈里：关书架直接唤醒；不做整屏 full，避免把文件管理器也标脏闪屏。
                 if shelf and not shelf._miu_closed then
                     guard(function() UIManager:close(shelf) end)
                 end
                 guard(function() SHARED.services.home_ticker.startHomeTicker(self, home) end)
-                Repaint.setDirty(home, "ui")
-                -- 略后再按最新进度重建一次（静默，读者可能已经翻过章）
+                Repaint.setDirty(home, Repaint.home_transition_mode())
+                -- 略后仅当首页可见数据确有变化才重建，纯返回不再二次整屏刷新。
+                local sig_before = self._home_content_sig
                 Timer.after(Timer.key_for(self, "shelf.return_home"), 1.2, function()
-                    if self._opening_book or SHARED.open_path then return end
-                    if self._home_view ~= home or home._miu_closed then return end
+                    if self._opening_book or SHARED.open_path or self._home_view ~= home or home._miu_closed then return end
+                    local sig_fn = SHARED.services.home.homeContentSig
+                    if sig_before and sig_fn then
+                        local ok_s, sig_now = guard(sig_fn, self)
+                        if ok_s and sig_now and sig_now == sig_before then return end
+                    end
                     guard(function() SHARED.services.home.refreshHomeIfOpen(self) end)
                 end)
             else
@@ -95,10 +92,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
             local page_no = tonumber(new_page) or last_page
             local changed = page_no ~= last_page
             last_page = page_no
-            -- 0.6.215：书架翻页后必须把当前页记回插件状态。
-            -- 删除书籍会走 _refreshShelvesAfterRemove -> showBookshelf(self._shelf_page)；
-            -- 旧实现只更新了 miui 内部 page，_shelf_page 永远停在进入书架时那一页，
-            -- 于是删完书重建就落回书架第一页。
+            -- 0.6.215：书架翻页后必须把当前页记回 self._shelf_page，删除后重建才不会落回第一页。
             self._shelf_page = page_no
             if not changed then return end
             if Autotest.enabled() then
@@ -126,8 +120,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         on_swipe_back = returnToHome,
         on_close = function()
             self._shelf_view = nil
-            -- 书架以任何方式关掉（返回键/开书/系统关闭）后，首页心跳要接回来；
-            -- 开书中（_opening_book）由 openBook 自己管，别在这里抢
+            -- 书架以任何方式关闭后首页心跳要接回来；开书中由 openBook 自己管，别在这里抢
             if self._opening_book or SHARED.open_path then return end
             local home = self._home_view
             if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
@@ -137,8 +130,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     SHARED.shelf_view = view
     Perf.mark("shelf_view_show")
     -- 首屏未缓存的封面走后台补，不阻塞书架显示。
-    -- 0.6.274：页范围以视图实际的 perpage / page 为准（视图可能把传入页夹到末页），
-    -- 别再按另一套 layout 猜，否则每页最后一行永远补不到封面。
+    -- 0.6.274：页范围以视图实际的 perpage/page 为准，别再按另一套 layout 猜。
     local layout = Layout.miui_shelf(#books, shelf_mode)
     local cur_page = tonumber(view.page) or tonumber(page) or 1
     local perpage = tonumber(view.perpage) or layout.page_size
@@ -161,8 +153,7 @@ function api.showBookCatalog(self, book, cover_path, page)
     if not cover_path then
         local layout = Layout.shelf(1)
         cover_path = self.cover_cache:pathFor(book, layout.cover_w, layout.cover_h)
-        -- 不在打开目录前同步下载封面：没有本地缓存的书要先卡 8~16s 才出目录。
-        -- 先渲染占位块，目录出来后再在空闲时补一张（下次打开就直接命中）。
+        -- 不在打开目录前同步下载封面：先渲染占位块，目录出来后再空闲补图。
         if not cover_path and self.cover_cache:sourceFor(book) then
             Timer.after(Timer.key_for(self, "shelf.catalog_cover"), 1.5, function()
                 if self._opening_book or SHARED.open_path then return end

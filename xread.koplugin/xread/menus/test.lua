@@ -143,7 +143,6 @@ function M.setup(env)
                 end,
             })
         end
-        -- ---------- 行零件（与设置页同款） ----------
         -- ---------- 行零件（与设置页共用 menu_builder） ----------
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
@@ -378,12 +377,18 @@ function M.setup(env)
         local diag_group = HorizontalGroup:new{ align = "center",
             diag_btn, HorizontalSpan:new{ width = btn_gap }, log_btn }
         local diag_row = ctlRow(_("前端日志文件"), diag_group)
+        local restart_btn = SegButton:new{ text = _("重启"), width = diag_w, height = seg_h, active = false,
+            callback = function() Safe.safe(function() UIManager:restartKOReader() end) end }
+        local exit_btn = SegButton:new{ text = _("退出"), width = diag_w, height = seg_h, active = false,
+            callback = function() Safe.safe(function() UIManager:quit() end) end }
+        local power_group = HorizontalGroup:new{ align = "center", restart_btn, HorizontalSpan:new{ width = btn_gap }, exit_btn }
+        local power_row = ctlRow(_("系统重启退出"), power_group)
         local card = FrameContainer:new{
             bordersize = 1, color = Blitbuffer.COLOR_GRAY_B, radius = 8,
             padding = 0, margin = 0, background = Blitbuffer.COLOR_WHITE,
             width = inner_w,
             VerticalGroup:new{ align = "left", test_row, rowLine(), level_row,
-                rowLine(), open_row, rowLine(), diag_row },
+                rowLine(), open_row, rowLine(), diag_row, rowLine(), power_row },
         }
         -- 状态行固定高度：文字变了也不会把整张卡片顶得上下跳
         -- 0.7.69：弹窗内除提示类外一律黑色；状态/级别/路径均用纯黑加粗。
@@ -520,7 +525,7 @@ function M.setup(env)
                 run_test = runTest, set_level = setLevel,
                 open_progress = open_btn, set_open_progress = setOpenProgress,
                 diag = diag_btn, export_diag = exportDiag,
-                clear_log_btn = log_btn, clear_log = clearLog,
+                clear_log_btn = log_btn, clear_log = clearLog, restart_btn = restart_btn, exit_btn = exit_btn,
                 -- 状态行控件（验收用：读「测试」/「导出」后的最终文案）
                 status = status_tw,
                 -- 0.7.97：重复导出不重开面板的回归用例要对比前后 dialog 是否为同一实例

@@ -70,7 +70,9 @@ function M.setup(env)
             end,
         }
         self._catalog_view = view
-        local mode = Repaint.catalog_mode()
+        local tb = SHARED.services.toolbar_ui; local dark = false
+        guard(function() dark = tb and tb.visualNightOn and tb.visualNightOn(self) == true end)
+        local mode = Repaint.catalog_mode(dark)
         Overlay.show(view, { channel = "catalog", commit = false, show_mode = mode, repaint_mode = mode })
         Perf.finish("catalog_open", "chapters=" .. tostring(#(chapters or {})))
         return view
@@ -82,9 +84,7 @@ function api.showReaderCatalog(self, page, order)
         Plog.dlog("catalog", "dedupe open")
         return
     end
-    -- 跳章切文档期间：目录只是等新文档就绪的遮罩，缓存轮询/翻页回调会重建它。
-    -- onCloseDocument 此时把 SHARED.txt_path 清成 nil，下面的守卫会误判成
-    -- 「从别处打开的普通文件」，闪一下「请从书架打开书籍」。切换期间静默跳过。
+    -- 跳章切文档期间：目录只是等新文档就绪的遮罩；SHARED.txt_path 暂时为空时静默跳过。
     if self._switch_overlay then return end
     local doc = self.ui.document
     if not doc or not doc.file then return end
@@ -145,8 +145,7 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
         return
     end
     self._catalog_jump_key, self._catalog_jump_at = _jump_key, _jump_now
-    -- 跳过逻辑失去意义反而违背用户意图——点「第一卷 紫霞宗」却跳到第一章正文。
-    -- 现在卷标题本身也是一章：有正文就显示正文，无正文就显示标题占位，绝不改落点。
+    -- 卷标题本身也是一章：有正文显示正文，无正文显示标题占位，绝不改落点。
     if os.getenv("XREAD_DIAG") == "1" then
         print(string.format("[XREAD_DIAG] catalog_tap i=%s total=%s title=%s cur=%s",
             tostring(i), tostring(chapters and #chapters),
@@ -155,25 +154,21 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
     Plog.dlogd("catalog_tap", "i=%s total=%s title=%s cur=%s",
         tostring(i), tostring(chapters and #chapters),
         tostring(chapters and chapters[i] and chapters[i].title), tostring(SHARED.index))
-    -- 真机反馈：在当前章第一页打开目录、双击当前章，屏幕会黑一下并重新加载一遍
-    -- （漫画更明显：要重新解析整个 CBZ）。同一份文档里跳章本来只是 GotoPage 的事。
+    -- 真机反馈：当前章双击会黑一下并重载（漫画要重解 CBZ）；同文档内跳章只需 GotoPage。
     do
         local ui = self.ui
         local df = tonumber(SHARED.doc_first)
         local dl = tonumber(SHARED.doc_last)
         local same_doc = ui and ui.document and ui.document.file
             and SHARED.txt_path == ui.document.file
-        -- 同章也算：用户双击的正是当前章时，重新解析一遍文档纯属白等
-        -- （漫画要重新打开整个 CBZ），定位到章首即可。
+        -- 同章也算：用户双击的正是当前章，重解文档纯属白等，定位到章首即可。
         if same_doc and df and dl and i >= df and i <= dl then
             local page
             local cl = SHARED.comic_layout
             if type(cl) == "table" and #cl > 0 then
                 page = select(1, ComicLayout.rangeOf(cl, i))
             else
-                -- 原生 toc 第一条是 HTML <title> 生成的无内容条目，真实章节从第二条起，
-                -- 于是「点目录第151章」会定位到第150章的起始页（用户实测）。
-                -- 用过滤空标题后的条目表，下标才与章节号对齐。
+                -- 原生 toc 第一条常为 HTML <title> 空条目；过滤空标题后下标才与章节号对齐。
                 local entries = xreadTocEntries(ui)
                 local k = (tonumber(i) or 0) - (tonumber(df) or 1) + 1
                 local entry = entries and entries[k] or nil
@@ -194,8 +189,7 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
         end
     end
     if self._switch_overlay and self._switch_overlay ~= view then
-        -- 纯关闭且紧接着就要进入换章冻结。裸 close 会被兜底成整屏 partial，
-        -- 把底下的旧正文先画出来一帧再冻结 —— 用户看到的就是「闪一下再跳章」。
+        -- 纯关闭且紧接着进入换章冻结；裸 close 会被兜底成整屏 partial，露出旧正文一帧。
         guard(function() Overlay.close(self._switch_overlay, { channel = "catalog" }) end)
     end
     self._switch_overlay = view

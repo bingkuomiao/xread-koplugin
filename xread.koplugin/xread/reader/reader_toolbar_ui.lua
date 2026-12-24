@@ -43,6 +43,7 @@ function M.setup(env)
     local SHARED = env.SHARED
     SHARED.services.page_mode = api
     SHARED.services.toolbar_ui = ui_api
+    ui_api.visualNightOn = function(self) return Night.visualNightOn(self) end
     local BOOK_DIR = Paths.bookDir()  -- 0.6.253：路径走单例，不再吃 env 透传
     local fileSize = env.fileSize
     local BackendProbe = env.BackendProbe
@@ -104,6 +105,7 @@ ui_api.showMiuiToolbar = function(self)
         end
     end)
     local opts = buildMiuiToolbarOptions(self, book, chapters, index, font_size)
+    opts.night_dark = Night.visualNightOn(self) == true
     local panel, err = ReaderToolbar.show(opts, "xread-" .. tostring(SHARED.open_path or "reader"))
     Perf.finish("quick_panel", "ok=" .. tostring(panel ~= nil))
     if not panel then
@@ -167,7 +169,7 @@ ui_api.showMiuiToolbar = function(self)
     SHARED._panel_just_opened = true; Timer.next_tick(function() SHARED._panel_just_opened = nil end)
     -- 首帧用 fast（A2）抢时间，0.45s 后再用 ui 局部刷新把文字精修一遍
     Timer.fire("toolbar_ui", 0.45, function()
-        if not (panel and panel.panel_dimen) or panel.closed then return end
+        if not (panel and panel.panel_dimen) or panel.closed or panel._night_dark then return end
         guard(function()
             UIManager:setDirty(panel, function() return "ui", panel.panel_dimen end)
         end)
