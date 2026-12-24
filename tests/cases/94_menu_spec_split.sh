@@ -78,7 +78,7 @@ print("menu_spec_split=1 methods=25 modules=%d" % len(modules))
 PY
 [ "$?" -eq 0 ] || fail "菜单规格拆分契约未通过"
 
-for f in "$PLUGIN_SRC"/xread/feature/feature_menus.lua "$PLUGIN_SRC"/xread/menus/*.lua; do
+for f in $(xread_src feature/feature_menus menus/more menus/update menus/test menus/server menus/account menus/cache menus/settings); do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$f]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done

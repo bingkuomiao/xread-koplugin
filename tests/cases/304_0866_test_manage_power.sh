@@ -22,7 +22,7 @@ assert 'UIManager:restartKOReader()' in t, "重启按钮未调用 restartKOReade
 assert 'UIManager:quit()' in t, "退出按钮未调用 quit"
 assert 'sleep_btn = sleep_btn, restart_btn = restart_btn, exit_btn = exit_btn' in t, "验收未暴露休眠/重启/退出按钮"
 assert 'groupTitle(_("设备"))' in t and 'groupTitle(_("日志"))' in t, "测试管理未分成设备/日志两区"
-assert 'card{ open_row, power_row }' in t and 'card{ test_row, level_row, diag_row }' in t, "两分区行归属错误"
+assert 'local device_card = card{ wall_row, open_row, power_row }' in t and 'card{ test_row, level_row, diag_row }' in t, "两分区行归属错误"
 assert 'MB.card' in t and 'faces = { group = face_seg, row = face_row }' in t, "两分区未复用缓存管理卡片/分区标题样式"
 assert '系统重启退出' not in t, "仍残留旧标题系统重启退出"
 print("test_manage_power_static=PASS")

@@ -53,10 +53,10 @@ t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="ut
 assert 'BASELINE["dep_edges_max"]' in t58, "58 依赖边棘轮未收紧到 675"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/core/plugin_host.lua", "xread/feature/feature_quick_actions.lua",
-            "xread/quick/local_index.lua", "xread/quick/local_books.lua",
-            "xread/quick/close.lua", "xread/quick/reading_ops.lua", "xread/quick/reader_page.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)],
+for rel in ("main", "core/plugin_host", "feature/feature_quick_actions",
+            "quick/local_index", "quick/local_books",
+            "quick/close", "quick/reading_ops", "quick/reader_page"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch12_0821=1 quick_to_book=0")

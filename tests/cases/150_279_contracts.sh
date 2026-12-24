@@ -30,7 +30,7 @@ shelf = read("uikit/full_shelf_view")
 assert "Pager.footer(" in shelf, "书架没走 pager"
 assert '"‹"' not in shelf and '"›"' not in shelf, "书架仍在自己画箭头"
 assert "Tokens.tf(\"grid.pager\")" not in shelf, "书架的页码文案没进 pager"
-for rel in ("xread/home/home_view.lua", "xread/uikit/full_shelf_view.lua"):
+for rel in ("home/home_view", "uikit/full_shelf_view"):
     t = read(rel)
     assert "math.floor(Screen:getWidth() * 0.20)" not in t, f"{rel} 仍在自算箭头宽度"
 
@@ -48,12 +48,12 @@ assert "Prims.cover(" in fs, "书架没走 Prims.cover"
 assert "RoundedImage:new" not in fs, "书架仍在自建圆角封面容器"
 
 # ---------- ③ 旧版书架彻底删除 ----------
-assert not __import__("xread_contract").resolve_path("xread/shelf_grid.lua", root).exists(), "shelf_grid.lua 仍在包里"
-for rel in ("xread/book/bookshelf_view.lua", "xread/cache/cover_pipeline.lua", "xread/feature/feature_home.lua",
-            "xread/home/home_screen.lua", "main.lua"):
+assert not __import__("xread_contract").resolve_path("shelf_grid", root).exists(), "shelf_grid.lua 仍在包里"
+for rel in ("book/bookshelf_view", "cache/cover_pipeline", "feature/feature_home",
+            "home/home_screen", "main"):
     t = read(rel)
     assert "shelf_grid" not in t.replace("旧版书架（shelf_grid.lua）已删除", "") \
-        .replace("旧版书架视图（xread/shelf_grid.lua）已删除", "") \
+        .replace("旧版书架视图（shelf_grid）已删除", "") \
         .replace("Layout.shelf_grid", ""), f"{rel} 仍引用 shelf_grid"
     assert "GridShelf." not in t, f"{rel} 仍调 GridShelf"
 assert "XREAD_SHELF_LEGACY" not in read("book/bookshelf_view"), "旧版回退开关仍在"

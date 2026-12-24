@@ -56,7 +56,7 @@ qa = read("feature/feature_quick_actions")
 assert qa.count("on_swipe_back = function()") >= 1 and "self._local_back" in qa, \
     "本地书架退回首页回调丢失"
 # 0.6.279：旧版书架（shelf_grid.lua / showShelfGrid）已删除，只剩 miui 整页书架一条路
-assert not __import__("xread_contract").resolve_path("xread/shelf_grid.lua", root).exists(), "旧版书架文件仍在包里"
+assert not __import__("xread_contract").resolve_path("shelf_grid", root).exists(), "旧版书架文件仍在包里"
 cp = read("cache/cover_pipeline")
 assert "function XRead:showShelfGrid" not in cp, "showShelfGrid 入口未删除"
 assert "XREAD_SHELF_LEGACY" not in read("book/bookshelf_view"), "旧版回退开关仍在"

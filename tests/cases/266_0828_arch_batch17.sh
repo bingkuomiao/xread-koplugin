@@ -17,9 +17,9 @@ prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").r
 
 # 1) 两组新服务显式注册，旧 XRead 方法定义清零
 services = {
-    "xread/quick/reading_ops.lua": ("reading_ops", ["showReadingStats", "changeFontSize", "changeLineSpacing",
+    "quick/reading_ops": ("reading_ops", ["showReadingStats", "changeFontSize", "changeLineSpacing",
         "jumpChapter", "jumpToChapter", "reloadCurrent", "refreshCurrentChapter", "syncProgress", "switchBookSource"]),
-    "xread/quick/local_books.lua": ("local_books", ["openLocalBook", "_installLocalExitHome", "localShelfBook",
+    "quick/local_books": ("local_books", ["openLocalBook", "_installLocalExitHome", "localShelfBook",
         "saveLocalCover", "showLocalBooks", "confirmDeleteLocalBook"]),
 }
 for rel, (svc, old_methods) in services.items():
@@ -30,7 +30,7 @@ for rel, (svc, old_methods) in services.items():
         assert f"function api.{name}(" in t, f"{rel} 缺少服务实现 api.{name}"
 
 # 2) 全仓不再出现旧方法式调用（含 dev/）
-old_names = tuple(services["xread/quick/reading_ops.lua"][1] + services["xread/quick/local_books.lua"][1])
+old_names = tuple(services["quick/reading_ops"][1] + services["quick/local_books"][1])
 pat = re.compile(r"[A-Za-z_][A-Za-z0-9_]*:(?:" + "|".join(old_names) + r")\s*\(")
 for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧方法式调用"
@@ -60,15 +60,15 @@ assert "function api._bgFetchChapters(self, book, delay, refresh)" in bg
 assert "function api.startCacheMore(self, count)" in bg
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/115"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/quick/reading_ops.lua", "xread/quick/local_books.lua",
-            "xread/reader/reader_toolbar_ui.lua", "xread/home/home_screen.lua",
-            "xread/quick/reader_page.lua", "xread/feature/cache/download.lua",
+for rel in ("main", "quick/reading_ops", "quick/local_books",
+            "reader/reader_toolbar_ui", "home/home_screen",
+            "quick/reader_page", "feature/cache/download",
             "dev/autotest_flows.lua", "dev/autotest_home_flow.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch17_0828=1 xread_methods<=115 edges<=675 services=16")
 PY

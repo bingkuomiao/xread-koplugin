@@ -61,8 +61,8 @@ print("p_282_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.282 结构契约未通过"
 
-for f in xread/core/plog.lua xread/home/cards.lua xread/home/cards_hero.lua xread/home/layout.lua xread/home/events.lua xread/home/home_view.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in core/plog home/cards home/cards_hero home/layout home/events home/home_view; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

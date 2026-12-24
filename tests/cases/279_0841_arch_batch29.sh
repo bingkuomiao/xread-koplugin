@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 ob = read("session/open_book")
 oc = read("session/open_chapter")
@@ -82,13 +82,13 @@ for name in names:
     assert ("\x27%s\x27" % name) in t58, "58 下沉登记缺少 %s" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/session/open_book.lua", "xread/session/open_chapter.lua",
-            "xread/home/hero_info.lua", "xread/home/home_screen.lua",
-            "xread/host/shelf_ui.lua", "xread/quick/landing.lua",
-            "xread/quick/reading_ops.lua", "xread/session/prefetch.lua",
-            "xread/host/catalog.lua", "dev/autotest_boot.lua",
-            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("session/open_book", "session/open_chapter",
+            "home/hero_info", "home/home_screen",
+            "host/shelf_ui", "quick/landing",
+            "quick/reading_ops", "session/prefetch",
+            "host/catalog", "dev/autotest_boot.lua",
+            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch29_0841=1 xread_methods<=32 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2

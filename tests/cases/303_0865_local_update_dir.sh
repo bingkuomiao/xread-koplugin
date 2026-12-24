@@ -10,7 +10,7 @@ from xread_contract import read_text
 root = Path(sys.argv[1])
 paths = read_text("core/paths", root)
 assert 'function M.updateLocalDir() return M.updateDir() .. "/local" end' in paths, "Paths 缺少 updateLocalDir"
-main = (root / "main.lua").read_text()
+main = __import__("xread_contract").resolve_path("main", root).read_text()
 assert "util.makePath(Paths.updateLocalDir())" in main, "启动未自动创建 update/local"
 pkg = read_text("menus/updater_package", root)
 seg = pkg[pkg.index("function Updater:findLocalPackages()"):pkg.index("function Updater:checkLocal()")]

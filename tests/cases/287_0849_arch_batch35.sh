@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 main = read("main")
 assert "function XRead:_openHtmlSeamless(" not in main
@@ -27,7 +27,7 @@ assert "api.showHome = function(self, page)" in hs
 assert hs.count("SHARED.services.home.showHome(self, page)") >= 2
 assert "self:showHome(" not in hs
 
-for rel in ("xread/feature/cache/comic_open.lua", "xread/session/open_chapter.lua"):
+for rel in ("feature/cache/comic_open", "session/open_chapter"):
     t = read(rel)
     assert "self:_openHtmlSeamless(" not in t, rel + " 仍调用旧入口"
     assert "SHARED.services.open_html.open(self, path, after_open)" in t, rel + " 未走 open_html 服务"
@@ -62,12 +62,12 @@ for name in ("showHome", "_openHtmlSeamless"):
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/home/home_screen.lua", "xread/feature/feature_home.lua",
-            "xread/feature/cache/comic_open.lua", "xread/session/open_chapter.lua",
-            "xread/feature/cache/remove.lua", "xread/host/shelf_ui.lua",
-            "xread/menus/update.lua", "xread/quick/close.lua",
-            "dev/autotest_boot.lua", "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "home/home_screen", "feature/feature_home",
+            "feature/cache/comic_open", "session/open_chapter",
+            "feature/cache/remove", "host/shelf_ui",
+            "menus/update", "quick/close",
+            "dev/autotest_boot.lua", "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch35_0849=1 xread_methods<=7 edges<=674 services=%d lines=%d" % (len(svc), lines))
 PY

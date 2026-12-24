@@ -95,6 +95,8 @@ for script in "${scripts[@]}"; do
     id="$(basename "$script" .sh)"
     if [ "$RESUME" -eq 1 ] && grep -q "^$id	PASS$" "$STATE_FILE" 2>/dev/null; then
         echo "---- $id ---- (resume: 已 PASS，跳过)"
+        # 续跑的 SUMMARY 也保留已跳过用例，保证报告能反映全量 308 条而非只列本次重跑子集。
+        printf '| %s | PASS | 续跑跳过（已 PASS） | - |\n' "$id" >> "$RUN_DIR/SUMMARY.md"
         continue
     fi
     echo "---- $id ----"
@@ -125,11 +127,16 @@ for script in "${scripts[@]}"; do
     shot="-"
     [ -f "$RUN_DIR/$id.png" ] && shot="[$id.png]($id.png)"
     if [ "$RESUME" -eq 1 ]; then
+        # 同用例只保留最新结果：失败用例续跑通过后必须替换旧 FAIL 行，
+        # 否则 full.tsv 同时留 FAIL/PASS，续跑状态计数与“未过”列表都会失真。
+        _tmp_state="${STATE_FILE}.tmp.$$"
+        awk -F '\t' -v id="$id" '$1 != id' "$STATE_FILE" > "$_tmp_state" 2>/dev/null || true
         if [ "$status" = "PASS" ] && [ "$rc" -eq 0 ]; then
-            printf '%s\tPASS\n' "$id" >> "$STATE_FILE"
+            printf '%s\tPASS\n' "$id" >> "$_tmp_state"
         else
-            printf '%s\tFAIL\t%s\n' "$id" "$detail" >> "$STATE_FILE"
+            printf '%s\tFAIL\t%s\n' "$id" "$detail" >> "$_tmp_state"
         fi
+        mv "$_tmp_state" "$STATE_FILE"
     fi
     if [ "$status" = "PASS" ] && [ "$rc" -eq 0 ]; then
         PASS=$((PASS+1))

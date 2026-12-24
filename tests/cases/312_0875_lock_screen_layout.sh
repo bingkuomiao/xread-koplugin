@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 boot = read("menus/boot_manage")
 for token in (
@@ -30,13 +30,13 @@ assert boot.index('MB.group_title(_("休眠管理"))') < boot.index('MB.group_ti
 assert boot.index('MB.group_title(_("锁屏管理"))') < boot.index('MB.row(_("密码锁屏")') < boot.index('MB.row(_("密码修改")'), "锁屏管理行顺序不对"
 
 maint = read("menus/test")
-assert 'local wall_label = _("后端壁纸文件")' in maint and "SHARED.services.menu_entries.syncWallpapers(self)" in maint, "维护管理缺少后端壁纸文件同步"
+assert 'local wall_label = _("后端壁纸文件")' in maint and "Shared.services.menu_entries.syncWallpapers(self)" in maint, "维护管理缺少后端壁纸文件同步"
 assert 'local device_card = card{ wall_row, open_row, power_row }' in maint, "维护管理设备卡未仅保留壁纸同步"
 assert "pinlock" not in maint and '密码锁屏' not in maint and '修改密码' not in maint and '密码修改' not in maint, "维护管理仍残留锁屏管理内容"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/test.lua", "xread/menus/boot_manage.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/test", "menus/boot_manage", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0875_lock_screen_layout=1")

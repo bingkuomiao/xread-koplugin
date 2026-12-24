@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 cv = read("book/catalog_view")
 row = read("book/catalog_row")
 
@@ -49,8 +49,8 @@ for name, b in borders.items():
     assert abs(b - vals["panel"]) >= 60, "%s 边框与底板色差不足" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("book/catalog_view", "book/catalog_row", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("catalog_colors_0850=1 states=5 borders=1 panel=0xDD")
 PY

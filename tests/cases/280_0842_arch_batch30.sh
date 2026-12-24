@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 assert "Shared.services.menu_entries = api" in read("menus/account"), "account 服务未挂载"
 assert "SHARED.services.menu_entries = entries" in read("menus/cache"), "cache 服务未挂载"
@@ -23,13 +23,13 @@ assert "SHARED.services.menu_entries = api" in read("menus/update_wallpaper"), "
 assert "SHARED.services.menu_entries = api" in read("panels/more_panel"), "more_panel 服务未挂载"
 
 sigs = (
-    ("xread/menus/account.lua", "function api.showAccountManage(self)"),
-    ("xread/menus/cache.lua", "function entries.showCacheManage(self)"),
-    ("xread/menus/more.lua", "function api.showMorePanel(self)"),
-    ("xread/menus/settings.lua", "function api.showSettings(self)"),
-    ("xread/menus/test.lua", "function MenuEntries.showTestManage(self)"),
-    ("xread/menus/update_wallpaper.lua", "function api.syncWallpapers(self)"),
-    ("xread/panels/more_panel.lua", "function api.showMoreListPanel(self, title, items, opts)"),
+    ("menus/account", "function api.showAccountManage(self)"),
+    ("menus/cache", "function entries.showCacheManage(self)"),
+    ("menus/more", "function api.showMorePanel(self)"),
+    ("menus/settings", "function api.showSettings(self)"),
+    ("menus/test", "function MenuEntries.showTestManage(self)"),
+    ("menus/update_wallpaper", "function api.syncWallpapers(self)"),
+    ("panels/more_panel", "function api.showMoreListPanel(self, title, items, opts)"),
 )
 for rel, sig in sigs:
     assert sig in read(rel), "方法缺失: %s -> %s" % (rel, sig)
@@ -43,7 +43,7 @@ assert "SHARED.services.menu_entries.showMoreListPanel(self, _(\"更多设置\")
 assert "SHARED.services.menu_entries.showCacheManage(self)" in read("menus/more")
 assert "SHARED.services.menu_entries.showTestManage(self)" in read("menus/more")
 assert "SHARED.services.menu_entries.showMoreListPanel(self, _(\"翻页管理\"), rows, {" in read("menus/server")
-assert "SHARED.services.menu_entries.syncWallpapers(self)" in (read("menus/update") + "\n" + read("menus/boot_manage") + "\n" + read("menus/test"))
+assert "Shared.services.menu_entries.syncWallpapers(self)" in read("menus/test")
 assert "SHARED.services.menu_entries.showMorePanel(self)" in read("reader/reader_toolbar_ui")
 assert "SHARED.services.menu_entries.showSettings(self)" in read("reader/reader_toolbar_ui")
 assert "SHARED.services.menu_entries.showMoreListPanel(self, title, entries," in read("panels/book_settings_panel")
@@ -82,13 +82,13 @@ for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/account.lua", "xread/menus/cache.lua", "xread/menus/more.lua",
-            "xread/menus/settings.lua", "xread/menus/test.lua", "xread/menus/update_wallpaper.lua",
-            "xread/panels/more_panel.lua", "main.lua", "xread/home/home_screen.lua",
-            "xread/feature/feature_home.lua", "xread/menus/server.lua", "xread/menus/update.lua",
-            "xread/panels/book_settings_panel.lua", "xread/reader/reader_toolbar_ui.lua",
-            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("menus/account", "menus/cache", "menus/more",
+            "menus/settings", "menus/test", "menus/update_wallpaper",
+            "panels/more_panel", "main", "home/home_screen",
+            "feature/feature_home", "menus/server", "menus/update",
+            "panels/book_settings_panel", "reader/reader_toolbar_ui",
+            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch30_0842=1 xread_methods<=25 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2

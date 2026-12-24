@@ -21,6 +21,14 @@ for key in sys.argv[2:]:
     print(resolve_path(key, base))
 PY
 }
+xread_rel() {
+    python3 - "$@" <<'PY'
+import sys
+from xread_contract import resolve_rel
+for key in sys.argv[1:]:
+    print(resolve_rel(key))
+PY
+}
 if [ -f "$PLUGIN_SRC/_meta.lua" ]; then
     _xread_ver="$(sed -n 's/.*version *= *"\([^"]*\)".*/\1/p' "$PLUGIN_SRC/_meta.lua" | head -1)"
     export XREAD_VERSION="$_xread_ver"

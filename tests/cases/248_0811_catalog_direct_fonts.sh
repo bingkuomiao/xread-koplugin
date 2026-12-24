@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 ui = read("reader/reader_toolbar_ui")
 assert '{ icon = "toc", label = _("目录"), direct = true' in ui, "目录入口未走 direct 直达"
@@ -38,7 +38,7 @@ for needle in ('Font:getFace("cfont", 24)', 'Font:getFace("cfont", 17)',
                'Font:getFace("cfont", 19)', 'Font:getFace("cfont", 18)'):
     assert needle in pm, "更多子页度量字号未放大: %s" % needle
 
-for rel in ("xread/menus/cache.lua", "xread/menus/test.lua"):
+for rel in ("menus/cache", "menus/test"):
     src = read(rel)
     assert 'SettingRows.segButton(Font:getFace("cfont", 17))' in src or \
         'face_seg = Font:getFace("cfont", 17)' in src, "分段按钮字号未放大: " + rel
@@ -46,10 +46,10 @@ upd_seg = read("menus/update") + read("menus/update_about") + read("menus/boot_m
 assert 'SettingRows.segButton(Font:getFace("cfont", 17))' in upd_seg, "更新/开机管理分段按钮字号未放大"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/tokens.lua", "xread/uikit/pager.lua", "xread/book/catalog_view.lua",
-            "xread/reader/reader_toolbar_ui.lua", "xread/panels/panel_metrics.lua",
-            "xread/menus/cache.lua", "xread/menus/test.lua", "xread/menus/update.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("uikit/tokens", "uikit/pager", "book/catalog_view",
+            "reader/reader_toolbar_ui", "panels/panel_metrics",
+            "menus/cache", "menus/test", "menus/update"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0811_catalog_direct_fonts=1")

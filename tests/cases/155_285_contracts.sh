@@ -62,7 +62,7 @@ for gone in (
     'autotest == "shelfback"', 'autotest == "opentime"', 'autotest == "progressbar"',
     'XREAD_AUTOTEST_ONCE', 'XREAD_AUTOTEST_DELAY',
 ):
-    assert gone not in main, f"验收分发又搬回 main.lua 了：{gone}"
+    assert gone not in main, f"验收分发又搬回 main 了：{gone}"
 
 # init 长度棘轮：0.6.284 为 482 行（含 370 行验收分发），0.6.285 实测 107 行
 m = re.search(r'\nfunction XRead:init\(\)\n(.*?)\nend\n', main, re.S)

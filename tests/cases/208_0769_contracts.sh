@@ -46,7 +46,7 @@ pr = chunk(mbld, "function ParamRow:init", "function ParamRow:onTap")
 assert re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_BLACK", pr), "参数行取值未改纯黑"
 assert not re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_GRAY", pr), "参数行取值仍是灰色"
 
-for rel in ("xread/menus/settings.lua", "xread/panels/book_settings_panel.lua"):
+for rel in ("menus/settings", "panels/book_settings_panel"):
     s = read(rel)
     assert "title = { color = Blitbuffer.COLOR_BLACK" in s, "%s 分组标题未改纯黑" % rel
     assert "value = { color = Blitbuffer.COLOR_BLACK" in s, "%s 取值未改纯黑" % rel
@@ -93,12 +93,12 @@ assert "container_height=%s->%s" in ft and "footer_geom_after" in ft, "页脚几
 
 # 语法校验
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/wifi_info.lua", "xread/panels/message_box.lua", "xread/uikit/dialog_card.lua",
-            "xread/panels/form_panel.lua", "xread/panels/menu_builder.lua",
-            "xread/menus/settings.lua", "xread/panels/book_settings_panel.lua",
-            "xread/menus/cache.lua", "xread/menus/update.lua", "xread/menus/server.lua",
-            "xread/menus/test.lua", "xread/reader/quick_panel.lua", "xread/quick/footer.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+for rel in ("panels/wifi_info", "panels/message_box", "uikit/dialog_card",
+            "panels/form_panel", "panels/menu_builder",
+            "menus/settings", "panels/book_settings_panel",
+            "menus/cache", "menus/update", "menus/server",
+            "menus/test", "reader/quick_panel", "quick/footer"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0769_contracts=1")
 PY

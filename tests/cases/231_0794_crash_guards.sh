@@ -27,11 +27,11 @@ assert "_xread_schedule_guarded" in main and "not callable(action)" in main, \
 assert "local function installQueueGuard()" in main and "guard(function() installQueueGuard() end)" in main, \
     "插件初始化未安装 UIManager 调度护栏"
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
-for rel in ("xread/home/gesture_bridge.lua", "main.lua"):
+for rel in ("home/gesture_bridge", "main"):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
-                        "assert(loadfile([[%s]]))" % (root / rel)],
+                        "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("crash_guards_static=1")

@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 settings = read("menus/settings")
 for token in ("address_row:setValue", "port_row:setValue", "nickname_row:setValue",
@@ -79,10 +79,10 @@ for token in ("self.label_widget = label_tw", "function ParamRow:setLabel(label)
     assert token in mb, "ParamRow 缺少原地更新标签/选中态能力: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/settings.lua", "xread/menus/cache.lua", "xread/panels/form_panel.lua", "xread/menus/boot_manage.lua",
-            "xread/menus/update.lua", "xread/menus/server.lua",
-            "xread/panels/book_settings_panel.lua", "xread/panels/menu_builder.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/settings", "menus/cache", "panels/form_panel", "menus/boot_manage",
+            "menus/update", "menus/server",
+            "panels/book_settings_panel", "panels/menu_builder"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0799_inplace_panels=1")

@@ -14,7 +14,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 upd = read("menus/update") + read("menus/update_about")
 assert 'title = _("设备信息")' in upd, "关于本机缺少「设备信息」分组"
 for label in ("设备信息", "设备固件", "屏幕信息"):

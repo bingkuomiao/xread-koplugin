@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 upd = read("menus/update")
 assert 'xread.home' not in upd, "menus/update 仍直接依赖 home 层"
@@ -36,8 +36,8 @@ t58 = (root.parent / "tests/cases/58_dependency_cycle_guard.sh").read_text(encod
 assert 'BASELINE["dep_edges_max"]' in t58, "58 依赖边棘轮未收紧到 675"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/update.lua", "xread/home/home_screen.lua", "xread/core/plugin_host.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+for rel in ("main", "menus/update", "home/home_screen", "core/plugin_host"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0817_contracts=1")
 PY

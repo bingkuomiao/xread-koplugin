@@ -30,8 +30,8 @@ assert "VerticalSpan:new{ width = Screen:scaleBySize(12) }" in ip, "无分组标
 assert "无分组标题" in ip, "InfoPanel 缺少无标题分支注释"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/wifi_info.lua", "xread/panels/info_panel.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+for rel in ("panels/wifi_info", "panels/info_panel"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 
 print("0771_contracts=1")

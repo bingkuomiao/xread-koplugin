@@ -67,16 +67,16 @@ wp = read("menus/update_wallpaper")
 assert "删除 %3 张" in wp and "删除多余 %3 个" not in wp, "壁纸同步弹窗文案未改为删除 N 张"
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/68"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/server.lua", "xread/cache/cover_pipeline.lua",
-            "xread/home/home_screen.lua", "xread/feature/feature_home.lua",
-            "xread/host/shelf_ui.lua", "xread/quick/local_books.lua",
-            "xread/session/open_book.lua", "xread/net/backend.lua",
+for rel in ("main", "menus/server", "cache/cover_pipeline",
+            "home/home_screen", "feature/feature_home",
+            "host/shelf_ui", "quick/local_books",
+            "session/open_book", "net/backend",
             "dev/autotest_flows.lua", "dev/autotest_home_flow.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch20_0831=1 xread_methods<=79 edges<=675 services=17")
 PY

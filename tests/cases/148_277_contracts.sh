@@ -49,7 +49,7 @@ assert "M.clamp" not in kit, "ui_kit 仍在转发 clamp（两份入口）"
 assert "function M.scaled" in kit and "function M.fill_round" in kit, "ui_kit 其他原语被误删"
 metrics = read("core/metrics")
 assert "function M.clamp(v, a, b)" in metrics, "metrics 里的 clamp 实现丢了"
-for rel in ("xread/reader/quick_panel.lua", "xread/book/reading_stats.lua"):
+for rel in ("reader/quick_panel", "book/reading_stats"):
     t = read(rel)
     assert "UiKit.clamp" not in t, f"{rel} 仍在用 UiKit.clamp"
     assert 'require("xread.core.metrics").clamp' in t, f"{rel} 没有直连 core.metrics.clamp"

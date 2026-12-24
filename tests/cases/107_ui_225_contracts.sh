@@ -53,7 +53,7 @@ boot = bootm[bootm.find("function M.show(self)"):]
 assert "MB.card_panel{" in boot and "edge = true" in boot, "插件管理未走贴边 card_panel"
 assert '优先请求后端版本校验；后端不可访问或不存在更新时，加载 xread/update/local 本地安装包（zip 为测试版本，tar.gz 为正式发布版本），校验确认后自动安装并重启。' in about_src, "关于本机提示文案未按最新要求更新"
 
-for rel in ("xread/menus/cache.lua", "xread/menus/test.lua"):
+for rel in ("menus/cache", "menus/test"):
     s = read(rel)
     assert "MB.card_panel{" in s and "edge = true" in s, f"{rel} 未走贴边 card_panel"
 

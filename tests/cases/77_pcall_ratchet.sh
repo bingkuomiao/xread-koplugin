@@ -8,11 +8,11 @@ source "$(dirname "$0")/../lib/common.sh"
 case_begin "TC-77 A3 pcall 棘轮与热点覆盖"
 
 LINT="$PLUGIN_SRC/tools/lint_xread.py"
-HOME_SRC="$PLUGIN_SRC/xread/feature/feature_home.lua"
-MAIN_SRC="$PLUGIN_SRC/main.lua"
+HOME_SRC="$(xread_src feature/feature_home)"
+MAIN_SRC="$(xread_src main)"
 [ -f "$LINT" ] || fail "找不到 lint 脚本: $LINT"
 [ -f "$HOME_SRC" ] || fail "找不到 feature_home.lua"
-[ -f "$MAIN_SRC" ] || fail "找不到 main.lua"
+[ -f "$MAIN_SRC" ] || fail "找不到 main"
 
 for f in "$HOME_SRC" "$MAIN_SRC" "$PLUGIN_SRC/dev/autotest_flows.lua" "$PLUGIN_SRC/dev/autotest_home_flow.lua"; do
     out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$f]]); print(fn and 'OK' or e)" 2>&1)

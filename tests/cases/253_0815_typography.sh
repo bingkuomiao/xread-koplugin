@@ -12,7 +12,7 @@ from pathlib import Path
 root = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 fp = read("panels/form_panel")
 row = fp[fp.index("local function makeFieldRow"):fp.index("function FieldRow:onTap")]
@@ -54,7 +54,7 @@ assert "COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY" not in tb, "正文工具栏�
 assert "fgcolor = Blitbuffer.COLOR_GRAY_5" not in tb, "工具栏章节位置文字仍为旧次级灰"
 assert "location_box=Ui.text(location_text, middle_w, height," in tb and "fgcolor = Blitbuffer.COLOR_BLACK})" in tb, "工具栏章节位置未保持纯黑高对比"
 
-for rel in ("xread/panels/more_panel.lua", "xread/menus/server.lua"):
+for rel in ("panels/more_panel", "menus/server"):
     s = read(rel)
     assert "fgcolor = Blitbuffer.COLOR_GRAY," not in s, f"{rel} 仍有 #AAA 说明文字"
     assert "COLOR_GRAY_6" in s, f"{rel} 说明文字未统一到 #666"
@@ -70,12 +70,12 @@ pin = read("panels/pinlock_screen")
 assert "self.status_tw = TextWidget:new{ text = self.status_text, face = Font:getFace(\"cfont\", 16), bold = false,\n        fgcolor = Blitbuffer.COLOR_GRAY_6" in pin, "锁屏状态提示未统一到 #666"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/form_panel.lua", "xread/panels/more_panel.lua",
-            "xread/panels/pinlock_screen.lua", "xread/menus/server.lua",
-            "xread/home/cards.lua", "xread/home/layout.lua",
-            "xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "xread/uikit/dialog_card.lua",
-            "xread/uikit/full_shelf_view.lua", "xread/uikit/reader_toolbar.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("panels/form_panel", "panels/more_panel",
+            "panels/pinlock_screen", "menus/server",
+            "home/cards", "home/layout",
+            "book/catalog_view", "book/catalog_row", "uikit/dialog_card",
+            "uikit/full_shelf_view", "uikit/reader_toolbar"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("typography=1")

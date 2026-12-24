@@ -49,7 +49,7 @@ ep = read("uikit/engine_progress")
 assert 'local mode = "hide"' in ep, "engine_progress 模块默认不是 hide"
 assert 'v = "hide"' in ep, "engine_progress 非法值回退不是 hide"
 main = read("main")
-assert 'SHARED.services.book_settings.openProgressMode(self)' in main, "main.lua 启动未经 SHARED.services.book_settings.openProgressMode"
+assert 'SHARED.services.book_settings.openProgressMode(self)' in main, "main 启动未经 SHARED.services.book_settings.openProgressMode"
 
 # ④ 大面板墨水屏清底刷新（[partial]）并贯穿 show/close/重建
 repaint = read("uikit/repaint")
@@ -66,13 +66,13 @@ assert 'Repaint.setDirty("all", clean_mode' in modal, "Modal 关闭标脏未用�
 overlay = read("uikit/overlay")
 assert "widget._xread_refresh_mode" in overlay, "Overlay.close 未沿用面板模式"
 assert 'opts.repaint_mode or "ui"' in overlay, "Overlay.show 未接受 repaint_mode"
-for rel in ("xread/panels/book_settings_panel.lua", "xread/menus/cache.lua",
-            "xread/menus/server.lua", "xread/menus/settings.lua", "xread/panels/form_panel.lua"):
+for rel in ("panels/book_settings_panel", "menus/cache",
+            "menus/server", "menus/settings", "panels/form_panel"):
     s = read(rel)
     assert 'Repaint.close(dialog, "ui")' not in s, "%s 仍显式用 ui 关闭大面板" % rel
     assert 'setDirty("all", "ui")' not in s, "%s 仍显式用 ui 标脏大面板" % rel
-for rel in ("xread/panels/book_settings_panel.lua", "xread/menus/cache.lua",
-            "xread/menus/settings.lua", "xread/panels/form_panel.lua"):
+for rel in ("panels/book_settings_panel", "menus/cache",
+            "menus/settings", "panels/form_panel"):
     assert "Repaint.panel_mode()" in read(rel), "%s 重建未用 panel_mode" % rel
 
 # ⑤ 书架第 1 页左箭头回首页
@@ -88,23 +88,23 @@ assert "footer_prev=" in flows and "left_btn.callback" in flows, "shelf_footer_c
 for token in ("ensureKindleCoverEvents", "hasHallSensor", "kindle_hall_effect_sensor_enabled",
               "onToggleHallSensor", "kindle_cover_safe_072", "kindle_cover",
               "feature_kindle_cover"):
-    assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
+    assert token not in main, "main 仍残留 Kindle 锁屏/霍尔代码: %s" % token
 
 # 依赖边棘轮（58）与生产行数棘轮（78）
 assert "xread.feature.feature_kindle_cover" not in main, "不应新增 feature_kindle_cover 依赖边"
 
 # 语法校验
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/wifi_info.lua", "xread/feature/feature_font.lua",
-            "xread/panels/book_settings_panel.lua", "xread/reader/reader_toolbar_ui.lua",
-            "xread/reader/quick_panel.lua", "xread/feature/feature_book_settings.lua",
-            "xread/uikit/engine_progress.lua", "xread/uikit/repaint.lua",
-            "xread/uikit/modal.lua", "xread/uikit/overlay.lua",
-            "xread/menus/cache.lua", "xread/menus/server.lua",
-            "xread/menus/settings.lua", "xread/panels/form_panel.lua",
-            "xread/uikit/full_shelf_view.lua",
-            "main.lua", "dev/autotest_flows.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+for rel in ("panels/wifi_info", "feature/feature_font",
+            "panels/book_settings_panel", "reader/reader_toolbar_ui",
+            "reader/quick_panel", "feature/feature_book_settings",
+            "uikit/engine_progress", "uikit/repaint",
+            "uikit/modal", "uikit/overlay",
+            "menus/cache", "menus/server",
+            "menus/settings", "panels/form_panel",
+            "uikit/full_shelf_view",
+            "main", "dev/autotest_flows.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 
 print("0770_contracts=1")

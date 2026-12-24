@@ -36,15 +36,15 @@ assert "repaint_mode = card._xread_refresh_mode" in pt, "ProgressToast 清底未
 main = read("main")
 for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sensor_enabled",
               "onToggleHallSensor", "hasHallSensor"):
-    assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
+    assert token not in main, "main 仍残留 Kindle 锁屏/霍尔代码: %s" % token
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/dialog_card.lua", "xread/panels/message_box.lua",
-            "xread/panels/progress_toast.lua", "main.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+for rel in ("uikit/dialog_card", "panels/message_box",
+            "panels/progress_toast", "main"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 
 print("0772_contracts=1")

@@ -49,7 +49,7 @@ maint = maint[maint.index("function MenuEntries.showTestManage(self)"):]
 assert 'local wall_label = _("后端壁纸文件")' in maint, "维护管理页缺少「后端壁纸文件」标签"
 assert 'text = _("同步")' in maint and "SegButton:new" in maint, "维护管理页缺少右侧「同步」按钮"
 assert "本机 %d 张" not in maint, "壁纸标签仍残留括号数量内容"
-assert "SHARED.services.menu_entries.syncWallpapers(self)" in maint, "按钮未触发 syncWallpapers"
+assert "Shared.services.menu_entries.syncWallpapers(self)" in maint, "按钮未触发 syncWallpapers"
 assert "Repaint.close(dialog)" in maint and "lifecycle.next_tick(function()" in maint, "未先关面板再触发（弹层叠加风险）"
 # 同步流程：子进程 + 进度 + 结果提示
 assert "function api.syncWallpapers(self)" in wallpaper, "syncWallpapers 流程缺失"
@@ -59,7 +59,7 @@ assert "ProgressToast.show" in flow and "finish(" in flow, "缺少进度/结果�
 assert "xread.menus.wallpaper_sync" in flow, "流程未调用同步模块"
 
 # 3) 版本号
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 print("0776_contracts=1")
 PY

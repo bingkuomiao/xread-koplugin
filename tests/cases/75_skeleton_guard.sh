@@ -7,11 +7,11 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-75 启动骨架屏守卫"
 
-SKEL="$PLUGIN_SRC/xread/uikit/skeleton.lua"
-HOME="$PLUGIN_SRC/xread/home/home_screen.lua"
+SKEL="$(xread_src uikit/skeleton)"
+HOME="$(xread_src home/home_screen)"
 [ -f "$SKEL" ] || fail "缺少 skeleton.lua"
 
-python3 - "$SKEL" "$HOME" "$PLUGIN_SRC/_meta.lua" <<'PY'
+python3 - "$SKEL" "$HOME" "$(xread_src _meta)" <<'PY'
 import sys, re
 from pathlib import Path
 skel, home, meta = [Path(p) for p in sys.argv[1:4]]
@@ -41,8 +41,8 @@ print("skeleton_guard=1")
 PY
 [ "$?" -eq 0 ] || fail "骨架屏接入不达标"
 
-for f in xread/uikit/skeleton.lua xread/home/home_screen.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in uikit/skeleton home/home_screen; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

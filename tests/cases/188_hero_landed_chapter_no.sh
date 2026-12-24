@@ -52,11 +52,11 @@ if "remote_b.chapterTotalNo = local_b.chapterTotalNo" not in mc:
 
 # ③ 5 个进度落盘点都要把 chapters 传进去（fork 前取成 upvalue）
 points = {
-    "xread/quick/close.lua": "updateShelfProgress(url, idx - 1, os.time(), chapters)",
-    "xread/feature/feature_book_settings.lua": "meta:updateShelfProgress(book_url, zero, os.time(), chapters)",
-    "xread/session/open_chapter.lua": "meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters)",
-    "xread/feature/cache/comic_open.lua": "meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters)",
-    "xread/session/open_book.lua": "book.bookUrl or book.name, cloud - 1, os.time(), chapters)",
+    "quick/close": "updateShelfProgress(url, idx - 1, os.time(), chapters)",
+    "feature/feature_book_settings": "meta:updateShelfProgress(book_url, zero, os.time(), chapters)",
+    "session/open_chapter": "meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters)",
+    "feature/cache/comic_open": "meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters)",
+    "session/open_book": "book.bookUrl or book.name, cloud - 1, os.time(), chapters)",
 }
 for rel, needle in points.items():
     txt = read(rel)

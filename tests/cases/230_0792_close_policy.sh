@@ -42,7 +42,7 @@ assert "dialog = DialogClass:new{}" in srv and "else\n            dialog = Cente
     "书架管理在触控-only设备上无法点外部关闭"
 assert "当前地址：%1" in srv and "点右上角 ✕ 或弹窗外区域关闭并保存。" not in srv, "地址管理应保留当前地址并去掉最后一行关闭提示"
 
-upd = read("menus/update") + "\n" + read("menus/boot_manage") + "\n" + read("menus/update_jobs")
+upd = read("menus/update") + "\n" + read("menus/boot_manage") + "\n" + read("menus/update_jobs") + "\n" + read("menus/test")
 for token in (
     "选择启动后进入的界面；下次开机生效。",
     "修改后立即生效；我的书架与本地书架同时生效。",
@@ -56,10 +56,10 @@ assert "点右上角 ✕ 或弹窗外区域关闭。" not in upd, "插件管理�
 assert "更多 → 更新 → 本地安装" not in upd, "权限失败提示仍指向不存在的旧菜单路径"
 
 for rel, old, new in (
-    ("xread/menus/settings.lua", "点空白处或按返回键关闭并保存；", "点右上角 ✕ 或弹窗外区域关闭并保存；"),
-    ("xread/panels/book_settings_panel.lua", "点击选择；点空白处返回。", "点击选择；点右上角 ✕ 或弹窗外区域返回。"),
-    ("xread/panels/book_settings_panel.lua", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或页面空白处关闭。"),
-    ("xread/feature/feature_home.lua", "点击条目加入书架；点空白处返回。", "点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。"),
+    ("menus/settings", "点空白处或按返回键关闭并保存；", "点右上角 ✕ 或弹窗外区域关闭并保存；"),
+    ("panels/book_settings_panel", "点击选择；点空白处返回。", "点击选择；点右上角 ✕ 或弹窗外区域返回。"),
+    ("panels/book_settings_panel", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或页面空白处关闭。"),
+    ("feature/feature_home", "点击条目加入书架；点空白处返回。", "点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。"),
 ):
     text = read(rel)
     assert old not in text and new in text, "%s 关闭提示未更新: %s" % (rel, new)
@@ -68,13 +68,13 @@ acct = read("menus/account")
 assert "点右上角 ✕ 或弹窗外区域关闭并保存。" not in acct and "点空白处或按返回键关闭并保存。" not in acct, "账号管理应去掉最后一行关闭保存提示"
 
 for rel in (
-    "xread/uikit/modal.lua", "xread/book/reading_stats.lua", "xread/menus/server.lua",
-    "xread/menus/update.lua", "xread/menus/account.lua", "xread/menus/settings.lua",
-    "xread/panels/book_settings_panel.lua", "xread/feature/feature_home.lua",
-    "xread/uikit/reader_toolbar.lua",
+    "uikit/modal", "book/reading_stats", "menus/server",
+    "menus/update", "menus/account", "menus/settings",
+    "panels/book_settings_panel", "feature/feature_home",
+    "uikit/reader_toolbar",
 ):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
-                        "assert(loadfile([[%s]]))" % (root / rel)],
+                        "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("close_policy_static=1")

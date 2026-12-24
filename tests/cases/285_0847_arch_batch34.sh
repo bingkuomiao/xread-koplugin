@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 main = read("main")
 assert "function XRead:testConnection(" not in main
 assert "function XRead:_makeHeroInfo(" not in main
@@ -84,11 +84,11 @@ for name in ("testConnection", "_makeHeroInfo", "showBookSettingsPanel", "hookMe
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/net/backend.lua", "xread/core/plugin_host.lua", "xread/menus/test.lua",
-            "xread/feature/feature_home.lua", "xread/home/home_screen.lua",
-            "xread/panels/book_settings_panel.lua", "xread/reader/reader_toolbar_ui.lua",
-            "dev/autotest_boot.lua", "dev/autotest_home_flow.lua", "dev/autotest_flows.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "net/backend", "core/plugin_host", "menus/test",
+            "feature/feature_home", "home/home_screen",
+            "panels/book_settings_panel", "reader/reader_toolbar_ui",
+            "dev/autotest_boot.lua", "dev/autotest_home_flow.lua", "dev/autotest_flows.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch34_0847=1 xread_methods<=7 edges<=674 services=%d lines=%d" % (len(svc), lines))
 PY2

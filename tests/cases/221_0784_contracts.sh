@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 home = read("home/home_screen")
 assert "Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))" in home, "首页未读取书架布局模式"
@@ -43,10 +43,10 @@ assert "HorizontalGroup:new{" in skel, "加载页标题未组合文字与 logo"
 assert 'UIManager:show(widget, "ui")' in skel, "加载页应使用普通 ui 刷新避免全屏反差闪"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/home/home_screen.lua", "xread/home/layout.lua",
-            "xread/menus/update.lua", "xread/uikit/skeleton.lua",
-            "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("home/home_screen", "home/layout",
+            "menus/update", "uikit/skeleton",
+            "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0784_contracts=1")

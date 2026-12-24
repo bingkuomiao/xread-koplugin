@@ -53,10 +53,10 @@ t243 = (root / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding
 assert '"panels_to_uikit_max"' in t243, "243 panels→uikit 棘轮未收紧到 19"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/core/settings_log.lua", "xread/panels/progress_toast.lua",
-            "xread/panels/book_settings_panel.lua", "xread/feature/feature_book_settings.lua",
-            "xread/feature/feature_mem_guard.lua", "xread/reader/reader_toolbar_ui.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)],
+for rel in ("main", "core/settings_log", "panels/progress_toast",
+            "panels/book_settings_panel", "feature/feature_book_settings",
+            "feature/feature_mem_guard", "reader/reader_toolbar_ui"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch13_0824=1 xread_methods<=168 edges<=676 panels_uikit<=19")

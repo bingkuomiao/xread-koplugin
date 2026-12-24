@@ -33,8 +33,8 @@ assert "M.endOfBookTailPlan" in agg and "M.listExportedBooks" in agg, "旧导出
 mods = ["local_books", "reading_ops", "reader_page", "landing", "comic_landing",
         "footer", "close", "common", "turn", "tail_plan", "local_index"]
 for m in mods:
-    p = f"xread/quick/{m}.lua"
-    assert os.path.exists(os.path.join(root, p)), f"缺 {p}"
+    p = f"quick/{m}"
+    assert __import__("xread_contract").resolve_path(p, root).exists(), f"缺 {p}"
     src = read(p)
     assert "return M" in src, f"{p} 不是模块"
     n = src.count("\n") + 1
@@ -42,7 +42,7 @@ for m in mods:
 
 turn = read("quick/turn")
 assert "function M.begin(SHARED, reason)" in turn and "function M.finish(SHARED)" in turn, "换章闭环入口不对"
-for p in ("xread/quick/reader_page.lua", "xread/quick/landing.lua", "xread/quick/close.lua"):
+for p in ("quick/reader_page", "quick/landing", "quick/close"):
     assert "_chapter_turning = true" not in read(p), f"{p} 又出现开环直写 _chapter_turning"
 
 # 装配顺序：本地书架 → 阅读操作 → 页事件 → 漫画落点 → 页脚 → 关书

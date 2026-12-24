@@ -29,15 +29,15 @@ assert "M.setWriter" in plog and "writer(need, tag, fmt, ...)" in plog, "Plog �
 
 # 3) 新增服务全部显式注册，旧 XRead 方法定义清零
 services = {
-    "xread/core/settings_log.lua": ("settings_log", []),
-    "xread/feature/feature_book_settings.lua": ("book_settings", ["syncOnOpenEnabled"]),
-    "xread/feature/feature_font.lua": ("font", ["fontSizePref", "rememberFontSize", "applyFontSizePref"]),
-    "xread/menus/cache.lua": ("cache_admin", ["cacheDepthCount", "cacheDepthLimit"]),
-    "xread/session/bg_cache.lua": ("bg_cache", ["cacheHintText", "countCachedAhead", "clearComicMark"]),
-    "xread/reader/reader_toolbar_ui.lua": ("page_mode", ["currentPageMode", "setupCenterTap"]),
-    "xread/menus/server.lua": ("server", ["serverAddressParts", "applyServerAddress"]),
-    "xread/menus/update.lua": ("boot", ["bootTarget", "applyBootTarget"]),
-    "xread/cache/cover_pipeline.lua": ("cover", ["prepareCovers"]),
+    "core/settings_log": ("settings_log", []),
+    "feature/feature_book_settings": ("book_settings", ["syncOnOpenEnabled"]),
+    "feature/feature_font": ("font", ["fontSizePref", "rememberFontSize", "applyFontSizePref"]),
+    "menus/cache": ("cache_admin", ["cacheDepthCount", "cacheDepthLimit"]),
+    "session/bg_cache": ("bg_cache", ["cacheHintText", "countCachedAhead", "clearComicMark"]),
+    "reader/reader_toolbar_ui": ("page_mode", ["currentPageMode", "setupCenterTap"]),
+    "menus/server": ("server", ["serverAddressParts", "applyServerAddress"]),
+    "menus/update": ("boot", ["bootTarget", "applyBootTarget"]),
+    "cache/cover_pipeline": ("cover", ["prepareCovers"]),
 }
 for rel, (svc, old_methods) in services.items():
     t = read(rel)
@@ -59,16 +59,16 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧 self: 服务调用"
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/142"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/core/shared.lua", "xread/core/plog.lua", "xread/core/settings_log.lua",
-            "xread/feature/feature_book_settings.lua", "xread/feature/feature_font.lua",
-            "xread/menus/cache.lua", "xread/session/bg_cache.lua", "xread/reader/reader_toolbar_ui.lua",
-            "xread/menus/server.lua", "xread/menus/update.lua", "xread/cache/cover_pipeline.lua",
-            "xread/menus/settings.lua", "xread/panels/book_settings_panel.lua", "xread/quick/close.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "core/shared", "core/plog", "core/settings_log",
+            "feature/feature_book_settings", "feature/feature_font",
+            "menus/cache", "session/bg_cache", "reader/reader_toolbar_ui",
+            "menus/server", "menus/update", "cache/cover_pipeline",
+            "menus/settings", "panels/book_settings_panel", "quick/close"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch15_0826=1 xread_methods<=142 edges<=675 services=10")
 PY

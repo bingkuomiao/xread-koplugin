@@ -18,7 +18,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 skel = read("uikit/skeleton")
 assert 'IconRegistry.asset("brand-x.png")' in skel, "骨架页未读取品牌 logo 资源 brand-x.png"
@@ -49,9 +49,9 @@ for token in (
 assert "pcall" not in sleep, "autosleep 不得裸 pcall"
 
 main = read("main")
-assert 'require("xread.menus.autosleep").setup(self, SHARED)' in main, "main.lua 未接入 autosleep.setup"
+assert 'require("xread.menus.autosleep").setup(self, SHARED)' in main, "main 未接入 autosleep.setup"
 for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "onToggleHallSensor", "hasHallSensor"):
-    assert token not in main, "main.lua 不应重新内联霍尔代码: %s" % token
+    assert token not in main, "main 不应重新内联霍尔代码: %s" % token
 
 settings = read("menus/settings")
 assert "休眠管理" not in settings and "AutoSleep" not in settings, "首页设置页仍残留休眠管理"
@@ -60,9 +60,9 @@ for token in ("休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idl
     assert token in update, "插件管理页缺少休眠管理项: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/skeleton.lua", "xread/menus/autosleep.lua",
-            "xread/menus/settings.lua", "main.lua", "dev/autotest_home_flow.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("uikit/skeleton", "menus/autosleep",
+            "menus/settings", "main", "dev/autotest_home_flow.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0788_contracts=1")
@@ -135,7 +135,7 @@ package.preload["apps/filemanager/filemanager"] = function() return FM end
 package.preload["apps/reader/readerui"] = function() return Reader end
 
 package.path = plugin_root .. "/?.lua;" .. package.path
-local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
+local AS = require("xread.menus.autosleep")
 
 assert(AS.timeout_seconds(nil) == 900, "默认空闲阈值不是 15 分钟")
 assert(AS.timeout_seconds(10) == 900, "旧 10 分钟设置未归一为 15 分钟")

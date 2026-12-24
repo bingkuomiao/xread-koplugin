@@ -58,7 +58,7 @@ package.preload["device"] = function()
         end }) }
 end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
+local R = require("xread.uikit.repaint")
 assert(type(R.night_modal_no_dim) == "function", "夜间弹窗判定未导出")
 assert(R.night_modal_no_dim() == true, "夜间墨水屏应返回 true")
 device_state.night = false

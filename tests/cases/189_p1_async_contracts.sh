@@ -52,8 +52,8 @@ print("p1_async_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "P1 占位先行/空目录异步契约未通过"
 
-for f in xread/session/open_chapter.lua xread/session/open_book.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in session/open_chapter session/open_book; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

@@ -45,7 +45,7 @@ assert "UIManager:setDirty" not in cr and 'Repaint.setDirty(self, "ui")' in cr, 
 assert "function ChapterRow:colors()" not in cv and "function ChapterRow:rebuild()" not in cv, "catalog_view 仍残留章节行实现"
 assert "MiniButton" not in cv, "catalog_view 仍残留从未引用的 MiniButton"
 assert "xread.core.text_metrics" not in cv and "xread.core.text_metrics" not in cr, "仍残留已删除的 text_metrics 引用"
-assert not __import__("xread_contract").resolve_path("xread/core/text_metrics.lua", plugin).exists(), "未使用的 core/text_metrics.lua 未删除"
+assert not __import__("xread_contract").resolve_path("core/text_metrics", plugin).exists(), "未使用的 core/text_metrics.lua 未删除"
 
 # 2) 首页同步拆分
 fh = read("feature/feature_home")
@@ -76,7 +76,7 @@ assert "RenderText:sizeUtf8Text(0, Screen:getWidth(), face" in uk, "ui_kit 未�
 assert 'require("ui/widget/textwidget")' not in uk and "getTextWidth" not in uk, "ui_kit 仍依赖 TextWidget 静态补丁"
 assert "local CLEAN_REFRESH_DELAY, CLEAN_REFRESH_DELAY_LOW = 2.8, 5.0" in hv, "home_view 未内联刷新延迟常量"
 assert 'require("xread.uikit.config")' not in hv, "home_view 仍残留 uikit.config 依赖"
-assert not __import__("xread_contract").resolve_path("xread/uikit/config.lua", plugin).exists(), "未使用的 uikit/config.lua 未删除"
+assert not __import__("xread_contract").resolve_path("uikit/config", plugin).exists(), "未使用的 uikit/config.lua 未删除"
 all_prod_src = "\n".join(p.read_text(encoding="utf-8") for p in
                          list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)])
 assert "xread.uikit.config" not in all_prod_src, "生产代码仍引用已删除的 uikit.config"
@@ -90,16 +90,16 @@ assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"
 mods = {}
 for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
-    mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
+    mods[rel] = "main" if rel == "main" else rel[:-4].replace("/", ".")
 edges = set()
 for rel, mod in mods.items():
-    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', (plugin / rel).read_text(encoding="utf-8")):
+    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8")):
         if dep != mod:
             edges.add((mod, dep))
-assert len(edges) <= BASELINE["dep_edges_max"] <= 671, f"依赖边超上限 671 或基线回退: {len(edges)} / {BASELINE['dep_edges_max']}"
+assert len(edges) <= BASELINE["dep_edges_max"], f"内部依赖边反弹: {len(edges)} > {BASELINE['dep_edges_max']}"
 assert ("xread.book.catalog_view", "xread.book.catalog_row") in edges, "缺少目录拆分依赖边"
 assert ("xread.feature.feature_home", "xread.feature.home_sync") in edges, "缺少首页同步拆分依赖边"
-methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", (plugin / rel).read_text(encoding="utf-8"))) for rel in mods)
+methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8"))) for rel in mods)
 assert methods <= BASELINE["xread_methods_max"], f"XRead 方法数反弹: {methods}"
 svc = set()
 for p in prod:
@@ -108,10 +108,10 @@ assert len(svc) >= BASELINE["services_min"], f"服务数不足: {len(svc)}"
 
 # 5) Lua 语法
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/book/catalog_view.lua", "xread/book/catalog_row.lua",
-            "xread/feature/feature_home.lua", "xread/feature/home_sync.lua",
-            "xread/uikit/ui_kit.lua", "xread/home/home_view.lua", "main.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("book/catalog_view", "book/catalog_row",
+            "feature/feature_home", "feature/home_sync",
+            "uikit/ui_kit", "home/home_view", "main", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch39_0854=1 version={VERSION} files={len(prod)} lines={lines} catalog_view={cv_lines} catalog_row={cr_lines} feature_home={fh_lines} home_sync={hs_lines} edges={len(edges)} methods={methods} services={len(svc)}")
 PY

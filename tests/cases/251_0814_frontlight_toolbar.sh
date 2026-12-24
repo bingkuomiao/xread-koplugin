@@ -13,8 +13,8 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
-assert not __import__("xread_contract").resolve_path("xread/menus/frontlight.lua", plugin).exists(), "前光旧模块未并入 core/activity_status"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
+assert not __import__("xread_contract").resolve_path("menus/frontlight", plugin).exists(), "前光旧模块未并入 core/activity_status"
 
 ui = read("reader/reader_toolbar_ui")
 assert "ActivityStatus.frontlight_state()" in ui, "正文工具栏未探测前光状态"
@@ -49,9 +49,9 @@ for p in list(plugin.rglob("*.lua")) + [__import__("xread_contract").resolve_pat
     assert "xread.menus.frontlight" not in text, f"{p.relative_to(plugin)} 仍引用旧前光模块"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/reader/reader_toolbar_ui.lua", "xread/uikit/reader_toolbar.lua",
-            "xread/core/activity_status.lua", "xread/menus/update.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)],
+for rel in ("reader/reader_toolbar_ui", "uikit/reader_toolbar",
+            "core/activity_status", "menus/update"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("frontlight_toolbar=1 labels=5")

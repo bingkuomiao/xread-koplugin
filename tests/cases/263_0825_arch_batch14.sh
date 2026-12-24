@@ -34,12 +34,12 @@ assert "SHARED.services.book_settings = api" in fbs, "书内设置服务未挂�
 for name in ("api.applyParaIndent", "api.applyFontBold", "api.openProgressMode", "api.uploadProgressOnExit", "api.rewriteZhConvertNow"):
     assert f"function {name}(" in fbs, f"缺少服务实现 {name}"
 checks = {
-    "xread/panels/book_settings_panel.lua": ["SHARED.services.book_settings.applyParaIndent(self)", "SHARED.services.book_settings.applyFontBold(self, true)", "SHARED.services.book_settings.rewriteZhConvertNow(self)"],
-    "xread/reader/reader_night.lua": ["SHARED.services.book_settings.applyParaIndent(self)"],
-    "xread/quick/reader_page.lua": ["SHARED.services.book_settings.applyFontBold(self)"],
-    "xread/quick/close.lua": ["SHARED.services.book_settings.uploadProgressOnExit(self)"],
-    "main.lua": ["SHARED.services.book_settings.openProgressMode(self)"],
-    "xread/menus/test.lua": ["Shared.services.book_settings.openProgressMode(self)"],
+    "panels/book_settings_panel": ["SHARED.services.book_settings.applyParaIndent(self)", "SHARED.services.book_settings.applyFontBold(self, true)", "SHARED.services.book_settings.rewriteZhConvertNow(self)"],
+    "reader/reader_night": ["SHARED.services.book_settings.applyParaIndent(self)"],
+    "quick/reader_page": ["SHARED.services.book_settings.applyFontBold(self)"],
+    "quick/close": ["SHARED.services.book_settings.uploadProgressOnExit(self)"],
+    "main": ["SHARED.services.book_settings.openProgressMode(self)"],
+    "menus/test": ["Shared.services.book_settings.openProgressMode(self)"],
 }
 for rel, needles in checks.items():
     t = read(rel)
@@ -54,15 +54,15 @@ assert "_beginChapterTurn" not in ro and "_endChapterTurn" not in ro, "reading_o
 assert 'require("xread.quick.turn")' not in ro, "reading_ops 未使用依赖 quick.turn 未清理"
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/142"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/core/settings_log.lua", "xread/core/plog.lua", "xread/quick/common.lua",
-            "xread/quick/reading_ops.lua", "xread/quick/reader_page.lua", "xread/quick/close.lua",
-            "xread/feature/feature_book_settings.lua", "xread/panels/book_settings_panel.lua",
-            "xread/reader/reader_night.lua", "xread/menus/test.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "core/settings_log", "core/plog", "quick/common",
+            "quick/reading_ops", "quick/reader_page", "quick/close",
+            "feature/feature_book_settings", "panels/book_settings_panel",
+            "reader/reader_night", "menus/test"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch14_0825=1 xread_methods<=159 edges<=675")
 PY

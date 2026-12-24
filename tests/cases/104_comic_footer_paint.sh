@@ -40,7 +40,7 @@ print("comic_footer_paint=1")
 PY
 [ "$?" -eq 0 ] || fail "漫画页脚补画契约未通过"
 
-out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/xread/reader/reader_footer.lua]]); print(fn and 'OK' or e)" 2>&1)
+out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src reader/reader_footer)]]); print(fn and 'OK' or e)" 2>&1)
 [ "$out" = "OK" ] || fail "reader_footer.lua: $out"
 
 case_finish

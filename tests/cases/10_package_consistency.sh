@@ -41,8 +41,10 @@ if not os.path.exists(zpath):
     print("  同名规则：xread.koplugin_v<ver>_<stamp>.tar.gz / .zip")
     sys.exit(1)
 z = zipfile.ZipFile(zpath)
-if "xread.koplugin/main.lua" not in z.namelist():
-    print("FAIL: 交付 zip 顶层没有 xread.koplugin/main.lua")
+import xread_contract as _C
+main_name = "xread.koplugin/" + _C.resolve_rel("main")
+if main_name not in z.namelist():
+    print("FAIL: 交付 zip 顶层没有 " + main_name)
     sys.exit(1)
 print("delivery zip: " + os.path.basename(zpath))
 

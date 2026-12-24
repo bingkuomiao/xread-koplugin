@@ -34,9 +34,9 @@ fh = read("feature/feature_home")
 assert "if home and top and top ~= home then" in fh, "首页菜单关闭延迟全刷缺少前台遮挡防护"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/reader/reader_toolbar_ui.lua", "xread/uikit/reader_toolbar.lua",
-            "xread/uikit/repaint.lua", "xread/feature/feature_home.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("reader/reader_toolbar_ui", "uikit/reader_toolbar",
+            "uikit/repaint", "feature/feature_home"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0810_reader_menu_direct=1")

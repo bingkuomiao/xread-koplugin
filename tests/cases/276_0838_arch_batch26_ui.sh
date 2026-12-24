@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 # 1) 第二十六批：home_ticker / reader_page 服务化
 ht = read("home/home_ticker")
@@ -68,10 +68,10 @@ assert "SHARED.services.update = api" in read("menus/update"), "0.8.37 更新服
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/55"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/quick/reader_page.lua",
-            "xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "xread/uikit/layout.lua",
-            "xread/uikit/full_shelf_view.lua", "xread/host/shelf_ui.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "home/home_ticker", "quick/reader_page",
+            "book/catalog_view", "book/catalog_row", "uikit/layout",
+            "uikit/full_shelf_view", "host/shelf_ui", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch26_0838=1 xread_methods<=47 edges<=675 services=22")
 PY

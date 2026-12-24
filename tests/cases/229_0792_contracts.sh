@@ -16,7 +16,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 rp = read("uikit/repaint")
 for token in (
@@ -41,10 +41,10 @@ mp = read("panels/more_panel")
 assert "dim_backdrop = true" in mp, "更多面板未恢复全屏压暗"
 assert "dim_backdrop = not flush" not in mp, "更多面板仍按 flush 关闭压暗"
 
-for rel in ("xread/uikit/repaint.lua", "xread/book/catalog_view.lua",
-            "xread/host/catalog.lua", "xread/panels/more_panel.lua"):
+for rel in ("uikit/repaint", "book/catalog_view",
+            "host/catalog", "panels/more_panel"):
     p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
-                        "assert(loadfile([[%s]]))" % (root / rel)],
+                        "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0792_contracts=1")
@@ -80,7 +80,7 @@ package.preload["device"] = function()
     }
 end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
+local R = require("xread.uikit.repaint")
 assert(R.catalog_mode() == "ui", "非墨水屏目录模式应为 ui")
 fake_eink = true
 fake_night = false

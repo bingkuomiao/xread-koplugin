@@ -82,7 +82,7 @@ def need(cond, msg):
         sys.exit(1)
 
 meta = read("_meta")
-need(__import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致")
+need(__import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致")
 
 bk = read("net/backend")
 s = bk.index("function api._syncCredentials(self, ")

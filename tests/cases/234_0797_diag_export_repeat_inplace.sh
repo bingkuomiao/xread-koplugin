@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 test = read("menus/test")
 for token in (
@@ -32,7 +32,7 @@ print("0797_static=1")
 PY
 [ "$?" -eq 0 ] || fail "0.7.97 导出原位更新静态契约未通过"
 
-out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/xread/menus/test.lua]]); print(fn and 'OK' or e)" 2>&1)
+out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src menus/test)]]); print(fn and 'OK' or e)" 2>&1)
 [ "$out" = "OK" ] || fail "test.lua 语法错误: $out"
 
 emu_start "home" "diag_export_repeat_inplace"

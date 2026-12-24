@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 up = read("menus/update")
 boot = read("menus/boot_manage")
 jobs = read("menus/update_jobs")
@@ -57,8 +57,8 @@ t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="ut
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "TC-58 边界被放宽"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/update_about.lua", "xread/menus/update_jobs.lua", "xread/menus/boot_manage.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "menus/update", "menus/update_about", "menus/update_jobs", "menus/boot_manage", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch36_0851=1 files={len(prod)} lines={lines} services={len(svc)}")
 PY

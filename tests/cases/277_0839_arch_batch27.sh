@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 fh = read("feature/feature_home")
 assert "SHARED.services.home = api" in fh, "home 服务未挂载"
@@ -65,12 +65,12 @@ t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="ut
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/39"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/feature/feature_home.lua", "xread/home/hero_info.lua",
-            "xread/home/home_screen.lua", "xread/menus/update.lua", "xread/net/backend.lua",
-            "xread/feature/cache/remove.lua", "xread/host/shelf_ui.lua", "xread/menus/account.lua",
-            "xread/menus/more.lua", "xread/menus/settings.lua", "xread/quick/local_books.lua",
-            "dev/autotest_boot.lua", "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "feature/feature_home", "home/hero_info",
+            "home/home_screen", "menus/update", "net/backend",
+            "feature/cache/remove", "host/shelf_ui", "menus/account",
+            "menus/more", "menus/settings", "quick/local_books",
+            "dev/autotest_boot.lua", "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch27_0839=1 xread_methods<=39 edges<=675 services=23 lines=%d" % lines)
 PY

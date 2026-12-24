@@ -103,7 +103,7 @@ cat > "$UNIT/gettext.lua" <<'EOF'
 return function(s) return s end
 EOF
 # util.lua 现在 require("xread.core.err")，桩跟着落到 core/
-cat > "$UNIT/xread/core/err.lua" <<'EOF'
+cat > "$UNIT/$(xread_rel core/err)" <<'EOF'
 local M = {}
 function M.scope()
     return { probe = function() return false, nil end,

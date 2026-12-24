@@ -17,23 +17,24 @@ PKGS=/tmp/xr_updater_pkgs
 rm -rf "$ROOT" "$PKGS"
 mkdir -p "$ROOT" "$PKGS"
 rm -f /tmp/xr_updater_evil.lua
-cat > "$ROOT/_meta.lua" <<'EOF'
+cat > "$ROOT/$(xread_rel _meta)" <<'EOF'
 return { fullname = "unit", version = "0.0.1" }
 EOF
 
 python3 - <<'PY'
 import zipfile
+import xread_contract as C
 
 def mk(path, ver, extra=()):
     with zipfile.ZipFile(path, "w") as z:
-        z.writestr("xread.koplugin/_meta.lua",
+        z.writestr("xread.koplugin/" + C.MODULES["_meta"],
                    'return { fullname = "unit", version = "%s" }\n' % ver)
         for name, body in extra:
             z.writestr(name, body)
 
 mk("/tmp/xr_updater_pkgs/old.zip", "0.0.1")
 mk("/tmp/xr_updater_pkgs/good.zip", "0.6.199",
-   [("xread.koplugin/xread/core/context.lua", "return {}\n")])
+   [("xread.koplugin/" + C.MODULES["core/context"], "return {}\n")])
 mk("/tmp/xr_updater_pkgs/trav.zip", "0.6.199",
    [("xread.koplugin/../../xr_updater_evil.lua", "pwn\n")])
 print("pkgs ready")
@@ -72,13 +73,13 @@ fi
 # 0.6.259 静态：装包被拒的原因必须是原文（「不高于本地」「与包内版本不符」）。
 # pcall 收口成 guard 后，guard 的第二个返回值变成 E 号；若再 error(那个值)，
 # 用户装错包时只会看到 "ED0007"，看不出为什么被拒。这两处必须走 guardText。
-UPD="$PLUGIN_SRC/xread/menus/updater.lua"
+UPD="$(xread_src menus/updater)"
 UPD_PKG="$(xread_src menus/updater_package)"
 UPD_ALL=$(cat "$UPD" "$UPD_PKG")
 grep -q 'okall, changed, skipped = guard(function()' <<<"$UPD_ALL" \
     && fail "装包失败原因又退回 E 号（应走 guardText 取原文）"
 grep -q 'guardText(function()' <<<"$UPD_ALL" || fail "updater 缺少 guardText 原文出口"
-grep -q 'function Err.safe_text' "$PLUGIN_SRC/xread/core/err.lua" || fail "err.lua 缺少 safe_text"
+grep -q 'function Err.safe_text' "$(xread_src core/err)" || fail "err.lua 缺少 safe_text"
 
 case_finish
 emu_stop

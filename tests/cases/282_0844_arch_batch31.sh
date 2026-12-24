@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 co = read("feature/cache/comic_open")
 cop = read("feature/cache/comic_open_prefetch")
 assert "api = SHARED.services.comic_open or api; SHARED.services.comic_open = api" in co, "comic_open 服务未挂载"
@@ -72,11 +72,11 @@ for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/feature/cache/comic_open.lua", "xread/feature/cache/pack.lua",
-            "xread/quick/close.lua", "xread/session/open_chapter.lua",
-            "xread/session/prefetch.lua", "dev/autotest_flows.lua",
-            "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("feature/cache/comic_open", "feature/cache/pack",
+            "quick/close", "session/open_chapter",
+            "session/prefetch", "dev/autotest_flows.lua",
+            "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch31_0844=1 xread_methods<=14 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2

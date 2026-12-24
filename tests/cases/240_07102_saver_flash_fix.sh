@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 screen = read("panels/pinlock_screen")
 for token in (
@@ -47,9 +47,9 @@ assert "saver_held" in pin and "close_held_screensaver" in pin, "唤醒未保持
 assert "UIManager:show(screen, mode, region)" in pin and "local region = nil" in pin and 'local mode = "full"' in pin and "Repaint.on_after_paint" in pin, "唤醒锁屏必须整屏 full 刷新并在屏保绘制后保留壁纸底图"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/pinlock.lua", "xread/panels/pinlock_screen.lua",
-            "xread/core/local_util.lua", "xread/menus/updater.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/pinlock", "panels/pinlock_screen",
+            "core/local_util", "menus/updater"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07100_pinlock_ui_static=1")

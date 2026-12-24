@@ -42,7 +42,7 @@ done < <(grep -rn 'require[[:space:]]*[,((][[:space:]]*"xread' "$DEPLOY/xread" 2
 log "  静态扫描 xread.* require $checked 处，悬空 $bad 处"
 
 # 2) 真加载验证：把 local_util 里那行懒加载的模块名取出来，按同一个名字 require
-ZH_MOD=$(grep -oP 'Err\.safe\("misc", "main\.zh\.load", nil, require, "\K[^"]+' "$DEPLOY/xread/core/local_util.lua" | head -1)
+ZH_MOD=$(grep -oP 'Err\.safe\("misc", "main\.zh\.load", nil, require, "\K[^"]+' "$DEPLOY/$(xread_rel core/local_util)" | head -1)
 if [ -z "$ZH_MOD" ]; then
     fail "local_util.lua 里找不到简繁模块的懒加载语句"
 else

@@ -37,8 +37,8 @@ print("home_menu_fm_candidate=1 boot_retry=1")
 PY
 [ "$?" -eq 0 ] || fail "现场补丁契约未通过"
 
-for f in xread/feature/feature_home.lua xread/menus/update.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in feature/feature_home menus/update; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

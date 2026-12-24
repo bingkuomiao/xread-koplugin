@@ -39,8 +39,8 @@ print("comic_stale_guard=1")
 PY
 [ "$?" -eq 0 ] || fail "漫画旧书防护契约未通过"
 
-for f in xread/feature/feature_book_cache.lua $(cd "$PLUGIN_SRC" && ls -1 xread/feature/cache/*.lua) xread/feature/feature_quick_actions.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in feature/feature_book_cache $(cd "$PLUGIN_SRC" && ls -1 xread/feature/cache/*.lua) feature/feature_quick_actions; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

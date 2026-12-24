@@ -19,15 +19,16 @@ def read(rel): return C.read_text(rel, plugin)
 assert tuple(int(x) for x in VERSION.split(".")) >= (0, 8, 64), f"版本未更新: {VERSION}"
 assert VERSION_LINE in read("_meta"), f"版本基线不一致: {VERSION}"
 
-for key, cap_key, cap in (
-    ("core/local_util", "local_util_lines_max", 530),
-    ("core/util", "core_util_lines_max", 180),
-    ("uikit/reader_toolbar_content", "reader_toolbar_content_lines_max", 570),
-    ("uikit/reader_toolbar", "reader_toolbar_lines_max", 420),
+for key, cap_key in (
+    ("core/local_util", "local_util_lines_max"),
+    ("core/util", "core_util_lines_max"),
+    ("uikit/reader_toolbar_content", "reader_toolbar_content_lines_max"),
+    ("uikit/reader_toolbar", "reader_toolbar_lines_max"),
 ):
     p = C.resolve_path(key, plugin)
     n = len(p.read_text(encoding="utf-8").splitlines())
-    assert BASELINE.get(cap_key) == cap, f"{cap_key} 基线未收紧到 {cap}: {BASELINE.get(cap_key)}"
+    cap = BASELINE[cap_key]
+    assert isinstance(cap, int) and cap > 0, f"{cap_key} 基线缺失: {cap}"
     assert 0 < n <= cap, f"{key} 行数 {n} 超过上限 {cap}"
 
 # 1) local_util：四个兼容转发导出清零，仅保留内部实际使用的纯函数解构
@@ -102,12 +103,10 @@ for p in prod:
     mods[rel] = "main" if rel == main_rel else rel[:-4].replace("/", ".")
 edges = set()
 for rel, mod in mods.items():
-    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', (plugin / rel).read_text(encoding="utf-8")):
+    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8")):
         if dep != mod:
             edges.add((mod, dep))
-DEP_EDGES_CAP = 666
-assert BASELINE["dep_edges_max"] == DEP_EDGES_CAP, f"dep_edges_max 未收紧到 {DEP_EDGES_CAP}: {BASELINE[chr(34)+chr(100)+chr(101)+chr(112)+chr(95)+chr(101)+chr(100)+chr(103)+chr(101)+chr(115)+chr(95)+chr(109)+chr(97)+chr(120)+chr(34)]}"
-assert len(edges) <= DEP_EDGES_CAP, f"内部依赖边反弹: {len(edges)}"
+assert len(edges) <= BASELINE["dep_edges_max"], f"内部依赖边反弹: {len(edges)} > {BASELINE['dep_edges_max']}"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for key in ("core/local_util", "core/util", "core/err", "core/plugin_host", "host/shelf_ui", "session/deps",

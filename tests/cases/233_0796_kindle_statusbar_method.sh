@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 sleep = read("menus/autosleep")
 for token in (
@@ -24,7 +24,7 @@ for token in (
     assert token in sleep, "autosleep 缺少 Kindle 方法判定契约: %s" % token
 assert "Device.isKindle == true) then return false" not in sleep, "仍保留布尔字段误判"
 
-for rel in ("xread/home/home_screen.lua", "xread/host/shelf_ui.lua", "xread/quick/local_books.lua"):
+for rel in ("home/home_screen", "host/shelf_ui", "quick/local_books"):
     assert "hideKindleStatusBar" in read(rel), "%s 未调用 Kindle 状态栏隐藏" % rel
 print("0796_contracts=1")
 PY
@@ -76,7 +76,7 @@ device_mod = {
 package.loaded["device"] = nil
 package.preload["device"] = function() return device_mod end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
+local AS = require("xread.menus.autosleep")
 
 assert(AS.hide_kindle_statusbar(true) == true, "方法式 isKindle=true 时隐藏应成功")
 assert(device_method_calls >= 1, "未调用 Device:isKindle() 方法")

@@ -22,12 +22,14 @@ log "  zip=$zip ($(stat -c%s "$zip" 2>/dev/null || echo 0) bytes)"
 
 out=$(python3 - "$zip" <<'PY'
 import sys, zipfile
+import xread_contract as C
 p = sys.argv[1]
 z = zipfile.ZipFile(p)
 names = z.namelist()
 bad = z.testzip()
 info = z.read("info.txt").decode("utf-8", "replace") if "info.txt" in names else ""
-meta = z.read("meta/_meta.lua") if "meta/_meta.lua" in names else b""
+meta_name = "meta/" + C.resolve_rel("_meta")
+meta = z.read(meta_name) if meta_name in names else b""
 log1 = z.read("log/xread_debug.log.1") if "log/xread_debug.log.1" in names else b""
 fields = {}
 for line in info.splitlines():

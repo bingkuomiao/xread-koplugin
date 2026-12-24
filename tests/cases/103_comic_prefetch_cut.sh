@@ -36,8 +36,8 @@ PY
 [ "$?" -eq 0 ] || fail "漫画预取等待契约未通过"
 
 # 0.7.2：漫画链路在 feature/cache/ 下，逐个做语法检查
-for f in xread/feature/feature_book_cache.lua $(cd "$PLUGIN_SRC" && ls -1 xread/feature/cache/*.lua); do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in feature/feature_book_cache $(cd "$PLUGIN_SRC" && ls -1 xread/feature/cache/*.lua); do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

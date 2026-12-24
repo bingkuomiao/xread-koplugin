@@ -52,12 +52,12 @@ assert 'if resumed_deferred and show_dimen ~= nil then' in overlay and 'old_regi
     "Overlay 接手 defer 后未按旧∪新面板矩形 + transition_mode 刷新（0.7.90 防整屏反相）"
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/update.lua", "xread/uikit/dialog_card.lua",
-            "xread/uikit/overlay.lua", "xread/panels/info_panel.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/update", "uikit/dialog_card",
+            "uikit/overlay", "panels/info_panel", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 

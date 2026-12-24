@@ -24,27 +24,27 @@ grep -q 'progress_force=1' "$EMU_LOG" \
     || fail "同步进度更新没有强制上屏，可能被阻塞请求挡住"
 
 # 0.7.45 同步契约：同步复用首份远端书架，不再阻塞拉第二次；关书自动上报进度
-grep -q 'home.shelf.fresh' "$PLUGIN_SRC/xread/feature/feature_home.lua" \
+grep -q 'home.shelf.fresh' "$(xread_src feature/feature_home)" \
     && fail "同步仍在拉第二次 getBookshelf（应复用同步前快照）"
-grep -q 'mergeShelf(remote, local_books)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
+grep -q 'mergeShelf(remote, local_books)' "$(xread_src feature/home_sync)" \
     || fail "同步结束未用首份远端快照合并写回"
-grep -q 'client:reorderBooks(local_order)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
+grep -q 'client:reorderBooks(local_order)' "$(xread_src feature/home_sync)" \
     || fail "同步未把本地书架顺序推送到后端（多前端顺序一致）"
-grep -q 'on_order_dirty' "$PLUGIN_SRC/main.lua" || fail "main 未挂载 order_dirty 通知钩子"
-grep -q 'SHARED.hooks.scheduleSilentOrderSync' "$PLUGIN_SRC/xread/feature/feature_home.lua" || fail "缺少静默同步排序调度入口"
-grep -q 'Subproc.in_child' "$PLUGIN_SRC/xread/feature/home_sync.lua" || fail "静默同步未防子进程内重复调度"
-grep -q 'order_dirty' "$PLUGIN_SRC/xread/cache/meta_cache.lua" || fail "书架缓存缺少 order_dirty 持久化"
-grep -q 'self._scheduleIdle("home.silent_order"' "$PLUGIN_SRC/xread/feature/home_sync.lua" || fail "静默同步排序未走空闲队列"
-grep -q 'quiet = 2.0' "$PLUGIN_SRC/xread/feature/home_sync.lua" || fail "静默同步排序缺少空闲 quiet 阈值"
-grep -q 'auto_sync close' "$PLUGIN_SRC/xread/quick/close.lua" \
+grep -q 'on_order_dirty' "$(xread_src main)" || fail "main 未挂载 order_dirty 通知钩子"
+grep -q 'SHARED.hooks.scheduleSilentOrderSync' "$(xread_src feature/feature_home)" || fail "缺少静默同步排序调度入口"
+grep -q 'Subproc.in_child' "$(xread_src feature/home_sync)" || fail "静默同步未防子进程内重复调度"
+grep -q 'order_dirty' "$(xread_src cache/meta_cache)" || fail "书架缓存缺少 order_dirty 持久化"
+grep -q 'self._scheduleIdle("home.silent_order"' "$(xread_src feature/home_sync)" || fail "静默同步排序未走空闲队列"
+grep -q 'quiet = 2.0' "$(xread_src feature/home_sync)" || fail "静默同步排序缺少空闲 quiet 阈值"
+grep -q 'auto_sync close' "$(xread_src quick/close)" \
     || fail "关书未自动上报最后进度"
 
 # 0.7.46：首页更新与同步走子进程，避免阻塞 UI；阅读内手动同步同步写本地缓存
-grep -q 'local function fetchShelfAsync(plugin, cb)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
+grep -q 'local function fetchShelfAsync(plugin, cb)' "$(xread_src feature/home_sync)" \
     || fail "首页更新缺少子进程异步拉书架封装"
-grep -q 'local function syncProgressAsync(plugin, local_books, no_push, cb, scope)' "$PLUGIN_SRC/xread/feature/home_sync.lua" \
+grep -q 'local function syncProgressAsync(plugin, local_books, no_push, cb, scope)' "$(xread_src feature/home_sync)" \
     || fail "首页同步缺少子进程异步执行封装"
-grep -q 'updateShelfProgress(book.bookUrl or book.name, zero' "$PLUGIN_SRC/xread/quick/reading_ops.lua" \
+grep -q 'updateShelfProgress(book.bookUrl or book.name, zero' "$(xread_src quick/reading_ops)" \
     || fail "阅读内手动同步未同步更新本地进度缓存"
 
 case_finish

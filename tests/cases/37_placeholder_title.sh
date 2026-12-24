@@ -19,7 +19,7 @@ CHECK="$TESTS_DIR/lib/placeholder_title_check.lua"
 if [ ! -f "$CHECK" ]; then
     fail "缺少 $CHECK"
 else
-    out=$("$LJ" "$CHECK" "$PLUGIN_SRC/main.lua" "$PLUGIN_SRC/xread/session/open_chapter.lua" 2>&1)
+    out=$("$LJ" "$CHECK" "$(xread_src main)" "$(xread_src session/open_chapter)" 2>&1)
     rc=$?
     printf '%s\n' "$out" | tee -a "$CASE_LOG" | sed 's/^/    /'
     echo "$out" | grep -q 'verdict=PASS' || fail "placeholder_title_check verdict != PASS"

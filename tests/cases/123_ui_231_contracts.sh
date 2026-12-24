@@ -25,18 +25,18 @@ ver = meta.split('version = "')[1].split('"')[0]
 check(tuple(int(x) for x in ver.split(".")) >= (0, 6, 231), f"版本号 >= 0.6.231（当前 {ver}）")
 
 files = {
-    "main.lua": "main.guard",
+    "main": "main.guard",
     # 0.7.2：cache 的 guard 随 feature_book_cache 拆成四块，搬到 feature/cache/guard.lua
-    "xread/feature/cache/guard.lua": "cache.guard",
-    "xread/feature/feature_quick_actions.lua": "quick.guard",
+    "feature/cache/guard": "cache.guard",
+    "feature/feature_quick_actions": "quick.guard",
 }
 # 0.6.283：guard 与 87 处调用已随快捷面板拆进 xread/quick/*，断言改为合并读取
 quick_agg = "\n" + "\n".join(
     io.open(os.path.join(root, "xread/quick", f), encoding="utf-8").read()
     for f in sorted(os.listdir(os.path.join(root, "xread/quick"))))
 for rel, op in files.items():
-    src = io.open(os.path.join(root, rel), encoding="utf-8").read()
-    if rel == "xread/feature/feature_quick_actions.lua":
+    src = io.open(str(__import__("xread_contract").resolve_path(rel, root)), encoding="utf-8").read()
+    if rel == "feature/feature_quick_actions":
         src = src + quick_agg
     # 0.7.3：guard 不再手写 `local function guard(fn, ...) return Err.safe(...) end`，
     # 统一成 Err.scope(tag, op).safe（lint R10 禁止样板复发）。两种形式都认，
@@ -47,14 +47,14 @@ for rel, op in files.items():
     check(f'"{op}"' in src, f"{rel} 的 guard 用了可回查 op={op}")
     # main.lua / book_cache 已全量收口；quick_actions 里 0.6.227-229 新增的页脚刷新
     # 仍是裸 pcall，留给 232 继续收（lint 全局棘轮 pcall<=628 兜住总量）
-    if rel != "xread/feature/feature_quick_actions.lua":
+    if rel != "feature/feature_quick_actions":
         check("pcall(function(" not in src, f"{rel} 无裸 pcall(function()")
 
 # memGuard 清 KOReader Cache 时必须逐层判空：Cache.cache 只在打开过文档后才有值，
 # 直接 Cache:clear() 会索引 nil（历史缺陷，0.6.231 被 pcall 收口照出来）
 # 0.6.232：memGuard 已拆到 xread/feature/feature_mem_guard.lua，判空断言跟着迁移。
-mg_rel = "xread/feature/feature_mem_guard.lua" if os.path.exists(str(__import__("xread_contract").resolve_path("feature/feature_mem_guard", root))) else "main.lua"
-mg_src = io.open(os.path.join(root, mg_rel), encoding="utf-8").read()
+mg_rel = "feature/feature_mem_guard" if os.path.exists(str(__import__("xread_contract").resolve_path("feature/feature_mem_guard", root))) else "main"
+mg_src = io.open(str(__import__("xread_contract").resolve_path(mg_rel, root)), encoding="utf-8").read()
 check('package.loaded["cache"]' in mg_src or "Cache.cache and Cache.clear" in mg_src,
       f"memGuard（{mg_rel}）清 Cache 前判了 Cache.cache")
 check(not re.search(r'local cache = require\("cache"\)', mg_src),

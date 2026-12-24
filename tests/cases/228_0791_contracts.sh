@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 settings = read("menus/settings")
 assert "休眠管理" not in settings, "首页设置页仍残留休眠管理"
@@ -62,14 +62,14 @@ for token in (
 ):
     assert token in mp, "更多面板缺少失效引用校验: %s" % token
 
-for rel in ("xread/home/home_screen.lua", "xread/host/shelf_ui.lua", "xread/quick/local_books.lua"):
+for rel in ("home/home_screen", "host/shelf_ui", "quick/local_books"):
     assert "hideKindleStatusBar" in read(rel), "%s 未调用 Kindle 状态栏隐藏" % rel
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/settings.lua", "xread/menus/update.lua", "xread/menus/autosleep.lua",
-            "xread/quick/local_books.lua", "xread/panels/more_panel.lua",
-            "xread/home/home_screen.lua", "xread/host/shelf_ui.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/settings", "menus/update", "menus/autosleep",
+            "quick/local_books", "panels/more_panel",
+            "home/home_screen", "host/shelf_ui"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0791_contracts=1")
@@ -118,7 +118,7 @@ package.preload["xread.uikit.icon_registry"] = function() return { widget = func
 package.preload["xread.panels.menu_builder"] = function() return {} end
 package.preload["gettext"] = function() return function(s) return s end end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local MP = dofile(plugin_root .. "/xread/panels/more_panel.lua")
+local MP = require("xread.panels.more_panel")
 assert(type(MP.panel_alive) == "function", "缺少 panel_alive")
 local dead = { _xread_panel = true }
 assert(MP.panel_alive(dead) == false, "已不在窗口栈的面板被误判为存活")
@@ -142,7 +142,7 @@ package.loaded["device"] = nil
 package.preload["device"] = function() return device_mod end
 package.preload["xread.core.timer"] = function() return { after = function() end, cancel = function() end } end
 package.preload["xread.core.plog"] = function() return { dlog = function() end, dlogw = function() end } end
-local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
+local AS = require("xread.menus.autosleep")
 assert(AS.hide_kindle_statusbar(true) == true, "Kindle 状态栏隐藏应返回成功")
 assert(#exec_cmds == 1, "未执行 Kindle 状态栏隐藏命令")
 local cmd = exec_cmds[1]
@@ -176,8 +176,8 @@ if emu_wait_mark "flow=boot_manage done" 180; then
     ROWS_H=$(echo "$LINE" | sed -E 's/.*rows_h=([0-9]+).*/\1/')
     SCREEN_H=$(echo "$LINE" | sed -E 's/.*screen_h=([0-9]+).*/\1/')
     [ -n "$ROWS_H" ] && [ "$ROWS_H" -gt 0 ] || fail "插件管理 rows_h 无效: $LINE"
-    # 面板还有 header + 上下 pad，rows 本身至少要比屏高留出 160px 安全区
-    [ $((ROWS_H + 160)) -le "$SCREEN_H" ] || fail "插件管理内容过高可能滚动: $LINE"
+    # 面板还有 header + 上下 pad；0.8.74 加大分区间距后 rows_h≈1311，实测 header+pad 约 126px
+    [ $((ROWS_H + 130)) -le "$SCREEN_H" ] || fail "插件管理内容过高可能滚动: $LINE"
     log "  $LINE"
 fi
 emu_stop

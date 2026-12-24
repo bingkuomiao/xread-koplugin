@@ -49,7 +49,7 @@ package.preload["xread.core.err"] = function()
 end
 package.preload["device"] = function() return { hasEinkScreen = function() return true end, screen = { night_mode = true } } end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
+local R = require("xread.uikit.repaint")
 assert(type(R.night_panel_mode) == "function")
 
 UIManager._window_stack = { { widget = { name = "FileManager" } }, { widget = { name = "xread_home" } } }

@@ -50,9 +50,9 @@ for needle in (
     assert needle in stats, "阅读记录字号未放大: %s" % needle
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/settings.lua", "xread/menus/server.lua",
-            "xread/panels/form_panel.lua", "xread/book/reading_stats.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/settings", "menus/server",
+            "panels/form_panel", "book/reading_stats"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0812_remaining_fonts=1")

@@ -46,8 +46,8 @@ print("ui_227_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.227 契约未通过"
 
-for f in xread/core/perf.lua xread/uikit/full_shelf_view.lua xread/home/home_screen.lua main.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in core/perf uikit/full_shelf_view home/home_screen main; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

@@ -24,8 +24,8 @@ print("test_manage_more_order=1")
 PY
 [ "$?" -eq 0 ] || fail "测试管理入口位置不符合要求"
 
-for f in xread/menus/more.lua main.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in menus/more main; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

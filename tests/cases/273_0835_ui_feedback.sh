@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 # 1) 翻页管理选项切换只局部刷新两行，不整屏刷
 mb = read("panels/menu_builder")
@@ -55,13 +55,13 @@ assert "h = 1/5, act = 0" not in ui, "仍残留 1/5 呼出区"
 assert "h = 1/4, act = 0" in ui and "y = 3/8" in ui and "y = 5/8" in ui, "中部呼出区未扩为 1/4"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/menu_builder.lua", "xread/menus/settings.lua",
-            "xread/home/cards.lua", "xread/home/cards_hero.lua", "xread/home/layout.lua",
-            "xread/uikit/reader_light_control.lua",
-            "xread/panels/book_settings_panel.lua", "xread/uikit/reader_toolbar.lua",
-            "xread/reader/reader_toolbar_ui.lua", "xread/uikit/layout.lua",
-            "xread/book/catalog_view.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("panels/menu_builder", "menus/settings",
+            "home/cards", "home/cards_hero", "home/layout",
+            "uikit/reader_light_control",
+            "panels/book_settings_panel", "uikit/reader_toolbar",
+            "reader/reader_toolbar_ui", "uikit/layout",
+            "book/catalog_view"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0835_ui_feedback=1")

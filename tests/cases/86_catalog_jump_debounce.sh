@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 # 0.6.287：目录入口（showReaderCatalog / queueCatalogJump）已从 main.lua 搬到
 # xread/host/catalog.lua，合帧断言改读该文件。
-main = (Path(sys.argv[1]) / "xread/host/catalog.lua").read_text(encoding="utf-8")
+main = (__import__("xread_contract").resolve_path("host/catalog", sys.argv[1])).read_text(encoding="utf-8")
 
 assert "function api.queueCatalogJump(self, view, book, chapters, i)" in main, "缺少目录点章合帧入口"
 assert "self._catalog_jump_pending = { view = view, book = book, chapters = chapters, i = i }" in main, "pending 未记录最后一章"

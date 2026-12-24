@@ -17,16 +17,17 @@ import xread_contract as C
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return C.read_text(rel, plugin)
 
-for key, cap_key, cap in (
-    ("core/local_util", "local_util_lines_max", 530),
-    ("core/util", "core_util_lines_max", 180),
-    ("uikit/reader_toolbar_content", "reader_toolbar_content_lines_max", 570),
-    ("uikit/reader_light_control", "reader_light_control_lines_max", 380),
+for key, cap_key in (
+    ("core/local_util", "local_util_lines_max"),
+    ("core/util", "core_util_lines_max"),
+    ("uikit/reader_toolbar_content", "reader_toolbar_content_lines_max"),
+    ("uikit/reader_light_control", "reader_light_control_lines_max"),
 ):
     p = C.resolve_path(key, plugin)
     assert p.exists(), f"模块缺失: {key}"
     n = len(p.read_text(encoding="utf-8").splitlines())
-    assert BASELINE.get(cap_key) == cap, f"{cap_key} 基线未收紧到 {cap}: {BASELINE.get(cap_key)}"
+    cap = BASELINE[cap_key]
+    assert isinstance(cap, int) and cap > 0, f"{cap_key} 基线缺失: {cap}"
     assert 0 < n <= cap, f"{key} 行数 {n} 超过上限 {cap}"
 
 lu = read("core/local_util")

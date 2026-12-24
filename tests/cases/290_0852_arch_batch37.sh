@@ -64,7 +64,7 @@ for token in ('D.LightControl', 'D.BootTargets', 'SHARED.services.boot.bootTarge
     assert token in boot, f"boot_manage 缺少契约: {token}"
 assert '屏保管理' not in boot, "boot_manage 仍残留屏保管理区域"
 maint = read("menus/test")
-assert 'SHARED.services.menu_entries.syncWallpapers(self)' in maint, "维护管理缺少壁纸同步"
+assert 'Shared.services.menu_entries.syncWallpapers(self)' in maint, "维护管理缺少壁纸同步"
 assert 'pinlock' not in maint, "维护管理仍残留锁屏管理配置"
 assert 'function api.showBootManage(self) return BootManage.show(self) end' in up, "update 未保留薄入口"
 assert 'MB.group_title(_("开机界面"))' not in up, "update.lua 仍残留插件管理面板体"
@@ -86,15 +86,15 @@ assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"
 mods = {}
 for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
-    mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
+    mods[rel] = "main" if rel == "main" else rel[:-4].replace("/", ".")
 edges = set()
 for rel, mod in mods.items():
-    src = (plugin / rel).read_text(encoding="utf-8")
+    src = __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8")
     for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', src):
         if dep != mod:
             edges.add((mod, dep))
 assert len(edges) <= BASELINE["dep_edges_max"], f"依赖边上涨: {len(edges)}"
-methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", (plugin / rel).read_text(encoding="utf-8"))) for rel in mods)
+methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8"))) for rel in mods)
 assert methods <= BASELINE["xread_methods_max"], f"XRead 方法数反弹: {methods}"
 svc = set()
 for p in prod:
@@ -103,9 +103,9 @@ assert len(svc) >= BASELINE["services_min"], f"服务数不足: {len(svc)}"
 
 # 6) Lua 语法
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/core/plugin_host.lua", "xread/menus/update.lua",
-            "xread/menus/boot_manage.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "core/plugin_host", "menus/update",
+            "menus/boot_manage", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch37_0852=1 version={VERSION} files={len(prod)} lines={lines} update={up_lines} boot_manage={boot_lines} edges={len(edges)} methods={methods} services={len(svc)}")
 PY

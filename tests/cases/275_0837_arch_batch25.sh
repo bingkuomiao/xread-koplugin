@@ -61,14 +61,14 @@ for p in all_prod:
 assert "boot" in svc and "update" in svc and len(svc) >= 20, f"服务命名空间异常: {len(svc)} {sorted(svc)}"
 
 # 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/58"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/update.lua", "xread/menus/update_about.lua", "xread/menus/more.lua",
-            "xread/home/home_screen.lua", "dev/autotest_boot.lua",
-            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "menus/update", "menus/update_about", "menus/more",
+            "home/home_screen", "dev/autotest_boot.lua",
+            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch25_0837=1 xread_methods<=58 edges<=675 services=20")
 PY

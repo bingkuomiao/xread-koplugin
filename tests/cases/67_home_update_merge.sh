@@ -19,9 +19,9 @@ out=$(python3 - "$PLUGIN_SRC" <<'PY'
 import re, sys, io
 
 root = sys.argv[1]
-hv = io.open(root + "/xread/home/home_view.lua", encoding="utf-8").read()
-ly = io.open(root + "/xread/home/layout.lua", encoding="utf-8").read()
-hs = io.open(root + "/xread/home/home_screen.lua", encoding="utf-8").read()
+hv = io.open(str(__import__("xread_contract").resolve_path("home/home_view", root)), encoding="utf-8").read()
+ly = io.open(str(__import__("xread_contract").resolve_path("home/layout", root)), encoding="utf-8").read()
+hs = io.open(str(__import__("xread_contract").resolve_path("home/home_screen", root)), encoding="utf-8").read()
 
 # 历史品牌名用转义写，避免本用例自身把该字面量带回仓库
 BANNED_TITLE = "\u89c5\u9605"
@@ -54,7 +54,7 @@ if hs.find('hv:updateDashboard({ local_stats = stats })') > hs.find('hv:update({
     bad("home_screen 周统计回填仍优先走整页重建")
 
 # 0.7.59：周统计整库扫描必须走空闲调度，不能再固定上屏后 0.15s 压主线程；静默排序重排收口到同一入口。
-fh = io.open(root + "/xread/feature/home_sync.lua", encoding="utf-8").read()
+fh = io.open(str(__import__("xread_contract").resolve_path("feature/home_sync", root)), encoding="utf-8").read()
 if 'self._scheduleIdle("home.week_stats"' not in hs:
     bad("home_screen 周统计扫描未走空闲调度（会压在首页点击窗口上）")
 if 'Timer.after(Timer.key_for(self, "home.week_stats")' in hs:

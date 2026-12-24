@@ -19,7 +19,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 # 1) 壁纸同步严格镜像
 sync = read("menus/wallpaper_sync")
@@ -32,7 +32,7 @@ assert "for name in lfs.dir(dir)" in sync, "未遍历本地壁纸目录执行镜
 assert "removePath(p .. \"/\" .. name)" in sync, "子目录未递归清理"
 
 update = read("menus/update")
-panel = update + read("menus/boot_manage")
+panel = update + read("menus/boot_manage") + read("menus/test")
 wallpaper = read("menus/update_wallpaper")
 assert "删除 %3 张" in wallpaper and "删除多余 %3 个" not in wallpaper, "同步完成提示未改为删除 N 张"
 assert "tostring(result.removed or 0)" in wallpaper, "完成提示未读取 removed"
@@ -71,11 +71,11 @@ ui = read("uikit/ui_components")
 assert "function Ui.set_icon(align_widget, value, size, opts)" in ui, "缺少 Ui.set_icon 原地替换图标"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/wallpaper_sync.lua", "xread/menus/update.lua",
-            "xread/uikit/icon_registry.lua", "xread/uikit/ui_components.lua",
-            "xread/home/layout.lua", "xread/home/home_view.lua",
-            "xread/uikit/reader_toolbar.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/wallpaper_sync", "menus/update",
+            "uikit/icon_registry", "uikit/ui_components",
+            "home/layout", "home/home_view",
+            "uikit/reader_toolbar", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0783_contracts=1")

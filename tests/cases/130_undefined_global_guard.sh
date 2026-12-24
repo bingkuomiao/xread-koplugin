@@ -15,6 +15,7 @@ export ROOT
 
 OUT=$(python3 - <<'PY'
 import io, re, glob, os
+import xread_contract as C
 
 BASE = os.environ["ROOT"]
 REAL_GLOBALS = set("""UIManager Device Screen Event G_reader_settings DataStorage NetworkMgr
@@ -50,9 +51,10 @@ def collect_bindings(code):
     return b
 
 bad = []
-for path in sorted(glob.glob(BASE + "/xread/**/*.lua", recursive=True)) + [BASE + "/main.lua"]:
+main_path = os.path.join(BASE, C.resolve_rel("main")) if BASE else ""
+for path in sorted(glob.glob(BASE + "/xread/**/*.lua", recursive=True)) + ([main_path] if main_path else []):
     rel = os.path.relpath(path, BASE).replace("\\", "/")
-    if rel == "xread/core/err.lua":
+    if C.normalize_key(rel) == "core/err":
         continue
     raw = io.open(path, encoding="utf-8").read().splitlines()
     code = strip_strings("\n".join(l for l in raw if not l.lstrip().startswith("--")))

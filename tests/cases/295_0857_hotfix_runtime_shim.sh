@@ -44,8 +44,8 @@ prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").r
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"] and lines == BASELINE["prod_lines_baseline"], f"生产代码统计异常: {len(prod)} 文件 / {lines} 行"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/uikit/reader_toolbar.lua", "xread/uikit/reader_toolbar_content.lua", "xread/reader/reader_toolbar_ui.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("main", "uikit/reader_toolbar", "uikit/reader_toolbar_content", "reader/reader_toolbar_ui", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"hotfix_0857=1 methods={len(methods)} files={len(prod)} lines={lines}")
 PY

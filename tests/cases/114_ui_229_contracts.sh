@@ -13,8 +13,8 @@ import os, sys
 plugin = sys.argv[1]
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-for rel in ("xread/home/home_date.lua", "xread/home/home_screen.lua", "xread/home/home_ticker.lua"):
-    assert os.path.exists(os.path.join(plugin, rel)), f"缺少 {rel}"
+for rel in ("home/home_date", "home/home_screen", "home/home_ticker"):
+    assert __import__("xread_contract").resolve_path(rel, plugin).exists(), f"缺少 {rel}"
 
 home = read("home/home_screen")
 assert 'date_text = HomeDate.format()' in home, "首页未使用统一农历日期"
@@ -73,7 +73,7 @@ assert "function GridShelfWidget:_prev()" in shelf and "function GridShelfWidget
 assert "self:_next()" in shelf and "self:_prev()" in shelf, "书架滑动未复用箭头翻页逻辑"
 # 0.6.276：末页右键不环回首页
 assert "已经是末页，右键/向左滑都没有下一页" in shelf, "末页右键仍在环回首页"
-for rel in ("xread/menus/cache.lua", "xread/menus/test.lua"):
+for rel in ("menus/cache", "menus/test"):
     assert "MB.card_panel" in read(rel), f"{rel} 未复用统一面板外壳"
 
 print("ui_229_contracts=1")

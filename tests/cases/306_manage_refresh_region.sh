@@ -57,10 +57,10 @@ assert "close_and(function() SHARED.services.update.checkForUpdateInteractive(se
 assert "SHARED.services.update.checkForUpdateInteractive(self)" in about, "检查更新入口缺失"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/repaint.lua", "xread/menus/test.lua", "xread/menus/cache.lua",
-            "xread/menus/boot_manage.lua", "xread/menus/update_about.lua",
+for rel in ("uikit/repaint", "menus/test", "menus/cache",
+            "menus/boot_manage", "menus/update_about",
             "dev/autotest_home_flow.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("manage_refresh_region=1")

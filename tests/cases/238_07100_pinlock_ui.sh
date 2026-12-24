@@ -14,7 +14,7 @@ def runtime_allow_guard_ok(pin):
     return pin.index("runtime.allow_saver_show = true") < pin.index("Safe.probe(orig_show") < pin.index("runtime.allow_saver_show = false")
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 screen = read("panels/pinlock_screen")
 for token in (
@@ -47,9 +47,9 @@ assert 'readSetting("screensaver_delay")' not in pin, "Screensaver.close 不应�
 assert runtime_allow_guard_ok(pin), "Screensaver.show 未放行屏幕保护控件（会露出首页）"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/pinlock.lua", "xread/panels/pinlock_screen.lua",
-            "xread/core/local_util.lua", "xread/menus/updater.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/pinlock", "panels/pinlock_screen",
+            "core/local_util", "menus/updater"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07100_pinlock_ui_static=1")

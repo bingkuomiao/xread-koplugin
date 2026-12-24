@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 aa = read("net/async_http")
 for token in (
@@ -43,8 +43,8 @@ for token in (
 assert up.count("UpdateJobs.cancelAboutFetch(self)") >= 3, "关闭关于页/开始检查更新前未取消在途版本请求"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/net/async_http.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua", "dev/autotest_home_flow.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("net/async_http", "menus/update", "menus/update_jobs", "dev/autotest_home_flow.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0843_contracts=1")

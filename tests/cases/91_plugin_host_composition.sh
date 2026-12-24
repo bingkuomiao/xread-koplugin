@@ -28,7 +28,7 @@ lines = main.count('\n') + 1
 # 0.6.227-229 的漫画落点/页脚/翻页守卫让 main.lua 从 3186 涨到 3292；
 # 0.6.231 只收紧硬上限到 3000，_openHtmlSeamless（约 330 行）的拆出排到 0.6.232。
 # 0.6.285：验收分发（370 行）外移 + 依赖契约收缩后实测 2525，上限从 2900 收紧到 2550
-check(lines <= 2550, f'main.lua 仍为 {lines} 行（上限 ≤2550，0.6.285 收紧）')
+check(lines <= 2550, f'main 仍为 {lines} 行（上限 ≤2550，0.6.285 收紧）')
 check('require("xread.core.plugin_host").mount_core{' in main, 'main 未通过 plugin_host 装配核心模块')
 for mod in ('settings_log', 'backend', 'more_panel', 'cover_pipeline', 'reader_toolbar_ui'):
     check(f'require("xread.{mod}").install' not in main, f'main 仍直接 install {mod}')

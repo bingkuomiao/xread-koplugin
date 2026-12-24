@@ -27,11 +27,11 @@ assert 'M.root() .. "/wallpaper"' in wp, "壁纸目录未挂在统一根 <data>/
 assert "wallpaper_dir" in wp, "壁纸目录未做单例缓存"
 
 # 2) main.lua：启动时确保目录存在（只建不覆盖，沿用 makePath 惯例）
-assert "Paths.wallpaperDir()" in main, "main.lua 启动时未引用壁纸目录"
-assert "util.makePath(Paths.wallpaperDir())" in main, "main.lua 未 makePath 创建壁纸目录"
+assert "Paths.wallpaperDir()" in main, "main 启动时未引用壁纸目录"
+assert "util.makePath(Paths.wallpaperDir())" in main, "main 未 makePath 创建壁纸目录"
 
 # 3) 版本号
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 print("0775_contracts=1")
 PY

@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 cl = read("quick/close")
 assert "SHARED.services.reader_close = api" in cl, "reader_close 服务未挂载"
@@ -82,12 +82,12 @@ for name in ("releaseReadingState", "_commitReadProgress", "closeBookToShelf", "
     assert ("'%s'" % name) in t58, "58 下沉登记缺少 %s" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/quick/close.lua", "xread/reader/reader_toolbar_ui.lua",
-            "xread/book/bookshelf_view.lua", "xread/feature/feature_home.lua",
-            "xread/feature/cache/comic_open.lua", "xread/quick/local_books.lua",
-            "xread/quick/reader_page.lua", "xread/session/open_book.lua",
-            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("quick/close", "reader/reader_toolbar_ui",
+            "book/bookshelf_view", "feature/feature_home",
+            "feature/cache/comic_open", "quick/local_books",
+            "quick/reader_page", "session/open_book",
+            "dev/autotest_flows.lua", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch28_0840=1 xread_methods<=39 edges<=675 services=25 lines=%d" % lines)
 PY

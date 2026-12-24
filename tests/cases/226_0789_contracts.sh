@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 cv = read("book/catalog_view")
 for token in (
@@ -80,10 +80,10 @@ for token in (
 assert "pcall" not in sl, "autosleep 不得裸 pcall"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/book/catalog_view.lua", "xread/host/catalog.lua", "xread/reader/reader_footer.lua",
-            "xread/quick/footer.lua", "xread/quick/reader_page.lua", "xread/uikit/reader_toolbar.lua",
-            "xread/menus/autosleep.lua", "dev/autotest_home_flow.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("book/catalog_view", "host/catalog", "reader/reader_footer",
+            "quick/footer", "quick/reader_page", "uikit/reader_toolbar",
+            "menus/autosleep", "dev/autotest_home_flow.lua"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0789_contracts=1")
@@ -137,7 +137,7 @@ package.preload["xread.core.err"] = function() return fake_err end
 package.preload["apps/filemanager/filemanager"] = function() return {} end
 package.preload["apps/reader/readerui"] = function() return {} end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
+local AS = require("xread.menus.autosleep")
 local p = { ui = {}, _settings = {}, clears = 0, calls = {}, keeps = {}, probe_ok = false }
 function p:getSetting(k, d) local v = self._settings[k]; if v == nil then return d end return v end
 function p:saveSetting(k, v) self._settings[k] = v end

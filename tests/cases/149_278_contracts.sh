@@ -21,7 +21,7 @@ mc = read("cache/meta_cache")
 assert "function MetaCache:pickRecent(books, last_url, opts)" in mc, "meta_cache 缺 pickRecent"
 assert "only_started" in mc, "pickRecent 不支持 only_started 过滤"
 # 0.6.287：_prefetchRecentChapters 随预取族搬进 xread/session/prefetch.lua
-for rel in ("xread/home/home_screen.lua", "xread/feature/feature_home.lua", "xread/session/prefetch.lua"):
+for rel in ("home/home_screen", "feature/feature_home", "session/prefetch"):
     t = read(rel)
     assert "pickRecent" in t, f"{rel} 未改用 pickRecent"
     assert "local bt = tonumber(b.durChapterTime) or 0" not in t, f"{rel} 仍在自己比 durChapterTime"
@@ -34,10 +34,10 @@ assert "function M.statusText(ready)" in st, "缺 statusText"
 assert "function M.statusPending()" in st, "缺 statusPending"
 assert 'text == _("已连接")' not in st, "setBase 仍在用显示文案反推联通性"
 assert "missing_ready" in st, "漏传 ready 时没有诊断日志"
-for rel in ("xread/home/home_ticker.lua", "xread/reader/reader_toolbar_ui.lua"):
+for rel in ("home/home_ticker", "reader/reader_toolbar_ui"):
     t = read(rel)
     assert "ActivityStatus.statusText(" in t, f"{rel} 没有走 statusText"
-for rel in ("main.lua", "xread/home/home_ticker.lua", "xread/reader/reader_toolbar_ui.lua"):
+for rel in ("main", "home/home_ticker", "reader/reader_toolbar_ui"):
     t = read(rel)
     assert '_("已连接")' not in t and '_("已断开")' not in t, f"{rel} 仍在自拼连接状态文案"
 

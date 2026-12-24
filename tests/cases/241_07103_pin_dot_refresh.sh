@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 screen = read("panels/pinlock_screen")
 for token in (
@@ -50,9 +50,9 @@ assert "old_text .. \" ●\"" in screen, "未识别密码追加圆点"
 assert "Repaint.setDirty(self, Repaint.panel_mode(), region)" in screen, "输入刷新未使用精确区域"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/pinlock.lua", "xread/panels/pinlock_screen.lua",
-            "xread/core/local_util.lua", "xread/menus/updater.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("menus/pinlock", "panels/pinlock_screen",
+            "core/local_util", "menus/updater"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("07100_pinlock_ui_static=1")

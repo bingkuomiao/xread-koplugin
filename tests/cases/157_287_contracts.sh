@@ -39,10 +39,10 @@ main = read("main")
 host = read("core/plugin_host")
 deps = read("session/deps")
 mods = {
-    "xread/session/bg_cache.lua": read("session/bg_cache"),
-    "xread/session/prefetch.lua": read("session/prefetch"),
-    "xread/session/open_chapter.lua": read("session/open_chapter"),
-    "xread/session/open_book.lua": read("session/open_book"),
+    "session/bg_cache": read("session/bg_cache"),
+    "session/prefetch": read("session/prefetch"),
+    "session/open_chapter": read("session/open_chapter"),
+    "session/open_book": read("session/open_book"),
 }
 
 # ---------- 1) 模块形态与规模 ----------
@@ -52,14 +52,14 @@ for rel, t in mods.items():
     assert t.rstrip().endswith("return M"), f"{rel} 不是模块"
     assert "function M.setup(env)" in t, f"{rel} 缺 M.setup(env)"
     assert 'require("xread.session.deps")' in t, f"{rel} 没走 deps 收口"
-assert nlines(mods["xread/session/open_chapter.lua"]) >= 500, "open_chapter 内容被掏空"
-assert nlines(mods["xread/session/bg_cache.lua"]) >= 520, "bg_cache 内容被掏空"
-assert nlines(mods["xread/session/prefetch.lua"]) >= 400, "prefetch 内容被掏空"
-assert nlines(mods["xread/session/open_book.lua"]) >= 200, "open_book 内容被掏空"
+assert nlines(mods["session/open_chapter"]) >= 500, "open_chapter 内容被掏空"
+assert nlines(mods["session/bg_cache"]) >= 520, "bg_cache 内容被掏空"
+assert nlines(mods["session/prefetch"]) >= 400, "prefetch 内容被掏空"
+assert nlines(mods["session/open_book"]) >= 200, "open_book 内容被掏空"
 
 # ---------- 2) main 不许把功能搬回来 ----------
 n = nlines(main)
-assert n <= 700, f"main.lua {n} 行超过棘轮 700（0.6.287 实测 466）"
+assert n <= 700, f"main {n} 行超过棘轮 700（0.6.287 实测 466）"
 for name in ("openAtChapter", "openBook", "_openChapterPrefetched", "_beginChapterSwitch",
              "_watchPlaceholderFill", "_prefetchCurrentContent", "_maybePrefetchAdjacentByPage",
              "_precachePrevChapter", "_prefetchAdjacentChapter", "_prefetchRecentChapters",
@@ -77,8 +77,8 @@ for name, mod in (("bg_cache", "xread.session.bg_cache"),
     assert re.search(r'name = "%s".*?deps = \{ "XRead" \}' % name, host), f"{name} 的 deps 不是只吃 XRead"
 
 # ---------- 4) startBg / stopBg 的单向注册 ----------
-bg = mods["xread/session/bg_cache.lua"]
-oc = mods["xread/session/open_chapter.lua"]
+bg = mods["session/bg_cache"]
+oc = mods["session/open_chapter"]
 assert "BG.stop_impl = stopBg" in bg, "bg_cache 没注册停止实现"
 assert "BG.start_impl = startBg" in bg, "bg_cache 没注册启动实现"
 assert "BG.start_impl" in oc, "open_chapter 的 startBg 转发没走 bg_state.start_impl"
@@ -91,7 +91,7 @@ assert code.count("local function _bgDirPrefetchCount()") == 1, "_bgDirPrefetchC
 assert "local _bgDirPrefetchCount\n" not in code, "bg_cache 又写了和 local function 同名的前向声明（会遮成 nil）"
 assert "BG_DIR_PREFETCH_MAX" in code and "= 2" in code.split("BG_DIR_PREFETCH_MAX")[1][:20], \
     "BG_DIR_PREFETCH_MAX 常量没跟着搬进来"
-pf = strip_comments(mods["xread/session/prefetch.lua"])
+pf = strip_comments(mods["session/prefetch"])
 assert pf.count("local function _currentChapterPageRange(") == 1, "_currentChapterPageRange 应恰好一处 local 定义"
 assert "local _currentChapterPageRange\n" not in pf, "prefetch 里 _currentChapterPageRange 又被前向声明遮住"
 
@@ -103,7 +103,7 @@ for rel, t in mods.items():
 assert 'Timer.after("bg_cache.step"' in bg, "bg_cache 的自调度没走 Timer.after 具名键"
 for key in ("open_book.comic_guard", "open_chapter.switch_toast",
             "open_chapter.switch_timeout", "open_chapter.placeholder_fill"):
-    assert key in mods["xread/session/open_book.lua"] + oc, f"丢了定时器键 {key}"
+    assert key in mods["session/open_book"] + oc, f"丢了定时器键 {key}"
 
 # ---------- 7) 顺手修的两个存量 nil 崩溃不许回退 ----------
 assert "openHtmlModule().open(Mod232.ctx, self, path, after_open)" in main, \

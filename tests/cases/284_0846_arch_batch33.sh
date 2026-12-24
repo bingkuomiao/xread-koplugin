@@ -12,7 +12,7 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 root = plugin.parent
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 sl = read("core/settings_log")
 assert "local M, api = {}, {}" in sl, "settings_log 未合并声明服务表 api"
 assert "local api = {}\n" not in sl, "settings_log 仍有重复 api 声明"
@@ -74,13 +74,13 @@ for name in names:
     assert ("'" + name + "'") in t58, "58 下沉登记缺少 %s" % name
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/settings_log.lua", "xread/menus/autosleep.lua",
-            "xread/menus/pinlock.lua", "xread/core/diag.lua",
-            "xread/feature/feature_book_settings.lua", "xread/panels/book_settings_panel.lua",
-            "xread/menus/update.lua", "xread/menus/update_wallpaper.lua",
-            "xread/menus/settings.lua", "xread/session/open_book.lua",
-            "xread/book/bookshelf_view.lua", "main.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("core/settings_log", "menus/autosleep",
+            "menus/pinlock", "core/diag",
+            "feature/feature_book_settings", "panels/book_settings_panel",
+            "menus/update", "menus/update_wallpaper",
+            "menus/settings", "session/open_book",
+            "book/bookshelf_view", "main", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch33_0846=1 xread_methods<=14 edges<=675 services=%d lines=%d" % (len(svc), lines))
 PY2

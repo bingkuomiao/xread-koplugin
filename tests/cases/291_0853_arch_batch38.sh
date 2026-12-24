@@ -57,14 +57,14 @@ assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"
 mods = {}
 for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
-    mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
+    mods[rel] = "main" if rel == "main" else rel[:-4].replace("/", ".")
 edges = set()
 for rel, mod in mods.items():
-    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', (plugin / rel).read_text(encoding="utf-8")):
+    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8")):
         if dep != mod:
             edges.add((mod, dep))
 assert len(edges) <= BASELINE["dep_edges_max"], f"依赖边上涨: {len(edges)}"
-methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", (plugin / rel).read_text(encoding="utf-8"))) for rel in mods)
+methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8"))) for rel in mods)
 assert methods <= BASELINE["xread_methods_max"], f"XRead 方法数反弹: {methods}"
 svc = set()
 for p in prod:
@@ -73,10 +73,10 @@ assert len(svc) >= BASELINE["services_min"], f"服务数不足: {len(svc)}"
 
 # 4) Lua 语法
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/reader_toolbar.lua", "xread/uikit/reader_light_control.lua",
-            "xread/home/cards.lua", "xread/home/cards_hero.lua",
-            "xread/home/layout.lua", "xread/uikit/header_spec.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("uikit/reader_toolbar", "uikit/reader_light_control",
+            "home/cards", "home/cards_hero",
+            "home/layout", "uikit/header_spec"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch38_0853=1 version={VERSION} files={len(prod)} lines={lines} reader_toolbar={rt_lines} light={lc_lines} cards={cards_lines} cards_hero={hero_lines} edges={len(edges)} methods={methods} services={len(svc)}")
 PY

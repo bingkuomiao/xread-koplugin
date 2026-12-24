@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 # 1) 账号管理：闭包内不能引用未定义全局 SHARED，应捕获局部的 Shared
 acc = read("menus/account")
@@ -51,9 +51,9 @@ assert "background = Blitbuffer.COLOR_GRAY_D" in seg, "目录右侧底板被意�
 assert "return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_GRAY_9" in row
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/account.lua", "xread/menus/test.lua", "xread/menus/update.lua", "xread/menus/update_jobs.lua",
-            "xread/home/hero_info.lua", "xread/book/catalog_view.lua", "xread/book/catalog_row.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("menus/account", "menus/test", "menus/update", "menus/update_jobs",
+            "home/hero_info", "book/catalog_view", "book/catalog_row", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("bugfix_0848_static=1")
 PY
@@ -71,7 +71,7 @@ package.preload["xread.panels.form_panel"] = function()
     return { show = function(opts) dialog = opts; return opts end }
 end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local Account = dofile(plugin_root .. "/xread/menus/account.lua")
+local Account = require("xread.menus.account")
 local shared = {
     services = {
         menu_entries = {},

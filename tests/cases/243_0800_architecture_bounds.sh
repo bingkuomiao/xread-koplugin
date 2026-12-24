@@ -43,22 +43,20 @@ PAIR_RATCHETS = {("panels", "uikit"): BASELINE["panels_to_uikit_max"], ("uikit",
 pair_counts = Counter()
 
 # 组合根是唯一的动态按名装配入口；其余文件的字符串模块名也必须满足依赖矩阵。
-DYNAMIC_ALLOW = {"xread/core/plugin_host.lua"}
+DYNAMIC_ALLOW = {"core/plugin_host"}
 violations = []
 
 def layer_of(rel):
-    if rel == "main.lua":
-        return "main"
+    if rel in ("main", "_meta"):
+        return rel if rel == "main" else None
     parts = rel.split("/")
-    if len(parts) == 2 and parts[0] == "xread" and parts[1].endswith(".lua"):
-        return parts[1][:-4]
-    if len(parts) >= 3 and parts[0] == "xread":
-        return parts[1]
+    if len(parts) >= 2 and parts[0] in ALLOWED:
+        return parts[0]
     return None
 
 prod_files = sorted(root.glob("xread/**/*.lua")) + [__import__("xread_contract").resolve_path("main", root)]
 for path in prod_files:
-    rel = path.relative_to(root).as_posix()
+    rel = __import__("xread_contract").normalize_key(path.relative_to(root).as_posix())
     layer = layer_of(rel)
     if not layer or layer not in ALLOWED:
         continue

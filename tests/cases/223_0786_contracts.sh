@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 upd = read("menus/update")
 bootm = read("menus/boot_manage")
@@ -31,9 +31,9 @@ assert layout.count("self:_grid_geometry(m, shelf_w, shelf_grid_h, #books, 2, 4)
 assert layout.count("self:_grid_geometry(m, w, shelf_grid_h, #books, 2, 4)") == 1, "竖屏 hero 封面未固定 4列×2行基线"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/home/layout.lua", "xread/menus/update.lua", "xread/menus/boot_manage.lua",
-            "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("home/layout", "menus/update", "menus/boot_manage",
+            "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0786_contracts=1")

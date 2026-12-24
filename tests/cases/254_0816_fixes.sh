@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 # 1) 退出 KOReader 时恢复 Kindle 状态栏 / pillow
 main = read("main")
@@ -68,9 +68,9 @@ for token in ("if pct <= 25 then return 1 end", "if pct <= 50 then return 2 end"
     assert token in icon, "电池四格分档缺失: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/menus/autosleep.lua", "xread/uikit/icon_registry.lua",
-            "xread/uikit/reader_toolbar.lua", "xread/reader/reader_toolbar_ui.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("main", "menus/autosleep", "uikit/icon_registry",
+            "uikit/reader_toolbar", "reader/reader_toolbar_ui"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0816_contracts=1")
@@ -120,7 +120,7 @@ device_mod = {
 package.loaded["device"] = nil
 package.preload["device"] = function() return device_mod end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local AS = dofile(plugin_root .. "/xread/menus/autosleep.lua")
+local AS = require("xread.menus.autosleep")
 
 assert(AS.show_kindle_statusbar() == true, "Kindle 恢复状态栏应返回成功")
 assert(#exec_cmds == 1, "Kindle 恢复状态栏未执行命令")

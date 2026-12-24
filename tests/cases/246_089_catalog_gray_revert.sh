@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 cv = read("book/catalog_view")
 assert "LIST_GAP_BG" not in cv, "catalog_view.lua 仍残留 0.8.6 的 LIST_GAP_BG 底板变量"

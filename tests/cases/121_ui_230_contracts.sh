@@ -35,8 +35,8 @@ check(ver >= (0, 6, 230), f"版本号 >= 0.6.230（当前 {m.group(1) if m else 
 
 fp = __import__("xread_contract").resolve_path("panels/form_panel", root)
 sr = __import__("xread_contract").resolve_path("panels/setting_rows", root)
-check(fp.exists(), "xread/panels/form_panel.lua 存在")
-check(sr.exists(), "xread/panels/setting_rows.lua 存在")
+check(fp.exists(), "panels/form_panel 存在")
+check(sr.exists(), "panels/setting_rows 存在")
 fps = io.open(fp, encoding="utf-8").read() if fp.exists() else ""
 srs = io.open(sr, encoding="utf-8").read() if sr.exists() else ""
 for name in ("function M.metrics", "function M.editField", "function M.show"):
@@ -80,7 +80,7 @@ for h, rels in owner.items():
     for a, b in itertools.combinations(sorted(rels), 2):
         pairs[(a, b)] += 1
 total = sum(pairs.values())
-acc_srv = pairs.get(("xread/menus/account.lua", "xread/menus/server.lua"), 0)
+acc_srv = pairs.get(("menus/account", "menus/server"), 0)
 print(f"dup_windows_total={total} account_server={acc_srv}")
 check(total <= 75, f"重复窗口 <= 75（当前 {total}）")
 check(acc_srv == 0, f"account<->server 重复窗口 == 0（当前 {acc_srv}）")

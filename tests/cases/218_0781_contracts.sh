@@ -19,10 +19,10 @@ assert "self._card_frame:getSize()" in build, "卡片刷新矩形未按 FrameCon
 assert "local rw = (ok_frame and frame_size and tonumber(frame_size.w))" in build, "未读取实际外框宽度"
 assert "local rw, rh = self.card_w, self._card_h" not in build, "仍在用不含边框的 card_w 计算刷新矩形"
 meta = __import__("xread_contract").resolve_path("_meta", root).read_text(encoding="utf-8")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/dialog_card.lua", "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("uikit/dialog_card", "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0781_contracts=1")

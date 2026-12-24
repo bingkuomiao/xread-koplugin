@@ -65,7 +65,7 @@ assert "function MenuBuilder.card_panel" in builder, "缺少统一面板外壳"
 assert "bordersize = edge and 0 or 2" in builder, "统一面板未按贴边模式去掉外框/圆角"
 assert "body_size.h + pad * 2 + 2" in builder, "统一面板未按内容收口高度"
 
-for rel in ("xread/menus/cache.lua", "xread/menus/test.lua"):
+for rel in ("menus/cache", "menus/test"):
     s = read(rel)
     assert "MB.card_panel" in s, f"{rel} 未复用统一面板外壳"
     assert "edge = true" in s, f"{rel} 未使用贴边模式"
@@ -74,8 +74,8 @@ print("ui_228_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.228 菜单契约未通过"
 
-for f in xread/menus/more.lua xread/menus/cache.lua xread/menus/test.lua xread/menus/update.lua xread/panels/more_panel.lua main.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in menus/more menus/cache menus/test menus/update panels/more_panel main; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

@@ -90,10 +90,10 @@ print("ui_224_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.224 界面与交互契约未通过"
 
-for f in xread/menus/more.lua xread/panels/more_panel.lua xread/uikit/modal.lua main.lua \
-         xread/core/diag.lua xread/menus/test.lua xread/menus/update.lua \
-         xread/feature/feature_quick_actions.lua xread/home/home_screen.lua xread/home/home_view.lua; do
-    /opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile('$PLUGIN_SRC/$f'); os.exit(fn and 0 or 1)" \
+for f in menus/more panels/more_panel uikit/modal main \
+         core/diag menus/test menus/update \
+         feature/feature_quick_actions home/home_screen home/home_view; do
+    /opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile('$(xread_src "$f")'); os.exit(fn and 0 or 1)" \
         || fail "$f 语法检查失败"
 done
 

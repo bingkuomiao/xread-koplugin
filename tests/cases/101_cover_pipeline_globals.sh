@@ -17,7 +17,7 @@ print("cover_pipeline_requires=1")
 PY
 [ "$?" -eq 0 ] || fail "封面管线 require 不完整"
 
-out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/xread/cache/cover_pipeline.lua]]); print(fn and 'OK' or e)" 2>&1)
+out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src cache/cover_pipeline)]]); print(fn and 'OK' or e)" 2>&1)
 [ "$out" = "OK" ] || fail "cover_pipeline.lua: $out"
 
 case_finish

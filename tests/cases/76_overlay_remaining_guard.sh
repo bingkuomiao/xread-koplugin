@@ -48,8 +48,8 @@ print("overlay_remaining=3")
 PY
 [ "$?" -eq 0 ] || fail "剩余弹层未完成迁移"
 
-for f in xread/reader/quick_panel.lua xread/reader/reader_toolbar_ui.lua xread/uikit/reader_toolbar.lua xread/uikit/overlay.lua main.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in reader/quick_panel reader/reader_toolbar_ui uikit/reader_toolbar uikit/overlay main; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

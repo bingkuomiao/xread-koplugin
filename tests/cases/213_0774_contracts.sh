@@ -42,12 +42,12 @@ assert "Repaint.setDirty(d, Repaint.panel_mode(), rect)" in info, "InfoPanel 原
 
 # 版本号
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 # 语法
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/info_panel.lua", "xread/uikit/ui_common.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("panels/info_panel", "uikit/ui_common", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 

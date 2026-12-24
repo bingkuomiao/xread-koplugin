@@ -19,6 +19,7 @@ log "  zip=$zip ($(stat -c%s "$zip") bytes)"
 
 out=$(python3 - "$zip" <<'PY'
 import sys, zipfile
+import xread_contract as C
 p = sys.argv[1]
 try:
     z = zipfile.ZipFile(p)
@@ -26,9 +27,10 @@ except Exception as e:
     print("verdict=FAIL bad_zip=%s" % e); sys.exit()
 bad = z.testzip()
 names = z.namelist()
+meta_name = "meta/" + C.resolve_rel("_meta")
 ok = (bad is None and "info.txt" in names and "settings/xread.lua" in names
       and any(n.startswith("log/xread_debug") for n in names)
-      and "meta/_meta.lua" in names)
+      and meta_name in names)
 info = z.read("info.txt").decode("utf-8", "replace") if "info.txt" in names else ""
 ver = [l for l in info.splitlines() if l.startswith("version=")]
 st = z.read("settings/xread.lua").decode("utf-8", "replace") if "settings/xread.lua" in names else ""

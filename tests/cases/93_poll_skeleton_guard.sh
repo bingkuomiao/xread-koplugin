@@ -38,15 +38,15 @@ check(poll_deps == ['xread.core.err'], f'poll.lua 只允许依赖 xread.core.err
 # 内部仍复用 Poll.every；直接调用点由 11 降为 9（含 subproc 自身 1 处）。
 # 0.7.58：feedback 的 pid 等待收口为 Subproc.watchPid，subproc 内新增第 2 处。
 sites = [
-    ('xread/cache/cover_pipeline.lua', 'Poll.every(0.1, function()', 1, False),
+    ('cache/cover_pipeline', 'Poll.every(0.1, function()', 1, False),
     # 0.7.2：漫画链路的 4 处 Poll.every 随 feature_book_cache 拆分搬进 feature/cache/comic_open.lua
-    ('xread/feature/cache/comic_open_prefetch.lua', 'Poll.every(0.5, function()', 1, False),
-    ('xread/feature/cache/comic_open.lua', 'Poll.every(0.4, function()', 3, False),
+    ('feature/cache/comic_open_prefetch', 'Poll.every(0.5, function()', 1, False),
+    ('feature/cache/comic_open', 'Poll.every(0.4, function()', 3, False),
     # 0.6.287：这两处原本在 main.lua，已随后台缓存/预取搬进 session/
-    ('xread/session/bg_cache.lua', 'Poll.every(0.3, function()', 1, False),
-    ('xread/session/prefetch.lua', 'Poll.every(0.2, function()', 2, False),
+    ('session/bg_cache', 'Poll.every(0.3, function()', 1, False),
+    ('session/prefetch', 'Poll.every(0.2, function()', 2, False),
     # 0.7.58：Subproc.watchPid 复用同一 Poll.every 骨架等待无结果文件的后台 pid。
-    ('xread/core/subproc.lua', 'Poll.every(interval, function()', 2, False),
+    ('core/subproc', 'Poll.every(interval, function()', 2, False),
 ]
 total = 0
 for rel, head, times, needs_first in sites:
@@ -66,11 +66,11 @@ check(total == 10, f'Poll.every 接入点 {total} 个（棘轮 10）')
 
 # 0.7.41：异步子进程场景走 Subproc.watch（内部复用 Poll.every），逐个守住调用点。
 watch_sites = [
-    ('xread/net/async_http.lua', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
-    ('xread/net/backend_probe.lua', 'Subproc.watch(pid, {', 1, 'interval = .12, first = .1'),
-    ('xread/menus/update.lua', 'Subproc.watch(pid, {', 1, 'interval = .3, timeout = 25'),
-    ('xread/menus/update_jobs.lua', 'D.Subproc.watch(pid, {', 2, 'interval = .15, first = .1'),
-    ('xread/menus/update_wallpaper.lua', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
+    ('net/async_http', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
+    ('net/backend_probe', 'Subproc.watch(pid, {', 1, 'interval = .12, first = .1'),
+    ('menus/update', 'Subproc.watch(pid, {', 1, 'interval = .3, timeout = 25'),
+    ('menus/update_jobs', 'D.Subproc.watch(pid, {', 2, 'interval = .15, first = .1'),
+    ('menus/update_wallpaper', 'Subproc.watch(pid, {', 1, 'interval = .15, first = .1'),
 ]
 for rel, head, times, param in watch_sites:
     t = read(rel)
@@ -82,9 +82,9 @@ for rel, head, times, param in watch_sites:
 bad = []
 for f in glob.glob(str(root / 'xread/**/*.lua'), recursive=True) + [str(__import__("xread_contract").resolve_path("main", root))]:
     rel = os.path.relpath(f, str(root)).replace(os.sep, '/')
-    if rel == 'xread/core/poll.lua':
+    if rel == 'core/poll':
         continue
-    t = (root / rel).read_text(encoding='utf-8')
+    t = __import__("xread_contract").resolve_path(rel, root).read_text(encoding='utf-8')
     if re.search(r'local function poll\w*\(', t) or re.search(r'UIManager:scheduleIn\([0-9.]+, poll', t):
         bad.append(rel)
 check(not bad, '仍有自递归 poll 闭包: ' + ','.join(bad))

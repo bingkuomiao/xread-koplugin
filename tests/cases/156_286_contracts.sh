@@ -100,7 +100,7 @@ def strip_comments(t):
         out.append(line if i < 0 else line[:i])
     return "\n".join(out)
 
-for rel, txt in (("xread/host/shelf_ui.lua", sh), ("xread/host/catalog.lua", cat)):
+for rel, txt in (("host/shelf_ui", sh), ("host/catalog", cat)):
     code = strip_comments(txt)
     assert "scheduleIn" not in code, f"{rel} 出现裸 scheduleIn（R5）"
     assert not re.search(r"UIManager\s*:\s*setDirty", txt), f"{rel} 出现直呼 setDirty（R1）"
@@ -122,7 +122,7 @@ for line in ('local Layout = require("xread.uikit.layout")',
 
 # ---------- 6) main 行数棘轮 ----------
 n = nlines(main)
-assert n <= 2200, f"main.lua {n} 行超过棘轮 2200（0.6.286 实测 2136）"
+assert n <= 2200, f"main {n} 行超过棘轮 2200（0.6.286 实测 2136）"
 
 print("bg_keys=%d shelf_ui=%d catalog=%d main=%d" % (nlines(bg), nlines(sh), nlines(cat), n))
 PY

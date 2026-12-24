@@ -29,7 +29,7 @@ boot = bootm[bootm.index("function MenuEntries.showTestManage(self)"):]
 assert 'local wall_label = _("后端壁纸文件")' in boot, "壁纸标签不是纯文本「后端壁纸文件」"
 assert "本机 %d 张" not in boot and "从服务器同步壁纸" not in boot, "壁纸行残留旧文案/括号数量"
 assert "SegButton:new" in boot and 'text = _("同步")' in boot, "壁纸行缺少右侧「同步」按钮"
-assert "SHARED.services.menu_entries.syncWallpapers(self)" in boot, "同步按钮未触发 syncWallpapers"
+assert "Shared.services.menu_entries.syncWallpapers(self)" in boot, "同步按钮未触发 syncWallpapers"
 
 info = read("panels/info_panel")
 show = info[info.index("function InfoPanel:show()"):info.index("function InfoPanel:row(")]
@@ -41,12 +41,12 @@ wifi = read("panels/wifi_info")
 assert "on_close = function(d)" in wifi and "Repaint.close(d)" in wifi, "我的网络弹窗未走业务自关"
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/core/diag.lua", "xread/menus/update.lua", "xread/menus/boot_manage.lua", "xread/panels/info_panel.lua",
-            "xread/panels/wifi_info.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("core/diag", "menus/update", "menus/boot_manage", "panels/info_panel",
+            "panels/wifi_info", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 

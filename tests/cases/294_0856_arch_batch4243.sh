@@ -91,8 +91,8 @@ assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateB
 assert "function api.confirmUpdate" in up and "function api.applyUpdateFlow" in up, "update 升级安装关键链路被破坏"
 
 # 5) 单消费者叶子内联删除与抵消静态边
-for dead_rel in ("xread/cache/cover_index.lua", "xread/uikit/reader_skin.lua", "xread/core/cache_tick.lua", "xread/uikit/card_text.lua"):
-    assert not (plugin / dead_rel).exists(), f"未删除单消费者叶子: {dead_rel}"
+for dead_rel in ("cache/cover_index", "uikit/reader_skin", "core/cache_tick", "uikit/card_text"):
+    assert not __import__("xread_contract").resolve_path(dead_rel, plugin).exists(), f"未删除单消费者叶子: {dead_rel}"
 cc = read("cache/cover_cache")
 assert "local CoverIndex = {}" in cc and 'require("xread.cache.cover_index")' not in cc, "cover_index 未内联进 cover_cache"
 rt = read("uikit/reader_toolbar")
@@ -111,14 +111,14 @@ prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").r
 lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in prod)
 assert len(prod) == BASELINE["prod_files"] and lines == BASELINE["prod_lines_baseline"], f"生产代码统计异常: {len(prod)} 文件 / {lines} 行"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/feature/cache/comic_open.lua", "xread/feature/cache/comic_open_prefetch.lua",
-            "xread/home/layout.lua", "xread/home/layout_dashboard.lua",
-            "xread/book/reading_stats.lua", "xread/book/reading_stats_data.lua",
-            "xread/menus/update.lua", "xread/menus/update_about.lua",
-            "xread/cache/cover_cache.lua", "xread/uikit/reader_toolbar.lua",
-            "xread/core/cache_states.lua", "xread/book/catalog_view.lua",
-            "xread/uikit/dialog_card.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("feature/cache/comic_open", "feature/cache/comic_open_prefetch",
+            "home/layout", "home/layout_dashboard",
+            "book/reading_stats", "book/reading_stats_data",
+            "menus/update", "menus/update_about",
+            "cache/cover_cache", "uikit/reader_toolbar",
+            "core/cache_states", "book/catalog_view",
+            "uikit/dialog_card", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch4243_0856=1 files={len(prod)} lines={lines} edges<=667")
 PY

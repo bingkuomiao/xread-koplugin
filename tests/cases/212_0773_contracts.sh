@@ -60,24 +60,24 @@ assert 'UIManager:setDirty(dialog, "ui")' not in test_menu and \
 main = read("main")
 for token in ("ensureKindleCoverEvents", "kindle_cover", "kindle_hall_effect_sensor_enabled",
               "onToggleHallSensor", "hasHallSensor", "feature_kindle_cover"):
-    assert token not in main, "main.lua 仍残留 Kindle 锁屏/霍尔代码: %s" % token
-assert 'local Device       = require("device")' not in main, "main.lua 残留仅霍尔使用的 Device 依赖"
-assert 'local Screen       = Device.screen' not in main, "main.lua 残留仅霍尔使用的 Screen 依赖"
+    assert token not in main, "main 仍残留 Kindle 锁屏/霍尔代码: %s" % token
+assert 'local Device       = require("device")' not in main, "main 残留仅霍尔使用的 Device 依赖"
+assert 'local Screen       = Device.screen' not in main, "main 残留仅霍尔使用的 Screen 依赖"
 
-for rel in ("xread/uikit/dialog_card.lua", "xread/uikit/card_autotest.lua", "xread/panels/info_panel.lua",
-            "xread/panels/menu_builder.lua", "xread/menus/cache.lua", "xread/menus/test.lua", "main.lua"):
+for rel in ("uikit/dialog_card", "uikit/card_autotest", "panels/info_panel",
+            "panels/menu_builder", "menus/cache", "menus/test", "main"):
     txt = read(rel)
     for token in ("kindle_cover", "kindle_hall_effect_sensor_enabled", "onToggleHallSensor", "hasHallSensor"):
         assert token not in txt, "%s 残留 Kindle 锁屏/霍尔标识: %s" % (rel, token)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/dialog_card.lua", "xread/uikit/card_autotest.lua",
-            "xread/panels/info_panel.lua", "xread/panels/menu_builder.lua",
-            "xread/menus/cache.lua", "xread/menus/test.lua", "main.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("uikit/dialog_card", "uikit/card_autotest",
+            "panels/info_panel", "panels/menu_builder",
+            "menus/cache", "menus/test", "main"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 

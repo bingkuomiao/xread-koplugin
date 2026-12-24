@@ -28,8 +28,8 @@ for m in ("autotest_home_flow", "home_screen", "home_ticker"):
 PY
 [ $? -eq 0 ] || fail "feature_home 行数/嵌套/拆分模块不达标"
 
-for f in xread/feature/feature_home.lua xread/feature/home_sync.lua dev/autotest_home_flow.lua xread/home/home_screen.lua xread/home/home_ticker.lua; do
-    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$PLUGIN_SRC/$f]]); print(fn and 'OK' or e)" 2>&1)
+for f in feature/feature_home feature/home_sync dev/autotest_home_flow.lua home/home_screen home/home_ticker; do
+    out=$(/opt/koreader/lib/koreader/luajit -e "local fn,e=loadfile([[$(xread_src "$f")]]); print(fn and 'OK' or e)" 2>&1)
     [ "$out" = "OK" ] || fail "$f: $out"
 done
 

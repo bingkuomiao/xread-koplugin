@@ -61,7 +61,7 @@ package.preload["xread.core.err"] = function()
 end
 package.preload["device"] = function() return { hasEinkScreen = function() return fake_eink end, screen = { night_mode = fake_night } } end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
+local R = require("xread.uikit.repaint")
 assert(R.night_panel_mode() == "ui", "非墨水屏夜间面板模式应为 ui")
 fake_eink = true
 assert(R.night_panel_mode() == "[partial]", "墨水屏夜间面板模式应为非闪 [partial]")

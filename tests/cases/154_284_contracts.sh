@@ -25,8 +25,8 @@ def lines(rel):
     return read(rel).count("\n") + 1
 
 # 1) 组件本身
-p = "xread/panels/info_panel.lua"
-assert os.path.exists(os.path.join(root, p)), "缺 ui/info_panel.lua"
+p = "panels/info_panel"
+assert __import__("xread_contract").resolve_path(p, root).exists(), "缺 info_panel 模块"
 src = read(p)
 for fn in ("function M.new(spec)", "function InfoPanel:show()",
            "function InfoPanel:set_value(key, text)", "function InfoPanel:repaint()",

@@ -85,11 +85,11 @@ assert "download_start stem=%s task=%s init=%d/%d" in dl, "缺少下载开始验
 # 语法校验
 import subprocess
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/modal.lua", "xread/uikit/overlay.lua", "xread/uikit/repaint.lua",
-            "xread/panels/progress_toast.lua", "xread/uikit/dialog_card.lua",
-            "xread/feature/cache/download.lua", "xread/reader/reader_toolbar_ui.lua",
-            "xread/home/home_view.lua", "xread/book/book_export.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+for rel in ("uikit/modal", "uikit/overlay", "uikit/repaint",
+            "panels/progress_toast", "uikit/dialog_card",
+            "feature/cache/download", "reader/reader_toolbar_ui",
+            "home/home_view", "book/book_export"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0768_contracts=1")
 PY

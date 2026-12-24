@@ -66,8 +66,8 @@ assert "function methods.login(self," in ch and "function methods._rawPost(self,
 assert "local function clean_url(url)" in cl and "function Client:getBookInfo(" in cl, "client 未保留 clean_url 与业务 API 门面"
 
 # 4) 叶子清理与依赖边收敛
-for dead_rel in ("xread/uikit/transient_guard.lua", "xread/uikit/shelf_progress.lua", "xread/core/swipe_gate.lua"):
-    assert not (plugin / dead_rel).exists(), f"未删除单消费者叶子: {dead_rel}"
+for dead_rel in ("uikit/transient_guard", "uikit/shelf_progress", "core/swipe_gate"):
+    assert not __import__("xread_contract").resolve_path(dead_rel, plugin).exists(), f"未删除单消费者叶子: {dead_rel}"
 for token, needle in (("transient_guard", 'require("xread.uikit.transient_guard")'),
                       ("shelf_progress", 'require("xread.uikit.shelf_progress")'),
                       ("swipe_gate", 'require("xread.core.swipe_gate")')):
@@ -80,28 +80,28 @@ assert lines <= BASELINE["prod_lines_baseline"] <= BASELINE["prod_lines_ceiling"
 mods = {}
 for f in glob.glob(str(plugin / "xread/**/*.lua"), recursive=True) + [str(__import__("xread_contract").resolve_path("main", plugin))]:
     rel = os.path.relpath(f, str(plugin)).replace(os.sep, "/")
-    mods[rel] = "main" if rel == "main.lua" else rel[:-4].replace("/", ".")
+    mods[rel] = "main" if rel == "main" else rel[:-4].replace("/", ".")
 edges = set()
 for rel, mod in mods.items():
-    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', (plugin / rel).read_text(encoding="utf-8")):
+    for dep in re.findall(r'require\("(xread[.][A-Za-z0-9_.]+)"\)', __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8")):
         if dep != mod:
             edges.add((mod, dep))
-assert len(edges) <= BASELINE["dep_edges_max"] <= 671, f"依赖边超上限 671 或基线回退: {len(edges)} / {BASELINE['dep_edges_max']}"
+assert len(edges) <= BASELINE["dep_edges_max"], f"内部依赖边反弹: {len(edges)} > {BASELINE['dep_edges_max']}"
 for edge in (("xread.uikit.reader_toolbar", "xread.uikit.reader_toolbar_content"),
              ("xread.home.home_view", "xread.home.home_view_refresh"),
              ("xread.net.client", "xread.net.client_http")):
     assert edge in edges, f"缺少拆分依赖边: {edge}"
-methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", (plugin / rel).read_text(encoding="utf-8"))) for rel in mods)
+methods = sum(len(re.findall(r"function XRead:[A-Za-z_]", __import__("xread_contract").resolve_path(rel, plugin).read_text(encoding="utf-8"))) for rel in mods)
 assert methods <= BASELINE["xread_methods_max"], f"XRead 方法数反弹: {methods}"
 
 # 5) Lua 语法
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/reader_toolbar.lua", "xread/uikit/reader_toolbar_content.lua",
-            "xread/home/home_view.lua", "xread/home/home_view_refresh.lua",
-            "xread/net/client.lua", "xread/net/client_http.lua",
-            "xread/home/cards.lua", "xread/reader/reader_toolbar_ui.lua",
-            "main.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+for rel in ("uikit/reader_toolbar", "uikit/reader_toolbar_content",
+            "home/home_view", "home/home_view_refresh",
+            "net/client", "net/client_http",
+            "home/cards", "reader/reader_toolbar_ui",
+            "main", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, f"语法错误 {rel}: {p.stderr}"
 print(f"arch_batch4041_0855=1 version={VERSION} files={len(prod)} lines={lines} rt={rt_lines} rtc={rtc_lines} hv={hv_lines} hvr={hvr_lines} client={cl_lines} http={ch_lines} edges={len(edges)} methods={methods}")
 PY

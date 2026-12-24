@@ -7,7 +7,7 @@ source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-74 网络入口收敛"
 
-[ -f "$PLUGIN_SRC/xread/net/api.lua" ] || fail "缺少 xread/net/api.lua"
+[ -f "$(xread_src net/api)" ] || fail "缺少 net/api"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import sys, re
@@ -15,8 +15,8 @@ from pathlib import Path
 root = Path(sys.argv[1])
 bad = []
 for p in root.rglob("*.lua"):
-    rel = p.relative_to(root).as_posix()
-    if rel in ("xread/net/http_client.lua", "xread/net/api.lua"):
+    rel = __import__("xread_contract").normalize_key(p.relative_to(root).as_posix())
+    if rel in ("net/http_client", "net/api"):
         continue
     text = p.read_text(encoding="utf-8")
     if re.search(r'require\(["\']xread[/.]http_client["\']\)', text):
@@ -25,8 +25,8 @@ for p in root.rglob("*.lua"):
         bad.append(f"{rel}: 直接调 HttpClient.request")
 # socket.http 只允许在 http_client 里出现（net/api 通过它转发）
 for p in root.rglob("*.lua"):
-    rel = p.relative_to(root).as_posix()
-    if rel == "xread/net/http_client.lua":
+    rel = __import__("xread_contract").normalize_key(p.relative_to(root).as_posix())
+    if rel == "net/http_client":
         continue
     for line in p.read_text(encoding="utf-8").splitlines():
         s = line.strip()

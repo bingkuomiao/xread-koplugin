@@ -11,7 +11,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 bsp = read("panels/book_settings_panel")
 assert 'groupTitle(_("目录管理"))' in bsp, "设置页目录分组未改名目录管理"
@@ -47,10 +47,10 @@ assert "opts.fullscreen_blank_close == true" in modal, "Modal 未识别整屏空
 assert "function M.current()" in modal, "Modal 缺少当前实例读取口"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/panels/menu_builder.lua", "xread/panels/book_settings_panel.lua",
-            "xread/menus/update.lua", "xread/menus/settings.lua", "xread/uikit/modal.lua",
-            "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)],
+for rel in ("panels/menu_builder", "panels/book_settings_panel",
+            "menus/update", "menus/settings", "uikit/modal",
+            "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("feedback_0823_static=1")

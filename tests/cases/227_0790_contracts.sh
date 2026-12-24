@@ -17,7 +17,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 rp = read("uikit/repaint")
 for token in (
@@ -71,10 +71,10 @@ assert 'local mode = "full"' not in fh, "菜单关闭补刷仍固定 full"
 assert "Repaint.transition_mode" in fh, "菜单关闭补刷未走 transition_mode"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/repaint.lua", "xread/home/home_view.lua", "xread/uikit/modal.lua",
-            "xread/uikit/overlay.lua", "xread/panels/more_panel.lua", "xread/feature/feature_home.lua",
-            "xread/menus/wallpaper_sync.lua", "xread/quick/reading_ops.lua", "xread/panels/info_panel.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("uikit/repaint", "home/home_view", "uikit/modal",
+            "uikit/overlay", "panels/more_panel", "feature/feature_home",
+            "menus/wallpaper_sync", "quick/reading_ops", "panels/info_panel"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0790_contracts=1")
@@ -114,7 +114,7 @@ package.preload["device"] = function()
     return { hasEinkScreen = function() return fake_eink end }
 end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
+local R = require("xread.uikit.repaint")
 assert(type(R.transition_mode) == "function", "缺少 Repaint.transition_mode")
 fake_eink = false
 assert(R.transition_mode() == "ui", "非墨水屏应保持 ui，实际=" .. tostring(R.transition_mode()))

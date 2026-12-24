@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 rp = read("uikit/repaint")
 for token in (
@@ -33,8 +33,8 @@ for token in (
 assert 'UIManager:show(widget, "ui"' not in hv, "首页上屏仍写死 ui，夜间无法清掉日间/正文残影"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/uikit/repaint.lua", "xread/home/home_view.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("uikit/repaint", "home/home_view"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("088_night_home_clean_static=1")
@@ -74,7 +74,7 @@ package.preload["device"] = function()
     return { hasEinkScreen = function() return fake_eink end, screen = screen }
 end
 package.path = plugin_root .. "/?.lua;" .. package.path
-local R = dofile(plugin_root .. "/xread/uikit/repaint.lua")
+local R = require("xread.uikit.repaint")
 assert(type(R.home_transition_mode) == "function", "缺少 Repaint.home_transition_mode")
 fake_eink = false
 screen.night_mode = false

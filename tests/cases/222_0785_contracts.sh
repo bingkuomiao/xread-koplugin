@@ -15,7 +15,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 home = read("home/home_screen")
 assert "local shelf_home_rows = (shelf_cols == 3) and 1 or 2" in home, "3x3 首页行数未固定为 1 行"
@@ -27,9 +27,9 @@ assert "self.opts.shelf_home_rows or 2" in layout, "首页网格未读取布局�
 assert layout.count("self.opts.shelf_home_rows or 2") >= 2, "首页横竖屏渲染未全部接入首页行数"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/home/home_screen.lua", "xread/home/layout.lua",
-            "dev/autotest_home_flow.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)],
+for rel in ("home/home_screen", "home/layout",
+            "dev/autotest_home_flow.lua", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0785_contracts=1")

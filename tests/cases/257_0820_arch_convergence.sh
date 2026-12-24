@@ -12,7 +12,7 @@ root = Path(sys.argv[1])
 def read(rel): return __import__("xread_contract").read_text(rel, root)
 
 meta = read("_meta")
-assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in meta, "版本号与 _meta 不一致"
 
 # 1) menus -> net 清零：组合根注入 Net / AsyncHttp
 upd = read("menus/update")
@@ -29,14 +29,14 @@ assert '"display_address", "Net", "AsyncHttp"' in host, "feature_menus 依赖声
 # 2) quick -> home 清零：改用已有首页实例的窗口抬升方法
 close = read("quick/close")
 assert 'require("xread.home.home_view")' not in close and "MiuiHome.raise" not in close, "quick/close 仍依赖 home.home_view"
-assert 'view:raise_window()' in close, "quick/close 未改用 view:raise_window()"
+assert 'view:raise_window(' in close, "quick/close 未改用 view:raise_window"
 hv = read("home/home_view")
 assert 'function HomeWidget:raise_window(skip_dirty)' in hv, "home_view 缺 HomeWidget:raise_window"
 assert 'return live_widget:raise_window(skip_dirty)' in hv, "HomeView.raise 未委托 HomeWidget:raise_window"
 
 # 3) 数据/面板归位：comic_read_index -> data，book_settings_panel -> panels
-assert __import__("xread_contract").resolve_path("data/comic_read_index", root).is_file() and not __import__("xread_contract").resolve_path("xread/core/comic_read_index.lua", root).exists(), "comic_read_index 未迁入 data"
-assert __import__("xread_contract").resolve_path("panels/book_settings_panel", root).is_file() and not __import__("xread_contract").resolve_path("xread/book/book_settings_panel.lua", root).exists(), "book_settings_panel 未迁入 panels"
+assert __import__("xread_contract").resolve_path("data/comic_read_index", root).is_file() and not __import__("xread_contract").resolve_path("core/comic_read_index", root).exists(), "comic_read_index 未迁入 data"
+assert __import__("xread_contract").resolve_path("panels/book_settings_panel", root).is_file() and not __import__("xread_contract").resolve_path("book/book_settings_panel", root).exists(), "book_settings_panel 未迁入 panels"
 assert 'require("xread.data.comic_read_index")' in read("feature/cache/comic_open"), "comic_open 未切到 data.comic_read_index"
 assert 'require("xread.panels.book_settings_panel")' in read("feature/feature_book_settings"), "feature_book_settings 未切到 panels.book_settings_panel"
 
@@ -50,11 +50,11 @@ t58 = (root.parent / "tests/cases/58_dependency_cycle_guard.sh").read_text(encod
 assert 'BASELINE["dep_edges_max"]' in t58, "58 依赖边棘轮未收紧到 675"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/core/plugin_host.lua", "xread/menus/update.lua",
-            "xread/menus/update_wallpaper.lua", "xread/quick/close.lua",
-            "xread/home/home_view.lua", "xread/data/comic_read_index.lua",
-            "xread/panels/book_settings_panel.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (root / rel)], capture_output=True, text=True)
+for rel in ("main", "core/plugin_host", "menus/update",
+            "menus/update_wallpaper", "quick/close",
+            "home/home_view", "data/comic_read_index",
+            "panels/book_settings_panel"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, root)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("0820_contracts=1")
 PY

@@ -50,7 +50,7 @@ for key, cap_key in (("uikit/util", "util_lines_max"),
     p = C.resolve_path(key, plugin)
     assert p.exists(), f"拆分模块缺失: {key}"
     n = len(p.read_text(encoding="utf-8").splitlines())
-    cap = BASELINE.get(cap_key)
+    cap = BASELINE[cap_key]
     assert cap and 0 < n <= cap, f"{key} 行数 {n} 超过上限 {cap}"
     if key in ("uikit/intro_text", "menus/updater_package", "menus/pinlock_state"):
         assert 'require("xread.' not in p.read_text(encoding="utf-8"), f"新模块不得有内部 require: {key}"

@@ -15,12 +15,12 @@ case_begin "TC-127 续章账本校正契约"
 
 SRC="$PLUGIN_SRC"
 QA_SRC=$(mktemp)
-cat "$SRC/xread/feature/feature_quick_actions.lua" "$SRC"/xread/quick/*.lua > "$QA_SRC"
+cat "$(xread_src feature/feature_quick_actions)" "$SRC"/xread/quick/*.lua > "$QA_SRC"
 [ -d "$SRC" ] || fail "源码目录不存在: $SRC"
 
-[ "$(grep -c 'docSpanFromToc' "$SRC/xread/core/local_util.lua")" -ge 2 ] \
+[ "$(grep -c 'docSpanFromToc' "$(xread_src core/local_util)")" -ge 2 ] \
     || fail "local_util 没有 docSpanFromToc 实现"
-grep -q 'M.docSpanFromToc = docSpanFromToc' "$SRC/xread/core/local_util.lua" \
+grep -q 'M.docSpanFromToc = docSpanFromToc' "$(xread_src core/local_util)" \
     || fail "docSpanFromToc 未导出"
 [ "$(grep -c '_syncDocSpanFromToc(self)' "$QA_SRC")" -ge 3 ] \
     || fail "_syncDocSpanFromToc 调用点不足（应在刷新/就绪/落点三处）"
@@ -29,7 +29,7 @@ grep -q 'local last_ch = math.max(tonumber(SHARED.session.doc_last) or 0, tonumb
 grep -q 'document:getCurrentPage()' "$QA_SRC" \
     || fail "页脚章节判定没有改用 document:getCurrentPage()"
 # 版本闸：0.6.237 起才允许这套实现
-ver=$(sed -n 's/.*version = "\([0-9.]*\)".*/\1/p' "$SRC/_meta.lua" | head -1)
+ver=$(sed -n 's/.*version = "\([0-9.]*\)".*/\1/p' "$(xread_src _meta)" | head -1)
 # 0.6.280 起改成数值比较，避免每出一版都要回来补白名单
 ver_ok=$(python3 -c "import sys; v=sys.argv[1].split('.'); print(1 if tuple(int(x) for x in v) >= (0,6,237) else 0)" "$ver" 2>/dev/null)
 [ "$ver_ok" = "1" ] || fail "版本号低于 0.6.237（实际 $ver）"

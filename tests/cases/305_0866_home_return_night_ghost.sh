@@ -95,7 +95,7 @@ screen.night_mode = true
 assert(R.catalog_mode(false) == "[partial]", "全局夜晚目录必须非闪 [partial] 清残影")
 print("catalog_night_mode_unit=1")
 LUA
-REPAINT_PATH="$(PLUGIN_SRC="$PLUGIN_SRC" python3 -c 'import os, xread_contract as C; print(C.resolve_path("uikit/repaint", os.environ["PLUGIN_SRC"]))')"
+REPAINT_PATH="$(xread_src uikit/repaint)"
 /opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" "$REPAINT_PATH" || fail "目录夜间刷新模式纯 Lua 单测未通过"
 [ -f "$LUA_TEST" ] && rm -f "$LUA_TEST"
 

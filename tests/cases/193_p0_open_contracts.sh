@@ -10,9 +10,9 @@ source "$(dirname "$0")/../lib/common.sh"
 case_begin "TC-193 P0-a/P0-b 代码契约"
 
 REPO="${XREAD_REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
-ob="$REPO/xread.koplugin/xread/session/open_book.lua"
-pf="$REPO/xread.koplugin/xread/session/prefetch.lua"
-fo="$REPO/xread.koplugin/xread/feature/feature_open_html.lua"
+ob="$(xread_src session/open_book)"
+pf="$(xread_src session/prefetch)"
+fo="$(xread_src feature/feature_open_html)"
 
 fail_cnt=0
 check() {

@@ -16,7 +16,7 @@ def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 
 # 1) 新服务显式注册，旧 XRead 方法定义清零
-rel = "xread/net/backend.lua"
+rel = "net/backend"
 old_methods = ["backendAddress", "clearBackendDown", "markBackendDown", "pushConnStatus",
     "refreshConnStatus", "flushConnStatus", "showBackendIssue", "notifyBackendSoftDownOnce",
     "withBackend", "_backendUsable", "runQuiet", "_persistAuthState", "_restoreAuthState",
@@ -37,7 +37,7 @@ for p in prod:
 mn = read("main")
 for token in ("SHARED.services.backend._persistAuthState(self)",
               "SHARED.services.backend._restoreAuthState(self)"):
-    assert token in mn, "main.lua 缺少显式服务调用: " + token
+    assert token in mn, "main 缺少显式服务调用: " + token
 for rel, tokens in (
     ("home/home_ticker", ("SHARED.services.backend.backendAddress(self)",)),
     ("net/backend", ("api.markBackendDown(self, reason)",
@@ -83,21 +83,21 @@ assert "BackendSvc.ensureLogin = orig_ensure" in dh
 assert "BackendSvc.ensureLogin = function() return true end" in dh
 
 # 4) 版本、棘轮收紧与语法检查
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 t58 = (root / "tests/cases/58_dependency_cycle_guard.sh").read_text(encoding="utf-8")
 assert 'BASELINE["dep_edges_max"]' in t58 and 'BASELINE["xread_methods_max"]' in t58, "58 棘轮未收紧到 675/87"
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("main.lua", "xread/net/backend.lua", "xread/menus/account.lua", "xread/menus/autosleep.lua",
-            "xread/menus/server.lua", "xread/menus/settings.lua", "xread/menus/test.lua",
-            "xread/menus/update.lua", "xread/menus/update_wallpaper.lua", "xread/panels/feedback.lua",
-            "xread/quick/close.lua", "xread/quick/landing.lua", "xread/quick/reading_ops.lua",
-            "xread/reader/reader_toolbar_ui.lua", "xread/session/open_book.lua",
-            "xread/feature/feature_home.lua", "xread/home/home_screen.lua", "xread/home/home_ticker.lua",
-            "xread/host/shelf_ui.lua", "xread/book/bookshelf_view.lua", "xread/cache/cover_pipeline.lua",
-            "xread/feature/cache/cache_ops.lua", "xread/feature/cache/remove.lua",
-            "xread/feature/feature_book_settings.lua", "dev/autotest_boot.lua",
+for rel in ("main", "net/backend", "menus/account", "menus/autosleep",
+            "menus/server", "menus/settings", "menus/test",
+            "menus/update", "menus/update_wallpaper", "panels/feedback",
+            "quick/close", "quick/landing", "quick/reading_ops",
+            "reader/reader_toolbar_ui", "session/open_book",
+            "feature/feature_home", "home/home_screen", "home/home_ticker",
+            "host/shelf_ui", "book/bookshelf_view", "cache/cover_pipeline",
+            "feature/cache/cache_ops", "feature/cache/remove",
+            "feature/feature_book_settings", "dev/autotest_boot.lua",
             "dev/autotest_flows.lua", "dev/autotest_home_flow.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)], capture_output=True, text=True)
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)], capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 print("arch_batch19_0830=1 xread_methods<=87 edges<=675 services=17")
 PY

@@ -30,12 +30,12 @@ else
     echo "$line" | grep -q 'verdict=PASS' || fail "插件自判不是 PASS"
 fi
 
-grep -q 'guard(function() if meta_cache:orderDirty() then meta_cache:notifyOrderDirty() end end)' "$PLUGIN_SRC/xread/session/open_chapter.lua"     || fail "开章子进程完成后父进程未通知静默排序"
-grep -q 'local was_dirty = d.order_dirty == true' "$PLUGIN_SRC/xread/cache/meta_cache.lua"     || fail "meta_cache 未识别已脏状态"
-grep -q 'moved or was_dirty' "$PLUGIN_SRC/xread/cache/meta_cache.lua"     || fail "updateShelfProgress 未在已脏未移动时通知"
-grep -q 'xread silent_order start' "$PLUGIN_SRC/xread/feature/home_sync.lua"     || fail "静默排序缺少诊断日志"
-grep -q 'xread silent_order schedule' "$PLUGIN_SRC/xread/feature/home_sync.lua"     || fail "静默排序调度缺少诊断日志"
-grep -q 'max_wait = 30' "$PLUGIN_SRC/xread/feature/home_sync.lua"     || fail "静默排序空闲等待上限仍为 600s，会无限期滞后"
+grep -q 'guard(function() if meta_cache:orderDirty() then meta_cache:notifyOrderDirty() end end)' "$(xread_src session/open_chapter)"     || fail "开章子进程完成后父进程未通知静默排序"
+grep -q 'local was_dirty = d.order_dirty == true' "$(xread_src cache/meta_cache)"     || fail "meta_cache 未识别已脏状态"
+grep -q 'moved or was_dirty' "$(xread_src cache/meta_cache)"     || fail "updateShelfProgress 未在已脏未移动时通知"
+grep -q 'xread silent_order start' "$(xread_src feature/home_sync)"     || fail "静默排序缺少诊断日志"
+grep -q 'xread silent_order schedule' "$(xread_src feature/home_sync)"     || fail "静默排序调度缺少诊断日志"
+grep -q 'max_wait = 30' "$(xread_src feature/home_sync)"     || fail "静默排序空闲等待上限仍为 600s，会无限期滞后"
 
 case_finish
 emu_stop

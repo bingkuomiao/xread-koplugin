@@ -12,7 +12,7 @@ from pathlib import Path
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
-assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta.lua 不一致"
+assert __import__("os").environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 
 # 1) 关于本机：屏幕分辨率 -> 屏幕信息
 upd = read("menus/update") + read("menus/update_about")
@@ -87,14 +87,14 @@ hc = read("host/catalog")
 assert 'getSetting(self, "catalog_swipe", "up_prev")' in hc and '== "down_prev"' in hc, "目录页打开时未读取目录翻页设置"
 
 lj = "/opt/koreader/lib/koreader/luajit"
-for rel in ("xread/menus/update.lua", "xread/reader/reader_toolbar_ui.lua",
-            "xread/uikit/reader_toolbar.lua", "xread/quick/reading_ops.lua",
-            "xread/panels/progress_toast.lua", "xread/uikit/dialog_card.lua",
-            "xread/home/cards.lua", "xread/home/cards_hero.lua", "xread/home/layout.lua",
-            "xread/uikit/reader_light_control.lua",
-            "xread/core/local_util.lua", "xread/panels/book_settings_panel.lua",
-            "xread/book/catalog_view.lua", "xread/host/catalog.lua", "_meta.lua"):
-    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % (plugin / rel)],
+for rel in ("menus/update", "reader/reader_toolbar_ui",
+            "uikit/reader_toolbar", "quick/reading_ops",
+            "panels/progress_toast", "uikit/dialog_card",
+            "home/cards", "home/cards_hero", "home/layout",
+            "uikit/reader_light_control",
+            "core/local_util", "panels/book_settings_panel",
+            "book/catalog_view", "host/catalog", "_meta"):
+    p = subprocess.run([lj, "-e", "assert(loadfile([[%s]]))" % __import__("xread_contract").resolve_path(rel, plugin)],
                        capture_output=True, text=True)
     assert p.returncode == 0, "语法错误 %s: %s" % (rel, p.stderr)
 
@@ -137,11 +137,11 @@ assert(run(true, "south", 1) == nil, "反序首页下划不应越界")
 print("catalog_swipe_runtime_ok")
 '''
 with tempfile.TemporaryDirectory() as td:
-    for name, code, rel in (("trim7.lua", lua7, "xread/core/local_util.lua"),
-                            ("swipe8.lua", lua8, "xread/book/catalog_view.lua")):
+    for name, code, rel in (("trim7.lua", lua7, "core/local_util"),
+                            ("swipe8.lua", lua8, "book/catalog_view")):
         tp = os.path.join(td, name)
         Path(tp).write_text(code, encoding="utf-8")
-        p = subprocess.run([lj, tp, str(plugin / rel)], capture_output=True, text=True)
+        p = subprocess.run([lj, tp, str(__import__("xread_contract").resolve_path(rel, plugin))], capture_output=True, text=True)
         assert p.returncode == 0, "运行时校验失败 %s: %s %s" % (rel, p.stdout, p.stderr)
 
 print("feedback_0822=1 items=8")
