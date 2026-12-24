@@ -60,17 +60,26 @@ function M.setup(env)
         if ok and socket and socket.gettime then return socket.gettime() end
         return os.time()
     end
+    local function live_home(plugin)
+        local fn = SHARED.services.home and SHARED.services.home.liveView
+        if fn then
+            local hv = fn(plugin)
+            if hv and not hv._miu_closed then return hv end
+        end
+        local hv = plugin and plugin._home_view
+        return (hv and not hv._miu_closed) and hv or nil
+    end
     api.rebuildHomeNow = function(self)
         if self._opening_book or SHARED.session.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
-        if not (self._home_view and not self._home_view._miu_closed) then return end
+        if not live_home(self) then return end
         self._home_rebuild_at = precise_now()
         Err.safe("misc", "home.show", nil, function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
     end
     api.refreshHomeIfOpen = function(self)
         if self._opening_book or SHARED.session.open_path then return end
         if self._shelf_view and not self._shelf_view._miu_closed then return end
-        if not (self._home_view and not self._home_view._miu_closed) then return end
+        if not live_home(self) then return end
         local now = precise_now()
         local last = tonumber(self._home_rebuild_at) or 0
         local elapsed = now - last

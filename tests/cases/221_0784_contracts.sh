@@ -40,7 +40,7 @@ assert 'IconRegistry.asset("brand-x.png")' in skel, "加载页品牌 X 未使用
 assert 'IconRegistry.widget("brand-x"' in skel and 'fallback_text = "X"' in skel, "加载页品牌 logo 未装配或缺少 X 兜底"
 assert 'text = "阅读"' in skel and "self.skeleton_text" in skel, "加载页标题或提示缺失"
 assert "HorizontalGroup:new{" in skel, "加载页标题未组合文字与 logo"
-assert 'UIManager:show(widget, "full")' in skel, "加载页刷新模式被改动"
+assert 'UIManager:show(widget, "ui")' in skel, "加载页应使用普通 ui 刷新避免全屏反差闪"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("xread/home/home_screen.lua", "xread/home/layout.lua",

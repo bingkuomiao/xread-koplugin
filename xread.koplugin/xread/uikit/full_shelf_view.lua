@@ -394,7 +394,8 @@ function GridShelfWidget:updateItem(index, book)
     local old = rec.node[1]
     rec.node[1] = card
     if old and old ~= card and type(old.free) == "function" then Safe.safe(old.free, old) end
-    Repaint.setDirty(self, function() return self._xread_refresh_mode or "ui", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h} end)
+    -- 单格封面异步补齐只做普通 ui 局部刷新：沿用整页 [partial] 会让每张封面各自触发一次强清底波形，白天/夜间逐格闪黑闪白。
+    Repaint.setDirty(self, "ui", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h})
     return true
 end
 function GridShelfWidget:onShelfSwipe(_, ges)

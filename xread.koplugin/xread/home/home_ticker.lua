@@ -22,8 +22,18 @@ function M.setup(env)
             return math.max(0.6, 60 - sec + 0.15)
         end
         local tick
+        local function live_home()
+            local fn = SHARED.services.home and SHARED.services.home.liveView
+            if fn then
+                local hv = fn(self)
+                if hv and not hv._miu_closed then return hv end
+            end
+            local hv = self._home_view
+            if hv and not hv._miu_closed then return hv end
+            return nil
+        end
         tick = function()
-            if self._home_view ~= view or view._miu_closed then
+            if live_home() ~= view or view._miu_closed then
                 self._home_timer = nil
                 return   -- 首页实例已替换/已关闭：心跳彻底停止（唯一终止条件）
             end

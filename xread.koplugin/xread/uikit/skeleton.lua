@@ -119,8 +119,8 @@ end
 --- 显示骨架屏。调用方负责在首页数据就绪后 close。
 function M.show(text)
     local widget = Skeleton:new{ skeleton_text = text or "正在恢复书架…" }
-    -- 0.7.84：骨架页只保留标题与提示，仍用 full 整屏刷新避免 e-ink 残留。
-    UIManager:show(widget, "full")
+    -- 0.7.84：只保留标题与提示；白底加载页走普通 ui 全屏刷新，避免墨水屏 full 反差黑/白闪。
+    UIManager:show(widget, "ui")
     return widget
 end
 return M

@@ -34,11 +34,27 @@ function M.setup(env)
             return contentSig(books, page, page_books, hero_book, last_url)
         end); return ok and sig or nil
     end
+    -- FM 与 ReaderUI 各有一个 XRead 实例，_home_view 不能各存一份；从共享存活实例统一解析。
+    api.liveView = function(self)
+        local function shown(hv)
+            if not (hv and not hv._miu_closed) then return false end
+            local ok, yes = Safe.safe(function() return UIManager:isWidgetShown(hv) end)
+            return ok and yes == true
+        end
+        if shown(self and self._home_view) then return self._home_view end
+        if shown(SHARED.runtime.home_view) then return SHARED.runtime.home_view end
+        local ok, cur = Safe.safe(function() return MiuiHome.current() end)
+        if ok and shown(cur) then return cur end
+        return nil
+    end
     api.showHome = function(self, page)
         local LC = SHARED.services.lifecycle
         local lscope = LC and LC.acquire("home", "home")
         if type(self.hideKindleStatusBar) == "function" then
             Err.safe("main", "home.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
+        end
+        if not self._home_view or self._home_view._miu_closed then
+            self._home_view = api.liveView(self)
         end
         if not self._home_view and not self._home_skip_skeleton
             and not self._home_skeleton_pending then
@@ -176,6 +192,7 @@ function M.setup(env)
         local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
         local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
         self._home_content_sig = contentSig(books, page, page_books, hero_book, last_url)
+        SHARED.runtime.home_content_sig = self._home_content_sig
         -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
         if cover_paths[hero_book] == nil then
             local ok_hero_cover, hero_covers = Safe.safe(function()

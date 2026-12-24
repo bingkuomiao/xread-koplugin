@@ -136,6 +136,18 @@ function Toolbar:_activate(action, label, direct)
         self._xread_skip_transition = true
         DialogTransition.cancel_pending(); Repaint.cancel_paint("dialog.restore")
         if live_toolbar == self then live_toolbar = nil end
+        -- 首页直返：动作前先取一次模式。showHome 内部会消耗一次昼夜变化判定，
+        -- 若动作后再取会退化成 [partial]，夜间首次回首页就会整屏残留/残缺。
+        local resume_mode = (direct == true and label == "首页")
+            and Repaint.home_transition_mode() or nil
+        -- 夜间稳态的 [partial] 整屏重绘在墨水屏上会漏绘灰阶，首页出现残缺；夜间直返升级 full 保证整页落盘。
+        if resume_mode and resume_mode ~= "ui" and resume_mode ~= "full" then
+            local ok_n, night = Err.safe("ui", "reader_toolbar.night_check", nil, function()
+                local D = require("device")
+                return D and D.screen and D.screen.night_mode == true
+            end)
+            if ok_n and night then resume_mode = Repaint.full_mode() end
+        end
         local freeze_gen = Repaint.suspend_render(3)
         Overlay.close(self, { channel = "toolbar", repaint = false })
         local ok, err = Err.safe("ui", "reader_toolbar.home_direct",
@@ -145,10 +157,6 @@ function Toolbar:_activate(action, label, direct)
                 tostring(label or "unknown"), tostring(err))
         end
         if freeze_gen then
-            -- 首页直返沿用 home_transition_mode()：昼夜切换时 full，夜间稳态 [partial] 非闪清残影；
-            -- 通用 resume 模式 [partial]/ui 会覆盖 HomeView.show 已请求的 full。
-            local resume_mode = (direct == true and label == "首页")
-                and Repaint.home_transition_mode() or nil
             Err.safe("ui", "reader_toolbar.resume_direct", nil,
                 function() Repaint.resume_render(freeze_gen, resume_mode) end)
         else

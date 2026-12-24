@@ -367,39 +367,7 @@ function M.setup(env)
         end
         return idx
     end
-    api.closeBookToShelf = function(self)
-        -- 验收标记：仅供 tests/ 判定返回书架链路是否执行（生产环境不输出）
-        if Autotest.enabled() then
-            Autotest.log("close_book_to_shelf done")
-        end
-        self._comic_open_ctx = nil
-        _clearDocSwitching("shelf")
-        api._commitReadProgress(self)
-        local ui = Context.current(self)
-        -- 切换界面的瞬间屏蔽一下触摸，避免这一下的“抬手”被新界面当成点击
-        if Device.input and Device.input.inhibitInputUntil then
-            Device.input:inhibitInputUntil(0.8)
-        end
-        Timer.next_tick(function()
-            -- 关书与重建书架必须在同一个 UI tick 内完成。 之前先盖书架 → 延时 0.15s 关书 → 再延时 0.4s 补书架， 中间两次 repaint 会把
-            -- KOReader 文件管理器露出来（闪现 xread_books）。 onHome 会关书并重新拉起文件管理器；只 close 的话整个 UI 会一起退出。
-            if ui and ui.document then
-                if ui.onHome then
-                    ui:onHome()
-                else
-                    ui:onClose()
-                end
-            end
-            -- 关书后立刻盖书架：同一 tick 内入窗， UIManager 下一次 repaint 直接画书架，不再经过文件管理器那一帧
-            local fm = SHARED.runtime.fm
-            if fm and fm.openShelf then
-                guard(function() local open = fm.openShelf; open(fm) end)
-            else
-                guard(function() SHARED.services.shelf.openShelf(self) end)
-            end
-        end)
-    end
-    -- 返回我的首页：与 closeBookToShelf 同思路——先把首页盖到最上层，再关书， 避免关书露出文件管理器闪现。供正文工具栏顶部「首页」按钮使用。
+    -- ReaderUI 关书后需要原生文件管理器作为底衬；它入窗不带刷新，同一 tick 会被上层书架/首页盖住。
     local function ensureFileManagerBase(ui, file)
         local FM
         guard(function() FM = require("apps/filemanager/filemanager") end)
@@ -418,6 +386,42 @@ function M.setup(env)
             (FM.instance and UIManager:isWidgetShown(FM.instance)) and true or false,
             action
     end
+    api.closeBookToShelf = function(self)
+        -- 验收标记：仅供 tests/ 判定返回书架链路是否执行（生产环境不输出）
+        if Autotest.enabled() then
+            Autotest.log("close_book_to_shelf done")
+        end
+        self._comic_open_ctx = nil
+        _clearDocSwitching("shelf")
+        api._commitReadProgress(self)
+        local ui = Context.current(self)
+        -- 切换界面的瞬间屏蔽一下触摸，避免这一下的“抬手”被新界面当成点击
+        if Device.input and Device.input.inhibitInputUntil then
+            Device.input:inhibitInputUntil(0.8)
+        end
+        Timer.next_tick(function()
+            -- 关书与重建书架必须在同一个 UI tick 内完成。onHome 内部 onClose() 会强制 full 整屏刷新，
+            -- 与书架上屏合并后就是白天黑闪/夜间白闪；改用 onClose(false) 只拆阅读器，再补原生底衬。
+            local doc_file
+            if ui and ui.document then
+                doc_file = ui.document.file
+                if ui.onClose then
+                    guard(function() ui:onClose(false) end)
+                elseif ui.onHome then
+                    guard(function() ui:onHome() end)
+                end
+            end
+            ensureFileManagerBase(ui, doc_file)
+            -- 关书后立刻盖书架：同一 tick 内入窗，UIManager 下一次 repaint 直接画书架，不再经过文件管理器那一帧
+            local fm = SHARED.runtime.fm
+            if fm and fm.openShelf then
+                guard(function() local open = fm.openShelf; open(fm) end)
+            else
+                guard(function() SHARED.services.shelf.openShelf(self) end)
+            end
+        end)
+    end
+    -- 返回我的首页：与 closeBookToShelf 同思路——先把首页盖到最上层，再关书， 避免关书露出文件管理器闪现。供正文工具栏顶部「首页」按钮使用。
     api.closeBookToHome = function(self, direct)
         if not direct and SHARED.runtime.shelf_view and not SHARED.runtime.shelf_view._miu_closed
             and UIManager:isWidgetShown(SHARED.runtime.shelf_view) then
@@ -431,7 +435,8 @@ function M.setup(env)
         local function do_return_home()
             local ui = Context.current(self)
             SHARED.services.home_ticker.stopHomeTicker(self)
-            local home_before = self._home_view
+            local home_before = (SHARED.services.home.liveView and SHARED.services.home.liveView(self))
+                or self._home_view
             local home_before_shown = home_before and not home_before._miu_closed
                 and UIManager:isWidgetShown(home_before) or false
             _clearDocSwitching("home")

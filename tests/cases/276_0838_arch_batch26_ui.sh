@@ -56,10 +56,10 @@ cs = ul[ul.index("function M.catalog()"):]
 cs = cs[:cs.index("function M.quick()")]
 assert "local gap = scaled(4)" in cs, "目录项间距未收紧到 4"
 
-# 3) 书架返回：沿用 home_transition_mode，卡片局部更新走视图刷新模式
+# 3) 书架返回：沿用 home_transition_mode，单卡局部更新走普通 ui 刷新
 fs = read("uikit/full_shelf_view")
 assert "local mode = (opts and opts.refresh_mode) or Repaint.panel_mode()" in fs, "FullShelfView.show 未支持显式刷新模式"
-assert "return self._xread_refresh_mode or \"ui\", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h}" in fs, "updateItem 未沿用视图刷新模式"
+assert "Repaint.setDirty(self, \"ui\", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h})" in fs, "updateItem 应使用普通 ui 局部刷新避免逐格闪黑"
 su = read("host/shelf_ui")
 assert "refresh_mode = Repaint.home_transition_mode()" in su, "书架展示未沿用 home_transition_mode"
 assert "SHARED.services.update = api" in read("menus/update"), "0.8.37 更新服务绑定修复缺失"

@@ -19,16 +19,30 @@ local readable_error_parts = Err.readable_error_parts
 local guard = Err.scope("xread.host.shelf_ui", "host.shelf_ui.guard").safe
 function M.setup(env)
     local XRead = env.XRead; local api = SHARED.services.shelf or {}; SHARED.services.shelf = api
+    local function live_home(self)
+        local fn = SHARED.services.home and SHARED.services.home.liveView
+        if fn then
+            local hv = fn(self)
+            if hv and not hv._miu_closed then return hv end
+        end
+        local hv = self._home_view
+        if hv and not hv._miu_closed then
+            local ok, shown = guard(function() return UIManager:isWidgetShown(hv) end)
+            if ok and shown then return hv end
+        end
+        return nil
+    end
 function api.showMiuiShelfGrid(self, books, page, cover_paths)
     if type(self.hideKindleStatusBar) == "function" then
         guard(function() self:hideKindleStatusBar(false) end)
     end
     Perf.mark("shelf_view_begin")
     SHARED.runtime.cover_paths = cover_paths
-    if self._shelf_view then
-        UIManager:close(self._shelf_view)
-        self._shelf_view = nil
+    local old_shelf = self._shelf_view or SHARED.runtime.shelf_view
+    if old_shelf and not old_shelf._miu_closed then
+        guard(function() UIManager:close(old_shelf) end)
     end
+    self._shelf_view = nil
     local miui_books = BookMap.toShelfBooks(books, cover_paths)
     -- 0.7.82：书架布局在插件管理里可选 4x4 / 3x3，视图、分页、封面队列共用同一模式。
     local shelf_mode = SHARED.services.settings_log.shelfLayoutMode(self)
@@ -41,18 +55,28 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
             local shelf = self._shelf_view
             self._shelf_view = nil
             SHARED.runtime.shelf_view = nil
-            local home = self._home_view
-            if home and not home._miu_closed then
-                -- 首页还在栈里：关书架直接唤醒；不做整屏 full，避免把文件管理器也标脏闪屏。
+            local home = live_home(self)
+            if home then
+                -- 首页还在栈里：关书架直接唤醒；从正文进书架时原生文件管理器压在首页上面，先抬回首页。
                 if shelf and not shelf._miu_closed then
                     guard(function() UIManager:close(shelf) end)
+                end
+                local raised = false
+                guard(function() raised = home:raise_window(true) end)
+                if not raised then
+                    local FM
+                    guard(function() FM = require("apps/filemanager/filemanager") end)
+                    if FM and FM.instance and UIManager:isWidgetShown(FM.instance) then
+                        guard(function() Repaint.close(FM.instance) end)
+                    end
                 end
                 guard(function() SHARED.services.home_ticker.startHomeTicker(self, home) end)
                 Repaint.setDirty(home, Repaint.home_transition_mode())
                 -- 略后仅当首页可见数据确有变化才重建，纯返回不再二次整屏刷新。
                 local sig_before = self._home_content_sig
+                if sig_before == nil then sig_before = SHARED.runtime.home_content_sig end
                 Timer.after(Timer.key_for(self, "shelf.return_home"), 1.2, function()
-                    if self._opening_book or SHARED.session.open_path or self._home_view ~= home or home._miu_closed then return end
+                    if self._opening_book or SHARED.session.open_path or live_home(self) ~= home or home._miu_closed then return end
                     local sig_fn = SHARED.services.home.homeContentSig
                     if sig_before and sig_fn then
                         local ok_s, sig_now = guard(sig_fn, self)
@@ -61,9 +85,11 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                     guard(function() SHARED.services.home.refreshHomeIfOpen(self) end)
                 end)
             else
-                -- 首页已不在栈里：先建好新首页（新页压在书架之上），
-                -- 再收掉书架；中间不留 repaint 空档。
+                -- 首页已不在栈里：跳过骨架屏，直接把新首页建在书架之上再收掉书架，避免任何整屏闪烁。
+                local prev_skip = self._home_skip_skeleton
+                self._home_skip_skeleton = true
                 local ok, err_id, err_text = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
+                self._home_skip_skeleton = prev_skip
                 if not ok then
                     logger.warn("xread back to home failed:", tostring(err_id), tostring(err_text))
                     local body, hint = readable_error_parts(tostring(err_text or err_id))
@@ -122,7 +148,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
             self._shelf_view = nil
             -- 书架以任何方式关闭后首页心跳要接回来；开书中由 openBook 自己管，别在这里抢
             if self._opening_book or SHARED.session.open_path then return end
-            local home = self._home_view
+            local home = live_home(self)
             if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
         end,
     }
