@@ -11,6 +11,7 @@ local function resolve(scope)
     if scope == nil then return nil end
 end
 local tasks, entries = {}, {}
+local function schedule_in(delay, task) UIManager:scheduleIn(delay, task) end
 function M.after(key, delay, fn, scope)
     local managed = LC ~= nil
     scope = resolve(scope)
@@ -35,7 +36,7 @@ function M.after(key, delay, fn, scope)
         Err.safe("timer", "task:" .. tostring(key), nil, fn)
     end
     tasks[key] = task
-    UIManager:scheduleIn(delay, task)
+    schedule_in(delay, task)
     return key
 end
 local fire_seq = 0
@@ -48,7 +49,7 @@ function M.after_global(key, delay, fn)
         if tasks[key] ~= task then return end
         tasks[key] = nil; Err.safe("timer", "task:" .. tostring(key), nil, fn)
     end
-    tasks[key] = task; UIManager:scheduleIn(delay or 0, task)
+    tasks[key] = task; schedule_in(delay or 0, task)
     return key
 end
 function M.fire(prefix, delay, fn, scope)
