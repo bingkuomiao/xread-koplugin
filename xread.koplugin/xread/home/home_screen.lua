@@ -21,19 +21,6 @@ local M = {}
 function M.setup(env)
     local SHARED = env.SHARED
     local api = SHARED.services.home or {}; SHARED.services.home = api
-    local function bookSig(b) if type(b) ~= "table" then return "" end return table.concat({tostring(b.bookUrl or b.name or ""), tostring(b.title or ""), tostring(b.author or ""), tostring(b.durChapterIndex or 0), tostring(b.durChapterTime or 0), tostring(b.progress or 0), tostring(b.totalChapterNum or 0), tostring(b.latestChapterTitle or ""), tostring(b.durChapterNoAt or ""), tostring(b.durChapterNo or ""), tostring(b.chapterTotalNo or "")}, "\1") end
-    local function contentSig(books, page, page_books, hero_book, last_url)
-        local parts = { tostring(#books), tostring(page), tostring(last_url or "") }; for i = 1, #page_books do parts[#parts + 1] = bookSig(page_books[i]) end; parts[#parts + 1] = "H" .. bookSig(hero_book); return table.concat(parts, "\2")
-    end
-    api.homeContentSig = function(self)
-        local ok, sig = Safe.safe(function()
-            local books = self.meta_cache and self.meta_cache:getShelf(nil); books = books and BookFilter.filterReadable(books) or {}; if #books == 0 then return "" end
-            local cols = Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self)); local per_page = cols * ((cols == 3) and 1 or 2); local pages = math.max(1, math.ceil(#books / per_page)); local page = math.max(1, math.min(tonumber(self._home_shelf_page) or 1, pages))
-            local page_books, start_i = {}, (page - 1) * per_page + 1; for i = start_i, math.min(#books, start_i + per_page - 1) do page_books[#page_books + 1] = books[i] end
-            local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", ""); local hero_book = self.meta_cache and self.meta_cache:pickRecent(books, last_url) or books[1]
-            return contentSig(books, page, page_books, hero_book, last_url)
-        end); return ok and sig or nil
-    end
     -- FM 与 ReaderUI 各有一个 XRead 实例，_home_view 不能各存一份；从共享存活实例统一解析。
     api.liveView = function(self)
         local function shown(hv)
@@ -191,8 +178,6 @@ function M.setup(env)
         -- hero = 最近读的书：优先按最后阅读时间（durChapterTime），无时间信息才回退章节号。
         local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
         local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
-        self._home_content_sig = contentSig(books, page, page_books, hero_book, last_url)
-        SHARED.runtime.home_content_sig = self._home_content_sig
         -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
         if cover_paths[hero_book] == nil then
             local ok_hero_cover, hero_covers = Safe.safe(function()

@@ -43,14 +43,13 @@ assert "function M.after_close(region, action, label, mode, skip_final)" in dt, 
 assert "if not skip_final then M.restore(old, mode) end" in dt and "M.restore(Geometry.union(old, current_modal_frame()), mode)" in dt, "关闭恢复未跳过 full-screen 动作前的旧区恢复"
 
 hs = read("home/home_screen")
-assert "api.homeContentSig = function(self)" in hs and "self._home_content_sig = contentSig(" in hs, "首页缺少可见内容签名"
 su = read("host/shelf_ui")
 for token in (
     "Repaint.setDirty(home, Repaint.home_transition_mode())",
-    "local sig_before = self._home_content_sig",
-    "if ok_s and sig_now and sig_now == sig_before then return end",
+    "纯返回只抬回既有首页并重绘",
 ):
-    assert token in su, "书架返回首页未跳过无变化二次重建: %s" % token
+    assert token in su, "书架返回首页缺少纯返回直接抬回契约: %s" % token
+assert "shelf.return_home" not in su, "书架返回首页仍保留延迟重建定时器（会二次闪屏）"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for key in ("reader/reader_night", "uikit/repaint",

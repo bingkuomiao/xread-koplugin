@@ -1,17 +1,14 @@
--- xread.koplugin/xread/menus/test.lua
 local Safe = require("xread.core.err").scope("test")
 local M, P = {}, require("xread.menus.prelude")
 local Paths = require("xread.core.paths")
 local Autotest, UIManager, Screen = P.Autotest, P.UIManager, P.Screen
 local logger, _, T, Repaint, MenuBuilder = P.logger, P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
-    -- display_address 由 feature_menus 注入 env（0.7.7 修复漏取崩溃）。
     local XRead, now_ms, display_address =
         env.XRead, env.now_ms, env.display_address
     local Shared = env.SHARED
     local MenuEntries = Shared.services.menu_entries or {}; Shared.services.menu_entries = MenuEntries
     local LogApi = Shared and Shared.services.settings_log
-    -- 维护管理：设备（后端壁纸文件同步、引擎加载进度、系统设备管理）/ 日志（连通测试、日志级别、日志文件）两分区。
     local LOG_LEVEL_OPTIONS = {
         { key = "debug",  label = _("调试") },
         { key = "normal", label = _("正常") },
@@ -60,17 +57,14 @@ function M.setup(env)
         end
         local function setStatus(text)
             setText(status_tw, text)
-            -- 状态行高度跟随文本行数，改高后重排 VerticalGroup。
             if status_tw and status_box then
                 local ok, sz = Safe.safe(function() return status_tw:getSize() end)
                 if ok and sz and sz.h and sz.h > 0 then
                     if status_box.dimen and math.abs((status_box.dimen.h or 0) - sz.h) > 0.5 then force_panel = true end
                     status_box.dimen.h = sz.h
-                    -- 0.6.265（#9）：子项 y 在创建时算死，改高后必须重排，否则压行。
                     if body_rows then
                         Safe.safe(function() body_rows:resetLayout() end)
                     end
-                    -- card_panel 无 resetLayout；改高后直接重画。
                     if box and type(box.resetLayout) == "function" then
                         Safe.safe(function() box:resetLayout() end)
                     else
@@ -161,7 +155,6 @@ function M.setup(env)
         end
         local test_row = ctlRow(_("后端连通测试"), test_btn)
         local level_row = ctlRow(_("前端日志级别"), seg_group)
-        -- 引擎加载进度只有一个开关：高亮=隐藏，不亮=按默认居中画。
         local open_current = Shared.services.book_settings.openProgressMode(self) == "hide" and "hide" or "center"
         local open_btn
         local function setOpenProgress(key, from_click)
@@ -173,7 +166,6 @@ function M.setup(env)
             if open_btn then open_btn:setActive(key == "hide") end
             paint(Repaint.region_of(open_btn))
         end
-        -- 文案固定「隐藏」：高亮=已隐藏。
         open_btn = SegButton:new{
             text = _("隐藏"),
             width = math.min(ctl_w, Screen:scaleBySize(120)),
@@ -181,7 +173,6 @@ function M.setup(env)
             callback = function() setOpenProgress(open_current == "hide" and "center" or "hide", true) end,
         }
         local open_row = ctlRow(_("引擎加载进度"), open_btn)
-        -- 日志+设置快照+设备信息打包 zip（子进程），配置了 diag_upload_url 时顺带上传。
         local diag_btn
         local backend_url_shown = ""
         local wrapFixedLines   -- 前向声明：finish() 原地更新后端地址行时也要用
@@ -206,7 +197,6 @@ function M.setup(env)
                 exportPaint()
                 return
             end
-            -- 结果统一出口：path=nil 表示打包失败；否则展示上传成功/失败与远端目标地址
             local function finish(path, up_ok, up_msg, up_target, pack_err)
                 diag_btn._busy = false
                 diag_btn:setActive(false)
@@ -234,7 +224,6 @@ function M.setup(env)
                 self._diag_export_result = { ok = true, path = path,
                     uploaded = up_ok and true or false, msg = tostring(up_msg or ""),
                     target = tostring(up_target or "") }
-                -- 重复导出只原地更新后端日志文件行；首次出现该块时才重开一次。
                 local panel_open = dialog and not dialog._closed
                 local new_url = tostring(self._test_backend_url or "")
                 local need_reopen = panel_open and not backend_box and new_url ~= ""
@@ -250,7 +239,6 @@ function M.setup(env)
                     setStatus(self._test_status)
                     if panel_open then
                         if backend_tw and new_url ~= backend_url_shown then
-                            -- 固定两行高度与创建时一致，body_rows 不需要重新排版。
                             setText(backend_tw, table.concat(wrapFixedLines(
                                 _("后端日志文件：") .. new_url, 2), "\n"))
                             backend_url_shown = new_url
@@ -259,7 +247,6 @@ function M.setup(env)
                     end
                 end
             end
-            -- 子进程里跑：打包 + （后端可用时）上传。返回结果表，主进程 JSON 解析。
             local can_upload = Shared.services.backend._backendUsable(self)
             local function packAndUpload()
                 local res = {}
@@ -284,7 +271,6 @@ function M.setup(env)
                     res.up_msg = tostring(up_msg or "")
                     res.up_target = up_target and tostring(up_target) or ""
                 else
-                    -- 后端已知不可达：不白等 30s PUT，只打包并说明没上传
                     res.up_ok = false
                     res.up_msg = _("后端当前连不上，仅保存本地，未上传")
                     res.up_target = tostring(Dc.uploadTarget(path, self) or "")
@@ -367,28 +353,24 @@ function M.setup(env)
             HorizontalSpan:new{ width = seg_gap }, restart_btn,
             HorizontalSpan:new{ width = seg_gap }, exit_btn }
         local power_row = ctlRow(_("系统设备管理"), power_group)
-        -- 屏保管理仅保留后端壁纸文件同步，放在设备区最上方；锁屏管理已移回插件管理。
         local wall_label = _("后端壁纸文件"); local wall_btn = SegButton:new{
             text = _("同步"), width = math.min(ctl_w, Screen:scaleBySize(120)),
             height = seg_h, active = false,
             callback = function()
                 Repaint.close(dialog)
-                SHARED.services.lifecycle.next_tick(function() SHARED.services.menu_entries.syncWallpapers(self) end)
+                Shared.services.lifecycle.next_tick(function() Shared.services.menu_entries.syncWallpapers(self) end)
             end,
         }
         local wall_row = MB.ctl_row(wall_label, wall_btn)
         local device_card = card{ wall_row, open_row, power_row }
         local log_card = card{ test_row, level_row, diag_row }
-        -- 弹窗提示统一纯黑加粗；状态行高度随文本。
         local HINT_FG = Blitbuffer.COLOR_BLACK
-        -- 状态可能是多行；上次结论记在 self 上，重开时还原。
         local init_status = tostring(self._test_status or "")
         status_tw = TextBoxWidget:new{
             text = init_status ~= "" and init_status
                 or _("尚未测试（点右侧「测试」检测后端连通性）"),
             face = face_hint, bold = true, fgcolor = HINT_FG, width = inner_w,
         }
-        -- 0.6.268（#1）：TextWidget 只截宽不折行，级别这行（含括号说明）在窄屏会被切。
         level_tw = TextBoxWidget:new{
             text = level and LEVEL_STATUS[level] or _("当前级别：已关闭诊断日志"),
             face = face_hint, bold = true, fgcolor = HINT_FG, width = inner_w,
@@ -410,7 +392,6 @@ function M.setup(env)
         body_rows[#body_rows + 1] = status_box
         body_rows[#body_rows + 1] = level_box
         body_rows[#body_rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(6) }
-        -- 长路径按「/」切段贪心折行，避免顶出卡片右边。
         local log_full = tostring(Paths.debugLogPath() or "")
         local function wrapPathText(path)
             local txt = tostring(path or "")
@@ -435,7 +416,6 @@ function M.setup(env)
             if cur ~= "" then lines[#lines + 1] = cur end
             return table.concat(lines, "\n")
         end
-        -- 「前端日志文件：路径」一行起排。
         local log_tw = TextBoxWidget:new{
             text = _("前端日志文件：") .. wrapPathText(log_full),
             face = face_hint, fgcolor = Blitbuffer.COLOR_BLACK, width = inner_w,
@@ -444,7 +424,6 @@ function M.setup(env)
         body_rows[#body_rows + 1] = LeftContainer:new{
             dimen = Geom:new{ w = inner_w, h = log_tw:getSize().h }, log_tw,
         }
-        -- 后端日志文件单独成块、固定两行高度，超长加省略号。
         local function width_of_hint(str)
             return TextWidget:new{ text = str, face = face_hint }:getSize().w
         end
@@ -475,7 +454,6 @@ function M.setup(env)
         end
         local hint_line_h = math.max(1, TextBoxWidget:new{
             text = _("测"), face = face_hint, width = inner_w }:getSize().h)
-        -- 没导出过不显示后端日志文件块；首次导出后重开一次出现。
         local backend_url = tostring(self._test_backend_url or "")
         backend_url_shown = backend_url
         if backend_url ~= "" then
@@ -502,16 +480,13 @@ function M.setup(env)
         }
         dialog = box
         if Autotest.enabled() then
-            -- 验收脚本没有真实触摸通道：把控件暴露出来，用例可直接触发（生产环境不设）
             self._test_manage_ui = {
                 test = test_btn, levels = level_btns,
                 run_test = runTest, set_level = setLevel,
                 open_progress = open_btn, set_open_progress = setOpenProgress,
                 diag = diag_btn, export_diag = exportDiag,
                 clear_log_btn = log_btn, clear_log = clearLog, sleep_btn = sleep_btn, restart_btn = restart_btn, exit_btn = exit_btn,
-                -- 状态行控件（验收用：读「测试」/「导出」后的最终文案）
                 status = status_tw,
-                -- 0.7.97：重复导出不重开面板的回归用例要对比前后 dialog 是否为同一实例
                 dialog = dialog,
                 backend = backend_tw, backend_box = backend_box,
                 wall_btn = wall_btn,

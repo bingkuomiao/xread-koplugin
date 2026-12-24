@@ -8,8 +8,6 @@ local Prims = require("xread.uikit.ui_primitives"); local Ui = require("xread.ui
 local HeaderSpec = require("xread.uikit.header_spec"); local IconRegistry = require("xread.uikit.icon_registry"); local HeaderLayout = require("xread.uikit.home_header_layout")
 local U = require("xread.uikit.util"); local Repaint = require("xread.uikit.repaint"); local Overlay = require("xread.uikit.overlay")
 local Skin = {}
--- 定尺框的实现在 ui_primitives 里，和首页/书架共用；这里只有一处差别：
--- 正文侧默认填白底（首页那两版默认留空让底层可见），所以补一次默认值。
 local function fixed_frame(width, height, options, content)
     options = options or {}
     return Prims.frame(width, height, {
@@ -25,7 +23,6 @@ function Skin.frame(width, height, options, content)
 end
 function Skin.paper(width, height, options, content)
     options = options or {}
-    -- Clean e-ink frame: regular border only, no decorative corner marks.
     local safe = math.max(UiScale.line("thin"), UiScale.dp(2, 2, 4))
     local frame_w = math.max(1, width - safe * 2)
     local frame_h = math.max(1, height - safe * 2)
@@ -104,7 +101,6 @@ local Toolbar = InputContainer:extend{
     _xread_owned = true,
     _xread_transient = true,
     _xread_modal_surface = true,
-    -- Full-screen gesture capture, partial opaque ink frame.
     covers_fullscreen = false,
     stop_events_propagation = true,
     opts = nil,
@@ -129,25 +125,14 @@ function Toolbar:_activate(action, label, direct)
     self.action_locked = true
     if label == "目录" then self._xread_cover_action = true end
     logger.info("[XRead][ReaderToolbar] tapped", tostring(label or "unknown"))
-    -- direct=true（首页、设置类面板）先以 repaint=false 摘面板并跳过 after_close；冻屏执行 action，再 resume 一次整体上屏。
     if direct == true and type(action) == "function" then
         self.pending_action = nil
         self.closed = true
         self._xread_skip_transition = true
         DialogTransition.cancel_pending(); Repaint.cancel_paint("dialog.restore")
         if live_toolbar == self then live_toolbar = nil end
-        -- 首页直返：动作前先取一次模式。showHome 内部会消耗一次昼夜变化判定，
-        -- 若动作后再取会退化成 [partial]，夜间首次回首页就会整屏残留/残缺。
         local resume_mode = (direct == true and label == "首页")
             and Repaint.home_transition_mode() or nil
-        -- 夜间稳态的 [partial] 整屏重绘在墨水屏上会漏绘灰阶，首页出现残缺；夜间直返升级 full 保证整页落盘。
-        if resume_mode and resume_mode ~= "ui" and resume_mode ~= "full" then
-            local ok_n, night = Err.safe("ui", "reader_toolbar.night_check", nil, function()
-                local D = require("device")
-                return D and D.screen and D.screen.night_mode == true
-            end)
-            if ok_n and night then resume_mode = Repaint.full_mode() end
-        end
         local freeze_gen = Repaint.suspend_render(3)
         Overlay.close(self, { channel = "toolbar", repaint = false })
         local ok, err = Err.safe("ui", "reader_toolbar.home_direct",
@@ -305,10 +290,6 @@ function Toolbar:init()
     end
 end
 function Toolbar:onTapDismiss(_, ges)
-    -- 中部连点呼面板时，第一下把面板放进窗口栈，第二下（往往 <0.3s）会落到
-    -- 本 widget 的 TapDismiss 上，把刚开的面板立刻关掉：真机手感就是
-    -- 「点中部面板闪一下/要连点好几次才出来，不跟手」。
-    -- 用 scheduleIn 计时（真实时间），不用 os.clock（LuaJIT 下是 CPU 时间，空闲时几乎不走）。
     if self._swallow_dismiss then return true end
     local pos = ges and ges.pos
     if pos and (pos.y < 0 or pos.y > self.panel_h or pos.x < 0 or pos.x > self.panel_dimen.w) then
@@ -359,8 +340,6 @@ function M.refreshFrontlight()
     end
     return false
 end
--- 换书/切书源后同步标题：面板还开着时，用最新的 header 原地刷新文本，
--- 不必关掉再重建（重建会让用户觉得工具栏闪了一下）。签名不变时只更新文字。
 function M.refreshHeader(header)
     if not (live_toolbar and not live_toolbar.closed and type(live_toolbar.updateFromOptions)=="function") then
         return false
@@ -380,7 +359,6 @@ function M.invalidate()
     return true
 end
 function M.prepare(opts,key)
-    -- Keep prewarm side-effect free: validate data only, never retain a Widget.
     opts=opts or {}
     key=tostring(key or "reader")
     return true,nil
@@ -396,8 +374,6 @@ function M.show(opts,key)
     toolbar.cache_key=key
     toolbar.closed=false
     live_toolbar=toolbar
-    -- 日间先用 fast（A2）抢首帧、0.45s 后用 ui 精修；夜间直接走 panel_mode（e-ink 为
-    -- flashpartial）非闪刷新：REAGL 夜间走 GL16_INV 全幅更新，既能清残影又不会黑→白→黑闪。
     local night_dark = (opts and opts.night_dark == true) or false
     toolbar._night_dark = night_dark
     local rt = night_dark and Repaint.night_panel_mode() or tostring((opts or {}).refresh or "fast")

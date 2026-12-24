@@ -107,8 +107,9 @@ for rel, txt in (("xread/host/shelf_ui.lua", sh), ("xread/host/catalog.lua", cat
     assert "Timer.after(Timer.key_for(self," in txt, f"{rel} 的延时没走 Timer.after 具名键"
     assert 'require("xread.core.timer")' in txt, f"{rel} 没 require xread.core.timer"
 
-for key in ("shelf.return_home", "shelf.catalog_cover"):
+for key in ("shelf.catalog_cover",):
     assert key in sh, f"shelf_ui 丢了定时器键 {key}"
+assert "shelf.return_home" not in sh, "shelf_ui 不应再保留返回首页延迟重建定时器"
 for key in ("catalog.jump_debounce", "catalog.switch_fallback"):
     assert key in cat, f"catalog 丢了定时器键 {key}"
 

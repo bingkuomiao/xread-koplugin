@@ -441,15 +441,24 @@ function M.setup(env)
                 and UIManager:isWidgetShown(home_before) or false
             _clearDocSwitching("home")
             api._commitReadProgress(self)
-            local prev_skip = self._home_skip_skeleton
-            self._home_skip_skeleton = true
-            local ok_home = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
-            self._home_skip_skeleton = prev_skip
-            if not ok_home then
-                Plog.dlogw("home_return", "build_failed_direct=%s", tostring(direct == true))
+            local reuse_home = direct == true and home_before_shown and true or false
+            local view, home_ready
+            if reuse_home then
+                view = home_before
+                home_ready = true
+                self._home_view = view
+                SHARED.runtime.home_view = view
+            else
+                local prev_skip = self._home_skip_skeleton
+                self._home_skip_skeleton = true
+                local ok_home = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
+                self._home_skip_skeleton = prev_skip
+                if not ok_home then
+                    Plog.dlogw("home_return", "build_failed_direct=%s", tostring(direct == true))
+                end
+                view = self._home_view
+                home_ready = view and not view._miu_closed and UIManager:isWidgetShown(view)
             end
-            local view = self._home_view
-            local home_ready = view and not view._miu_closed and UIManager:isWidgetShown(view)
             local skeleton_layer = self._home_skeleton_pending and true or false
             -- 只要插件已经有全屏层（首页），就用 onClose 关 ReaderUI， 不走 onHome：onHome 会
             -- showFileManager，把原生文件管理器插到插件页上面。 onClose 只拆阅读器，下面的插件全屏层原样保留，下一次重绘直接画它。
@@ -459,7 +468,7 @@ function M.setup(env)
                 doc_file = ui.document.file
                 if (home_ready or skeleton_layer) and ui.onClose then
                     close_mode = "onClose"
-                    ui:onClose()
+                    ui:onClose(false)
                 elseif ui.onHome then
                     ui:onHome()
                 else
@@ -486,7 +495,7 @@ function M.setup(env)
                 -- 只重排窗口栈 + ui 刷新）。 原来无条件 close(FM)：FM 是全屏 widget，拆除时 KOReader 会排一次整屏 full， 在
                 -- SDL/桌面上就是回首页那一下白闪，鼠标指针在这几帧里看不见。
                 local raised = false
-                guard(function() raised = view:raise_window() end)
+                guard(function() raised = view:raise_window(reuse_home == true) end)
                 if not raised then
                     local FM = nil
                     guard(function() FM = require("apps/filemanager/filemanager") end)
@@ -497,6 +506,12 @@ function M.setup(env)
                 -- 首页若被意外挤下去（仍存活），重新置顶
                 if not UIManager:isWidgetShown(view) then
                     guard(function() UIManager:show(view) end)
+                end
+                if reuse_home then
+                    guard(function() SHARED.services.home_ticker.startHomeTicker(self, view) end)
+                    local mode = Repaint.home_transition_mode()
+                    Repaint.setDirty(view, mode)
+                    logger.info("[XRead][HomePaint] mode=" .. mode .. " reuse=true")
                 end
             end
             if Autotest.enabled() then
@@ -514,7 +529,7 @@ function M.setup(env)
             end
             guard(function() SHARED.services.mem_guard.guard(self, "close") end)
             -- 工具栏「首页」直返：面板已以 repaint=false 关闭，首页也已在 ReaderUI 还盖着时建好；这里只做一次整屏提交，避免中间露出正文帧。
-            if direct then
+            if direct and not reuse_home then
                 Err.safe("ui", "home_return.commit", nil,
                     function() Repaint.commit() end)
             end
