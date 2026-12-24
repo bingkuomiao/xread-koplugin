@@ -126,7 +126,7 @@ LocalUtil.init{
 local reapSubProcess, reapSubProcessAsync = LocalUtil.reapSubProcess, LocalUtil.reapSubProcessAsync
 local display_address = LocalUtil.display_address
 local pageChapterIndex, chapterTitleAgrees = LocalUtil.pageChapterIndex, LocalUtil.chapterTitleAgrees
-local xreadTocEntries, looksLikeComic = LocalUtil.xreadTocEntries, LocalUtil.looksLikeComic
+local xreadTocEntries = LocalUtil.xreadTocEntries
 local chapterHtmlHead, chapterBlock = LocalUtil.chapterHtmlHead, LocalUtil.chapterBlock
 local bookCacheStem = LocalUtil.bookCacheStem
 local cleanupOldBatches = LocalUtil.cleanupOldBatches
@@ -136,8 +136,32 @@ local isComic = LocalUtil.isComic
 local fileSize, hotReload = LocalUtil.fileSize, LocalUtil.hotReload
 local disableEndPopup, restoreEndPopup = LocalUtil.disableEndPopup, LocalUtil.restoreEndPopup
 local autotest_now, now_ms = LocalUtil.autotest_now, LocalUtil.now_ms
-local readable_error, readable_error_parts = LocalUtil.readable_error, LocalUtil.readable_error_parts
-local moveItemAfter = LocalUtil.moveItemAfter
+local function move_item_after(tab_item_table, key, after_key)
+    if type(tab_item_table) ~= "table" then return false end
+    for _i, tab in ipairs(tab_item_table) do
+        if type(tab) == "table" then
+            local key_pos, after_pos
+            for j, item in ipairs(tab) do
+                if type(item) == "table" then
+                    if item.id == key then key_pos = j end
+                    if item.id == after_key then after_pos = j end
+                end
+            end
+            if key_pos then
+                if after_pos and key_pos ~= after_pos + 1 then
+                    local item = table.remove(tab, key_pos)
+                    if key_pos < after_pos then after_pos = after_pos - 1 end
+                    table.insert(tab, after_pos + 1, item)
+                elseif not after_pos and key_pos ~= 1 then
+                    local item = table.remove(tab, key_pos)
+                    table.insert(tab, 1, item)
+                end
+                return true
+            end
+        end
+    end
+    return false
+end
 local function hookMenuOrder(self)
     local menu = self.ui and self.ui.menu
     if not menu or menu._xread_order_hooked then return end
@@ -146,7 +170,7 @@ local function hookMenuOrder(self)
     local orig = menu.setUpdateItemTable
     menu.setUpdateItemTable = function(m, ...)
         orig(m, ...)
-        Safe.safe(moveItemAfter, m.tab_item_table, "xread", nil)
+        Safe.safe(move_item_after, m.tab_item_table, "xread", nil)
     end
 end
 function XRead:onExit()

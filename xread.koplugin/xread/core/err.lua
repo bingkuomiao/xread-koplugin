@@ -12,6 +12,10 @@
 --   * 只在日志里加一行 [ERR]（warn 级），不弹窗、不改变控制流。
 --   * err_id 只在进程内自增，重启从 1 开始；跨会话靠 trace_id + 时间戳关联。
 local logger = require("logger")
+local function _(s)
+    local ok, g = pcall(require, "gettext")
+    return (ok and type(g) == "function") and g(s) or s
+end
 local Trace = require("xread.core.trace")
 local Err = {}
 -- 模块前缀：E<字母><4 位序号>，一眼看出是哪个域
@@ -197,4 +201,40 @@ function Err.wrap(mod, op, ctx, fn)
         return Err.safe(mod, op, ctx, fn, ...)
     end
 end
+--- 把底层异常文本清洗成用户可读的中文提示，并保留 `head + 括号提示` 的分段形式。
+function Err.readable_error(msg)
+    local s = tostring(msg or "")
+    s = s:gsub("[%w_%-%./]+%.lua:%d+:%s*", "")
+    s = s:gsub("https?://%S+", _("（服务器地址）"))
+    s = s:gsub("/[%w%.%-%_]+(:/?[%w%.%-%_]+)+/?", _("（本机文件）"))
+    s = s:gsub("%s+", " ")
+    local low = s:lower()
+    if low:find("endpoint is not connected", 1, true)
+            or low:find("connection refused", 1, true)
+            or low:find("connect failed", 1, true) then
+        return _("无法连接服务器（地址或端口不通）")
+    elseif low:find("timed out", 1, true) or low:find("timeout", 1, true) then
+        return _("连接超时（服务器无响应）")
+    elseif low:find("name or service not known", 1, true)
+            or low:find("host not found", 1, true) then
+        return _("服务器地址无法解析")
+    elseif low:find("network is unreachable", 1, true) then
+        return _("网络不可达（检查 Wi-Fi）")
+    end
+    if #s > 90 then s = s:sub(1, 90) .. "…" end
+    return s
+end
+
+function Err.readable_error_parts(msg)
+    local s = Err.readable_error(msg)
+    local ob = s:find("（", 1, true)
+    if ob and s:match("）$") then
+        local cb = s:find("）", ob, true)
+        if cb and cb > ob then
+            return s:sub(1, ob - 1), s:sub(ob, cb + 2)
+        end
+    end
+    return s, nil
+end
+
 return Err

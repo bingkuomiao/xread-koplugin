@@ -31,12 +31,14 @@ assert old_hint not in about, "关于本机仍残留旧提示文案"
 assert 'title = _("插件管理")' in panel, "改名后的插件管理页标题不对"
 assert 'MB.group_title(_("亮度调节"))' in panel, "插件管理页缺少「亮度调节」区域"
 assert "enabled = light_supported" in panel and "本机不支持亮度调节。" in panel, "无前光设备未展示亮度调节禁用态"
-assert "Frontlight.frontlight_state()" in panel and "Toolbar.buildLightControl" in panel, "亮度调节未接入前光探测/控件"
+assert "Frontlight.frontlight_state()" in panel and "LightControl.buildLightControl" in panel, "亮度调节未接入前光探测/控件"
 assert "require(\"xread.core.activity_status\")" in update, "update 未接入 ActivityStatus 前光能力"
 
 _, toolbar = read("uikit/reader_light_control")
 _, tb_parent = read("uikit/reader_toolbar")
-assert "M.buildLightControl = LightControl.buildLightControl" in tb_parent, "reader_toolbar 未保留亮度控件兼容导出"
+assert "M.buildLightControl = LightControl.buildLightControl" not in tb_parent, "reader_toolbar 仍保留亮度控件兼容导出"
+assert "Content.LightControl" not in tb_parent, "reader_toolbar 仍读取内容模块的 LightControl 兼容导出"
+assert 'LightControl = require("xread.uikit.reader_light_control")' in update, "update 未直接注入 reader_light_control"
 assert "function M.buildLightControl(opts)" in toolbar, "缺少亮度滑条控件构造入口"
 assert "circle_icon_button(\"minus\"" in toolbar and "circle_icon_button(\"plus\"" in toolbar, "亮度控件缺少 +/- 圆形按钮"
 

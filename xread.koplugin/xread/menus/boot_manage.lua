@@ -10,7 +10,7 @@ function M.show(self)
     local SHARED, guard, Autotest = D.SHARED, D.guard, D.Autotest
     local AutoSleep, Frontlight = D.AutoSleep, D.Frontlight
     local PanelMetrics, MenuBuilder, SettingRows = D.PanelMetrics, D.MenuBuilder, D.SettingRows
-    local Repaint, Toolbar, BOOT_TARGETS = D.Repaint, D.Toolbar, D.BootTargets
+    local Repaint, LightControl, BOOT_TARGETS = D.Repaint, D.LightControl, D.BootTargets
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local W = sw
     local PM = PanelMetrics.new{ W = W, sh = sh }
@@ -151,7 +151,7 @@ function M.show(self)
     local light = Frontlight.frontlight_state()
     local light_supported = light ~= nil
     local light_h = math.max(row_h, Screen:scaleBySize(52))
-    local light_ctl = Toolbar.buildLightControl{
+    local light_ctl = LightControl.buildLightControl{
         enabled = light_supported,
         width = content_w,
         height = light_h,

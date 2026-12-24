@@ -56,7 +56,7 @@ assert up_lines <= BASELINE["menu_update_lines_max"], f"update.lua 仍超过 {BA
 assert boot_lines <= BASELINE["boot_manage_lines_max"], f"boot_manage.lua 超过 {BASELINE['boot_manage_lines_max']} 行: {boot_lines}"
 assert "function M.setup(deps)" in boot and "function M.show(self)" in boot, "boot_manage 缺少 setup/show"
 assert 'require("xread' not in boot, "boot_manage 不得直接 require xread 内部模块（应依赖注入）"
-for token in ('D.Toolbar', 'D.BootTargets', 'SHARED.services.boot.bootTarget(self)',
+for token in ('D.LightControl', 'D.BootTargets', 'SHARED.services.boot.bootTarget(self)',
               'MB.group_title(_("开机界面"))', 'MB.group_title(_("亮度调节"))',
               'MB.group_title(_("屏保管理"))', 'SHARED.services.pinlock.open_setup(self'):
     assert token in boot, f"boot_manage 缺少契约: {token}"

@@ -94,7 +94,7 @@ assert 'mount(CORE_SPECS, expand_local(env)' in host, "mount_core 没有先展�
 assert 'mount(FEATURE_SPECS, expand_local(env)' in host, "mount_features 没有先展开契约"
 assert "function M.local_tokens()" in host and "function M.host_tokens()" in host, \
     "plugin_host 缺 local_tokens()/host_tokens() 验收接口"
-assert "（应由 LocalUtil 提供）" in host, "缺键报错没有区分归属（LocalUtil / main）"
+assert "（应由 LocalUtil/Err 提供）" in host, "缺键报错没有区分归属（LocalUtil/Err / main）"
 
 # main 的装配面：18 个纯转发键一个都不许再出现，LocalUtil 必须交过去
 core_block = main.split("mount_core{", 1)[1].split("\n}", 1)[0]

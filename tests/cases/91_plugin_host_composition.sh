@@ -87,8 +87,7 @@ check('require("xread.panels.feedback").attach(XRead' in main, 'main 未接入 f
 check(main.index('feedback").attach') < main.index('function XRead:init()'), 'feedback 必须在 init 之前装配')
 
 for name in ('reapSubProcess', 'readPluginVersion', 'pageChapterIndex', 'chapterBlock',
-             'bookCacheStem', 'isComicBook', 'hotReload', 'readable_error', 'moveItemAfter',
-             'xreadTocEntries', 'looksLikeComic'):
+             'bookCacheStem', 'isComicBook', 'hotReload', 'xreadTocEntries'):
     check(f'M.{name} = {name}' in util, f'local_util 未导出 {name}')
 check('xread[/\\\\]core[/\\\\]' in util, 'readPluginVersion 未按 xread/core 上两级定位插件根')
 check('function api.spawnNetTask(self, fn, on_done)' in feedback, 'feedback 未接住后台网络任务')

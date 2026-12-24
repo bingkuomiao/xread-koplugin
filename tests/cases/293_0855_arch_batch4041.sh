@@ -38,7 +38,7 @@ assert "function M.setup(deps)" in rtc and 'require("xread' not in rtc, "reader_
 assert 'require("xread.uikit.reader_toolbar_content").setup{' in rt, "reader_toolbar 未装配 reader_toolbar_content"
 assert "function Toolbar:_divider(" not in rt and "function Toolbar:_build_content(" not in rt, "reader_toolbar 仍残留行构建实现"
 assert "function M._divider(self," in rtc and "function M._build_content(self)" in rtc, "reader_toolbar_content 缺少行构建方法"
-assert "M.buildLightControl = LightControl.buildLightControl" in rt, "reader_toolbar 未保留亮度控件兼容导出"
+assert "M.buildLightControl = LightControl.buildLightControl" not in rt, "reader_toolbar 仍保留亮度控件兼容导出"
 assert "local function close_transient_modals(except)" in rt and 'require("xread.uikit.transient_guard")' not in rt, "transient_guard 未内联可追溯"
 
 # 2) 首页刷新拆分

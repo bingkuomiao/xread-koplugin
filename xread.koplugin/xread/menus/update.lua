@@ -28,7 +28,7 @@ function M.setup(env)
         AutoSleep = require("xread.menus.autosleep"), Frontlight = require("xread.core.activity_status"),
         PanelMetrics = require("xread.panels.panel_metrics"), MenuBuilder = require("xread.panels.menu_builder"),
         SettingRows = require("xread.panels.setting_rows"), Repaint = Repaint,
-        Toolbar = require("xread.uikit.reader_toolbar"), BootTargets = BOOT_TARGETS,
+        LightControl = require("xread.uikit.reader_light_control"), BootTargets = BOOT_TARGETS,
     }
     local api = {}; env.SHARED.services.boot = api
     install_boot(XRead, env, BOOT_TARGETS, api)

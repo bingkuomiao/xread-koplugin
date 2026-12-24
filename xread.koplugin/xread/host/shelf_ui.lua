@@ -18,11 +18,10 @@ local Layout = require("xread.uikit.layout")
 local BookMap = require("xread.uikit.book_map")
 local MiuiShelf = require("xread.uikit.full_shelf_view")
 local CatalogView = require("xread.book.catalog_view")
-local LocalUtil = require("xread.core.local_util")
 -- 0.6.286：直呼 setDirty 在 main 里有额度，新文件没有 —— 走 Repaint 门面。
 local Repaint = require("xread.uikit.repaint")
 local Timer = require("xread.core.timer")
-local readable_error_parts = LocalUtil.readable_error_parts
+local readable_error_parts = Err.readable_error_parts
 local guard = Err.scope("xread.host.shelf_ui", "host.shelf_ui.guard").safe
 function M.setup(env)
     local XRead = env.XRead; local api = SHARED.services.shelf or {}; SHARED.services.shelf = api

@@ -14,7 +14,7 @@ local Err = require("xread.core.err")
 -- 原先 25 个依赖键全部由 main.lua 头部 `local x = LocalUtil.x` 的别名现拼，
 -- 其中 18 个纯粹是转发：每个键在 main 里写两遍（别名 + 注入），漏一个要到
 -- mount 时才报错，报错只给 key 名不给归属。这里按**来源**把 token 分成两层：
---   LOCAL_TOKENS —— 由 core/local_util 派生，host 从 env.LocalUtil 一次性展开；
+--   LOCAL_TOKENS —— 由 core/local_util / core/err 派生，host 从 env.LocalUtil 与 Err 一次性展开；
 --   其余         —— 真有归属（宿主类 / 单例 / 可变状态 / 独立模块），必须由 main 注入。
 -- main 的装配面因此从 25 键收到 8 键，且新增依赖必须先在下面登记才能用。
 local LOCAL_TOKENS = {
@@ -24,21 +24,22 @@ local LOCAL_TOKENS = {
     "disableEndPopup", "restoreEndPopup", "now_ms", "readable_error",
     "readable_error_parts",
 }
+local ERR_TOKENS = { readable_error = true, readable_error_parts = true }
 local LOCAL_SET = {}
 for _i, key in ipairs(LOCAL_TOKENS) do LOCAL_SET[key] = true end
 local function is_local(key)
     return LOCAL_SET[key] == true
 end
---- 把 env.LocalUtil 里的纯转发键展开成 env 的同名键。
---- env 里已给的键优先（验收可以覆盖单个实现）；没有 LocalUtil 时原样返回，
---- 后面 build_env 的缺键校验会报出「应由 LocalUtil 提供」的明确原因。
+--- 把 LocalUtil / Err 里的纯转发键展开成 env 的同名键。
+--- env 里已给的键优先（验收可以覆盖单个实现）；没有来源时原样返回，
+--- 后面 build_env 的缺键校验会报出「应由 LocalUtil/Err 提供」的明确原因。
 local function expand_local(env)
     local lu = env and env.LocalUtil
     if type(lu) ~= "table" then return env end
     local out = {}
     for k, v in pairs(env) do out[k] = v end
     for _i, key in ipairs(LOCAL_TOKENS) do
-        if out[key] == nil then out[key] = lu[key] end
+        if out[key] == nil then out[key] = ERR_TOKENS[key] and Err[key] or lu[key] end
     end
     return out
 end
@@ -95,7 +96,7 @@ local function mount(specs, env, tag, verb)
         local deps = build_env(env, spec.deps)
         for _j, key in ipairs(spec.deps) do
             if deps[key] == nil then
-                local from = is_local(key) and "（应由 LocalUtil 提供）" or "（应由 main 注入）"
+                local from = is_local(key) and "（应由 LocalUtil/Err 提供）" or "（应由 main 注入）"
                 error(string.format("plugin_host: missing dep %q for %s %s",
                     key, spec.name, from))
             end

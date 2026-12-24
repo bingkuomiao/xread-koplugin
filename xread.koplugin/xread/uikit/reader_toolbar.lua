@@ -181,7 +181,6 @@ local Content = require("xread.uikit.reader_toolbar_content").setup{ Safe = Safe
     U = U, Repaint = Repaint, HeaderSpec = HeaderSpec, IconRegistry = IconRegistry, HeaderLayout = HeaderLayout,
     Screen = Screen, LightControlModule = require("xread.uikit.reader_light_control") }
 for name, fn in pairs(Content) do if type(fn) == "function" then Toolbar[name] = fn end end
-local LightControl = Content.LightControl
 function Toolbar:_signature(opts)
     opts=type(opts)=="table" and opts or {}
     return table.concat({
@@ -407,5 +406,4 @@ function M.show(opts,key)
         "submit_ms=",tostring(math.floor((os.clock()-built)*1000+.5)))
     return toolbar
 end
-M.buildLightControl = LightControl.buildLightControl
 return M

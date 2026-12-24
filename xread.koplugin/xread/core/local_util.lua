@@ -4,8 +4,7 @@ local Device = require("device")
 local Event = require("ui/event")
 local Autotest = require("xread.core.autotest")
 local XUtil = require("xread.core.util")
-local htmlEscape, visibleTextLen, looksLikeComic = XUtil.htmlEscape, XUtil.visibleTextLen, XUtil.looksLikeComic
-local readable_error, readable_error_parts, moveItemAfter = XUtil.readable_error, XUtil.readable_error_parts, XUtil.moveItemAfter
+local htmlEscape, visibleTextLen = XUtil.htmlEscape, XUtil.visibleTextLen
 local chapterCacheModule, comicLayoutModule, repaintModule
 local function chapterCache() return chapterCacheModule or { purgeDir = function() end } end
 local function comicLayout() return comicLayoutModule or { at = function() return nil end } end
@@ -504,7 +503,6 @@ M.readPluginVersion = readPluginVersion
 M.pageChapterIndex = pageChapterIndex
 M.chapterTitleAgrees = chapterTitleAgrees
 M.xreadTocEntries = xreadTocEntries
-M.looksLikeComic = looksLikeComic
 M.chapterHtmlHead = chapterHtmlHead
 M.chapterBlock = chapterBlock
 M.bookCacheStem = bookCacheStem
@@ -521,8 +519,5 @@ M.restoreEndPopup = restoreEndPopup
 M.hotReload = hotReload
 M.autotest_now = autotest_now
 M.now_ms = now_ms
-M.readable_error = readable_error
-M.readable_error_parts = readable_error_parts
-M.moveItemAfter = moveItemAfter
 M.zhText = zhText
 return M

@@ -450,7 +450,6 @@ function M._typeset_row(self, root, typeset, x, y, width, height)
     self:_stepper(root, typeset.spacing or {}, x + edge + inner_w - group_w, y, group_w, height,
         "spacing_value", "left", "right")
 end
-M._light_row = LightControlModule._light_row
 function M._device_row(self, root, entries, x, y, width, height)
     entries = type(entries) == "table" and entries or {}
     local count = math.max(1, #entries)
@@ -537,12 +536,12 @@ function M._build_content(self)
     y = y + typeset_h
     if frontlight then
         self:_divider(root, side_pad, y, content_w, divider_h); y = y + divider_h
-        self:_light_row(root, frontlight, side_pad, y, content_w, light_h)
+        LightControlModule._light_row(self, root, frontlight, side_pad, y, content_w, light_h)
         y = y + light_h
     end
     if warmth then
         self:_divider(root, side_pad, y, content_w, divider_h); y = y + divider_h
-        self:_light_row(root, warmth, side_pad, y, content_w, light_h)
+        LightControlModule._light_row(self, root, warmth, side_pad, y, content_w, light_h)
         y = y + light_h
     end
     if #devices > 0 then
@@ -556,7 +555,6 @@ function M._build_content(self)
     }
     self[1] = root
 end
-    M.LightControl = LightControl
     return M
 end
 return M

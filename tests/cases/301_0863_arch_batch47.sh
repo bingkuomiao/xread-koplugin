@@ -18,9 +18,9 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return C.read_text(rel, plugin)
 
 for key, cap_key, cap in (
-    ("core/local_util", "local_util_lines_max", 540),
-    ("core/util", "core_util_lines_max", 240),
-    ("uikit/reader_toolbar_content", "reader_toolbar_content_lines_max", 580),
+    ("core/local_util", "local_util_lines_max", 530),
+    ("core/util", "core_util_lines_max", 180),
+    ("uikit/reader_toolbar_content", "reader_toolbar_content_lines_max", 570),
     ("uikit/reader_light_control", "reader_light_control_lines_max", 380),
 ):
     p = C.resolve_path(key, plugin)
@@ -30,23 +30,22 @@ for key, cap_key, cap in (
     assert 0 < n <= cap, f"{key} 行数 {n} 超过上限 {cap}"
 
 lu = read("core/local_util")
-assert "local htmlEscape, visibleTextLen, looksLikeComic = XUtil.htmlEscape" in lu, "local_util 未从 core/util 解构基础纯函数"
-assert "local readable_error, readable_error_parts, moveItemAfter = XUtil.readable_error" in lu, "local_util 未从 core/util 解构错误/排序纯函数"
+assert "local htmlEscape, visibleTextLen = XUtil.htmlEscape, XUtil.visibleTextLen" in lu, "local_util 未从 core/util 解构基础纯函数"
 for fn in ("htmlEscape", "visibleTextLen", "looksLikeComic", "readable_error", "readable_error_parts", "moveItemAfter"):
     assert f"local function {fn}(" not in lu, f"local_util 仍残留重复函数定义: {fn}"
-for export in ("M.looksLikeComic = looksLikeComic", "M.readable_error = readable_error",
-               "M.readable_error_parts = readable_error_parts", "M.moveItemAfter = moveItemAfter"):
-    assert export in lu, f"local_util 兼容导出缺失: {export}"
+for gone in ("M.looksLikeComic = looksLikeComic", "M.readable_error = readable_error",
+             "M.readable_error_parts = readable_error_parts", "M.moveItemAfter = moveItemAfter"):
+    assert gone not in lu, f"local_util 仍残留兼容转发: {gone}"
 
 ut = read("core/util")
 assert 'require("xread.' not in ut, "core/util 不得引入内部依赖"
-assert 'local _ = require("gettext")' in ut, "core/util 缺少 gettext 本地化依赖"
-for fn in ("local function htmlEscape(", "local function visibleTextLen(", "local function looksLikeComic(",
-           "local function readable_error(", "local function readable_error_parts(", "local function moveItemAfter("):
+for fn in ("local function htmlEscape(", "local function visibleTextLen(", "local function looksLikeComic("):
     assert fn in ut, f"core/util 缺少下沉纯函数: {fn}"
 assert "M.htmlEscape, M.visibleTextLen, M.looksLikeComic = htmlEscape, visibleTextLen, looksLikeComic" in ut
-assert "M.readable_error, M.readable_error_parts, M.moveItemAfter = readable_error, readable_error_parts, moveItemAfter" in ut
 assert "function M.trimUnicodeSpaces" not in ut, "trimUnicodeSpaces 不应迁入 core/util"
+
+er = read("core/err")
+assert "function Err.readable_error(msg)" in er and "function Err.readable_error_parts(msg)" in er, "core/err 缺少错误文案清洗导出"
 
 lc = read("uikit/reader_light_control")
 assert 'require("xread.' not in lc, "reader_light_control 不得新增内部 require"
@@ -59,7 +58,9 @@ for token in ("OffsetContainer", "local TextWidget = require(\"ui/widget/textwid
 tb = read("uikit/reader_toolbar_content")
 assert 'require("xread.' not in tb, "reader_toolbar_content 不得新增内部 require"
 assert "function M._light_row(" not in tb, "reader_toolbar_content 仍残留亮度行函数体"
-assert "M._light_row = LightControlModule._light_row" in tb, "reader_toolbar_content 未委托亮度行实现"
+assert "M._light_row = LightControlModule._light_row" not in tb, "reader_toolbar_content 仍保留亮度行兼容转发"
+assert "self:_light_row(" not in tb and "LightControlModule._light_row(self," in tb, "reader_toolbar_content 未直接调用亮度模块"
+assert "M.LightControl = LightControl" not in tb, "reader_toolbar_content 仍保留 LightControl 兼容导出"
 assert "OffsetContainer = OffsetContainer, }" in tb, "reader_toolbar_content 未向亮度模块注入 OffsetContainer"
 assert tb.count("Safe = Safe") == 1, "reader_toolbar_content setup 依赖注入存在重复键"
 
@@ -82,7 +83,9 @@ trap 'rm -f "$LTMP"' EXIT
 cat >"$LTMP" <<'LUA'
 package.path = "./?.lua;" .. package.path
 package.loaded["gettext"] = function(s) return s end
+package.loaded["logger"] = { warn = function() end, info = function() end, err = function() end, dbg = function() end }
 local U = require("xread.core.util")
+local Err = require("xread.core.err")
 
 assert(U.htmlEscape("a<b>&c") == "a&lt;b&gt;&amp;c", "htmlEscape 结果不符")
 assert(U.visibleTextLen("<p>abc</p>") == 3, "visibleTextLen 未剥离标签")
@@ -91,16 +94,12 @@ assert(U.looksLikeComic("<p>短正文</p>", { "u1", "u2" }) == true, "looksLikeC
 assert(U.looksLikeComic("<p>短正文</p>", { "u1" }) == false, "looksLikeComic 单图应为 false")
 local long = string.rep("字", 200)
 assert(U.looksLikeComic("<p>" .. long .. "</p>", { "u1", "u2" }) == false, "looksLikeComic 长文本判断失败")
-local msg = U.readable_error("plugins/x.lua:12: connection refused")
+local msg = Err.readable_error("plugins/x.lua:12: connection refused")
 assert(msg == "无法连接服务器（地址或端口不通）", "readable_error 连接失败映射不符: " .. tostring(msg))
-local head, tail = U.readable_error_parts(msg)
+local head, tail = Err.readable_error_parts(msg)
 assert(head == "无法连接服务器" and tail == "（地址或端口不通）", "readable_error_parts 拆分不符")
-local tabs = { { { id = "a" }, { id = "b" }, { id = "c" } } }
-assert(U.moveItemAfter(tabs, "a", "b") == true, "moveItemAfter 应返回 true")
-assert(tabs[1][1].id == "b" and tabs[1][2].id == "a" and tabs[1][3].id == "c", "moveItemAfter 排序结果不符")
-assert(U.moveItemAfter(tabs, "missing", "b") == false, "moveItemAfter 未知键应返回 false")
-print("core_util_batch47_unit=PASS")
+print("core_util_err_batch47_unit=PASS")
 LUA
-( cd "$PLUGIN_SRC" && /opt/koreader/lib/koreader/luajit "$LTMP" ) || fail "core/util 纯函数行为冒烟未通过"
+( cd "$PLUGIN_SRC" && /opt/koreader/lib/koreader/luajit "$LTMP" ) || fail "core/util 与 core/err 行为冒烟未通过"
 
 case_finish
