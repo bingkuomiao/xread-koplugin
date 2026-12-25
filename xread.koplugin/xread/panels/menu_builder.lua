@@ -264,12 +264,12 @@ function MenuBuilder.card_panel(opts)
     local max_body_h = math.max(1, panel_h - vpad * 2)
     local body = box
     if ok_size and body_size and body_size.h > max_body_h then
-        local sc = fullscreen and no_bar_scroll(box, inner_w, max_body_h)
+        local sc = (fullscreen or opts.no_scrollbar) and no_bar_scroll(box, inner_w, max_body_h)
         if not sc then
             local ok_sc, ScrollableContainer = Safe.probe(require, "ui/widget/container/scrollablecontainer")
             if ok_sc and ScrollableContainer then
                 sc = ScrollableContainer:new{ dimen = Geom:new{ w = inner_w, h = max_body_h },
-                    _show_v_scrollbar = not fullscreen, _show_h_scrollbar = false, box }
+                    _show_v_scrollbar = not fullscreen and not opts.no_scrollbar, _show_h_scrollbar = false, box }
             end
         end
         if sc then body = sc end

@@ -26,7 +26,7 @@ function M.show(self)
         local L = MenuBuilder.layout{ edge = true }
         local sh, pad = L.sh, L.pad
         local inner_w, hpad = L.inner_w, L.hpad
-        local content_w, row_h = L.content_w, L.row_h
+        local content_w, row_h = L.content_w, math.max(Screen:scaleBySize(40), L.row_h - Screen:scaleBySize(2))
         local face_title, face_group = L.face_title, L.face_group
         local face_row, face_value = L.face_row, L.face_value
         local face_desc = Font:getFace("cfont", 15)
@@ -47,7 +47,7 @@ function M.show(self)
             label_ratio = 0.46,
             faces = { group = face_group, row = face_row, value = face_value },
             title = { color = Blitbuffer.COLOR_BLACK,
-                gap_top = Screen:scaleBySize(16), gap_bottom = Screen:scaleBySize(7) },
+                gap_top = Screen:scaleBySize(10), gap_bottom = Screen:scaleBySize(4) },
             value = { color = Blitbuffer.COLOR_BLACK },
         }
         local ctl_w = MB.ctl_w
@@ -252,7 +252,7 @@ function M.show(self)
         dialog = MB.card_panel{
             title = _("设置"), rows = rows,
             inner_w = inner_w, pad = pad, sh = sh, W = L.W, face_title = face_title,
-            on_close = closePanel, edge = true, gap_top = pad, gap_bottom = 0,
+            on_close = closePanel, edge = true, gap_top = pad, gap_bottom = 0, no_scrollbar = true,
         }
         self._book_settings_dialog = dialog
 end

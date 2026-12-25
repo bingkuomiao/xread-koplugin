@@ -355,6 +355,24 @@ function M.run(ctx)
                 end
                 autotest_mark("flow=book_settings done")
             end)
+        elseif flow == "book_settings_comic" then
+            UIManager:scheduleIn(4, function()
+                SHARED.session:set("is_comic", true)
+                SHARED.services.book_settings.showPanel(self)
+                UIManager:scheduleIn(1.2, function()
+                    local d = self._book_settings_dialog
+                    local r = d and d._xread_panel_rect
+                    local frame = d and d[1] and d[1][1]
+                    local body = frame and frame[1]
+                    local ok_b, size = pcall(function() return body and body:getSize() end)
+                    local bh = ok_b and size and size.h or nil
+                    Autotest.logf("book_settings_comic panel_h=%s screen_h=%s body_h=%s scroll=%s vbar=%s",
+                        tostring(r and r.h), tostring(require("device").screen:getHeight()), tostring(bh),
+                        tostring(body and body._max_scroll_offset_y ~= nil and body._max_scroll_offset_y > 0),
+                        tostring(body and body._v_scroll_bar ~= nil))
+                    autotest_mark("flow=book_settings_comic done")
+                end)
+            end)
         elseif flow == "fullscreen_panels_unit" then
             UIManager:scheduleIn(4, function()
                 local Geom = require("ui/geometry")

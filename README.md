@@ -2,7 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.82**。
+当前版本：**v0.8.83**。
+
+v0.8.83（2026-12-25）：修复正文设置页在墨水屏上显示不全 / 出现右侧滚动条并截断底部「书籍类型」行：`panels/book_settings_panel.lua` 将设置行高由 `L.row_h` 紧凑为 `max(scale(40), L.row_h - scale(2))`、分组标题上下间距由 16/7 收紧为 10/4，并给 `MB.card_panel` 传 `no_scrollbar = true`；`panels/menu_builder.lua` 的 `card_panel` 在 `fullscreen or opts.no_scrollbar` 时使用无滚动条可滚动容器（小屏仍可滑动、不显示进度条），原生 `ScrollableContainer` 分支同步关闭纵向滚动条。新增 `dev/autotest_flows.lua` 的 `book_settings_comic` 流程与 `TC-317` 静态 + 模拟器守护（漫画最坏 5 分组场景下 `panel_h=1395 <= screen_h=1448`、`body_h=1327`、`scroll=false`、`vbar=false`，全部设置项完整显示）；lint PASS、14 项定向用例 PASS（按用户要求不执行全量回归）。发布包 `release/0.8.83/v1/xread.koplugin_v0.8.83_20261225-1642.tar.gz`。
 
 v0.8.82（2026-12-25）：补入诊断日志版本/升级标记，区分热更新前后不同运行时版本：启动会话头写入 `version` + 固定 `runtime_version`；启动先轮转再写头，运行期轮转后补写 `log file start ... reason=rotate`；通过 `runtime_version.txt`（失败回退扫日志）识别版本切换并写 `runtime switched old -> new`；升级包落盘后写 `upgrade applied package=<new> runtime=<old> restart_required=true`；诊断包 `info.txt` 增加 `runtime_version=`，与磁盘 `version=` 分列。发布包 `release/0.8.82/v1/xread.koplugin_v0.8.82_20261225-1621.tar.gz`。
 
