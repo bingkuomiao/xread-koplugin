@@ -293,7 +293,7 @@ function MenuBuilder.card_panel(opts)
         fullscreen_blank_close = fullscreen, dim_backdrop = not fullscreen }
 end
 local SegItem = InputContainer:extend{
-    text = nil, key = nil, width = nil, height = nil, active = false, on_tap = nil,
+    text = nil, key = nil, width = nil, height = nil, active = false, on_tap = nil, invert = false,
 }
 function SegItem:init()
     self.dimen = Geom:new{ w = self.width, h = self.height }
@@ -301,15 +301,17 @@ function SegItem:init()
     self:buildSeg()
 end
 function SegItem:buildSeg()
+    local on = self.active == true
+    local invert = on and self.invert == true
     local tw = TextWidget:new{
         text = tostring(self.text or ""), face = Font:getFace("cfont", 17),
-        bold = self.active == true, fgcolor = Blitbuffer.COLOR_BLACK,
+        bold = on, fgcolor = invert and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK,
     }
-    local border = self.active and 3 or 1
+    local border = on and (invert and 1 or 3) or 1
     local CenterContainer = require("ui/widget/container/centercontainer")
     self[1] = FrameContainer:new{
         bordersize = border, radius = 6,
-        background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK,
+        background = invert and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_BLACK,
         width = self.width, height = self.height, padding = 0, margin = 0,
         CenterContainer:new{
             dimen = Geom:new{ w = math.max(1, self.width - border * 2 - 2),
@@ -350,7 +352,7 @@ function MenuBuilder.segmented(opts)
         local item = SegItem:new{
             text = opt.label, key = opt.key,
             width = seg_w, height = seg_h, active = opt.key == opts.current,
-            on_tap = function() opts.on_pick(opt.key, setActive) end,
+            invert = opts.invert == true, on_tap = function() opts.on_pick(opt.key, setActive) end,
         }
         items[#items + 1] = item
         group[#group + 1] = item

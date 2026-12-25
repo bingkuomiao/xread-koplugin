@@ -366,21 +366,24 @@ function M.run(ctx)
                     local body = frame and frame[1]
                     local ok_b, size = pcall(function() return body and body:getSize() end)
                     local bh = ok_b and size and size.h or nil
-                    local function find_param(w, label)
+                    local function find_node(w, pred)
                         if type(w) ~= "table" then return nil end
-                        if w.label == label and w.value ~= nil then return w end
+                        if pred(w) then return w end
                         for i = 1, #w do
-                            local hit = find_param(w[i], label)
+                            local hit = find_node(w[i], pred)
                             if hit then return hit end
                         end
                     end
-                    local mode_row = find_param(d, _("打开方式"))
-                    Autotest.logf("book_settings_comic panel_h=%s screen_h=%s body_h=%s scroll=%s vbar=%s mode=%s has_indent=%s",
+                    local function has_text(t) return find_node(d, function(w) return w.text == t end) ~= nil end
+                    local novel_btn = find_node(d, function(w) return w.key == "novel" and w.active ~= nil end)
+                    local comic_btn = find_node(d, function(w) return w.key == "comic" and w.active ~= nil end)
+                    Autotest.logf("book_settings_comic panel_h=%s screen_h=%s body_h=%s scroll=%s vbar=%s type_label=%s has_indent=%s novel=%s comic=%s active_novel=%s active_comic=%s",
                         tostring(r and r.h), tostring(require("device").screen:getHeight()), tostring(bh),
                         tostring(body and body._max_scroll_offset_y ~= nil and body._max_scroll_offset_y > 0),
                         tostring(body and body._v_scroll_bar ~= nil),
-                        tostring(mode_row and mode_row.value or "nil"),
-                        tostring(find_param(d, _("段落缩进")) ~= nil))
+                        tostring(has_text(_("书籍类型"))), tostring(has_text(_("段落缩进"))),
+                        tostring(novel_btn ~= nil), tostring(comic_btn ~= nil),
+                        tostring(novel_btn and novel_btn.active), tostring(comic_btn and comic_btn.active))
                     autotest_mark("flow=book_settings_comic done")
                 end)
             end)

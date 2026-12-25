@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-318 0.8.84：正文设置打开方式改为可逆切换（按小说/按漫画），漫画页无段落缩进、无书籍类型区。
+# TC-318 0.8.85：正文设置「书籍类型」分段可逆切换（小说/漫画），页尾页码后置，漫画页无段落缩进。
 CASE_ID="318_0884_comic_mode_toggle"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-318 正文设置打开方式可逆切换"
+case_begin "TC-318 正文设置书籍类型可逆切换"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, subprocess
@@ -14,16 +14,20 @@ def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 assert os.environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 bsp = read("panels/book_settings_panel")
 for token in (
-    'row(_("打开方式")',
-    '_("按漫画打开")',
-    '_("按小说打开")',
+    'ctlRow(_("书籍类型")',
+    'key = "novel", label = _("小说")',
+    'key = "comic", label = _("漫画")',
     "SHARED.services.bg_cache.setComicMode(self, SHARED.session:get(\"book\"), on)",
-    'is_comic and { mode_row, footer_row } or { indent_row, mode_row, footer_row }',
+    'is_comic and { footer_row, type_row } or { indent_row, footer_row, type_row }',
     'toggleRow(_("段落缩进"), paraIndentOn(self)',
 ):
-    assert token in bsp, "打开方式可逆切换契约缺失: %s" % token
-for gone in ("书籍类型", "清除漫画标记", "comic_rows", "clearComicMark"):
-    assert gone not in bsp, "正文设置页仍残留旧单向清除入口: %s" % gone
+    assert token in bsp, "书籍类型可逆切换契约缺失: %s" % token
+for gone in ("打开方式", "按漫画打开", "按小说打开", "清除漫画标记", "comic_rows", "clearComicMark"):
+    assert gone not in bsp, "正文设置页仍残留旧切换入口: %s" % gone
+mb = read("panels/menu_builder")
+assert "invert = opts.invert == true" in mb, "分段控件缺少反色选中能力"
+assert "background = invert and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE" in mb \
+    and "fgcolor = invert and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK" in mb, "选中项未实现黑底白字"
 fbs = read("feature/feature_book_settings")
 assert 'getSetting(p, "para_indent", "1")' in fbs, "小说段落缩进默认开启被破坏"
 bg = read("session/bg_cache")
