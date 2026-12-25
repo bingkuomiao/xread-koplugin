@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-274 0.8.36：目录深度微调 + 工具栏首页直返夜间非闪 [partial] 刷新 + 关于页 SHARED 捕获
+# TC-274 0.8.36：目录深度微调 + 工具栏首页直返夜间清残影刷新 + 关于页 SHARED 捕获
 CASE_ID="274_0836_home_resume_night"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -93,7 +93,7 @@ package.path = plugin_root .. "/?.lua;" .. package.path
 local R = require("xread.uikit.repaint")
 local g1 = R.suspend_render(1)
 assert(R.resume_render(g1, R.home_transition_mode()) == true, "resume with home mode failed")
-assert(last_mode == "[partial]", "night home resume mode should be [partial], got " .. tostring(last_mode))
+assert(last_mode == "full", "night home resume mode should be full, got " .. tostring(last_mode))
 local g2 = R.suspend_render(1)
 assert(R.resume_render(g2) == true, "resume without override failed")
 assert(last_mode == "[partial]", "generic resume should keep [partial], got " .. tostring(last_mode))

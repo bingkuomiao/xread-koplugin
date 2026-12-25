@@ -136,9 +136,32 @@ function M.applyReaderChromeNight(self)
         Autotest.log("chrome_night dark=" .. tostring(dark))
     end
 end
+--- 0.8.91：漫画（CBZ/mupdf）走全局反色时，文档自身必须预反色一次，否则整页图片会被
+--- 夜间反色翻成负片（真机反馈：首页开夜间后漫画图片也反色）。KOReader 的
+--- kopt_nightmode_document 正是为此设计：nightmode_document=1 时 mupdf 在夜间先把
+--- 页面反色绘制，随后屏幕级反色再翻回来，图片保持原色。仅对 .cbz 生效，不影响正文。
+function M.applyComicNightMode(self)
+    local ui = Context.current(self)
+    local doc = ui and ui.document
+    if not (doc and doc.configurable) then return false end
+    local file = tostring(doc.file or ""):lower()
+    if file:sub(-4) ~= ".cbz" then return false end
+    local target = M.globalNightOn() and 1 or 0
+    if doc.configurable.nightmode_document ~= target then
+        doc.configurable.nightmode_document = target
+        guard(function()
+            if doc.resetCallCache then doc:resetCallCache() end
+        end)
+    end
+    if Autotest.enabled() then
+        Autotest.log("comic_night_document=" .. tostring(target))
+    end
+    return true
+end
 function M.applyBookNightCss(self)
     local ui = Context.current(self)
     if not (ui and ui.document) then return end
+    M.applyComicNightMode(self)
     local dark = M.bookNightSourceDark(self)
     guard(function()
         if ui.document.setBackgroundColor then

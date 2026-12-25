@@ -1,11 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.90（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=40000`（hard ceiling 40000）、`local_util_lines_max=551`、`dep_edges_max=667`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.91（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40026`（hard ceiling 40026）、`local_util_lines_max=551`、`dep_edges_max=667`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.90）
+## 已关闭（v0.8.78～v0.8.91）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
+| 夜间正文返回首页残缺/残影；夜间漫画图片也被反色（v0.8.91） | 已关闭（v0.8.91） | `uikit/repaint.lua` 夜间稳态 `home_transition_mode()` 返回 `Repaint.full_mode()` 清整屏残影；`reader/reader_night.lua` `applyComicNightMode` 仅对 `.cbz` 设置 `doc.configurable.nightmode_document=1/0` 抵消全局反色并清 `resetCallCache`；更新 `TC-245/274/308`、新增 `TC-321` 静态 + 纯 Lua 单测；定向 17 项 PASS |
 | SHARED 顶层隐式共享状态过重（69 字段 / 746 处直接引用，context.lua 别名绕过） | 已关闭 | `core/shared.lua` 私有 `STATE` + 仅 `get/set` 门面；`session` 按 epoch 整体替换；`tasks` 写入声明 owner；`runtime/session/tasks/hooks` 直接字段读写抛错；生产与 dev 直接引用迁为显式方法；`core/context.lua` 的 `ui_source`/`ui_at` 别名写入移除；`shared_refs_max` 全 0；新增 `TC-311` 所有权契约 |
 | 生命周期隐式 scope 选择 | 已关闭 | `Subproc` / `Timer` / `Poll` / 弹层任务全部显式传 scope，`explicit_scope_calls=237`；`quick/turn.lua` 定时器显式 `Timer.book_scope()`；`dialog_transition` 经 `Err.app_scope()` 移除到 `core.timer` 依赖边；`TC-310` 守护（v0.8.80 修复其匿名函数块内逗号漏检并补齐 6 处缺 scope 调用） |
 | 视图级 `_miu_closed` / `_closed` 无边界 | 已关闭 | 建立 `TC-310` 白名单契约：`local_closed_guards=81`、分布在 26 个文件，仅保留窗口身份判断与关闭幂等职责，不作为异步生命周期拦截 |

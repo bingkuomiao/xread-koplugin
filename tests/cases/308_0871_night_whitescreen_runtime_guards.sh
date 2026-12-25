@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-308 0.8.71：夜间白屏回归修复 + 两个运行时未定义引用回归
-# ① PW3 非 REAGL 夜间 flashpartial/full 会闪白：夜间面板/目录/首页稳态改回非闪 [partial]；
+# ① 0.8.91：夜间首页稳态恢复 full 清残影（夜间部分刷新会在正文→首页留下半屏旧字）；
 # ② autosleep 的 runtime.shared 别名必须走 session.open_path；
 # ③ reading_ops 刷新按钮必须用已 require 的 WallClock.next_tick。
 CASE_ID="308_0871_night_whitescreen_runtime_guards"
@@ -17,7 +17,7 @@ plugin = Path(sys.argv[1])
 
 rp = C.read_text("uikit/repaint", plugin)
 assert 'and forced or "[partial]"' in rp, "night_panel_mode 未回退到非闪 [partial]"
-assert "if changed then return M.full_mode() end; return M.transition_mode()" in rp, "home_transition_mode 夜间稳态仍强制 full"
+assert "if night or changed then return M.full_mode() end" in rp, "home_transition_mode 夜间稳态必须 full 清残影"
 assert "flashpartial = 5" in rp, "flashpartial 优先级登记不应删除（KOReader 原生可能请求）"
 
 sleep_lua = C.read_text("menus/autosleep", plugin)
