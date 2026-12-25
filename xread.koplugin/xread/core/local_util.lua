@@ -293,10 +293,11 @@ end
 local function textToHtmlParas(text)
     local body = tostring(text or "")
     if SHARED.runtime:get("zh_mode") == "s" or SHARED.runtime:get("zh_mode") == "t" then body = zhText(body) end
+    body = htmlEscape(body)
     local out = {}
     for line in body:gmatch("[^\n]+") do
         line = trimUnicodeSpaces(line)
-        if line ~= "" then out[#out + 1] = "<p>" .. htmlEscape(line) .. "</p>" end
+        if line ~= "" then out[#out + 1] = "<p>" .. line .. "</p>" end
     end
     return table.concat(out, "\n")
 end

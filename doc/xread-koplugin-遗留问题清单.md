@@ -1,8 +1,8 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.87（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39994`（hard ceiling 40000）、`local_util_lines_max=550`、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.88（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39994`（hard ceiling 40000）、`local_util_lines_max=551`、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.87）
+## 已关闭（v0.8.78～v0.8.88）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
@@ -22,6 +22,7 @@
 | 页面管理「打开方式」文案/位置不直观，按XX打开不是选项样式 | 已关闭（v0.8.85） | 文案改为「书籍类型」并移到「页尾页码」之后；选项改为「小说 / 漫画」分段按钮，选中项黑底白字（`MenuBuilder.segmented` 新增 `invert` 模式），点击通过 `bg_cache.setComicMode` 可逆切换并即时重绘；小说行序「段落缩进 → 页尾页码 → 书籍类型」，漫画「页尾页码 → 书籍类型」；更新 `TC-317/318` 与模拟器流程 |
 | 段落缩进开关是否被自动纠偏架空 | 已确认有效（v0.8.85） | `chapterBlock` 会自动清除源文本段首空白并由 CSS 统一 2em 缩进，但开关会追加 `p { text-indent: 0 !important; }`；模拟器实际点击开/关截图对比，首行从 2em 缩进变为顶格并可恢复；保留小说开关且默认开启 |
 | 小说段落缩进仍需手动开关，关闭后首行顶格且源文本过多/过少空白会叠加 | 已关闭（v0.8.86） | `feature/feature_book_settings.lua` 删除 `para_indent` 分支与 `text-indent: 0 !important` 覆盖；`panels/book_settings_panel.lua` 删除 `indent_row`，小说/漫画页面管理统一 `card({ footer_row, type_row })`；`core/local_util.lua` `trimUnicodeSpaces` 统一剔除半角/全角/NBSP/U+2000–200A/U+202F/U+205F/制表符/BOM，配合 `chapterHtmlHead` 的 `p { text-indent: 2em }` 自动纠正无缩进与过多/过少缩进；更新 `TC-260/262/263/318` |
+| 章节正文逐行 HTML 转义重复三次 gsub | 已关闭（v0.8.88） | `core/util.lua` `htmlEscape` 改单次 `[&<>]` gsub 查表（~9.6KB×2000 次 1031.2→609.4ms，约 1.69×）；`core/local_util.lua` `textToHtmlParas` 整段先转义再按行 trim+包裹 `<p>`（80 行×500 次 375.0→250.0ms，约 1.50×）；语义逐字符一致 |
 | 段首空白清理与繁简转换位于章节/正文高频热路径 | 已关闭（v0.8.87） | `core/local_util.lua` `trimUnicodeSpaces` 改 `WS_ASCII` + `ws_len_at`/`ws_len_end` 字节边界扫描 + 单次首尾切片（80 行×200 次混合缩进 468.8→15.6ms，约 30×；无缩进 234.4→15.6ms，约 15×）；`core/zh_convert.lua` 改 UTF-8 字符类 `gsub` 映射（中文为主 9.38→5.31ms/call，约 1.77×）；语义与输出逐例一致 |
 | 全量回归 TC-62/63 长稳 GC 后 Lua 堆逐轮增长超阈值 | 已关闭（v0.8.87） | `core/poll.lua` 轮询完成分支补 `entry.fn = nil`；`net/async_http.lua` 三处完成/取消分支同步清 `entry.fn`，释放持久 scope `_cleanups` 对 `tick/step/req` 闭包的长期引用；TC-62 `lua_after_gc drift` +1585KB→+88KB PASS，TC-63 10 轮 PASS |
 | 继续拆剩余头部热点文件 | 本轮不做 | 按用户决定单独立项，不纳入本轮整改 |
@@ -34,7 +35,7 @@
 
 ### 2. 验证债务已关闭（v0.8.87）
 
-最后一次完整全量回归为 **v0.8.87 的可续跑全量回归 315/315 PASS**（`tests/.resume/full.tsv` 已 PASS 315 条、未过 0 条；按可续跑约定跳过此前已 PASS 的 312 条，补跑 `10_package_consistency` / `62_open_cycle_soak` / `63_xchapter_cycle_soak` 全部转 PASS，报告 `tests/reports/20261225-203156`）。v0.8.87 已同步通过 lint、定向用例 `302_0864_compat_cleanup` / `82_home_build_perf` / `85_shelf_build_perf` 3/3 PASS；v0.8.85～v0.8.86 期间的段落缩进/书籍类型分段切换/面板显示/日志版本等改动均由全量用例覆盖；v0.8.84 临时启动的全量状态备份为 `tests/.resume/full.tsv.bak-20261225-0884-partial-22`，本轮续跑阶段备份为 `tests/.resume/full.tsv.bak-20261225-0887-resume`。
+最后一次完整全量回归仍为 **v0.8.87 的可续跑全量回归 315/315 PASS**（`tests/.resume/full.tsv` 已 PASS 315 条、未过 0 条；按可续跑约定跳过此前已 PASS 的 312 条，补跑 `10_package_consistency` / `62_open_cycle_soak` / `63_xchapter_cycle_soak` 全部转 PASS，报告 `tests/reports/20261225-203156`）。v0.8.87 已同步通过 lint、定向用例 `302_0864_compat_cleanup` / `82_home_build_perf` / `85_shelf_build_perf` 3/3 PASS；v0.8.85～v0.8.86 期间的段落缩进/书籍类型分段切换/面板显示/日志版本等改动均由全量用例覆盖；v0.8.84 临时启动的全量状态备份为 `tests/.resume/full.tsv.bak-20261225-0884-partial-22`，本轮续跑阶段备份为 `tests/.resume/full.tsv.bak-20261225-0887-resume`。 v0.8.88 为纯性能优化定向验证：lint PASS，`09/260/78/155/297/301/302/10/117/41/133/22/82/85` 共 14 项 PASS（报告 `tests/reports/20261225-210559`～`20261225-213453`），本轮未重新跑全量回归。
 
 ### 3. 诊断日志发现但本轮未修的两处遗留
 

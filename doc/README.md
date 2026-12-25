@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.87**（2026-12-25 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.88**（2026-12-25 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+v0.8.88（2026-12-25）：性能优化批次（章节正文 HTML 转义热路径）。① `core/util.lua` `htmlEscape`：三次串联 `gsub("&"/"<"/">")` 改为单次 `gsub("[&<>]", HTML_ESCAPE)` 查表映射，输出逐字符等价；基准整段 ~9.6KB×2000 次 1031.2ms→609.4ms（约 1.69×）。② `core/local_util.lua` `textToHtmlParas`：把每行转义改为整段先 `htmlEscape(body)` 再按行 `trimUnicodeSpaces` + 包裹 `<p>`，转义函数调用由每行 1 次降为每段 1 次；基准 80 行×500 次 375.0ms→250.0ms（约 1.50×），`&<>` 边界与逐行转义结果完全一致。③ 后续候选：`visibleTextLen` 对 208KB HTML 单次约 33.5ms（`looksLikeComic` 首拉/书本探测调用），本轮未改动，留待下一批评估行数余量与等价性。④ 验证：lint PASS；生产 Lua 166 文件 / 39994 行（`prod_lines_baseline=39994`，上限 40000，`local_util_lines_max=551`）、依赖边 666 无环；定向 14 项 PASS（`09_syntax`、`260_0822_feedback`、`78_production_slim`、`155_285_contracts`、`297_0859_test_contract_decoupling`、`301_0863_arch_batch47`、`302_0864_compat_cleanup`、`10_package_consistency`、`117_novel_chapter_land`、`41_build_reproducible`、`133_cold_open_book`、`22_perf_bench`、`82_home_build_perf`、`85_shelf_build_perf`）；实测 `home_build` 中位 64.7ms、`shelf_build` 中位 53.4ms、冷启动开书中位 263ms；本轮未重新跑全量回归（最近完整口径仍为 v0.8.87 可续跑全量 315/315 PASS）。⑤ 发布：`release/0.8.88/v1/`（stamp `20261225-2110`，`REPRODUCIBLE`），tar 568060 B md5 `a9e3948cf08be270fd5a120eea8841e4`、`.tar.gz.md5` md5 `75eec7afd3e90d0865f3d6c7b6573998`、zip 701400 B md5 `53155e3e2cb9fc52d83becfc5a9096d0`、`.zip.md5` md5 `d6e0745bb75d6aa2fdf5d3456df6767b`、`filelist.json` 292 B md5 `f7e570d19ed3b8d1383489af8956ceb9`；已部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `RiTgbP2ZSosibIxPlqWcZ3KO6Fh`、tar.md5 `TaXebPe7noQMpyx29Wockxqr6u2`、zip `Hq2IberIpoX0YMxaQCQcpR3A6Zq`、zip.md5 `SVhtbU3exo20uVxbGbNcVvhk6jb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
 
 v0.8.87（2026-12-25）：性能优化与全量回归收口（含此前未单独发布的 v0.8.86 段落缩进自动纠正）。① 段落缩进（v0.8.86）：彻底移除正文设置页「段落缩进」开关（`feature/feature_book_settings.lua` 删除 `para_indent` 分支与 `p { text-indent: 0 !important; }` 覆盖，`panels/book_settings_panel.lua` 删除 `indent_row`），小说正文统一由 `chapterHtmlHead` 的 `p { text-indent: 2em }` 控制，`local_util.lua` 自动剔除源文本段首/段尾所有 ASCII 与 Unicode 空白（半角/全角空格、NBSP、U+2000–200A、U+202F、U+205F、制表符、BOM），无缩进自动补 2em、过多/过少缩进自动归一，避免 4em/6em 叠加；小说/漫画设置页统一为 `footer_row → type_row`（页尾页码 → 书籍类型）。② 性能优化（v0.8.87）：`core/local_util.lua` 的 `trimUnicodeSpaces` 改为 `WS_ASCII` + `ws_len_at`/`ws_len_end` 字节边界扫描并只做一次首尾切片，替换原每行最多 16 次 `gsub` + `repeat`；基准（80 行×200 次）混合缩进 468.8ms→15.6ms（约 30×），无缩进 234.4ms→15.6ms（约 15×），语义与旧实现逐字符一致。`core/zh_convert.lua` 的 UTF-8 逐字节循环改为 `(text:gsub("[\128-\255][\128-\191]*", map))`，中文为主文本 9.38→5.31ms/call（约 1.77×），输出逐例一致。③ 全量回归长稳修复：`core/poll.lua` 在轮询自然结束分支补 `entry.fn = nil`，`net/async_http.lua` 三处完成/取消分支同步清理 `entry.fn`，释放被持久 scope `_cleanups` 长时间持有的 `tick/step/req` 闭包，解决 TC-62/63 GC 后堆随轮次增长超阈值；修复后 TC-62 `lua_after_gc drift=+88KB`（修复前 +1585KB FAIL）、TC-63 10 轮 PASS，对应用例已转为 PASS。④ 验证：lint PASS；生产 Lua 166 文件 / 39994 行（`prod_lines_baseline=39994`，上限 40000，`local_util_lines_max=550`）、依赖边 666 无环；可续跑全量回归 315/315 PASS（续跑补跑 10/62/63 全部转 PASS，报告 `tests/reports/20261225-203156`）；⑤ 发布：`release/0.8.87/v1/`（stamp `20261225-2020`，`REPRODUCIBLE`），tar 568001 B md5 `47d688e64ae36f3e84d4c87b9f56fa83`、`.tar.gz.md5` md5 `74596678b3d2a96db1f005693ed43faf`、zip 701350 B md5 `4eb9d6b7271aaf652c1a830e52d7f74f`、`.zip.md5` md5 `5ad6d8a63a0620d2fda188c68ed83588`、`filelist.json` 292 B md5 `cfa9ddfd821b215b17213bd10c636296`；已部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `Pkheby3kIoooqhxJKnhc63zG6Cb`、tar.md5 `Al8PbstzJoK08txkKbDcPQGS6Pg`、zip `SBT7bKk12odjNFx3i7Qc55g66Kb`、zip.md5 `IbNObguvWoXSRBxuqFwceOka6Kc`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
 
@@ -223,12 +225,12 @@ cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
 
 飞书资料库 `koplugin` 根目录只放「当前版本发布物 + 常驻文档」，历史版本一律进 `旧版本归档/`，要清理时删这一个文件夹即可。
 
-根目录常驻（2026-12-25 v0.8.87 发布后；其中 v0.8.86、v0.8.85、v0.8.84、v0.8.83、v0.8.82、v0.8.81、v0.8.80、v0.8.79 与 v0.8.77 各四件包仍暂留根目录）：
+根目录常驻（2026-12-25 v0.8.88 发布后；其中 v0.8.86、v0.8.85、v0.8.84、v0.8.83、v0.8.82、v0.8.81、v0.8.80、v0.8.79 与 v0.8.77 各四件包仍暂留根目录）：
 
 | 类别 | 文件 | 说明 |
 | --- | --- | --- |
-| 最新发布包 | `xread.koplugin_v0.8.87_20261225-2020.tar.gz` + `.tar.gz.md5` | 发布版，全部设备自动升级用 |
-| 最新测试包 | `xread.koplugin_v0.8.87_20261225-2020.zip` + `.zip.md5` | 测试版，单机验证与回滚用 |
+| 最新发布包 | `xread.koplugin_v0.8.88_20261225-2110.tar.gz` + `.tar.gz.md5` | 发布版，全部设备自动升级用 |
+| 最新测试包 | `xread.koplugin_v0.8.88_20261225-2110.zip` + `.zip.md5` | 测试版，单机验证与回滚用 |
 | 清单 | `filelist.json` | 只登记最新 tar.gz，每次发布整体覆盖 |
 | 常驻文档 | `README.md` | 本文件：安装、开发、回归、出包 |
 | 常驻文档 | `KOPlugin热更新发布说明.md` | 热更新机制、包格式、历史发布记录 |

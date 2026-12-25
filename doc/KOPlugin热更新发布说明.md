@@ -1,11 +1,13 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-25（v0.8.87 性能优化、全量回归收口与段落缩进自动纠正）
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-25（v0.8.88 正文 HTML 转义性能优化）
 >
 
 
 
 
+
+> **v0.8.88 最新发布（2026-12-25）**：① 性能优化：`core/util.lua` `htmlEscape` 改为单次 `gsub("[&<>]", HTML_ESCAPE)` 查表映射（~9.6KB×2000 次 1031.2→609.4ms，约 1.69×）；`core/local_util.lua` `textToHtmlParas` 改为整段先转义再按行 trim+包裹 `<p>`（80 行×500 次 375.0→250.0ms，约 1.50×），输出逐字符等价。② 验证：lint PASS；生产 Lua 166 文件 / 39994 行（上限 40000，`local_util_lines_max=551`）、依赖边 666 无环；定向 14 项 PASS（`09/260/78/155/297/301/302/10/117/41/133/22/82/85`），`home_build` 中位 64.7ms、`shelf_build` 中位 53.4ms、冷启动开书中位 263ms；本轮未重新跑全量回归（最近完整口径 v0.8.87 315/315 PASS）。③ 发布：`release/0.8.88/v1/`（stamp `20261225-2110`，`REPRODUCIBLE`），tar 568060 B md5 `a9e3948cf08be270fd5a120eea8841e4`、`.tar.gz.md5` md5 `75eec7afd3e90d0865f3d6c7b6573998`、zip 701400 B md5 `53155e3e2cb9fc52d83becfc5a9096d0`、`.zip.md5` md5 `d6e0745bb75d6aa2fdf5d3456df6767b`、`filelist.json` 292 B md5 `f7e570d19ed3b8d1383489af8956ceb9`；已部署模拟器；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `RiTgbP2ZSosibIxPlqWcZ3KO6Fh`、tar.md5 `TaXebPe7noQMpyx29Wockxqr6u2`、zip `Hq2IberIpoX0YMxaQCQcpR3A6Zq`、zip.md5 `SVhtbU3exo20uVxbGbNcVvhk6jb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
 
 > **v0.8.87 最新发布（2026-12-25）**：① 段落缩进（含 v0.8.86）：移除正文设置页「段落缩进」开关与 `p { text-indent: 0 !important; }` 覆盖，小说正文统一由 `chapterHtmlHead` 的 `p { text-indent: 2em }` 控制；`local_util.lua` 自动剔除源文本段首/段尾所有 ASCII 与 Unicode 空白（半角/全角空格、NBSP、U+2000–200A、U+202F、U+205F、制表符、BOM），实现无缩进自动补足、过多/过少缩进自动归一；小说/漫画设置页统一为「页尾页码 → 书籍类型」。② 性能优化：`local_util.lua` `trimUnicodeSpaces` 改字节边界扫描 + 单次首尾切片（80 行×200 次混合缩进 468.8→15.6ms，约 30×；无缩进 234.4→15.6ms，约 15×）；`zh_convert.lua` 繁简转换改 `text:gsub("[\128-\255][\128-\191]*", map)`（中文为主文本 9.38→5.31ms/call，约 1.77×，输出逐例一致）。③ 全量回归长稳修复：`core/poll.lua` / `net/async_http.lua` 在轮询/请求完成或取消分支清 `entry.fn = nil`，释放持久 scope `_cleanups` 对 `tick/step/req` 闭包的长期持有；TC-62 `lua_after_gc drift` 由 +1585KB（FAIL）降至 +88KB（PASS），TC-63 10 轮 PASS。④ 验证：lint PASS；生产 Lua 166 文件 / 39994 行（上限 40000）；可续跑全量回归 315/315 PASS（续跑补跑 10/62/63 全部转 PASS，报告 `tests/reports/20261225-203156`）。⑤ 发布：`release/0.8.87/v1/`（stamp `20261225-2020`，`REPRODUCIBLE`），tar md5 `47d688e64ae36f3e84d4c87b9f56fa83`、zip md5 `4eb9d6b7271aaf652c1a830e52d7f74f`、filelist md5 `cfa9ddfd821b215b17213bd10c636296`；已部署模拟器；NAS `plugin/` 与飞书 koplugin 五件上传回拉校验一致（飞书 token：tar `Pkheby3kIoooqhxJKnhc63zG6Cb`、tar.md5 `Al8PbstzJoK08txkKbDcPQGS6Pg`、zip `SBT7bKk12odjNFx3i7Qc55g66Kb`、zip.md5 `IbNObguvWoXSRBxuqFwceOka6Kc`、filelist `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
 

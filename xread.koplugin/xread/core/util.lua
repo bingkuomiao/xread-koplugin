@@ -141,10 +141,9 @@ end
 function M.nowMs()
     return os.time() * 1000
 end
+local HTML_ESCAPE = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;" }
 local function htmlEscape(s)
-    s = tostring(s or "")
-    s = s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
-    return s
+    return (tostring(s or ""):gsub("[&<>]", HTML_ESCAPE))
 end
 local function visibleTextLen(html)
     local s = tostring(html or ""):lower()
