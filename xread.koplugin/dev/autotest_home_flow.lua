@@ -229,6 +229,10 @@ function M.install(env)
                     local dialog = panel and panel.dialog
                     Autotest.log("about_device_model=" .. tostring(info.model))
                     Autotest.log("about_device_firmware=" .. tostring(info.kindle_fw))
+                    local fw_row = panel and panel:row("device_firmware")
+                    local fw_w = fw_row and fw_row.value_widget
+                    local fw_shown = fw_w and (type(fw_w.getText) == "function" and fw_w:getText() or fw_w.text)
+                    Autotest.log("about_device_firmware_show=" .. tostring(fw_shown))
                     Autotest.log("about_device_res=" .. tostring(info.screen_res))
                     Autotest.log("about_device_rows=" .. tostring(dialog and dialog.info_row_count))
                     local shot = os.getenv("XREAD_SHOT_PATH") or "/tmp/xr_about_device_info.png"

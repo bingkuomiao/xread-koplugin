@@ -1,8 +1,8 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.88（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39994`（hard ceiling 40000）、`local_util_lines_max=551`、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.89（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39997`（hard ceiling 40000）、`local_util_lines_max=551`、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.88）
+## 已关闭（v0.8.78～v0.8.89）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
@@ -25,17 +25,20 @@
 | 章节正文逐行 HTML 转义重复三次 gsub | 已关闭（v0.8.88） | `core/util.lua` `htmlEscape` 改单次 `[&<>]` gsub 查表（~9.6KB×2000 次 1031.2→609.4ms，约 1.69×）；`core/local_util.lua` `textToHtmlParas` 整段先转义再按行 trim+包裹 `<p>`（80 行×500 次 375.0→250.0ms，约 1.50×）；语义逐字符一致 |
 | 段首空白清理与繁简转换位于章节/正文高频热路径 | 已关闭（v0.8.87） | `core/local_util.lua` `trimUnicodeSpaces` 改 `WS_ASCII` + `ws_len_at`/`ws_len_end` 字节边界扫描 + 单次首尾切片（80 行×200 次混合缩进 468.8→15.6ms，约 30×；无缩进 234.4→15.6ms，约 15×）；`core/zh_convert.lua` 改 UTF-8 字符类 `gsub` 映射（中文为主 9.38→5.31ms/call，约 1.77×）；语义与输出逐例一致 |
 | 全量回归 TC-62/63 长稳 GC 后 Lua 堆逐轮增长超阈值 | 已关闭（v0.8.87） | `core/poll.lua` 轮询完成分支补 `entry.fn = nil`；`net/async_http.lua` 三处完成/取消分支同步清 `entry.fn`，释放持久 scope `_cleanups` 对 `tick/step/req` 闭包的长期引用；TC-62 `lua_after_gc drift` +1585KB→+88KB PASS，TC-63 10 轮 PASS |
+| 正文设置页「简繁转换」选中态与页面类型样式不一致、「书籍类型」文案不直观 | 已关闭（v0.8.89） | `panels/book_settings_panel.lua` 的 `zh_row` 分段补传 `invert=true`，选中项黑底白字；「书籍类型」改为「页面类型」；更新 `TC-318` 与 `dev/autotest_flows.lua` 流程文案，`TC-317` 漫画最坏布局仍 `scroll=false vbar=false` |
+| 插件管理「合盖休眠」「密码锁屏」仍是带箭头跳转样式，与开关语义不符 | 已关闭（v0.8.89） | `menus/boot_manage.lua` 两行改为右侧加粗 `开/关` 无箭头样式（合盖不支持显示「本机不支持」，「密码修改」保留箭头）；`menus/pinlock.lua` 的 `ui_state().lock_value` 统一 `开/关`；同步 `tests/lib/pinlock_unit_test.lua` 断言与 `TC-237` 原地刷新契约 |
+| 「关于本机」设备固件带 `(~~otaVersion~~)` 括号且缺 `v` 前缀 | 已关闭（v0.8.89） | `menus/update_about.lua` 去掉半角/全角括号内容，纯数字版本前补 `v`（`5.16.2.1.1 (~~otaVersion~~)` → `v5.16.2.1.1`）；展示行加 `device_firmware` key，模拟器日志补 `about_device_firmware_show=`，`TC-256` 断言展示值无括号；新增 `TC-319` |
 | 继续拆剩余头部热点文件 | 本轮不做 | 按用户决定单独立项，不纳入本轮整改 |
 
 ## 仍开放
 
 ### 1. 生产代码行数几乎没有余量（每批发布硬门槛）
 
-当前 `39994 / 40000` 行，余量 **6 行**。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40000 行上限。
+当前 `39997 / 40000` 行，余量 **3 行**。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40000 行上限。
 
 ### 2. 验证债务已关闭（v0.8.87）
 
-最后一次完整全量回归仍为 **v0.8.87 的可续跑全量回归 315/315 PASS**（`tests/.resume/full.tsv` 已 PASS 315 条、未过 0 条；按可续跑约定跳过此前已 PASS 的 312 条，补跑 `10_package_consistency` / `62_open_cycle_soak` / `63_xchapter_cycle_soak` 全部转 PASS，报告 `tests/reports/20261225-203156`）。v0.8.87 已同步通过 lint、定向用例 `302_0864_compat_cleanup` / `82_home_build_perf` / `85_shelf_build_perf` 3/3 PASS；v0.8.85～v0.8.86 期间的段落缩进/书籍类型分段切换/面板显示/日志版本等改动均由全量用例覆盖；v0.8.84 临时启动的全量状态备份为 `tests/.resume/full.tsv.bak-20261225-0884-partial-22`，本轮续跑阶段备份为 `tests/.resume/full.tsv.bak-20261225-0887-resume`。 v0.8.88 为纯性能优化定向验证：lint PASS，`09/260/78/155/297/301/302/10/117/41/133/22/82/85` 共 14 项 PASS（报告 `tests/reports/20261225-210559`～`20261225-213453`），本轮未重新跑全量回归。
+最后一次完整全量回归仍为 **v0.8.87 的可续跑全量回归 315/315 PASS**（`tests/.resume/full.tsv` 已 PASS 315 条、未过 0 条；按可续跑约定跳过此前已 PASS 的 312 条，补跑 `10_package_consistency` / `62_open_cycle_soak` / `63_xchapter_cycle_soak` 全部转 PASS，报告 `tests/reports/20261225-203156`）。v0.8.87 已同步通过 lint、定向用例 `302_0864_compat_cleanup` / `82_home_build_perf` / `85_shelf_build_perf` 3/3 PASS；v0.8.85～v0.8.86 期间的段落缩进/书籍类型分段切换/面板显示/日志版本等改动均由全量用例覆盖；v0.8.84 临时启动的全量状态备份为 `tests/.resume/full.tsv.bak-20261225-0884-partial-22`，本轮续跑阶段备份为 `tests/.resume/full.tsv.bak-20261225-0887-resume`。 v0.8.88 为纯性能优化定向验证：lint PASS，`09/260/78/155/297/301/302/10/117/41/133/22/82/85` 共 14 项 PASS（报告 `tests/reports/20261225-210559`～`20261225-213453`），本轮未重新跑全量回归。v0.8.89 为三项真机 UI 调整：lint PASS，新增 `TC-319` 并更新 `TC-317/318/237/235/256` 与 `pinlock_unit_test.lua`，定向 14 项 PASS（`319/318/317/237/235/256/306/312/290/10/78/14/41/102`，报告 `tests/reports/20261225-220619`），并完成行数基线与发布一致性复核 12 项 PASS（`294/295/296/298/301/302/290/319/78/10/14/41`，报告 `tests/reports/20261225-221512`），本轮未重新跑全量回归。
 
 ### 3. 诊断日志发现但本轮未修的两处遗留
 

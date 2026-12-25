@@ -214,7 +214,7 @@ PinLock.open_setup(p1, {
 local ds = ui._window_stack[#ui._window_stack].widget
 feed(ds, "5678")
 assert(disabled_ok and not PinLock.is_enabled(), "验证关闭密码锁屏失败")
-assert(PinLock.ui_state().lock_value == "关闭", "关闭后 UI 状态不对")
+assert(PinLock.ui_state().lock_value == "关", "关闭后 UI 状态不对")
 
 local enabled_ok = false
 PinLock.open_setup(p1, {
@@ -224,7 +224,7 @@ PinLock.open_setup(p1, {
 local es = ui._window_stack[#ui._window_stack].widget
 feed(es, "5678")
 assert(enabled_ok and PinLock.is_enabled(), "验证开启密码锁屏失败")
-assert(PinLock.ui_state().lock_value == "开启", "开启后 UI 状态不对")
+assert(PinLock.ui_state().lock_value == "开", "开启后 UI 状态不对")
 
 -- 重启（新插件实例读取同一份设置）后仍保持锁定，并在启动后补弹锁屏
 PinLock.on_suspend()

@@ -137,15 +137,15 @@ function M.show(self)
     local cover_on_now = cover_on
     local cover_row
     cover_row = MB.row(_("合盖休眠"),
-        cover_supported and (cover_on_now and _("开启") or _("关闭")) or _("本机不支持"),
+        cover_supported and (cover_on_now and _("开") or _("关")) or _("本机不支持"),
         function()
             if not cover_supported then return end
             cover_on_now = not cover_on_now
             AutoSleep.set_cover_enabled(self, cover_on_now)
-            cover_row:setValue(cover_on_now and _("开启") or _("关闭"))
+            cover_row:setValue(cover_on_now and _("开") or _("关"))
             refreshBootManage(Repaint.region_of(cover_row))
         end,
-        { value_bold = cover_supported, arrow = cover_supported })
+        { value_bold = cover_supported })
     rows[#rows + 1] = MB.card({ idle_row, cover_row })
     rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
     rows[#rows + 1] = TextBoxWidget:new{
@@ -171,7 +171,7 @@ function M.show(self)
         else
             SHARED.services.pinlock.open_setup(self, { after_verify = "enable", on_done = after_pin_change })
         end
-    end, { value_bold = true, arrow = true })
+    end, { value_bold = true })
     pin_change_row = MB.row(_("密码修改"), pin_state.change_value, function() SHARED.services.pinlock.open_setup(self, { after_verify = "set", on_done = after_pin_change }) end, { value_bold = true, arrow = true })
     rows[#rows + 1] = MB.card({ pin_row, pin_change_row })
     rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }

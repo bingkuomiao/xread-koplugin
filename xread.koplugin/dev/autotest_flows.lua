@@ -381,7 +381,7 @@ function M.run(ctx)
                         tostring(r and r.h), tostring(require("device").screen:getHeight()), tostring(bh),
                         tostring(body and body._max_scroll_offset_y ~= nil and body._max_scroll_offset_y > 0),
                         tostring(body and body._v_scroll_bar ~= nil),
-                        tostring(has_text(_("书籍类型"))), tostring(has_text(_("段落缩进"))),
+                        tostring(has_text(_("页面类型"))), tostring(has_text(_("段落缩进"))),
                         tostring(novel_btn ~= nil), tostring(comic_btn ~= nil),
                         tostring(novel_btn and novel_btn.active), tostring(comic_btn and comic_btn.active))
                     autotest_mark("flow=book_settings_comic done")

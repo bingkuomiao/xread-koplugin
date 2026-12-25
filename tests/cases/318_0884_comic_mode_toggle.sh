@@ -14,7 +14,9 @@ def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 assert os.environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta 不一致"
 bsp = read("panels/book_settings_panel")
 for token in (
-    'ctlRow(_("书籍类型")',
+    'ctlRow(_("页面类型")',
+    'local zh_row = ctlRow(_("简繁转换"), segmented(ZH_OPTIONS, zhMode(self), function(key, setActive)',
+    'zh_pending = true\n            if setActive then setActive(key) end\n        end, true))',
     'key = "novel", label = _("小说")',
     'key = "comic", label = _("漫画")',
     "SHARED.services.bg_cache.setComicMode(self, SHARED.session:get(\"book\"), on)",

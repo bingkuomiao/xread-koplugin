@@ -1,11 +1,13 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-25（v0.8.88 正文 HTML 转义性能优化）
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-25（v0.8.89 三项真机 UI 调整）
 >
 
 
 
 
+
+> **v0.8.89 最新发布（2026-12-25）**：① 正文设置页：`panels/book_settings_panel.lua` 的「简繁转换」分段控件补传 `invert=true`，选中项黑底白字；「书籍类型」文案改为「页面类型」。② 插件管理：`menus/boot_manage.lua` 的「合盖休眠」「密码锁屏」改为右侧加粗 `开/关` 的无箭头开关样式（本机不支持合盖仍显示「本机不支持」，「密码修改」保持箭头）；`menus/pinlock.lua` 的 `ui_state().lock_value` 统一为 `开/关`（无 PIN 为 `关`）。③ 关于本机：`menus/update_about.lua` 设备固件展示去掉半角/全角括号内容并在数字版本号前补 `v`（`5.16.2.1.1 (~~otaVersion~~)` → `v5.16.2.1.1`），非版本占位保持原样；新增展示值日志与 `TC-319`，同步更新 `TC-317/318/237/235/256`、`pinlock_unit_test.lua`。④ 验证：lint PASS；生产 Lua 166 文件 / 39997 行（`prod_lines_baseline=39997`，上限 40000）；定向 14 项 PASS（`319/318/317/237/235/256/306/312/290/10/78/14/41/102`，报告 `tests/reports/20261225-220619`；行数基线与发布一致性复核 12 项 PASS（`294/295/296/298/301/302/290/319/78/10/14/41`，报告 `tests/reports/20261225-221512`））；本轮未重新跑全量回归（最近完整口径仍为 v0.8.87 315/315 PASS）。⑤ 发布：`release/0.8.89/v1/`（stamp `20261225-2206`，`REPRODUCIBLE`），tar 568116 B md5 `6403b150854702ca280a7fb1cb315ccc`、`.tar.gz.md5` md5 `cc906e3c1b8cdc2633606b1f3a041939`、zip 701476 B md5 `d394733daa99947dc677b6e879930b3b`、`.zip.md5` md5 `7e28a7ad93e9b15e315ac3a7d0bbcfe1`、`filelist.json` 292 B md5 `fb367505fdaaaf895d9f5639c64b6a1f`；已部署模拟器；NAS `plugin/` 与飞书 koplugin 五件上传回拉字节/MD5 一致（飞书 token：tar `KlDHbCRDTozHhpxYrZHcVg1V6Cc`、tar.md5 `ZJlKbT1vooCuoTx6PSrcdgAS6eh`、zip `MkGjbqpkGo0tVwxd8lpccs8u6wb`、zip.md5 `AgOtbibvuo5zpTxtRQmcjpOp6Hh`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；本地已提交（GitHub 推送因所给令牌 401 未完成）。
 
 > **v0.8.88 最新发布（2026-12-25）**：① 性能优化：`core/util.lua` `htmlEscape` 改为单次 `gsub("[&<>]", HTML_ESCAPE)` 查表映射（~9.6KB×2000 次 1031.2→609.4ms，约 1.69×）；`core/local_util.lua` `textToHtmlParas` 改为整段先转义再按行 trim+包裹 `<p>`（80 行×500 次 375.0→250.0ms，约 1.50×），输出逐字符等价。② 验证：lint PASS；生产 Lua 166 文件 / 39994 行（上限 40000，`local_util_lines_max=551`）、依赖边 666 无环；定向 14 项 PASS（`09/260/78/155/297/301/302/10/117/41/133/22/82/85`），`home_build` 中位 64.7ms、`shelf_build` 中位 53.4ms、冷启动开书中位 263ms；本轮未重新跑全量回归（最近完整口径 v0.8.87 315/315 PASS）。③ 发布：`release/0.8.88/v1/`（stamp `20261225-2110`，`REPRODUCIBLE`），tar 568060 B md5 `a9e3948cf08be270fd5a120eea8841e4`、`.tar.gz.md5` md5 `75eec7afd3e90d0865f3d6c7b6573998`、zip 701400 B md5 `53155e3e2cb9fc52d83becfc5a9096d0`、`.zip.md5` md5 `d6e0745bb75d6aa2fdf5d3456df6767b`、`filelist.json` 292 B md5 `f7e570d19ed3b8d1383489af8956ceb9`；已部署模拟器；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `RiTgbP2ZSosibIxPlqWcZ3KO6Fh`、tar.md5 `TaXebPe7noQMpyx29Wockxqr6u2`、zip `Hq2IberIpoX0YMxaQCQcpR3A6Zq`、zip.md5 `SVhtbU3exo20uVxbGbNcVvhk6jb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
 

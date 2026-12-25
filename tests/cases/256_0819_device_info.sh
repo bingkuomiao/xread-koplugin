@@ -41,6 +41,8 @@ emu_stop
 grep -qF "about_device_rows=7" "$EMU_LOG" || fail "关于本机行数不是 7"
 grep -qE "about_device_model=.+" "$EMU_LOG" || fail "未记录 Kindle 型号"
 grep -qE "about_device_firmware=.+" "$EMU_LOG" || fail "未记录 Kindle 固件版本"
+grep -qE "about_device_firmware_show=.+" "$EMU_LOG" || fail "未记录设备固件展示值"
+grep -E "about_device_firmware_show=" "$EMU_LOG" | grep -q '[()（）]' && fail "设备固件展示仍带括号内容"
 grep -qF "about_device_res=1072 × 1448 · 300 PPI" "$EMU_LOG" || fail "屏幕信息显示不符合预期"
 
 python3 - "$EMU_LOG_DIR/256_device_info.png" <<'PY'

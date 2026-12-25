@@ -542,12 +542,12 @@ end
 function M.ui_state()
     if not (runtime.hash ~= "" and runtime.salt ~= "") then
         return {
-            lock_value = _("未设置"), change_value = _("设置"),
+            lock_value = _("关"), change_value = _("设置"),
             lock_enabled = false, has_pin = false,
         }
     end
     return {
-        lock_value = runtime.enabled and _("开启") or _("关闭"),
+        lock_value = runtime.enabled and _("开") or _("关"),
         change_value = _("修改"),
         lock_enabled = runtime.enabled == true, has_pin = true,
     }

@@ -177,6 +177,9 @@ function methods.install(env, api)
         local plugin_v = tostring(info.plugin_v or "?")
         local model_show = tostring(info.model or _("未知"))
         local kfw_show = tostring(info.kindle_fw or _("未知"))
+        kfw_show = kfw_show:gsub("%s*%b()", ""):gsub("%s*（.-）", ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if kfw_show:match("^[Vv]%d") then kfw_show = "v" .. kfw_show:sub(2)
+        elseif kfw_show:match("^%d") then kfw_show = "v" .. kfw_show end
         local res_show = tostring(info.screen_res or _("未知"))
         if plugin_v ~= "?" and not plugin_v:match("^v") then plugin_v = "v" .. plugin_v end
         if plugin_v ~= "?"
@@ -205,7 +208,7 @@ function methods.install(env, api)
                     title = _("设备信息"),
                     rows = {
                         { label = _("设备信息"), value = model_show },
-                        { label = _("设备固件"), value = kfw_show },
+                        { label = _("设备固件"), key = "device_firmware", value = kfw_show },
                         { label = _("屏幕信息"), value = res_show },
                     },
                 },

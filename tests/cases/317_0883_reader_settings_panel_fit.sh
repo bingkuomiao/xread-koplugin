@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-317 0.8.83：正文设置页完整显示且不出现滚动条（含漫画「书籍类型」分组最坏高度）。
+# TC-317 0.8.83：正文设置页完整显示且不出现滚动条（含漫画「页面类型」分组最坏高度）。
 CASE_ID="317_0883_reader_settings_panel_fit"
 source "$(dirname "$0")/../lib/common.sh"
 

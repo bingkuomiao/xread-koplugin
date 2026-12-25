@@ -206,10 +206,10 @@ function M.show(self)
             setZhMode(self, key)
             zh_pending = true
             if setActive then setActive(key) end
-        end))
+        end, true))
         local is_comic = false
         Safe.safe(function() is_comic = LocalUtil.isComic(SHARED.session:get("book")) end)
-        local type_row = ctlRow(_("书籍类型"), segmented({ { key = "novel", label = _("小说") }, { key = "comic", label = _("漫画") } },
+        local type_row = ctlRow(_("页面类型"), segmented({ { key = "novel", label = _("小说") }, { key = "comic", label = _("漫画") } },
             is_comic and "comic" or "novel", function(key, setActive)
                 local on = key == "comic"
                 if on == is_comic then return end

@@ -46,7 +46,7 @@ for token in ("local items, boot_rows, boot_labels = {}, {}, {}",
               "local layout_items, layout_rows, layout_labels, layout_descs = {}, {}, {}, {}",
               "rr:setLabel((hit and \"● \" or \"○ \") .. layout_labels[k])",
               "cur_idle = next_idle", "idle_row:setValue(idle_text(cur_idle))",
-              "cover_row:setValue(cover_on_now and _(\"开启\") or _(\"关闭\"))",
+              "cover_row:setValue(cover_on_now and _(\"开\") or _(\"关\"))",
               "SHARED.services.boot.refreshHomeForShelfLayout(self)", "refreshBootManage(region)",
               "Repaint.setDirty(dialog, Repaint.panel_mode(),"):
     assert token in upd, "插件管理缺少原地刷新契约: %s" % token
