@@ -442,7 +442,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
     local dev_status = ActivityStatus.device_status()
     local battery_label = dev_status.battery_text or "--%"
     local light = ActivityStatus.frontlight_state()
-    local is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.session.local_reading)
+    local is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.session:get("local_reading"))
     local device_actions = {
         { icon = Night.bookNightOn(self) and "sun" or "night",
           label = _("夜晚"), active = Night.bookNightOn(self), callback = function() Night.toggleBookNightMode(self) end },
@@ -484,7 +484,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
             time_label = os.date("%H:%M"),
             battery_label = battery_label,
             chapter_label = chapterLabel(),
-            location_label = posLabel(chapters, index, total, SHARED.session.is_comic),
+            location_label = posLabel(chapters, index, total, SHARED.session:get("is_comic")),
             progress_label = tostring(percent) .. "%",
             wifi_callback = function() WifiInfo.show() end,
             sync_label = health_text,

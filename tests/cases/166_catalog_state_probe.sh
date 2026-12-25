@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-166 目录缓存判定不再逐行重算漫画身份（0.6.298）
-# 背景：一屏 12 行 state() 原来每行调一次 isComicBook()，小说书不吃 SHARED.session.is_comic 短路，
+# 背景：一屏 12 行 state() 原来每行调一次 isComicBook()，小说书不吃 SHARED.session:get("is_comic") 短路，
 # 等于每屏 12 次 lfs.attributes。现在视图构建期算一次、随 cache_fn 传进来。
 # 断言：① 传入 is_comic 时 ctx.isComicBook 调用 0 次；② 不传时仍回退（12 行 12 次）；
 #       ③ is_comic=true 真的走漫画分支；④ 调用链三处都传了第二参、子进程会摘 onPut。
@@ -28,7 +28,7 @@ local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
 local comic_calls = 0
 local ctx = {
     guard = function(fn, ...) return fn(...) end,
-    SHARED = { session = {} },
+    SHARED = { session = { get = function() return nil end, set = function() end } },
     bookCacheStem = function() return "book" end,
     isComic = function() comic_calls = comic_calls + 1; return false end,
 }
@@ -73,7 +73,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 
-cv = __import__("xread_contract").resolve_path("book/catalog_view", root).read_text(encoding="utf-8")
+cv = __import__("xread_contract").read_text("book/catalog_view", root)
 assert "self._book_is_comic = is_comic" in cv, "视图没把漫画判定存下来"
 # 0.6.299 起一屏状态走 cache_states 快照：建行用局部 cache_fn(bi, book_is_comic)，
 # 局部刷新回退用 self.cache_fn(bi, self._book_is_comic)，所以带第二参的点从 3 降到 2。

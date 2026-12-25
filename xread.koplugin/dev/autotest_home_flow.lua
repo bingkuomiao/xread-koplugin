@@ -305,57 +305,52 @@ function M.install(env)
                 pcall(function()
                     local plugin = self
                     local saved = {
-                        book = SHARED.session.book, chapters = SHARED.session.chapters, index = SHARED.session.index,
-                        doc_first = SHARED.session.doc_first, doc_last = SHARED.session.doc_last,
-                        file_last = SHARED.session.file_last, open_path = SHARED.session.open_path,
-                        books = SHARED.runtime.books,
-                        chrome_idx = SHARED.session._chrome_idx, chrome_file = SHARED.session._chrome_file,
-                        end_turn_path = SHARED.tasks._end_turn_path,
-                        end_turn_target = SHARED.tasks._end_turn_target,
-                        end_turn_at = SHARED.tasks._end_turn_at,
-                        turning = SHARED.tasks._chapter_turning,
-                        turning_reason = SHARED.tasks._chapter_turn_reason,
-                        turning_gen = SHARED.tasks._chapter_turning_gen,
+                        book = SHARED.session:get("book"), chapters = SHARED.session:get("chapters"), index = SHARED.session:get("index"),
+                        doc_first = SHARED.session:get("doc_first"), doc_last = SHARED.session:get("doc_last"),
+                        file_last = SHARED.session:get("file_last"), open_path = SHARED.session:get("open_path"),
+                        books = SHARED.runtime:get("books"),
+                        chrome_idx = SHARED.session:get("_chrome_idx"), chrome_file = SHARED.session:get("_chrome_file"),
+                        end_turn_path = SHARED.tasks:get("_end_turn_path"),
+                        end_turn_target = SHARED.tasks:get("_end_turn_target"),
+                        end_turn_at = SHARED.tasks:get("_end_turn_at"),
+                        turning = SHARED.tasks:get("_chapter_turning"),
+                        turning_reason = SHARED.tasks:get("_chapter_turn_reason"),
+                        turning_gen = SHARED.tasks:get("_chapter_turning_gen"),
                     }
-                    local books_ref = SHARED.runtime.books or { { name = "unit_shelf_book", author = "unit" } }
-                    SHARED.session.book = { name = "unit_book", author = "unit" }
-                    SHARED.session.chapters = { { title = "第1章" }, { title = "第2章" } }
-                    SHARED.session.index = 2
-                    SHARED.session.doc_first, SHARED.session.doc_last, SHARED.session.file_last = 1, 2, 2
-                    SHARED.session.open_path = "/tmp/xr_release_unit.html"
-                    SHARED.runtime.books = books_ref
+                    local books_ref = SHARED.runtime:get("books") or { { name = "unit_shelf_book", author = "unit" } }
+                    SHARED.session:set("book", { name = "unit_book", author = "unit" })
+                    SHARED.session:set("chapters", { { title = "第1章" }, { title = "第2章" } })
+                    SHARED.session:set("index", 2)
+SHARED.session:set("doc_first", 1); SHARED.session:set("doc_last", 2); SHARED.session:set("file_last", 2)
+                    SHARED.session:set("open_path", "/tmp/xr_release_unit.html")
+                    SHARED.runtime:set("books", books_ref)
                     -- 0.6.193：把 release 会清掉的其余现场字段也铺上，验证「全字段清空」
-                    SHARED.session._chrome_idx, SHARED.session._chrome_file = 2, SHARED.session.open_path
-                    SHARED.tasks._end_turn_path, SHARED.tasks._end_turn_target, SHARED.tasks._end_turn_at =
-                        SHARED.session.open_path, 3, os.time()
-                    SHARED.tasks._chapter_turning, SHARED.tasks._chapter_turn_reason = true, "end_of_book"
-                    SHARED.tasks._chapter_turning_gen = 7
+SHARED.session:set("_chrome_idx", 2); SHARED.session:set("_chrome_file", SHARED.session:get("open_path"))
+SHARED.tasks:set("chapter_turn", "_end_turn_path", SHARED.session:get("open_path")); SHARED.tasks:set("chapter_turn", "_end_turn_target", 3); SHARED.tasks:set("chapter_turn", "_end_turn_at", os.time())
+SHARED.tasks:set("chapter_turn", "_chapter_turning", true); SHARED.tasks:set("chapter_turn", "_chapter_turn_reason", "end_of_book")
+                    SHARED.tasks:set("chapter_turn", "_chapter_turning_gen", 7)
 
                     local noforce = SHARED.services.reader_close.releaseReadingState(plugin, "unit_noforce")
                     local forced = SHARED.services.reader_close.releaseReadingState(plugin, "unit_force", true)
-                    local cleared = (SHARED.session.book == nil and SHARED.session.chapters == nil
-                        and SHARED.session.index == nil and SHARED.session.doc_last == nil
-                        and SHARED.session.file_last == nil and SHARED.session.doc_first == nil
-                        and SHARED.session._chrome_idx == nil and SHARED.session._chrome_file == nil
-                        and SHARED.tasks._end_turn_path == nil and SHARED.tasks._end_turn_target == nil
-                        and SHARED.tasks._end_turn_at == nil
-                        and SHARED.tasks._chapter_turning == nil
-                        and SHARED.tasks._chapter_turn_reason == nil)
-                    local gen_bumped = SHARED.tasks._chapter_turning_gen ~= 7
-                    local books_keep = (SHARED.runtime.books == books_ref)
+                    local cleared = (SHARED.session:get("book") == nil and SHARED.session:get("chapters") == nil
+                        and SHARED.session:get("index") == nil and SHARED.session:get("doc_last") == nil
+                        and SHARED.session:get("file_last") == nil and SHARED.session:get("doc_first") == nil
+                        and SHARED.session:get("_chrome_idx") == nil and SHARED.session:get("_chrome_file") == nil
+                        and SHARED.tasks:get("_end_turn_path") == nil and SHARED.tasks:get("_end_turn_target") == nil
+                        and SHARED.tasks:get("_end_turn_at") == nil
+                        and SHARED.tasks:get("_chapter_turning") == nil
+                        and SHARED.tasks:get("_chapter_turn_reason") == nil)
+                    local gen_bumped = SHARED.tasks:get("_chapter_turning_gen") ~= 7
+                    local books_keep = (SHARED.runtime:get("books") == books_ref)
 
                     -- 现场还原，别把单测状态漏给后面的流程
-                    SHARED.session.book, SHARED.session.chapters, SHARED.session.index =
-                        saved.book, saved.chapters, saved.index
-                    SHARED.session.doc_first, SHARED.session.doc_last, SHARED.session.file_last =
-                        saved.doc_first, saved.doc_last, saved.file_last
-                    SHARED.session.open_path, SHARED.runtime.books = saved.open_path, saved.books
-                    SHARED.session._chrome_idx, SHARED.session._chrome_file = saved.chrome_idx, saved.chrome_file
-                    SHARED.tasks._end_turn_path, SHARED.tasks._end_turn_target, SHARED.tasks._end_turn_at =
-                        saved.end_turn_path, saved.end_turn_target, saved.end_turn_at
-                    SHARED.tasks._chapter_turning, SHARED.tasks._chapter_turn_reason =
-                        saved.turning, saved.turning_reason
-                    SHARED.tasks._chapter_turning_gen = saved.turning_gen
+SHARED.session:set("book", saved.book); SHARED.session:set("chapters", saved.chapters); SHARED.session:set("index", saved.index)
+SHARED.session:set("doc_first", saved.doc_first); SHARED.session:set("doc_last", saved.doc_last); SHARED.session:set("file_last", saved.file_last)
+SHARED.session:set("open_path", saved.open_path); SHARED.runtime:set("books", saved.books)
+SHARED.session:set("_chrome_idx", saved.chrome_idx); SHARED.session:set("_chrome_file", saved.chrome_file)
+SHARED.tasks:set("chapter_turn", "_end_turn_path", saved.end_turn_path); SHARED.tasks:set("chapter_turn", "_end_turn_target", saved.end_turn_target); SHARED.tasks:set("chapter_turn", "_end_turn_at", saved.end_turn_at)
+SHARED.tasks:set("chapter_turn", "_chapter_turning", saved.turning); SHARED.tasks:set("chapter_turn", "_chapter_turn_reason", saved.turning_reason)
+                    SHARED.tasks:set("chapter_turn", "_chapter_turning_gen", saved.turning_gen)
 
                     local ok = (noforce == false) and (forced == true) and cleared
                         and gen_bumped and books_keep
@@ -1551,7 +1546,7 @@ function M.install(env)
             UIManager:scheduleIn(3, function()
                 pcall(function()
                     local Context = require("xread.core.context")
-                    local saved_ui = SHARED.runtime.ui
+                    local saved_ui = SHARED.runtime:get("ui")
                     local A = { document = { file = "/tmp/xr_unit_a.html" } }
                     local B = { document = { file = "/tmp/xr_unit_b.html" } }
                     Context.set_ui(A, "unit_a")
@@ -1625,7 +1620,7 @@ function M.install(env)
                         book = Trace.open_trace_book, chap = Trace.open_trace_chap,
                         seq = Trace.trace_seq,
                     }
-                    local id1 = require("xread.core.shared").hooks.traceStart({ name = "unit_book" }, 7, "unit")
+                    local id1 = require("xread.core.shared").hooks:call("traceStart", { name = "unit_book" }, 7, "unit")
                     local l1 = require("xread.core.plog").traceLine("open.request", "reason=unit")
                     local l2 = require("xread.core.plog").traceLine("open.written", "cost_ms=12")
                     local l3 = require("xread.core.plog").traceLine("open.show", "path=switch reuse=true cost_ms=3")
@@ -1642,7 +1637,7 @@ function M.install(env)
                         and (l1:find("chap=7", 1, true) ~= nil)
                     local cost = l2:find("cost_ms=12", 1, true) ~= nil
                         and l3:find("cost_ms=3", 1, true) ~= nil
-                    local id2 = require("xread.core.shared").hooks.traceStart({ name = "unit_book" }, 8, "unit2")
+                    local id2 = require("xread.core.shared").hooks:call("traceStart", { name = "unit_book" }, 8, "unit2")
                     local bumped = (id2 ~= id1)
                     Trace.open_trace, Trace.open_trace_t0 = saved.trace, saved.t0
                     Trace.open_trace_book, Trace.open_trace_chap = saved.book, saved.chap
@@ -1931,7 +1926,7 @@ function M.install(env)
                 SHARED.services.home.openReaderMenuFromHome(self)
                 mark("flow=menu_watch_unit opened")
                 UIManager:scheduleIn(4, function()
-                    local ui = (SHARED.runtime.fm and SHARED.runtime.fm.ui) or self.ui
+                    local ui = (SHARED.runtime:get("fm") and SHARED.runtime:get("fm").ui) or self.ui
                     local menu = ui and ui.menu
                     local ok = pcall(function() menu:onCloseFileManagerMenu() end)
                     mark("flow=menu_watch_unit closed=" .. tostring(ok))
@@ -2376,7 +2371,7 @@ function M.install(env)
                 -- 夹具可重跑：上一章必须从「未缓存」开始，否则只会命中已缓存分支
                 os.remove(self.chapter_cache:pathFor(book, 1))
                 self.chapter_cache:put(book, 2, string.rep("在读章正文。", 30), chs[2].url)
-                SHARED.session.book, SHARED.session.chapters, SHARED.session.index = book, chs, 2
+SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.session:set("index", 2)
                 local orig_overlay, orig_raw = SHARED.services.feedback.uiHasOverlay, self.client.getBookContentRaw
                 SHARED.services.feedback.uiHasOverlay = function() return true end
                 self.client.getBookContentRaw = function()

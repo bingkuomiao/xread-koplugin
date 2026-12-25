@@ -1,11 +1,17 @@
 {
   "prod_files": 166,
-  "prod_lines_baseline": 39997,
+  "prod_lines_baseline": 39995,
   "prod_lines_ceiling": 40000,
   "dep_edges_max": 666,
   "dep_cycles_max": 0,
   "xread_methods_max": 7,
   "services_min": 35,
+  "shared_refs_max": {
+    "runtime": 0,
+    "session": 0,
+    "tasks": 0,
+    "hooks": 0
+  },
   "panels_to_uikit_max": 19,
   "uikit_to_panels_max": 0,
   "layers": 15,

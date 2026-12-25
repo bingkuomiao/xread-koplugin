@@ -83,7 +83,7 @@ for name in FIXTURED:
 flows = read(os.path.join(root, "dev/autotest_flows.lua"))
 seg = flows.split('flow == "catalog_jump"', 1)[1].split('elseif flow ==', 1)[0]
 assert "wait_ready" in seg, "catalog_jump 没等阅读器就绪就开目录（4s 定时会撞上未就绪，跳章静默不执行）"
-assert "txt_path == ui.document.file" in seg, "catalog_jump 的就绪判据没对齐 SHARED.session.txt_path 与文档"
+assert 'SHARED.session:get("txt_path") == ui.document.file' in seg, 'catalog_jump 的就绪判据没对齐 SHARED.session:get("txt_path") 与文档'
 assert "jump skipped" in seg, "catalog_jump 没把「目录没建起来」显式打进日志（会变成假 done）"
 
 print("fixture_cases=%d ok" % len(FIXTURED))

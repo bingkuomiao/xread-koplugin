@@ -137,9 +137,9 @@ function M.setup(env)
         SHARED.services.feedback.scheduleNetJob(self, 2, function()
             if not self.client.accessToken then return end
             -- 已经在开书就别抢网络：开书用的也是同步请求，会互相等
-            if self._opening_book or SHARED.session.open_path then return end
+            if self._opening_book or SHARED.session:get("open_path") then return end
             if SHARED.services.feedback.uiHasOverlay(self) then return end
-            local fetch = SHARED.hooks.fetchShelfAsync
+            local fetch = SHARED.hooks:get("fetchShelfAsync")
             if not fetch then return end
             fetch(self, function(ok, books)
                 if ok and type(books) == "table" and #books > 0 then

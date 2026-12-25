@@ -25,7 +25,7 @@ assert 'Plog.dlogd("comic_page_prefetch"' in seg, "漫画过半触发缺少日�
 assert 'SHARED.services.comic_open.prefetchChapters(self, book, chapters, ctarget, 1)' in seg, "漫画过半未走整包预取"
 assert 'if dir > 0 and pageno >= cmid and not self._page_prefetch_next then' in seg, "漫画向下未过半触发"
 assert 'elseif dir < 0 and pageno <= cmid and not self._page_prefetch_prev then' in seg, "漫画向上未过半触发"
-assert 'SHARED.session.is_comic or type(SHARED.session.comic_layout) == "table"' in seg, "漫画分支缺少识别条件"
+assert 'SHARED.session:get("is_comic") or type(SHARED.session:get("comic_layout")) == "table"' in seg, "漫画分支缺少识别条件"
 assert 'return' in seg, "漫画分支未与小说链路分流"
 assert 'local cmid = math.floor((cs + ce) / 2)' in seg, "漫画未按包内页范围算中点"
 assert "function api.prefetchChapters(self, book, chapters, from_index, count)" in cache, "整包预取入口缺失"

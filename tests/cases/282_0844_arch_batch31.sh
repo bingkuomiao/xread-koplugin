@@ -34,7 +34,7 @@ assert "api.prefetchChapters(self, book, chapters, last_ch + 1, batch)" in co
 assert "api.prefetchChapters(self, book, chapters, start_index, 1)" in co
 assert "api.extendIfNeeded(self, book, chapters, start_index, 0)" in co
 assert "BC.SHARED.services.comic_open.trimCache(self, book, opts.first, true)" in read("feature/cache/pack")
-assert "SHARED.services.comic_open.trimCache(self, SHARED.session.book, idx, true)" in read("quick/close")
+assert 'SHARED.services.comic_open.trimCache(self, SHARED.session:get("book"), idx, true)' in read("quick/close")
 oc = read("session/open_chapter")
 assert oc.count("SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)") == 2
 pf = read("session/prefetch")

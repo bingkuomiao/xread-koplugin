@@ -35,11 +35,11 @@ package.loaded["xread.core.json"] = { reason = "builtin" }
 -- ① shared：会话字段登记 + clear_session 一并清掉 doc_switching_gen
 package.loaded["xread.core.trace"] = { reset = function() end }
 local SHARED = require("xread.core.shared")
-ok(SHARED.tasks.doc_switching_gen == nil, "shared 未登记 doc_switching_gen")
-SHARED.tasks.doc_switching, SHARED.tasks.doc_switching_gen = true, 7
+ok(SHARED.tasks:get("doc_switching_gen") == nil, "shared 未登记 doc_switching_gen")
+SHARED.tasks:set("open_flow", "doc_switching", true); SHARED.tasks:set("open_flow", "doc_switching_gen", 7)
 SHARED.session:clear("test")
-eq(SHARED.tasks.doc_switching, nil, "clear_session 未清 doc_switching")
-eq(SHARED.tasks.doc_switching_gen, nil, "clear_session 未清 doc_switching_gen")
+eq(SHARED.tasks:get("doc_switching"), nil, "clear_session 未清 doc_switching")
+eq(SHARED.tasks:get("doc_switching_gen"), nil, "clear_session 未清 doc_switching_gen")
 
 -- ② clean_url：path 段压 //，query 原样保留
 local Client = require("xread.net.client")
@@ -137,16 +137,16 @@ def check(cond, msg):
 
 # ---------- P1：doc_switching 兜底 + 显式退出清零 ----------
 fh = read('feature/feature_open_html')
-check('SHARED.tasks.doc_switching_gen = (SHARED.tasks.doc_switching_gen or 0) + 1' in fh,
+check('SHARED.tasks:set("open_flow", "doc_switching_gen", (SHARED.tasks:get("doc_switching_gen") or 0) + 1)' in fh,
       'M.open 未递增 doc_switching_gen')
-check('local switch_gen = SHARED.tasks.doc_switching_gen' in fh, '未捕获本次 switch_gen')
+check('local switch_gen = SHARED.tasks:get("doc_switching_gen")' in fh, '未捕获本次 switch_gen')
 i_timer = fh.index('Timer.fire("open_html", 6.5, function()')
 tail = fh[i_timer:fh.index('end)', i_timer)]
-check('if SHARED.tasks.doc_switching_gen == switch_gen and SHARED.tasks.doc_switching then' in tail,
+check('if SHARED.tasks:get("doc_switching_gen") == switch_gen and SHARED.tasks:get("doc_switching") then' in tail,
       '6.5s 兜底未按代次清 doc_switching')
 check('Plog.dlogw("doc_switch", "timeout clear gen=%d", switch_gen)' in tail,
       '超时清 doc_switching 未留痕')
-check('SHARED.tasks.doc_switching = nil' in tail, '超时未清 doc_switching')
+check('SHARED.tasks:set("open_flow", "doc_switching", nil)' in tail, '超时未清 doc_switching')
 
 cl = read('quick/close')
 check('local function _clearDocSwitching(reason)' in cl, 'close 缺少显式退出清零助手')
@@ -170,7 +170,7 @@ check('tasks:clear_session()' in sh, 'session:clear 未联动清除任务字段'
 
 # ---------- P2 ----------
 co = read('feature/cache/comic_open')
-check('local reading = C.reading_fixed and tonumber(C.reading) or tonumber(P.SHARED.session.index)' in co,
+check('local reading = C.reading_fixed and tonumber(C.reading) or tonumber(P.SHARED.session:get("index"))' in co,
       '延迟 trim 未优先用排期时捕获的读点')
 check('local reading_at = reading' in co and 'reading = reading_at, reading_fixed = true' in co,
       '延迟闭包未捕获读点')

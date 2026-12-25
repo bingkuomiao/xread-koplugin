@@ -40,7 +40,7 @@ assert "本地书籍不支持切换书源" in now, "换源执行函数未本地�
 lu = read("core/local_util")
 assert "local function isLocalBook(book, local_reading)" in lu and "M.isLocalBook = isLocalBook" in lu, "本地书识别未收口"
 ui = read("reader/reader_toolbar_ui")
-assert "is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.session.local_reading)" in ui, "正文工具栏未识别本地书"
+assert 'is_local_book = LocalUtil.isLocalBook(book, SHARED and SHARED.session:get("local_reading"))' in ui, "正文工具栏未识别本地书"
 assert 'icon = "sync", label = _("书源"), enabled = not is_local_book' in ui, "本地书书源按钮未保留并置灰"
 assert "if not is_local_book then\n        device_actions" not in ui, "本地书仍在隐藏书源入口"
 assert 'label = _("切换")' not in ui, "工具栏仍残留切换标签"

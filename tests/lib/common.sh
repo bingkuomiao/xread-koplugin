@@ -38,7 +38,8 @@ if [ -f "$TESTS_DIR/baseline.json" ]; then
     eval "$(python3 - "$TESTS_DIR/baseline.json" <<'PY'
 import json, sys
 for k, v in json.load(open(sys.argv[1], encoding="utf-8")).items():
-    print("export XREAD_%s=%s" % (k.upper(), v))
+    if isinstance(v, (str, int, float, bool)):
+        print("export XREAD_%s=%s" % (k.upper(), v))
 PY
 )"
 fi

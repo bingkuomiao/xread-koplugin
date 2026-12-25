@@ -139,7 +139,7 @@ function api._queueMissingCovers(self, books, first, last, layout, miui_books, v
                 if self._cover_generation ~= gen then finish() return end
                 if p and miui_books[item.i] then
                     miui_books[item.i].cover_path = p
-                    if SHARED.runtime.cover_paths then SHARED.runtime.cover_paths[item.book] = p end
+                    if SHARED.runtime:get("cover_paths") then SHARED.runtime:get("cover_paths")[item.book] = p end
                     if refresh_fn then
                         refresh_fn(item.i)
                     elseif view.updateItem then
@@ -155,7 +155,7 @@ function api._queueMissingCovers(self, books, first, last, layout, miui_books, v
                 if self._cover_generation ~= gen then finish() return end
                 if p and miui_books[item.i] then
                     miui_books[item.i].cover_path = p
-                    if SHARED.runtime.cover_paths then SHARED.runtime.cover_paths[item.book] = p end
+                    if SHARED.runtime:get("cover_paths") then SHARED.runtime:get("cover_paths")[item.book] = p end
                     if refresh_fn then refresh_fn(item.i)
                     elseif view.updateItem then view:updateItem(item.i, miui_books[item.i])
                     elseif view.updateItems then view:updateItems() end

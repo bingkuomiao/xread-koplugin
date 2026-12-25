@@ -19,7 +19,7 @@ assert not __import__("xread_contract").resolve_path("menus/frontlight", plugin)
 ui = read("reader/reader_toolbar_ui")
 assert "ActivityStatus.frontlight_state()" in ui, "正文工具栏未探测前光状态"
 assert "ActivityStatus.frontlight_toggle()" in ui, "正文工具栏未接入前光开关"
-assert "LocalUtil.isLocalBook(book, SHARED and SHARED.session.local_reading)" in ui, "正文工具栏未识别本地书"
+assert 'LocalUtil.isLocalBook(book, SHARED and SHARED.session:get("local_reading"))' in ui, "正文工具栏未识别本地书"
 start = ui.index("local device_actions = {")
 end = ui.index("local health_text = ActivityStatus.statusText", start)
 block = ui[start:end]

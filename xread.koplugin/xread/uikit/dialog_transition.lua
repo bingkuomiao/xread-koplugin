@@ -63,9 +63,9 @@ function M.after_close(region, action, label, mode, skip_final)
             Safe.next_tick(function()
                 if token ~= M.generation or skip_final then return end
                 M.restore(Geometry.union(old, current_modal_frame()), mode)
-            end)
-        end)
-    end)
+            end, Safe.app_scope())
+        end, Safe.app_scope())
+    end, Safe.app_scope())
     return token
 end
 return M

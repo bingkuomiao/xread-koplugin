@@ -27,9 +27,9 @@ check "grep -qF 'SHARED.services.prefetch._prefetchCurrentContent(self, book, ch
     "开书首章预取未用 force=true"
 check "! grep -qF 'explicit ~= nil)' '$ob'" \
     "旧 explicit ~= nil 预取判断残留"
-check "grep -qF 'SHARED.hooks.cancelPrefetchCurrent(book, _old_start, \"cloud_newer\")' '$ob'" \
+check "grep -qF 'SHARED.hooks:call(\"cancelPrefetchCurrent\", book, _old_start, \"cloud_newer\")' '$ob'" \
     "云端改章未取消旧章预取"
-check "grep -qF 'SHARED.hooks.cancelPrefetchCurrent = cancelPrefetchCurrent' '$pf'" \
+check "grep -qF 'SHARED.hooks:register(\"cancelPrefetchCurrent\", \"prefetch\", cancelPrefetchCurrent)' '$pf'" \
     "prefetch 缺少 cancelPrefetchCurrent 注册"
 check "grep -qF 'ffiutil.terminateSubProcess(task.pid)' '$pf'" \
     "取消预取未 terminate 子进程"

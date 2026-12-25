@@ -31,7 +31,7 @@ grep -q 'mergeShelf(remote, local_books)' "$(xread_src feature/home_sync)" \
 grep -q 'client:reorderBooks(local_order)' "$(xread_src feature/home_sync)" \
     || fail "同步未把本地书架顺序推送到后端（多前端顺序一致）"
 grep -q 'on_order_dirty' "$(xread_src main)" || fail "main 未挂载 order_dirty 通知钩子"
-grep -q 'SHARED.hooks.scheduleSilentOrderSync' "$(xread_src feature/feature_home)" || fail "缺少静默同步排序调度入口"
+grep -q 'SHARED.hooks:register("scheduleSilentOrderSync"' "$(xread_src feature/feature_home)" || fail "缺少静默同步排序调度入口"
 grep -q 'Subproc.in_child' "$(xread_src feature/home_sync)" || fail "静默同步未防子进程内重复调度"
 grep -q 'order_dirty' "$(xread_src cache/meta_cache)" || fail "书架缓存缺少 order_dirty 持久化"
 grep -q 'self._scheduleIdle("home.silent_order"' "$(xread_src feature/home_sync)" || fail "静默同步排序未走空闲队列"

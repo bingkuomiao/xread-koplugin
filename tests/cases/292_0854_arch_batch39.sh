@@ -62,9 +62,9 @@ for fn in ("local function runSilentOrderSync(", "local function scheduleSilentO
 assert 'require("xread' not in hs, "home_sync 不得直接 require xread 内部模块（应依赖注入）"
 assert 'require("xread.feature.home_sync").setup{' in fh, "feature_home 未装配 home_sync"
 assert "local function runSilentOrderSync(" not in fh and "local function syncProgressAsync(" not in fh, "feature_home 仍残留同步实现体"
-assert "local function loginAsync(plugin, address, username, password, cb)" in fh and "SHARED.hooks.loginAsync = loginAsync" in fh, "feature_home 未保留登录兼容门面"
-assert "local function fetchShelfAsync(plugin, cb)" in fh and "SHARED.hooks.fetchShelfAsync = fetchShelfAsync" in fh, "feature_home 未保留拉书架兼容门面"
-assert "SHARED.hooks.scheduleSilentOrderSync = function(plugin, delay)" in fh, "feature_home 未保留静默排序门面"
+assert "local function loginAsync(plugin, address, username, password, cb)" in fh and "SHARED.hooks:register(\"loginAsync\", \"feature_home\", loginAsync)" in fh, "feature_home 未保留登录兼容门面"
+assert "local function fetchShelfAsync(plugin, cb)" in fh and "SHARED.hooks:register(\"fetchShelfAsync\", \"feature_home\", fetchShelfAsync)" in fh, "feature_home 未保留拉书架兼容门面"
+assert "SHARED.hooks:register(\"scheduleSilentOrderSync\", \"feature_home\", function(plugin, delay)" in fh, "feature_home 未保留静默排序门面"
 assert "api.syncProgressFromHome = function(self, opts)" in fh, "feature_home 未保留首页同步门面"
 assert 'local Screen = require("device").screen' not in fh, "feature_home 仍残留未使用的 Screen 依赖"
 

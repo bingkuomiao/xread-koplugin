@@ -57,7 +57,7 @@ for token in (
     "local function panel_alive(w)",
     "UIManager:isWidgetShown(w)",
     "if prev and not panel_alive(prev) then",
-    "SHARED.runtime.more_panel_sig = nil",
+    'SHARED.runtime:set("more_panel_sig", nil)',
     "M.panel_alive = panel_alive",
 ):
     assert token in mp, "更多面板缺少失效引用校验: %s" % token

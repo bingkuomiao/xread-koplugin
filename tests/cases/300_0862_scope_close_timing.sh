@@ -36,7 +36,7 @@ for token in ("LC.acquire(\"book\", \"book\")", "scope = scope,",
 pref = read("feature/cache/comic_open_prefetch")
 for token in ("LC.add_cleanup(scope, function()", "cancelComicPrefetch(\"lifecycle_close\")",
               "SHARED.services.subproc.track(pid, job.part, job.scope)",
-              "job.cancelled or SHARED.tasks._comic_job ~= job"):
+              'job.cancelled or SHARED.tasks:get("_comic_job") ~= job'):
     assert token in pref, f"漫画预取关闭清理缺失: {token}"
 print("scope_close_static=PASS")
 PY

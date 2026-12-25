@@ -55,7 +55,7 @@ LOCAL_DECL_RE = re.compile(r'\blocal[ \t]+(?:function[ \t]+)?([A-Za-z_]\w*(?:[ \
 # 0.8.70 起识别嵌套字段、顶层泄露和本地别名写入，防止绕过登记表。
 SHARED_FIELD_RE = re.compile(r"SHARED\.([A-Za-z_][A-Za-z0-9_]*)")
 SHARED_MEMBER_RE = re.compile(r"SHARED\.([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
-SHARED_ALIAS_DECL_RE = re.compile(r"\blocal\s+([A-Za-z_]\w*)\s*=\s*(?:env\.)?SHARED(?:\.([A-Za-z_]\w*))?(?![\w.])")
+SHARED_ALIAS_DECL_RE = re.compile(r"\blocal\s+([A-Za-z_]\w*)\s*=\s*(?:env\.)?SHARED(?:\.([A-Za-z_]\w*))?(?![\w.:])")
 SHARED_WRITE_RE = re.compile(r"\b([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)\s*=(?!=)")
 SHARED_METHODS = {"clear", "set_ui", "clear_ui", "bind", "clear_context", "clear_session"}
 

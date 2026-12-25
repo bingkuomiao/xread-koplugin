@@ -191,7 +191,7 @@ checks = {
         and "M.trimGate = JC.throttle" in cc,
     "漫画调用节流": "P.ComicCache.trimGate(gate, stem, now, force, TRIM_GAP)"
         in __import__("xread_contract").resolve_path("feature/cache/comic_open", root).read_text(encoding="utf-8"),
-    "关书强制回收": "comic_open.trimCache(self, SHARED.session.book, idx, true)"
+    '关书强制回收': 'comic_open.trimCache(self, SHARED.session:get("book"), idx, true)'
         in __import__("xread_contract").resolve_path("quick/close", root).read_text(encoding="utf-8"),
 }
 bad = [k for k, v in checks.items() if not v]

@@ -97,7 +97,7 @@ function M.setup(env)
                 SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, books)
             else
                 guard(function() UIManager:close(shelf) end)
-                self._shelf_view, SHARED.runtime.shelf_view = nil, nil
+                self._shelf_view = nil; SHARED.runtime:set("shelf_view", nil)
                 SHARED.services.home.showHome(self, self._home_shelf_page or 1)
             end
             return

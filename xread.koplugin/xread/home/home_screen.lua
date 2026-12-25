@@ -29,7 +29,7 @@ function M.setup(env)
             return ok and yes == true
         end
         if shown(self and self._home_view) then return self._home_view end
-        if shown(SHARED.runtime.home_view) then return SHARED.runtime.home_view end
+        if shown(SHARED.runtime:get("home_view")) then return SHARED.runtime:get("home_view") end
         local ok, cur = Safe.safe(function() return MiuiHome.current() end)
         if ok and shown(cur) then return cur end
         return nil
@@ -84,8 +84,8 @@ function M.setup(env)
                         self._home_refresh_pending = false
                         self._home_refresh_at = os.time()
                         -- 用户可能已经点书或进书架了：别和开书/书架上的点击抢网络
-                        if self._opening_book or SHARED.session.open_path then return end
-                        local shelf = SHARED.runtime.shelf_view
+                        if self._opening_book or SHARED.session:get("open_path") then return end
+                        local shelf = SHARED.runtime:get("shelf_view")
                         if shelf and not shelf._miu_closed then return end
                         if not self.client.accessToken then return end
                         -- 子进程写完缓存文件，下次 getShelf 按 mtime 自动取到新数据。
@@ -118,7 +118,7 @@ function M.setup(env)
             local function done_cold(ok, res)
                 self._home_loading = false
                 Perf.mark("boot_net_done", "ok=" .. tostring(ok) .. ",n=" .. tostring(ok and type(res) == "table" and #res or 0))
-                local away = self._opening_book or SHARED.session.open_path
+                local away = self._opening_book or SHARED.session:get("open_path")
                     or (self._shelf_view and not self._shelf_view._miu_closed)
                 if ok and type(res) == "table" and #res > 0 then
                     self.meta_cache:putShelf(res)
@@ -132,7 +132,7 @@ function M.setup(env)
                 end
             end
             local accepted = SHARED.services.backend.withBackend(self, function()
-                local fetch = SHARED.hooks.fetchShelfAsync
+                local fetch = SHARED.hooks:get("fetchShelfAsync")
                 if fetch then
                     fetch(self, done_cold)
                 else
@@ -309,7 +309,7 @@ function M.setup(env)
             Safe.safe(function() SHARED.services.prefetch._prefetchRecentChapters(self, defer_books, defer_page_books) end)
         end, lscope)
         self._home_view = view
-        SHARED.runtime.home_view = view
+        SHARED.runtime:set("home_view", view)
         -- 首屏封面队列是否还在跑：更新提示要等它结束再弹（见 _notifyUpdateWhenHomeReady）
         self._home_covers_busy = true
         SHARED.services.cover._queueMissingCovers(self, page_books, 1, show_n, layout, miui_books, view,

@@ -165,7 +165,6 @@ function Err.probe(mod, op, fn, ...)
     if type(fn) ~= "function" then return false, "not a function" end
     return pcall(fn, ...)
 end
-
 --- 生命周期感知的下一拍调度：页面关闭/睡眠后迟到回调静默丢弃。
 function Err.next_tick(fn, scope)
     if type(fn) ~= "function" then return end
@@ -175,6 +174,7 @@ function Err.next_tick(fn, scope)
     UIManager:nextTick(fn)
 end
 
+function Err.app_scope() local LC = package.loaded["xread.core.lifecycle"]; return LC and LC.app() or nil end
 --- scope(tag, op)：把模块前缀绑死，返回 { safe = ..., text = ..., probe = ... }。
 --- 统一用 scope 绑定，每个文件只多一行：
 ---   local Safe = require("xread.core.err").scope("cache")
@@ -192,7 +192,7 @@ function Err.scope(tag, op)
     function S.safe(fn, ...) return Err.safe(m, o, nil, fn, ...) end
     function S.text(fn, ...) return Err.safe_text(m, o, nil, fn, ...) end
     function S.probe(fn, ...) return Err.probe(m, m .. ".probe", fn, ...) end
-    function S.next_tick(fn, scope) return Err.next_tick(fn, scope) end
+    function S.next_tick(fn, scope) return Err.next_tick(fn, scope) end; function S.app_scope() return Err.app_scope() end
     return S
 end
 --- wrap(mod, op, ctx, fn)：返回一个同签名函数，异常不再向上抛。

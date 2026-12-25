@@ -163,9 +163,9 @@ i1 = co.find("local function compute_global_trim(P, C)")
 assert 0 < i0 < i1, "compute_trim 位置异常"
 assert "trimGlobal" not in co[i0:i1], "compute_trim 仍夹带全局 trimGlobal"
 assert "compute_trim(P, { book = book, around = around, reading = reading" in co, "单书裁剪入参丢了"
-# 空闲回调里按当时的 SHARED.session.index 重算保护窗口（排队期间可能已翻页/换书）
+# 空闲回调里按当时的 SHARED.session:get("index") 重算保护窗口（排队期间可能已翻页/换书）
 i2 = co.find("local function schedule_global_trim")
-assert "tonumber(P.SHARED.session.index)" in co[i1:i2], "全局回收未按当时的阅读话号重算保护"
+assert 'tonumber(P.SHARED.session:get("index"))' in co[i1:i2], "全局回收未按当时的阅读话号重算保护"
 print("OK")
 PY
 [ "$?" -eq 0 ] || fail "空闲调度静态接线断言失败"

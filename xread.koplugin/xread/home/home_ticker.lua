@@ -40,7 +40,7 @@ function M.setup(env)
             -- 会让 ticker 在第一拍就自杀、且没有任何自愈路径 —— 首页时钟从此永久停摆
             -- （用户只能靠重建首页才恢复）。书开着说明首页被阅读器盖住，此时不刷屏即可，
             -- 但心跳必须保留：等真的回到首页，下一拍就能自动恢复走字。
-            if SHARED.session.open_path or self._opening_book then
+            if SHARED.session:get("open_path") or self._opening_book then
                 self._home_timer = tick
                 Timer.after(Timer.key_for(self, "tick"), next_tick_delay(), tick, hscope)
                 return

@@ -89,6 +89,7 @@ patterns = [
     (re.compile(r"(?<![\w.])(?:D\.)?Timer\.next_tick\s*\("), 2, "Timer.next_tick"),
     (re.compile(r"(?<![\w.])(?:D\.)?Poll\.every\s*\("), 4, "Poll.every"),
     (re.compile(r"(?<![\w.])LC\.next_tick\s*\("), 2, "LC.next_tick"),
+    (re.compile(r"(?<![\w.])(?:Safe|Err|U)\.next_tick\s*\("), 2, "next_tick"),
     (re.compile(r"(?:services)\.lifecycle\.next_tick\s*\("), 2, "lifecycle.next_tick"),
     (re.compile(r"(?<![\w.])(?:L|LC|self\.lifecycle)\.add_cleanup\s*\("), 2, "add_cleanup"),
     (re.compile(r"(?<![\w.])(?:L|LC|self\.lifecycle)\.bind\s*\("), 2, "bind"),

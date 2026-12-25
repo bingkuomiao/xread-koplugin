@@ -1,6 +1,6 @@
 #!/bin/bash
 # TC-25 会话上下文写入/清空语义（A2 统一，0.6.198）
-# 背景：插件在 FileManager 与 ReaderUI 里各有一个实例，过去两边都直接写 SHARED.runtime.ui，
+# 背景：插件在 FileManager 与 ReaderUI 里各有一个实例，过去两边都直接写 SHARED.runtime:get("ui")，
 #       关书时还可能把 ReaderUI 刚登记的会话清掉。Context 收敛后有三条不变量：
 #       1) set_ui 是唯一写入点；
 #       2) clear_ui 传错对象必须返回 false 且不清（这正是 FM 晚一步 cleanup 的场景）；

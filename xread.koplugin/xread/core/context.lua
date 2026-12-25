@@ -17,7 +17,7 @@ function M.set_ui(ui, source)
 end
 function M.ui()
     local rt = runtime()
-    return rt and rt.ui or nil
+    return rt and rt:get("ui") or nil
 end
 --- 生产代码不再各自读 owner.ui，而是先取当前登记的会话；只有尚未登记
 --- （插件刚 init、测试替身）时才退回实例自身的 ui。
@@ -51,11 +51,11 @@ function M.reader()
 end
 function M.book()
     local s = session()
-    return s and s.book or nil
+    return s and s:get("book") or nil
 end
 function M.index()
     local s = session()
-    return tonumber(s and s.index) or nil
+    return tonumber(s and s:get("index")) or nil
 end
 function M.set_session(book, index)
     local s = session()
@@ -67,10 +67,10 @@ function M.clear_session()
 end
 function M.describe()
     local rt, s = runtime(), session()
-    local ui = rt and rt.ui
-    local book = s and s.book
+    local ui = rt and rt:get("ui")
+    local book = s and s:get("book")
     return string.format("ui=%s source=%s in_stack=%s book=%s chap=%s",
-        tostring(ui), tostring(rt and rt.ui_source or "-"), tostring(ui and M.in_stack(ui) or false),
-        tostring(book and (book.name or book.bookUrl) or "-"), tostring(s and s.index or "-"))
+        tostring(ui), tostring(rt and rt:get("ui_source") or "-"), tostring(ui and M.in_stack(ui) or false),
+        tostring(book and (book.name or book.bookUrl) or "-"), tostring(s and s:get("index") or "-"))
 end
 return M

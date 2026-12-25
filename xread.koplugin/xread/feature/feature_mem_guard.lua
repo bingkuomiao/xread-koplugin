@@ -55,7 +55,7 @@ function M.guard_now(self, ctx, tag, soft_override, hard_override)
             local Cache = package.loaded["cache"]
             if Cache and Cache.cache and Cache.clear then Cache:clear() end
         end)
-        guard(function() SHARED.runtime.cover_paths = nil end)
+        guard(function() SHARED.runtime:set("cover_paths", nil)end)
         collectgarbage("collect")
         acted = true
     end

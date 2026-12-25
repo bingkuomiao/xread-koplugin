@@ -56,7 +56,7 @@ function Probe.check(address, timeout, callback, scope)
         end
     end
     if not host or host == "" then
-        Safe.next_tick(function() finish(false, "地址为空") end)
+        Safe.next_tick(function() finish(false, "地址为空") end, scope)
         return
     end
     local ok_ffi, ffiutil = Safe.probe(require, "ffi/util")
@@ -80,7 +80,7 @@ function Probe.check(address, timeout, callback, scope)
     }
     if not pid then
         -- fork 失败：不能退回同步（可能再次冻结），直接给出结论让调用方提示
-        Safe.next_tick(function() finish(false, "无法启动探测进程") end)
+        Safe.next_tick(function() finish(false, "无法启动探测进程") end, scope)
         return
     end
     Subproc.watch(pid, {

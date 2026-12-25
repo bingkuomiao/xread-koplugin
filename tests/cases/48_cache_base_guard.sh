@@ -59,8 +59,8 @@ grep -q 'if not protect\[k\] then spill\[#spill + 1\] = it end' "$(xread_src dat
     || fail "plan_evict 未跳过受保护项（可能删掉正在读/相邻窗口的话）"
 grep -q '(a.mtime or 0) < (b.mtime or 0)' "$(xread_src data/json_cache)" \
     || fail "散落包未按 LRU（mtime 旧优先）淘汰"
-grep -q 'SHARED.session.index' "$(xread_src feature/cache/comic_open)" \
-    || fail "trimComicCache 未把当前阅读话 SHARED.session.index 纳入保护窗口"
+grep -q 'SHARED.session:get("index")' "$(xread_src feature/cache/comic_open)" \
+    || fail 'trimComicCache 未把当前阅读话 SHARED.session:get("index") 纳入保护窗口'
 grep -q 'comic_chapters' "$(xread_src feature/cache/comic_open)" \
     || fail "保护窗口的后续话数未取 comic_chapters 配置（写死话数）"
 grep -q 'for k = -1, ahead' "$(xread_src data/json_cache)" \
@@ -88,17 +88,17 @@ grep -q 'around_in_window' "$(xread_src feature/cache/comic_open)" \
 grep -q 'not reading or around_in_window' "$(xread_src feature/cache/comic_open)" \
     || fail "around 保护未收紧到窗口内"
 
-# 0.7.10 待做一：跳章裁剪。锚点必须是 start_index（不是 from_index / 未更新的 SHARED.session.index），
+# 0.7.10 待做一：跳章裁剪。锚点必须是 start_index（不是 from_index / 未更新的 SHARED.session:get("index")），
 # 两批入队后统一裁一次，保护集合 = 锚点窗口 ∪ 本次入队区间。
 grep -q 'prune_comic_order' "$(xread_src feature/cache/comic_open_prefetch)" \
     || fail "缺少跳章裁剪的队列裁剪纯函数 prune_comic_order"
 grep -q 'trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)' "$(xread_src feature/cache/comic_open_prefetch)" \
     || fail "跳章裁剪未接入子进程终止逻辑"
-grep -q 'trim_queue(SHARED, SHARED.tasks._comic_job, math.max(0, batch), start_index, ranges)' "$(xread_src feature/cache/comic_open)" \
-    || fail "两批入队后未按 start_index 统一裁剪（可能互相删或踩旧 SHARED.session.index）"
+grep -q 'trim_queue(SHARED, SHARED.tasks:get("_comic_job"), math.max(0, batch), start_index, ranges)' "$(xread_src feature/cache/comic_open)" \
+    || fail '两批入队后未按 start_index 统一裁剪（可能互相删或踩旧 SHARED.session:get("index")）'
 grep -q 'trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })' "$(xread_src feature/cache/comic_open)" \
     || fail "wait_prefetch 跳回时未按 start_index 裁剪目标话"
-# 裁剪纯函数必须用 anchor（不是 SHARED.session.index/from_index）算窗口。
+# 裁剪纯函数必须用 anchor（不是 SHARED.session:get("index")/from_index）算窗口。
 grep -q 'local idx = anchor + k' "$(xread_src feature/cache/comic_open_prefetch)" \
     || fail "跳章裁剪未以稳定锚点算保护窗口"
 

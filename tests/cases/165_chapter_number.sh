@@ -109,7 +109,7 @@ assert "CatalogView.totalNo(hero_chapters, total)" in hero, "hero「共 N 话」
 
 # 页尾 / 菜单栏必须仍然走 posLabel（本次不许被改坏）；正文工具栏已改为本地封装 + core.chapter_no
 for rel, needle in (("quick/reader_page", "CatalogView.posLabel("),
-                    ("reader/reader_toolbar_ui", "posLabel(chapters, index, total, SHARED.session.is_comic)")):
+                    ("reader/reader_toolbar_ui", 'posLabel(chapters, index, total, SHARED.session:get("is_comic"))')):
     txt = __import__("xread_contract").resolve_path(rel, root).read_text(encoding="utf-8")
     assert needle in txt, f"{rel} 丢了 posLabel 调用"
 tb = __import__("xread_contract").resolve_path("reader/reader_toolbar_ui", root).read_text(encoding="utf-8")

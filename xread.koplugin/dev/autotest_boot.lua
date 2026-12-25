@@ -188,7 +188,7 @@ function M.run(ctx)
                 UIManager:scheduleIn(3, function()
                     SHARED.services.shelf.openShelf(self)
                     UIManager:scheduleIn(4, function()
-                        local shelf = SHARED.runtime.shelf_view
+                        local shelf = SHARED.runtime:get("shelf_view")
                         Autotest.log("shelfback: shelf_open="
                             .. tostring(shelf ~= nil and not shelf._miu_closed))
                         if shelf then guard(function() shelf:_back() end) end
@@ -196,7 +196,7 @@ function M.run(ctx)
                             local home = self._home_view
                             Autotest.log("shelfback: home_alive="
                                 .. tostring(home ~= nil and not home._miu_closed)
-                                .. " shelf_closed=" .. tostring(SHARED.runtime.shelf_view == nil))
+                                .. " shelf_closed=" .. tostring(SHARED.runtime:get("shelf_view") == nil))
                             Autotest.log("mode=shelfback done")
                         end)
                     end)

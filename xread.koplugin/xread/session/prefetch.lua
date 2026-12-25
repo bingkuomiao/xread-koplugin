@@ -14,7 +14,7 @@ function M.setup(env)
     local BOOK_DIR = Paths.bookDir()
 -- 0.8.4：当前章预取取消下沉为 SHARED 领域回调（不依赖 self，供开书流程跨模块调用）。
 local function cancelPrefetchCurrent(book, index, reason)
-    local tasks = SHARED.tasks._prefetch_tasks
+    local tasks = SHARED.tasks:get("_prefetch_tasks")
     if not tasks or not book then return false end
     local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
     local task = tasks[key]
@@ -28,7 +28,7 @@ local function cancelPrefetchCurrent(book, index, reason)
     end
     return true
 end
-SHARED.hooks.cancelPrefetchCurrent = cancelPrefetchCurrent
+SHARED.hooks:register("cancelPrefetchCurrent", "prefetch", cancelPrefetchCurrent)
 function api._prefetchRecentChapters(self, books, visible)
     if os.getenv("XREAD_NO_PREFETCH") == "1" then return end
     -- 新一代预取：上一轮排队中但还没发的请求全部作废（页面已换）
@@ -73,13 +73,13 @@ function api._precachePrevChapter(self, book, chapters, index)
     Poll.every(0.5, function()
         tries = tries + 1
         -- 只保留书/章一致性：真切走了由新开章自己的预热补它的上一章
-        if SHARED.session.book ~= book then
+        if SHARED.session:get("book") ~= book then
             Plog.dlogd("precache_prev", "skip index=%d reason=left_book", prev)
             return false
         end
-        if tonumber(SHARED.session.index) ~= tonumber(index) then
+        if tonumber(SHARED.session:get("index")) ~= tonumber(index) then
             Plog.dlogd("precache_prev", "skip index=%d reason=left_chapter cur=%s",
-                prev, tostring(SHARED.session.index))
+                prev, tostring(SHARED.session:get("index")))
             return false
         end
         local ok_late, cached_late = Err.safe("cache", "precache_prev.has_late", nil, function()
@@ -91,7 +91,7 @@ function api._precachePrevChapter(self, book, chapters, index)
         end
         -- 换文档是瞬时状态：旧实现直接放弃，现在只短等（最多 6 拍 / 3s），
         -- 到点无条件入队；与漫画「切话重排队列、不丢前一话」同理。
-        if SHARED.tasks.doc_switching and tries <= 6 then
+        if SHARED.tasks:get("doc_switching") and tries <= 6 then
             Plog.dlogd("precache_prev", "wait index=%d reason=doc_switching try=%d", prev, tries)
             return true
         end
@@ -117,14 +117,14 @@ end
 local function _currentChapterPageRange(ui, index)
     index = tonumber(index)
     if not index then return nil end
-    local cl = SHARED.session.comic_layout
+    local cl = SHARED.session:get("comic_layout")
     if type(cl) == "table" and #cl > 0 then
         local s, e = ComicLayout.rangeOf(cl, index)
         if s and e and e >= s then return s, e end
     end
     local toc = xreadTocEntries(ui)
-    local first = tonumber(SHARED.session.doc_first) or 1
-    local last = tonumber(SHARED.session.doc_last) or 0
+    local first = tonumber(SHARED.session:get("doc_first")) or 1
+    local last = tonumber(SHARED.session:get("doc_last")) or 0
     local k = index - first + 1
     if not (toc and toc[k]) then return nil end
     local start_page = tonumber(toc[k].page)
@@ -135,15 +135,15 @@ local function _currentChapterPageRange(ui, index)
     return start_page, end_page
 end
 function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
-    if self._chapter_switch_token or self._opening_book or SHARED.tasks.doc_switching then return end
-    local book, chapters = SHARED.session.book, SHARED.session.chapters
+    if self._chapter_switch_token or self._opening_book or SHARED.tasks:get("doc_switching") then return end
+    local book, chapters = SHARED.session:get("book"), SHARED.session:get("chapters")
     if not (book and type(chapters) == "table" and #chapters > 0) then return end
     index = tonumber(index)
     pageno = tonumber(pageno)
     if not (index and pageno) then return end
     -- 只用屏幕这份文档；文档路径对不上时页码不可信。
     local doc_file = ui and ui.document and ui.document.file
-    if doc_file and SHARED.session.doc_path and doc_file ~= SHARED.session.doc_path then return end
+    if doc_file and SHARED.session:get("doc_path") and doc_file ~= SHARED.session:get("doc_path") then return end
     if self._page_prefetch_chapter ~= index then
         self._page_prefetch_chapter = index
         self._page_prefetch_last = pageno
@@ -155,7 +155,7 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
     local dir = 0
     if last and pageno > last then dir = 1 elseif last and pageno < last then dir = -1 end
     if dir == 0 then return end
-    if (SHARED.session.is_comic or type(SHARED.session.comic_layout) == "table")
+    if (SHARED.session:get("is_comic") or type(SHARED.session:get("comic_layout")) == "table")
         and SHARED.services.comic_open and type(SHARED.services.comic_open.prefetchChapters) == "function" then
         local cs, ce = _currentChapterPageRange(ui, index)
         if cs and ce then
@@ -233,8 +233,8 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     if not book_scope or not book_scope.alive then return end
     local key = tostring(b.bookUrl or b.name or "") .. "#" .. tostring(index)
 -- 回收与判断对不上号，B 想复用槽又只能看 key 猜。现在按 key 取、按 key 清，超限时显式把最旧那条 terminate + 异步 waitpid，不留僵尸。
-    local tasks = SHARED.tasks._prefetch_tasks
-    if not tasks then tasks = {}; SHARED.tasks._prefetch_tasks = tasks end
+    local tasks = SHARED.tasks:get("_prefetch_tasks")
+    if not tasks then tasks = {}; SHARED.tasks:set("prefetch", "_prefetch_tasks", tasks)end
     local cur = tasks[key]
     if cur and not cur.done then return end
 -- openAtChapter 就认为「本章已有正文」→ 跳过数图片 → 漫画被当小说渲染成一屏 [图 N] 且清缓存前一直坏（真机「有时有图、有时一直没图」就是这竞态）。
@@ -259,8 +259,8 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     -- 记录任务：_openChapterPrefetched 据此非阻塞等待正文落盘，避免 UI 线程同步抓
     local task = { key = key, pid = pid, done = false, t = os.time() }
     task._life_cleanup = L.add_cleanup(book_scope, function()
-        if task.done or SHARED.tasks._prefetch_tasks[key] ~= task then return end
-        SHARED.tasks._prefetch_tasks[key] = nil
+        if task.done or SHARED.tasks:get("_prefetch_tasks")[key] ~= task then return end
+        SHARED.tasks:get("_prefetch_tasks")[key] = nil
         task.done = true
         guard(function() ffiutil.terminateSubProcess(pid) end)
         guard(function() ffiutil.isSubProcessDone(pid, false) end)
@@ -288,7 +288,7 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
         if not ffiutil.isSubProcessDone(pid, false) then return true end
         task.done = true
         if task._life_cleanup then task._life_cleanup.done = true end
-        if SHARED.hooks.catalog_cache_notify then Safe.safe(SHARED.hooks.catalog_cache_notify) end
+        Safe.safe(function() SHARED.hooks:call("catalog_cache_notify") end)
         Plog.dlogd("prefetch_cur", "done index=%d hit=%s comic=%s", index,
             tostring(cache:has(book, index)), tostring(isComic(book)))
         if Autotest.enabled() then
@@ -343,7 +343,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
     -- 于是每次跨批翻页 / 跳章都要卡一个 5~15s 的网络等待。
     api._prefetchCurrentContent(self, book, chapters, index, true)
     local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
-    local tasks = SHARED.tasks._prefetch_tasks
+    local tasks = SHARED.tasks:get("_prefetch_tasks")
     local task = tasks and tasks[key]
     if not task or task.key ~= key then
         Plog.dlogw("open_chapter", "index=%d hit=none reason=no_prefetch_task", index)
@@ -351,8 +351,8 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         return
     end
     local function clearTask()
-        if SHARED.tasks._prefetch_tasks and SHARED.tasks._prefetch_tasks[key] == task then
-            SHARED.tasks._prefetch_tasks[key] = nil
+        if SHARED.tasks:get("_prefetch_tasks") and SHARED.tasks:get("_prefetch_tasks")[key] == task then
+            SHARED.tasks:get("_prefetch_tasks")[key] = nil
         end
     end
     local tries = 0
@@ -389,7 +389,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
                 -- terminate 掉再在 UI 线程同步重抓 —— 等于把已经下了一半的活扔掉、
                 -- 再冻一次 10~15s。现在改成：不杀，先开「标题占位页」让界面立刻回来，
                 -- 正文一落盘就自动重开本章（_watchPlaceholderFill）。
-                SHARED.tasks._ph_skip_net = index
+                SHARED.tasks:set("prefetch", "_ph_skip_net", index)
                 Plog.dlogw("open_chapter", "timeout_placeholder pid=%s index=%d", tostring(task.pid), index)
                 doOpen()
                 return false
@@ -402,7 +402,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
             end
 -- （15s + retry，最坏约 30s），子进程刚异常退出时再冻一次，真机就是「点书后彻底没反应」。
 -- 现在与超时分支一致：先开标题占位页让界面可用，正文落盘后由 _watchPlaceholderFill 自动重开，并重启一次后台预取给失败路径补救。
-            SHARED.tasks._ph_skip_net = index
+            SHARED.tasks:set("prefetch", "_ph_skip_net", index)
             Plog.dlogw("open_chapter", "fallback_placeholder index=%d reason=%s",
                 index, task.done and "prefetch_empty" or "proc_exit")
             doOpen()

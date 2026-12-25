@@ -15,7 +15,7 @@ def read(rel): return __import__("xread_contract").read_text(rel, plugin)
 
 # 1) 统一服务命名空间：旧扁平字段清零
 shared = read("core/shared")
-assert "services = {}" in shared and 'owned("runtime"' in shared and 'owned("session"' in shared and 'owned("tasks"' in shared and 'owned("hooks"' in shared, "SHARED 顶层命名空间未按所有权对象初始化"
+assert "services = {}" in shared and 'runtime = facade("runtime"' in shared and 'session = facade("session"' in shared and 'tasks = facade("tasks"' in shared and 'hooks = facade("hooks"' in shared, "SHARED 顶层命名空间未按所有权对象初始化"
 prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)] + list((plugin / "dev").rglob("*.lua"))
 for p in prod:
     t = p.read_text(encoding="utf-8")

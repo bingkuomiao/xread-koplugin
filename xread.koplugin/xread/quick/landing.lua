@@ -42,21 +42,21 @@ function M.setup(env)
             -- 只接管 xread 书的单个 ±1 翻页；no_page_turn=true 是搜索等探测调用，放行。
             -- 按键翻页第二参是 key table，不是 true，不会被误当探测。
             local probe = (no_page_turn == true)
-            local is_xread = doc and doc.file and SHARED.session.txt_path == doc.file
-                and SHARED.session.book and type(SHARED.session.chapters) == "table" and #SHARED.session.chapters > 0
+            local is_xread = doc and doc.file and SHARED.session:get("txt_path") == doc.file
+                and SHARED.session:get("book") and type(SHARED.session:get("chapters")) == "table" and #SHARED.session:get("chapters") > 0
             if probe or type(diff) ~= "number" or (diff ~= 1 and diff ~= -1)
                 or not is_xread then
                 return orig(self_pager, diff, no_page_turn, ...)
             end
             -- 翻页打到刚打开的新包上，正是「下一章不是第一页 / 上一章不是最后一页」。
-            local lock = SHARED.tasks._comic_land_lock
+            local lock = SHARED.tasks:get("_comic_land_lock")
             if lock then
-                if SHARED.session.is_comic and tonumber(SHARED.session.index) == tonumber(lock.index) then
+                if SHARED.session:get("is_comic") and tonumber(SHARED.session:get("index")) == tonumber(lock.index) then
                     -- 「往后翻」只在落点是章末（mode=end）时吞：章末再往后就是换下一话， 残余右滑会凭空跳章；落点是章首时放行，用户能立刻正常往下读。
                     if diff > 0 and lock.mode ~= "end" then
                         -- 用户主动往下读了：锁立即失效，免得 1.5s/2.0s 的补钉又把他翻回章首。
-                        if SHARED.tasks._comic_land_gen == lock.gen then
-                            SHARED.tasks._comic_land_lock = nil
+                        if SHARED.tasks:get("_comic_land_gen") == lock.gen then
+                            SHARED.tasks:set("comic_landing", "_comic_land_lock", nil)
                         end
                         return orig(self_pager, diff, no_page_turn, ...)
                     end
@@ -67,9 +67,9 @@ function M.setup(env)
                     end
                     return true
                 end
-                SHARED.tasks._comic_land_lock = nil
+                SHARED.tasks:set("comic_landing", "_comic_land_lock", nil)
             end
-            if SHARED.tasks._chapter_turning then
+            if SHARED.tasks:get("_chapter_turning") then
                 if Autotest.enabled() then
                     Autotest.logf("chapter_turn swallow reason=turning diff=%s", tostring(diff))
                 end
@@ -81,12 +81,12 @@ function M.setup(env)
             end
             -- 12， 但 posOf 前后读到的值相同 → 桥误判「已在章首」→ 直接换第1话并落它的页末。 用户看到的就是「跨章落点是对的，再往前翻却整话跳走」。改成按布局判边界：
             -- 只有 cur<=sp（本话第 1 页、且没在页内上滚）才算到章首，其余一律章内翻页。
-            local comic_doc = SHARED.session.is_comic and doc and doc.file
+            local comic_doc = SHARED.session:get("is_comic") and doc and doc.file
                 and doc.file:lower():sub(-4) == ".cbz"
             local comic_cross = false
             if comic_doc then
-                local cl = SHARED.session.comic_layout
-                local idx = tonumber(SHARED.session.index)
+                local cl = SHARED.session:get("comic_layout")
+                local idx = tonumber(SHARED.session:get("index"))
                 local sp, ep
                 if type(cl) == "table" and #cl > 0 and idx then
                     sp, ep = ComicLayout.rangeOf(cl, idx)
@@ -128,12 +128,12 @@ function M.setup(env)
                 end
             end
             -- 否则落到卷节点取空正文 → 弹「没有获取到正文」（序章/第一章边界复现）。
-            local first = tonumber(SHARED.session.doc_first) or 1
+            local first = tonumber(SHARED.session:get("doc_first")) or 1
             local proposed = first - 1
             if proposed < 1 then
                 return ret   -- 已是全书第 1 章，放行（卷节点由下面的 resolveReadableIndex 跳过）
             end
-            local target = XUtil.resolveReadableIndex(SHARED.session.chapters, proposed, -1)
+            local target = XUtil.resolveReadableIndex(SHARED.session:get("chapters"), proposed, -1)
             if not target or target < 1 then
                 return ret   -- 前面只剩卷标题，没有可读章，放行
             end
@@ -144,7 +144,7 @@ function M.setup(env)
             end
             Timer.next_tick(function()
                 SHARED.services.backend.runQuiet(owner, function()
-                    SHARED.services.open_chapter.openAtChapter(owner, SHARED.session.book, SHARED.session.chapters, target, nil, "end")
+                    SHARED.services.open_chapter.openAtChapter(owner, SHARED.session:get("book"), SHARED.session:get("chapters"), target, nil, "end")
                 end)
             end, Timer.book_scope())
             return true
@@ -152,13 +152,13 @@ function M.setup(env)
     end
     -- 一次，会被随后几十毫秒内的残余翻页推走（日志实测：第2话落 7/9、 第3话落 8/9）。这里用短锁吞掉换章后的 ±1 翻页，并反复把页码钉回目标页。
     function _enforceComicLanding(self)
-        local lock = SHARED.tasks._comic_land_lock
+        local lock = SHARED.tasks:get("_comic_land_lock")
         if not lock then return false end
-        local ui = SHARED.runtime.ui or Context.current(self)
+        local ui = SHARED.runtime:get("ui") or Context.current(self)
         local doc = ui and ui.document
-        if not doc or (SHARED.session.txt_path and SHARED.session.txt_path ~= doc.file) then return false end
-        if tonumber(SHARED.session.index) ~= tonumber(lock.index) then return false end
-        local cl = SHARED.session.comic_layout
+        if not doc or (SHARED.session:get("txt_path") and SHARED.session:get("txt_path") ~= doc.file) then return false end
+        if tonumber(SHARED.session:get("index")) ~= tonumber(lock.index) then return false end
+        local cl = SHARED.session:get("comic_layout")
         if type(cl) ~= "table" or #cl == 0 then return false end
         local sp, ep = ComicLayout.rangeOf(cl, lock.index)
         ep = comicDocPages(env, lock.index, ui) or ep
@@ -177,13 +177,13 @@ function M.setup(env)
         return true
     end
     function api._armComicLanding(self, index, mode)
-        local gen = (SHARED.tasks._comic_land_gen or 0) + 1
-        SHARED.tasks._comic_land_gen = gen
-        SHARED.tasks._comic_land_lock = { index = tonumber(index) or index, mode = mode, gen = gen }
+        local gen = (SHARED.tasks:get("_comic_land_gen") or 0) + 1
+        SHARED.tasks:set("comic_landing", "_comic_land_gen", gen)
+        SHARED.tasks:set("comic_landing", "_comic_land_lock", { index = tonumber(index) or index, mode = mode, gen = gen })
         Plog.dlog("comic_land", "arm index=%s mode=%s gen=%s",
             tostring(index), tostring(mode), tostring(gen))
         local function check(tag)
-            if SHARED.tasks._comic_land_gen ~= gen then return end
+            if SHARED.tasks:get("_comic_land_gen") ~= gen then return end
             guard(function() _enforceComicLanding(self) end)
             if Autotest.enabled() then
                 Autotest.logf("comic_land check=%s index=%s mode=%s", tostring(tag),
@@ -204,8 +204,8 @@ function M.setup(env)
             Timer.fire("landing", 2.00, function() check("2.0s") end, Timer.book_scope())
         end
         Timer.fire("landing", hold, function()
-            if SHARED.tasks._comic_land_gen == gen then
-                SHARED.tasks._comic_land_lock = nil
+            if SHARED.tasks:get("_comic_land_gen") == gen then
+                SHARED.tasks:set("comic_landing", "_comic_land_lock", nil)
                 if Autotest.enabled() then Autotest.log("comic_land unlock") end
             end
         end, Timer.book_scope())
@@ -220,13 +220,13 @@ function M.setup(env)
             -- 只记在模块级 SHARED.runtime.ui（onReaderReady 里刷新）。 若用旧 ui 取到旧文档，SHARED.session.txt_path(新章) ~= doc.file(旧章)
             -- 会直接 return， GotoPage 从未发出 → 落到新文档第一页。这就是「跳章后往前翻落到上一章首页」的根因。
             -- 正常续章不经过桥（上一章已在同一个拼好的文档里，章内往前翻即可），故不复现。
-            local ui = SHARED.runtime.ui or Context.current(self)
+            local ui = SHARED.runtime:get("ui") or Context.current(self)
             local doc = ui and ui.document
-            if not doc or (SHARED.session.txt_path and SHARED.session.txt_path ~= doc.file) then return end
+            if not doc or (SHARED.session:get("txt_path") and SHARED.session:get("txt_path") ~= doc.file) then return end
             local target_page = nil
             -- 历史的多话一包同样适用（别再用整包 pages，那会落到后面几话的末页上）。
             local from_real = false
-            local cl = SHARED.session.comic_layout
+            local cl = SHARED.session:get("comic_layout")
             if type(cl) == "table" and #cl > 0 then
                 local _sp, ep = ComicLayout.rangeOf(cl, index)
                 ep = comicDocPages(env, index, ui) or ep
@@ -268,7 +268,7 @@ function M.setup(env)
         end
         -- 14/14），用户看到的就是「落到不是上一话末页」。 漫画布局在 openIt 里已经算好、不依赖 TOC，after_open 时（resume 前、setDirty
         -- 后、真正重绘前）同步跳一次，首帧就是目标页；原先的 nextTick/延后补跳保留作兜底。 小说 TOC 可能还没建好，仍只走 nextTick。
-        if type(SHARED.session.comic_layout) == "table" and #SHARED.session.comic_layout > 0 then
+        if type(SHARED.session:get("comic_layout")) == "table" and #SHARED.session:get("comic_layout") > 0 then
             guard(jump)
             Timer.fire("landing", 0.5, function() guard(jump) end, Timer.book_scope())
         else
@@ -284,11 +284,11 @@ function M.setup(env)
     -- force=true：显式跳章/续章，一律落章首；force=false：开书恢复，页码在章内就保留， 越界（落到后面的章）才纠正回章首。
     function api._landingAtChapterStart(self, index, force)
         local function jump()
-            local ui = SHARED.runtime.ui or Context.current(self)
+            local ui = SHARED.runtime:get("ui") or Context.current(self)
             local doc = ui and ui.document
-            if not doc or (SHARED.session.txt_path and SHARED.session.txt_path ~= doc.file) then return end
+            if not doc or (SHARED.session:get("txt_path") and SHARED.session:get("txt_path") ~= doc.file) then return end
             local target_page, range_end = nil, nil
-            local cl = SHARED.session.comic_layout
+            local cl = SHARED.session:get("comic_layout")
             if type(cl) == "table" and #cl > 0 then
                 local sp, ep = ComicLayout.rangeOf(cl, index)
                 target_page, range_end = sp, ep
@@ -303,7 +303,7 @@ function M.setup(env)
                             entries[#entries + 1] = e
                         end
                     end
-                    local k = (tonumber(index) or 0) - (tonumber(SHARED.session.doc_first) or 1) + 1
+                    local k = (tonumber(index) or 0) - (tonumber(SHARED.session:get("doc_first")) or 1) + 1
                     if k < 1 then k = 1 end
                     target_page = tonumber(entries[k] and entries[k].page)
                     local nxt = tonumber(entries[k + 1] and entries[k + 1].page)
@@ -320,7 +320,7 @@ function M.setup(env)
                 guard(function() Footer.refreshChapterSoon(self, index) end)
             end
         end
-        if type(SHARED.session.comic_layout) == "table" and #SHARED.session.comic_layout > 0 then
+        if type(SHARED.session:get("comic_layout")) == "table" and #SHARED.session:get("comic_layout") > 0 then
             guard(jump)
             Timer.fire("landing", 0.5, function() guard(jump) end, Timer.book_scope())
         else

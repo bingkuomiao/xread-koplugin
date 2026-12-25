@@ -34,8 +34,8 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         guard(function() self:hideKindleStatusBar(false) end)
     end
     Perf.mark("shelf_view_begin")
-    SHARED.runtime.cover_paths = cover_paths
-    local old_shelf = self._shelf_view or SHARED.runtime.shelf_view
+    SHARED.runtime:set("cover_paths", cover_paths)
+    local old_shelf = self._shelf_view or SHARED.runtime:get("shelf_view")
     if old_shelf and not old_shelf._miu_closed then
         guard(function() UIManager:close(old_shelf) end)
     end
@@ -47,7 +47,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     local function returnToHome()
             local shelf = self._shelf_view
             self._shelf_view = nil
-            SHARED.runtime.shelf_view = nil
+            SHARED.runtime:set("shelf_view", nil)
             local home = live_home(self)
             if home then
                 if shelf and not shelf._miu_closed then
@@ -112,7 +112,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                     if shelf_view then shelf_view:updateItem(i, mb) end
                 end
             end
-            SHARED.runtime.cover_paths = paths
+            SHARED.runtime:set("cover_paths", paths)
             if shelf_view then
                 SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, shelf_view)
             end
@@ -121,13 +121,13 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         on_swipe_back = returnToHome,
         on_close = function()
             self._shelf_view = nil
-            if self._opening_book or SHARED.session.open_path then return end
+            if self._opening_book or SHARED.session:get("open_path") then return end
             local home = live_home(self)
             if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
         end,
     }
     self._shelf_view = view
-    SHARED.runtime.shelf_view = view
+    SHARED.runtime:set("shelf_view", view)
     Perf.mark("shelf_view_show")
     local layout = Layout.miui_shelf(#books, shelf_mode)
     local cur_page = tonumber(view.page) or tonumber(page) or 1
@@ -152,7 +152,7 @@ function api.showBookCatalog(self, book, cover_path, page)
         cover_path = self.cover_cache:pathFor(book, layout.cover_w, layout.cover_h)
         if not cover_path and self.cover_cache:sourceFor(book) then
             Timer.after(Timer.key_for(self, "shelf.catalog_cover"), 1.5, function()
-                if self._opening_book or SHARED.session.open_path then return end
+                if self._opening_book or SHARED.session:get("open_path") then return end
                 if SHARED.services.feedback.uiHasOverlay(self) then return end
                 SHARED.services.cover._fetchCoverAsync(self, book, layout.cover_w, layout.cover_h, nil)
             end, Timer.app_scope())

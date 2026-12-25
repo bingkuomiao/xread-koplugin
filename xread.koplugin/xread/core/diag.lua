@@ -132,7 +132,7 @@ local function pluginRoot(plugin)
         p = tostring(plugin.path)
     else
         local ok, v = Safe.safe(function()
-            return tostring(SHARED and SHARED.runtime.plugin and SHARED.runtime.plugin.path or "")
+            return tostring(SHARED and SHARED.runtime:get("plugin") and SHARED.runtime:get("plugin").path or "")
         end)
         p = ok and v or ""
     end

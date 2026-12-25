@@ -23,7 +23,7 @@ function M.setup(env)
             return
         end
         -- 关书回调，退出时直接回「我的首页」。
-        SHARED.session.local_reading = path
+        SHARED.session:set("local_reading", path)
         local ReaderUI = require("apps/reader/readerui")
         local tries = 0
         local function doOpen()
@@ -85,16 +85,16 @@ function M.setup(env)
         local orig_close = ui.onClose
         ui.onClose = function(ui_self, ...)
             local doc = ui_self and ui_self.document
-            local is_local_doc = SHARED.session.local_reading and doc and doc.file == SHARED.session.local_reading
+            local is_local_doc = SHARED.session:get("local_reading") and doc and doc.file == SHARED.session:get("local_reading")
             -- 换文档（switchDocument）内部会先调一次 onClose(false)，那不是用户退出：
             -- 不能拦截，否则会排一个延后的 closeBookToHome，把刚打开的新书立刻关掉。
-            if not is_local_doc or SHARED.tasks.doc_switching or SHARED.session.reloading
+            if not is_local_doc or SHARED.tasks:get("doc_switching") or SHARED.session:get("reloading")
                 or self._local_exit_busy then
                 local ret = orig_close(ui_self, ...)
                 if self._local_exit_busy then self._local_exit_busy = nil end
                 return ret
             end
-            SHARED.session.local_reading = nil
+            SHARED.session:set("local_reading", nil)
             self._local_exit_busy = true
             -- 再等两拍：第一拍让这次 Back/关书事件彻底走完，第二拍再建首页并关书， 避免在同一帧里既拆阅读器又建首页（旧版会闪文件管理器）。
             Timer.next_tick(function()

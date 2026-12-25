@@ -30,7 +30,7 @@ local function globalEpoch()
     return n
 end
 local function nightKey(self)
-    local b = SHARED and SHARED.session.book
+    local b = SHARED and SHARED.session:get("book")
     local k = b and (b.bookUrl or b.name) or nil
     if k and k ~= "" then return tostring(k) end
     local ui = Context.current(self)

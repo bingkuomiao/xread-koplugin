@@ -32,33 +32,33 @@ function M.open(ctx, self, path, after_open)
     -- 所有权：只有确实由我们启动的冻结才由我们恢复，避免误解除 KOReader 内部的 suspend。
     local owned_freeze = false
     local freeze_gen = nil
-    SHARED.tasks.doc_switching = true
+    SHARED.tasks:set("open_flow", "doc_switching", true)
     -- 格式不支持」两条路径上直接 return、永不触发 after_open_callback；没有兜底时
     -- 标志一旦置上就永久为真：进度不落盘、关书不清缓存、跳章守卫全卡死。
-    SHARED.tasks.doc_switching_gen = (SHARED.tasks.doc_switching_gen or 0) + 1
-    local switch_gen = SHARED.tasks.doc_switching_gen
+    SHARED.tasks:set("open_flow", "doc_switching_gen", (SHARED.tasks:get("doc_switching_gen") or 0) + 1)
+    local switch_gen = SHARED.tasks:get("doc_switching_gen")
     -- 换章走 switchDocument 会在 ReaderUI:init 里重跑 onReaderReady，此时新正文
     -- footer:updateFooterText(true) 会「只重绘页尾区域并立即局部刷」
     -- （readerfooter.lua 的 force_repaint 分支），于是新页码先落地、正文后落地。
     -- 这里在换文档期间关掉「单独刷页尾」，文本照常更新，交给正文那一帧一起画。
     -- 6.5s 硬兜底：换文档流程异常时不能把门控永久留在开着的状态。
-    SHARED.tasks.footer_gate = true
+    SHARED.tasks:set("open_flow", "footer_gate", true)
     -- 会在本次开章期间到点，把本次刚置上的 gate 清掉（实测 gate 恒为 nil，门控形同虚设）。
     -- 与 repaint.lua 里 surface_gen 的处理方式一致：只允许「自己那一代」清自己。
-    SHARED.tasks.footer_gate_gen = (SHARED.tasks.footer_gate_gen or 0) + 1
-    local gate_gen = SHARED.tasks.footer_gate_gen
+    SHARED.tasks:set("open_flow", "footer_gate_gen", (SHARED.tasks:get("footer_gate_gen") or 0) + 1)
+    local gate_gen = SHARED.tasks:get("footer_gate_gen")
     -- 十有八九是这扇门还开着，日志里能直接看到何时关、有没有按时关。
     Plog.dlogd("footer_gate", "on gen=%d path=%s", gate_gen,
         tostring(path and path:match("[^/\\]+$")))
     Timer.fire("open_html", 6.5, function()
         -- 只清「自己这一代」：连点换章时后一次已接管，前一次的兜底不能误清。
-        if SHARED.tasks.doc_switching_gen == switch_gen and SHARED.tasks.doc_switching then
+        if SHARED.tasks:get("doc_switching_gen") == switch_gen and SHARED.tasks:get("doc_switching") then
             Plog.dlogw("doc_switch", "timeout clear gen=%d", switch_gen)
-            SHARED.tasks.doc_switching = nil
+            SHARED.tasks:set("open_flow", "doc_switching", nil)
         end
-        if SHARED.tasks.footer_gate_gen == gate_gen then
-            if SHARED.tasks.footer_gate then Plog.dlogd("footer_gate", "off gen=%d after=6.5s", gate_gen) end
-            SHARED.tasks.footer_gate = nil
+        if SHARED.tasks:get("footer_gate_gen") == gate_gen then
+            if SHARED.tasks:get("footer_gate") then Plog.dlogd("footer_gate", "off gen=%d after=6.5s", gate_gen) end
+            SHARED.tasks:set("open_flow", "footer_gate", nil)
         end
     end, open_scope)
     local ReaderUI = require("apps/reader/readerui")
@@ -103,7 +103,7 @@ function M.open(ctx, self, path, after_open)
             if not resumed then
                 -- 冻结已被更新的一次换章接管：恢复与 settle 都交给它，这里不再补刷，
                 -- 否则连点换章会叠出多次整屏全刷（真机就是连闪几下黑屏）。
-                SHARED.tasks.doc_switching = nil
+                SHARED.tasks:set("open_flow", "doc_switching", nil)
                 if after_open then Safe.safe(after_open) end
                 return
             end
@@ -122,11 +122,11 @@ function M.open(ctx, self, path, after_open)
         end
         -- 让「新页码」第一次出现在屏幕上时，一定与正文的整屏刷同一帧。
         Timer.fire("open_html", 1.15, function()
-            if SHARED.tasks.footer_gate_gen == gate_gen then
-                if SHARED.tasks.footer_gate then
+            if SHARED.tasks:get("footer_gate_gen") == gate_gen then
+                if SHARED.tasks:get("footer_gate") then
                     Plog.dlogd("footer_gate", "off gen=%d after=1.15s", gate_gen)
                 end
-                SHARED.tasks.footer_gate = nil
+                SHARED.tasks:set("open_flow", "footer_gate", nil)
             end
         end, open_scope)
         -- 那帧是为「页脚文本更新了但像素没刷」打的补丁；现在落点重算会显式
@@ -159,7 +159,7 @@ function M.open(ctx, self, path, after_open)
             tostring(path and path:match("[^/\\]+$")),
             tostring(cur_file and cur_file:match("[^/\\]+$")),
             tostring(self._open_retry or 0), tostring(gate_gen))
-        SHARED.tasks.doc_switching = nil
+        SHARED.tasks:set("open_flow", "doc_switching", nil)
         if after_open then Safe.safe(after_open) end
         -- ReaderToc 的 toc 是懒加载的（resetToc 只是置 nil，fillToc 到用时才建），
         -- switchDocument 不会主动 reset，于是页脚拿旧文档的条目算新文档的章节：
@@ -167,7 +167,7 @@ function M.open(ctx, self, path, after_open)
         -- 新 ReaderUI 就绪后主动让它重建一次。inst 与 SHARED.runtime.ui 通常是同一个，
         Timer.next_tick(function()
             guard(function()
-                local ui = SHARED.runtime.ui or ReaderUI.instance
+                local ui = SHARED.runtime:get("ui") or ReaderUI.instance
                 if ui and ui.toc and ui.toc.onUpdateToc then
                     ui.toc:onUpdateToc()
                 end
@@ -221,8 +221,8 @@ function M.open(ctx, self, path, after_open)
                 end)
                 if not ok_switch then
                     self._opening_book = false
-                    SHARED.tasks.doc_switching = nil
-                    SHARED.tasks.footer_gate = nil
+                    SHARED.tasks:set("open_flow", "doc_switching", nil)
+                    SHARED.tasks:set("open_flow", "footer_gate", nil)
                     if freeze_gen then guard(function() Repaint.resume_render(freeze_gen) end) end
                     guard(function()
                         MessageBox.toast(T(_("打开这一话失败，已停留在当前页")), 2.5)

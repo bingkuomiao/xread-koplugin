@@ -117,7 +117,7 @@ end
 function M.footerUpdate(self, force)
     local footer = Context.current(self) and Context.current(self).view and Context.current(self).view.footer
     if not footer or not footer.updateFooterText then return false end
-    if force and SHARED.tasks.footer_gate then force = false end
+    if force and SHARED.tasks:get("footer_gate") then force = false end
     local ok = guard(function() footer:updateFooterText(force) end)
     return ok and force and true or false
 end
@@ -130,11 +130,11 @@ function M.refreshChapterNow(self, idx)
     -- 那样拿到的 footer 是死的、重算等于没做（真机：新章正文已出、页尾还是上一章，
     -- 翻一页才恢复）。优先用 SHARED.runtime.ui，只有它才跟着新文档走。
     local ui = Context.current(self)
-    if not (ui and ui.document and SHARED.session.txt_path == ui.document.file) then
-        ui = SHARED.runtime.ui
+    if not (ui and ui.document and SHARED.session:get("txt_path") == ui.document.file) then
+        ui = SHARED.runtime:get("ui")
     end
     local doc = ui and ui.document
-    if not (doc and doc.file and SHARED.session.txt_path == doc.file) then return end
+    if not (doc and doc.file and SHARED.session:get("txt_path") == doc.file) then return end
     local footer = ui.view and ui.view.footer
     if not (footer and footer.updateFooterText) then return end
     -- 换文档后 footer.pages 可能还停在旧文档/重排瞬间的值（真机：跳章后页脚
@@ -155,9 +155,9 @@ function M.refreshChapterNow(self, idx)
     guard(function()
         local dname = doc and doc.file and doc.file:match("[^/\\]+$") or "-"
         Plog.dlogd("footer_refresh", "pageno=%s idx=%s land=%s pages=%s first=%s last=%s doc=%s gate=%s",
-            tostring(footer.pageno), tostring(SHARED.session.index), tostring(idx), tostring(footer.pages),
-            tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last), dname,
-            tostring(SHARED.tasks.footer_gate and 1 or 0))
+            tostring(footer.pageno), tostring(SHARED.session:get("index")), tostring(idx), tostring(footer.pages),
+            tostring(SHARED.session:get("doc_first")), tostring(SHARED.session:get("doc_last")), dname,
+            tostring(SHARED.tasks:get("footer_gate") and 1 or 0))
     end)
     if os.getenv("XREAD_DIAG") == "1" then
         guard(function()
@@ -166,8 +166,8 @@ function M.refreshChapterNow(self, idx)
             local pcd = 0
             guard(function() pcd = doc:getPageCount() end)
             print(string.format("[XREAD_DIAG] footer_refresh pageno=%s idx=%s pages=%s docpages=%s first=%s last=%s text=%s",
-                tostring(footer.pageno), tostring(SHARED.session.index), tostring(footer.pages),
-                tostring(pcd), tostring(SHARED.session.doc_first), tostring(SHARED.session.doc_last), tostring(t)))
+                tostring(footer.pageno), tostring(SHARED.session:get("index")), tostring(footer.pages),
+                tostring(pcd), tostring(SHARED.session:get("doc_first")), tostring(SHARED.session:get("doc_last")), tostring(t)))
         end)
     end
 end
@@ -190,18 +190,18 @@ function M.forceComicFooterPaint(self, reason)
         return false
     end
     local ui = Context.current(self)
-    if not (ui and ui.document and SHARED.session.txt_path == ui.document.file) then
-        ui = SHARED.runtime.ui
+    if not (ui and ui.document and SHARED.session:get("txt_path") == ui.document.file) then
+        ui = SHARED.runtime:get("ui")
     end
     local doc = ui and ui.document
-    if not (doc and doc.file and SHARED.session.txt_path == doc.file) then
+    if not (doc and doc.file and SHARED.session:get("txt_path") == doc.file) then
         Plog.dlogd("footer_paint", "skip reason=%s why=doc_mismatch txt=%s doc=%s",
-            tostring(reason), tostring(SHARED.session.txt_path), tostring(doc and doc.file))
+            tostring(reason), tostring(SHARED.session:get("txt_path")), tostring(doc and doc.file))
         return false
     end
     -- 以屏上文档扩展名为准：switchDocument 期间 SHARED.session.is_comic 可能被
     -- 下一轮 openBook 提前清掉，但 .cbz 文档仍是漫画。
-    if not (tostring(doc.file):match("%.cbz$") or SHARED.session.is_comic) then
+    if not (tostring(doc.file):match("%.cbz$") or SHARED.session:get("is_comic")) then
         Plog.dlogd("footer_paint", "skip reason=%s why=not_comic", tostring(reason))
         return false
     end

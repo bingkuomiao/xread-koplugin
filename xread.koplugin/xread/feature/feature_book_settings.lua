@@ -99,7 +99,7 @@ function M.setup(env)
             Plog.dlogd("sync_exit", "skip reason=disabled")
             return
         end
-        local book, idx = SHARED.session.book, tonumber(SHARED.session.index)
+        local book, idx = SHARED.session:get("book"), tonumber(SHARED.session:get("index"))
         if not (book and idx) then return end
         if not SHARED.services.backend._backendUsable(self) then
             Plog.dlogw("sync_exit", "skip chapter=%d reason=backend_unusable", idx)
@@ -114,7 +114,7 @@ function M.setup(env)
         local client, meta = self.client, self.meta_cache
         local book_url = book.bookUrl or book.name
         -- SHARED.session.chapters 配属当前书，fork 前取出成 upvalue，子进程内只读。
-        local chapters = SHARED.session.chapters
+        local chapters = SHARED.session:get("chapters")
         local forked = SHARED.services.feedback.spawnNetTask(self, function()
             Safe.safe(function() client:saveBookProgress(book, zero) end)
             Safe.safe(function()
@@ -138,12 +138,12 @@ function M.setup(env)
     -- 等面板关掉后再重载正文，否则热重载会把还开着的面板顶掉（用户看到弹窗自动消失）。
     function api.rewriteZhConvertNow(self)
         local mode = zhMode(self)
-        SHARED.runtime.zh_mode = mode
+        SHARED.runtime:set("zh_mode", mode)
         local ui = Context.current(self)
-        local book, chapters, index = SHARED.session.book, SHARED.session.chapters, SHARED.session.index
+        local book, chapters, index = SHARED.session:get("book"), SHARED.session:get("chapters"), SHARED.session:get("index")
         if not (ui and ui.document and book and chapters and index) then return end
-        if SHARED.session.txt_path ~= ui.document.file then return end   -- 不是从阅读X打开的书
-        if tostring(SHARED.session.txt_path or ""):sub(-4) == ".cbz" then
+        if SHARED.session:get("txt_path") ~= ui.document.file then return end   -- 不是从阅读X打开的书
+        if tostring(SHARED.session:get("txt_path") or ""):sub(-4) == ".cbz" then
             SHARED.services.feedback.showInfo(self, _("漫画不支持简繁转换"))
             return
         end
@@ -160,19 +160,19 @@ function M.setup(env)
                 n = n + 1
             end
             if n == 0 then error("no cached text") end
-            SHARED.session.doc_last = index + n - 1
-            local f = io.open(SHARED.session.txt_path, "w")
+            SHARED.session:set("doc_last", index + n - 1)
+            local f = io.open(SHARED.session:get("txt_path"), "w")
             if not f then error("open failed") end
             f:write(table.concat(parts))
             f:close()
-            SHARED.session.txt_size = fileSize(SHARED.session.txt_path)
+            SHARED.session:set("txt_size", fileSize(SHARED.session:get("txt_path")))
         end)
         if not ok then
             logger.warn("xread zh convert rewrite failed")
             SHARED.services.feedback.showInfo(self, _("简繁切换失败，重新打开本章后生效"))
             return
         end
-        SHARED.services.lifecycle.next_tick(function() hotReload(ui, SHARED.session.txt_path) end, SHARED.services.lifecycle.app())
+        SHARED.services.lifecycle.next_tick(function() hotReload(ui, SHARED.session:get("txt_path")) end, SHARED.services.lifecycle.app())
     end
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
     require("xread.panels.book_settings_panel").setup(env)
