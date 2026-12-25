@@ -67,24 +67,11 @@ function api.shelfLayoutMode(self)
     if v == "3x3" then return "3x3" end
     return "4x4"
 end
--- 「测试管理 → 前端日志级别」：调试 / 正常 / 警告，三个都不选 = 关闭。
---   调试 = 警告 + 正常 + 调试（含翻章、目录点击这类流水，最啰嗦）
---   正常 = 警告 + 正常（默认关注的诊断）
---   警告 = 只记失败/降级（日志最小，专治「出事时只想看错误」）
--- 落盘到 <dataDir>/xread-diag/xread_debug.log；
--- 关闭时 dlog 直接返回，零 IO。
--- 级别只影响「写不写这一行」，不改任何业务行为。
---
--- 终端，任何情况下都不落 xread_debug.log）——用户按「调试」抓日志，文件里只有
--- dlog* 那寥寥几行，其余全在终端里，等于抓不到。这里给全局 logger 装一个分流器：
--- 以 xread / [XRead] 开头的行，除照常进控制台外，再按当前级别追加落盘。
--- logger.dbg 在没开 KOReader DEBUG 时是 noop（控制台什么都不打），分流器仍会在
--- 「调试」级别把它写进文件——正是想要的效果。
+-- 「测试管理 → 前端日志级别」与全局 logger 分流器：按级别把插件日志追加到 xread_debug.log。
 local LOG_LEVEL_RANK = { debug = 3, normal = 2, warn = 1 }
 -- 只接管本插件自己的输出，KOReader 与其它插件的日志一条都不碰
 local LOG_TAP_PREFIX = { "xread", "[XRead]", "[XRead]" }
 -- 0.8.26：日志服务挂 SHARED.services.settings_log，不再占用 XRead 方法位。
--- log_tap 已在「设置读写」前声明（saveSetting 要同步级别）
 -- 返回释放的字节数；只删文件、不立刻重建，避免「清了又写一行」看起来没清干净。
 function api.clearDebugLog()
     local freed = 0
@@ -99,8 +86,7 @@ function api.clearDebugLog()
         end
         os.remove(p)
     end
-    -- 清完先静音：后续任何 xread 日志（含退出流程）不再重建文件，
-    -- 直到下次启动 initLogTap 时自动恢复。
+    -- 清完先静音，直到下次启动 initLogTap 自动恢复。
     log_tap.mute = true
     -- 控制台留痕即可，不写回文件
     local raw = log_tap.raw and log_tap.raw.info
@@ -109,8 +95,6 @@ function api.clearDebugLog()
     end
     return freed
 end
--- 级别的唯一读法：所有实例都看 log_tap.settings 那一份，避免两个 XRead 实例
--- 各自缓存 settings 造成的「一个开了、另一个还以为关着」。
 local function log_level_of(settings)
     if not settings then return nil end
     local ok, lv = guard(function()
@@ -121,29 +105,30 @@ local function log_level_of(settings)
     if ok then return lv end
     return nil
 end
--- 当前级别："debug" | "normal" | "warn" | nil(关闭)
 function api.debugLogLevel()
     return log_level_of(log_tap.settings or (SHARED.runtime:get("plugin") and SHARED.runtime:get("plugin").settings))
 end
--- 诊断日志单文件上限：超过就把当前文件挪成 .1（只保留 .1 一份，再满直接覆盖）。
 local LOG_MAX_BYTES = 2 * 1024 * 1024
-local LOG_CHECK_EVERY = 256 * 1024   -- 累计写入这么多字节才 stat 一次，避免每行 IO
--- 0.7.19：运行期体积轮转。以前只在启动时查一次大小，长时间开着「调试」级别
--- （一次会话写几小时）日志能涨到几十 MB 且从不轮转；现在每累计写 256KB 检查一次。
+local LOG_CHECK_EVERY = 256 * 1024
 local function rotate_log_if_needed()
     local path = log_tap.path
-    if not path then return end
+    if not path then return false end
     local f = io.open(path, "r")
-    if not f then return end
+    if not f then return false end
     local size = f:seek("end")
     f:close()
     if size and size > LOG_MAX_BYTES then
-        os.remove(path .. ".1")
-        os.rename(path, path .. ".1")
+        os.remove(path .. ".1"); os.rename(path, path .. ".1"); return true
     end
+    return false
 end
--- 追加一行到诊断日志。逐行 open/close（不常驻句柄）：用户 rm 掉文件后能立刻重建，
--- 也不会因为句柄指向已删除的 inode 而「写了看不见」。
+local function log_version_header(reason)
+    if not log_tap.path or log_tap.mute then return end
+    local f = io.open(log_tap.path, "a"); if not f then return end
+    local ver = tostring(log_tap.runtime_version or "?")
+    guard(function() f:write(string.format("%s === log file start version=%s runtime_version=%s reason=%s data=%s\n", os.date("[%m-%d %H:%M:%S]"), ver, ver, tostring(reason or "rotate"), tostring(BOOK_DIR))) end)
+    f:close()
+end
 local function log_append(text, body)
     local path = log_tap.path
     if not path or log_tap.mute then return end
@@ -153,11 +138,12 @@ local function log_append(text, body)
         f:write(text, "\n")
     end)
     f:close()
-    -- 运行期轮转：按累计写入量隔一段查一次大小（见 rotate_log_if_needed）
     log_tap.written = (log_tap.written or 0) + #text + 1
     if log_tap.written >= LOG_CHECK_EVERY then
         log_tap.written = 0
-        guard(rotate_log_if_needed)
+        local rotated = false
+        guard(function() rotated = rotate_log_if_needed() end)
+        if rotated then log_tap.last_write = nil; log_version_header("rotate") end
     end
     -- 0.7.13：记住刚写进去的正文（不带时间戳/级别前缀），给 [ERR] sink 去重用
     log_tap.last_write = { body = tostring(body or text), at = os.time() }
@@ -197,6 +183,14 @@ local function log_tap_make(kind, rank, orig)
         return orig(first, ...)
     end
 end
+-- 读取上一会话版本：runtime_version.txt 优先；首次升级或文件丢失时回退扫日志。
+local function last_logged_version(path)
+    local f = path and io.open(path, "r"); if not f then return nil end
+    local s = f:read("*a") or ""; f:close()
+    local last = nil
+    for v in s:gmatch("session start version=([^%s]+)") do last = v end
+    return last
+end
 -- 在 init 里调一次。装了之后插件所有 logger.* 都会进诊断日志文件。
 function api.initLogTap(plugin)
     log_tap.settings = plugin.settings
@@ -205,49 +199,48 @@ function api.initLogTap(plugin)
     if log_tap.installed then return end
     log_tap.installed = true
     guard(function() util.makePath(BOOK_DIR) end)
-    -- 诊断目录（日志 + 诊断包）在 <data>/xread/diag/（0.7.62 起与其他运行产物同根）
     guard(function() util.makePath(DIAG_DIR) end)
-    -- 启动顺手清旧诊断包（只保留最近几份），避免一年下来堆满数据目录
     guard(function()
         local ok_d, D = probe(require, "xread.core.diag")
         if ok_d and D and D.cleanup then D.cleanup() end
     end)
     -- 用户只把 xread_debug.log 发过来，也能确认是哪一版、日志是否完整。
+    local ver = "?"
     guard(function()
-        local ver = "?"
-        guard(function()
-            local ok_m, meta = probe(dofile, tostring(plugin.path) .. "/_meta.lua")
-            if ok_m and type(meta) == "table" and meta.version then ver = tostring(meta.version) end
-        end)
-        log_append(string.format("%s === session start version=%s data=%s",
-            os.date("[%m-%d %H:%M:%S]"), ver, tostring(BOOK_DIR)))
+        local ok_m, meta = probe(dofile, tostring(plugin.path) .. "/_meta.lua")
+        if ok_m and type(meta) == "table" and meta.version then ver = tostring(meta.version) end
+    end)
+    log_tap.runtime_version = ver; log_tap.written = 0
+    -- 先轮转旧日志再写版本头，避免刚写的 session start 被轮转进 .1。
+    guard(rotate_log_if_needed)
+    guard(function()
+        local vpath = DIAG_DIR .. "/runtime_version.txt"; local prev = nil
+        local vf = io.open(vpath, "r")
+        if vf then prev = (vf:read("*l") or ""):gsub("%s+$", ""); vf:close(); if prev == "" then prev = nil end end
+        if not prev then prev = last_logged_version(log_tap.path) or last_logged_version(log_tap.path .. ".1") end
+        log_append(string.format("%s === session start version=%s runtime_version=%s data=%s", os.date("[%m-%d %H:%M:%S]"), ver, ver, tostring(BOOK_DIR)))
+        if prev and prev ~= "?" and prev ~= ver then log_append(string.format("%s === runtime switched %s -> %s", os.date("[%m-%d %H:%M:%S]"), prev, ver)) end
+        local wf = io.open(vpath, "w"); if wf then wf:write(ver, "\n"); wf:close() end
         log_append("=== 开关：设置→测试管理→前端日志级别。调试=全流程；正常=里程碑+警告；警告=仅失败")
         log_append("=== 页脚排查：grep footer_title / footer_page / footer_refresh / page_turn / footer_gate")
     end)
     log_tap.raw = {
         info = logger.info, warn = logger.warn, err = logger.err, dbg = logger.dbg,
     }
-    -- 启动时先做一次体积保护（超过 2MB 挪成 .1 再继续写）；运行期由 log_append 里的
-    -- 累计字节数触发 rotate_log_if_needed（0.7.19）
-    log_tap.written = 0
-    guard(rotate_log_if_needed)
     local function apply()
         local raw = log_tap.raw or {}
         logger.info = log_tap_make("info", 2, raw.info)
         logger.warn = log_tap_make("warn", 1, raw.warn)
         logger.err  = log_tap_make("err",  1, raw.err)
         logger.dbg  = log_tap_make("dbg",  3, raw.dbg)
+        logger.xreadLogBoundary = api.logBoundary
+        logger.xreadRuntimeVersion = api.runtimeVersion
     end
     log_tap.apply = apply
     apply()
-    -- 0.6.259：[ERR] 无条件落盘（与「前端日志级别」无关）。级别只决定流水日志，
-    -- 错误是故障现场，导出包里必须能看到。
     Err.file_sink = function(line)
         if log_tap.mute or not log_tap.path then return end
         local body = tostring(line)
-        -- 0.7.13：去重。logger.warn("xread " .. body) 这一路和本 sink 写的是**同一个文件**，
-        -- 所以每条 [ERR] 都被完整写两遍（[warn] xread [ERR] … + [ERR] …），
-        -- 栈的每一行也一样。刚由 logger 落盘过的同一段正文不再重复写。
         local last = log_tap.last_write
         if last and (os.time() - (last.at or 0)) <= 2
             and tostring(last.body or ""):find(body, 1, true) then
@@ -255,10 +248,6 @@ function api.initLogTap(plugin)
         end
         log_append(string.format("%s %s", os.date("[%m-%d %H:%M:%S]"), body), body)
     end
-    -- 开书、目录、正文抓取、后台补章、跳章、跨章、缓存、书架刷新这些流程，
-    -- 但它们以前只在 XREAD_AUTOTEST 下 print，用户在「调试」级别抓到的
-    -- 日志里一条流程都没有。sink 按「调试」级别落盘（高频流水，正常级别太吵），
-    -- 关键里程碑仍由 dlog/dlogw 另行记一条。
     guard(function()
         local ok_a, A = probe(require, "xread.core.autotest")
         if ok_a and A then
@@ -290,6 +279,10 @@ function api.initLogTap(plugin)
             return r
         end
     end
+end
+function api.runtimeVersion() return tostring(log_tap.runtime_version or "?") end
+function api.logBoundary(text)
+    if log_tap.path and not log_tap.mute then log_append(string.format("%s === %s", os.date("[%m-%d %H:%M:%S]"), tostring(text))) end
 end
 -- 内部出口：need 是这条日志的最低级别
 function api.logWrite(need, tag, fmt, ...)
@@ -336,6 +329,8 @@ end
 SHARED.hooks:register("traceStart", "settings_log", traceStart)
 M.traceStart = traceStart
 M.traceLine = traceLine
+M.runtimeVersion = api.runtimeVersion
+M.logBoundary = api.logBoundary
 SHARED.services.settings_log = api
 Plog.setWriter(api.logWrite)
 Plog.set(XRead, { traceLine = traceLine })  -- 0.6.255：dlog/tlog 家族出口登记（方法已下沉 core/plog）

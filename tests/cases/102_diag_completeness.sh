@@ -41,6 +41,8 @@ if bad is not None:
     problems.append("crc=%s" % bad)
 if fields.get("version") in (None, "", "?"):
     problems.append("version=%s" % fields.get("version"))
+if fields.get("runtime_version") in (None, "", "?"):
+    problems.append("runtime_version=%s" % fields.get("runtime_version"))
 if fields.get("fullname") in (None, "", "?"):
     problems.append("fullname=%s" % fields.get("fullname"))
 if fields.get("model") in (None, "", "?"):
@@ -55,8 +57,8 @@ if len(meta.strip()) == 0:
     problems.append("meta_empty")
 if len(log1) == 0:
     problems.append("log1_empty")
-print("entries=%d version=%s model=%s koreader=%s screen=%s root=%s meta=%dB log1=%dB"
-      % (len(names), fields.get("version"), fields.get("model"), fields.get("koreader"),
+print("entries=%d version=%s runtime_version=%s model=%s koreader=%s screen=%s root=%s meta=%dB log1=%dB"
+      % (len(names), fields.get("version"), fields.get("runtime_version"), fields.get("model"), fields.get("koreader"),
          fields.get("screen"), fields.get("pluginRoot"), len(meta), len(log1)))
 print("verdict=%s%s" % ("PASS" if not problems else "FAIL",
                         "" if not problems else " problems=" + ",".join(problems)))

@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.81**（2026-12-25 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.82**（2026-12-25 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.82 诊断日志版本/升级标记（2026-12-25）：① 目标：热更新跨越不同运行时版本或日志轮转后，单靠 `=== session start version=` 与 `applied package` 无法区分旧进程日志和新进程日志；本轮在 `core/settings_log.lua` 启动时从 `_meta.lua` 捕获一次 `log_tap.runtime_version` 并全程固定，`=== session start version=<ver> runtime_version=<ver> data=...` 同时保留原 `session start version=` 子串兼容旧检索；启动改为先 `rotate_log_if_needed()` 再写会话头，避免新写的版本头被轮转进 `.1`；运行期日志超过 2MB 轮转后向新文件补写 `=== log file start version=<ver> runtime_version=<ver> reason=rotate data=...`；读取 `DIAG_DIR/runtime_version.txt`（不存在时回退扫描 `xread_debug.log` / `.1` 的最后一个 `session start version=`）识别上一运行时版本，版本变化时写 `=== runtime switched <old> -> <new>` 并更新记录文件；新增 `api.runtimeVersion()` / `api.logBoundary(text)`，并在 `logger` 上挂 `xreadLogBoundary` / `xreadRuntimeVersion` 供升级与诊断模块复用（不新增指向日志服务的静态依赖边）。② 升级边界：`menus/updater_package.lua` 在 `applied package` 之后写 `=== upgrade applied package=<new> runtime=<running> restart_required=true`（由当前运行态代码记录，明确“新包已落盘但进程仍为旧运行时”）；`core/diag.lua` 的 `buildInfo` 增加 `runtime_version=`，`version=` 继续表示磁盘 `_meta.lua` 版本，诊断包可区分磁盘包版本与内存运行态版本。注意：从 v0.8.81 升级到本版本时执行落盘代码的是旧内存中的 v0.8.81，不含新 `logBoundary`，因此首次 0.8.81→0.8.82 的切换区分依赖启动后回退扫描旧日志的 `runtime switched` 行；`upgrade applied` 边界日志从下一次热更新（v0.8.82 起）开始原生生效。③ 契约与验证：新增 `TC-316` 静态契约 + Lua 运行期桩验证（启动双版本头、`runtime_version.txt`、`runtime switched`、`logBoundary` 升级边界、2MB 运行期轮转后新文件 `reason=rotate` 版本头）；扩充 `TC-102` 校验诊断包 `info.txt` 的 `runtime_version` 非空且为当前运行版本；`tests/baseline.json` 的 `prod_lines_baseline` 按实测更新为 `39999`（上限 40000，余量 1）。定向验证：lint PASS；`09_syntax`、`10_package_consistency`、`78_production_slim`（`lines=39999`）、`41_build_reproducible`、`14_release_state`、`TC-316`、`TC-263`、`TC-176`、`TC-294`～`TC-302`（含 `TC-297` 契约解耦与 `TC-302` 依赖边 666）PASS；模拟器 `TC-102`（`version=0.8.82 runtime_version=0.8.82`）与 `TC-315` PASS；按用户要求不执行全量回归（最近完整全量仍为 v0.8.62 的 294/294 PASS）。④ 发布：`release/0.8.82/v1/`（stamp `20261225-1621`，`REPRODUCIBLE`），tar 567841 B md5 `c415a277614ae4f5f6cde360eab12abf`、`.tar.gz.md5` md5 `db767b0f93e4700e222677b27a71bbbf`、zip 701326 B md5 `a0bce76f589ca6e4a5ffaddc2b07f94a`、`.zip.md5` md5 `d00a8b734f6f4f3d2a210b2c744d9785`、`filelist.json` 292 B md5 `57ae0e91448477acc1d3932f17bb8e98`；已部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `M4j9b1z7ooCFLVxryQKcuSkN6Nc`、tar.md5 `QWZWbYFaVoLFitx8iL0cAbaB6ue`、zip `R0Ktb9DDBomoXMxO3QScl9696Df`、zip.md5 `MQwJbjkmRoo8QKxmjZWcJK9m6Is`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；按用户指令暂不推送 GitHub。
 
 0.8.81 正文设置页布局调整 + 正文系统管理不再退出阅读 + 手动测试诊断日志修复（2026-12-25）：① 正文设置页（`panels/book_settings_panel.lua`）：去掉底部灰色提示「改动即时生效并自动保存；点右上角 ✕ 或弹窗外区域关闭。」，并移除未用的 `TextWidget` / `VerticalSpan` / `face_hint` 依赖；分组顺序调整为 页面管理 → 同步管理 → 目录管理 → 字体管理（书籍类型仍按漫画标记条件追加）。② 正文点系统管理退出阅读修复（`feature/feature_home.lua` 的 `openReaderMenuFromHome`）：新增 `reader_alive(ui)` 校验 `readermenu` 菜单身份、`onShowMenu` 可调用且 `Context.in_stack(ui)`，在调用 `FileManager:showFiles()` 前检查 `Context.current(self)` 与 `SHARED.runtime.ui`；发现活动 ReaderUI 菜单时跳过 showFiles，直接打开 ReaderMenu，正文保持不退。③ 诊断日志 `xread-diag-20261225-140649.zip` 排查与修复：14 次 `EX0005~EX0018 autotest.boot.load` 是 release 包（exclude_dev）缺少 `dev/autotest_boot.lua`、手动测试环境仍设置 `XREAD_AUTOTEST` 导致每次插件 init 走 `Err.safe` 误报；`main.lua` 改为 `Safe.probe(require, "dev.autotest_boot")` 静默缺失，仅非 missing 的真实加载错误在 Autotest 开启时 `logger.warn`。另定位到开书云端接管竞态：首开本地第 72 章（open_gen=3）尚未完成时，sync_open 发现云端第 90 章触发 `prepaint_takeover`（open_gen=4），旧代次 `waitReaderShown` / `resumeAndThen` / 延迟 `doOpen` 缺少过期代次守卫，迟到回调清掉全局 `doc_switching` 并释放阅读状态，导致 `reader_ready kind=open file=..._90.html pages=25 chapter=nil/nil`、后续翻页 idx/first/last 全为 nil，直到重新打开书籍才恢复；`feature/feature_open_html.lua` 在 `resumeAndThen`、`waitReaderShown`、`Timer.next_tick` 闭包与 `doOpen` 顶部增加 `if open_gen ~= self._open_gen then return end` 早退守卫。其余日志检查：无 KOReader crash.log，`comic_pack ... failed=0`、`open_done want==got`、`prefetch done` 正常，无其他业务告警。④ 契约与验证：lint PASS；`TC-230`（模拟器）、`TC-261`（模拟器）、`TC-314`、`TC-315`（含新增模拟器流程 `reader_system_menu_keep`，实测 `before=true fm_before=false` → `reader=true fm_after=false menu=true menu_in_stack=true`）、`TC-78`、`TC-310`、`10_package_consistency` PASS；按用户要求不执行全量回归（最近完整全量仍为 v0.8.62 的 294/294 PASS）。生产行数保持 `39995/40000`（余量 5，`prod_files=166`、`services_min=35`、`dep_edges_max=666`）；`TC-230/261/314` 同步去掉正文设置底部提示断言并补分组顺序/无提示守护；新增 `TC-315` 覆盖布局、`reader_alive` 守卫、main 静默 probe、open_html 过期代次早退与模拟器流程；`dev/autotest_flows.lua` 新增 `reader_system_menu_keep` 流程。⑤ 发布：`release/0.8.81/v1/`（stamp `20261225-1437`，`REPRODUCIBLE`），tar 568323 B md5 `b6cfb608724b9c1f20f3cfb60b028718`、`.tar.gz.md5` md5 `8022ce17adb9ec333e9c763d2c363a4f`、zip 702187 B md5 `b9ad8768317db3d7cbb8993fb890bb11`、`.zip.md5` md5 `c933527ff7da87c42ac77f9c91a9395c`、`filelist.json` 292 B md5 `7d7e092267698c97f9e6e8c14472ae97`；已部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `Q63mby2BJobvs7x4Jfucr4Gz6md`、tar.md5 `B4TAbD0XjoXXKTxOcQ1cFeNb6Jd`、zip `SgpQb8no2og6jkxf8HLcVomL6wh`、zip.md5 `DNcZbaOFXoM6YwxdIpMcpkC86qb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；按用户指令暂不推送 GitHub。
 
@@ -211,12 +213,12 @@ cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
 
 飞书资料库 `koplugin` 根目录只放「当前版本发布物 + 常驻文档」，历史版本一律进 `旧版本归档/`，要清理时删这一个文件夹即可。
 
-根目录常驻（2026-12-25 v0.8.81 发布后共 25 项：24 个文件 + 1 个目录；其中 v0.8.80、v0.8.79 与 v0.8.77 各四件包仍暂留根目录）：
+根目录常驻（2026-12-25 v0.8.82 发布后共 29 项：28 个文件 + 1 个目录；其中 v0.8.81、v0.8.80、v0.8.79 与 v0.8.77 各四件包仍暂留根目录）：
 
 | 类别 | 文件 | 说明 |
 | --- | --- | --- |
-| 最新发布包 | `xread.koplugin_v0.8.81_20261225-1437.tar.gz` + `.tar.gz.md5` | 发布版，全部设备自动升级用 |
-| 最新测试包 | `xread.koplugin_v0.8.81_20261225-1437.zip` + `.zip.md5` | 测试版，单机验证与回滚用 |
+| 最新发布包 | `xread.koplugin_v0.8.82_20261225-1621.tar.gz` + `.tar.gz.md5` | 发布版，全部设备自动升级用 |
+| 最新测试包 | `xread.koplugin_v0.8.82_20261225-1621.zip` + `.zip.md5` | 测试版，单机验证与回滚用 |
 | 清单 | `filelist.json` | 只登记最新 tar.gz，每次发布整体覆盖 |
 | 常驻文档 | `README.md` | 本文件：安装、开发、回归、出包 |
 | 常驻文档 | `KOPlugin热更新发布说明.md` | 热更新机制、包格式、历史发布记录 |
@@ -247,4 +249,6 @@ v0.8.79 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆
 v0.8.80 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆盖后的 `filelist.json` 已上传 NAS 与飞书 koplugin 并回拉校验 MD5/字节一致；v0.8.79 与 v0.8.77 四件包暂留根目录，后续归档整理时移入 `旧版本归档/`。
 
 v0.8.81 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆盖后的 `filelist.json` 已上传 NAS 与飞书 koplugin 并回拉校验 MD5/字节一致；v0.8.80、v0.8.79 与 v0.8.77 四件包暂留根目录，后续归档整理时移入 `旧版本归档/`。
+
+v0.8.82 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆盖后的 `filelist.json` 已上传 NAS 与飞书 koplugin 并回拉校验 MD5/字节一致；v0.8.81、v0.8.80、v0.8.79 与 v0.8.77 四件包暂留根目录，后续归档整理时移入 `旧版本归档/`。
 

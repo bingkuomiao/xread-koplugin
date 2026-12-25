@@ -2,7 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.81**。
+当前版本：**v0.8.82**。
+
+v0.8.82（2026-12-25）：补入诊断日志版本/升级标记，区分热更新前后不同运行时版本：启动会话头写入 `version` + 固定 `runtime_version`；启动先轮转再写头，运行期轮转后补写 `log file start ... reason=rotate`；通过 `runtime_version.txt`（失败回退扫日志）识别版本切换并写 `runtime switched old -> new`；升级包落盘后写 `upgrade applied package=<new> runtime=<old> restart_required=true`；诊断包 `info.txt` 增加 `runtime_version=`，与磁盘 `version=` 分列。发布包 `release/0.8.82/v1/xread.koplugin_v0.8.82_20261225-1621.tar.gz`。
 
 v0.8.81（2026-12-25）：正文设置页去掉底部提示文字并把「同步管理」移到「页面管理」之后；修复正文内点「系统管理」因 `FileManager:showFiles()` 退出阅读回到书架/文件管理器；处理手动测试诊断日志：release 包缺 `dev/autotest_boot` 的 `EX0005~EX0018` 误报改为静默 probe，并修复开书云端接管（本地 72 章 → 云端 90 章）旧 `open_gen` 迟到回调清理新代次 `doc_switching` 的竞态。发布包 `release/0.8.81/v1/xread.koplugin_v0.8.81_20261225-1437.tar.gz`。
 

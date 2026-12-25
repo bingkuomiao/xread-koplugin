@@ -265,11 +265,16 @@ function Diag.buildInfo(plugin)
     end)
     local trace = "-"
     Safe.safe(function() trace = tostring(SHARED and Trace.open_trace or "-") end)
+    local runtime_ver = "?"
+    Safe.safe(function()
+        if logger and logger.xreadRuntimeVersion then runtime_ver = tostring(logger.xreadRuntimeVersion()) end
+    end)
     return table.concat({
         "阅读X 诊断包",
         "format=2",
         "time=" .. os.date("%Y-%m-%d %H:%M:%S"),
         "version=" .. tostring(meta.version or "?"),
+        "runtime_version=" .. runtime_ver,
         "fullname=" .. tostring(meta.fullname or "?"),
         "model=" .. model,
         "koreader=" .. kver,

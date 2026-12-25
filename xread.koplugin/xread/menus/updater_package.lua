@@ -297,6 +297,10 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
     logger.info("xread updater: applied package", tostring(expected_name_version),
         "changed", tostring(changed), "skipped", tostring(skipped),
         "package", archive_path, "extract", extract_dir)
+    if logger.xreadLogBoundary then
+        logger.xreadLogBoundary(string.format("upgrade applied package=%s runtime=%s restart_required=true",
+            tostring(expected_name_version), tostring(logger.xreadRuntimeVersion and logger.xreadRuntimeVersion() or "?")))
+    end
     return changed, skipped
 end
 function Updater:applyPackage(manifest, on_progress)

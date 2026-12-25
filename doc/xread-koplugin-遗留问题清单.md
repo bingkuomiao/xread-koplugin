@@ -1,8 +1,8 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.81（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39995`（hard ceiling 40000）、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.82（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39999`（hard ceiling 40000）、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.81）
+## 已关闭（v0.8.78～v0.8.82）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
@@ -16,17 +16,23 @@
 | 正文点「系统管理」退出阅读回到书架 | 已关闭（v0.8.81） | `feature/feature_home.lua` 新增 `reader_alive(ui)`，活动 ReaderUI 菜单存在时不调用 `FileManager:showFiles()`；`TC-315` 静态 + 模拟器 `reader_system_menu_keep` 流程实测正文保持、菜单入栈 |
 | 手动测试诊断日志 `EX0005~EX0018 autotest.boot.load` 误报 | 已关闭（v0.8.81） | `main.lua` 改 `Safe.probe(require, "dev.autotest_boot")`，release 包无 dev 模块时静默跳过；仅非 missing 真实加载错误在 Autotest 开启时 warn；`TC-315` 守护 |
 | 开书云端接管竞态：旧代次迟到回调清理新代次状态 | 已关闭（v0.8.81） | `feature/feature_open_html.lua` 在 `resumeAndThen`、`waitReaderShown`、`Timer.next_tick` 闭包、`doOpen` 顶部增加 `open_gen ~= self._open_gen` 早退守卫；防止本地 72 章首开旧代次清掉第 90 章接管后的 `doc_switching`/阅读状态；`TC-315` 静态守护 |
+| 诊断日志跨版本/轮转后无法区分运行时版本 | 已关闭（v0.8.82） | `core/settings_log.lua` 启动固定 `runtime_version`，会话头双版本字段；启动先轮转再写头、运行期轮转后补 `log file start ... reason=rotate`；`runtime_version.txt` + 回退扫日志写 `runtime switched old -> new`；`updater_package` 通过 `logger.xreadLogBoundary` 写 `upgrade applied package=... runtime=... restart_required=true`（避免新增静态依赖边）；`diag.buildInfo` 增加 `runtime_version=`；新增 `TC-316` 运行期验证并扩充 `TC-102` |
 | 继续拆剩余头部热点文件 | 本轮不做 | 按用户决定单独立项，不纳入本轮整改 |
 
 ## 仍开放
 
 ### 1. 生产代码行数几乎没有余量（每批发布硬门槛）
 
-当前 `39995 / 40000` 行，只剩 **5 行** 余量。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40000 行上限。
+当前 `39999 / 40000` 行，只剩 **1 行** 余量。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40000 行上限。
 
 ### 2. 验证债务尚未关闭（发布风险，不是架构缺陷）
 
-最后一次完整全量回归是 **v0.8.62 的 294/294 PASS**。v0.8.63～v0.8.81 按用户要求只做静态契约、定向用例与发布检查，未跑全量回归。v0.8.81 已通过：lint；`TC-230`、`TC-261`（模拟器）、`TC-314`、`TC-315`（含模拟器 `reader_system_menu_keep`）、`TC-78`、`TC-310`、`10_package_consistency` PASS（各用例报告位于 `tests/reports/20261225-142527` 至 `20261225-143915`）；此前 v0.8.80 已通过 28 个相关静态契约/回归用例（`tests/reports/20261225-133422`）。以下路径仍待下一次全量回归覆盖：`core/err` 错误文案加载路径、`reader_toolbar` / `boot_manage` 亮度控件接线、更多面板真实模拟器逐项点击、正文设置卡片各控件的真机交互、开书云端接管竞态修复的完整链路验证，以及 SHARED 所有权和显式 scope 改动的全链路运行验证。
+最后一次完整全量回归是 **v0.8.62 的 294/294 PASS**。v0.8.63～v0.8.82 按用户要求只做静态契约、定向用例与发布检查，未跑全量回归。v0.8.82 已通过：lint；`09_syntax`、`10_package_consistency`、`78_production_slim`、`41_build_reproducible`、`14_release_state`、`TC-316`、`TC-263`、`TC-176`、`TC-294`～`TC-302`（含 `TC-297` 测试契约解耦与 `TC-302` 依赖边 666 复验）、`TC-102`（模拟器诊断包 `version=0.8.82 runtime_version=0.8.82`）、`TC-315`（模拟器 `reader_system_menu_keep`）PASS（报告位于 `tests/reports/20261225-154808` 至 `20261225-162219`）；v0.8.81 已通过 `TC-230/261/314/315` 等定向用例（`tests/reports/20261225-142527` 至 `20261225-143915`）。以下路径仍待下一次全量回归覆盖：`core/err` 错误文案加载路径、`reader_toolbar` / `boot_manage` 亮度控件接线、更多面板真实模拟器逐项点击、正文设置卡片各控件的真机交互、开书云端接管竞态修复的完整链路验证，以及 SHARED 所有权和显式 scope 改动的全链路运行验证。
+
+### 3. 诊断日志发现但本轮未修的两处遗留
+
+- **冷启动正文内点「更多 → 系统管理」仍会退出阅读**：`xread-diag-20261225-145825.zip` 显示 v0.8.81 在 14:48:29 出现 `[XRead][HomePaint] mode=ui gen=2` + `menu_close_repaint`，14:48:32 又 `open_book` 并 `close_book switching=true read=0s`；v0.8.81 的 `openReaderMenuFromHome`/`reader_alive` 只覆盖部分路径，FileManager 实例未就绪的冷启动场景仍会复现。14:52:10 漫画正文点系统管理未退出，说明触发条件与具体阅读器/冷启动状态有关。
+- **`close_book` 日志阅读时长恒为 0**：`xread/quick/close.lua` 第 76～78 行先清 `session.read_start`，第 109～113 行才计算 `read=os.time()-read_start`，导致日志恒为 `read=0s`（阅读时长统计本身不受影响）。
 
 ## 下一步顺序
 
