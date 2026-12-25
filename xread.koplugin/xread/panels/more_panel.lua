@@ -217,7 +217,7 @@ function api.showMoreListPanel(self, title, items, opts)
                         if not ok then
                             logger.warn("xread more_row action failed:", err)
                         end
-                    end)
+                    end, SHARED.services.lifecycle.app())
                 end
                 return true
             end,

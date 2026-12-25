@@ -46,7 +46,7 @@ local function yield_slice(delay)
     Timer.fire("toast", delay or .08, function()
         local ok, err = coroutine.resume(co)
         if not ok then logger.dbg("[XRead][ProgressToast] resume failed", tostring(err)) end
-    end)
+    end, Timer.app_scope())
     coroutine.yield()
 end
 function M.hint(text)

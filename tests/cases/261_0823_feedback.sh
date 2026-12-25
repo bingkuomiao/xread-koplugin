@@ -24,8 +24,9 @@ assert 'setLabel((not up and "● " or "○ ") .. _("下滑翻页"))' in bsp, "�
 assert "setSelected(up)" in bsp and "setSelected(not up)" in bsp, "目录管理选中行未同步"
 assert "selected = catalog_swipe_up" in bsp and "selected = not catalog_swipe_up" in bsp, "目录管理初始选中底色缺失"
 assert 'saveSetting(self, "catalog_swipe", mode)' in bsp, "目录管理未持久化"
-assert "fullscreen = true" in bsp, "正文设置页未传 fullscreen"
-assert "点右上角 ✕ 或页面空白处关闭。" in bsp, "正文设置页关闭提示未更新"
+assert 'MenuBuilder.layout{ edge = true }' in bsp and 'MB.card_panel{' in bsp and 'edge = true' in bsp, "正文设置页未改为缓存管理同款贴顶卡片"
+assert "fullscreen = true" not in bsp, "正文设置页仍使用全屏页"
+assert "点右上角 ✕ 或弹窗外区域关闭。" in bsp, "正文设置页关闭提示未更新"
 
 upd = read("menus/update") + "\n" + read("menus/boot_manage")
 maint = read("menus/test")
@@ -36,7 +37,7 @@ assert "fullscreen = true" in upd, "插件管理未传 fullscreen"
 
 mb = read("panels/menu_builder")
 assert "local function no_bar_scroll" in mb, "缺少无滚动条容器"
-assert "function MenuBuilder.layout(opts)" in mb and "fullscreen and sw" in mb, "layout 未支持 fullscreen"
+assert "function MenuBuilder.layout(opts)" in mb and "opts.edge == true" in mb and "fullscreen or" in mb, "layout 未支持 fullscreen/edge"
 assert "local fullscreen = opts.fullscreen == true" in mb and mb.count("no_bar_scroll(") >= 3, "超屏时未切无滚动条容器"
 assert "close_w - pad - (opts.title_extra or 0)" in mb, "标题行关闭按钮宽度未扣全，仍会横向溢出"
 assert "fullscreen_blank_close = fullscreen" in mb and "dim_backdrop = not fullscreen" in mb, "整屏面板未启用空白关闭且关闭背景暗化"
@@ -62,8 +63,8 @@ emu_wait_mark "flow=fullscreen_panels_unit done" 150
 assert_no_fatal
 emu_stop
 
-grep -qF "fs_book_geom w=1072 h=1448 full=true" "$EMU_LOG" || fail "正文设置页未整屏铺满"
-grep -qF "fs_book_blank_closed=true" "$EMU_LOG" || fail "正文设置页点空白未关闭"
+grep -qE "fs_book_geom w=1072 h=[0-9]+ full=false" "$EMU_LOG" || fail "正文设置页未改为全宽贴顶卡片"
+grep -qF "fs_book_blank_closed=true" "$EMU_LOG" || fail "正文设置页点弹窗外未关闭"
 grep -qF "fs_boot_geom w=1072 h=1448 full=true" "$EMU_LOG" || fail "插件管理页未整屏铺满"
 grep -qF "fs_boot_blank_closed=true" "$EMU_LOG" || fail "插件管理页点空白未关闭"
 

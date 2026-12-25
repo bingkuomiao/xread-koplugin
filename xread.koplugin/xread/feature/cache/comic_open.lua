@@ -142,7 +142,7 @@ local function trim_comic_cache(P, C)
                 guard(function() trim_comic_cache(P, { book = book, around = a,
                     reading = reading_at, reading_fixed = true,
                     spill_keep = C.spill_keep, quota_mb = C.quota_mb, ahead = C.ahead }) end)
-            end)
+            end, Timer.book_scope())
         end
         return 0, 0
     end

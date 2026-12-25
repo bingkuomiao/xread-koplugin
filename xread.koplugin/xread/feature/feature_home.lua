@@ -386,7 +386,7 @@ function M.setup(env)
                             end
                             SHARED.services.menu_entries.showMoreListPanel(self, _("搜索结果"), items,
                                 { hint = _("点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。") })
-                        end)
+                        end, Timer.app_scope())
                     end)
                     end)
                 end },

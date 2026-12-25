@@ -25,7 +25,7 @@ function M.show(self)
             Safe.safe(function() UIManager:close(self._book_settings_dialog) end)
             self._book_settings_dialog = nil
         end
-        local L = MenuBuilder.layout{ fullscreen = true }
+        local L = MenuBuilder.layout{ edge = true }
         local sh, pad = L.sh, L.pad
         local inner_w, hpad = L.inner_w, L.hpad
         local content_w, row_h = L.content_w, L.row_h
@@ -253,14 +253,14 @@ function M.show(self)
         rows[#rows + 1] = card({ enter_sync_row, exit_sync_row })
         rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }
         rows[#rows + 1] = TextWidget:new{
-            text = _("改动即时生效并自动保存；点右上角 ✕ 或页面空白处关闭。"),
+            text = _("改动即时生效并自动保存；点右上角 ✕ 或弹窗外区域关闭。"),
             face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
             max_width = inner_w,
         }
-        dialog = MenuBuilder.show_panel{
+        dialog = MB.card_panel{
             title = _("设置"), rows = rows,
-            inner_w = inner_w, pad = pad, sh = sh, face_title = face_title,
-            on_close = closePanel, fullscreen = true,
+            inner_w = inner_w, pad = pad, sh = sh, W = L.W, face_title = face_title,
+            on_close = closePanel, edge = true, gap_top = pad, gap_bottom = 0,
         }
         self._book_settings_dialog = dialog
 end

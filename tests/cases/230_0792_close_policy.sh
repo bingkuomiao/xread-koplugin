@@ -58,7 +58,7 @@ assert "更多 → 更新 → 本地安装" not in upd, "权限失败提示仍�
 for rel, old, new in (
     ("menus/settings", "点空白处或按返回键关闭并保存；", "点右上角 ✕ 或弹窗外区域关闭并保存；"),
     ("panels/book_settings_panel", "点击选择；点空白处返回。", "点击选择；点右上角 ✕ 或弹窗外区域返回。"),
-    ("panels/book_settings_panel", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或页面空白处关闭。"),
+    ("panels/book_settings_panel", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或弹窗外区域关闭。"),
     ("feature/feature_home", "点击条目加入书架；点空白处返回。", "点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。"),
 ):
     text = read(rel)

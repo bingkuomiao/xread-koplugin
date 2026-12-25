@@ -48,26 +48,28 @@ def strip_comments_strings(s):
             i += 1
     return "".join(out)
 
+word_re = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
 def split_args(src, start):
-    depth, i, n, last, args, instr = 0, start, len(src), start, [], None
+    depth, block, i, n, last, args = 0, 0, start, len(src), start, []
     while i < n:
         c = src[i]
-        if instr:
-            if c == "\\":
-                i += 2
-                continue
-            if c == instr:
-                instr = None
-        elif c in "\"'":
-            instr = c
-        elif c in "({[":
+        if c.isascii() and (c.isalpha() or c == "_"):
+            w = word_re.match(src, i).group(0)
+            if w in ("function", "if", "do", "repeat"):
+                block += 1
+            elif w in ("end", "until") and block > 0:
+                block -= 1
+            i += len(w)
+            continue
+        if c in "({[":
             depth += 1
         elif c in ")}]":
             if depth == 0 and c == ")":
                 args.append(src[last:i].strip())
                 return args, i
             depth -= 1
-        elif c == "," and depth == 0:
+        elif c == "," and depth == 0 and block == 0:
             args.append(src[last:i].strip())
             last = i + 1
         i += 1
@@ -102,12 +104,12 @@ for p in files:
     masked = strip_comments_strings(s)
     for pat, need, name in patterns:
         for m in pat.finditer(masked):
-            args, _ = split_args(s, m.end())
+            args, _ = split_args(masked, m.end())
             total += 1
             if len(args) < need or args[need - 1].strip() in ("", "nil"):
                 missing.append(f"{p.relative_to(plugin)}:{s.count(chr(10), 0, m.start()) + 1}: {name} 缺少显式 scope")
     for m in sub_re.finditer(masked):
-        args, _ = split_args(s, m.end())
+        args, _ = split_args(masked, m.end())
         total += 1
         kind = m.group(1)
         if kind == "track":
@@ -117,7 +119,7 @@ for p in files:
         if not ok:
             missing.append(f"{p.relative_to(plugin)}:{s.count(chr(10), 0, m.start()) + 1}: Subproc.{kind} 缺少显式 scope")
     for m in http_re.finditer(masked):
-        args, _ = split_args(s, m.end())
+        args, _ = split_args(masked, m.end())
         total += 1
         ok = len(args) >= 2 and re.search(r"(?:^|[,{\s])scope\s*=", args[1]) is not None
         if not ok:

@@ -275,7 +275,7 @@ function M.setup(env)
                         end
                     end)
                 end
-            end)
+            end, Timer.app_scope())
         end
     end
     --- 删除本地导出的 EPUB（连同随附封面），只动本机文件，不动服务器上的书。

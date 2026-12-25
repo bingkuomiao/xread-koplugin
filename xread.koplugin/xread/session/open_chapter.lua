@@ -495,7 +495,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
             Plog.dlog("batch_cleanup", "kept=%d..%d removed=%d freed=%dKB",
                 math.max(1, index - 1), index + 1, n, math.floor(freed / 1024))
         end
-    end)
+    end, scope)
     -- 取消还在排队的封面下载：让开书前的网络/事件循环不被封面任务占着
     self._cover_generation = (self._cover_generation or 0) + 1
 -- 目录点第 300 章可能落在 300 文件的上次页码（实测 58/58），pageChapterIndex 再算出 304 章 —— 用户看到「跳章不准、错章」。

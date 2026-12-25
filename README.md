@@ -2,7 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.79**。
+当前版本：**v0.8.80**。
+
+v0.8.80（2026-12-25）：修复更多设置页选项点击无响应（`panels/more_panel.lua` 行点击 `next_tick` 缺显式 scope，并补齐全仓 6 处缺 scope 调用与 `TC-310` 匿名函数参数切分漏检）；正文设置页由全屏页改为「更多 → 缓存管理」同款全宽贴顶卡片（`MenuBuilder.layout{ edge=true }` + `MB.card_panel{ edge=true }`，✕ / 返回键 / 点弹窗外关闭）。发布包 `release/0.8.80/v1/xread.koplugin_v0.8.80_20261225-1337.tar.gz`。
 
 ## 仓库结构
 

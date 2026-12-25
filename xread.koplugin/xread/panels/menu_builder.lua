@@ -192,7 +192,7 @@ end
 function MenuBuilder.layout(opts)
     local fullscreen = type(opts) == "table" and opts.fullscreen == true
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local W = fullscreen and sw or math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))
+    local W = (fullscreen or (type(opts) == "table" and opts.edge == true)) and sw or math.min(sw - Screen:scaleBySize(56), Screen:scaleBySize(880))
     local pad = Screen:scaleBySize(fullscreen and 24 or 18)
     local inner_w = W - pad * 2
     local hpad = Screen:scaleBySize(16)
