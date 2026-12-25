@@ -366,12 +366,45 @@ function M.run(ctx)
                     local body = frame and frame[1]
                     local ok_b, size = pcall(function() return body and body:getSize() end)
                     local bh = ok_b and size and size.h or nil
-                    Autotest.logf("book_settings_comic panel_h=%s screen_h=%s body_h=%s scroll=%s vbar=%s",
+                    local function find_param(w, label)
+                        if type(w) ~= "table" then return nil end
+                        if w.label == label and w.value ~= nil then return w end
+                        for i = 1, #w do
+                            local hit = find_param(w[i], label)
+                            if hit then return hit end
+                        end
+                    end
+                    local mode_row = find_param(d, _("打开方式"))
+                    Autotest.logf("book_settings_comic panel_h=%s screen_h=%s body_h=%s scroll=%s vbar=%s mode=%s has_indent=%s",
                         tostring(r and r.h), tostring(require("device").screen:getHeight()), tostring(bh),
                         tostring(body and body._max_scroll_offset_y ~= nil and body._max_scroll_offset_y > 0),
-                        tostring(body and body._v_scroll_bar ~= nil))
+                        tostring(body and body._v_scroll_bar ~= nil),
+                        tostring(mode_row and mode_row.value or "nil"),
+                        tostring(find_param(d, _("段落缩进")) ~= nil))
                     autotest_mark("flow=book_settings_comic done")
                 end)
+            end)
+        elseif flow == "comic_mode_toggle" then
+            UIManager:scheduleIn(4, function()
+                local ok, res = pcall(function()
+                    local LocalUtil = require("xread.core.local_util")
+                    local old_book, old_is = SHARED.session:get("book"), SHARED.session:get("is_comic")
+                    local book = { name = "打开方式切换夹具", author = "fixture", bookUrl = "fixture://comic-toggle", durChapterIndex = 0 }
+                    SHARED.session:set("book", book); SHARED.session:set("is_comic", false)
+                    LocalUtil.writeComicMark(book, "fixture")
+                    local mark = LocalUtil.comicMarkPath(book)
+                    local before = LocalUtil.isComic(book)
+                    SHARED.services.bg_cache.setComicMode(self, book, false)
+                    local off, mark_off = LocalUtil.isComic(book), lfs.attributes(mark) == nil
+                    SHARED.services.bg_cache.setComicMode(self, book, true)
+                    local on, mark_on = LocalUtil.isComic(book), lfs.attributes(mark) ~= nil
+                    os.remove(mark)
+                    SHARED.session:set("book", old_book); SHARED.session:set("is_comic", old_is)
+                    return string.format("before=%s off=%s mark_off=%s on=%s mark_on=%s",
+                        tostring(before), tostring(off), tostring(mark_off), tostring(on), tostring(mark_on))
+                end)
+                Autotest.logf("comic_mode_toggle %s", ok and tostring(res) or ("err=" .. tostring(res)))
+                autotest_mark("flow=comic_mode_toggle done")
             end)
         elseif flow == "fullscreen_panels_unit" then
             UIManager:scheduleIn(4, function()

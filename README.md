@@ -2,7 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.83**。
+当前版本：**v0.8.84**。
+
+v0.8.84（2026-12-25）：正文设置页「打开方式」改为可逆切换：移除旧漫画专用「按小说打开 / 清除漫画标记」单向清除与「书籍类型」分组；`panels/book_settings_panel.lua` 在页面管理新增「打开方式」行（显示当前 `按漫画打开` / `按小说打开`，点击在两者间切换并提示重开生效）；漫画设置页去掉「段落缩进」，按「打开方式 → 页尾页码」显示；小说设置页保留「段落缩进」（默认开），按「段落缩进 → 打开方式 → 页尾页码」显示。`session/bg_cache.lua` 新增 `setComicMode(self, book, on)` 可逆写/删漫画标记、更新会话 `is_comic` 并清文本章节缓存，`clearComicMark` 复用该入口。新增 `TC-318` 静态与模拟器 `comic_mode_toggle` 流程，同步更新 `TC-317`；生产 Lua 行数 39999→39994（上限 40000）。发布包 `release/0.8.84/v1/xread.koplugin_v0.8.84_20261225-1726.tar.gz`。
 
 v0.8.83（2026-12-25）：修复正文设置页在墨水屏上显示不全 / 出现右侧滚动条并截断底部「书籍类型」行：`panels/book_settings_panel.lua` 将设置行高由 `L.row_h` 紧凑为 `max(scale(40), L.row_h - scale(2))`、分组标题上下间距由 16/7 收紧为 10/4，并给 `MB.card_panel` 传 `no_scrollbar = true`；`panels/menu_builder.lua` 的 `card_panel` 在 `fullscreen or opts.no_scrollbar` 时使用无滚动条可滚动容器（小屏仍可滑动、不显示进度条），原生 `ScrollableContainer` 分支同步关闭纵向滚动条。新增 `dev/autotest_flows.lua` 的 `book_settings_comic` 流程与 `TC-317` 静态 + 模拟器守护（漫画最坏 5 分组场景下 `panel_h=1395 <= screen_h=1448`、`body_h=1327`、`scroll=false`、`vbar=false`，全部设置项完整显示）；lint PASS、14 项定向用例 PASS（按用户要求不执行全量回归）。发布包 `release/0.8.83/v1/xread.koplugin_v0.8.83_20261225-1642.tar.gz`。
 

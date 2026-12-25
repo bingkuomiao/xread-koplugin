@@ -6,7 +6,7 @@ local guard = Safe.safe
 local Autotest, Plog, Perf, Poll, UIManager, logger = D.Autotest, D.Plog, D.Perf, D.Poll, D.UIManager, D.logger
 local _, T, ffiutil, lfs, LocalUtil, Paths = D._, D.T, D.ffiutil, D.lfs, D.LocalUtil, D.Paths
 local ComicLayout, ActivityStatus, SHARED, BG, pageChapterIndex, chapterTitleAgrees = D.ComicLayout, D.ActivityStatus, D.SHARED, D.BG, D.pageChapterIndex, D.chapterTitleAgrees
-local chapterBlock, bookCacheStem, comicMarkPath, isComic, fileSize, hotReload = D.chapterBlock, D.bookCacheStem, D.comicMarkPath, D.isComic, D.fileSize, D.hotReload
+local chapterBlock, bookCacheStem, comicMarkPath, writeComicMark, isComic, fileSize, hotReload = D.chapterBlock, D.bookCacheStem, D.comicMarkPath, D.writeComicMark, D.isComic, D.fileSize, D.hotReload
 local disableEndPopup, reapSubProcess, reapSubProcessAsync = D.disableEndPopup, D.reapSubProcess, D.reapSubProcessAsync
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
@@ -527,20 +527,25 @@ end
 -- ---------- 书内设置 / 排版 / 同步 → xread/feature/feature_book_settings.lua ----------
 XRead.pageChapterIndex = pageChapterIndex
 XRead.chapterTitleAgrees = chapterTitleAgrees
--- 只删标记 + 清掉该书可能残留的「[图 N]」文本分片，正文下次打开走网络。
-function api.clearComicMark(self, book)
+-- 切换打开方式：写/删漫画标记并清掉该书文本分片，重新打开生效；可按漫画写回，可逆。
+function api.setComicMode(self, book, on)
     book = book or SHARED.session:get("book")
     if type(book) ~= "table" then return false end
-    Safe.probe(os.remove, comicMarkPath(book))
+    if on then
+        guard(function() writeComicMark(book, "manual") end)
+    else
+        Safe.probe(os.remove, comicMarkPath(book))
+    end
     if SHARED.session:get("book") then
         local a = tostring(SHARED.session:get("book").bookUrl or SHARED.session:get("book").name)
         local b = tostring(book.bookUrl or book.name)
-        if a == b then SHARED.session:set("is_comic", false)end
+        if a == b then SHARED.session:set("is_comic", on == true) end
     end
     guard(function() self.chapter_cache:remove(book) end)
-    guard(function() Plog.dlog("comic_mark", "cleared book=%s", tostring(book.name)) end)
+    guard(function() Plog.dlog("comic_mark", "%s book=%s", on and "marked" or "cleared", tostring(book.name)) end)
     return true
 end
+function api.clearComicMark(self, book) return api.setComicMode(self, book, false) end
     SHARED.services.bg_cache = api
     BG.stop_impl = stopBg
     BG.start_impl = startBg

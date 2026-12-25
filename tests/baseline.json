@@ -1,6 +1,6 @@
 {
   "prod_files": 166,
-  "prod_lines_baseline": 39999,
+  "prod_lines_baseline": 39994,
   "prod_lines_ceiling": 40000,
   "dep_edges_max": 666,
   "dep_cycles_max": 0,

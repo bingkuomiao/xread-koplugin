@@ -212,20 +212,14 @@ function M.show(self)
             zh_pending = true
             if setActive then setActive(key) end
         end))
-        local comic_rows = {}
-        do
-            local is_comic = false
-            Safe.safe(function()
-                is_comic = LocalUtil.isComic(SHARED.session:get("book"))
-            end)
-            if is_comic then
-                comic_rows[1] = row(_("按小说打开"), _("清除漫画标记"), function()
-                    Safe.safe(function() SHARED.services.bg_cache.clearComicMark(self, SHARED.session:get("book")) end)
-                    closePanel()
-                    SHARED.services.feedback.showInfo(self, _("已清除漫画标记，重新打开本书即按小说显示"))
-                end, { arrow = true })
-            end
-        end
+        local is_comic = false
+        Safe.safe(function() is_comic = LocalUtil.isComic(SHARED.session:get("book")) end)
+        local mode_row = row(_("打开方式"), is_comic and _("按漫画打开") or _("按小说打开"), function()
+            local on = not is_comic
+            Safe.safe(function() SHARED.services.bg_cache.setComicMode(self, SHARED.session:get("book"), on) end)
+            closePanel()
+            SHARED.services.feedback.showInfo(self, on and _("已切换为按漫画打开，重新打开本书生效") or _("已切换为按小说打开，重新打开本书生效"))
+        end, { arrow = true })
         local enter_sync_row = toggleRow(_("进入拉取进度"), SHARED.services.book_settings.syncOnOpenEnabled(self), function()
             local on = SHARED.services.book_settings.syncOnOpenEnabled(self)
             SHARED.services.settings_log.saveSetting(self, "sync_on_open", on and "0" or "1")
@@ -238,17 +232,13 @@ function M.show(self)
         end)
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("页面管理"))
-        rows[#rows + 1] = card({ indent_row, footer_row })
+        rows[#rows + 1] = card(is_comic and { mode_row, footer_row } or { indent_row, mode_row, footer_row })
         rows[#rows + 1] = groupTitle(_("同步管理"))
         rows[#rows + 1] = card({ enter_sync_row, exit_sync_row })
         rows[#rows + 1] = groupTitle(_("目录管理"))
         rows[#rows + 1] = card(catalog_swipe_rows)
         rows[#rows + 1] = groupTitle(_("字体管理"))
         rows[#rows + 1] = card({ font_face_row, font_size_row, bold_row, zh_row })
-        if #comic_rows > 0 then
-            rows[#rows + 1] = groupTitle(_("书籍类型"))
-            rows[#rows + 1] = card(comic_rows)
-        end
         dialog = MB.card_panel{
             title = _("设置"), rows = rows,
             inner_w = inner_w, pad = pad, sh = sh, W = L.W, face_title = face_title,

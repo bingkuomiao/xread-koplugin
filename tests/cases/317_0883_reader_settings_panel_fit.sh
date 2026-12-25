@@ -46,7 +46,8 @@ panel_h=$(echo "$line" | sed -n 's/.*panel_h=\([0-9][0-9]*\).*/\1/p')
 screen_h=$(echo "$line" | sed -n 's/.*screen_h=\([0-9][0-9]*\).*/\1/p')
 [ -n "$panel_h" ] && [ -n "$screen_h" ] || fail "无法解析面板/屏幕高度: $line"
 [ "$panel_h" -le "$screen_h" ] || fail "正文设置页高度超出屏幕: panel_h=$panel_h screen_h=$screen_h"
-grep -q 'more_row text=按小说打开' "$EMU_LOG" || fail "漫画书籍类型行未显示"
+grep -q 'more_row text=打开方式' "$EMU_LOG" || fail "漫画设置页打开方式行未显示"
+grep -q 'mode=按漫画打开 has_indent=false' "$EMU_LOG" || fail "漫画设置页打开方式显示或段落缩进隐藏异常"
 emu_stop
 
 case_finish
