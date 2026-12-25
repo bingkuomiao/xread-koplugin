@@ -1,12 +1,12 @@
 #!/bin/bash
-# TC-299 0.8.61 异步生命周期协议完全实施：
-# 1) Timer/Poll/Subproc/AsyncHttp/nextTick 默认解析当前 scope，关闭/睡眠后撤销与丢弃迟到回调；
-# 2) 直接 fork、裸 scheduleIn/nextTick 静态清零或显式登记 track/cleanup；
-# 3) app scope 初始化与 suspend/resume 自动重建。
+# TC-299 0.8.61+ 显式异步生命周期协议：
+# 1) Timer/Poll/Subproc/AsyncHttp/nextTick 必须显式传 scope，不再按最大 id 猜测当前 scope；
+# 2) 多 scope 并存时关闭非归属 scope 不影响任务，关闭归属 scope 撤销任务并丢弃迟到回调；
+# 3) 缺少 scope 时 fail-closed 并记录 missing_scope，suspend/resume 仍自动重建 app scope。
 CASE_ID="299_0861_async_lifecycle_full"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-299 0.8.61 异步生命周期协议完全实施"
+case_begin "TC-299 0.8.61+ 显式异步生命周期协议"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<"PYINNER"
 import os, re
@@ -15,14 +15,18 @@ import xread_contract as C
 plugin = Path(os.environ["PLUGIN_SRC"])
 def read(rel): return C.read_text(rel, plugin)
 life = read("core/lifecycle")
-for token in ("function M.current_scope()", "function M.resolve(scope)", "function M.next_tick(fn, scope)",
-              "function M.attach(deps)", "M.acquire(\"app\", \"app\")", "function M.resume()"):
+for token in ("function M.resolve(scope)", "function M.require(scope, tag)",
+              "function M.task(key, parent)", "function M.app()",
+              "function M.next_tick(fn, scope)", "function M.attach(deps)", "function M.resume()"):
     assert token in life, f"lifecycle 缺少统一协议接口: {token}"
+assert "pick_scope" not in life, "lifecycle 仍残留 pick_scope 隐式选择"
+assert "current_scope" not in life, "lifecycle 仍残留 current_scope 隐式协议"
+assert "if scope == nil then return nil end" in life, "Lifecycle.resolve(nil) 必须返回 nil"
 for rel, tokens in {
-    "core/timer.lua": ("set_lifecycle", "LC.resolve(scope)", "LC.next_tick", "LC.bind", "function M.app_scope()"),
-    "core/poll.lua": ("set_lifecycle", "LC.resolve(scope)", "LC.bind"),
-    "core/subproc.lua": ("set_lifecycle", "LC.resolve(scope)", "function M.track(pid, path, scope)", "bind_cb(scope, opts.on_result)", "bind_cb(scope, opts.on_fail)"),
-    "net/async_http.lua": ("set_lifecycle", "LC.resolve(opts.scope)", "LC.bind(scope, callback)"),
+    "core/timer.lua": ("set_lifecycle", "LC.require(scope", "LC.next_tick", "LC.bind", "function M.app_scope()", "function M.book_scope()"),
+    "core/poll.lua": ("set_lifecycle", "LC.require(scope", "LC.bind"),
+    "core/subproc.lua": ("set_lifecycle", "LC.require(scope", "function M.track(pid, path, scope)", "bind_cb(scope, opts.on_result)", "bind_cb(scope, opts.on_fail)"),
+    "net/async_http.lua": ("set_lifecycle", "LC.require(opts.scope", "LC.bind(scope, callback)"),
     "core/err.lua": ("function Err.next_tick(fn, scope)", "S.next_tick"),
 }.items():
     text = read(rel)
@@ -42,12 +46,12 @@ assert not raw_sched, f"仍有裸 scheduleIn: {raw_sched}"
 assert not raw_tick, f"仍有裸 nextTick: {raw_tick}"
 direct_allowed = {"core/subproc", "book/book_export", "feature/cache/pack"}
 tracked = {
-    "cache/cover_pipeline": "services.subproc.track(pid)",
-    "feature/cache/cache_ops": "services.subproc.track(pid)",
+    "cache/cover_pipeline": "services.subproc.track(pid, nil, Timer.app_scope())",
+    "feature/cache/cache_ops": "services.subproc.track(pid, prog_file, task_scope)",
     "feature/cache/comic_open": "services.subproc.track(pid",
     "feature/cache/comic_open_prefetch": "services.subproc.track(pid",
-    "feature/cache/download": "services.subproc.track(pid)",
-    "panels/feedback": "Subproc.track(pid)",
+    "feature/cache/download": "services.subproc.track(pid, prog_file, task_scope)",
+    "panels/feedback": "Subproc.track(pid, nil, scope)",
     "session/bg_cache": "scope._cleanups",
     "session/open_book": "L.add_cleanup(scope",
     "session/prefetch": "L.add_cleanup(book_scope",
@@ -102,43 +106,64 @@ local Err = require("xread.core.err")
 L.attach({ Timer, Poll, Subproc, Async })
 L.acquire("app", "app")
 local home = L.open("home", "home")
-local fired, cleaned, ticked, async_cb = 0, 0, 0, 0
-Timer.after("auto.timer", 1, function() fired = fired + 1 end)
-assert(#scheduled == 1, "Timer 未自动绑定当前 scope")
-local stale_task = scheduled[1].fn
-L.add_cleanup(nil, function() cleaned = cleaned + 1 end)
-Poll.every(0.2, function() return true end)
-assert(#scheduled == 2, "Poll 未自动绑定当前 scope")
-L.next_tick(function() ticked = ticked + 1 end)
-Err.next_tick(function() ticked = ticked + 1 end)
-assert(#ticks == 2, "nextTick 未进入生命周期队列")
-assert(Subproc.track(4321) ~= nil, "Subproc.track 未登记")
-Async.get("", {}, function() async_cb = async_cb + 1 end)
-assert(#ticks == 3, "AsyncHttp nextTick 未绑定 scope")
-local book = L.open("book", "book")
-Subproc.watch(5555, { path = "/tmp/xread_missing_299", interval = 0.1, timeout = 1, on_result = function() end })
+local book = L.open("book", "book")  -- 故意让 book.id > home.id，验证不再选最大 id
+assert(L.current_scope == nil, "仍暴露 current_scope 隐式入口")
+assert(L.resolve(nil) == nil, "resolve(nil) 必须返回 nil")
+
+-- 隐式调用必须被拒绝并计数
+local missing0 = L.stats().missing_scope
+Timer.after("implicit.timer", 1, function() end); assert(#scheduled == 0, "无 scope Timer 仍被调度")
+Poll.every(0.2, function() return true end); assert(#scheduled == 0, "无 scope Poll 仍被调度")
+L.add_cleanup(nil, function() end)
+assert(L.stats().missing_scope >= missing0 + 2, "缺 scope 未计入 missing_scope")
+
+local fired, cleaned, ticked, async_cb, book_fired = 0, 0, 0, 0, 0
+-- home 任务在 book(max id) 存活时仍显式绑定 home
+Timer.after("home.timer", 1, function() fired = fired + 1 end, home)
+assert(#scheduled == 1, "显式 home Timer 未调度")
+local stale_home_task = scheduled[1].fn
+L.add_cleanup(home, function() cleaned = cleaned + 1 end)
+Poll.every(0.2, function() return true end, 0.2, home)
+assert(#scheduled == 2, "显式 home Poll 未调度")
+L.next_tick(function() ticked = ticked + 1 end, home)
+Err.next_tick(function() ticked = ticked + 1 end, home)
+assert(#ticks == 2, "显式 nextTick 未进入生命周期队列")
+assert(Subproc.track(4321, nil, home) ~= nil, "显式 Subproc.track 未登记")
+local req1 = Async.get("", { scope = home }, function() async_cb = async_cb + 1 end)
+assert(#ticks == 3, "AsyncHttp 显式 scope 未进入生命周期队列")
+local req_missing = Async.get("", {}, function() async_cb = async_cb + 1 end)
+assert(req_missing.cancelled == true, "AsyncHttp 缺 scope 未 fail-closed")
+Subproc.watch(5555, { scope = book, path = "/tmp/xread_missing_299", interval = 0.1, timeout = 1, on_result = function() end })
 assert(#killed == 0, "watch 在 scope 存活时不应终止进程")
+
+-- 关闭非归属 book：home 任务和 4321 不受影响
+L.close(book, "test")
+assert(cleaned == 0, "关闭 book 误清理 home cleanup")
+assert(#killed == 1 and killed[1] == 5555, "关闭 book 未清理 book 的 watch")
+scheduled[1].fn()
+assert(fired == 1, "关闭非归属 scope 误取消 home Timer")
+
+-- 关闭归属 home：迟到回调被丢弃，cleanup 和 track/watch 清理执行
 L.close(home, "test")
-assert(cleaned == 1, "add_cleanup 未自动绑定当前 scope")
-assert(killed[1] == 4321, "Subproc.track 未在 scope 关闭时终止 pid")
-stale_task()
+assert(cleaned == 1, "显式 add_cleanup 未在归属 scope 关闭时执行")
+assert(killed[2] == 4321, "Subproc.track 未在归属 scope 关闭时终止 pid")
+stale_home_task()
 for _, fn in ipairs(ticks) do fn() end
-assert(fired == 0, "关闭后 Timer 回调仍执行")
+assert(fired == 1, "关闭后 Timer 回调仍执行")
 assert(ticked == 0, "关闭后 nextTick 回调仍执行")
 assert(async_cb == 0, "关闭后 AsyncHttp 回调仍执行")
-assert(L.stats().skipped >= 2, "迟到回调未计入 skipped")
-L.close(book, "test")
-assert(killed[2] == 5555, "Subproc.watch 未默认绑定 scope 清理")
+assert(L.stats().skipped >= 3, "迟到回调未计入 skipped")
+
 local before = #scheduled
 L.suspend("sleep")
-Timer.after("after.suspend", 1, function() fired = fired + 1 end)
-Poll.every(0.2, function() return true end)
+Timer.after("after.suspend", 1, function() fired = fired + 1 end, L.current("app"))
+Poll.every(0.2, function() return true end, 0.2, L.current("app"))
 assert(#scheduled == before, "suspend 后仍在调度异步任务")
 assert(L.current("app") == nil, "suspend 未关闭 app scope")
 L.resume()
 assert(L.current("app") ~= nil, "resume 未恢复 app scope")
-Timer.after("after.resume", 1, function() fired = fired + 1 end)
-assert(#scheduled == before + 1, "resume 后 Timer 不可用")
+Timer.after("after.resume", 1, function() fired = fired + 1 end, L.current("app"))
+assert(#scheduled == before + 1, "resume 后显式 app Timer 不可用")
 print("async_lifecycle_unit=PASS")
 LUAINNER
 ( cd "$PLUGIN_SRC" && /opt/koreader/lib/koreader/luajit "$LTMP" ) || fail "异步生命周期运行单测未通过"

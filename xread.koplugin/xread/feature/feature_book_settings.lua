@@ -172,7 +172,7 @@ function M.setup(env)
             SHARED.services.feedback.showInfo(self, _("简繁切换失败，重新打开本章后生效"))
             return
         end
-        SHARED.services.lifecycle.next_tick(function() hotReload(ui, SHARED.session.txt_path) end)
+        SHARED.services.lifecycle.next_tick(function() hotReload(ui, SHARED.session.txt_path) end, SHARED.services.lifecycle.app())
     end
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
     require("xread.panels.book_settings_panel").setup(env)

@@ -159,7 +159,7 @@ function M.setup(env)
             guard(function() api.refreshReaderChrome(self) end)
         end
         self._page_chrome_task = task
-        Timer.after(Timer.key_for(self, "page_chrome"), 0.3, task)
+        Timer.after(Timer.key_for(self, "page_chrome"), 0.3, task, Timer.book_scope())
     end
     -- 按当前页码重算「第 N / M 章」和章节名，刷新正文工具栏 + 底栏。 原来只有 onReaderReady（打开/跳章）时刷一次，正常翻页跨章后一直是旧章节名。
     api.refreshReaderChrome = function(self, retry)
@@ -193,7 +193,7 @@ function M.setup(env)
                 end
                 Timer.fire("reader_page", 0.4, function()
                     guard(function() api.refreshReaderChrome(self, retry + 1) end)
-                end)
+                end, Timer.book_scope())
             end
         end
         if Autotest.enabled() and idx then
@@ -404,7 +404,7 @@ function M.setup(env)
         -- ReaderFooter 原生绘制；这里只做章节名/进度的常规校正， 短延迟 0.15s 仅用于等文档就绪，不再人为拖到正文 settle 之后。
         Timer.fire("reader_page", 0.15, function()
             guard(function() api.refreshReaderChrome(self) end)
-        end)
+        end, Timer.book_scope())
     end
 end
 return M

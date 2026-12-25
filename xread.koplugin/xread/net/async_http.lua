@@ -32,7 +32,7 @@ end
 function Async.get(url, opts, callback)
     opts = opts or {}
     local timeout = tonumber(opts.timeout) or Async.DEFAULT_TIMEOUT
-    local scope = LC and LC.resolve(opts.scope) or opts.scope
+    local scope = LC and LC.require(opts.scope, "async_http.get") or opts.scope
     local done, req, entry = false, {}, nil
     if (LC and not scope) or (scope and not scope.alive) then
         req.cancelled, done = true, true

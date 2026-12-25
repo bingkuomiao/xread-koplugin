@@ -36,7 +36,7 @@ function M._mark_dirty(self, kind, previous_region)
         if not self._miu_occluded_dirty_task then
             local task
             task=function()
-                if self._miu_closed or self._miu_occluded_dirty_task~=task then return end
+                if self._miu_occluded_dirty_task~=task then return end
                 self._miu_occluded_dirty_task=nil
                 -- 0.6.267（#2）：还被遮挡（例如书架仍盖在上面）就别再排下一次重试，
                 -- 否则整个书架会话每 0.35s 空转一次；揭开时由 returnToHome 显式重绘。
@@ -47,7 +47,7 @@ function M._mark_dirty(self, kind, previous_region)
                 self:_mark_dirty("page")
             end
             self._miu_occluded_dirty_task=task
-            Timer.after(Timer.key_for(self, "occluded"), .35, task)
+            Timer.after(Timer.key_for(self, "occluded"), .35, task, self._lifecycle_scope)
         end
         return
     end
@@ -80,7 +80,7 @@ function M._mark_dirty(self, kind, previous_region)
             -- full 补刷合并成一次，少一次黑闪；补刷本身保留以清残影。
             local clean_delay=math.max(.8, Memory.is_low() and CLEAN_REFRESH_DELAY_LOW or CLEAN_REFRESH_DELAY)
             local task=function()
-                if self._miu_closed then return end
+                if not self._lifecycle_scope or (package.loaded["xread.core.lifecycle"] and not package.loaded["xread.core.lifecycle"].alive(self._lifecycle_scope)) then return end
                 self._section_clean_refresh_task=nil
                 if self._miu_input_suspended==true or self._miu_device_suspended==true then return end
                 if foreground_over_home(self) then

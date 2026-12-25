@@ -434,7 +434,7 @@ function M.setup(env)
                 end
             end
             if to < pages then
-                Timer.after("quick.toc_scan", 0.05, function() scan(to + 1) end)
+                Timer.after("quick.toc_scan", 0.05, function() scan(to + 1) end, Timer.book_scope())
             elseif #items > 0 then
                 guard(function()
                     ui.toc.toc = items
@@ -446,7 +446,7 @@ function M.setup(env)
                 end)
             end
         end
-        Timer.after("quick.toc_scan", 1.5, function() scan(1) end)
+        Timer.after("quick.toc_scan", 1.5, function() scan(1) end, Timer.book_scope())
     end
     SHARED.services.reader_footer = api
     -- open_path / ui.document 都已清空再调用，避免换章窗口误伤。

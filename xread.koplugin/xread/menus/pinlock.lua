@@ -175,7 +175,7 @@ function M.setup(plugin)
         Timer.cancel(M.BOOT_TIMER)
         Timer.after(M.BOOT_TIMER, 0.35, function()
             if runtime.enabled and runtime.locked then Safe.safe(function() M.show_lock() end) end
-        end)
+        end, Timer.app_scope())
     end
 end
 M.valid_pin = function(pin) return State.valid_pin(pin) end; M.verify_pin = function(pin) return State.verify_pin(pin) end
@@ -206,14 +206,14 @@ local function arm_cooldown_timer()
         if rem > 0 then
             runtime.status = cooldown_text(rem)
             refresh_screen()
-            Timer.after(M.COOLDOWN_TIMER, 1, tick)
+            Timer.after(M.COOLDOWN_TIMER, 1, tick, Timer.app_scope())
         else
             runtime.status = ""
             refresh_screen()
         end
     end
     if M.cooldown_remaining() > 0 then
-        Timer.after(M.COOLDOWN_TIMER, 1, tick)
+        Timer.after(M.COOLDOWN_TIMER, 1, tick, Timer.app_scope())
     end
 end
 local function close_toasts()
@@ -252,7 +252,7 @@ local function create_screen(flow)
         status_text = runtime.status or " ", bg_bb = runtime.bg_bb,
         cancelable = flow.kind == "config",
         schedule_release = function(screen, key_btn, delay, fn)
-            Timer.after(Timer.key_for(key_btn, "press"), delay, fn)
+            Timer.after(Timer.key_for(key_btn, "press"), delay, fn, Timer.app_scope())
         end,
         cancel_release = function(screen, key_btn)
             Timer.cancel(Timer.key_for(key_btn, "press"))

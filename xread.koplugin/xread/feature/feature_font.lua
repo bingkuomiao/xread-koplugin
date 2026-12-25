@@ -54,7 +54,7 @@ function M.setup(env)
             Timer.fire("font", 0.2, function()
                 -- 文档可能已经被关掉/换掉，只在同一个 ui 上重试
                 if self.ui == ui then api.applyFontSizePref(self) end
-            end)
+            end, Timer.book_scope())
             return false
         end
         self._font_wait_tries = nil
@@ -77,7 +77,7 @@ function M.setup(env)
             Timer.fire("font", 0.15, function()
                 if self.ui ~= ui then return end
                 Safe.safe(function() ui:handleEvent(Event:new("UpdatePos")) end)
-            end)
+            end, Timer.book_scope())
         end)
         Plog.dlog("font_pref", "apply want=%s cur=%s ok=%s", tostring(want),
             tostring(cur), tostring(ok))

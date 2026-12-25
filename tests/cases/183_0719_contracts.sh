@@ -35,13 +35,13 @@ assert '_("连不上服务器")' not in be, "backend.lua 仍残留「连不上�
 # ---- 2 检查更新异步 + 具体原因 ----
 up = read("menus/update")
 jobs = read("menus/update_jobs")
-need(jobs, "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)", "缺少异步检查更新函数")
+need(jobs, "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest, scope)", "缺少异步检查更新函数")
 need(up, 'msg = _("正在检查更新…")', "检查更新没有即时进度提示")
 assert "function api.checkForUpdateInteractive(self)" in up, "缺少交互检查更新入口"
 i = up.index("function api.checkForUpdateInteractive(self)")
 body = up[i:i + 6000]
 need(body, "SHARED.services.backend.withBackend(self, ", "检查更新未走后端探活守卫")
-need(body, "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)", "检查更新未用子进程/超时包装")
+need(body, "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())", "检查更新未用子进程/超时包装")
 need(body, "box:setContent{", "检查更新结果卡未原地刷新")
 need(body, "SHARED.services.update.confirmUpdate(self, reuse_box)", "升级确认未复用检查更新卡片")
 # 0.7.67：检查中卡片即为三段式（带「取消」按钮），取消后晚到结果/失败不再另弹新窗
@@ -137,7 +137,7 @@ need(body, "guard(function() return self.client:getBookshelf() end)", "选择缓
 # ---- 8 更新安装与开书云同步异步化（0.7.19 第三轮） ----
 need(jobs, "function api.childApplyUpdate(plugin, manifest, progress_path, result_path, Shared)",
      "更新安装缺子进程入口")
-need(jobs, "function api.runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s, Shared)",
+need(jobs, "function api.runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s, Shared, scope)",
      "更新安装缺异步包装")
 need(jobs, "D.Subproc.watch(pid, {", "更新安装主线程未轮询子进程进度/结果")
 need(jobs, "D.Subproc.read(progress_path)", "更新安装主线程未读取子进程进度")

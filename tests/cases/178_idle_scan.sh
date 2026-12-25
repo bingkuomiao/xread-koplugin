@@ -143,7 +143,7 @@ assert "UIManager:getElapsedTimeSinceBoot()" in idle, "idle 没用 UIManager 单
 assert "scheduleIn" not in idle, "idle 不许裸用 scheduleIn（R5：不可撤、抛错会冒到 _checkTasks）"
 assert "since[key] = since[key] or clock()" in idle, "同键重排会重置 max_wait 起算点"
 assert "function M.due(quiet_s, waited_s, opts)" in idle, "缺 due 纯判定"
-assert "Timer.after(key, step, tick)" in idle, "重排未走 core/timer"
+assert "Timer.after(key, step, tick, scope)" in idle, "重排未走 core/timer"
 
 ch = __import__("xread_contract").resolve_path("cache/chapter_cache", root).read_text(encoding="utf-8")
 assert 'Idle.schedule("chapter_cache.gc"' in ch, "gcSoon 未走空闲调度"

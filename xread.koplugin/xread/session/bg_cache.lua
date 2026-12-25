@@ -261,7 +261,7 @@ bgStep = function()
                 SHARED.session.doc_last = SHARED.session.file_last
             end
             local ui = SHARED.runtime.ui
-            Timer.next_tick(function() hotReload(ui, job.path) end)
+            Timer.next_tick(function() hotReload(ui, job.path) end, Timer.book_scope())
         end
         if job.next > job.last then
             if job.on_done then Safe.safe(job.on_done, job) end
@@ -325,7 +325,7 @@ bgStep = function()
             SHARED.session.doc_last = SHARED.session.file_last
         end
         local ui = SHARED.runtime.ui
-        Timer.next_tick(function() hotReload(ui, job.path) end)
+        Timer.next_tick(function() hotReload(ui, job.path) end, Timer.book_scope())
     end
     if done or job.next > job.last then
         if job.on_done then Safe.safe(job.on_done, job) end

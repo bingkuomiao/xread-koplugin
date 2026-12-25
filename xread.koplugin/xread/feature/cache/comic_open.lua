@@ -197,7 +197,7 @@ function M.setup(env)
         if cur == tonumber(index) then
             Timer.fire("cache.comic", 30, function()
                 api.extendIfNeeded(self, book, chapters, index, attempt + 1)
-            end)
+            end, Timer.book_scope())
             return
         end
         Plog.dlog("comic_extend", "rebuild index=%d attempt=%d", index, attempt)

@@ -112,7 +112,7 @@ function M.setup(env)
                             -- 之前连通过、这次却连不上：给一次不遮挡的软提示。
                             if not ok then SHARED.services.backend.notifyBackendSoftDownOnce(self) end
                         end
-                        if LC and LC.bind then on_probe = LC.bind(hscope, on_probe) end; BackendProbe.check(probe_addr, 2.5, on_probe)
+                        if LC and LC.bind then on_probe = LC.bind(hscope, on_probe) end; BackendProbe.check(probe_addr, 2.5, on_probe, hscope)
                     end
                 else
                     -- 首页刚起来时顶栏可能还挂着转场/遮罩，这一轮先跳过。

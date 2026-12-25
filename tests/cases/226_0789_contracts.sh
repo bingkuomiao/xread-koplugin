@@ -96,8 +96,9 @@ cat > "$LUA_TEST" <<'LUA'
 local plugin_root = assert(arg[1])
 local timer_tasks = {}
 local fake_timer = {
-    after = function(key, delay, fn) timer_tasks[key] = { delay = delay, fn = fn }; return key end,
+    after = function(key, delay, fn, scope) timer_tasks[key] = { delay = delay, fn = fn, scope = scope }; return key end,
     cancel = function(key) timer_tasks[key] = nil end,
+    app_scope = function() return nil end,
 }
 local gsettings = { data = {} }
 function gsettings:has(k) return self.data[k] ~= nil end

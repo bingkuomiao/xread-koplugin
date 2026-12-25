@@ -146,7 +146,7 @@ function M.setup(env)
                 SHARED.services.backend.runQuiet(owner, function()
                     SHARED.services.open_chapter.openAtChapter(owner, SHARED.session.book, SHARED.session.chapters, target, nil, "end")
                 end)
-            end)
+            end, Timer.book_scope())
             return true
         end
     end
@@ -190,25 +190,25 @@ function M.setup(env)
                     tostring(index), tostring(mode))
             end
         end
-        Timer.next_tick(function() check("tick") end)
-        Timer.fire("landing", 0.25, function() check("0.25s") end)
-        Timer.fire("landing", 0.60, function() check("0.6s") end)
-        Timer.fire("landing", 1.00, function() check("1.0s") end)
+        Timer.next_tick(function() check("tick") end, Timer.book_scope())
+        Timer.fire("landing", 0.25, function() check("0.25s") end, Timer.book_scope())
+        Timer.fire("landing", 0.60, function() check("0.6s") end, Timer.book_scope())
+        Timer.fire("landing", 1.00, function() check("1.0s") end, Timer.book_scope())
         -- 20:02:27）。跨章连滑往往比 1.25s 长，所以章末落点的锁窗口放宽到 2.4s，期间每个翻页事件都钉回页末。
         -- 章首落点（mode=start）只需要盖住「换包瞬间那一下」，锁久了会让用户刚到章首 想往前翻却点不动，因此保持 1.2s。
         local hold = (mode == "end") and 2.40 or 1.20
         if hold >= 1.50 then
-            Timer.fire("landing", 1.50, function() check("1.5s") end)
+            Timer.fire("landing", 1.50, function() check("1.5s") end, Timer.book_scope())
         end
         if hold >= 2.00 then
-            Timer.fire("landing", 2.00, function() check("2.0s") end)
+            Timer.fire("landing", 2.00, function() check("2.0s") end, Timer.book_scope())
         end
         Timer.fire("landing", hold, function()
             if SHARED.tasks._comic_land_gen == gen then
                 SHARED.tasks._comic_land_lock = nil
                 if Autotest.enabled() then Autotest.log("comic_land unlock") end
             end
-        end)
+        end, Timer.book_scope())
     end
     -- 若拼进了后续章节，TOC 第 2 条的起始页 -1 即为本章最后一页；只有一章时用总页数。 在新文档 after_open 回调里调用，必要时延后到下一 tick 让 TOC/布局稳定。
     function api._landingAtChapterEnd(self, index)
@@ -270,13 +270,13 @@ function M.setup(env)
         -- 后、真正重绘前）同步跳一次，首帧就是目标页；原先的 nextTick/延后补跳保留作兜底。 小说 TOC 可能还没建好，仍只走 nextTick。
         if type(SHARED.session.comic_layout) == "table" and #SHARED.session.comic_layout > 0 then
             guard(jump)
-            Timer.fire("landing", 0.5, function() guard(jump) end)
+            Timer.fire("landing", 0.5, function() guard(jump) end, Timer.book_scope())
         else
             -- 停在首页。 实测 117 有一轮反向跨章落到 1/19（应落 6）。补几次幂等重试等 TOC 就绪。
-            Timer.next_tick(jump)
-            Timer.fire("landing", 1.0, function() if not settled then guard(jump) end end)
-            Timer.fire("landing", 1.8, function() if not settled then guard(jump) end end)
-            Timer.fire("landing", 2.6, function() if not settled then guard(jump) end end)
+            Timer.next_tick(jump, Timer.book_scope())
+            Timer.fire("landing", 1.0, function() if not settled then guard(jump) end end, Timer.book_scope())
+            Timer.fire("landing", 1.8, function() if not settled then guard(jump) end end, Timer.book_scope())
+            Timer.fire("landing", 2.6, function() if not settled then guard(jump) end end, Timer.book_scope())
         end
     end
     -- 目录点第 300 章时新文档若是以前读过（或恰好继承了大页码），会落在该文件 的旧页码上（实测 300 文件落到 58/58），pageChapterIndex 顺着页码算出 304
@@ -322,12 +322,12 @@ function M.setup(env)
         end
         if type(SHARED.session.comic_layout) == "table" and #SHARED.session.comic_layout > 0 then
             guard(jump)
-            Timer.fire("landing", 0.5, function() guard(jump) end)
+            Timer.fire("landing", 0.5, function() guard(jump) end, Timer.book_scope())
         else
-            Timer.next_tick(jump)
+            Timer.next_tick(jump, Timer.book_scope())
         end
         -- TOC 可能比首帧晚一拍建好，1.0s 后再对一次（幂等）
-        Timer.fire("landing", 1.0, function() guard(jump) end)
+        Timer.fire("landing", 1.0, function() guard(jump) end, Timer.book_scope())
     end
     SHARED.services.comic_landing = api
 end

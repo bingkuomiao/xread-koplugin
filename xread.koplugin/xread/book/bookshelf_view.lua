@@ -88,7 +88,7 @@ function M.setup(env)
         Timer.fire("bookshelf", 0, function()
             Perf.mark("shelf_painted")
             Perf.phase("shelf_idle")
-        end)
+        end, Timer.app_scope())
     end
     function api.openShelf(self)
         if not (self.ui and self.ui.document) then

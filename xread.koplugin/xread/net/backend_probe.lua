@@ -43,7 +43,7 @@ end
 --- 非阻塞探测
 -- @param address string 后端地址（http://host:port） @param timeout number 探测超时秒数（默认 2.5）
 -- @param callback function(ok:boolean, reason:string) 结果回调（一定在主线程）
-function Probe.check(address, timeout, callback)
+function Probe.check(address, timeout, callback, scope)
     timeout = tonumber(timeout) or Probe.DEFAULT_TIMEOUT
     local host, port = Probe.parse(address)
     local done = false
@@ -84,6 +84,7 @@ function Probe.check(address, timeout, callback)
         return
     end
     Subproc.watch(pid, {
+        scope = scope,
         path = path, interval = .12, first = .1, timeout = timeout + 1.2,
         exit_reason = "探测进程无响应", timeout_reason = "连接超时",
         on_result = function(text)

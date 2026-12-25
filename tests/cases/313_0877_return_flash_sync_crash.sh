@@ -17,7 +17,7 @@ def read(rel): return C.read_text(rel, plugin)
 tm = read("menus/test")
 assert "local Shared = env.SHARED" in tm, "menus/test 未捕获 Shared"
 assert not re.search(r"(?<![.\w])SHARED\b", tm), "menus/test 仍有未定义全局 SHARED"
-assert "Shared.services.lifecycle.next_tick(function() Shared.services.menu_entries.syncWallpapers(self) end)" in tm, "维护同步回调未改为 Shared"
+assert "Shared.services.lifecycle.next_tick(function() Shared.services.menu_entries.syncWallpapers(self) end, Shared.services.lifecycle.app())" in tm, "维护同步回调未改为 Shared"
 
 # 2) 工具栏首页直返：夜间稳态不得再强制 full；resume_mode 只取 home_transition_mode
 tb = read("uikit/reader_toolbar")

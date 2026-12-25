@@ -220,7 +220,7 @@ function Toolbar:updateFromOptions(opts)
     self.closed=false
     self.action_locked=false
     self._controls_ready=false
-    Timer.next_tick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end)
+    Timer.next_tick(function() if not self.closed and live_toolbar==self then self._controls_ready=true end end, Timer.book_scope())
     self.pending_action=nil
     local header=type(opts.header)=="table" and opts.header or {}
     local text_changed=false
@@ -308,10 +308,10 @@ function Toolbar:onShow()
     self._swallow_dismiss=true
     Timer.after(Timer.key_for(self, "swallow_dismiss"), 0.6, function()
         if not self.closed then self._swallow_dismiss=false end
-    end)
+    end, Timer.book_scope())
     Timer.next_tick(function()
         if not self.closed and live_toolbar==self then self._controls_ready=true end
-    end)
+    end, Timer.book_scope())
     Repaint.setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
 end
 function Toolbar:onCloseWidget()

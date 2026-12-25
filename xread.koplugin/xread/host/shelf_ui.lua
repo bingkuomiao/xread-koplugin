@@ -155,7 +155,7 @@ function api.showBookCatalog(self, book, cover_path, page)
                 if self._opening_book or SHARED.session.open_path then return end
                 if SHARED.services.feedback.uiHasOverlay(self) then return end
                 SHARED.services.cover._fetchCoverAsync(self, book, layout.cover_w, layout.cover_h, nil)
-            end)
+            end, Timer.app_scope())
         end
     end
     SHARED.services.backend.runQuiet(self, function()

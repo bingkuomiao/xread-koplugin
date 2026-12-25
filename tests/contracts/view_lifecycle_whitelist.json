@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "policy": {
+    "allowed_reasons": [
+      "window_identity",
+      "close_idempotency"
+    ],
+    "description": "局部 _closed/_miu_closed 仅允许用于窗口身份判断或关闭幂等，不得作为异步迟到回调拦截；异步取消必须使用 Lifecycle.bind/add_cleanup/Timer 显式 scope。"
+  },
+  "total": 81,
+  "files": {
+    "xread/book/bookshelf_view.lua": {
+      "count": 2,
+      "reason": "window_identity"
+    },
+    "xread/book/catalog_view.lua": {
+      "count": 3,
+      "reason": "close_idempotency"
+    },
+    "xread/book/catalog_view_pages.lua": {
+      "count": 1,
+      "reason": "close_idempotency"
+    },
+    "xread/book/reading_stats.lua": {
+      "count": 2,
+      "reason": "close_idempotency"
+    },
+    "xread/cache/chapter_state.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
+    "xread/feature/cache/remove.lua": {
+      "count": 2,
+      "reason": "window_identity"
+    },
+    "xread/feature/feature_home.lua": {
+      "count": 8,
+      "reason": "window_identity"
+    },
+    "xread/home/home_screen.lua": {
+      "count": 5,
+      "reason": "window_identity"
+    },
+    "xread/home/home_ticker.lua": {
+      "count": 3,
+      "reason": "window_identity"
+    },
+    "xread/home/home_view.lua": {
+      "count": 10,
+      "reason": "close_idempotency"
+    },
+    "xread/host/catalog.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
+    "xread/host/shelf_ui.lua": {
+      "count": 6,
+      "reason": "window_identity"
+    },
+    "xread/menus/autosleep.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
+    "xread/menus/test.lua": {
+      "count": 3,
+      "reason": "window_identity"
+    },
+    "xread/menus/update.lua": {
+      "count": 6,
+      "reason": "window_identity"
+    },
+    "xread/menus/update_about.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
+    "xread/panels/info_panel.lua": {
+      "count": 2,
+      "reason": "window_identity"
+    },
+    "xread/panels/more_panel.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
+    "xread/quick/close.lua": {
+      "count": 3,
+      "reason": "window_identity"
+    },
+    "xread/quick/local_books.lua": {
+      "count": 2,
+      "reason": "window_identity"
+    },
+    "xread/quick/reading_ops.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
+    "xread/session/open_book.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
+    "xread/uikit/dialog_card.lua": {
+      "count": 3,
+      "reason": "close_idempotency"
+    },
+    "xread/uikit/full_shelf_view.lua": {
+      "count": 7,
+      "reason": "close_idempotency"
+    },
+    "xread/uikit/overlay.lua": {
+      "count": 3,
+      "reason": "close_idempotency"
+    },
+    "xread/uikit/skeleton.lua": {
+      "count": 3,
+      "reason": "close_idempotency"
+    }
+  }
+}

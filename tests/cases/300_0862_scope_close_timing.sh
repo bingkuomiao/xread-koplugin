@@ -20,7 +20,7 @@ for token in ("LC.open(\"catalog\", \"catalog\", \"book\")",
 
 view = read("book/catalog_view")
 assert "self.lifecycle.add_cleanup(self.lifecycle_scope, function() self._closed = true end)" in view, "目录视图未绑定 scope cleanup"
-assert "if self._closed then return end" in view, "目录视图关闭后未短路"
+assert "if self._closed then return end" not in view, "目录视图回调仍依赖局部 closed guard"
 assert "on_lifecycle_close" in view and "not self._lifecycle_closed" in view, "目录视图关闭回调缺少一次性保护"
 
 pages = read("book/catalog_view_pages")
@@ -72,7 +72,7 @@ local book = L.open("book", "book")
 local catalog = L.open("catalog", "catalog", book)
 local catalog_closed, catalog_fired = false, 0
 L.add_cleanup(catalog, function() catalog_closed = true end)
-Timer.after("catalog.tick", 1, function() catalog_fired = catalog_fired + 1 end)
+Timer.after("catalog.tick", 1, function() catalog_fired = catalog_fired + 1 end, catalog)
 local stale_tick = scheduled[#scheduled].fn
 L.close(catalog, "catalog_close")
 assert(catalog_closed == true, "catalog cleanup 未执行")
@@ -84,7 +84,7 @@ assert(catalog_fired == 0, "catalog 关闭后 tick 仍触发")
 assert(#scheduled == before, "catalog 关闭后定时器未撤销")
 
 local book_fired = 0
-Timer.after("book.timer", 1, function() book_fired = book_fired + 1 end)
+Timer.after("book.timer", 1, function() book_fired = book_fired + 1 end, book)
 local book_timer = scheduled[#scheduled].fn
 assert(#scheduled == before + 1, "book scope Timer 未调度")
 book_timer()

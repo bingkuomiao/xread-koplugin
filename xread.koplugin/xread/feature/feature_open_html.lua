@@ -20,6 +20,7 @@ function M.open(ctx, self, path, after_open)
     local autotest_now, wallClock, guard = ctx.autotest_now, ctx.wallClock, ctx.guard
     Perf.begin("reader_open")
     -- 连点跳章时后一次必须接管前一次。
+    local open_scope = Timer.app_scope()
     local open_gen = (self._open_gen or 0) + 1
     self._open_gen = open_gen
     self._open_retry = 0
@@ -59,7 +60,7 @@ function M.open(ctx, self, path, after_open)
             if SHARED.tasks.footer_gate then Plog.dlogd("footer_gate", "off gen=%d after=6.5s", gate_gen) end
             SHARED.tasks.footer_gate = nil
         end
-    end)
+    end, open_scope)
     local ReaderUI = require("apps/reader/readerui")
     -- 前向声明：resumeAndThen 的重试分支要用到它（真正赋值在下面 show 之前）
     local wrapped_after_open
@@ -70,7 +71,7 @@ function M.open(ctx, self, path, after_open)
         local gate = self._open_cloud_gate
         if gate and gate.active then
             if not gate.resolved and gate.now_ms and gate.now_ms() < gate.deadline then
-                Timer.fire("open_html", 0.05, function() guard(resumeAndThen) end)
+                Timer.fire("open_html", 0.05, function() guard(resumeAndThen) end, open_scope)
                 return
             end
             gate.active = false
@@ -117,7 +118,7 @@ function M.open(ctx, self, path, after_open)
                 local watch = { base = Repaint.screen_fingerprint(), skipped = 0, fired = 0 }
                 Repaint.full_if_changed("reader.switch.settle1", 0.35, watch)
                 Repaint.full_if_changed("reader.switch.settle2", 1.1, watch)
-            end)
+            end, open_scope)
         end
         -- 让「新页码」第一次出现在屏幕上时，一定与正文的整屏刷同一帧。
         Timer.fire("open_html", 1.15, function()
@@ -127,7 +128,7 @@ function M.open(ctx, self, path, after_open)
                 end
                 SHARED.tasks.footer_gate = nil
             end
-        end)
+        end, open_scope)
         -- 那帧是为「页脚文本更新了但像素没刷」打的补丁；现在落点重算会显式
         -- setDirty(footer,"ui")，换文档也有 settle1/2 两帧整屏，这一帧纯多余，
         -- 只会在换章后多闪一次。
@@ -150,7 +151,7 @@ function M.open(ctx, self, path, after_open)
                         i2:switchDocument(path, true, wrapped_after_open)
                     end
                 end)
-            end)
+            end, open_scope)
             return
         end
         -- 两者不一致 = 屏上是旧文档而记账已是新章，页脚从此会一直错章。
@@ -171,7 +172,7 @@ function M.open(ctx, self, path, after_open)
                     ui.toc:onUpdateToc()
                 end
             end)
-        end)
+        end, open_scope)
     end
     -- 根因：after_open 在 ReaderUI:init 里触发（readerui.lua:526），早于 UIManager:show(reader)。
     -- 旧代码固定 0.12s 后恢复重绘；KPW3 等慢设备上 crengine 渲染 + show 可能超过 0.12s，
@@ -179,7 +180,6 @@ function M.open(ctx, self, path, after_open)
     -- 用户再点一下触发重绘才显示正文。
     -- 正解：冻结期间 reader 仍会正常 show 进栈（只是 setDirty 被 NOP 不重绘），
     -- 轮询窗口栈确认「新 reader 已 show 且是当前文档」后再恢复重绘并全刷，画的一定是正文。
-    -- 3s / 60 次兜底（早于 watchdog 6s），避免极慢设备卡死。
     local resume_tries = 0
     local function waitReaderShown()
         local inst = ReaderUI.instance
@@ -197,17 +197,14 @@ function M.open(ctx, self, path, after_open)
             guard(function() SHARED.services.mem_guard.guard(self, "open") end)
             resumeAndThen()
         else
-            Timer.fire("open_html", 0.05, waitReaderShown)
+            Timer.fire("open_html", 0.05, waitReaderShown, open_scope)
         end
     end
     wrapped_after_open = function()
-        -- after_open 触发时新 reader 尚未 show，延后到下一 tick 开始轮询窗口栈
-        Timer.next_tick(waitReaderShown)
+        Timer.next_tick(waitReaderShown, open_scope)
     end
     Timer.next_tick(function()
         local tries = 0
-        -- 仅当当前没有其它 suspend 在跑时由我们冻结；重绘恢复交给 resumeAndThen。
-        -- 失败导致冻结 + settle 全是死代码）；Repaint.suspend_render 内部自带 watchdog。
         freeze_gen = Repaint.suspend_render(6)
         owned_freeze = (freeze_gen ~= nil)
         local function doOpen()
@@ -215,14 +212,10 @@ function M.open(ctx, self, path, after_open)
             local active = Context.reader() or (self.ui and self.ui.document and self.ui) or nil
             if active then
                 self._opening_book = false
-                -- 同一路径重复打开时 KOReader/crengine 可能认为"文件没变"而不真正重载，
-                -- 表现就是点同一本书同一章「没反应」。touch 一下 mtime 强制失效。
                 if active.document.file == path then
                     local tf = io.open(path, "a")
                     if tf then tf:close() end
                 end
-                -- nextTick 任务里，异常会冒到 _checkTasks/run，KOReader 会弹
-                -- 「格式不支持」并拆掉阅读器 —— 一个坏包就把用户踢出整本书。
                 local ok_switch = Safe.safe(function()
                     active:switchDocument(path, true, wrapped_after_open)
                 end)
@@ -250,11 +243,8 @@ function M.open(ctx, self, path, after_open)
                 end
                 return
             end
-            -- 刚从阅读返回时旧 ReaderUI 可能还在拆除中，立即 showReader 会静默失败
-            -- （表现为返回后点同一本书没反应、过一会儿才行）。
-            -- 拆不完就交给 showReader 自己收尾（它会先 closing reader 再建新的）。
             if ReaderUI.instance ~= nil and tries < 6 then
-                Timer.fire("open_html", 0.1, function() guard(doOpen) end)
+                Timer.fire("open_html", 0.1, function() guard(doOpen) end, open_scope)
                 return
             end
             self._opening_book = false
@@ -262,7 +252,6 @@ function M.open(ctx, self, path, after_open)
                 tostring(path and path:match("[^/\\]+$")), tries)
             Plog.tlogd("open.show", "path=show waited=%d cost_ms=%d", tries,
                 math.floor(((Trace.open_trace_t0 and (wallClock() - Trace.open_trace_t0)) or 0) * 1000))
-            -- showReader 的 after_open_callback 是第 5 参（readerui.lua:616）。
             guard(function() ReaderUI:showReader(path, nil, true, nil, wrapped_after_open) end)
             Perf.finish("reader_open", "show")
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
@@ -271,6 +260,6 @@ function M.open(ctx, self, path, after_open)
             end
         end
         guard(doOpen)
-    end)
+    end, open_scope)
 end
 return M

@@ -1,12 +1,12 @@
--- xread/core/timer.lua — 统一 Timer 出口；未显式传 scope 时由生命周期协议自动解析。
+-- xread/core/timer.lua — 统一 Timer 出口；必须显式传 scope，不再猜测当前 scope。
 local UIManager = require("ui/uimanager")
 local Err = require("xread.core.err")
 local Safe = Err.scope("timer")
 local M = {}
 local LC
 function M.set_lifecycle(lc) LC = lc end
-local function resolve(scope)
-    if LC then return LC.resolve(scope) end
+local function resolve(scope, tag)
+    if LC then return LC.require(scope, tag or "timer") end
     if scope and scope.alive then return scope end
     if scope == nil then return nil end
 end
@@ -14,8 +14,9 @@ local tasks, entries = {}, {}
 local function schedule_in(delay, task) UIManager:scheduleIn(delay, task) end
 function M.after(key, delay, fn, scope)
     local managed = LC ~= nil
-    scope = resolve(scope)
-    if (managed and not scope) or (scope and not scope.alive) then return end
+    scope = resolve(scope, "timer.after")
+    if managed and not scope then return end
+    if scope and not scope.alive then return end
     if managed and type(fn) == "function" then fn = LC.bind(scope, fn) end
     key = tostring(key)
     if scope then key = tostring(scope.prefix or "") .. key end
@@ -63,6 +64,14 @@ function M.next_tick(fn, scope)
 end
 function M.app_scope()
     return LC and LC.current("app") or nil
+end
+function M.book_scope()
+    if not LC then return nil end
+    return LC.current("book") or LC.app()
+end
+function M.home_scope()
+    if not LC then return nil end
+    return LC.current("home") or LC.app()
 end
 local next_obj_id = 0
 function M.key_for(obj, tag)

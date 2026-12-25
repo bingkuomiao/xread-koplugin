@@ -40,7 +40,7 @@ local function reapSubProcessAsync(pid, tries)
         Err.safe("misc", "main.subproc.kill3", nil, ffiutil.terminateSubProcess, pid)
         return
     end
-    Timer.fire("reap", 0.5, function() reapSubProcessAsync(pid, tries) end)
+    Timer.fire("reap", 0.5, function() reapSubProcessAsync(pid, tries) end, Timer.app_scope())
 end
 local function display_address(addr)
     -- core 层保持纯归一化，不反向 require net/backend。
@@ -445,7 +445,7 @@ local function hotReload(ui, path, on_ok)
                 if Autotest.enabled() then
                     Autotest.logf("hot_reload_resume page=%s", tostring(resume_page))
                 end
-            end)
+            end, Timer.app_scope())
         end)
     end)
     SHARED.session.reloading = false
@@ -453,7 +453,7 @@ local function hotReload(ui, path, on_ok)
         logger.warn("xread hot reload failed:", tostring(err))
         Timer.after("local_util.reload_recover", 0.2, function()
             if UIManager._exit_code == nil then repaint().setDirty("all", "full") end
-        end)
+        end, Timer.app_scope())
     end
     return ok == true
 end

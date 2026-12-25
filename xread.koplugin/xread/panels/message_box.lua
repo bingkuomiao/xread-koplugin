@@ -88,7 +88,7 @@ function M.show(opts)
     if timeout and timeout > 0 then
         Timer.fire("message_box", timeout, function()
             if live == box then box:close() end
-        end)
+        end, Timer.app_scope())
     end
     return box
 end
@@ -136,7 +136,7 @@ function M.toast(text, timeout)
     if t > 0 then
         Timer.fire("message_box", t, function()
             if toast_live == box then M.closeToast() end
-        end)
+        end, Timer.app_scope())
     end
     return box
 end

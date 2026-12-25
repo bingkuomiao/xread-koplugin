@@ -28,6 +28,8 @@ function M.setup(env)
         local ctl_w = math.max(1, content_w - label_w)
         local seg_h = math.max(Screen:scaleBySize(28), row_h - Screen:scaleBySize(14))
         local dialog
+        local LC = Shared.services.lifecycle
+        local dialog_scope = LC and LC.open("modal:test_manage", "modal", LC.app())
         local level = LogApi.debugLogLevel()   -- "debug"|"normal"|"warn"|nil
         local test_running = false
         local test_gen = 0
@@ -308,6 +310,7 @@ function M.setup(env)
                 }
                 if pid then
                     Subproc.watch(pid, {
+                        scope = dialog_scope,
                         path = status_path, interval = .15, first = .1, timeout = 80,
                         exit_reason = _("导出进程异常退出"), timeout_reason = _("导出超时"),
                         on_result = function(text)
@@ -358,7 +361,7 @@ function M.setup(env)
             height = seg_h, active = false,
             callback = function()
                 Repaint.close(dialog)
-                Shared.services.lifecycle.next_tick(function() Shared.services.menu_entries.syncWallpapers(self) end)
+                Shared.services.lifecycle.next_tick(function() Shared.services.menu_entries.syncWallpapers(self) end, Shared.services.lifecycle.app())
             end,
         }
         local wall_row = MB.ctl_row(wall_label, wall_btn)
@@ -475,6 +478,7 @@ function M.setup(env)
             gap_top = pad,
             gap_bottom = 0,
             on_close = function()
+                if LC and dialog_scope then LC.close(dialog_scope, "dialog_close") end
                 Repaint.close(dialog)   -- 0.6.132：close 自带 full
             end,
         }

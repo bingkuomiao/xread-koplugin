@@ -9,8 +9,8 @@ local M = {}
 local seq = 0
 local LC
 function M.set_lifecycle(lc) LC = lc end
-local function resolve(scope)
-    if LC then return LC.resolve(scope) end
+local function resolve(scope, tag)
+    if LC then return LC.require(scope, tag or "subproc") end
     if scope and scope.alive then return scope end
     if scope == nil then return nil end
 end
@@ -87,14 +87,15 @@ end
 --- track(pid, path, scope)：把直接 fork 的子进程登记到生命周期 scope；关闭时终止/回收/清临时文件。
 function M.track(pid, path, scope)
     if type(pid) ~= "number" then return nil end
+    scope = resolve(scope, "subproc.track")
     return bind_cleanup(scope, pid, path)
 end
 -- 只等待 pid 退出的轻量轮询：供不写结果文件的后台任务复用；超时 kill 并回调 on_done。
 function M.watchPid(pid, opts)
     opts = opts or {}
-    local scope = resolve(opts.scope)
+    local scope = resolve(opts.scope, "subproc.watchPid")
     if LC and not scope then
-        bind_cleanup(nil, pid, nil)
+        bind_cleanup(nil, pid, opts.path)
         return
     end
     if scope and not scope.alive then return end
@@ -116,7 +117,8 @@ function M.watchPid(pid, opts)
     end, opts.first or interval, scope)
 end
 function M.watch(pid, opts)
-    local scope = resolve(opts.scope)
+    opts = opts or {}
+    local scope = resolve(opts.scope, "subproc.watch")
     if LC and not scope then
         bind_cleanup(nil, pid, opts.path)
         return

@@ -116,6 +116,7 @@ local function book_card(book, width, height, on_select, on_hold, opts)
         book.cover_path and 1 or 0, downloaded and 1 or 0))
     return card
 end
+local view_seq = 0
 local GridShelfWidget = InputContainer:extend{    name = "xread_full_shelf",
     _xread_owned = true,
     _xread_transient = true,
@@ -127,6 +128,7 @@ local GridShelfWidget = InputContainer:extend{    name = "xread_full_shelf",
     perpage = 16,
     _closed = false,
     _miu_closed = false,
+    _lifecycle_scope = nil,
 }
 function GridShelfWidget:_close()
     if self._closed then return true end
@@ -346,6 +348,11 @@ function GridShelfWidget:_build(keep_page)
     end
 end
 function GridShelfWidget:init()
+    local LC = package.loaded["xread.core.lifecycle"]
+    if LC and LC.app() then
+        view_seq = view_seq + 1
+        self._lifecycle_scope = LC.open("shelf:" .. tostring(view_seq), "shelf", LC.app())
+    end
     self._xread_home_occluder = true
     self._page_cache = {}
     self._page_clock = 0
@@ -411,11 +418,13 @@ function GridShelfWidget:onShow()
     -- 合并升级成整屏 full 黑闪）。
     self:_notify_page()
     if self.opts and self.opts.on_rendered then
-        Timer.after(Timer.key_for(self, "on_rendered"), 0, function() Safe.safe(self.opts.on_rendered, self) end)
+        Timer.after(Timer.key_for(self, "on_rendered"), 0, function() Safe.safe(self.opts.on_rendered, self) end, self._lifecycle_scope)
     end
 end
 function GridShelfWidget:onCloseWidget()
     self._miu_closed = true
+    local LC = package.loaded["xread.core.lifecycle"]
+    if LC and self._lifecycle_scope then LC.close(self._lifecycle_scope, "shelf_close") end
     self:_clear_page_cache()
     self._dimension_generation=(tonumber(self._dimension_generation) or 0)+1
     if self._dimension_task then Timer.cancel(Timer.key_for(self, "dimension")); self._dimension_task=nil end
@@ -435,7 +444,7 @@ function GridShelfWidget:_schedule_dimension_refresh()
     local last_w, last_h, stable, attempts = nil, nil, 0, 0
     local task
     task=function()
-        if self._miu_closed or self._dimension_task~=task or generation~=self._dimension_generation then return end
+        if self._dimension_task~=task or generation~=self._dimension_generation then return end
         attempts=attempts+1
         local sw,sh=Screen:getWidth(),Screen:getHeight()
         local rotation=Screen.getRotationMode and Screen:getRotationMode() or nil
@@ -447,18 +456,19 @@ function GridShelfWidget:_schedule_dimension_refresh()
             Repaint.setDirty(self,"full")
             return
         end
-        Timer.after(Timer.key_for(self, "dimension"), .08, task)
+        Timer.after(Timer.key_for(self, "dimension"), .08, task, self._lifecycle_scope)
     end
     self._dimension_task=task
-    Timer.after(Timer.key_for(self, "dimension"), .06, task)
+    Timer.after(Timer.key_for(self, "dimension"), .06, task, self._lifecycle_scope)
     return true
 end
 function GridShelfWidget:onScreenResize() return self:_schedule_dimension_refresh() end
 function GridShelfWidget:onRotation() return self:_schedule_dimension_refresh() end
 local FullShelfView = {}
 function FullShelfView.show(opts)
-    local view = GridShelfWidget:new{opts = opts or {}}
-    local mode = (opts and opts.refresh_mode) or Repaint.panel_mode()
+    opts = opts or {}
+    local view = GridShelfWidget:new{opts = opts}
+    local mode = opts.refresh_mode or Repaint.panel_mode()
     view._xread_refresh_mode = mode
     UIManager:show(view, mode)
     return view

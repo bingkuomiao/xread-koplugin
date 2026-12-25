@@ -74,9 +74,9 @@ assert "Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK"
 # ---- #4 检查更新失败要解释 ----
 up = read("menus/update")
 jobs = read("menus/update_jobs")
-assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)" in jobs, \
+assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest, scope)" in jobs, \
     "检查更新未走子进程异步（0.7.19：主线程同步会冻 UI）"
-assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)" in up, \
+assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())" in up, \
     "交互检查更新未接异步结果回调"
 about = read("menus/update_about")
 assert "error(tostring(rinfo or rmanifest), 0)" in (up + about), \

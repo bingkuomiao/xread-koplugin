@@ -175,7 +175,7 @@ local function loginAsync(plugin, address, username, password, cb)
         Subproc.writeAtomic(path, text)
     end }
     if not pid then
-        SHARED.services.lifecycle.next_tick(function() finish(false, "无法启动登录进程") end)
+        SHARED.services.lifecycle.next_tick(function() finish(false, "无法启动登录进程") end, lifecycle.app())
         return
     end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 13,
@@ -213,7 +213,7 @@ local function fetchShelfAsync(plugin, cb)
         Subproc.writeAtomic(path, text)
     end }
     if not pid then
-        SHARED.services.lifecycle.next_tick(function() deliver(false, "无法启动请求进程") end)
+        SHARED.services.lifecycle.next_tick(function() deliver(false, "无法启动请求进程") end, lifecycle.app())
         return
     end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 15,

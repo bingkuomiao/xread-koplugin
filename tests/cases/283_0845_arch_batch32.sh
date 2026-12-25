@@ -19,8 +19,8 @@ assert "env.SHARED.services.feedback = api" in fb, "feedback 服务未挂载"
 sigs = (
     "function api.showInfo(self, text_or_opts)",
     "function api.uiHasOverlay(self)",
-    "function api.spawnNetTask(self, fn, on_done)",
-    "function api.scheduleNetJob(self, delay, job, max_wait)",
+    "function api.spawnNetTask(self, fn, on_done, scope)",
+    "function api.scheduleNetJob(self, delay, job, max_wait, scope)",
 )
 for sig in sigs:
     assert sig in fb, "方法缺失: " + sig

@@ -56,11 +56,10 @@ function M.build(self, hero_book, cover_paths, SHARED)
         -- 0.6.289：补简介这条路原来同步走，实测首次建首页时它自己占 60ms
         -- （要查缓存文件、判断要不要发请求）。简介只是卡片里的一段文字，
         -- 晚 0.2s 到完全看不出来，所以挪到上屏之后；补到后仍只刷这一张卡。
+        local LC = package.loaded["xread.core.lifecycle"]
+        local home_scope = LC and (LC.current("home") or LC.app())
         Timer.after(Timer.key_for(self, "home.intro_ensure"), 0.2, function()
-            -- 0.6.289：0.2s 后用户可能已经离开首页。首页没了就别补了，
-            -- 下次重建首页时 intro 仍是空，自然会再走一次。
-            local hv = self._home_view
-            if hv and hv._miu_closed then return end
+            -- 绑定在 home scope：离开首页/关闭首页后本轮补全自动取消。
             local ok_ensure = BookIntro.ensure(self, hero_book, function(text)
                 if type(text) ~= "string" or text == "" then return end
                 if Autotest.enabled() then
@@ -75,11 +74,11 @@ function M.build(self, hero_book, cover_paths, SHARED)
                         require("xread.home.home_view").update_hero(hero2)
                     end)
                 end
-            end)
+            end, home_scope)
             if Autotest.enabled() then
                 Autotest.logf("hero_intro_ensure started=%s", tostring(ok_ensure))
             end
-        end)
+        end, home_scope)
     end
     sp("ensure")
     -- 参考图的排法：作者、来源各占一行（来源换行，不和作者挤同一行），
@@ -146,9 +145,6 @@ function M.build(self, hero_book, cover_paths, SHARED)
             and _("今天 ") .. hour or os.date("%m月%d日 ", read_time) .. hour
         local bits = { _("已读") }
         if dur > 0 then
-            -- 0.6.297：原来写 dur + 1（列表下标）。目录里夹着无编号条目时会偏大，
-            -- 《姻缘宝典》读到第194话却写成第196话。改走统一章号。
-            -- 0.7.19：优先用落盘章号（冷启动无目录快照时也正确），否则回退 chapterPos。
             local chap_no = landed_no or CatalogView.chapterPos(hero_chapters, dur + 1, total)
             bits[#bits + 1] = T(hero_comic and _("第 %1 话") or _("第 %1 章"), tostring(chap_no))
         end
@@ -157,17 +153,12 @@ function M.build(self, hero_book, cover_paths, SHARED)
     else
         hero.progress_line = _("阅读至 ") .. tostring(hero.progress or 0) .. "%"
     end
-    -- 末行只保留「共 N 章」：章节号已经并到上一行，再写「上次读到第 X 章」就重复了。
-    -- 0.6.297：总数与目录页头/左栏同口径（无编号条目不计入），否则卡片写「共 458 话」、
-    -- 目录页头也写「共 458 话」，而菜单栏位置格却是「第 194 / 453 话」，三处对不上。
     local chap_total = landed_total or CatalogView.totalNo(hero_chapters, total)
     hero.last_chap_line = chap_total > 0 and CatalogView.countLabel(chap_total, hero_comic) or ""
     sp("chap")
-    -- 经典（无仪表盘）布局仍按原来的字段读，保持向后兼容
     hero.source_line = hero.last_chap_line
     hero.last_read_text = ""
     hero.on_tap = function() SHARED.services.open_book.openBook(self, hero_book) end
-    -- 右上角改为「刷新最近阅读」按钮
     hero.on_refresh = function() SHARED.services.home.refreshRecentBook(self) end
     sp("tail")
     Perf.flush_parts("hero_parts.")

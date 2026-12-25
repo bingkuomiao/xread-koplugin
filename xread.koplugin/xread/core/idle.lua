@@ -66,6 +66,7 @@ function M.schedule(key, fn, opts)
     key = tostring(key or "idle")
     ensure_hook()
     local step = tonumber(opts.step) or 0.5
+    local scope = opts.scope or Timer.app_scope()
     since[key] = since[key] or clock()
     local t0 = since[key]
     local function tick()
@@ -76,9 +77,9 @@ function M.schedule(key, fn, opts)
             fn()
             return
         end
-        Timer.after(key, step, tick)
+        Timer.after(key, step, tick, scope)
     end
-    Timer.after(key, tonumber(opts.first) or step, tick)
+    Timer.after(key, tonumber(opts.first) or step, tick, scope)
 end
 --- 撤销排队（流程关闭时用）。
 function M.cancel(key)

@@ -178,7 +178,7 @@ function M.refreshChapterSoon(self, index)
     guard(function() M.refreshChapterNow(self, index) end)
     Timer.fire("footer", 1.2, function()
         guard(function() M.refreshChapterNow(self, index) end)
-    end)
+    end, Timer.book_scope())
 end
 -- CBZ 是图片文档，开书落点常常就是「本话最后一页」（pageno=pages），不会触发
 -- PageUpdate/PosUpdate；原生页脚又因为换文档门控只更新文本不单独重绘。
@@ -257,7 +257,7 @@ function M.scheduleComicFooterPaint(self, reason)
             guard(function()
                 M.forceComicFooterPaint(self, reason .. "@" .. tostring(delay))
             end)
-        end)
+        end, Timer.book_scope())
     end
 end
 return M

@@ -160,7 +160,13 @@ function M.setup(env)
                 SHARED.services.feedback.showInfo(self, { title = _("缓存失败"), msg = _("当前环境不支持后台任务") })
                 return
             end
-            SHARED.services.subproc.track(pid)
+            local LC = SHARED.services.lifecycle
+            local task_scope = LC and LC.task("cache_book:" .. tostring(stem), LC.app())
+            local task_closed = false
+            local function close_task()
+                if task_scope and not task_closed then task_closed = true; LC.close(task_scope, "done") end
+            end
+            SHARED.services.subproc.track(pid, prog_file, task_scope)
             -- 主进程只轮询进度，不持有任何网络连接
             local deadline = os.time() + 3 * 3600
             -- 清掉「正在连接…」一类的残留提示，再显示进度框
@@ -199,6 +205,7 @@ function M.setup(env)
             -- 轮询已结束：回收子进程。中止或超时时先杀掉，否则它还会在后台
             -- 按 SSE 继续把整本缓存完（可达数小时），用户却以为已经取消了。
             reapSubProcess(pid, user_aborted or os.time() >= deadline)
+            close_task()
             if user_aborted then
                 guard(os.remove, prog_file)
                 guard(os.remove, err_file)
@@ -224,6 +231,7 @@ function M.setup(env)
                     buttons = { { text = _("知道了") } },
                 }
             end
+            close_task()
         end)
     end
     -- ---------- 漫画：下载图片 -> 打包 CBZ -> 打开 ----------

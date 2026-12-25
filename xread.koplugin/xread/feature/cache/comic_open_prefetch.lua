@@ -74,7 +74,7 @@ local function cancelComicPrefetch(reason)
             local ok, done = guard(ffiutil.isSubProcessDone, pid)
             if ok and done then return end
             if tries > 10 then guard(ffiutil.terminateSubProcess, pid) return end
-            Timer.fire("cache.comic", 0.4, reap)
+            Timer.fire("cache.comic", 0.4, reap, Timer.book_scope())
         end
         reap()
     end

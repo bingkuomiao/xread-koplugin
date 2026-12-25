@@ -98,7 +98,7 @@ function M.setup(env)
                                     meta:putShelf(meta:mergeShelf(fresh2, local_books) or fresh2)
                                 end)
                             end
-                        end)
+                        end, nil, lscope)
                         if not forked then
                             -- 无法 fork 时跳过本轮后台刷新，绝不在 UI 线程同步拉书架。
                             return
@@ -199,13 +199,14 @@ function M.setup(env)
             _week_stats_at = now_s   -- 先盖时间戳，避免同一轮多次重建重复排队
             do
                 local stats_self = self
+                local stats_scope = self._home_view and self._home_view._lifecycle_scope or lscope
                 self._scheduleIdle("home.week_stats", function()
                     Safe.safe(function()
                         _week_stats_cache = ReadingStats.getHomeStats()
                         -- 算完只原位替换「本地阅读」卡片，不重建整页
                         Safe.safe(function()
                             local hv = stats_self._home_view
-                            if hv and hv._miu_closed then return end
+                            if not hv then return end
                             local stats = _week_stats_cache or {}
                             local patch_started = os.clock()
                             local method = "full"
@@ -220,7 +221,7 @@ function M.setup(env)
                                 tostring(math.floor((os.clock() - patch_started) * 1000 + .5)))
                         end)
                     end)
-                end, { quiet = 0.8, max_wait = 5, step = 0.25, first = 0.15 })
+                end, { quiet = 0.8, max_wait = 5, step = 0.25, first = 0.15, scope = stats_scope })
             end
         end
         week_stats = _week_stats_cache or {}
@@ -287,6 +288,7 @@ function M.setup(env)
             on_wifi = function() env.Ctx.WifiInfo.show() end,
             on_sync = function() SHARED.services.server.showServerManage(self) end,
         }
+        opts._lifecycle_scope = lscope
         -- 单实例：数据就绪后建新首页前先收掉旧首页，避免反复「首页 → 书架 → 返回」叠出多份旧首页。
         if self._home_view and not self._home_view._miu_closed then
             SHARED.services.home_ticker.stopHomeTicker(self)
@@ -318,11 +320,13 @@ function M.setup(env)
         -- hero 封面异步补救：不在当前书架页/缓存未好时单独拉一张，只刷新最近阅读卡（不动整页）。
         if hero and hero_book and not hero.cover_path
             and self.cover_cache:sourceFor(hero_book) then
-            SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h, function(p)
-                if not p or view._miu_closed or self._home_view ~= view then return end
+            local on_hero_cover = function(p)
+                if not p or self._home_view ~= view then return end
                 hero.cover_path, hero.home_cover_path = p, p
                 Safe.safe(function() MiuiHome.update_hero(hero) end)
-            end)
+            end
+            SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h,
+                (LC and LC.bind and LC.bind(view._lifecycle_scope, on_hero_cover)) or on_hero_cover)
         end
         -- 首页定时器：时钟每 30s 走字；服务器连接状态每 60s 测一次（异常时明确显示）
         SHARED.services.home_ticker.startHomeTicker(self, view)

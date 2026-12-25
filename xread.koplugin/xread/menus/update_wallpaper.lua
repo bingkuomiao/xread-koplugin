@@ -1,5 +1,4 @@
 -- xread.koplugin/xread/menus/update_wallpaper.lua
--- 0.7.92：从 menus/update.lua 拆出的屏保壁纸同步（子进程/进度/结果回收）。
 local Net; local M = {}
 function M.setup(XRead, env, deps)
     local Subproc = deps.Subproc; Net = env.Net
@@ -11,9 +10,6 @@ function M.setup(XRead, env, deps)
     local logger = deps.logger
     local T = deps.T
     local _ = deps._
-    -- 0.7.76：同步屏保壁纸（手动按钮入口，见 showBootManage）。
-    -- 后端 WebDAV /wallpaper → 本机 <data>/xread/wallpaper/。
-    -- 下载在子进程做；结果文件只回传纯文本摘要，壁纸二进制不经过它。
     local function wallpaperResultPath()
         local dir = os.getenv("TMPDIR")
         if not dir or dir == "" then dir = "/tmp" end
@@ -50,11 +46,21 @@ function M.setup(XRead, env, deps)
             return
         end
         self._wallpaper_syncing = true
+        local LC = SHARED.services.lifecycle
+        local task_scope = LC and LC.task("wallpaper_sync", LC.app())
+        local task_closed = false
+        local function close_task()
+            if task_scope and not task_closed then
+                task_closed = true
+                LC.close(task_scope, "done")
+            end
+        end
         ProgressToast.show(_("正在同步屏保壁纸…"), {
             title = _("屏保壁纸"), activity = _("同步中"), ack = true,
         })
         local function finish(ok, result)
             self._wallpaper_syncing = false
+            close_task()
             ProgressToast.close()
             Trapper:clear()
             if ok then
@@ -79,7 +85,11 @@ function M.setup(XRead, env, deps)
             }
             if pid then
                 local last_paint = 0
+                if task_scope and LC then
+                    LC.add_cleanup(task_scope, function() guard(os.remove, progress_path) end)
+                end
                 Subproc.watch(pid, {
+                    scope = task_scope,
                     path = result_path, interval = .15, first = .1, timeout = 300,
                     exit_reason = "同步进程异常退出", timeout_reason = "同步超时",
                     on_poll = function()
@@ -112,7 +122,6 @@ function M.setup(XRead, env, deps)
                 return
             end
         end
-        -- 退化：无子进程能力时同步跑（可能短暂阻塞，但保证有结论）
         env.SHARED.services.backend.runQuiet(self, function()
             local client = self.client
             if client and client.syncSettings then

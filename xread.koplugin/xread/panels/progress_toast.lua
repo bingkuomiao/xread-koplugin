@@ -136,7 +136,7 @@ function M.show(text, opts)
         if (with_buttons or ack_only) and (not only_cancel or ack_only) then
             Timer.fire("toast", 0.35, function()
                 if card then card:reportGeometry("progress") end
-            end)
+            end, Timer.app_scope())
         end
         Autotest.flush()
     end

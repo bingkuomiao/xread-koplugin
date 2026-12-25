@@ -29,12 +29,12 @@ assert mt.count("Shared.services.settings_log.saveSetting") == 2
 up = read("menus/update")
 jobs = read("menus/update_jobs")
 assert "function api.childUpdateCheck(self, path, Shared, checkBest)" in jobs
-assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)" in jobs
+assert "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest, scope)" in jobs
 assert "Shared.services.settings_log.getSetting(self, k, d)" in jobs
 assert "Shared.services.settings_log.getSetting(plugin, k, d)" in jobs
 assert not re.search(r'(?<![A-Za-z0-9_.])SHARED\.', jobs), "update_jobs 仍引用全局 SHARED"
 assert "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)" in up
-assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)" in up
+assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())" in up
 
 # 4) hero_info 补简介后的重建回调需继续透传 SHARED
 hi = read("home/hero_info")

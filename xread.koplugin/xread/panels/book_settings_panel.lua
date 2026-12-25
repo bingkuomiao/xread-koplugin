@@ -41,7 +41,7 @@ function M.show(self)
             Repaint.close(dialog)
             if zh_pending then
                 zh_pending = false
-                SHARED.services.lifecycle.next_tick(function() Safe.safe(function() SHARED.services.book_settings.rewriteZhConvertNow(self) end) end)
+                SHARED.services.lifecycle.next_tick(function() Safe.safe(function() SHARED.services.book_settings.rewriteZhConvertNow(self) end) end, SHARED.services.lifecycle.app())
             end
         end
         local MB = MenuBuilder.new{

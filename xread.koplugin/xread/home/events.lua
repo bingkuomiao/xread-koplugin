@@ -102,10 +102,9 @@ function M._open_quick_panel_from_gesture(self, ges)
         -- Finish the gesture dispatch before building the panel. This avoids
         -- competing with the underlying Gesture Manager in the same event.
         U.next_tick(function()
-            if self._miu_closed then return end
             self._quick_panel_pending=false
             if self.opts and self.opts.on_quick_panel then self.opts.on_quick_panel() end
-        end)
+        end, self._lifecycle_scope)
         return true
     end
     return false

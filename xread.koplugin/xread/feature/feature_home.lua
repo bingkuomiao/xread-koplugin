@@ -110,7 +110,7 @@ function M.setup(env)
             if not ok or type(books) ~= "table" then
                 Timer.next_tick(function()
                     MessageBox.toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5)
-                end)
+                end, Timer.app_scope())
                 return
             end
             if #books == 0 then
@@ -265,7 +265,7 @@ function M.setup(env)
                     -- 菜单画出来之后再进一层，落到「阅读X」的六条功能项上。
                     Timer.next_tick(function()
                         Err.safe("misc", "home.menu.enter", nil, function() _enterXReadMenuLevel(self, menu) end)
-                    end)
+                    end, Timer.app_scope())
                     return
                 end
             end
@@ -379,7 +379,7 @@ function M.setup(env)
                                             Err.safe("misc", "home.shelf.clear", nil, function() self.meta_cache:clearShelf() end)
                                             Timer.next_tick(function()
                                                 if not ok_save then SHARED.services.feedback.showInfo(self, _("加入书架失败")) end
-                                            end)
+                                            end, Timer.app_scope())
                                         end)
                                     end,
                                 }
@@ -395,7 +395,7 @@ function M.setup(env)
         UIManager:show(d)
         Timer.next_tick(function()
             Err.safe("misc", "home.keyboard", nil, function() d:onShowKeyboard() end)
-        end)
+        end, Timer.app_scope())
     end
     -- 首页中部功能按钮排（更新/搜索/同步/夜晚/设置）
     api.buildHomeActions = function(self)
@@ -436,7 +436,7 @@ function M.setup(env)
                                         title = _("更新失败"), msg = _("书架暂时更新不了"),
                                         note = _("当前显示缓存内容。"),
                                     })
-                                end)
+                                end, Timer.app_scope())
                             end
                         end)
                         done()

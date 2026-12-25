@@ -184,7 +184,6 @@ function CatalogView:_scheduleCacheTick()
     self._cache_tick_key = self._cache_tick_key or ("catalog.cache_tick." .. tostring(self))
     local interval_this = CacheTick.interval(self._cache_idle or 0)
     local tick = function()
-        if self._closed then return end
         local sig = self:_cacheSignature()
         if sig ~= self._cache_sig then
             self._cache_sig = sig
@@ -193,7 +192,6 @@ function CatalogView:_scheduleCacheTick()
                 local cb = self.on_cache_changed
                 if cb then Safe.safe(cb, self.page) end
             end
-            if self._closed then return end
             self:_scheduleCacheTick()
             return
         end

@@ -90,8 +90,8 @@ for name in ('reapSubProcess', 'readPluginVersion', 'pageChapterIndex', 'chapter
              'bookCacheStem', 'isComicBook', 'hotReload', 'xreadTocEntries'):
     check(f'M.{name} = {name}' in util, f'local_util 未导出 {name}')
 check('xread[/\\\\]core[/\\\\]' in util, 'readPluginVersion 未按 xread/core 上两级定位插件根')
-check('function api.spawnNetTask(self, fn, on_done)' in feedback, 'feedback 未接住后台网络任务')
-check('function api.scheduleNetJob(self, delay, job, max_wait)' in feedback, 'feedback 未接住网络调度')
+check('function api.spawnNetTask(self, fn, on_done, scope)' in feedback, 'feedback 未接住后台网络任务')
+check('function api.scheduleNetJob(self, delay, job, max_wait, scope)' in feedback, 'feedback 未接住网络调度')
 check('function api.openShelf(self)' in shelf, 'openShelf 未迁入 bookshelf_view 的 shelf 服务')
 check('function api._refreshShelfInBackground(self)' in shelf, '书架后台刷新未迁入 bookshelf_view 的 shelf 服务')
 vm = re.search(r'version\s*=\s*"([0-9.]+)"', meta)

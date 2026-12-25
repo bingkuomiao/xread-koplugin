@@ -32,7 +32,7 @@ for old in ("local function cancel_about_fetch(", "local function update_result_
 about = read("menus/update_about")
 for call in ("UpdateJobs.cancelAboutFetch(self)", "UpdateJobs.resultPath()",
              "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)",
-             "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)",
+             "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())",
              "UpdateJobs.failureText(reason)", "UpdateJobs.runUpdateInstallAsync(self, manifest, on_progress,"):
     hay = (up + about) if call == "UpdateJobs.cancelAboutFetch(self)" else up
     assert call in hay, f"update/update_about 未迁移调用: {call}"

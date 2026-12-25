@@ -224,7 +224,7 @@ end
 local function schedule_in(seconds)
     if runtime.suspended or runtime.mode ~= "fallback" then return end
     runtime.timer_armed = true
-    Timer.after(M.TIMER_KEY, math.max(1, tonumber(seconds) or 1), M.tick)
+    Timer.after(M.TIMER_KEY, math.max(1, tonumber(seconds) or 1), M.tick, Timer.app_scope())
 end
 local function apply_native_timeout(natives, seconds, now)
     if G_reader_settings and type(G_reader_settings.saveSetting) == "function" then
@@ -383,7 +383,7 @@ local function schedule_resume_retry(attempt)
     Timer.after(M.RESUME_PROBE_KEY, 2.5, function()
         if runtime.suspended then return end
         Safe.safe(function() resume_reconnect((tonumber(attempt) or 1) + 1) end)
-    end)
+    end, Timer.app_scope())
 end
 resume_reconnect = function(attempt)
     local plugin = runtime.plugin
@@ -480,7 +480,7 @@ function M.setup(plugin, shared)
         if not runtime.plugin then return end
         defaults_once(runtime.plugin)
         M.reload(runtime.plugin)
-    end)
+    end, Timer.app_scope())
 end
 --- 诊断/测试用状态快照。
 function M.debug_state()

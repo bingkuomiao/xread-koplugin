@@ -51,8 +51,9 @@ local function stabilize_xread_root()
             HomeView.raise()
         end
     end
-    Timer.next_tick(settle)
-    Timer.fire("gesture", .12, settle)
+    local scope = Timer.app_scope()
+    Timer.next_tick(settle, scope)
+    Timer.fire("gesture", .12, settle, scope)
 end
 local function configured(gm, id, ges)
     if type(id) ~= "string" then return false end

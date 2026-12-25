@@ -161,7 +161,7 @@ function CardButton:onTap()
     Timer.fire("dialog_card.btn", BTN_PRESS_FEEDBACK_DELAY, function()
         if host then host._button_pressed = false end
         if cb then Safe.safe(cb) end
-    end)
+    end, Timer.app_scope())
     return true
 end
 local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,

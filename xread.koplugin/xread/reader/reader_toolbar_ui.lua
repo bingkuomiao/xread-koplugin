@@ -74,7 +74,7 @@ ui_api._flushPlateTapPending = function(self)
     if Autotest.enabled() then Autotest.log("plate_tap pending_menu=flush") end
     Timer.next_tick(function()
         guard(function() ui_api.showMiuiToolbar(self) end)
-    end)
+    end, Timer.book_scope())
 end
 ui_api.showMiuiToolbar = function(self)
     local book, chapters = SHARED.session.book, SHARED.session.chapters
@@ -144,8 +144,11 @@ ui_api.showMiuiToolbar = function(self)
             guard(function() ActivityStatus.setBase(ActivityStatus.statusText(next_healthy), next_healthy) end)
             guard(function() ActivityStatus.refresh() end)
         end
-        local LC = SHARED.services.lifecycle; if LC and LC.bind then on_probe = LC.bind(LC.current("book") or nil, on_probe) end; BackendProbe.check(addr, 2.5, on_probe)
-    end)
+        local LC = SHARED.services.lifecycle
+        local probe_scope = Timer.book_scope()
+        if LC and LC.bind then on_probe = LC.bind(LC.current("book") or LC.app(), on_probe) end
+        BackendProbe.check(addr, 2.5, on_probe, probe_scope)
+    end, Timer.book_scope())
     panel.setCacheHint = function(_, text)
         local header = panel.opts and panel.opts.header
         if header then
@@ -166,14 +169,14 @@ ui_api.showMiuiToolbar = function(self)
     end
     SHARED.runtime.panel = panel
     -- 空闲时几乎不走，0.6s 会变成几十秒：面板开着时点中部长期收不起来。
-    SHARED.tasks._panel_just_opened = true; Timer.next_tick(function() SHARED.tasks._panel_just_opened = nil end)
+    SHARED.tasks._panel_just_opened = true; Timer.next_tick(function() SHARED.tasks._panel_just_opened = nil end, Timer.book_scope())
     -- 首帧用 fast（A2）抢时间，0.45s 后再用 ui 局部刷新把文字精修一遍
     Timer.fire("toolbar_ui", 0.45, function()
         if not (panel and panel.panel_dimen) or panel.closed or panel._night_dark then return end
         guard(function()
             UIManager:setDirty(panel, function() return "ui", panel.panel_dimen end)
         end)
-    end)
+    end, Timer.book_scope())
 end
 local _qp_missing_warned = false
 ui_api.showQuickPanel = function(self)
@@ -182,7 +185,7 @@ ui_api.showQuickPanel = function(self)
     -- 界面空闲时窗口被拉长到几十秒，用户连点「中部」呼不出面板、面板也收不起。
     if SHARED.tasks._quick_panel_guard then return end
     SHARED.tasks._quick_panel_guard = true
-    Timer.next_tick(function() SHARED.tasks._quick_panel_guard = nil end)
+    Timer.next_tick(function() SHARED.tasks._quick_panel_guard = nil end, Timer.book_scope())
     Perf.begin("quick_panel")
     local book, chapters = SHARED.session.book, SHARED.session.chapters
     if not book or not chapters or #chapters == 0 then
@@ -373,7 +376,6 @@ function api.setupCenterTap(self)
         })
     end
     -- edge 和 double 都只认左右边缘两条竖条（double 只是多一道连划确认），
-    -- off 则完全不注册，横滑全部交回原生翻页。
     if swipe_mode ~= "off" then
         ui:registerTouchZones({
             {
@@ -394,22 +396,14 @@ function api.setupCenterTap(self)
     end
     Plog.dlog("swipe_init", "mode=%s", swipe_mode)
 end
--- 只有“从阅读X打开的书”才接管点击分区，普通 TXT/EPUB 不受影响
--- act: -1 上一页 / 0 呼出工具栏 / 1 下一页
 function onReaderTapZone(self, ges, act)
     local doc = Context.current(self) and Context.current(self).document
     if not doc or not doc.file then return false end
-    -- 只认领阅读X打开的书（正文文件都在 BOOK_DIR 下）；非 xread 书不拦截
     if not SHARED.session.book or not doc.file:find(BOOK_DIR, 1, true) then return false end
-    -- 自愈：跳章/重开等瞬间 txt_path 可能短暂错位，直接认领并修复，
-    -- 绝不把点击泄漏给 KOReader 原生菜单/设置面板（表现为正文里弹出双栏/屏幕方向设置）
     if SHARED.session.txt_path ~= doc.file then
         SHARED.session.txt_path, SHARED.session.txt_size = doc.file, fileSize(doc.file)
     end
     if act == 0 then
-        -- 「showQuickPanel not a function」（EX0003→EX0054 同一根因）。中部点按
-        -- 落在只装配了一半的实例上（热重载/关书途中的残留手势）时会反复抛错。
-        -- 这里先验方法存在，缺失只提示一次并放行，不再每次点按生成一个 E 号。
         if type(SHARED.services.toolbar_ui) ~= "table" or type(SHARED.services.toolbar_ui.showQuickPanel) ~= "function" then
             if not _qp_missing_warned then
                 _qp_missing_warned = true
@@ -426,20 +420,14 @@ function onReaderTapZone(self, ges, act)
     if pager and pager.onGotoViewRel then
         pager:onGotoViewRel(act)
     end
-    -- 无论翻页是否成功都吞掉事件，防止落回原生 readerconfigmenu/readermenu 分区
     return true
 end
--- 页尾条点击：吞掉原生「切底栏模式」的点击，再把底栏按设置纠正回来。
--- 底栏在「正文设置 → 页面管理 → 页尾页码」里被关掉时不动它，尊重用户设置。
 function onReaderFooterGuard(self, ges)
     if not (Context.current(self) and Context.current(self).document) then return false end
     if SHARED.services.settings_log.getSetting(self, "reader_footer", "1") == "0" then return false end
     guard(function() SHARED.services.reader_footer.ensureReaderFooterVisible(self) end)
     return true
 end
--- 打开阅读器内的目录弹窗（右滑触发）。
--- 阅读X 的书有自己的一套目录页（能显示缓存状态、在读高亮），优先用它；
--- 本地书架导入的 epub 没有 SHARED.session.book/chapters，退回 KOReader 原生目录弹窗。
 local function openReaderToc(self)
     local doc = Context.current(self) and Context.current(self).document
     local book, chapters = SHARED.session.book, SHARED.session.chapters
@@ -454,10 +442,6 @@ local function openReaderToc(self)
     end
     return false
 end
--- 阅读器大部分时间在等待/绘制，CPU 时间几乎不走，用过它会让 1.5s 窗口变成几十秒。
--- 统一引用，避免各模块各写一份、也避免「定义在使用点之后」的可见性问题。
---   · 右滑 → 目录弹窗
--- 其它书（从文件管理器直接打开的）返回 false，交给原生滑动翻页，不影响普通阅读。
 function XRead:onReaderSwipe(ges, edge)
     local dir = ges and ges.direction
     guard(function() Plog.dlog("swipe_enter", "dir=%s edge=%s", tostring(dir), tostring(edge)) end)
@@ -471,7 +455,6 @@ function XRead:onReaderSwipe(ges, edge)
     local from = is_local and "local" or "shelf"
     local mode = "edge"
     if mode == "off" then return false end
-    -- 旧确认只对同一本书有效：换书/重开后不能沿用（否则新书第一划就直接执行）
     local last = self._swipe_confirm
     if last and last.file ~= file then last = nil end
     local verdict = SwipeGate.gate(mode, dir, last, wallClock())

@@ -37,7 +37,7 @@ function methods.install(env, api)
         end
         self._about_panel_loading = true
         self._about_panel_edge = edge_panel == true
-        Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end)
+        Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end, Timer.app_scope())
         local updater = Updater:new{ client = self.client, net = Net }
         local plugin_v = updater:getLocalVersion() or _("未知")
         local fw = nil
@@ -59,11 +59,11 @@ function methods.install(env, api)
         SHARED.services.lifecycle.next_tick(function()
             self._about_panel_loading = false
             SHARED.services.update._showAboutPanel(self)
-        end)
+        end, Timer.app_scope())
         local fetch_token = self._about_fetch_token
         Timer.after("menu.update.about_fetch", 0.3, function()
             if self._about_fetch_token ~= fetch_token or not self._about_panel then return end
-            fetchAboutServerVersion(self) end)
+            fetchAboutServerVersion(self) end, Timer.app_scope())
     end
     fetchAboutServerVersion = function(self)
         if not self._about_panel or self._about_server_fetching then return end
@@ -102,9 +102,9 @@ function methods.install(env, api)
                 setRowLabel(_("检测中，约 15 秒"))
             end
         end
-        Timer.after("menu.update.about_slow_hint", 4, slow_hint)
+        Timer.after("menu.update.about_slow_hint", 4, slow_hint, Timer.app_scope())
         local url = self.client:apiUrl("getVersionUpdate")
-        local req; req = AsyncHttp.get(url, { timeout = 22 }, function(err, code, body)
+        local req; req = AsyncHttp.get(url, { timeout = 22, scope = Timer.app_scope() }, function(err, code, body)
             if self._about_fetch_req == req then self._about_fetch_req = nil end
             Timer.cancel("menu.update.about_slow_hint")
             self._about_server_fetching = nil
@@ -195,7 +195,7 @@ function methods.install(env, api)
             UpdateJobs.cancelAboutFetch(self); if self._more_panel_view == dialog then self._more_panel_view = nil end
             self._about_server_row = nil; self._about_panel = nil
             Repaint.close(dialog)
-            SHARED.services.lifecycle.next_tick(fn)
+            SHARED.services.lifecycle.next_tick(fn, Timer.app_scope())
         end
         local Panel = InfoPanel.new{
             title = _("关于本机"),

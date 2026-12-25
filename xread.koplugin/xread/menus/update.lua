@@ -73,7 +73,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
             local base_ready = base_ui ~= nil and UIManager:isWidgetShown(base_ui)
             if not own_top and not base_ready and (top == nil or (top ~= base_ui and top ~= Context.current(self))) then
                 if attempt < BOOT_RETRY_MAX then
-                    Timer.after("menu.update.boot_retry", 0.1, function() go(attempt + 1) end)
+                    Timer.after("menu.update.boot_retry", 0.1, function() go(attempt + 1) end, Timer.app_scope())
                 else
                     logger.warn("xread boot_target wait timeout", target, tostring(top))
                 end
@@ -92,7 +92,7 @@ install_boot = function(XRead, env, BOOT_TARGETS, api)
                 SHARED.services.home.openHome(self)
             end
         end
-        Timer.after("menu.update.boot_start", 0.05, function() go(1) end)
+        Timer.after("menu.update.boot_start", 0.05, function() go(1) end, Timer.app_scope())
     end
 end
 install_update_check = function(XRead, env)
@@ -104,10 +104,10 @@ install_update_check = function(XRead, env)
             return
         end
         if self._home_covers_busy == true and attempt < 25 then
-            Timer.after("menu.update.notify_retry", 1, function() SHARED.services.update._notifyUpdateWhenHomeReady(self, attempt + 1) end)
+            Timer.after("menu.update.notify_retry", 1, function() SHARED.services.update._notifyUpdateWhenHomeReady(self, attempt + 1) end, Timer.app_scope())
             return
         end
-        Timer.next_tick(function() SHARED.services.update.notifyUpdateAvailable(self) end)
+        Timer.next_tick(function() SHARED.services.update.notifyUpdateAvailable(self) end, Timer.app_scope())
     end
     function api.notifyUpdateAvailable(self)
         local info = self._update_info
@@ -129,7 +129,7 @@ install_update_check = function(XRead, env)
                   callback = function()
                       if notice then guard(function() notice:close() end) end
                       if info.newer and self._update_manifest then
-                          Timer.next_tick(function() SHARED.services.update.confirmUpdate(self) end)
+                          Timer.next_tick(function() SHARED.services.update.confirmUpdate(self) end, Timer.app_scope())
                       else
                           SHARED.services.update.showAboutPanel(self)
                       end
@@ -142,7 +142,7 @@ install_update_check = function(XRead, env)
         if os.getenv("XREAD_NO_UPDATER") == "1" then return end
         if self._update_check_started then return end
         self._update_check_started = true
-        Timer.after("menu.update.quiet_check", delay or 45, function() runUpdateCheck(self) end)
+        Timer.after("menu.update.quiet_check", delay or 45, function() runUpdateCheck(self) end, Timer.app_scope())
     end
     local function handleUpdateResult(self, manifest, info)
         if Autotest.enabled() then
@@ -209,6 +209,7 @@ install_update_check = function(XRead, env)
             return
         end
         Subproc.watch(pid, {
+            scope = Timer.app_scope(),
             path = result_path, interval = .3, timeout = 25,
             on_result = function(text)
                 local ok_dec, data = guard(function() return json_update.decode(text) end)
@@ -249,11 +250,11 @@ install_apply = function(XRead, env, api)
             local lm, li = local_update()
             if not lm then SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码")); return end
             self._update_manifest, self._update_info, self._update_pending_notice, self._update_notified = lm, li, nil, li.remote_version
-            Timer.next_tick(function() guard(function() SHARED.services.update.confirmUpdate(self) end) end); return
+            Timer.next_tick(function() guard(function() SHARED.services.update.confirmUpdate(self) end) end, Timer.app_scope()); return
         end
         self._update_checking = true
         local function done() self._update_checking = false; Timer.cancel("menu.update.interactive_lock") end
-        Timer.after("menu.update.interactive_lock", 40, done)
+        Timer.after("menu.update.interactive_lock", 40, done, Timer.app_scope())
         local box
         local cancelled = false
         local function clear_box_ref()
@@ -330,7 +331,7 @@ install_apply = function(XRead, env, api)
             Timer.next_tick(function()
                 if cancelled then return end
                 guard(function() SHARED.services.update.confirmUpdate(self, reuse_box) end)
-            end)
+            end, Timer.app_scope())
         end
         box = MessageBox.show{
             title = _("检查更新"),
@@ -345,7 +346,7 @@ install_apply = function(XRead, env, api)
         }
         self._update_check_box = box
         local accepted = SHARED.services.backend.withBackend(self, function()
-            if not UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest) then
+            if not UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope()) then
                 done()
                 fail_with("检查更新不可用")
             end
@@ -464,7 +465,7 @@ install_apply = function(XRead, env, api)
                 if not ok then
                     SHARED.services.feedback.showInfo(self, _("自动重启失败，请手动重启 KOReader 使更新生效"))
                 end
-            end)
+            end, Timer.app_scope())
         end
         local function finish_fail(reason)
             self._update_installing = false
@@ -483,7 +484,7 @@ install_apply = function(XRead, env, api)
         local started = UpdateJobs.runUpdateInstallAsync(self, manifest, on_progress,
             function(ok, changed, skipped, err)
                 if ok then finish_ok(changed, skipped) else finish_fail(err) end
-            end, 600, SHARED)
+            end, 600, SHARED, Timer.app_scope())
         if started then return end
         SHARED.services.backend.runQuiet(self, function()
             local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }

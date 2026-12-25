@@ -94,50 +94,45 @@ function M.attach(XRead, env)
     -- 「点阅读X/插件管理没反应，过很久才恢复」。这两处的结果本来只写缓存，
     -- 晚几秒完全无所谓，没有理由占着主线程。
     -- 返回 true 表示已经交给子进程；false 表示环境没有 ffiutil（极老版本），
-    -- 调用方自己决定要不要退化成同步请求。
-    function api.spawnNetTask(self, fn, on_done)
+    function api.spawnNetTask(self, fn, on_done, scope)
+        scope = scope or Timer.app_scope()
         if not (ffiutil and type(ffiutil.runInSubProcess) == "function") then return false end
         local ok, pid = Err.safe("net", "net.fork", nil, ffiutil.runInSubProcess, function()
             Err.safe("net", "net.task", nil, fn)
         end, false)
         if ok and type(pid) == "number" then
             if type(on_done) == "function" then
-                -- 0.7.58：子进程退出轮询收口到 Subproc.watchPid / Poll.every，
-                -- 不再在 feedback 内维护自递归 poll 闭包。
                 Subproc.watchPid(pid, {
+                    scope = scope,
                     interval = 0.5,
                     first = 0.5,
                     max_tries = 20,
                     on_done = on_done,
                 })
             else
-                Subproc.track(pid)
+                Subproc.track(pid, nil, scope)
                 reapSubProcessAsync(pid)
             end
             return true, pid
         end
         return false
     end
-    function api.scheduleNetJob(self, delay, job, max_wait)
+    function api.scheduleNetJob(self, delay, job, max_wait, scope)
+        scope = scope or Timer.app_scope()
         local waited = 0
         local function attempt()
-            -- 后端刚被判定不可达：直接放弃这轮后台请求。
-            -- 否则首页心跳/封面重试会每 30s 把 UI 冻结一次，用户只会觉得「整机卡死」。
             if not Shared.services.backend._backendUsable(self) then return end
             if api.uiHasOverlay(self) and waited < (max_wait or 60) then
                 waited = waited + 1.5
-                Timer.fire("feedback", 1.5, attempt)
+                Timer.fire("feedback", 1.5, attempt, scope)
                 return
             end
-            -- 0.6.259：定时任务里跑的 job 必须就地兜住。它由 UIManager:scheduleIn
-            -- 回调触发，异常会冒到 _checkTasks/run，轻则每次重试刷一屏 traceback
-            -- （真机「循环打印」），重则 KOReader 弹错误框并拆掉阅读器。
             local ok_job, err_job = Err.safe("misc", "netjob.run", nil, job)
             if not ok_job then
                 Plog.dlogw("netjob", "fail id=%s", tostring(err_job))
             end
         end
-        Timer.fire("feedback", delay or 0, attempt)
+        Timer.fire("feedback", delay or 0, attempt, scope)
     end
 end
 return M

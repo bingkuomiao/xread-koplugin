@@ -237,7 +237,7 @@ function M.setup(env)
                 SHARED.services.backend.runQuiet(self, function()
                     SHARED.services.prefetch._openChapterPrefetched(self, SHARED.session.book, SHARED.session.chapters, target, nil, "start")
                 end)
-            end)
+            end, Timer.app_scope())
             return true
         end
         -- 要重解析全文 + 重排版），而且它先把 doc_last 推到 file_last 再重载， 重载一旦被打断（连点/换书/触摸抑制窗口），账本就超前，后面换算必然越界。
@@ -265,7 +265,7 @@ function M.setup(env)
                         SHARED.services.backend.runQuiet(self, function()
                             SHARED.services.prefetch._openChapterPrefetched(self, SHARED.session.book, SHARED.session.chapters, tail, nil, "start")
                         end)
-                    end)
+                    end, Timer.app_scope())
                     return true
                 end
             end
@@ -298,8 +298,8 @@ function M.setup(env)
                         SHARED.session.txt_size = prev_txt_size
                         Plog.dlog("end_of_book", "reload_failed_rollback doc=%s txt=%s",
                             tostring(prev_doc), tostring(prev_txt_size))
-                    end)
-                end)
+                    end, Timer.app_scope())
+                end, Timer.app_scope())
                 return true
             end
             Plog.dlog("end_of_book", "skip_reload files=%s doc=%s total=%s",
@@ -320,7 +320,7 @@ function M.setup(env)
                 guard(function()
                     SHARED.services.feedback.showInfo(self, _("已到本书最后一章"))
                 end)
-            end)
+            end, Timer.app_scope())
         end
         logger.info("xread end of book, no more chunks; swallow end action")
         return true
@@ -395,13 +395,10 @@ function M.setup(env)
         _clearDocSwitching("shelf")
         api._commitReadProgress(self)
         local ui = Context.current(self)
-        -- 切换界面的瞬间屏蔽一下触摸，避免这一下的“抬手”被新界面当成点击
         if Device.input and Device.input.inhibitInputUntil then
             Device.input:inhibitInputUntil(0.8)
         end
         Timer.next_tick(function()
-            -- 关书与重建书架必须在同一个 UI tick 内完成。onHome 内部 onClose() 会强制 full 整屏刷新，
-            -- 与书架上屏合并后就是白天黑闪/夜间白闪；改用 onClose(false) 只拆阅读器，再补原生底衬。
             local doc_file
             if ui and ui.document then
                 doc_file = ui.document.file
@@ -412,16 +409,14 @@ function M.setup(env)
                 end
             end
             ensureFileManagerBase(ui, doc_file)
-            -- 关书后立刻盖书架：同一 tick 内入窗，UIManager 下一次 repaint 直接画书架，不再经过文件管理器那一帧
             local fm = SHARED.runtime.fm
             if fm and fm.openShelf then
                 guard(function() local open = fm.openShelf; open(fm) end)
             else
                 guard(function() SHARED.services.shelf.openShelf(self) end)
             end
-        end)
+        end, Timer.app_scope())
     end
-    -- 返回我的首页：与 closeBookToShelf 同思路——先把首页盖到最上层，再关书， 避免关书露出文件管理器闪现。供正文工具栏顶部「首页」按钮使用。
     api.closeBookToHome = function(self, direct)
         if not direct and SHARED.runtime.shelf_view and not SHARED.runtime.shelf_view._miu_closed
             and UIManager:isWidgetShown(SHARED.runtime.shelf_view) then
@@ -460,8 +455,6 @@ function M.setup(env)
                 home_ready = view and not view._miu_closed and UIManager:isWidgetShown(view)
             end
             local skeleton_layer = self._home_skeleton_pending and true or false
-            -- 只要插件已经有全屏层（首页），就用 onClose 关 ReaderUI， 不走 onHome：onHome 会
-            -- showFileManager，把原生文件管理器插到插件页上面。 onClose 只拆阅读器，下面的插件全屏层原样保留，下一次重绘直接画它。
             local close_mode = "onHome"
             local doc_file = nil
             if ui and ui.document then
@@ -491,9 +484,6 @@ function M.setup(env)
                 Plog.dlog("home_return", "base_ui fm=%s fm_shown=%s action=%s reader=%s",
                     tostring(fm_base ~= nil), tostring(fm_shown == true),
                     tostring(fm_action or "?"), tostring(reader_live))
-                -- onHome/onClose 之后 KOReader 可能把文件管理器放到栈顶，盖住首页。 优先把首页「抬」到 FM 之上（HomeView.raise
-                -- 只重排窗口栈 + ui 刷新）。 原来无条件 close(FM)：FM 是全屏 widget，拆除时 KOReader 会排一次整屏 full， 在
-                -- SDL/桌面上就是回首页那一下白闪，鼠标指针在这几帧里看不见。
                 local raised = false
                 guard(function() raised = view:raise_window(reuse_home == true) end)
                 if not raised then
@@ -503,7 +493,6 @@ function M.setup(env)
                         guard(function() Repaint.close(FM.instance) end)
                     end
                 end
-                -- 首页若被意外挤下去（仍存活），重新置顶
                 if not UIManager:isWidgetShown(view) then
                     guard(function() UIManager:show(view) end)
                 end
@@ -528,7 +517,6 @@ function M.setup(env)
                 Autotest.flush()
             end
             guard(function() SHARED.services.mem_guard.guard(self, "close") end)
-            -- 工具栏「首页」直返：面板已以 repaint=false 关闭，首页也已在 ReaderUI 还盖着时建好；这里只做一次整屏提交，避免中间露出正文帧。
             if direct and not reuse_home then
                 Err.safe("ui", "home_return.commit", nil,
                     function() Repaint.commit() end)
@@ -537,7 +525,7 @@ function M.setup(env)
         if direct then
             do_return_home()
         else
-            Timer.next_tick(do_return_home)
+            Timer.next_tick(do_return_home, Timer.app_scope())
         end
     end
 end

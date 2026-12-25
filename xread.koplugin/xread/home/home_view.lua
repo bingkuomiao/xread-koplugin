@@ -31,6 +31,7 @@ local HomeWidget = InputContainer:extend{
     content_dimen = nil,
     section_dimen = nil,
     _miu_closed = false,
+    _lifecycle_scope = nil,
     _quick_panel_pending = false,
 }
 function HomeWidget:_rebuild()
@@ -103,6 +104,10 @@ local Refresh = require("xread.home.home_view_refresh").setup{ UIManager = UIMan
     CLEAN_REFRESH_DELAY = CLEAN_REFRESH_DELAY, CLEAN_REFRESH_DELAY_LOW = CLEAN_REFRESH_DELAY_LOW }
 for name, fn in pairs(Refresh) do HomeWidget[name] = fn end
 function HomeWidget:init()
+    local LC = package.loaded["xread.core.lifecycle"]
+    local base_scope = (self.opts and self.opts._lifecycle_scope)
+        or (LC and (LC.current("home") or LC.app()))
+    self._lifecycle_scope = (LC and base_scope and LC.task and LC.task("home_view:" .. tostring(self), base_scope)) or base_scope
     self.key_events = self.key_events or {}
     local function addKey(name, keys)
         local list = self.key_events[name] or {}
@@ -211,7 +216,7 @@ function HomeWidget:_schedule_dimension_refresh()
     local last_w,last_h,last_rotation,stable,attempts=nil,nil,nil,0,0
     local task
     task=function()
-        if self._miu_closed or self._dimension_refresh_task~=task
+        if self._dimension_refresh_task~=task
             or generation ~= self._dimension_refresh_generation then return end
         if self._miu_input_suspended==true or self._miu_device_suspended==true then
             self._dimension_refresh_task=nil
@@ -227,7 +232,7 @@ function HomeWidget:_schedule_dimension_refresh()
             last_w,last_h,last_rotation,stable=sw,sh,rotation,0
         end
         if stable<2 and attempts<8 then
-            Timer.after(Timer.key_for(self, "dimension"), .12, task)
+            Timer.after(Timer.key_for(self, "dimension"), .12, task, self._lifecycle_scope)
             return
         end
         self._dimension_refresh_task=nil
@@ -238,13 +243,15 @@ function HomeWidget:_schedule_dimension_refresh()
             "size=",tostring(sw).."x"..tostring(sh),"rotation=",tostring(rotation))
     end
     self._dimension_refresh_task=task
-    Timer.after(Timer.key_for(self, "dimension"), .30, task)
+    Timer.after(Timer.key_for(self, "dimension"), .30, task, self._lifecycle_scope)
     return true
 end
 function HomeWidget:onScreenResize() return self:_schedule_dimension_refresh() end
 function HomeWidget:onRotation() return self:_schedule_dimension_refresh() end
 function HomeWidget:onCloseWidget()
     self._miu_closed = true
+    local LC = package.loaded["xread.core.lifecycle"]
+    if LC and self._lifecycle_scope then LC.close(self._lifecycle_scope, "home_close") end
     self._dimension_refresh_generation=(tonumber(self._dimension_refresh_generation) or 0)+1
     if self._dimension_refresh_task then Timer.cancel(Timer.key_for(self, "dimension")); self._dimension_refresh_task=nil end
     -- 补刷任务本身由 Repaint.debounce 排期，撤销同样走 Repaint（0.6.266）
@@ -391,7 +398,7 @@ function HomeView.close(full_refresh)
         local mode = Repaint.full_mode()
         Timer.after("home.view.close_full", .04, function()
             if UIManager._exit_code == nil then Repaint.setDirty("all", mode) end
-        end)
+        end, Timer.app_scope())
     end
 end
 function HomeView.refresh(kind)

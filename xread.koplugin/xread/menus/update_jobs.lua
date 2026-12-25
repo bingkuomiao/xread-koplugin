@@ -37,7 +37,8 @@ function M.setup(deps)
             writeResult({ ok = false, err = tostring(res_err or res) })
         end
     end
-    function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest)
+    function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared, checkBest, scope)
+        scope = scope or D.Timer.app_scope()
         local function finish(...)
             local ok_cb, e = D.guard(on_done, ...)
             if not ok_cb then D.logger.warn("xread update check callback error:", tostring(e)) end
@@ -50,6 +51,7 @@ function M.setup(deps)
             }
             if pid then
                 D.Subproc.watch(pid, {
+                    scope = scope,
                     path = path, interval = .15, first = .1, timeout = timeout_s or 25,
                     exit_reason = "检查进程无响应", timeout_reason = "连接超时",
                     on_result = function(text)
@@ -129,8 +131,9 @@ function M.setup(deps)
         D.Subproc.writeAtomic(result_path, (ok_enc and type(text) == "string")
             and text or '{"ok":false,"err":"结果编码失败"}')
     end
-    function api.runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s, Shared)
+    function api.runUpdateInstallAsync(plugin, manifest, on_progress, on_done, timeout_s, Shared, scope)
         if not D.Subproc.available() then return false end
+        scope = scope or D.Timer.app_scope()
         local path = result_path()
         local progress_path = path .. ".progress"
         local pid = D.Subproc.start{
@@ -141,6 +144,7 @@ function M.setup(deps)
         local last_paint = 0
         local last_sig
         D.Subproc.watch(pid, {
+            scope = scope,
             path = path, interval = .15, first = .1, timeout = timeout_s or 600,
             exit_reason = "更新进程异常退出", timeout_reason = "更新超时",
             on_poll = function()

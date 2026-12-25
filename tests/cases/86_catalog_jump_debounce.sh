@@ -20,7 +20,7 @@ assert "0.12, function()" in main, "合帧窗口不是 120ms"
 assert "SHARED.services.catalog.queueCatalogJump(self, view, book, chapters, i)" in main, "目录 on_select 未接入合帧"
 # 0.7.19：两套目录构建合并成 openCatalogView，统一一处接入合帧即可
 assert main.count("SHARED.services.catalog.queueCatalogJump(self, view, book, chapters, i)") == 1, "目录统一入口未接入合帧（应恰好一处）"
-assert "if not p or (p.view and p.view._closed) then return end" in main, "目录已关闭时仍会执行待处理跳章"
+assert "end, view and view.lifecycle_scope or" in main, "目录点章定时器未绑定目录 lifecycle scope"
 print("catalog_jump_debounce=1")
 PY
 [ "$?" -eq 0 ] || fail "目录点章合帧契约未通过"

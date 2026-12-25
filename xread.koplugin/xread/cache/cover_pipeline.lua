@@ -84,7 +84,7 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
         if callback then callback(nil) end
         return
     end
-    SHARED.services.subproc.track(pid)
+    SHARED.services.subproc.track(pid, nil, Timer.app_scope())
     Poll.every(0.1, function()
         if not ffiutil.isSubProcessDone(pid, false) then return true end
         self._cover_inflight[key] = nil
@@ -96,7 +96,7 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
         if not (ok2 and p) then cc:markFailed(book, max_w, max_h, perr) end
         if callback then callback(ok2 and p or nil) end
         return false
-    end)
+    end, nil, Timer.app_scope())
 end
 -- 未缓存封面不阻塞书架：先显示占位，再逐张静默下载并局部刷新。
 -- 用 generation 号防止翻页/关闭后旧队列继续刷新界面。
@@ -117,24 +117,26 @@ function api._queueMissingCovers(self, books, first, last, layout, miui_books, v
         end
     end
     if #queue == 0 then finish() return end
+    local LC = package.loaded["xread.core.lifecycle"]
+    local view_scope = view and view._lifecycle_scope or (LC and LC.app())
     local gen = (self._cover_generation or 0) + 1
     self._cover_generation = gen
     local function nextOne(k)
         Perf.phase("cover_queue_" .. tostring(k))
         if k > #queue then finish() return end
         Timer.after(Timer.key_for(self, "cover.queue"), 0.05, function()
-            if self._cover_generation ~= gen or view._miu_closed then finish() return end
+            if self._cover_generation ~= gen then finish() return end
             -- 后端不可达时整队放弃，别一张一张撞超时（每张都是同步请求，会冻 UI）
             if not SHARED.services.backend._backendUsable(self) then finish() return end
             -- 弹层开着时封面下载让路，别让同步 HTTP 卡住弹层里的点击
             if SHARED.services.feedback.uiHasOverlay(self) then
-                Timer.after(Timer.key_for(self, "cover.queue"), 1.5, function() nextOne(k) end)
+                Timer.after(Timer.key_for(self, "cover.queue"), 1.5, function() nextOne(k) end, view_scope)
                 return
             end
             local item = queue[k]
             -- 网络段进子进程，主线程只做解码 + 局部刷新，不再被单张 8s 冻住
-            api._fetchCoverAsync(self, item.book, layout.cover_w, layout.cover_h, function(p)
-                if self._cover_generation ~= gen or view._miu_closed then finish() return end
+            api._fetchCoverAsync(self, item.book, layout.cover_w, layout.cover_h, (LC and view_scope and LC.bind(view_scope, function(p)
+                if self._cover_generation ~= gen then finish() return end
                 if p and miui_books[item.i] then
                     miui_books[item.i].cover_path = p
                     if SHARED.runtime.cover_paths then SHARED.runtime.cover_paths[item.book] = p end
@@ -149,8 +151,18 @@ function api._queueMissingCovers(self, books, first, last, layout, miui_books, v
                     end
                 end
                 nextOne(k + 1)
+            end)) or function(p)
+                if self._cover_generation ~= gen then finish() return end
+                if p and miui_books[item.i] then
+                    miui_books[item.i].cover_path = p
+                    if SHARED.runtime.cover_paths then SHARED.runtime.cover_paths[item.book] = p end
+                    if refresh_fn then refresh_fn(item.i)
+                    elseif view.updateItem then view:updateItem(item.i, miui_books[item.i])
+                    elseif view.updateItems then view:updateItems() end
+                end
+                nextOne(k + 1)
             end)
-        end)
+        end, view_scope)
     end
     nextOne(1)
 end
@@ -168,6 +180,8 @@ function api._startCoverRetryLoop(self, view, on_cover)
     --     （原来每一轮都拉，5 分钟一次全量书架 + 每 12 轮一次 refresh，
     --      后端和 500MB 设备都吃不消）；
     --   · 封面都齐了、书架也没变化 → 这一轮完全不发请求。
+    local LC = package.loaded["xread.core.lifecycle"]
+    local retry_scope = view and view._lifecycle_scope or (LC and LC.app())
     local ttl_min = tonumber(SHARED.services.settings_log.getSetting(self, "cover_retry_ttl", "120")) or 120
     if ttl_min < 60 then ttl_min = 60 end
     local ttl_max = math.max(ttl_min * 4, 900)
@@ -177,21 +191,18 @@ function api._startCoverRetryLoop(self, view, on_cover)
     local rounds = 0
     local function round()
         if generation ~= self._cover_retry_generation then return end
-        if not view or view._miu_closed or view._closed then return end
         -- 后端不可达：整轮跳过（这一轮里全是同步请求，会让首页每轮冻结十几秒）
         if not SHARED.services.backend._backendUsable(self) then
             self._cover_retry_task = round
-    Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
+    Timer.after(Timer.key_for(self, "cover.round"), ttl, round, retry_scope)
             return
         end
-        -- 弹层开着时整轮让路，1.5s 后重试
         if SHARED.services.feedback.uiHasOverlay(self) then
             self._cover_retry_task = round
-            Timer.after(Timer.key_for(self, "cover.round"), 1.5, round)
+            Timer.after(Timer.key_for(self, "cover.round"), 1.5, round, retry_scope)
             return
         end
         rounds = rounds + 1
-        -- 1) 书架元数据：首轮 / 每 10 轮 / 内存里没有时才拉
         local books = self._shelf_books
         local fetched = false
         if rounds == 1 or rounds % 10 == 0 or type(books) ~= "table" or #books == 0 then
@@ -200,7 +211,6 @@ function api._startCoverRetryLoop(self, view, on_cover)
                 fetched = true
                 books = BookFilter.filterReadable(books)
                 self._shelf_books = books
-                -- 否则会把「刚读的书在最前」的本地顺序 + 较新进度冲掉。
                 Safe.safe(function()
                     local local_books = self.meta_cache:getShelf(nil)
                     self.meta_cache:putShelf(self.meta_cache:mergeShelf(books, local_books) or books)
@@ -211,11 +221,9 @@ function api._startCoverRetryLoop(self, view, on_cover)
         end
         if type(books) ~= "table" or #books == 0 then
             self._cover_retry_task = round
-    Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
+    Timer.after(Timer.key_for(self, "cover.round"), ttl, round, retry_scope)
             return
         end
-        -- 2) 缺本地封面缓存的书逐张下载（间隔 1s 错峰）
-        -- 否则每轮都会把「明明已经缓存过」的封面重下一遍。
         local layout = Layout.miui_shelf(#books, SHARED.services.settings_log.shelfLayoutMode(self))
         local queue = {}
         for _, b in ipairs(books) do
@@ -225,46 +233,43 @@ function api._startCoverRetryLoop(self, view, on_cover)
             end
         end
         if #queue == 0 then
-            -- 都齐了：不再下载，也不每轮拉书架，退避到最长间隔
             if fetched then ttl = ttl_min else ttl = math.min(ttl_max, ttl * 2) end
             self._cover_retry_task = round
-    Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
+    Timer.after(Timer.key_for(self, "cover.round"), ttl, round, retry_scope)
             return
         end
         local function nextOne(k, added)
             if generation ~= self._cover_retry_generation then return end
-            if not view or view._miu_closed or view._closed then return end
             if k > #queue then
                 if added > 0 then logger.info("xread cover retry: fetched", added) end
-                -- 补到过东西：回到最快节奏；一张都没补到（多半是书源挂了）：退避
                 if added > 0 then ttl = ttl_min else ttl = math.min(ttl_max, ttl * 2) end
                 self._cover_retry_task = round
-    Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
+    Timer.after(Timer.key_for(self, "cover.round"), ttl, round, retry_scope)
                 return
             end
             local b = queue[k]
             Timer.after(Timer.key_for(self, "cover.next"), 1.0, function()
                 if generation ~= self._cover_retry_generation then return end
                 if SHARED.services.feedback.uiHasOverlay(self) then
-                    Timer.after(Timer.key_for(self, "cover.next"), 1.5, function() nextOne(k, added) end)
+                    Timer.after(Timer.key_for(self, "cover.next"), 1.5, function() nextOne(k, added) end, retry_scope)
                     return
                 end
-                -- 网络段进子进程，主线程只做解码 + 回调
-                api._fetchCoverAsync(self, b, layout.cover_w, layout.cover_h, function(p)
+                api._fetchCoverAsync(self, b, layout.cover_w, layout.cover_h, (LC and retry_scope and LC.bind(retry_scope, function(p)
+                    if p and on_cover then Safe.safe(on_cover, b) end
+                    nextOne(k + 1, added + ((p ~= nil) and 1 or 0))
+                end)) or function(p)
                     if p and on_cover then Safe.safe(on_cover, b) end
                     nextOne(k + 1, added + ((p ~= nil) and 1 or 0))
                 end)
-            end)
+            end, retry_scope)
         end
         nextOne(1, 0)
     end
     self._cover_retry_task = round
-    Timer.after(Timer.key_for(self, "cover.round"), ttl, round)
+    Timer.after(Timer.key_for(self, "cover.round"), ttl, round, retry_scope)
 end
 function api._stopCoverRetryLoop(self)
     self._cover_retry_generation = (self._cover_retry_generation or 0) + 1
-    -- 否则闭包连同 view 一起被扣在队列里直到下一次触发。
-    -- 不再只撤 round 那一拍、把逐张下载的闭包留在队列里。
     Safe.safe(function() Timer.cancel_prefix("cover.") end)
     self._cover_retry_task = nil
 end

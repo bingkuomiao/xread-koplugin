@@ -107,7 +107,7 @@ function M.show(opts)
         if live_gen ~= my_gen then return end
         if Autotest.enabled() then Autotest.logf("comic_plate watchdog key=%s", key) end
         M.close()
-    end)
+    end, Timer.book_scope())
     return w
 end
 --- 关闭加载牌（整屏刷，与随后的正文帧合并成一次）。

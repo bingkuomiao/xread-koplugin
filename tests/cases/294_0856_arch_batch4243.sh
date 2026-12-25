@@ -87,7 +87,7 @@ assert "function api.showAboutPanel(self, edge_panel)" not in up and "function a
 assert "function api.showAboutPanel(self, edge_panel)" in about and "function api._showAboutPanel(self)" in about, "update_about 缺少关于本机实现"
 assert "methods.checkUpdateBest = checkUpdateBest" in about, "update_about 未导出 checkUpdateBest"
 assert "error(tostring(rinfo or rmanifest), 0)" in about, "update_about 丢失检查更新失败原文"
-assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest)" in up, "update 升级检查异步编排被破坏"
+assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())" in up, "update 升级检查异步编排被破坏"
 assert "function api.confirmUpdate" in up and "function api.applyUpdateFlow" in up, "update 升级安装关键链路被破坏"
 
 # 5) 单消费者叶子内联删除与抵消静态边

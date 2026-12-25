@@ -345,7 +345,7 @@ function Button:onTapSelect()
         if self.dimen.x and self.dimen.y then UIManager:widgetRepaint(self, self.dimen.x, self.dimen.y) end
         Repaint.setDirty(nil, "ui", self.dimen:copy())
         if self.callback then self.callback(self.dimen:copy()) end
-    end)
+    end, Timer.app_scope())
     return true
 end
 -- - opts: kind / state / mode / face / bordersize / radius

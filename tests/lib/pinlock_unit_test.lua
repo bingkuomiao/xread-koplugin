@@ -52,8 +52,9 @@ end
 
 local timers = {}
 local Timer = {}
-function Timer.after(key, delay, fn) timers[key] = { delay = delay, fn = fn } end
+function Timer.after(key, delay, fn, scope) timers[key] = { delay = delay, fn = fn, scope = scope } end
 function Timer.cancel(key) timers[key] = nil end
+function Timer.app_scope() return nil end
 
 local Err = {}
 function Err.scope(tag)

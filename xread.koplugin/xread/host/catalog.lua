@@ -127,13 +127,13 @@ function api.queueCatalogJump(self, view, book, chapters, i)
         self._catalog_jump_timer = nil
         local p = self._catalog_jump_pending
         self._catalog_jump_pending = nil
-        if not p or (p.view and p.view._closed) then return end
+        if not p then return end
         Plog.dlogd("catalog_tap", "debounce i=%s", tostring(p.i))
         if Autotest.enabled() then
             Autotest.log("catalog_jump_debounce i=" .. tostring(p.i))
         end
         api.jumpToChapterFromCatalog(self, p.view, p.book, p.chapters, p.i)
-    end)
+    end, view and view.lifecycle_scope or (SHARED.services.lifecycle and (SHARED.services.lifecycle.current("book") or SHARED.services.lifecycle.app())))
 end
 function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
     -- 第二下会再排一次 _openChapterPrefetched（两次 switchDocument 抢同一个 ReaderUI）。
@@ -179,11 +179,12 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
                 self._catalog_view = nil
                 guard(function() Overlay.close(view, { channel = "catalog" }) end)
                 local finish_switch = SHARED.services.open_chapter._beginChapterSwitch(self, book, chapters, i)
+                local LC = SHARED.services.lifecycle
                 Timer.next_tick(function()
                     guard(function() ui:handleEvent(Event:new("GotoPage", page)) end)
                     guard(function() SHARED.services.reader_page.refreshReaderChrome(self) end)
                     finish_switch()
-                end)
+                end, LC and (LC.current("book") or LC.app()))
                 return
             end
         end
@@ -200,7 +201,7 @@ function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
             self._switch_overlay = nil
             guard(function() Overlay.close(view, { channel = "catalog" }) end)   -- 0.6.212：统一关闭 + full
         end
-    end)
+    end, Timer.app_scope())
     local _land = isComic(book) and "start" or nil
     SHARED.services.prefetch._openChapterPrefetched(self, book, chapters, i, nil, _land)
 end

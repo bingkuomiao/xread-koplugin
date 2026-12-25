@@ -103,7 +103,7 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
                 "refresh reason=%s addr=%s ok=%s", tostring(reason), addr, tostring(ok))
         end)
         if type(on_done) == "function" then Safe.safe(on_done, ok, why) end
-    end)
+    end, Timer.app_scope())
 end
 --- 场景：探活结论在设置页/地址页还开着时就到了，控件当时被弹层压着；
 --- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
@@ -247,7 +247,7 @@ function api.withBackend(self, fn, opts)
                 Safe.safe(opts.on_fail, err_id)
             end
         end
-    end)
+    end, Timer.app_scope())
     return true
 end
 --- 后台任务用：后端已知不可达就直接跳过（不弹窗、不卡 UI）
@@ -319,21 +319,16 @@ function api.ensureLogin(self)
     local pass = SHARED.services.settings_log.getSetting(self, "password", "")
     local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
     -- token 必须属于「当前地址 + 当前账号」。原来只判 token 非空： 换后端地址后仍带着旧服务器的 token → 全部接口 401 → 插件看起来"书架为空/目录为空"，
-    -- 必须改一次设置或重启才恢复。
     local token_valid = self.client.accessToken ~= nil
         and self._token_addr == address
         and self._token_user == tostring(user)
-    -- 自愈用的账号密码：client 只有走 login() 才会拿到它们，而「恢复上次 token」 这条路不经过 login，导致 token 过期（同账号在别处登录会顶掉旧 token）后
-    -- _reauthorize 直接放弃，整条链路 400，用户看到「书架空/目录空」。
     self.client.username = tostring(user)
     self.client.password = tostring(pass)
     if token_valid then return true end
     if self.client.accessToken ~= nil then
-        -- 归属不符：作废旧 token，走重新登录
         self.client.accessToken = nil
         self.client.secureKey = nil
         self.client.userNS = nil
-        -- 持久化凭据也一起清掉，否则下次启动又恢复到这个不属于当前地址的 token
         Safe.safe(function() api._clearAuthState(self) end)
     end
     if user == "" or pass == "" then
@@ -351,9 +346,6 @@ function api.ensureLogin(self)
     self._token_user = tostring(user)
     return true
 end
--- 账号管理/设置页保存后统一同步登录态： 用户名、密码或地址变了就清掉旧 token 并用新账号重登，换账号同时清掉旧书架缓存，
--- 否则首页/地址管理/封面下载/更新检查仍会带着上一个账号的 token 和用户名。 defer_login=true 时把 login 推迟到下一个事件循环：saveAndClose 里同步登录
--- （最长 12s）会让「点空白关闭设置页」看起来像假死。
 function api._syncCredentials(self, old_username, old_password, old_address, defer_login)
     local username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
     local password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
@@ -364,10 +356,8 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
     if not changed then return end
     local seq = (tonumber(self._auth_seq) or 0) + 1
     self._auth_seq = seq
-    -- 旧地址/旧凭据的在飞探活全部作废，避免过期回调把顶栏写成「已连接」或「已断开」。
     self._conn_seq = (tonumber(self._conn_seq) or 0) + 1
     self._conn_pending = nil
-    -- 「首页加载失败 / 暂时取不到书架」盖住真正原因：置位期间 showHome 不走自行探活路径。
     self._auth_switching = true
     self.client.address = address
     self.client.username = username
@@ -398,7 +388,6 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         local function on_login(ok, data_or_err)
             if not still_current() then return end
             if not ok then
-                -- note 只留服务器原文（去掉「登录失败:」前缀），固定结论放 msg。
                 local body, hint = readable_error_parts(tostring(data_or_err or ""))
                 body = strip_error_prefix(body)
                 SHARED.services.feedback.showInfo(self, {
@@ -406,7 +395,6 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
                     note = (body ~= "" and body) or hint or nil,
                 })
                 clearSwitching()
-                -- 登录失败未必是断网（密码错也会失败），探一次只取「通不通」。
                 api.refreshConnStatus(self, "login_fail")
                 return
             end
@@ -417,11 +405,9 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             self._token_addr = address
             self._token_user = username
             Safe.safe(function() api._persistAuthState(self) end)
-            -- 登录成功是后端可用的直接证据；先作废旧探活，再立刻写「已连接」。
             self._conn_seq = (tonumber(self._conn_seq) or 0) + 1
             self._conn_pending = nil
             api.pushConnStatus(self, true)
-            -- 换账号后书架缓存已清：后台异步回填，绝不在 UI 线程同步拉取。
             Timer.fire("net", 0.35, function()
                 if not still_current() then return end
                 local fetch = SHARED and SHARED.hooks.fetchShelfAsync
@@ -434,10 +420,10 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
                     end
                     clearSwitching()
                 end)
-            end)
+            end, Timer.app_scope())
         end
         if type(login_async) ~= "function" then
-            Timer.next_tick(function() on_login(false, "无法启动登录进程") end)
+            Timer.next_tick(function() on_login(false, "无法启动登录进程") end, Timer.app_scope())
             return
         end
         local LC = SHARED.services and SHARED.services.lifecycle; local hscope = LC and LC.current and LC.current("home")
@@ -445,8 +431,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         login_async(self, address, username, password, on_login)
     end
     if defer_login then
-        -- 先让设置页关掉、界面重绘完，再异步登录（网络请求在子进程里，不冻结 UI）。
-        Timer.fire("net", 0.3, function() Safe.safe(doLogin) end)
+        Timer.fire("net", 0.3, function() Safe.safe(doLogin) end, Timer.app_scope())
     else
         doLogin()
     end

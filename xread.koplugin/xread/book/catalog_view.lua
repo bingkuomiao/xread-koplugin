@@ -358,7 +358,6 @@ function CatalogView:init()
     }
     local footer_bar = Pager.footer(L.screen_w, L.footer_h, self.page, page_count,
         function(delta)
-            if self._closed then return end
             self:onPageChanged(self.page + delta)
         end,
         { can_prev = self.page > 1, can_next = self.page < page_count, page_big = true })

@@ -53,7 +53,7 @@ check "grep -qF 'self._open_cloud_gate = nil' '$ob'" \
     "闸门清理缺失"
 check "grep -qF 'local gate = self._open_cloud_gate' '$fo'" \
     "feature_open_html 未检查闸门"
-check "grep -qF 'Timer.fire(\"open_html\", 0.05, function() guard(resumeAndThen) end)' '$fo'" \
+check "grep -qF 'Timer.fire(\"open_html\", 0.05, function() guard(resumeAndThen) end, open_scope)' '$fo'" \
     "feature_open_html 未轮询等待云端结论"
 check "grep -qF 'prepaint_wait_timeout local=%d' '$fo'" \
     "feature_open_html 缺超时日志"

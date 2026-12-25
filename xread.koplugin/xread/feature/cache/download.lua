@@ -195,7 +195,13 @@ function M.setup(env)
                 SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = _("当前环境不支持后台任务") })
                 return
             end
-            SHARED.services.subproc.track(pid)
+            local LC = SHARED.services.lifecycle
+            local task_scope = LC and LC.task("download:" .. tostring(task_id or stem), LC.app())
+            local task_closed = false
+            local function close_task()
+                if task_scope and not task_closed then task_closed = true; LC.close(task_scope, "done") end
+            end
+            SHARED.services.subproc.track(pid, prog_file, task_scope)
             -- 先关掉上面那条「正在准备目录…」：Trapper:clear() 会把它从窗口栈上摘掉，
             -- 否则它会一直压在进度框上面（看着像进度框没出来、旧的提示一直不消失）。
             Trapper:clear()
@@ -259,15 +265,14 @@ function M.setup(env)
                     end
                 end
             end
-            -- 轮询已结束：回收子进程。中止或超时时先杀掉，否则它会在后台把整本书
-            -- 继续写完（界面提示「已取消」但导出文件照样生成）。
             reapSubProcess(pid, user_aborted or os.time() >= deadline)
+            close_task()
             if user_aborted then
-                -- 用户主动中止：子进程可能还在写，清掉进度文件，不要误报「下载失败」
                 guard(os.remove, prog_file)
                 guard(os.remove, res_file)
                 release_export()
                 MessageBox.toast(_("已取消下载"), 2)
+                close_task()
                 return
             end
             local tag, payload = "err", _("子进程未返回结果")
@@ -281,23 +286,20 @@ function M.setup(env)
             guard(os.remove, prog_file)
             guard(os.remove, res_file)
             if tag ~= "ok" or payload == "" then
-                -- 失败原因经 readable_error 清洗：去掉可能残留的路径 / URL / lua 行号
                 SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = readable_error(payload) })
+                close_task()
                 return
             end
             local size = fileSize(payload)
-            -- 顺手把封面存到 EPUB 旁边：本地书架（含离线）就能显示和「我的书架」一样的封面
             guard(function() SHARED.services.local_books.saveLocalCover(self, book, payload) end)
-            -- 结果反馈走轻量 toast，不打断阅读；且只说书名/章节/大小，
-            -- 不把本机路径（payload）展示给用户——路径留在日志里。
             if Autotest.enabled() then
                 Autotest.logf("download_done path=%s", tostring(payload))
             end
             local human = XUtil.humanSize(size)
             MessageBox.toast(T(_("「%1」下载完成 · 共 %2 章 · %3 · 可在 KOReader 文件管理器打开"),
                 tostring(book.name or ""), tostring(total), human), 3.5)
+                close_task()
             end)
-            -- finally：无论正常结束、用户中止还是中途异常，进度卡都必须下屏。
             ProgressToast.close()
             Trapper:clear()
             release_export()
@@ -308,12 +310,10 @@ function M.setup(env)
                 SHARED.services.feedback.showInfo(self, {
                     title = _("下载失败"),
                     msg = _("下载中断，进度窗口异常，已清理"),
-                    -- 错误号只进日志（[ERR] 行），弹窗里不再拿 E 号当提示给用户看
                     note = _("可再点一次「下载」；仍失败请到设置里导出诊断包。"),
                 })
             end
         end)
     end
-    -- 正文里的「删除」直接删当前书；没有传入书时才列书单供选择
 end
 return M

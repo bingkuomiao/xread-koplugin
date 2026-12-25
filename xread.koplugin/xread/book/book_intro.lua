@@ -103,7 +103,7 @@ end
 -- @param book 书架书对象
 -- @param on_done function(text) 补到简介时回调（主线程）
 -- @return boolean 是否真的发起了后台补全
-function M.ensure(x, book, on_done)
+function M.ensure(x, book, on_done, scope)
     if type(book) ~= "table" or type(x) ~= "table" then return false end
     if M.text(book) ~= "" then return false end
     local key = tostring(book.bookUrl or book.name or "")
@@ -121,6 +121,7 @@ function M.ensure(x, book, on_done)
     }
     if not pid then return false end
     Subproc.watch(pid, {
+        scope = scope,
         path = path, interval = .35, timeout = 20,
         on_result = function(raw)
             local cleaned = M.clean(raw)

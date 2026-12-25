@@ -1,8 +1,8 @@
 -- scope 树承载 page/chapter/book/catalog/home/app；Timer/Poll/Subproc/AsyncHttp/nextTick
--- 未显式传 scope 时自动解析当前活动 scope，关闭/睡眠后撤销任务并丢弃迟到回调。
+-- 必须显式传 scope；关闭/睡眠后撤销任务并丢弃迟到回调。不再按最大 id 猜测当前 scope。
 local M = {}
 local seq, gen = 0, 0
-local stats = { opened = 0, closed = 0, cleanups = 0, skipped = 0 }
+local stats = { opened = 0, closed = 0, cleanups = 0, skipped = 0, missing_scope = 0, last_missing = "" }
 local active = {}
 M.suspended = false
 function M.epoch() return gen end
@@ -44,18 +44,21 @@ function M.current(key)
     local s = active[tostring(key or "")]
     if s and s.alive and s.gen == gen then return s end
 end
-local function pick_scope()
-    local best
-    for _, s in pairs(active) do
-        if M.alive(s) and (not best or s.id > best.id) then best = s end
-    end
-    return best
+function M.app()
+    return M.current("app")
 end
-function M.current_scope() return pick_scope() end
 function M.resolve(scope)
-    if type(scope) == "string" then scope = M.current(scope) end
-    if scope ~= nil then return M.alive(scope) and scope or nil end
-    return pick_scope()
+    if type(scope) == "string" then return M.current(scope) end
+    if scope == nil then return nil end
+    return M.alive(scope) and scope or nil
+end
+function M.require(scope, tag)
+    local s = M.resolve(scope)
+    if not s then
+        stats.missing_scope = stats.missing_scope + 1
+        stats.last_missing = tostring(tag or "unknown")
+    end
+    return s
 end
 function M.open(key, kind, parent)
     key = tostring(key or kind or "page")
@@ -79,15 +82,20 @@ function M.acquire(key, kind, parent)
     if cur and M.alive(cur) and cur.parent == parent then return cur end
     return M.open(key, kind, parent)
 end
+function M.task(key, parent)
+    local p = M.resolve(parent)
+    if not p then
+        stats.missing_scope = stats.missing_scope + 1
+        stats.last_missing = "lifecycle.task"
+        return nil
+    end
+    return M.open(key, "task", p)
+end
 function M.bind(scope, fn)
     if type(fn) ~= "function" then return fn end
-    local explicit = scope ~= nil
     local s = M.resolve(scope)
     if not s then
-        if explicit or M.suspended then
-            return function() stats.skipped = stats.skipped + 1 end
-        end
-        return fn
+        return function() stats.skipped = stats.skipped + 1 end
     end
     return function(...)
         if not M.alive(s) then stats.skipped = stats.skipped + 1; return nil end
@@ -103,7 +111,7 @@ function M.add_cleanup(scope, fn)
 end
 function M.next_tick(fn, scope)
     if type(fn) ~= "function" then return end
-    local s = M.resolve(scope)
+    local s = M.require(scope, "lifecycle.next_tick")
     if not s then return end
     local UIManager = package.loaded["ui/uimanager"]
     if not UIManager then UIManager = require("ui/uimanager") end
@@ -146,6 +154,7 @@ function M.stats()
     for _ in pairs(active) do n = n + 1 end
     return { epoch = gen, suspended = M.suspended, active = n,
         opened = stats.opened, closed = stats.closed,
-        cleanups = stats.cleanups, skipped = stats.skipped }
+        cleanups = stats.cleanups, skipped = stats.skipped,
+        missing_scope = stats.missing_scope, last_missing = stats.last_missing }
 end
 return M
