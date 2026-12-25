@@ -34,7 +34,7 @@ assert "SHARED.services.book_settings = api" in fbs, "书内设置服务未挂�
 for name in ("api.applyParaIndent", "api.applyFontBold", "api.openProgressMode", "api.uploadProgressOnExit", "api.rewriteZhConvertNow"):
     assert f"function {name}(" in fbs, f"缺少服务实现 {name}"
 checks = {
-    "panels/book_settings_panel": ["SHARED.services.book_settings.applyParaIndent(self)", "SHARED.services.book_settings.applyFontBold(self, true)", "SHARED.services.book_settings.rewriteZhConvertNow(self)"],
+    "panels/book_settings_panel": ["SHARED.services.book_settings.applyFontBold(self, true)", "SHARED.services.book_settings.rewriteZhConvertNow(self)"],
     "reader/reader_night": ["SHARED.services.book_settings.applyParaIndent(self)"],
     "quick/reader_page": ["SHARED.services.book_settings.applyFontBold(self)"],
     "quick/close": ["SHARED.services.book_settings.uploadProgressOnExit(self)"],

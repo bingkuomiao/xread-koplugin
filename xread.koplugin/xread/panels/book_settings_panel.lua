@@ -13,7 +13,6 @@ local MenuBuilder = require("xread.panels.menu_builder")
 local Repaint = require("xread.uikit.repaint")
 local M = {}
 local function prefStr(p, key, default) return tostring(SHARED.services.settings_log.getSetting(p, key, default) or default) end
-local function paraIndentOn(p) return prefStr(p, "para_indent", "1") ~= "0" end
 local function fontBoldOn(p) return prefStr(p, "font_bold", "0") == "1" end
 local function syncExitOn(p) return prefStr(p, "sync_on_exit", "0") == "1" end
 local function zhMode(p) local v = prefStr(p, "zh_convert", "none"); return (v == "s" or v == "t") and v or "none" end
@@ -83,10 +82,6 @@ function M.show(self)
             end, { value_bold = true })
             return r
         end
-        local indent_row = toggleRow(_("段落缩进"), paraIndentOn(self), function()
-            SHARED.services.settings_log.saveSetting(self, "para_indent", paraIndentOn(self) and "0" or "1")
-            Safe.safe(function() SHARED.services.book_settings.applyParaIndent(self) end); return paraIndentOn(self)
-        end)
         local footer_row = toggleRow(_("页尾页码"), tostring(SHARED.services.settings_log.getSetting(self, "reader_footer", "1")) ~= "0", function()
             local on = tostring(SHARED.services.settings_log.getSetting(self, "reader_footer", "1")) ~= "0"
             SHARED.services.settings_log.saveSetting(self, "reader_footer", on and "0" or "1"); Safe.safe(function() SHARED.services.reader_footer._applyReaderFooter(self) end); return not on
@@ -234,7 +229,7 @@ function M.show(self)
         end)
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("页面管理"))
-        rows[#rows + 1] = card(is_comic and { footer_row, type_row } or { indent_row, footer_row, type_row })
+        rows[#rows + 1] = card({ footer_row, type_row })
         rows[#rows + 1] = groupTitle(_("同步管理"))
         rows[#rows + 1] = card({ enter_sync_row, exit_sync_row })
         rows[#rows + 1] = groupTitle(_("目录管理"))

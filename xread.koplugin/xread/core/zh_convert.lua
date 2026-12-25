@@ -322,25 +322,7 @@ function M.convert(text, mode)
     if mode == "t" then map = s2tMap()
     elseif mode == "s" then map = t2sMap()
     else return text end
-    local out, i, n = {}, 1, #text
-    while i <= n do
-        local b = text:byte(i)
-        if not b then break end
-        if b < 0x80 then
-            out[#out + 1] = text:sub(i, i)
-            i = i + 1
-        else
-            local len
-            if b >= 0xF0 then len = 4
-            elseif b >= 0xE0 then len = 3
-            elseif b >= 0xC0 then len = 2
-            else len = 1 end
-            local ch = text:sub(i, i + len - 1)
-            out[#out + 1] = map[ch] or ch
-            i = i + len
-        end
-    end
-    return table.concat(out)
+    return (text:gsub("[\128-\255][\128-\191]*", map))
 end
 function M.isMode(mode)
     return mode == "s" or mode == "t"

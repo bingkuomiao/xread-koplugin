@@ -69,7 +69,7 @@ assert "local function trimUnicodeSpaces(s)" in lu, "缺少段首空白自动纠
 assert "line = trimUnicodeSpaces(line)" in lu, "textToHtmlParas 未调用段首空白自动纠正"
 assert "p { text-indent: 2em; margin: 0; }" in lu, "统一 2em 段落缩进 CSS 被破坏"
 fbs = read("feature/feature_book_settings")
-assert "p { text-indent: 0 !important; }" in fbs, "关闭段落缩进样式被破坏"
+assert "para_indent" not in fbs and "p { text-indent: 0 !important; }" not in fbs, "段落缩进开关逻辑应彻底移除"
 
 # 8) 目录管理设置：正文设置新增「目录管理」区域与两种方向（radio 样式），目录滑动按设置执行
 bsp = read("panels/book_settings_panel")
@@ -102,12 +102,15 @@ for rel in ("menus/update", "reader/reader_toolbar_ui",
 import tempfile
 lua7 = '''
 local src = io.open(arg[1], "r"):read("*a")
-local a = src:find("local function trimUnicodeSpaces", 1, true)
+local a = src:find("local WS_ASCII", 1, true)
 local b = src:find("local function textToHtmlParas", a, true)
 assert(a and b, "无法截取 trimUnicodeSpaces")
 local fn = assert(loadstring(src:sub(a, b - 1) .. " return trimUnicodeSpaces"))()
 assert(fn("　　全角缩进") == "全角缩进", "全角缩进未清理")
 assert(fn("    半角缩进") == "半角缩进", "半角缩进未清理")
+assert(fn("　单全角缩进") == "单全角缩进", "过少全角缩进未清理")
+assert(fn("\\t制表符缩进") == "制表符缩进", "制表符缩进未清理")
+assert(fn("\\226\\128\\131em 空格") == "em 空格", "em 空格未清理")
 assert(fn("\\227\\128\\128\\227\\128\\128过多缩进") == "过多缩进", "过多缩进未清理")
 assert(fn("无缩进") == "无缩进", "无缩进段落被改动")
 assert(fn("\\194\\160NBSP") == "NBSP", "NBSP 未清理")

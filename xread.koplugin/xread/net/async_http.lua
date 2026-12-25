@@ -45,7 +45,7 @@ function Async.get(url, opts, callback)
     local function finish(err, code, body)
         if done then return end
         done = true
-        if entry then entry.done = true end
+        if entry then entry.done = true; entry.fn = nil end
         if Async._active == req then Async._active = nil end
         if req.cancelled or (scope and not scope.alive) then return end
         if not callback then return end
@@ -57,7 +57,7 @@ function Async.get(url, opts, callback)
         if done then return end
         req.cancelled = true
         done = true
-        if entry then entry.done = true end
+        if entry then entry.done = true; entry.fn = nil end
         if Async._active == req then Async._active = nil end
     end
     if type(url) ~= "string" or url == "" then
@@ -96,7 +96,7 @@ function Async.get(url, opts, callback)
         if done then return end
         req.cancelled = true
         done = true
-        if entry then entry.done = true end
+        if entry then entry.done = true; entry.fn = nil end
         if Async._active == req then Async._active = nil end
         Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
         Safe.safe(function() os.remove(path) end)

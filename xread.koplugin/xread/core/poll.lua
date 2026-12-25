@@ -31,7 +31,7 @@ function M.every(interval, step, first, scope)
         if ok and cont then
             if not stopped then UIManager:scheduleIn(interval, tick) end
         else
-            if entry then entry.done = true end
+            if entry then entry.done = true; entry.fn = nil end
             return
         end
     end

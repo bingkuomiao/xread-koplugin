@@ -22,11 +22,12 @@ for name in ("paraIndentEnabled", "fontBoldEnabled", "zhMode", "syncOnExitEnable
 for pat in ("self:paraIndentEnabled()", "self:fontBoldEnabled()", "self:zhMode()",
             "self:syncOnExitEnabled()", "self:saveZhConvertSetting("):
     assert pat not in book_panel and pat not in book_feat, f"残留旧方法调用 {pat}"
-assert "local function paraIndentOn(p)" in book_panel, "面板未内联段落缩进读取"
+assert "paraIndentOn" not in book_panel, "面板应已彻底移除段落缩进开关"
 assert "local function fontBoldOn(p)" in book_panel, "面板未内联加粗读取"
 assert "local function zhMode(p)" in book_panel and "local function setZhMode(p, key)" in book_panel, "面板未内联简繁读取/写入"
 assert "local function syncExitOn(p)" in book_panel, "面板未内联退出同步读取"
-assert "local function paraIndentEnabled(p)" in book_feat and "local function fontBoldEnabled(p)" in book_feat, "feature 未内联偏好读取"
+assert "paraIndentEnabled" not in book_feat, "feature 应已彻底移除段落缩进开关读取"
+assert "local function fontBoldEnabled(p)" in book_feat, "feature 未内联加粗读取"
 assert "local function zhMode(p)" in book_feat and "local function syncOnExitEnabled(p)" in book_feat, "feature 未内联简繁/退出同步读取"
 assert "applyZhConvert" not in book_feat, "死方法 applyZhConvert 未删除"
 

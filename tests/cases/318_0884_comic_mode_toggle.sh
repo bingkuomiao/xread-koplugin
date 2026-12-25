@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-318 0.8.85：正文设置「书籍类型」分段可逆切换（小说/漫画），页尾页码后置，漫画页无段落缩进。
+# TC-318 0.8.86：正文设置「书籍类型」分段可逆切换（小说/漫画），页尾页码后置；段落缩进自动纠正并移除开关。
 CASE_ID="318_0884_comic_mode_toggle"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-318 正文设置书籍类型可逆切换"
+case_begin "TC-318 正文设置书籍类型与自动段落缩进"
 
 PLUGIN_SRC="$PLUGIN_SRC" python3 - <<'PY'
 import os, subprocess
@@ -18,18 +18,23 @@ for token in (
     'key = "novel", label = _("小说")',
     'key = "comic", label = _("漫画")',
     "SHARED.services.bg_cache.setComicMode(self, SHARED.session:get(\"book\"), on)",
-    'is_comic and { footer_row, type_row } or { indent_row, footer_row, type_row }',
-    'toggleRow(_("段落缩进"), paraIndentOn(self)',
+    'card({ footer_row, type_row })',
 ):
     assert token in bsp, "书籍类型可逆切换契约缺失: %s" % token
-for gone in ("打开方式", "按漫画打开", "按小说打开", "清除漫画标记", "comic_rows", "clearComicMark"):
-    assert gone not in bsp, "正文设置页仍残留旧切换入口: %s" % gone
+for gone in ("打开方式", "按漫画打开", "按小说打开", "清除漫画标记", "comic_rows", "clearComicMark",
+             "段落缩进", "para_indent", "paraIndent", "applyParaIndent"):
+    assert gone not in bsp, "正文设置页仍残留旧入口: %s" % gone
 mb = read("panels/menu_builder")
 assert "invert = opts.invert == true" in mb, "分段控件缺少反色选中能力"
 assert "background = invert and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE" in mb \
     and "fgcolor = invert and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK" in mb, "选中项未实现黑底白字"
 fbs = read("feature/feature_book_settings")
-assert 'getSetting(p, "para_indent", "1")' in fbs, "小说段落缩进默认开启被破坏"
+for gone in ("para_indent", "paraIndentEnabled", "text-indent: 0 !important"):
+    assert gone not in fbs, "段落缩进开关逻辑未彻底移除: %s" % gone
+lu = read("core/local_util")
+for token in ("local function trimUnicodeSpaces(s)", "line = trimUnicodeSpaces(line)",
+              "p { text-indent: 2em; margin: 0; }"):
+    assert token in lu, "段落缩进自动纠正契约缺失: %s" % token
 bg = read("session/bg_cache")
 assert "function api.setComicMode(" in bg and 'writeComicMark(book, "manual")' in bg, "缺少可逆写回漫画标记能力"
 assert "function api.clearComicMark(self, book) return api.setComicMode(self, book, false) end" in bg, \
@@ -51,6 +56,14 @@ sleep 1
 assert_no_fatal
 grep -q 'comic_mode_toggle before=true off=false mark_off=true on=true mark_on=true' "$EMU_LOG" \
     || fail "打开方式切换运行结果异常: $(grep -m1 'comic_mode_toggle ' "$EMU_LOG" 2>/dev/null)"
+emu_stop
+
+emu_start "open" "book_settings"
+emu_wait_mark "flow=book_settings done" 120
+sleep 1
+assert_no_fatal
+grep -q 'more_row text=页尾页码' "$EMU_LOG" || fail "小说设置页缺少页尾页码行"
+if grep -q 'more_row text=段落缩进' "$EMU_LOG"; then fail "小说设置页仍出现段落缩进开关"; fi
 emu_stop
 
 case_finish

@@ -21,9 +21,6 @@ function M.setup(env)
     local chapterBlock = env.chapterBlock
     local fileSize = env.fileSize
     local hotReload = env.hotReload
-    local function paraIndentEnabled(p)
-        return tostring(SHARED.services.settings_log.getSetting(p, "para_indent", "1") or "1") ~= "0"
-    end
     local function fontBoldEnabled(p)
         return tostring(SHARED.services.settings_log.getSetting(p, "font_bold", "0") or "0") == "1"
     end
@@ -35,18 +32,13 @@ function M.setup(env)
         return tostring(SHARED.services.settings_log.getSetting(p, "sync_on_exit", "0") or "0") == "1"
     end
     local api = {}
-    -- 段落缩进：正文 HTML 头部自带 p{text-indent:2em}，关掉时用用户样式表里的一条
-    -- !important 覆盖掉；改完立刻重排当前页，不用重建正文文件。
+    -- 段落缩进固定由正文 HTML 头部的 p{text-indent:2em} 控制，源文本自带空白由
+    -- chapterBlock/trimUnicodeSpaces 自动剔除；这里仅负责样式表与局部夜晚源色。
     function api.applyParaIndent(self)
         local ui = Context.current(self)
         if not (ui and ui.document) then return end
         Safe.safe(function()
-            local extra = ""
-            if not paraIndentEnabled(self) then
-                extra = "p { text-indent: 0 !important; }"
-            end
-            -- 保留用户原有的样式表与样式微调，只在末尾追加我们的覆盖：
-            -- 段落缩进 + 正文局部夜晚深色源色（全局夜晚时由屏幕反色负责）。
+            -- 保留用户原有的样式表与样式微调，与正文局部夜晚深色源色（全局夜晚时由屏幕反色负责）。
             local tweaks = ""
             -- styletweak 只在开箱样式微调（cre）时挂到 ReaderUI 上；没开时是 nil，
             -- 以前这里靠 pcall 吞掉，日志里只会看到一条无意义的 [ERR]。
@@ -57,7 +49,7 @@ function M.setup(env)
             local css = ui.typeset and ui.typeset.css
             if not css then css = ui.document.default_css end
             if not css then return end
-            ui.document:setStyleSheet(css, tweaks .. extra .. Night.bookNightCss(self))
+            ui.document:setStyleSheet(css, tweaks .. Night.bookNightCss(self))
             ui:handleEvent(require("ui/event"):new("UpdatePos"))
         end)
     end

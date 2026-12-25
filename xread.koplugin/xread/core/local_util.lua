@@ -246,22 +246,49 @@ local function chapterHtmlHead(title)
         .. 'p { text-indent: 2em; margin: 0; }'
         .. '</style></head><body>'
 end
+local WS_ASCII = { [32] = 1, [9] = 1, [10] = 1, [11] = 1, [12] = 1, [13] = 1 }
+local function ws_len_at(s, i)
+    local b = s:byte(i)
+    if WS_ASCII[b] then return 1 end
+    if b == 0xC2 and s:byte(i + 1) == 0xA0 then return 2 end
+    if b == 0xE3 and s:byte(i + 1) == 0x80 and s:byte(i + 2) == 0x80 then return 3 end
+    if b == 0xE2 then
+        local b2, b3 = s:byte(i + 1), s:byte(i + 2)
+        if (b2 == 0x80 and b3 and b3 >= 0x80 and b3 <= 0x8A) or (b2 == 0x81 and b3 == 0x9F) or (b2 == 0x80 and b3 == 0xAF) then
+            return 3
+        end
+    end
+    if b == 0xEF and s:byte(i + 1) == 0xBB and s:byte(i + 2) == 0xBF then return 3 end
+    return 0
+end
+local function ws_len_end(s, j)
+    local b = s:byte(j)
+    if WS_ASCII[b] then return 1 end
+    if b == 0xA0 and j >= 2 and s:byte(j - 1) == 0xC2 then return 2 end
+    if j < 3 then return 0 end
+    local b1, b2 = s:byte(j - 1), s:byte(j - 2)
+    if b1 == 0x80 and b2 == 0xE3 and b == 0x80 then return 3 end
+    if b1 == 0x80 and b2 == 0xE2 and ((b >= 0x80 and b <= 0x8A) or b == 0xAF) then return 3 end
+    if b1 == 0x81 and b2 == 0xE2 and b == 0x9F then return 3 end
+    if b1 == 0xBB and b2 == 0xEF and b == 0xBF then return 3 end
+    return 0
+end
 -- 清理段首/段尾的 ASCII 与 Unicode 空白（含中文全角空格 U+3000、NBSP 等）。
 -- 段落缩进统一由 CSS text-indent 控制，源文本自带缩进必须先剔除，否则会叠成 4em/6em。
 local function trimUnicodeSpaces(s)
     s = tostring(s or "")
-    local prev
-    repeat
-        prev = s
-        s = s:gsub("^[ \t\r\n\f\v]+", ""):gsub("[ \t\r\n\f\v]+$", "")
-        s = s:gsub("^\227\128\128", ""):gsub("\227\128\128$", "")
-        s = s:gsub("^\194\160", ""):gsub("\194\160$", "")
-        s = s:gsub("^\226\128[\128-\138]", ""):gsub("\226\128[\128-\138]$", "")
-        s = s:gsub("^\226\128\175", ""):gsub("\226\128\175$", "")
-        s = s:gsub("^\226\129\159", ""):gsub("\226\129\159$", "")
-        s = s:gsub("^\239\187\191", ""):gsub("\239\187\191$", "")
-    until s == prev
-    return s
+    local i, j = 1, #s
+    while i <= j do
+        local n = ws_len_at(s, i)
+        if n == 0 then break end
+        i = i + n
+    end
+    while j >= i do
+        local n = ws_len_end(s, j)
+        if n == 0 then break end
+        j = j - n
+    end
+    return s:sub(i, j)
 end
 local function textToHtmlParas(text)
     local body = tostring(text or "")
