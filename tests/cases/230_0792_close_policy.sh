@@ -58,11 +58,12 @@ assert "更多 → 更新 → 本地安装" not in upd, "权限失败提示仍�
 for rel, old, new in (
     ("menus/settings", "点空白处或按返回键关闭并保存；", "点右上角 ✕ 或弹窗外区域关闭并保存；"),
     ("panels/book_settings_panel", "点击选择；点空白处返回。", "点击选择；点右上角 ✕ 或弹窗外区域返回。"),
-    ("panels/book_settings_panel", "点空白处或右上角 ✕ 关闭。", "点右上角 ✕ 或弹窗外区域关闭。"),
     ("feature/feature_home", "点击条目加入书架；点空白处返回。", "点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。"),
 ):
     text = read(rel)
     assert old not in text and new in text, "%s 关闭提示未更新: %s" % (rel, new)
+assert "点右上角 ✕ 或弹窗外区域关闭。" not in read("panels/book_settings_panel"), \
+    "正文设置页应去掉最后一行关闭提示"
 
 acct = read("menus/account")
 assert "点右上角 ✕ 或弹窗外区域关闭并保存。" not in acct and "点空白处或按返回键关闭并保存。" not in acct, "账号管理应去掉最后一行关闭保存提示"

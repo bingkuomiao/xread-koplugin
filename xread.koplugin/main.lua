@@ -323,12 +323,11 @@ function XRead:init()
     local autotest = os.getenv("XREAD_AUTOTEST")
     if autotest == "" then autotest = nil end
     if autotest then
-        local ok_boot, Boot = Err.safe("misc", "autotest.boot.load", nil,
-            require, "dev.autotest_boot")
+        local ok_boot, Boot = Safe.probe(require, "dev.autotest_boot")
         if ok_boot and Boot and Boot.run then
             Boot.run({ self = self, SETTINGS_FILE = SETTINGS_FILE })
-        elseif Autotest.enabled() then
-            Autotest.log("boot: dev.autotest_boot unavailable: " .. tostring(Boot))
+        elseif Autotest.enabled() and not tostring(Boot):find("module 'dev.autotest_boot' not found", 1, true) then
+            logger.warn("xread autotest boot unavailable:", tostring(Boot))
         end
     end
     Perf.mark("boot_ready")

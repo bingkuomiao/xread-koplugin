@@ -8,9 +8,7 @@ local Font = require("ui/font")
 local _ = require("gettext")
 local Screen = require("device").screen
 local Blitbuffer = require("ffi/blitbuffer")
-local TextWidget = require("ui/widget/textwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
-local VerticalSpan = require("ui/widget/verticalspan")
 local MenuBuilder = require("xread.panels.menu_builder")
 local Repaint = require("xread.uikit.repaint")
 local M = {}
@@ -30,7 +28,7 @@ function M.show(self)
         local inner_w, hpad = L.inner_w, L.hpad
         local content_w, row_h = L.content_w, L.row_h
         local face_title, face_group = L.face_title, L.face_group
-        local face_row, face_value, face_hint = L.face_row, L.face_value, L.face_hint
+        local face_row, face_value = L.face_row, L.face_value
         local face_desc = Font:getFace("cfont", 15)
         local dialog  -- forward
         local zh_pending = false
@@ -241,6 +239,8 @@ function M.show(self)
         local rows = VerticalGroup:new{ align = "left" }
         rows[#rows + 1] = groupTitle(_("页面管理"))
         rows[#rows + 1] = card({ indent_row, footer_row })
+        rows[#rows + 1] = groupTitle(_("同步管理"))
+        rows[#rows + 1] = card({ enter_sync_row, exit_sync_row })
         rows[#rows + 1] = groupTitle(_("目录管理"))
         rows[#rows + 1] = card(catalog_swipe_rows)
         rows[#rows + 1] = groupTitle(_("字体管理"))
@@ -249,14 +249,6 @@ function M.show(self)
             rows[#rows + 1] = groupTitle(_("书籍类型"))
             rows[#rows + 1] = card(comic_rows)
         end
-        rows[#rows + 1] = groupTitle(_("同步管理"))
-        rows[#rows + 1] = card({ enter_sync_row, exit_sync_row })
-        rows[#rows + 1] = VerticalSpan:new{ width = Screen:scaleBySize(14) }
-        rows[#rows + 1] = TextWidget:new{
-            text = _("改动即时生效并自动保存；点右上角 ✕ 或弹窗外区域关闭。"),
-            face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
-            max_width = inner_w,
-        }
         dialog = MB.card_panel{
             title = _("设置"), rows = rows,
             inner_w = inner_w, pad = pad, sh = sh, W = L.W, face_title = face_title,

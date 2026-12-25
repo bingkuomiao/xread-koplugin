@@ -201,9 +201,14 @@ function M.setup(env)
         -- 返回首页后 Context/SHARED.runtime.ui 可能仍指着已关闭的 ReaderUI；真正还活着的是 FileManager，必须也进候选。
         local ok_fm, FileManager = Safe.probe(require, "apps/filemanager/filemanager")
         local fm_inst = ok_fm and FileManager and FileManager.instance or nil
+        local function reader_alive(ui)
+            local m = type(ui) == "table" and ui.menu
+            return type(m) == "table" and type(m.onShowMenu) == "function" and Context.in_stack(ui) and tostring(m.name or ""):lower():find("readermenu", 1, true) ~= nil
+        end
         local fm_ready = fm_inst and type(fm_inst.menu) == "table"
             and type(fm_inst.menu.onShowMenu) == "function"
-        if ok_fm and FileManager and not fm_ready then
+        if ok_fm and FileManager and not fm_ready
+            and not (reader_alive(Context.current(self)) or reader_alive(SHARED.runtime:get("ui"))) then
             Safe.safe(function() FileManager:showFiles() end)
             fm_inst = FileManager.instance
             Safe.safe(function() MiuiHome.raise() end)

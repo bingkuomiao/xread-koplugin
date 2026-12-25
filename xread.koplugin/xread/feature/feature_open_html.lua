@@ -65,6 +65,7 @@ function M.open(ctx, self, path, after_open)
     -- 前向声明：resumeAndThen 的重试分支要用到它（真正赋值在下面 show 之前）
     local wrapped_after_open
     local function resumeAndThen()
+        if open_gen ~= self._open_gen then return end
         -- 而是先把本地章装好；这里在恢复重绘（真正上屏那一拍）前等云端结论落定：
         -- 未落定就每 50ms 探一次（最多到 CLOUD_WAIT_MS）；结论若为「云端更靠后」，
         -- 云端回调已抢先接管到云端章（本代次冻结随新开书代次作废，不会画本地章）。
@@ -182,6 +183,7 @@ function M.open(ctx, self, path, after_open)
     -- 轮询窗口栈确认「新 reader 已 show 且是当前文档」后再恢复重绘并全刷，画的一定是正文。
     local resume_tries = 0
     local function waitReaderShown()
+        if open_gen ~= self._open_gen then return end
         local inst = ReaderUI.instance
         local shown = false
         if inst and inst.document and inst.document.file == path then
@@ -204,10 +206,12 @@ function M.open(ctx, self, path, after_open)
         Timer.next_tick(waitReaderShown, open_scope)
     end
     Timer.next_tick(function()
+        if open_gen ~= self._open_gen then return end
         local tries = 0
         freeze_gen = Repaint.suspend_render(6)
         owned_freeze = (freeze_gen ~= nil)
         local function doOpen()
+            if open_gen ~= self._open_gen then return end
             tries = tries + 1
             local active = Context.reader() or (self.ui and self.ui.document and self.ui) or nil
             if active then

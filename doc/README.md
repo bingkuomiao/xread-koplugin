@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.80**（2026-12-25 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.81**（2026-12-25 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+0.8.81 正文设置页布局调整 + 正文系统管理不再退出阅读 + 手动测试诊断日志修复（2026-12-25）：① 正文设置页（`panels/book_settings_panel.lua`）：去掉底部灰色提示「改动即时生效并自动保存；点右上角 ✕ 或弹窗外区域关闭。」，并移除未用的 `TextWidget` / `VerticalSpan` / `face_hint` 依赖；分组顺序调整为 页面管理 → 同步管理 → 目录管理 → 字体管理（书籍类型仍按漫画标记条件追加）。② 正文点系统管理退出阅读修复（`feature/feature_home.lua` 的 `openReaderMenuFromHome`）：新增 `reader_alive(ui)` 校验 `readermenu` 菜单身份、`onShowMenu` 可调用且 `Context.in_stack(ui)`，在调用 `FileManager:showFiles()` 前检查 `Context.current(self)` 与 `SHARED.runtime.ui`；发现活动 ReaderUI 菜单时跳过 showFiles，直接打开 ReaderMenu，正文保持不退。③ 诊断日志 `xread-diag-20261225-140649.zip` 排查与修复：14 次 `EX0005~EX0018 autotest.boot.load` 是 release 包（exclude_dev）缺少 `dev/autotest_boot.lua`、手动测试环境仍设置 `XREAD_AUTOTEST` 导致每次插件 init 走 `Err.safe` 误报；`main.lua` 改为 `Safe.probe(require, "dev.autotest_boot")` 静默缺失，仅非 missing 的真实加载错误在 Autotest 开启时 `logger.warn`。另定位到开书云端接管竞态：首开本地第 72 章（open_gen=3）尚未完成时，sync_open 发现云端第 90 章触发 `prepaint_takeover`（open_gen=4），旧代次 `waitReaderShown` / `resumeAndThen` / 延迟 `doOpen` 缺少过期代次守卫，迟到回调清掉全局 `doc_switching` 并释放阅读状态，导致 `reader_ready kind=open file=..._90.html pages=25 chapter=nil/nil`、后续翻页 idx/first/last 全为 nil，直到重新打开书籍才恢复；`feature/feature_open_html.lua` 在 `resumeAndThen`、`waitReaderShown`、`Timer.next_tick` 闭包与 `doOpen` 顶部增加 `if open_gen ~= self._open_gen then return end` 早退守卫。其余日志检查：无 KOReader crash.log，`comic_pack ... failed=0`、`open_done want==got`、`prefetch done` 正常，无其他业务告警。④ 契约与验证：lint PASS；`TC-230`（模拟器）、`TC-261`（模拟器）、`TC-314`、`TC-315`（含新增模拟器流程 `reader_system_menu_keep`，实测 `before=true fm_before=false` → `reader=true fm_after=false menu=true menu_in_stack=true`）、`TC-78`、`TC-310`、`10_package_consistency` PASS；按用户要求不执行全量回归（最近完整全量仍为 v0.8.62 的 294/294 PASS）。生产行数保持 `39995/40000`（余量 5，`prod_files=166`、`services_min=35`、`dep_edges_max=666`）；`TC-230/261/314` 同步去掉正文设置底部提示断言并补分组顺序/无提示守护；新增 `TC-315` 覆盖布局、`reader_alive` 守卫、main 静默 probe、open_html 过期代次早退与模拟器流程；`dev/autotest_flows.lua` 新增 `reader_system_menu_keep` 流程。⑤ 发布：`release/0.8.81/v1/`（stamp `20261225-1437`，`REPRODUCIBLE`），tar 568323 B md5 `b6cfb608724b9c1f20f3cfb60b028718`、`.tar.gz.md5` md5 `8022ce17adb9ec333e9c763d2c363a4f`、zip 702187 B md5 `b9ad8768317db3d7cbb8993fb890bb11`、`.zip.md5` md5 `c933527ff7da87c42ac77f9c91a9395c`、`filelist.json` 292 B md5 `7d7e092267698c97f9e6e8c14472ae97`；已部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `Q63mby2BJobvs7x4Jfucr4Gz6md`、tar.md5 `B4TAbD0XjoXXKTxOcQ1cFeNb6Jd`、zip `SgpQb8no2og6jkxf8HLcVomL6wh`、zip.md5 `DNcZbaOFXoM6YwxdIpMcpkC86qb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；按用户指令暂不推送 GitHub。
 
 0.8.80 更多设置页点击失效修复 + 正文设置页改为缓存管理同款贴顶卡片（2026-12-25）：① 更多设置点击失效：v0.8.79 生命周期 fail-closed 后，`panels/more_panel.lua` 行点击的 `SHARED.services.lifecycle.next_tick(function() ... end)` 未传 scope，`Lifecycle.require(nil)` 直接返回，导致点任意行只关面板、不执行动作；已在 next_tick 显式补 `SHARED.services.lifecycle.app()`，并全仓排查补齐其余 5 处缺 scope 调用：`feature/feature_home.lua` 搜索空结果提示、`feature/cache/comic_open.lua` 延迟回收、`panels/progress_toast.lua` 协程续跑、`quick/local_books.lua` 封面补全、`session/open_chapter.lua` 批量清理。`TC-310` 参数切分改为跟踪 `function/if/do/repeat...end` 块级深度，修复匿名函数体内逗号被误判为参数分隔、导致缺 scope 调用漏检的问题；新增 `TC-314` 覆盖更多面板行点击运行时冒烟（真实 Lifecycle fail-closed 链路）与书内设置卡片契约。② 正文设置页改版：`panels/book_settings_panel.lua` 不再使用全屏 `MenuBuilder.show_panel{ fullscreen=true }`，改为与「更多 → 缓存管理」一致的 `MenuBuilder.card_panel{ edge=true }` 全宽贴顶卡片，`MenuBuilder.layout` 增加 `edge` 全宽尺寸支持（`W=sw`、`pad=18`），保留全部选项就地刷新与关闭时延迟执行中转换写的逻辑；关闭方式统一为 ✕ / 返回键 / 点弹窗外区域，提示文案同步更新；`TC-230/261` 同步更新（模拟器实测 `fs_book_geom w=1072 h=1415 full=false`、点弹窗外关闭）。③ 验证：lint 全通过；`TC-310`（`explicit_scope_calls=237`、`local_closed_guards=81 files=26`）与 `TC-314` PASS；`TC-261` 模拟器实跑 PASS；`TC-230` PASS；28 个相关静态契约/回归用例 PASS（`tests/reports/20261225-133422`）；`10_package_consistency` PASS（`tests/reports/20261225-133745`）；按用户指令不执行全量回归（最近完整全量仍为 v0.8.62 的 294/294 PASS）。生产行数保持 `39995/40000`（余量 5），`prod_files=166`、`services_min=35`、`dep_edges_max=666`。④ 发布：`release/0.8.80/v1/`（stamp `20261225-1337`，`REPRODUCIBLE`），tar 568329 B md5 `8406aae6c986ad5cc72a78d7ef2f7185`、`.tar.gz.md5` md5 `ea15027cd8ff2d154c337db454c11dbe`、zip 702210 B md5 `80b3c37d1c05276a8222aafad6db0028`、`.zip.md5` md5 `cf9db7027d5dafaeefa636134a2765f0`、`filelist.json` 292 B md5 `78166aa4db3cb5c07c6a0d961fe73eeb`；已部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `AO5Jb1JEQo8lKhxuFx0cEz1Q6Dh`、tar.md5 `VlVtbD5tBoMYAVx67kcckjZc6ig`、zip `Lh23bfWhAoHHuwxY3WqctzBR6Gc`、zip.md5 `KFzObJk1fokJ0ax1HPGcSJkF6Ib`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；按用户指令暂不推送 GitHub。
 
@@ -209,12 +211,12 @@ cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
 
 飞书资料库 `koplugin` 根目录只放「当前版本发布物 + 常驻文档」，历史版本一律进 `旧版本归档/`，要清理时删这一个文件夹即可。
 
-根目录常驻（2026-12-25 v0.8.80 发布后共 21 项：20 个文件 + 1 个目录；其中 v0.8.79 与 v0.8.77 各四件包仍暂留根目录）：
+根目录常驻（2026-12-25 v0.8.81 发布后共 25 项：24 个文件 + 1 个目录；其中 v0.8.80、v0.8.79 与 v0.8.77 各四件包仍暂留根目录）：
 
 | 类别 | 文件 | 说明 |
 | --- | --- | --- |
-| 最新发布包 | `xread.koplugin_v0.8.80_20261225-1337.tar.gz` + `.tar.gz.md5` | 发布版，全部设备自动升级用 |
-| 最新测试包 | `xread.koplugin_v0.8.80_20261225-1337.zip` + `.zip.md5` | 测试版，单机验证与回滚用 |
+| 最新发布包 | `xread.koplugin_v0.8.81_20261225-1437.tar.gz` + `.tar.gz.md5` | 发布版，全部设备自动升级用 |
+| 最新测试包 | `xread.koplugin_v0.8.81_20261225-1437.zip` + `.zip.md5` | 测试版，单机验证与回滚用 |
 | 清单 | `filelist.json` | 只登记最新 tar.gz，每次发布整体覆盖 |
 | 常驻文档 | `README.md` | 本文件：安装、开发、回归、出包 |
 | 常驻文档 | `KOPlugin热更新发布说明.md` | 热更新机制、包格式、历史发布记录 |
@@ -243,4 +245,6 @@ cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
 v0.8.79 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆盖后的 `filelist.json` 已上传 NAS 与飞书 koplugin 并回拉校验 MD5/字节一致；上一版 v0.8.77 四件包暂留根目录，后续归档整理时移入 `旧版本归档/`。
 
 v0.8.80 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆盖后的 `filelist.json` 已上传 NAS 与飞书 koplugin 并回拉校验 MD5/字节一致；v0.8.79 与 v0.8.77 四件包暂留根目录，后续归档整理时移入 `旧版本归档/`。
+
+v0.8.81 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆盖后的 `filelist.json` 已上传 NAS 与飞书 koplugin 并回拉校验 MD5/字节一致；v0.8.80、v0.8.79 与 v0.8.77 四件包暂留根目录，后续归档整理时移入 `旧版本归档/`。
 

@@ -1,8 +1,8 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.80（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39995`（hard ceiling 40000）、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.81（2026-12-25）** 实测口径：`prod_files=166`、`prod_lines_baseline=39995`（hard ceiling 40000）、`dep_edges_max=666`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.80）
+## 已关闭（v0.8.78～v0.8.81）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
@@ -12,6 +12,10 @@
 | 测试契约残余耦合（1059 处路径字面量、TC-302 chr 拼接绕过、services_min 偏松） | 已关闭 | `test_path_literals_max=0`；`TC-302` 删除 `chr(34)+chr(...)` 拼接绕过；`TC-297` 加强对字符串拼接 / 动态取键的守护；`services_min=35` 与实际服务数一致 |
 | 更多设置页点击选项无响应（v0.8.79 回归） | 已关闭（v0.8.80） | `panels/more_panel.lua` 行点击 `lifecycle.next_tick` 显式传 `lifecycle.app()`；全仓补齐 `feature_home` / `comic_open` / `progress_toast` / `local_books` / `open_chapter` 其余 5 处缺 scope 调用；`TC-314` 运行时冒烟覆盖 |
 | 正文设置页仍为全屏页 | 已关闭（v0.8.80） | `panels/book_settings_panel.lua` 改用 `MenuBuilder.card_panel{ edge=true }` 缓存管理同款全宽贴顶卡片，`MenuBuilder.layout` 支持 `edge`；✕ / 返回键 / 点弹窗外关闭；`TC-230/261` 覆盖 |
+| 正文设置页底部提示与分组顺序 | 已关闭（v0.8.81） | `panels/book_settings_panel.lua` 去掉底部「改动即时生效并自动保存…」提示及未用依赖；分组顺序改为 页面管理 → 同步管理 → 目录管理 → 字体管理；`TC-230/261/314/315` 守护 |
+| 正文点「系统管理」退出阅读回到书架 | 已关闭（v0.8.81） | `feature/feature_home.lua` 新增 `reader_alive(ui)`，活动 ReaderUI 菜单存在时不调用 `FileManager:showFiles()`；`TC-315` 静态 + 模拟器 `reader_system_menu_keep` 流程实测正文保持、菜单入栈 |
+| 手动测试诊断日志 `EX0005~EX0018 autotest.boot.load` 误报 | 已关闭（v0.8.81） | `main.lua` 改 `Safe.probe(require, "dev.autotest_boot")`，release 包无 dev 模块时静默跳过；仅非 missing 真实加载错误在 Autotest 开启时 warn；`TC-315` 守护 |
+| 开书云端接管竞态：旧代次迟到回调清理新代次状态 | 已关闭（v0.8.81） | `feature/feature_open_html.lua` 在 `resumeAndThen`、`waitReaderShown`、`Timer.next_tick` 闭包、`doOpen` 顶部增加 `open_gen ~= self._open_gen` 早退守卫；防止本地 72 章首开旧代次清掉第 90 章接管后的 `doc_switching`/阅读状态；`TC-315` 静态守护 |
 | 继续拆剩余头部热点文件 | 本轮不做 | 按用户决定单独立项，不纳入本轮整改 |
 
 ## 仍开放
@@ -22,7 +26,7 @@
 
 ### 2. 验证债务尚未关闭（发布风险，不是架构缺陷）
 
-最后一次完整全量回归是 **v0.8.62 的 294/294 PASS**。v0.8.63～v0.8.80 按用户要求只做静态契约、定向用例与发布检查，未跑全量回归。v0.8.80 已通过：lint；`TC-310/314`、`TC-261`（模拟器）、`TC-230`；28 个相关静态契约/回归用例 PASS（`tests/reports/20261225-133422`）；`10_package_consistency` PASS（`tests/reports/20261225-133745`）。以下路径仍待下一次全量回归覆盖：`core/err` 错误文案加载路径、`reader_toolbar` / `boot_manage` 亮度控件接线、更多面板真实模拟器逐项点击、正文设置卡片各控件的真机交互，以及 SHARED 所有权和显式 scope 改动的全链路运行验证。
+最后一次完整全量回归是 **v0.8.62 的 294/294 PASS**。v0.8.63～v0.8.81 按用户要求只做静态契约、定向用例与发布检查，未跑全量回归。v0.8.81 已通过：lint；`TC-230`、`TC-261`（模拟器）、`TC-314`、`TC-315`（含模拟器 `reader_system_menu_keep`）、`TC-78`、`TC-310`、`10_package_consistency` PASS（各用例报告位于 `tests/reports/20261225-142527` 至 `20261225-143915`）；此前 v0.8.80 已通过 28 个相关静态契约/回归用例（`tests/reports/20261225-133422`）。以下路径仍待下一次全量回归覆盖：`core/err` 错误文案加载路径、`reader_toolbar` / `boot_manage` 亮度控件接线、更多面板真实模拟器逐项点击、正文设置卡片各控件的真机交互、开书云端接管竞态修复的完整链路验证，以及 SHARED 所有权和显式 scope 改动的全链路运行验证。
 
 ## 下一步顺序
 

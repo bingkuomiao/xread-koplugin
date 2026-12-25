@@ -26,7 +26,7 @@ assert "selected = catalog_swipe_up" in bsp and "selected = not catalog_swipe_up
 assert 'saveSetting(self, "catalog_swipe", mode)' in bsp, "目录管理未持久化"
 assert 'MenuBuilder.layout{ edge = true }' in bsp and 'MB.card_panel{' in bsp and 'edge = true' in bsp, "正文设置页未改为缓存管理同款贴顶卡片"
 assert "fullscreen = true" not in bsp, "正文设置页仍使用全屏页"
-assert "点右上角 ✕ 或弹窗外区域关闭。" in bsp, "正文设置页关闭提示未更新"
+assert "点右上角 ✕ 或弹窗外区域关闭。" not in bsp, "正文设置页应去掉最后一行关闭提示"
 
 upd = read("menus/update") + "\n" + read("menus/boot_manage")
 maint = read("menus/test")

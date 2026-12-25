@@ -32,9 +32,11 @@ for token in (
     "W = L.W, face_title = face_title",
     "edge = true, gap_top = pad, gap_bottom = 0",
     "on_close = closePanel",
-    "点右上角 ✕ 或弹窗外区域关闭。",
 ):
     assert token in bsp, "书内设置贴顶卡片契约缺失: %s" % token
+assert "点右上角 ✕ 或弹窗外区域关闭。" not in bsp, "书内设置应去掉底部关闭提示"
+i_page, i_sync, i_catalog = (bsp.index('groupTitle(_("%s"))' % t) for t in ("页面管理", "同步管理", "目录管理"))
+assert i_page < i_sync < i_catalog, "书内设置分组顺序应为 页面管理 → 同步管理 → 目录管理"
 assert "fullscreen = true" not in bsp and "MenuBuilder.show_panel" not in bsp, "书内设置仍走全屏 show_panel"
 
 mb = read("panels/menu_builder")

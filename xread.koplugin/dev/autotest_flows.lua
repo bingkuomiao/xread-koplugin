@@ -875,6 +875,41 @@ function M.run(ctx)
                     end)
                 end)
             end)
+        elseif flow == "reader_system_menu_keep" then
+            -- 0.8.81 验收：正文里点「系统管理」调用 openReaderMenuFromHome 时，
+            -- 不得因 FileManager 未就绪而 showFiles 退出正文；应直接打开 ReaderMenu。
+            UIManager:scheduleIn(16, function()
+                local ReaderUI = require("apps/reader/readerui")
+                local function reader_in_stack()
+                    local inst = ReaderUI.instance
+                    for _i, entry in ipairs(UIManager._window_stack or {}) do
+                        if entry and entry.widget == inst then return true end
+                    end
+                    return false
+                end
+                local before = reader_in_stack()
+                local fm_mod = package.loaded["apps/filemanager/filemanager"]
+                local fm_before = fm_mod and fm_mod.instance ~= nil or false
+                self._last_home_menu = nil
+                SHARED.services.home.openReaderMenuFromHome(self)
+                autotest_mark(string.format(
+                    "flow=reader_system_menu_keep before=%s fm_before=%s",
+                    tostring(before), tostring(fm_before)))
+                UIManager:scheduleIn(2.5, function()
+                    local after = reader_in_stack()
+                    local fm2 = package.loaded["apps/filemanager/filemanager"]
+                    local fm_after = fm2 and fm2.instance ~= nil or false
+                    local menu = self._last_home_menu
+                    local container = menu and menu.menu_container
+                    local menu_in_stack = false
+                    for _i, entry in ipairs(UIManager._window_stack or {}) do
+                        if entry and entry.widget == container then menu_in_stack = true break end
+                    end
+                    autotest_mark(string.format(
+                        "flow=reader_system_menu_keep result reader=%s fm_after=%s menu=%s menu_in_stack=%s",
+                        tostring(after), tostring(fm_after), tostring(menu ~= nil), tostring(menu_in_stack)))
+                end)
+            end)
         elseif flow == "home_btn_toolbar_menu_fast" then
             -- 现场路径：从正文工具栏「首页」直返后，用户约 1s 内就点「阅读X」。
             -- 此时 ReaderUI 已退出窗口栈但 document 还没释放，不能把它当活菜单。
