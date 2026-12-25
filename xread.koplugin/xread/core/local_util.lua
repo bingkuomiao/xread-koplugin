@@ -460,11 +460,14 @@ local function hotReload(ui, path, on_ok)
         ui:reloadDocument(function() drop_pending_repaint() end, true, function()
             if type(on_ok) == "function" then Err.safe("misc", "main.reload.on_ok", nil, on_ok) end
             Timer.next_tick(function()
-                if resume_page > 1 then
-                    Err.safe("misc", "main.reload.goto_page", nil, ui.handleEvent, ui, Event:new("GotoPage", resume_page))
+                -- reloadDocument 会重建 ReaderUI 并释放旧实例的 document；优先用新注册的 ui。
+                local current_ui = SHARED and SHARED.runtime and SHARED.runtime:get("ui") or nil
+                if not (current_ui and current_ui.document) then current_ui = ui end
+                if resume_page > 1 and current_ui and current_ui.document then
+                    Err.safe("misc", "main.reload.goto_page", nil, current_ui.handleEvent, current_ui, Event:new("GotoPage", resume_page))
                 end
                 Err.safe("misc", "main.reload.footer", nil, function()
-                    local footer = ui.view and ui.view.footer
+                    local footer = current_ui and current_ui.view and current_ui.view.footer
                     if footer and footer.updateFooterText then
                         footer:updateFooterText(true)
                         repaint().setDirty(footer, "ui")

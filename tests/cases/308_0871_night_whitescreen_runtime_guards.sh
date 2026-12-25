@@ -22,7 +22,8 @@ assert "flashpartial = 5" in rp, "flashpartial 优先级登记不应删除（KOR
 
 sleep_lua = C.read_text("menus/autosleep", plugin)
 assert "shared.open_path" not in sleep_lua, "autosleep 仍读取未注册 SHARED 字段 shared.open_path"
-assert "shared.session.open_path" in sleep_lua, "autosleep 未改为 shared.session.open_path"
+assert "shared.session.open_path" not in sleep_lua, "autosleep 仍绕过 session:get 直读字段"
+assert 'shared.session:get("open_path")' in sleep_lua, "autosleep 未通过 session:get 读取 open_path"
 
 ops = C.read_text("quick/reading_ops", plugin)
 assert "Timer.next_tick(" not in ops, "reading_ops 仍引用未定义的全局 Timer"
