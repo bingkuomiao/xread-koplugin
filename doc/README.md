@@ -2,9 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.73**，258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.79**（2026-12-25 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
-热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进 KOReader 数据目录下的 `xread/update/local/`，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
+热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
 ## 目录结构
 
@@ -14,7 +14,7 @@ xread-koplugin/
   doc/                 文档目录：README / 热更新说明 / WSL1·WSL2 测试指南 / 开书进度与输入治理 / 漫画缓存改造方案 / 开书与开漫画性能分析 / 性能优化总结
   tests/               全量回归：cases + lib + perf（reports 不入库）
   xread.koplugin/      插件源码
-    main.lua             入口装配（398 行）：只挂菜单、生命周期与转发
+    main.lua             入口装配（399 行）：只挂菜单、生命周期与转发
     _meta.lua            版本号唯一来源
     xread/
       core/              零件层：plugin_host（装配面）、poll / timer / plog / paths / json、
@@ -47,8 +47,8 @@ xread-koplugin/
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
 
-0.8.64 第四十八批内部兼容出口清理（2026-12-24）：① `xread/core/err.lua` 承接 `readable_error`/`readable_error_parts`（237→240 行，gettext 改为调用期 `pcall(require, "gettext")` 惰性探测，纯 Lua 单测宿主无翻译模块时回退原文）；`xread/core/util.lua` 移除 gettext、错误文案与 `moveItemAfter`（166 行），`xread/core/local_util.lua` 删除 `looksLikeComic`/`readable_error`/`readable_error_parts`/`moveItemAfter` 四个兼容转发导出（523 行）；`main.lua` 删除未用别名并内联单消费者 `move_item_after`（398 行），`host/shelf_ui.lua` 直连 `Err.readable_error_parts`，`session/deps.lua` 改取 `XUtil`/`Err`，`core/plugin_host.lua` 新增 `ERR_TOKENS` 从 `Err` 展开。② `uikit/reader_toolbar_content.lua` 删除 `_light_row`/`LightControl` 转发并直接调用 `LightControlModule._light_row`（560 行），`uikit/reader_toolbar.lua` 删除 `buildLightControl`/`Content.LightControl` 转发（409 行）；`menus/update.lua` 改注入 `LightControl`，`menus/boot_manage.lua` 调用 `LightControl.buildLightControl`。③ 指标：生产 Lua 166 文件 / 39986 行（=39986 基线、≤40000，余量 14）、静态依赖边 666（净减 1）、依赖环 0、15 层矩阵 violations=0、服务 35、`XRead:` 方法 7、`panels↔uikit=19/0`；`tests/baseline.json` 更新 `prod_lines_baseline=39986`、`dep_edges_max=666`、`reader_toolbar_lines_max=420`、`reader_toolbar_content_lines_max=570`、`local_util_lines_max=530`、`core_util_lines_max=180`。④ 契约与验证：新增 `tests/cases/302_0864_compat_cleanup.sh`，适配 `91/112/155/196/290/291/293/301`；lint 全通过（`setDirty=6`、`schedule_in=3`、其余关键项 0），157 个非模拟器静态用例全部 PASS，`10_package_consistency`（runtime files=258 / mismatches=0）、`169_require_paths`（644 处悬空 0）、`41_build_reproducible` PASS；按用户指令不执行全量回归测试。⑤ 发布 `release/0.8.64/v1/`（stamp `20261224-1200`，`REPRODUCIBLE`）：tar 572542 B md5 `e68d2df225949124948d0c0385928b01`、`.tar.gz.md5` 33 B md5 `89737957de09dda59299af32a39461e0`、zip 707170 B md5 `f9e4fc295b86086fc2372916d9231f18`、`.zip.md5` 33 B md5 `f5c987ce7fa2ff244f8abeeee43e2a83`、`filelist.json` 292 B md5 `4daa00586c51b2a0d07e51f4f0371559`；NAS 与飞书 koplugin 五件上传并回拉 MD5 一致（飞书 token：tar `HbZjbhIGQoaoTEx6RgScwkTA6Ge`、tar.md5 `CsL0bnw5loHULYxtWD4cw7jp6Zd`、zip `Z677bUz7Xo3iurxwiAwcpZmy65e`、zip.md5 `HuCfbhTBFop0SYxZhx0cLm3c6CM`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`；回拉 MD5 一致）；架构分析文档更新为《xread-0.8.64-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）。
-0.8.63 第四十七批架构收敛（2026-12-24）：① `xread/core/local_util.lua` 605→528 行，将 `htmlEscape`/`visibleTextLen`/`looksLikeComic`/`readable_error`/`readable_error_parts`/`moveItemAfter` 六个通用纯函数迁入 `xread/core/util.lua`（233→227 行），`local_util` 顶部从 `XUtil` 解构并保留 `M.looksLikeComic`/`M.readable_error`/`M.readable_error_parts`/`M.moveItemAfter` 兼容导出，`core/util.lua` 仅新增 `gettext` 外部依赖、零内部 require。② `xread/uikit/reader_toolbar_content.lua` 638→562 行，`M._light_row` 约 80 行迁入 `xread/uikit/reader_light_control.lua`（273→350 行），`reader_light_control.setup` 追加注入 `OffsetContainer` 并复用既有 `icon_box`/`TextWidget`/`SliderBar`/`circle_icon_button`，内容模块改为 `M._light_row = LightControlModule._light_row`，保留 `M.LightControl` 与 `reader_toolbar.buildLightControl` 兼容导出，静态依赖边保持 667。③ 指标：生产 Lua 166 文件 / 39991 行（=39991 基线、≤40000，余量 9）、依赖边 667、环 0、15 层矩阵 violations=0、服务 35、`XRead:` 方法 7、`panels↔uikit=19/0`；`tests/baseline.json` 更新 `prod_lines_baseline=39991`，收紧 `reader_toolbar_content_lines_max=580`，新增 `core_util_lines_max=240`、`local_util_lines_max=540`、`reader_light_control_lines_max=380`。④ 契约与验证：新增 `tests/cases/301_0863_arch_batch47.sh`（静态契约 + `core/util.lua` 6 个纯函数 Lua 行为冒烟），同步 `253_0815_typography.sh` 纳入 `reader_light_control.lua`；lint 全通过（`setDirty=6`、`schedule_in=3`），156 个非模拟器静态用例 PASS，`10_package_consistency`（runtime files=258 / mismatches=0）、`169_require_paths`（645 处悬空 0）、`41_build_reproducible` PASS；按用户指令不执行全量回归测试。⑤ 发布 `release/0.8.63/v1/`（stamp `20261224-1105`，`REPRODUCIBLE`）：tar 572689 B md5 `3b383a624f90440540c74c4f54b91c03`、`.tar.gz.md5` 33 B md5 `c9802e0ba4d1d8f89fa15c10453f9557`、zip 707282 B md5 `54edf8746c154b708e1b839be590a987`、`.zip.md5` 33 B md5 `912e83ab7ed5dc5ec0fd4909951426b7`、`filelist.json` 292 B md5 `0eee143b5aa29b818005f04a840a5caf`；NAS 与飞书 koplugin 五件上传并回拉 MD5 一致（飞书 token：tar `PXSDbbNvUo3clqxW3F6cLwom6lc`、tar.md5 `FbdibF4DaoXzhrxA8NPc9SXU6qh`、zip `EHcXbFHZtosnKgxyUSTcPyix6VU`、zip.md5 `M5IYbhuszo0dp0xVc4HcFB356jd`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；架构分析文档更新为《xread-0.8.63-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）；按用户指令暂不推送 GitHub。
+0.8.79 SHARED 会话/任务所有权显式化 + 生命周期 scope 全显式化 + 测试契约残余耦合清零（2026-12-25）：① SHARED 所有权：`core/shared.lua` 改为私有 `STATE` + 仅暴露 `get/set` 的门面，`session` 按 epoch 整体替换，`tasks` 写入必须声明 owner；`runtime/session/tasks/hooks` 直接字段读写抛错，生产与 dev 的直接字段引用全部迁为显式方法，并修复 `core/context.lua` 局部别名写 `ui_source` / `ui_at` 绕过登记的问题；新增 `tests/cases/311_0874_shared_ownership_contract.sh`，`shared_refs_max` 四项均为 0。② 生命周期：`Subproc` / `Timer` / `Poll` / 弹层任务全部显式传 scope，`explicit_scope_calls=237`；`quick/turn.lua` 定时器改传 `Timer.book_scope()`，`dialog_transition` 经 `Err.app_scope()` 移除到 `core.timer` 依赖边；视图级 `_miu_closed` / `_closed` 建立白名单契约（`local_closed_guards=81 files=26`，仅保留窗口身份与关闭幂等职责）。③ 测试契约：非注释路径字面量 1059→0（`test_path_literals_max=0`）；`TC-302` 删除 `chr(34)+chr(...)` 绕过写法，`TC-297` 加强字符串拼接/动态取键守护；`services_min` 32→35，`dep_edges_max=666`，`prod_files=166`、`prod_lines_baseline=39995`（上限 40000，余量 5）。④ 验证：lint 全通过；非模拟器静态/契约批 120/120 PASS（`tests/reports/20261225-122119`）；定向运行用例 6/6 PASS（`tests/reports/20261225-122844`）；发布后定向检查 10/10 PASS（`tests/reports/20261225-124900`）；按用户指令不执行全量回归（最近完整全量仍为 v0.8.62 的 294/294 PASS）。⑤ 发布：`release/0.8.79/v1/`（stamp `20261225-1237`，`REPRODUCIBLE`），tar 568206 B md5 `605617afddd90cb8306eb352a1090a6f`、`.tar.gz.md5` 33 B md5 `41cc3af563c8fa05d89e63353712044e`、zip 702175 B md5 `eed41b153b055392eb9ab061236b90d3`、`.zip.md5` 33 B md5 `5323af2054b6aa7a93ced762acace988`、`filelist.json` 292 B md5 `6ab530120d837f8ac703954b8307a282`；已部署到 `/opt/koreader/lib/koreader/plugins/xread.koplugin`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `Z3Mvb8VCuoJ2oWxiqNucT7MR6Df`、tar.md5 `TppBbRRiroi3ukxvs9Fc93f36hc`、zip `F4ogbcViioESt5xZ5wucsLLr6id`、zip.md5 `AfG9bFdDMo28M7xp4XWcXM6v6pe`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；按用户指令暂不推送 GitHub。
+
 0.8.62 头部文件继续拆分 + 局部异步 guard 迁入 Lifecycle（2026-12-24）：① `reader/reader_toolbar_ui.lua` 671→507 行，`buildMiuiToolbarOptions`/`posLabel` 等约 160 行迁入 `reader/quick_panel.lua`（559 行）以 `QuickPanel.setupToolbarOptions(deps)` 注入；`book/catalog_view.lua` 643→447 行，新增 `book/catalog_view_pages.lua`（208 行）承接缓存签名/局部刷新/分页重填/缓存 tick 降频并以 `CatalogViewPages.attach` 挂回；`uikit/dialog_card.lua` 612→514 行，`CardButton`/`Divider` 迁入 `uikit/ui_common.lua`（182 行）以 `UICommon.setupCardParts` 注入；`net/client.lua` 630→449 行，`codePointToChar`/`htmlToText`/`extractImageUrls`/`downloadImage`/`cacheBookSSE`/`_parseSSEChunk` 迁入 `net/api.lua`（295 行）以 `Api.setupClientHelpers` 注入并保留公开薄封装与 mock fallback；`core/queue_guard.lua` 内联进 `main.lua` 并删除，静态依赖边保持 667。② 异步生命周期：`host/catalog.lua` 注入 `lifecycle=LC`，`catalog_view` 注册 `lifecycle.add_cleanup` 置 `_closed`，`catalog_view_pages` 缓存 tick 用 `lifecycle.bind(scope, tick)`；`home/home_ticker.lua` 探活回调 `LC.bind(hscope, on_probe)`；`reader/reader_toolbar_ui.lua` 探活回调 `LC.bind(LC.current("book"), on_probe)`，保留 `panel.closed` 与 `_conn_seq` 业务幂等守卫。③ 契约：`xread_contract.py` 增加三组拆分伴生文件合并读取，`tests/contracts/paths.json` 同步 `book/catalog_view_pages` 替换 `core/queue_guard`（166 模块），适配 `50/59/163/167/168/177/208/248/251/273/285`，`TC-296` 增加生命周期绑定静态断言，`TC-297` 路径字面量 2138≤2150。④ 指标：生产 Lua 166 文件 / 39984 行（=39984 基线、≤40000，余量 16）、依赖边 667、环 0、矩阵 violations=0、服务 35、`XRead:` 方法 7、`panels↔uikit=19/0`、`main.lua` 374 行；全量回归缺陷收尾修复 `feature_home` 缺失 Timer 别名、`quick/close.lua` 换文档误关新 scope、`header_spec.title_face` 依赖边问题（改用 `Tokens.tf("tip.title")`）、`applyBootTarget` 测试开书抢跑，并适配 24 个过期契约，最终 `tests/.resume/full.tsv` 实测 **294/294 PASS**（`run_all.sh --resume` 可续跑，主报告 `20261224-053901`，失败用例复测收尾报告 `20261224-090759`）。⑤ 发布 `release/0.8.62/v1/`（stamp `20261224-0913`，`REPRODUCIBLE`），tar 572442 B md5 `2aa1ff8287488a611e688c5d9b27dcce`、`.tar.gz.md5` 33 B md5 `a7376e4ce41c4e826c93375154e55b78`、zip 707091 B md5 `874380c681bffdc847807dc2c6154f74`、`.zip.md5` 33 B md5 `b598715d65f58f6ea89cedc567941c9a`、`filelist.json` 292 B md5 `ea18c1a78be5269e0fe4ce167e644666`；部署后 `10_package_consistency` PASS；NAS 与飞书 koplugin 五件上传并回拉 MD5 一致（飞书 token：tar `RTIebUvKRon1tRxEARAcvGAS6lh`、tar.md5 `XLAHbpfhioVpEzxQa3gcWYcp6mh`、zip `BZXWbzQXWoDcbBxZt5ucQI936fy`、zip.md5 `MKQCbMsTQoAshlx2XyPccHt26yc`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；架构分析文档更新为《xread-0.8.62-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）；按用户要求执行全量回归（--resume 可续跑），暂不推送 GitHub。
 
 0.8.61 异步生命周期协议完全实施（2026-12-23）：① 默认 scope 解析与迟到回调保护：`xread/core/lifecycle.lua` 新增 `current_scope()`/`pick_scope()`/`resolve(scope)`/`bind(scope, fn)`/`add_cleanup(scope, fn)`/`next_tick(fn, scope)`/`attach(deps)` 与 `resume()` 自动重建 `app` scope，未显式指定 scope 的异步调用统一落到当前活动 scope，失效 scope 的迟到回调丢弃并计入 `stats.skipped`。② 核心设施 DI：`core/timer.lua`、`core/poll.lua`、`core/subproc.lua`、`net/async_http.lua` 均通过 `set_lifecycle` 注入并由 `main.lua` 的 `Lifecycle.attach` 装配；`Timer.after` 返回实际 key、`Timer.app_scope()` 供全局任务使用；`Subproc.track(pid, path, scope)` 追踪直接 fork 子进程，`watch/watchPid` 默认解析 scope 并绑定回调；AsyncHttp 无有效 scope 直接取消返回；`core/err.lua` 新增 `Err.next_tick`/`Safe.next_tick`。③ 裸调度清零：生产 `UIManager:nextTick` 仅保留 `core/lifecycle.lua` 与 `core/err.lua` 两处统一出口，`UIManager:scheduleIn` 仅保留 `core/timer.lua` 与 `core/poll.lua` 底层实现两处。④ 直接 fork 纳管：`Subproc.track` 接入 cover_pipeline、cache_ops、comic_open、comic_open_prefetch、download 以及 feedback 无 on_done 分支；`main.lua` 启动创建 `app` scope、warmup 走 `Timer.app_scope()`，休眠 suspend 撤销全部异步任务、唤醒 resume 重建。⑤ 契约与验证：生产 Lua 166 文件 / 39968 行（余量 32，`tests/baseline.json` 更新 `prod_lines_baseline=39968`），静态依赖边 667、依赖环 0、15 层矩阵 violations=0、服务 35、`XRead:` 方法 7、`panels↔uikit=19/0`；lint 全通过（`schedule_in=3 (baseline 6)`，其余关键项 0）；新增 `tests/cases/299_0861_async_lifecycle_full.sh`（静态契约 + 纯 Lua 单元 harness），定向静态/单元 PASS：`09_syntax/58/77/78/93/243/289/290/292/293/294/295/296/297/298/299`，`10_package_consistency` PASS（runtime files=258 / mismatches=0）；按用户指令不执行全量回归测试。⑥ 发布 `release/0.8.61/v1/`（stamp `20261223-2335`，`REPRODUCIBLE`），tar `572998 B` md5 `d7a9b5c34b733353c050dfe9cf06ee81`、`.tar.gz.md5` 33 B md5 `0902ba0ef2ada632324af636f4c3946b`、zip `706671 B` md5 `de15e4d388d2649a74ca0665ce364b40`、`.zip.md5` 33 B md5 `5010ed68bbb1d91b8d96d1a705fc97a9`、`filelist.json` 292 B md5 `37dd85142f8bdfe46a78e0a7fd0ad698`；NAS 与飞书 koplugin 五件上传并回拉 MD5 一致（飞书 token：tar `IKRBbKxado0bsVx0NNec8gO66ze`、tar.md5 `BZmZbzhNooRzQ1xeXgJcTqQh6gh`、zip `DsXEb2fczotjujxw2IGco6pk6LD`、zip.md5 `MtNFbHJW9oE5M9xrfTkcjx7j6wg`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；架构分析文档更新为《xread-0.8.61-架构分析.md》（file_token `NuGEbNeRHoxzuexYAhicc5C86fg`）；按用户指令暂不推送 GitHub。
@@ -202,3 +202,41 @@ cd xread.koplugin && bash tools/release.sh --stamp 20261213-1511
 | `doc/KOPlugin热更新发布说明.md` | 热更新机制、包格式、历史发布记录 |
 | `doc/WSL1模拟测试指南.md` | 无 VT-x 机器的 WSL1 搭法、差异与常见坑 |
 | `doc/WSL2模拟测试指南.md` | 模拟器环境、用例组织与常用命令 |
+
+## 飞书资料库 koplugin 保留清单
+
+飞书资料库 `koplugin` 根目录只放「当前版本发布物 + 常驻文档」，历史版本一律进 `旧版本归档/`，要清理时删这一个文件夹即可。
+
+根目录常驻（2026-12-25 v0.8.79 发布后共 17 项：16 个文件 + 1 个目录；其中上一版 v0.8.77 四件包仍暂留根目录）：
+
+| 类别 | 文件 | 说明 |
+| --- | --- | --- |
+| 最新发布包 | `xread.koplugin_v0.8.79_20261225-1237.tar.gz` + `.tar.gz.md5` | 发布版，全部设备自动升级用 |
+| 最新测试包 | `xread.koplugin_v0.8.79_20261225-1237.zip` + `.zip.md5` | 测试版，单机验证与回滚用 |
+| 清单 | `filelist.json` | 只登记最新 tar.gz，每次发布整体覆盖 |
+| 常驻文档 | `README.md` | 本文件：安装、开发、回归、出包 |
+| 常驻文档 | `KOPlugin热更新发布说明.md` | 热更新机制、包格式、历史发布记录 |
+| 常驻文档 | `性能优化总结.md` | 性能优化批次总结，每轮优化后同步更新 |
+| 常驻文档 | `xread-koplugin-遗留问题清单.md` | 当前未闭环问题，滚动更新 |
+| 架构分析 | `xread-0.8.70-架构分析.md` | 只留最新一份 |
+| 测试指南 | `WSL1模拟测试指南.md`、`WSL2模拟测试指南.md` | 环境搭法与用例组织，不随版本更替 |
+| 归档目录 | `旧版本归档/` | 全部历史版本，可整体删除 |
+
+旧版本归档目录结构：
+
+| 位置 | 内容 |
+| --- | --- |
+| `旧版本归档/` | 历史发布包 816 个文件：0.6.222~0.8.76 每版的 `.tar.gz` / `.zip` / `.md5` |
+| `旧版本归档/旧版本文档/` | 历史文档 116 项：0.6.153~0.8.69 的批次说明 / 交付说明 / 执行复核 / 修正记录、`*-SUMMARY.md`、`CASE_INDEX_*.md`、`MANIFEST.md`、归档清单、旧 `filelist.json`、`v0.6.170` 发布包，以及旧架构分析与参考件 |
+
+每次发布后的归档动作：
+
+1. 新版 4 件包与新的 `filelist.json` 放根目录，上一版的 4 件包移入 `旧版本归档/`。
+2. 上一版的批次说明 / 交付说明 / 架构分析移入 `旧版本归档/旧版本文档/`；根目录只留最新一份架构分析。
+3. 常驻文档只更新不归档：`性能优化总结.md`、`xread-koplugin-遗留问题清单.md`、`KOPlugin热更新发布说明.md` 按批次原地改。
+4. 清理历史时直接删 `旧版本归档/`（当前共 932 个文件：816 个历史包 + 116 篇文档），不影响热更新列目录与「检查更新」。
+
+最近一次归档（2026-12-25）：根目录 129 项整理为 13 项，116 项旧文档移入 `旧版本归档/旧版本文档/`，历史发布包此前已收在 `旧版本归档/`。
+
+v0.8.79 归档（2026-12-25）：新版 tar.gz / zip / 两个 sidecar md5 与覆盖后的 `filelist.json` 已上传 NAS 与飞书 koplugin 并回拉校验 MD5/字节一致；上一版 v0.8.77 四件包暂留根目录，后续归档整理时移入 `旧版本归档/`。
+
