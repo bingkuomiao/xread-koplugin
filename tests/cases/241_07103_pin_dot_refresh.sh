@@ -37,14 +37,15 @@ for token in (
     "input_display(flow)", 'placeholder = runtime.input == ""',
     'title = _("输入密码"), prompt = _("输入密码")', "has_bg = runtime.bg_bb ~= nil",
     "if not already and not runtime.bg_bb then capture_bg(true) end", "close_screen(kind == \"config\", mode)",
-    "local region = nil", "local mode = \"full\"", "runtime.bg_from_saver", "Repaint.on_after_paint", "saver_held", "Screensaver.close = function",
-    "screen.refreshFull = function() end", "UIManager:show(screen, mode, region)",
+    "local mode = Repaint.transition_mode()", "runtime.bg_from_saver", "Repaint.on_after_paint", "saver_held", "Screensaver.close = function",
+    "screen.refreshFull = function() end", "UIManager:show(screen, mode)",
+    "orig_dirty = UIManager.setDirty", 'if mode ~= "full" then return orig_dirty',
 ):
     assert token in pin, "pinlock.lua 缺少屏保快照背景/占位符契约: %s" % token
 assert "close_screen(kind == \"config\", mode)" in pin, "on_suspend 未关闭已显示的锁屏"
 assert "screen.refreshFull = function() end" in pin, "休眠屏保显示前仍会整屏刷白"
 assert "saver_held" in pin and "close_held_screensaver" in pin, "唤醒未保持屏保或未在解锁释放"
-assert "UIManager:show(screen, mode, region)" in pin and "local region = nil" in pin, "唤醒锁屏必须整屏重绘，不能只刷卡片小区域"
+assert "UIManager:show(screen, mode)" in pin and "local mode = Repaint.transition_mode()" in pin, "唤醒锁屏必须整屏重绘，不能只刷卡片小区域"
 assert "_input_text_region" in screen and "input_region" in screen, "输入未按新圆点计算局部区域"
 assert "old_text .. \" ●\"" in screen, "未识别密码追加圆点"
 assert "Repaint.setDirty(self, Repaint.panel_mode(), region)" in screen, "输入刷新未使用精确区域"

@@ -1,11 +1,5 @@
--- xread.koplugin/xread/panels/setting_rows.lua
--- 0.6.230：设置类面板的行级控件（分段按钮 / 步进器）。
---
--- 背景：`menus/cache.lua`、`menus/test.lua`、`menus/settings.lua` 各自定义了一份
--- 一模一样的「黑底白字选中态」分段按钮（1px 黑边、圆角 6、居中文字、点击热区），
--- 其中 test.lua 那份还多带 setActive/setText 与验收坐标日志。三份实现只有字体
--- size 和是否带 setText 的差别。这里收成一份，选中态与几何保持原样。
-local InputContainer = require("ui/widget/container/inputcontainer")
+-- xread/panels/setting_rows.lua — 设置类面板行级控件（分段按钮 / 步进器）。
+local Timer = require("xread.core.timer"); local InputContainer = require("ui/widget/container/inputcontainer")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local TextWidget = require("ui/widget/textwidget")
@@ -28,10 +22,10 @@ function M.segButton(face)
         level_key = nil,
     }
     function SegButton:_redraw()
-        local bg = self.active and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
-        local fg = self.active and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+        local on = self.active or self._pressed
+        local bg = on and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE; local fg = on and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
         local tw = TextWidget:new{
-            text = tostring(self.text or ""), face = seg_face, bold = self.active,
+            text = tostring(self.text or ""), face = seg_face, bold = on,
             fgcolor = fg, max_width = math.max(1, self.width - Screen:scaleBySize(8)),
         }
         self.text_widget = tw
@@ -47,7 +41,7 @@ function M.segButton(face)
         }
     end
     function SegButton:init()
-        self:_redraw()
+        self._alive = true; self:_redraw()
         self.dimen = Geom:new{ w = self.width, h = self.height }
         self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
     end
@@ -61,12 +55,24 @@ function M.segButton(face)
         self.text = t
         self:_redraw()
     end
-    function SegButton:onTap()
+    function SegButton:_dirty() if self.on_dirty then self.on_dirty(self) end end
+    function SegButton:_finish_press()
+        if not self._pressed then return end
+        self._pressed = false; self:_redraw(); self:_dirty()
         if self.callback then self.callback() end
+    end
+    function SegButton:onTap()
+        if self._pressed then return true end
+        self._pressed = true; self:_redraw(); self:_dirty()
+        Timer.after(Timer.key_for(self, "press"), 0.12, function()
+            if self._alive ~= false then self:_finish_press() end
+        end, Timer.app_scope())
         return true
     end
+    function SegButton:free() self._alive = false; Timer.cancel(Timer.key_for(self, "press")); InputContainer.free(self) end
     -- 自动验收：报出每个按钮的中心坐标，用例按「文字 → 坐标」点击
     function SegButton:paintTo(bb, x, y)
+        self._screen_rect = Geom:new{ x = math.floor(x), y = math.floor(y), w = self.width, h = self.height }
         if not self._pos_logged and Autotest.enabled() then
             self._pos_logged = true
             Autotest.logf("test_seg text=%s x=%d y=%d w=%d h=%d active=%s",

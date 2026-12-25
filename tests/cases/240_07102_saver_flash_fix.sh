@@ -37,14 +37,15 @@ for token in (
     "input_display(flow)", 'placeholder = runtime.input == ""',
     'title = _("输入密码"), prompt = _("输入密码")', "has_bg = runtime.bg_bb ~= nil",
     "if not already and not runtime.bg_bb then capture_bg(true) end", "close_screen(kind == \"config\", mode)",
-    "local region = nil", "local mode = \"full\"", "runtime.bg_from_saver", "Repaint.on_after_paint", "saver_held", "Screensaver.close = function",
-    "screen.refreshFull = function() end", "UIManager:show(screen, mode, region)",
+    "local mode = Repaint.transition_mode()", "runtime.bg_from_saver", "Repaint.on_after_paint", "saver_held", "Screensaver.close = function",
+    "screen.refreshFull = function() end", "UIManager:show(screen, mode)",
+    "orig_dirty = UIManager.setDirty", 'if mode ~= "full" then return orig_dirty',
 ):
     assert token in pin, "pinlock.lua 缺少屏保快照背景/占位符契约: %s" % token
 assert "close_screen(kind == \"config\", mode)" in pin, "on_suspend 未关闭已显示的锁屏"
 assert "screen.refreshFull = function() end" in pin, "休眠屏保显示前仍会整屏刷白"
 assert "saver_held" in pin and "close_held_screensaver" in pin, "唤醒未保持屏保或未在解锁释放"
-assert "UIManager:show(screen, mode, region)" in pin and "local region = nil" in pin and 'local mode = "full"' in pin and "Repaint.on_after_paint" in pin, "唤醒锁屏必须整屏 full 刷新并在屏保绘制后保留壁纸底图"
+assert "UIManager:show(screen, mode)" in pin and "Repaint.transition_mode()" in pin and "Repaint.on_after_paint" in pin, "唤醒锁屏必须整屏重绘（局部过渡，不 full 反相闪）并在屏保绘制后保留壁纸底图"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("menus/pinlock", "panels/pinlock_screen",

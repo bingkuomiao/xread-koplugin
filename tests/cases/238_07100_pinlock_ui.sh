@@ -38,8 +38,9 @@ for token in (
     "input_display(flow)", 'placeholder = runtime.input == ""',
     'title = _("输入密码"), prompt = _("输入密码")', "has_bg = runtime.bg_bb ~= nil",
     "if not already and not runtime.bg_bb then capture_bg(true) end", "close_screen(kind == \"config\", mode)",
-    "local region = nil", "local mode = \"full\"", "runtime.bg_from_saver", "Repaint.on_after_paint", "saver_held", "Screensaver.close = function",
-    "screen.refreshFull = function() end", "UIManager:show(screen, mode, region)",
+    "local mode = Repaint.transition_mode()", "runtime.bg_from_saver", "Repaint.on_after_paint", "saver_held", "Screensaver.close = function",
+    "screen.refreshFull = function() end", "UIManager:show(screen, mode)",
+    "orig_dirty = UIManager.setDirty", 'if mode ~= "full" then return orig_dirty',
     "runtime.allow_saver_show", "not runtime.allow_saver_show",
 ):
     assert token in pin, "pinlock.lua 缺少屏保快照背景/占位符契约: %s" % token

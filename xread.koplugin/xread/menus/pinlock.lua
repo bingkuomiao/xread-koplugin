@@ -144,11 +144,11 @@ local function close_held_screensaver()
     -- 0.7.107：唤醒保持的屏保不依赖 screensaver_delay（gesture/延时等非 disable 模式也必须立即释放）。
     local lock = saver.screensaver_lock_widget
     local w = saver.screensaver_widget
-    Safe.safe(function()
-        if lock then UIManager:close(lock) end
-        if w then UIManager:close(w) end
-        if type(saver.cleanup) == "function" then saver:cleanup() end
-    end)
+    -- 0.8.90：原生 ScreenSaver(Lock)Widget:onCloseWidget 会整屏 full，昼夜模式表现为反相黑/白闪；临时吞掉 full，解锁后统一局部收口。
+    local orig_dirty = UIManager.setDirty
+    UIManager.setDirty = function(self, widget, mode, ...) if mode ~= "full" then return orig_dirty(self, widget, mode, ...) end end
+    Safe.safe(function() if lock then UIManager:close(lock) end; if w then UIManager:close(w) end; if type(saver.cleanup) == "function" then saver:cleanup() end end)
+    UIManager.setDirty = orig_dirty
     return true
 end
 function M.reload(plugin)
@@ -276,10 +276,8 @@ local function show_screen(flow)
     local screen = create_screen(flow)
     runtime.lock_shown = (flow.kind == "unlock")
     if flow.kind == "unlock" then close_toasts() end
-    local mode = "full"
-    local region = nil
-    -- 0.7.106：唤醒整屏 full 刷新 PIN 页（壁纸背景 + 卡片一起），消除局部残影/灰块。
-    Safe.safe(function() UIManager:show(screen, mode, region) end)
+    local mode = Repaint.transition_mode() -- 0.8.90：局部过渡避免唤醒 full 反相闪。
+    Safe.safe(function() UIManager:show(screen, mode) end)
     arm_cooldown_timer()
 end
 function M.show_lock()
@@ -291,7 +289,7 @@ function M.show_lock()
     if runtime.screen and runtime.flow and runtime.flow.kind == "unlock"
         and widget_shown(runtime.screen) then
         runtime.lock_shown = true
-        Repaint.setDirty(runtime.screen, "full")
+        Repaint.setDirty(runtime.screen, Repaint.panel_mode())
         return true
     end
     if runtime.screen then close_screen(false) end
@@ -414,11 +412,9 @@ local function unlock_success()
     runtime.status = ""
     local held = runtime.saver_held
     if held then
-        if screen then
-            Safe.safe(function() UIManager:close(screen) end)
-        end
+        if screen then Safe.safe(function() UIManager:close(screen) end) end
         close_held_screensaver()
-        Safe.safe(function() Repaint.setDirty("all", "full") end)
+        Safe.safe(function() Repaint.setDirty("all", Repaint.panel_mode()) end)
     elseif screen then
         Safe.safe(function() Repaint.close(screen, Repaint.panel_mode()) end)
     end
@@ -500,7 +496,7 @@ function M.on_suspend()
         local kind = runtime.flow and runtime.flow.kind or ""
         local mode = nil
         if runtime.saver_held then
-            mode = "full"
+            mode = Repaint.panel_mode()
         elseif runtime.screensaver and runtime.screensaver.screensaver_widget
             and widget_shown(runtime.screensaver.screensaver_widget) then
             mode = "silent"

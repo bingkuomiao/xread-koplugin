@@ -331,6 +331,7 @@ function SegItem:onTap()
     if self.on_tap then self.on_tap() end
     return true
 end
+function SegItem:paintTo(bb, x, y) self._screen_rect = Geom:new{ x = math.floor(x), y = math.floor(y), w = self.dimen.w, h = self.dimen.h }; return InputContainer.paintTo(self, bb, x, y) end
 function MenuBuilder.segmented(opts)
     local options = opts.options or {}
     local ctl_w = opts.ctl_w or 1
@@ -346,7 +347,7 @@ function MenuBuilder.segmented(opts)
             items[i]:setActive(items[i].key == key)
         end
         local target = opts.target and opts.target() or "all"
-        Repaint.setDirty(target, Repaint.panel_mode())
+        Repaint.setDirty(target, Repaint.panel_mode(), Repaint.region_of(items[1], items[#items]))
     end
     for i, opt in ipairs(options) do
         local item = SegItem:new{

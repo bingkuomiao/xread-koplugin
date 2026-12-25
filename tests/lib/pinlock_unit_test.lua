@@ -114,6 +114,7 @@ end
 package.preload["xread.uikit.repaint"] = function()
     return {
         panel_mode = function() return "ui" end,
+        transition_mode = function() return "partial" end,
         setDirty = function() end,
         close = function(widget) if ui then ui:close(widget) end end,
     }

@@ -31,8 +31,8 @@ function M.show(self)
         local face_desc = Font:getFace("cfont", 15)
         local dialog  -- forward
         local zh_pending = false
-        local function repaintDialog()
-            Repaint.setDirty(dialog or "all", Repaint.panel_mode())
+        local function repaintDialog(...)
+            Repaint.setDirty(dialog or "all", Repaint.panel_mode(), Repaint.region_of(...))
         end
         local function closePanel()
             Repaint.close(dialog)
@@ -52,7 +52,7 @@ function M.show(self)
         local ctl_w = MB.ctl_w
         local groupTitle, card = MB.group_title, MB.card
         local ctlRow, row = MB.ctl_row, MB.row
-        local function pickFromList(title, items, on_done)
+        local function pickFromList(title, items, on_done, row_widget)
             local entries = {}
             for _i, it in ipairs(items) do
                 entries[#entries + 1] = {
@@ -60,7 +60,7 @@ function M.show(self)
                     callback = function()
                         it.on_pick()
                         if on_done then on_done() end
-                        repaintDialog()
+                        repaintDialog(row_widget)
                     end,
                 }
             end
@@ -78,7 +78,7 @@ function M.show(self)
             r = row(label, on and _("开") or _("关"), function()
                 local now = on_tap()
                 r:setValue(now and _("开") or _("关"))
-                repaintDialog()
+                repaintDialog(r)
             end, { value_bold = true })
             return r
         end
@@ -104,7 +104,7 @@ function M.show(self)
                 if catalogSwipeMode() == mode then return end
                 SHARED.services.settings_log.saveSetting(self, "catalog_swipe", mode)
                 refreshCatalogSwipeRows()
-                repaintDialog()
+                repaintDialog(catalog_swipe_rows[1], catalog_swipe_rows[2])
             end
         end
         local catalog_swipe_up = catalogSwipeMode() == "up_prev"
@@ -163,7 +163,7 @@ function M.show(self)
                 pickFromList(_("字体"), items, function()
                     local face = currentFontFace()
                     font_face_row:setValue(face ~= "" and face or _("系统默认"))
-                end)
+                end, font_face_row)
             end, { arrow = true })
         font_size_row = row(_("字号"), currentFontSize() .. "px", function()
             local items = {}
@@ -188,7 +188,7 @@ function M.show(self)
             end
             pickFromList(_("字号"), items, function()
                 font_size_row:setValue(currentFontSize() .. "px")
-            end)
+            end, font_size_row)
         end, { arrow = true })
         local bold_row = toggleRow(_("字体加粗"), fontBoldOn(self), function()
             local on = fontBoldOn(self)

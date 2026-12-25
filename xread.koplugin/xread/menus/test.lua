@@ -34,7 +34,6 @@ function M.setup(env)
         local test_running = false
         local test_gen = 0
         local SettingRows = require("xread.panels.setting_rows")
-        local SegButton = SettingRows.segButton(face_seg)
         local test_btn
         local status_tw    -- 连通性结论
         local level_tw     -- 日志级别当前值
@@ -50,6 +49,7 @@ function M.setup(env)
                 Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect)
             end
         end
+        local SegButton = SettingRows.segButton(face_seg); SegButton.on_dirty = function(btn) paint(Repaint.region_of(btn)) end
         local function setText(tw, text)
             if not tw then return end
             Safe.safe(function()
