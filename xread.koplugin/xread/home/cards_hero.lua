@@ -197,7 +197,7 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         -- TextBoxWidget 的 _bb 高度会额外加上 glyph 超出 line_height_px 的部分
         title_box_h = title_line_px + math.max(0, -diff)
     end
-    if title_baseline and title_text ~= "" and not title_text:find("\n", 1, true) then
+    if title_baseline and title_text ~= "" and not title_text:find("[\r\n]") then
         local probe = TextWidget:new{
             text = title_text, face = title_face, bold = true, padding = 0,
             fgcolor = Blitbuffer.COLOR_BLACK,

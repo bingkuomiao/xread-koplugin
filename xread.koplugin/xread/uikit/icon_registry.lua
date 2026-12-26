@@ -3,6 +3,7 @@ local Blitbuffer = require("ffi/blitbuffer")
 local ImageWidget = require("ui/widget/imagewidget")
 local TextWidget = require("ui/widget/textwidget")
 local lfs = require("libs/libkoreader-lfs")
+local bit = require("bit")
 local ffi = require("ffi")
 local Paths = require("xread.core.paths")
 local logger = require("logger")
@@ -116,9 +117,50 @@ function Registry.asset(name)
 end
 -- 0.8.99：图标位图旁路缓存。SVG 光栅化在冷进程里每个图标约 0.7~1.3ms；
 -- 首页头部/动作排一次建 10 个图标，把 flatten 后的 24/32 档 BB8 落盘到
--- <data>/xread/icons/，下次启动直接读字节，源 SVG 更新后按 mtime 自动重渲。
+-- <data>/xread/icons/，下次启动直接读字节。
+-- 0.8.100：发布包内源文件 mtime 固定（tar=0），不能再用 cache mtime 比较失效；
+-- 缓存头改为记录 插件版本|源文件大小|源文件 mtime，版本升级或源文件变化自动重渲。
 local icon_mem = {}
 local icon_dir_ready
+local icon_plugin_ver
+local icon_sig_cache = {}
+local function icon_plugin_version()
+    if icon_plugin_ver ~= nil then return icon_plugin_ver end
+    local f = io.open(plugin_root .. "_meta.lua", "r")
+    local text = ""
+    if f then text = f:read("*a") or ""; f:close() end
+    icon_plugin_ver = text:match('version%s*=%s*"([^"]+)"') or "unknown"
+    return icon_plugin_ver
+end
+local function icon_source_sig(path)
+    local a = lfs.attributes(path)
+    if not a or a.mode ~= "file" then
+        icon_sig_cache[path] = nil
+        return nil
+    end
+    local size, mtime = tonumber(a.size or 0), tostring(a.modification or 0)
+    local cached = icon_sig_cache[path]
+    if cached and cached.size == size and cached.mtime == mtime then return cached.sig end
+    local f = io.open(path, "rb")
+    local data = f and f:read("*a") or nil
+    if f then f:close() end
+    if not data then return nil end
+    local h = 0
+    for i = 1, #data do
+        h = bit.band(h + data:byte(i), 0xffffffff)
+        h = bit.band(h + bit.lshift(h, 10), 0xffffffff)
+        h = bit.bxor(h, bit.rshift(h, 6))
+    end
+    h = bit.band(h + bit.lshift(h, 3), 0xffffffff)
+    h = bit.bxor(h, bit.rshift(h, 11))
+    h = bit.band(h + bit.lshift(h, 15), 0xffffffff)
+    local sig = icon_plugin_version() .. "|" .. size .. "|" .. mtime .. "|" .. bit.tohex(h)
+    icon_sig_cache[path] = { size = size, mtime = mtime, sig = sig }
+    return sig
+end
+local function icon_cache_header(sig, btype, stride, total)
+    return "XREAD_ICON_CACHE_V2|" .. sig .. "|" .. tostring(btype) .. "|" .. tostring(stride) .. "|" .. tostring(total)
+end
 local ICON_BPP = { [0] = 0.5, [1] = 1, [2] = 2, [3] = 2, [4] = 3, [5] = 4 }
 local function icon_cache_dir()
     if icon_dir_ready ~= nil then return icon_dir_ready end
@@ -174,7 +216,9 @@ local function icon_wrap(bb, size)
     return nil
 end
 local function icon_cache_load(path, size)
-    local key = path .. "|" .. size
+    local sig = icon_source_sig(path)
+    if not sig then return nil end
+    local key = path .. "|" .. size .. "|" .. sig
     local bb = icon_mem[key]
     if bb then
         local image = icon_wrap(bb, size)
@@ -183,15 +227,19 @@ local function icon_cache_load(path, size)
     end
     local cp, btype, stride, total = icon_cache_path(path, size)
     if not cp then return nil end
-    local ca, sa = lfs.attributes(cp), lfs.attributes(path)
-    if not ca or not sa or tonumber(ca.size) ~= total
-        or tonumber(ca.modification or 0) < tonumber(sa.modification or 0) then return nil end
+    local ca = lfs.attributes(cp)
+    if not ca then return nil end
     local f = io.open(cp, "rb")
     if not f then return nil end
     local data = f:read("*a"); f:close()
-    if not data or #data ~= total then return nil end
+    if not data then return nil end
+    local nl = data:find("\n", 1, true)
+    if not nl then return nil end
+    local header = data:sub(1, nl - 1)
+    local raw = data:sub(nl + 1)
+    if header ~= icon_cache_header(sig, btype, stride, total) or #raw ~= total then return nil end
     local ok, loaded = Safe.safe(function()
-        return Blitbuffer.fromstring(size, size, btype, data, stride)
+        return Blitbuffer.fromstring(size, size, btype, raw, stride)
     end)
     if not ok or not loaded then return nil end
     icon_mem[key] = loaded
@@ -209,20 +257,26 @@ local function icon_flush_pending()
 end
 local function icon_cache_save(path, size, bb)
     if not bb or bb:getWidth() ~= size or bb:getHeight() ~= size then return end
+    local sig = icon_source_sig(path)
+    if not sig then return end
     local cp, btype, stride, total = icon_cache_path(path, size)
     if not cp or bb:getType() ~= btype or bb.stride ~= stride then return end
-    local data = ffi.string(bb.data, total)
+    local raw = ffi.string(bb.data, total)
     -- 首次冷启动不在首页构建关键路径上写盘：先攒着，等 UI 空闲后由 Timer 一次性落盘。
-    icon_pending[cp] = data
+    icon_pending[cp] = icon_cache_header(sig, btype, stride, total) .. "\n" .. raw
     if icon_flush_scheduled then return end
     local Timer = package.loaded["xread.core.timer"]
     if Timer and type(Timer.after_global) == "function" then
         icon_flush_scheduled = true
-        Safe.safe(function()
+        local ok = Safe.safe(function()
             Timer.after_global("xread.icon_cache_flush", 0.3, function()
                 Safe.safe(icon_flush_pending)
             end)
         end)
+        if not ok then
+            icon_flush_scheduled = false
+            icon_flush_pending()
+        end
     else
         icon_flush_pending()
     end
