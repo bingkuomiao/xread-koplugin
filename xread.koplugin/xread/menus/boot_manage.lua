@@ -113,7 +113,7 @@ function M.show(self)
     end
     local cur_idle = AutoSleep.get_idle_minutes(self)
     local idle_row
-    idle_row = MB.row(_("自动休眠"), idle_text(cur_idle), function()
+    idle_row = MB.row(_("定时休眠"), idle_text(cur_idle), function()
         local idx
         for i, v in ipairs(IDLE_OPTIONS) do
             if v == cur_idle then idx = i; break end
@@ -146,7 +146,7 @@ function M.show(self)
             refreshBootManage(Repaint.region_of(cover_row))
         end,
         { value_bold = cover_supported })
-    rows[#rows + 1] = MB.card({ idle_row, cover_row })
+    rows[#rows + 1] = MB.card({ cover_row, idle_row })
     rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
     rows[#rows + 1] = TextBoxWidget:new{
         text = _("设定时间无操作自动休眠；开启后合盖自动休眠、开盖自动唤醒（需设备支持）。"),

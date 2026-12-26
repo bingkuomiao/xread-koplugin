@@ -17,8 +17,9 @@ assert os.environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta �
 boot = read("menus/boot_manage")
 i_cover, i_pin = boot.find('_("感应休眠")'), boot.find('_("密码锁屏")')
 assert i_cover > 0 and i_pin > 0 and i_cover < i_pin, "感应休眠未排在密码锁屏之前"
-assert 'MB.card({ idle_row, cover_row })' in boot and 'MB.card({ pin_row, pin_change_row })' in boot, \
+assert 'MB.card({ cover_row, idle_row })' in boot and 'MB.card({ pin_row, pin_change_row })' in boot, \
     "休眠/锁屏管理卡片结构被破坏"
+assert '_("定时休眠")' in boot, "自动休眠未改名为定时休眠"
 
 # 2) 正文设置页所有选项改局部刷新
 bsp = read("panels/book_settings_panel")
