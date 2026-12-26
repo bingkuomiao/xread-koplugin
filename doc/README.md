@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.100**（2026-12-26 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.101**（2026-12-26 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+v0.8.101（2026-12-26）：v0.8.100 代码审查与逻辑缺陷修复。① 图标缓存：`uikit/icon_registry.lua` 删除 `icon_sig_cache` 的 `(size,mtime)` stat 缓存，`icon_source_sig` 每次读取当前源文件重新计算 `bit` 内容指纹，避免发布包/热更新源文件 mtime 固定为 0 时同进程同尺寸替换图标仍命中旧 `icon_mem`；`icon_cache_dir` 不再永久缓存失败状态，仅在目录创建/确认成功后写 `icon_dir_ready`，`Paths.root()` 非法或创建失败返回 false 且下次重试。② 连接探活：`net/backend.lua` `refreshConnStatus` 先递增 `_conn_seq`，空地址与回调地址变更分支均正确清除 `_conn_pending`，避免 `flushConnStatus` 永久跳过重探；`withBackend` quiet 分支补齐 `_local_net_down` 状态一致（本机链路失败清冷却并置 true，非链路失败置 false）。③ 验证：lint PASS；生产 Lua 166 文件 / 40439 行（基线/上限 40439）、依赖边 669 无环；定向 `09/58/199/325/236/174/291` 与性能 `82_home_build_perf` 中位 57.3ms、`85_shelf_build_perf` 中位 40.9ms 全部 PASS（WSL 噪声；未执行全量回归，最近完整口径 v0.8.87 315/315 PASS）。④ 发布：`release/0.8.101/v1/`（stamp `20261226-2000`，`REPRODUCIBLE`），tar 574806 B md5 `4649dfcc1a0db8bf0ea2e4387af3e9c3`、`.tar.gz.md5` 33 B md5 `c1ae9957e0dd00b5d2ce49bc7a87ddd0`、zip 708756 B md5 `80d311edcc62d39b6c0903592a6d7008`、`.zip.md5` 33 B md5 `7941e25462b370c741c57858cfa176d1`、`filelist.json` 294 B md5 `7a2e24890aa67cc2658288d634e5eb0e`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `LoLRbgSwxoW1mpxG77ecG43b6Ig`、tar.md5 `TLf8byZqootVnBxIIvZcPfRn6Rf`、zip `Ey15bz2p0om3HTxcHSzcgAho6dh`、zip.md5 `KShVbpsmxoP9kVxCl4ccqqBs6Vb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；默认不推送 GitHub。
 
 v0.8.100（2026-12-26）：v0.8.99 代码审查与缓存失效修复。① 图标缓存：v0.8.99 只按 cache mtime≥源 mtime 判有效，但发布 tar 条目 mtime=0，升级解包后的图标会被旧 `.raw` 永久命中；现缓存头改为 `XREAD_ICON_CACHE_V2|插件版本|源大小|源mtime|源内容hash|btype|stride|total`，`uikit/icon_registry.lua` 用 `bit` 计算源 SVG 内容指纹（按 stat 缓存，仅首次/文件变化时读盘），版本/大小/mtime/内容任一变化或头/长度不匹配即失效重渲，进程内 `icon_mem` 键同步纳入签名。② 延迟写盘：`Timer.after_global` 调度抛错时复位 `icon_flush_scheduled` 并同步落盘，避免 pending 永不写盘。③ Hero 书名：`home/cards_hero.lua` 单行快路径同时拒绝 CR/LF 换行，异常标题回退 `TextBoxWidget`。④ 验证：lint PASS；生产 Lua 166 文件 / 40439 行（基线/上限 40439）、依赖边 669 无环；定向 `09/10/41/58/77/78/160/199/220/228/254/290/291/314` 与性能 `82_home_build_perf` 中位 61.4ms、`85_shelf_build_perf` 中位 42.2ms 全部 PASS（WSL 噪声；未执行全量回归，最近完整口径 v0.8.87 315/315 PASS）；模拟器实测跨版本 0.8.100→0.8.101 缓存头重写，同版本同尺寸同 mtime 仅改源内容时 hash `05649bd7`→`44c80b18` 并重渲。⑤ 发布：`release/0.8.100/v1/`（stamp `20261226-1910`，`REPRODUCIBLE`），tar 574626 B md5 `e691e40a32612508f3f4acada9d30910`、`.tar.gz.md5` 33 B md5 `34a1ff65e5d8ab493d7064c69b352990`、zip 708562 B md5 `5f08549e33e39b3d111dd3a87f48b360`、`.zip.md5` 33 B md5 `6413aaa22481fdee32622b02570af563`、`filelist.json` 294 B md5 `9daacd51e32da1c9e3a1fc3afb2ff09e`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `ExD4bLTLOo4NeVxgu34cL7Ym6Bf`、tar.md5 `KKGebrmFqoe0h4xRJWgcrtrH6mc`、zip `TJjzb3JRRoQm4YxrMDEcjF936Rc`、zip.md5 `ShXUbje5Foo93txq3aecvGq26lb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；默认不推送 GitHub。
 

@@ -102,17 +102,21 @@ end
 --- @param on_done function|nil 可选回调 (ok, why)：需要就地回执的调用方（地址保存）用
 function api.refreshConnStatus(self, reason, on_done, keep_connecting)
     local addr = api.backendAddress(self)
-    if addr == "" then return end
     local seq = (self._conn_seq or 0) + 1
     self._conn_seq = seq
+    if addr == "" then
+        self._conn_pending = nil
+        return
+    end
     self._conn_pending = seq
     -- 先亮「连接中」：旧地址时期的「已断开」不能留在顶栏上继续误导。
     api.pushConnStatus(self, nil)
     BackendProbe.check(addr, 2.5, function(ok, why)
         -- 有更新的探活发出：这次结论对现在已经没意义，直接丢弃。
         if self._conn_seq ~= seq then return end
-        if api.backendAddress(self) ~= addr then return end
+        -- 当前代次已结束，无论地址是否变化都要清 pending；否则 flushConnStatus 会永久跳过重探。
         self._conn_pending = nil
+        if api.backendAddress(self) ~= addr then return end
         local local_down = (not ok) and is_local_network_down(why) or false
         self._local_net_down = local_down
         if ok then
@@ -280,10 +284,13 @@ function api.withBackend(self, fn, opts)
                 if not opts.quiet then
                     notifyLocalNetDown(self, reason)
                 else
+                    api.clearBackendDown(self)
+                    self._local_net_down = true
                     api.pushConnStatus(self, false, local_off_text())
                 end
             else
                 if not opts.quiet then notifyBackendDown(self, reason) end
+                self._local_net_down = false
                 api.pushConnStatus(self, false)
             end
             if type(opts.on_fail) == "function" then

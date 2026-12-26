@@ -123,7 +123,6 @@ end
 local icon_mem = {}
 local icon_dir_ready
 local icon_plugin_ver
-local icon_sig_cache = {}
 local function icon_plugin_version()
     if icon_plugin_ver ~= nil then return icon_plugin_ver end
     local f = io.open(plugin_root .. "_meta.lua", "r")
@@ -134,13 +133,9 @@ local function icon_plugin_version()
 end
 local function icon_source_sig(path)
     local a = lfs.attributes(path)
-    if not a or a.mode ~= "file" then
-        icon_sig_cache[path] = nil
-        return nil
-    end
-    local size, mtime = tonumber(a.size or 0), tostring(a.modification or 0)
-    local cached = icon_sig_cache[path]
-    if cached and cached.size == size and cached.mtime == mtime then return cached.sig end
+    if not a or a.mode ~= "file" then return nil end
+    -- 每次都按当前源文件内容计算指纹：发布包/热更新里的源文件 mtime 往往固定为 0，
+    -- 仅按 size+mtime 缓存指纹会在同进程热替换同尺寸图标时返回旧签名。
     local f = io.open(path, "rb")
     local data = f and f:read("*a") or nil
     if f then f:close() end
@@ -154,19 +149,16 @@ local function icon_source_sig(path)
     h = bit.band(h + bit.lshift(h, 3), 0xffffffff)
     h = bit.bxor(h, bit.rshift(h, 11))
     h = bit.band(h + bit.lshift(h, 15), 0xffffffff)
-    local sig = icon_plugin_version() .. "|" .. size .. "|" .. mtime .. "|" .. bit.tohex(h)
-    icon_sig_cache[path] = { size = size, mtime = mtime, sig = sig }
-    return sig
+    return icon_plugin_version() .. "|" .. tostring(a.size or 0) .. "|" .. tostring(a.modification or 0) .. "|" .. bit.tohex(h)
 end
 local function icon_cache_header(sig, btype, stride, total)
     return "XREAD_ICON_CACHE_V2|" .. sig .. "|" .. tostring(btype) .. "|" .. tostring(stride) .. "|" .. tostring(total)
 end
 local ICON_BPP = { [0] = 0.5, [1] = 1, [2] = 2, [3] = 2, [4] = 3, [5] = 4 }
 local function icon_cache_dir()
-    if icon_dir_ready ~= nil then return icon_dir_ready end
+    if icon_dir_ready then return icon_dir_ready end
     local root = Paths.root()
     if type(root) ~= "string" or not (root:match("^/") or root:match("^%a:[/\\]")) then
-        icon_dir_ready = false
         return false
     end
     local function ensure(dir)
@@ -175,8 +167,9 @@ local function icon_cache_dir()
         return lfs.attributes(dir, "mode") == "directory"
     end
     local dir = root .. "/icons"
-    icon_dir_ready = (ensure(root) and ensure(dir)) and dir or false
-    return icon_dir_ready
+    -- 目录创建失败只影响本次，不能把 false 永久缓存；DataStorage/挂载稍后恢复时仍可启用缓存。
+    if ensure(root) and ensure(dir) then icon_dir_ready = dir end
+    return icon_dir_ready or false
 end
 local function icon_screen_layout(size)
     local dev = package.loaded["device"]
