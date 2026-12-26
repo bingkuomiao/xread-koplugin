@@ -29,6 +29,10 @@ local live_gen = nil
 local WATCHDOG_SECS = 40
 -- 裸 pcall 收成可回查错误号的守卫（lint 棘轮不允许新增裸 pcall）。
 local guard = Err.scope("ui", "comic_plate.op").safe
+local function nightFast()
+    local ok, v = guard(function() return Repaint.night_eink() end)
+    return ok and v == true
+end
 local Plate = InputContainer:extend{ _xread_owned = true }
 function Plate:init()
     self.dimen = Screen:getSize()
@@ -95,8 +99,15 @@ function M.show(opts)
     if not ok or not w then return nil end
     live, live_key = w, key
     -- "full"：整屏重画，确保旧话像素被真正覆盖，不留 e-ink 残影。
-    guard(function() UIManager:show(w, "full") end)
-    guard(function() Repaint.commit() end)
+    -- 0.8.93：夜间墨水屏不走 full（PW3 夜间 full 会整屏白闪），改用永不闪的 fast(DU)。
+    guard(function()
+        if nightFast() then
+            UIManager:show(w, "fast")
+        else
+            UIManager:show(w, "full")
+            Repaint.commit()
+        end
+    end)
     if Autotest.enabled() then
         Autotest.logf("comic_plate show key=%s title=%s", key, tostring(opts.title or ""))
     end
@@ -117,7 +128,13 @@ function M.close(reason)
     local w = live
     live, live_key = nil, nil
     live_gen = nil
-    guard(function() Repaint.close(w) end)
+    guard(function()
+        if nightFast() then
+            Repaint.close(w, "fast")
+        else
+            Repaint.close(w)
+        end
+    end)
     if Autotest.enabled() then
         Autotest.logf("comic_plate close reason=%s", tostring(reason or ""))
     end
@@ -136,8 +153,8 @@ function M.set_hint(text)
         local ts, ss, hs = live.title:getSize(), live.sub:getSize(), live.hint:getSize()
         live.ch_h = ts.h + ((live.sub_text or "") ~= "" and (live.gap + ss.h) or 0)
             + live.gap + hs.h
-        -- 整屏牌，走统一刷新入口（lint 不允许裸 setDirty "full"）
-        Repaint.commit()
+        -- 整屏牌，走统一刷新入口（lint 不允许裸 setDirty "full"）；夜间改 fast 避免白闪。
+        if nightFast() then Repaint.setDirty(live, "fast") else Repaint.commit() end
     end)
     return true
 end
@@ -160,7 +177,7 @@ function M.set_title(text)
         local ts, ss, hs = live.title:getSize(), live.sub:getSize(), live.hint:getSize()
         live.ch_h = ts.h + ((live.sub_text or "") ~= "" and (live.gap + ss.h) or 0)
             + live.gap + hs.h
-        Repaint.commit()
+        if nightFast() then Repaint.setDirty(live, "fast") else Repaint.commit() end
     end)
     return true
 end

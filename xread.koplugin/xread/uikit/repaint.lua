@@ -95,7 +95,10 @@ function M.night_panel_mode()
 end
 -- 0.8.73：夜间墨水屏上 Modal 的全屏压暗（alpha 遮罩）会把整屏标脏并走整屏夜间刷新，
 -- PW3 上会出现整屏泛白的中间帧（点昵称/Wi-Fi/已连接等弹窗时明显）。夜间改为无遮罩、只刷面板矩形。
-function M.night_modal_no_dim()
+-- 0.8.93：夜间墨水屏统一判定。PW3 夜间任何 GC16 FULL / flash 模式都会先白后黑整屏闪，
+-- 甚至 GL16_INV 整屏局刷也会出现泛白中间帧；夜间上屏统一降级到 ui(GC16_FAST PARTIAL)，
+-- 以灰度清屏方式上屏，不再产生白闪。
+function M.night_eink()
     local ok, eink_night = guard(function()
         local Device = require("device")
         if not (Device and Device.hasEinkScreen and Device:hasEinkScreen() == true) then return false end
@@ -103,6 +106,9 @@ function M.night_modal_no_dim()
         return (screen and screen.night_mode) and true or false
     end)
     return ok and eink_night == true
+end
+function M.night_modal_no_dim()
+    return M.night_eink()
 end
 function M.catalog_mode(dark)
     local ok, mode = guard(function()
@@ -152,32 +158,44 @@ function M.disable_auto_full_refresh()
     -- 0.8.72：首页打开 KOReader 原生菜单 / 键盘 / 弹窗时，KOReader 会请求 flashui（PW3 上为
     -- 全屏闪烁刷新，夜间先白后黑、日间先黑后白）。首页在栈中时把 flashui/flashpartial
     -- 降级为非闪 [partial]；进入 Reader/FileManager 后不干预原刷新模式。
+    -- 0.8.93：夜间墨水屏上所有可能白闪的模式统一降级为非闪：
+    --   full → ui（全屏 GC16_FAST PARTIAL，灰度清屏不白闪）
+    --   partial → ui、[partial] → [ui]（避开 GL16_INV 泛白中间帧）
+    --   flashui / flashpartial → ui（夜间不再触发 FULL 闪烁刷新）
+    -- 覆盖漫画翻页、目录页、工具栏、更多面板、首页返回与弹窗等所有上屏路径。
     guard(function()
-        if type(UIManager._refresh) == "function" and not UIManager._xread_home_quiet then
-            local orig = UIManager._refresh
-            UIManager._refresh = function(self, mode, region, dither)
-                if mode == "flashui" or mode == "flashpartial" then
-                    local home_active = false
-                    guard(function()
-                        local stack = self._window_stack or {}
-                        for i = #stack, 1, -1 do
-                            local w = stack[i] and stack[i].widget
-                            local name = w and w.name
-                            if name == "xread_home" then
-                                home_active = true
-                                break
-                            elseif name == "ReaderUI" or name == "FileManager" then
-                                home_active = false
-                                break
-                            end
-                        end
-                    end)
-                    if home_active then mode = "[partial]" end
+        if type(UIManager._refresh) ~= "function" or UIManager._xread_home_quiet then return end
+        local orig = UIManager._refresh
+        UIManager._refresh = function(self, mode, region, dither)
+            if M.night_eink() then
+                if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then
+                    mode = "ui"
+                elseif mode == "[partial]" then
+                    mode = "[ui]"
                 end
                 return orig(self, mode, region, dither)
             end
-            UIManager._xread_home_quiet = true
+            if mode == "flashui" or mode == "flashpartial" then
+                local home_active = false
+                guard(function()
+                    local stack = self._window_stack or {}
+                    for i = #stack, 1, -1 do
+                        local w = stack[i] and stack[i].widget
+                        local name = w and w.name
+                        if name == "xread_home" then
+                            home_active = true
+                            break
+                        elseif name == "ReaderUI" or name == "FileManager" then
+                            home_active = false
+                            break
+                        end
+                    end
+                end)
+                if home_active then mode = "[partial]" end
+            end
+            return orig(self, mode, region, dither)
         end
+        UIManager._xread_home_quiet = true
     end)
 end
 function M.transition_mode()

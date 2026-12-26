@@ -270,7 +270,16 @@ api.openBook = function(self, book, opts)
     -- 序号命中的可能是目录刷新前的旧章，那种「已缓存」会让开书直接开错章。
     local _first_ch = type(chapters) == "table" and chapters[start] or nil
     local cached_first = self.chapter_cache:get(book, start, _first_ch and _first_ch.url) ~= nil
-    local plate_shown = isComic(book) and not cached_first
+    -- 0.8.93：本地 CBZ 已就绪时走秒开，不显示全屏加载牌（夜间加载牌整屏刷新会闪白屏）。
+    local function comicPackLocal(index)
+        local ok_p, p = guard(function()
+            return Paths.bookDir() .. "/" .. D.bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
+        end)
+        if not ok_p or not p then return false end
+        local ok_a, size = guard(function() return D.lfs.attributes(p, "size") end)
+        return ok_a and (tonumber(size) or 0) > 0
+    end
+    local plate_shown = isComic(book) and not cached_first and not comicPackLocal(start)
     if plate_shown then
         guard(function()
             ComicPlate.show{

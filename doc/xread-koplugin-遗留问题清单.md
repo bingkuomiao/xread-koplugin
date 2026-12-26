@@ -1,11 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.92（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40029`（hard ceiling 40029）、`local_util_lines_max=554`、`dep_edges_max=667`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.93（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40084`（hard ceiling 40084）、`local_util_lines_max=554`、`dep_edges_max=667`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.92）
+## 已关闭（v0.8.78～v0.8.93）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
+| 夜间漫画/目录/翻页/工具栏闪白、更多按钮连续闪烁、首页弹窗内容残留（v0.8.93） | 已关闭（v0.8.93） | `uikit/repaint.lua` 新增 `night_eink()`，e-ink 夜间 `_refresh` 把 full/partial/flashui/flashpartial→ui、[partial]→[ui] 非闪上屏；`session/open_book.lua` 本地 CBZ 秒开不显示加载牌，`reader/comic_plate.lua` 夜间改 fast(DU)；`uikit/modal.lua` 标记 `_xread_modal_surface`/`frame_dimen`、区域外扩 6px 并在新模态前撤销 `dialog.restore`；新增 `TC-323`、更新 `TC-309` 日间口径；基线 40084；定向与模拟器 59/90 PASS |
 | v0.8.90 诊断日志暴露的唤醒 session 护栏与简繁热重载定位失败（v0.8.92） | 已关闭（v0.8.92） | `menus/autosleep.lua` `onResume` 改 `shared.session:get("open_path")`，避免护栏异常中断唤醒后时钟恢复；`core/local_util.lua` `hotReload` 回调取 `SHARED.runtime:get("ui")` 新 ReaderUI 并在 `current_ui.document` 可用时发 `GotoPage`/更新 footer，失败回退旧 ui；更新 `TC-308`、新增 `TC-322`；基线 40029 / local_util 554；定向 17+ 项与模拟器 PASS |
 | 夜间正文返回首页残缺/残影；夜间漫画图片也被反色（v0.8.91） | 已关闭（v0.8.91） | `uikit/repaint.lua` 夜间稳态 `home_transition_mode()` 返回 `Repaint.full_mode()` 清整屏残影；`reader/reader_night.lua` `applyComicNightMode` 仅对 `.cbz` 设置 `doc.configurable.nightmode_document=1/0` 抵消全局反色并清 `resetCallCache`；更新 `TC-245/274/308`、新增 `TC-321` 静态 + 纯 Lua 单测；定向 17 项 PASS |
 | SHARED 顶层隐式共享状态过重（69 字段 / 746 处直接引用，context.lua 别名绕过） | 已关闭 | `core/shared.lua` 私有 `STATE` + 仅 `get/set` 门面；`session` 按 epoch 整体替换；`tasks` 写入声明 owner；`runtime/session/tasks/hooks` 直接字段读写抛错；生产与 dev 直接引用迁为显式方法；`core/context.lua` 的 `ui_source`/`ui_at` 别名写入移除；`shared_refs_max` 全 0；新增 `TC-311` 所有权契约 |

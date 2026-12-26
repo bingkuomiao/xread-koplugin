@@ -120,6 +120,7 @@ function M.show(opts)
     end
     d = Overlay:new{}
     d._xread_owned = true
+    d._xread_modal_surface = true
     d._xread_home_occluder = opts.fullscreen_blank_close == true
     local panel_mode = opts.show_mode or Repaint.panel_mode()
     d._xread_refresh_mode = panel_mode
@@ -137,10 +138,20 @@ function M.show(opts)
         end
         if px < 0 then px = 0 end
         if py < 0 then py = 0 end
-        d._xread_panel_rect = Geom:new{ x = px, y = py, w = fw, h = fh }
+        -- 0.8.93：刷新区域外扩一圈（边框/圆角/阴影），避免关闭弹窗后边缘残留旧像素。
+        local pad = Device.screen:scaleBySize(6)
+        local rx = math.max(0, px - pad)
+        local ry = math.max(0, py - pad)
+        local rw = math.min(sw - rx, fw + pad * 2)
+        local rh = math.min(sh - ry, fh + pad * 2)
+        d._xread_panel_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
+        d.frame_dimen = d._xread_panel_rect
     end
     live = d
     d._request_close = request_close   -- autotest / 兜底外部关闭用
+    -- 0.8.93：新模态出现时撤销 DialogTransition 的 trailing restore，
+    -- 避免「旧工具栏恢复、新面板上屏、并集再恢复」连续多次物理刷新（更多按钮连续闪烁）。
+    Safe.safe(function() require("xread.uikit.dialog_transition").cancel_pending() end)
     OverlayBase.show(d, {
         channel = "modal",
         replace = true,

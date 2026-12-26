@@ -47,7 +47,8 @@ package.preload["xread.core.err"] = function()
         probe = function(m, o, fn, ...) return pcall(fn, ...) end,
         safe = function(m, op, ctx, fn, ...) if type(fn) ~= "function" then return false end local ok, a = pcall(fn, ...); if ok then return a end; return false end }
 end
-package.preload["device"] = function() return { hasEinkScreen = function() return true end, screen = { night_mode = true } } end
+-- 0.8.93：夜间墨水屏已统一降级到 ui 非闪模式，此处验证日间首页 flashui→[partial] 的既有契约
+package.preload["device"] = function() return { hasEinkScreen = function() return true end, screen = { night_mode = false } } end
 package.path = plugin_root .. "/?.lua;" .. package.path
 local R = require("xread.uikit.repaint")
 assert(type(R.night_panel_mode) == "function")
