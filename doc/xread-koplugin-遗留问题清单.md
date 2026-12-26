@@ -1,6 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.104（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.104 实测 40438）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.105（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.105 实测 40438）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+
+## 已关闭（v0.8.78～v0.8.105）
+
+| 原问题 | 状态 | 落地证据 |
+|-|-|-|
+| v0.8.104 首页底部翻页进书架闪退（v0.8.105） | 已关闭（v0.8.105） | 诊断日志 `unknown SHARED.runtime.shelf_page`；`core/shared.lua` runtime 字段补登记 `shelf_page`；TC-327 增加真实 set/get 运行时校验并 PASS |
 
 ## 已关闭（v0.8.78～v0.8.104）
 
