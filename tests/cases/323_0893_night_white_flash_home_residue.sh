@@ -1,10 +1,11 @@
 #!/bin/bash
-# TC-323 0.8.93/0.8.94：真机夜间白闪与首页弹窗残影修复契约
+# TC-323 0.8.93/0.8.94/0.8.95：真机夜间白闪与首页弹窗残影修复契约
 # ① 夜间墨水屏 full/partial/[partial]/flashui/flashpartial 上屏统一降级为 ui/[ui]，
 #    并由 Screen.refreshUIImp 包装把夜间 ui 的波形临时换成 waveform_full(GC16)，走 GC16 PARTIAL 高保真非闪；
 # ② 本地 CBZ 已就绪不显示全屏加载牌；夜间加载牌走 ui（GC16 PARTIAL），不再用 fast(DU)；
 # ③ 首页模态标记为模态表面，刷新/关闭区域外扩一圈并在出现时撤销 trailing restore；
-# ④ 休眠/合盖唤醒后首次 full 放行真实全屏重绘一次，并有 0.8s 兜底。
+# ④ 0.8.95：首页整屏切换显式请求 full 时放行一次真实 UPDATE_MODE_FULL 清底；
+#    0.8.94 的唤醒清屏兜底假设不是正文→首页残影根因，已回退，夜间普通 full 继续降级。
 CASE_ID="323_0893_night_white_flash_home_residue"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -25,10 +26,24 @@ assert "mode = \"ui\"" in rp, "夜间未降级到 ui"
 assert rp.index("function M.night_eink()") < rp.index("UIManager._refresh = function(self, mode, region, dither)"), "night_eink 定义晚于刷新包装"
 for token in ("local function install_night_gc16_ui()", "screen.refreshUIImp = function(self, x, y, w, h, dither)",
               "self.waveform_ui = self.waveform_full", "self.waveform_ui = saved",
-              "install_night_gc16_ui()", "function M.request_wake_cleanup()",
-              "if _wake_cleanup and mode == \"full\" then"):
-    assert token in rp, "0.8.94 GC16/唤醒清残影契约缺失: %s" % token
-assert rp.index("if _wake_cleanup and mode == \"full\" then") < rp.index('if mode == "full" or mode == "partial"'), "唤醒 full 放行必须早于夜间降级"
+              "install_night_gc16_ui()", "local _home_full_once = false",
+              "function M.arm_home_full(mode)", "function M.home_set_dirty(target, region, mode)",
+              "function M.home_show(widget, mode, region)",
+              'if _home_full_once and mode == "full" then'):
+    assert token in rp, "GC16/首页全刷清残影契约缺失: %s" % token
+assert rp.index('if _home_full_once and mode == "full" then') < rp.index('if mode == "full" or mode == "partial"'), "首页 full 放行必须早于夜间降级"
+for gone in ("request_wake_cleanup", "_wake_cleanup", "cancel_wake_cleanup", "repaint.wake_cleanup"):
+    assert gone not in rp, "0.8.94 唤醒清屏兜底未回退: %s" % gone
+sl = C.read_text("menus/autosleep", plugin)
+assert "request_wake_cleanup" not in sl and "repaint.wake_cleanup" not in sl, "onResume 仍在调用已回退的唤醒清屏兜底"
+hv = C.read_text("home/home_view", plugin)
+assert "Repaint.home_set_dirty(" in hv and "Repaint.home_show(" in hv, "首页恢复/展示未走真实全刷放行封装"
+cl = C.read_text("quick/close", plugin)
+assert "Repaint.home_set_dirty(view, nil, mode)" in cl, "正文返回首页未走真实全刷放行封装"
+su = C.read_text("host/shelf_ui", plugin)
+assert "Repaint.home_set_dirty(home)" in su, "书架返回首页未走真实全刷放行封装"
+fsv = C.read_text("uikit/full_shelf_view", plugin)
+assert "Repaint.home_show(view, mode)" in fsv, "全屏书架展示未走真实全刷放行封装"
 
 ob = C.read_text("session/open_book", plugin)
 assert "local function comicPackLocal(index)" in ob, "开书缺少本地漫画包就绪判断"
@@ -55,13 +70,21 @@ PY
 LUA_TEST="/tmp/xread_0893_night_no_flash.lua"
 cat > "$LUA_TEST" <<'LUA'
 local plugin_root = assert(arg[1])
-local recorded
+local recorded, recorded_target
 local UIManager = {
-    setDirty = function() end, _repaint = function() end,
+    _repaint = function() end,
     _window_stack = {},
     _refresh = function(_, mode) recorded = mode end,
     FULL_REFRESH_COUNT = 0, refresh_count = 0,
 }
+UIManager.setDirty = function(_, target, mode, region)
+    recorded_target = target
+    UIManager:_refresh(mode, region, false)
+end
+UIManager.show = function(_, target, mode, region)
+    recorded_target = target
+    UIManager:_refresh(mode, region, false)
+end
 package.preload["ui/uimanager"] = function() return UIManager end
 local global_timers = {}
 package.preload["xread.core.timer"] = function() return {
@@ -101,22 +124,32 @@ for _, pair in ipairs({
     UIManager:_refresh(pair[1], nil, false)
     assert(recorded == pair[2], "夜间 " .. pair[1] .. " 应降级为 " .. pair[2] .. ", got " .. tostring(recorded))
 end
--- 唤醒清理：夜间第一次 full 真实放行，第二次恢复降级；兜底定时器同样只放行一次
-assert(R.request_wake_cleanup() == true, "夜间请求唤醒清屏应成功")
+-- 0.8.95 首页整屏切换：只有显式放行时第一次 full 走真实全刷，第二次恢复夜间降级
+assert(R.arm_home_full("ui") == false, "非 full 模式不应放行")
+assert(R.arm_home_full("full") == true, "夜间首页 full 应可显式放行")
 UIManager:_refresh("full", nil, false)
-assert(recorded == "full", "唤醒后首次 full 应原样放行, got " .. tostring(recorded))
+assert(recorded == "full", "首页放行后首次 full 应原样下发, got " .. tostring(recorded))
 UIManager:_refresh("full", nil, false)
-assert(recorded == "ui", "唤醒放行只应生效一次, got " .. tostring(recorded))
-assert(R.request_wake_cleanup() == true, "再次请求唤醒清屏应成功")
-assert(type(global_timers["repaint.wake_cleanup"]) == "function", "缺少唤醒清屏兜底定时器")
-UIManager.setDirty = function(_, target, mode) UIManager:_refresh(mode, nil, false) end
-global_timers["repaint.wake_cleanup"]()
-assert(recorded == "full", "唤醒清屏兜底定时器未放行 full, got " .. tostring(recorded))
+assert(recorded == "ui", "首页 full 放行只应生效一次, got " .. tostring(recorded))
+recorded, recorded_target = nil, nil
+assert(R.home_set_dirty("home") == "full", "夜间首页切换模式应为 full")
+assert(recorded == "full" and recorded_target == "home", "home_set_dirty 未放行真实 full, got " .. tostring(recorded))
+recorded, recorded_target = nil, nil
+assert(R.home_show("home") == "full", "夜间首页展示模式应为 full")
+assert(recorded == "full" and recorded_target == "home", "home_show 未放行真实 full, got " .. tostring(recorded))
+local freeze_gen = R.suspend_render(3)
+assert(freeze_gen, "suspend_render 应返回代次")
+recorded, recorded_target = nil, nil
+assert(R.resume_render(freeze_gen, "full") == true, "resume_render 应成功恢复")
+assert(recorded == "full" and recorded_target == "all", "阅读器工具栏直返首页 resume_render 未放行真实 full, got " .. tostring(recorded))
+-- 普通夜间 full 不享受放行（0.8.94 唤醒兜底已回退）
+UIManager:_refresh("full", nil, false)
+assert(recorded == "ui", "未显式放行的夜间 full 仍应降级为 ui, got " .. tostring(recorded))
 device.screen:refreshUIImp(0, 0, 1, 1, false)
-assert(ui_calls[2] == 2, "兜底唤醒后仍应走 GC16")
+assert(ui_calls[2] == 2, "普通夜间刷新仍应走 GC16")
 device.screen.night_mode = false
 assert(R.night_eink() == false, "日间 night_eink 应为 false")
-assert(R.request_wake_cleanup() == false, "日间不应请求唤醒清屏")
+assert(R.arm_home_full("full") == false, "日间不应放行首页 full")
 device.screen:refreshUIImp(0, 0, 1, 1, false)
 assert(ui_calls[3] == 3 and device.screen.waveform_ui == 3, "日间 ui 不应替换波形")
 UIManager:_refresh("full", nil, false)

@@ -340,9 +340,10 @@ function HomeView.unpark(skip_dirty,opts)
     end
     if live_widget._metrics_cache then live_widget:_register_top_swipe(live_widget._metrics_cache) end
     -- 0.8.8：e-ink 回首页夜间/昼夜切换走 full 清残影，日间维持非闪 [partial]；模拟器仍 ui。
+    -- 0.8.95：首页切换的夜间 full 走 Repaint.home_set_dirty 放行真实全刷一次。
     local mode = Repaint.home_transition_mode()
-    if skip_dirty~=true then Repaint.setDirty(live_widget, mode)
-    elseif rebuilt then Repaint.setDirty(live_widget, mode) end
+    if skip_dirty~=true then Repaint.home_set_dirty(live_widget, nil, mode)
+    elseif rebuilt then Repaint.home_set_dirty(live_widget, nil, mode) end
     Cards.guard(function() logger.info("[XRead][HomePaint] mode=" .. mode .. " rebuilt=" .. tostring(rebuilt)) end)
     return true
 end
@@ -387,7 +388,7 @@ function HomeView.resume(opts)
     if live_widget._metrics_cache then live_widget:_register_top_swipe(live_widget._metrics_cache) end
     -- Resume never reorders UIManager._window_stack. If the long-sleep visual
     -- geometry is stale, rebuild this existing widget in place and repaint it.
-    Repaint.setDirty(live_widget, Repaint.home_transition_mode())
+    Repaint.home_set_dirty(live_widget)
     return true
 end
 function HomeView.close(full_refresh)
@@ -482,8 +483,7 @@ function HomeView.show(opts, refresh_kind)
     widget._miu_resume_waiting_interaction=false
     live_widget = widget
     -- 强制时才按强制波形上屏，用来出三档对照基线。
-    local show_mode = Repaint.home_transition_mode()
-    UIManager:show(widget, show_mode, widget.dimen)
+    local show_mode = Repaint.home_show(widget, nil, widget.dimen)
     Cards.guard(function()
         logger.info("[XRead][HomePaint] mode=" .. show_mode .. " gen=" .. tostring(home_generation))
     end)

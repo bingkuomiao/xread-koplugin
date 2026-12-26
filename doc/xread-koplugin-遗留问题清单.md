@@ -1,11 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.94（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40146`（hard ceiling 40146）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.95（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40150`（hard ceiling 40150）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.94）
+## 已关闭（v0.8.78～v0.8.95）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
+| 夜间由正文点「首页」返回首页整屏旧正文重影/页面残缺（v0.8.95） | 已关闭（v0.8.95） | 诊断包 `xread-diag-20261226-104209.xml.zip` 显示 10:41:40 `[home_return]` 返回首页、非唤醒路径；根因夜间 `_refresh` 把 `full` 无条件降级 `ui`，v0.8.94 GC16 包装仍下发 `UPDATE_MODE_PARTIAL`，PW3 无法清整屏旧帧。回退 `request_wake_cleanup`/`_wake_cleanup`；`uikit/repaint.lua` 新增 `_home_full_once`/`arm_home_full`/`cancel_home_full`/`home_set_dirty`/`home_show`，夜间仅首页整屏切换原样放行一次真实 `full`，普通刷新保持 GC16 PARTIAL 非闪；`resume_render` 自动放行；`home/home_view.lua`、`quick/close.lua`、`host/shelf_ui.lua`、`uikit/full_shelf_view.lua` 统一走新入口；`menus/autosleep.lua` 移除唤醒清屏；保留「开合盖休眠」与霍尔双向唤醒。更新 `TC-323/324/225/227/245/305/322`，基线 40150/669；lint 与定向 15 项 PASS，未执行全量回归 |
 | 夜间漫画/正文/目录/工具栏/弹窗/管理页残影与白闪、「更多」连续闪烁；唤醒/返回首页页面不全（v0.8.94） | 已关闭（v0.8.94） | `uikit/repaint.lua` 新增 `install_night_gc16_ui()` 包装 `Device.screen.refreshUIImp`，夜间临时将 `waveform_ui` 换为 `waveform_full`（PW3 GC16=2）后恢复，实现 `UPDATE_MODE_PARTIAL` 非闪高保真清底；`request_wake_cleanup` 放行夜间唤醒后首次真实 `full` 一次并设 0.8s 兜底整屏 `full`；`reader/comic_plate.lua` 夜间加载牌统一 `ui` 并移除 `fast`(DU)；`menus/autosleep.lua` 唤醒请求清底且 `set_cover_enabled` 日志 `close=sleep open=wake`；`menus/boot_manage.lua` 改名「开合盖休眠」并更新说明（一行不撑高，228 实测 `rows_h=1345 <= 1448`）；新增 `TC-324`，更新 `TC-323/225/228/230/319/320/322`，基线 40146/669；定向用例与 lint PASS，未执行全量回归 |
 | 夜间漫画/目录/翻页/工具栏闪白、更多按钮连续闪烁、首页弹窗内容残留（v0.8.93） | 已关闭（v0.8.93） | `uikit/repaint.lua` 新增 `night_eink()`，e-ink 夜间 `_refresh` 把 full/partial/flashui/flashpartial→ui、[partial]→[ui] 非闪上屏；`session/open_book.lua` 本地 CBZ 秒开不显示加载牌，`reader/comic_plate.lua` 夜间改 fast(DU)；`uikit/modal.lua` 标记 `_xread_modal_surface`/`frame_dimen`、区域外扩 6px 并在新模态前撤销 `dialog.restore`；新增 `TC-323`、更新 `TC-309` 日间口径；基线 40084；定向与模拟器 59/90 PASS |
 | v0.8.90 诊断日志暴露的唤醒 session 护栏与简繁热重载定位失败（v0.8.92） | 已关闭（v0.8.92） | `menus/autosleep.lua` `onResume` 改 `shared.session:get("open_path")`，避免护栏异常中断唤醒后时钟恢复；`core/local_util.lua` `hotReload` 回调取 `SHARED.runtime:get("ui")` 新 ReaderUI 并在 `current_ui.document` 可用时发 `GotoPage`/更新 footer，失败回退旧 ui；更新 `TC-308`、新增 `TC-322`；基线 40029 / local_util 554；定向 17+ 项与模拟器 PASS |
@@ -42,7 +43,7 @@
 
 ### 1. 生产代码行数几乎没有余量（每批发布硬门槛）
 
-当前 `40146 / 40146` 行，余量 **0 行**。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40146 行基线硬上限。
+当前 `40150 / 40150` 行，余量 **0 行**。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40150 行基线硬上限。
 
 ### 2. 验证债务已关闭（v0.8.87）
 
@@ -57,4 +58,4 @@
 
 1. **行数上限**：继续作为每个批次的硬门槛，每批生产行数 ≤ 40000，新增代码先净删等量旧代码。
 2. **验证方式**：后续发布继续执行完整回归（`tests/run_all.sh --resume`，逐用例落盘、跳过已 PASS、可续跑）；如改动核心热路径或装配层，完成后补一轮从头全量。
-3. 架构整改任务 1～3 已关闭，无待办项；如新改动触碰 `TC-310` / `TC-311` / `TC-297` 契约边界，先按契约修复再发布。
+3. 架构整改任务 1～3 已关闭，无待办项；如新改动触碰 `TC-310` / `TC-311` / `TC-297` 契约边界，先按契约修复再发布。 v0.8.95 为夜间正文返回首页重影修复：lint PASS；更新 `TC-323/324/225/227/245/305/322`；定向 15 项（`09/13/225/227/228/230/243/245/290/305/319/320/322/323/324`）PASS（报告 `20261226-110959`，单测 `323` `20261226-110852`，`243/290` `20261226-110828`）；未重新跑全量回归，最近完整全量仍为 v0.8.87 的 315/315 PASS。

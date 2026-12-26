@@ -25,9 +25,8 @@ for token in (
 hv = read("home/home_view")
 for token in (
     "local mode = Repaint.home_transition_mode()",
-    "Repaint.setDirty(live_widget, Repaint.home_transition_mode())",
-    "local show_mode = Repaint.home_transition_mode()",
-    'UIManager:show(widget, show_mode, widget.dimen)',
+    "Repaint.home_set_dirty(live_widget)",
+    "local show_mode = Repaint.home_show(widget, nil, widget.dimen)",
 ):
     assert token in hv, "home_view.lua 缺少夜间首页 full 刷新契约: %s" % token
 assert 'UIManager:show(widget, "ui"' not in hv, "首页上屏仍写死 ui，夜间无法清掉日间/正文残影"

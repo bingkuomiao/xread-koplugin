@@ -134,8 +134,6 @@ package.preload["xread.core.err"] = function() return fake_err end
 package.preload["xread.core.plog"] = function() return fake_plog end
 package.preload["apps/filemanager/filemanager"] = function() return FM end
 package.preload["apps/reader/readerui"] = function() return Reader end
-local wake_requests = 0
-package.preload["xread.uikit.repaint"] = function() return { request_wake_cleanup = function() wake_requests = wake_requests + 1; return true end } end
 
 package.path = plugin_root .. "/?.lua;" .. package.path
 local AS = require("xread.menus.autosleep")
@@ -183,9 +181,8 @@ assert(AS.set_cover_enabled(plugin, true) == true and power.hall == true, "开�
 local wake_log = false
 for _, l in ipairs(logs) do if tostring(l):find("close=sleep open=wake", 1, true) then wake_log = true end end
 assert(wake_log, "开合盖休眠日志未声明合盖休眠/开盖唤醒双向")
--- 唤醒（含开盖 HALL_WAKEUP 与按键唤醒）必须请求 repaint 放行一次整屏清理。
+-- 0.8.95：唤醒清屏兜底已回退；onResume（含开盖 HALL_WAKEUP 与按键唤醒）只恢复状态，不直接请求 repaint 放行。
 AS.onResume()
-assert(wake_requests == 1, "onResume 未请求夜间唤醒整屏清理")
 
 -- 无内置 AutoSuspend 时走兜底定时器；0.05 分钟 = 3 秒（测试用）。
 FM.instance = {}

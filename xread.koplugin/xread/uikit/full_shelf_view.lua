@@ -470,7 +470,7 @@ function FullShelfView.show(opts)
     local view = GridShelfWidget:new{opts = opts}
     local mode = opts.refresh_mode or Repaint.panel_mode()
     view._xread_refresh_mode = mode
-    UIManager:show(view, mode)
+    Repaint.home_show(view, mode)
     return view
 end
 return FullShelfView

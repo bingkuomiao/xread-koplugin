@@ -63,7 +63,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                     end
                 end
                 guard(function() SHARED.services.home_ticker.startHomeTicker(self, home) end)
-                Repaint.setDirty(home, Repaint.home_transition_mode())
+                Repaint.home_set_dirty(home)
                 -- 纯返回只抬回既有首页并重绘，不再延迟整页重建（避免回到首页约 1 秒后又闪一次）。
             else
                 local prev_skip = self._home_skip_skeleton

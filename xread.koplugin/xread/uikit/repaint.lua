@@ -100,7 +100,11 @@ end
 -- 0.8.94：ui 在 PW3 上是 GC16_FAST PARTIAL，夜间换页残影极重。安装 Screen.refreshUIImp
 -- 包装：仅夜间把 waveform_ui 临时替换为 waveform_full(GC16) 后调用原函数，得到
 -- “GC16 + UPDATE_MODE_PARTIAL” 的高保真非闪烁局刷，清残影且不产生白闪。
-local _wake_cleanup = false
+-- 0.8.95：0.8.93 的夜间无闪降级会把首页整屏切换的 full 也降为 ui；0.8.94 只换成
+-- GC16 波形但仍是 UPDATE_MODE_PARTIAL，PW3 上清不掉正文留下的整屏旧帧黑字。
+-- 仅首页整屏切换显式请求 full 时放行一次真实 UPDATE_MODE_FULL 清底，其余夜间刷新
+-- 继续走 GC16 PARTIAL 非闪路径；唤醒不再特殊放行（0.8.94 的唤醒兜底假设已回退）。
+local _home_full_once = false
 local _gc16_wrapped = false
 local function install_night_gc16_ui()
     if _gc16_wrapped then return end
@@ -137,24 +141,14 @@ function M.night_eink()
     end)
     return ok and eink_night == true
 end
--- 0.8.94：休眠唤醒后驱动内部前帧与面板可能失步，PARTIAL 刷新会漏画/留残块。
--- 允许唤醒后的第一次 full 真实下发（UPDATE_MODE_FULL 全屏重绘一次），并设 0.8s 兜底。
-function M.request_wake_cleanup()
-    if not M.night_eink() then return false end
-    _wake_cleanup = true
-    if type(Timer.cancel) == "function" then guard(Timer.cancel, "repaint.wake_cleanup") end
-    if type(Timer.after_global) == "function" then
-        guard(Timer.after_global, "repaint.wake_cleanup", 0.8, function()
-            if not _wake_cleanup then return end
-            guard(function() M.setDirty("all", "full") end)
-            _wake_cleanup = false
-        end)
-    end
+-- 0.8.95：首页整屏切换（正文/书架返回、休眠恢复、新建首页）夜间真实全刷一次。
+function M.arm_home_full(mode)
+    if mode ~= "full" or not M.night_eink() then return false end
+    _home_full_once = true
     return true
 end
-function M.cancel_wake_cleanup()
-    _wake_cleanup = false
-    if type(Timer.cancel) == "function" then guard(Timer.cancel, "repaint.wake_cleanup") end
+function M.cancel_home_full()
+    _home_full_once = false
 end
 function M.night_modal_no_dim()
     return M.night_eink()
@@ -217,8 +211,8 @@ function M.disable_auto_full_refresh()
         local orig = UIManager._refresh
         UIManager._refresh = function(self, mode, region, dither)
             if M.night_eink() then
-                if _wake_cleanup and mode == "full" then
-                    _wake_cleanup = false
+                if _home_full_once and mode == "full" then
+                    _home_full_once = false
                     return orig(self, "full", region, dither)
                 end
                 if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then
@@ -289,6 +283,20 @@ function M.setDirty(target, mode, region)
         mode = M.full_mode()
     end
     UIManager:setDirty(target, mode, region)
+end
+function M.home_set_dirty(target, region, mode)
+    mode = mode or M.home_transition_mode()
+    M.arm_home_full(mode)
+    M.setDirty(target, mode, region)
+    M.cancel_home_full()
+    return mode
+end
+function M.home_show(widget, mode, region)
+    mode = mode or M.home_transition_mode()
+    M.arm_home_full(mode)
+    UIManager:show(widget, mode, region)
+    M.cancel_home_full()
+    return mode
 end
 function M.region_of(...)
     local x1, y1, x2, y2
@@ -483,7 +491,9 @@ function M.resume_render(gen, mode_override)
     end
     guard(function() UIManager._refresh_stack = {} end)
     local mode = mode_override or M.transition_mode()
+    M.arm_home_full(mode)
     M.setDirty("all", mode)
+    M.cancel_home_full()
     perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode))
     return true
 end

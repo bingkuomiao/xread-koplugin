@@ -497,7 +497,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                 if reuse_home then
                     guard(function() SHARED.services.home_ticker.startHomeTicker(self, view) end)
                     local mode = Repaint.home_transition_mode()
-                    Repaint.setDirty(view, mode)
+                    Repaint.home_set_dirty(view, nil, mode)
                     logger.info("[XRead][HomePaint] mode=" .. mode .. " reuse=true")
                 end
             end

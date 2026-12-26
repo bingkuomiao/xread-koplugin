@@ -41,8 +41,8 @@ assert rp.count('M.setDirty("all", M.transition_mode())') >= 2, "resume/settle �
 
 hv = read("home/home_view")
 assert "local mode = Repaint.home_transition_mode()" in hv, "HomeView.unpark 未走昼夜感知切换模式"
-assert "Repaint.setDirty(live_widget, Repaint.home_transition_mode())" in hv, "HomeView.resume 未走昼夜感知切换模式"
-assert "local show_mode = Repaint.home_transition_mode()" in hv, "HomeView.show 未走昼夜感知切换模式"
+assert "Repaint.home_set_dirty(live_widget)" in hv, "HomeView.resume 未走昼夜感知切换模式"
+assert "local show_mode = Repaint.home_show(widget, nil, widget.dimen)" in hv, "HomeView.show 未走昼夜感知切换模式"
 assert "rebuilt and Repaint.full_mode()" not in hv, "HomeView 仍按 rebuilt 整屏 full"
 
 mp = read("uikit/modal")
