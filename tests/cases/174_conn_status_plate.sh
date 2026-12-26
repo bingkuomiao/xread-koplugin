@@ -109,7 +109,7 @@ check('function M.setConnecting()' in asf, '状态通道缺少「连接中」入
 check('base, network_ready = text, nil' in asf, 'setConnecting 未把联通标志置回未知')
 
 bk = read('net/backend')
-check('function api.pushConnStatus(self, ready)' in bk, 'backend 缺少 pushConnStatus 唯一写入口')
+check('function api.pushConnStatus(self, ready, text)' in bk, 'backend 缺少 pushConnStatus 唯一写入口')
 check('self._health_ok = ready and true or false' in bk, 'pushConnStatus 未同步首页重建用的 _health_ok')
 check('ActivityStatus.setBase(ActivityStatus.statusText(ready), ready)' in bk,
       'pushConnStatus 未走统一文案出口')
@@ -121,15 +121,16 @@ check(bk.index('api.pushConnStatus(self, false)') < bk.index('if type(opts.on_fa
 ht = read('home/home_ticker')
 check('if rounds % 4 == 1 or self._health_ok ~= true then' in ht,
       '首页心跳仍是固定 4 分钟一轮（断线恢复要等 4 分钟）')
-check('local delay = (self._health_ok == false) and 25 or next_tick_delay()' in ht,
-      '断线期间心跳未缩短到 25s 一拍')
+check('local delay = (self._health_ok == false) and ((self._local_net_down and 8) or 25) or next_tick_delay()' in ht,
+      '断线期间心跳未缩短（本机未联网 8s / 后端故障 25s）')
 
 # 地址/账号改完：主动探活 + 关页补推，不等定时心跳
 check('function api.refreshConnStatus(self, reason, on_done, keep_connecting)' in bk, 'backend 缺少 refreshConnStatus')
 check('self._conn_pending = seq' in bk, 'refreshConnStatus 未记录在飞探活（关页会重复探）')
 check('if self._conn_seq ~= seq then return end' in bk, '过期探活结论未丢弃（旧地址会盖住新结论）')
 check('api.pushConnStatus(self, nil)' in bk, 'refreshConnStatus 未先亮「连接中」')
-check('if ok or not keep_connecting then api.pushConnStatus(self, ok and true or false) end' in bk, 'refreshConnStatus 未支持早次失败保持连接中')
+check('elseif not keep_connecting then' in bk, 'refreshConnStatus 未支持早次失败保持连接中')
+check('api.pushConnStatus(self, false, local_off_text())' in bk, '本机网络不可达未落到「未联网」文案')
 check('function api.flushConnStatus(self, reason)' in bk, 'backend 缺少 flushConnStatus')
 check('if self._health_ok ~= true and not self._conn_pending then' in bk,
       '关页补推时未顺手真探一次（仍是等定时检测）')

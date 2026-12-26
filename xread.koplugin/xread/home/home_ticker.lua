@@ -101,16 +101,25 @@ function M.setup(env)
                         -- 非阻塞 TCP 探活；回调必须核对地址与代次，旧地址的迟到结果直接丢弃。
                         local probe_addr = SHARED.services.backend.backendAddress(self)
                         local probe_seq = tonumber(self._conn_seq) or 0
-                        local function on_probe(ok)
+                        local function on_probe(ok, why)
                             if (tonumber(self._conn_seq) or 0) ~= probe_seq then return end
                             if SHARED.services.backend.backendAddress(self) ~= probe_addr then return end
                             if self._conn_pending then return end
                             self._health_ok = ok and true or false
+                            local local_down = (not ok) and BackendProbe.is_local_net_error
+                                and BackendProbe.is_local_net_error(why) == true or false
+                            self._local_net_down = local_down
                             Safe.safe(function()
-                                ActivityStatus.setBase(ActivityStatus.statusText(self._health_ok), self._health_ok)
+                                local text = local_down and ActivityStatus.statusLocalOff
+                                    and ActivityStatus.statusLocalOff() or ActivityStatus.statusText(self._health_ok)
+                                ActivityStatus.setBase(text, self._health_ok)
                             end)
                             -- 之前连通过、这次却连不上：给一次不遮挡的软提示。
-                            if not ok then SHARED.services.backend.notifyBackendSoftDownOnce(self) end
+                            -- 本机链路不可达（唤醒 Wi-Fi 未就绪等）不提示「服务异常」，
+                            -- 顶栏显示「未联网」，并按更短间隔自动重探。
+                            if not ok and not local_down then
+                                SHARED.services.backend.notifyBackendSoftDownOnce(self)
+                            end
                         end
                         if LC and LC.bind then on_probe = LC.bind(hscope, on_probe) end; BackendProbe.check(probe_addr, 2.5, on_probe, hscope)
                     end
@@ -127,7 +136,7 @@ function M.setup(env)
                     end
                 end
             end
-            local delay = (self._health_ok == false) and 25 or next_tick_delay()
+            local delay = (self._health_ok == false) and ((self._local_net_down and 8) or 25) or next_tick_delay()
             Timer.after(Timer.key_for(self, "tick"), delay, tick, hscope)
         end
         self._home_timer = tick

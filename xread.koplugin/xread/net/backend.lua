@@ -54,6 +54,7 @@ end
 --- 地址改动 / 手动重试后解除冷却
 function api.clearBackendDown(self)
     self._backend_down = nil
+    self._local_net_down = false
 end
 --- 记录一次后端不可达（后台任务用：静默记录，不弹窗）
 function api.markBackendDown(self, reason)
@@ -65,7 +66,8 @@ end
 --- （探活通过/失败、地址保存）都会立刻纠正顶部，并且顺手同步首页重建用的 _health_ok，
 --- 回首页重建时不会再从旧值画一遍。
 --- @param ready boolean|nil true=已连接，false=已断开，nil=连接中（结论未知）
-function api.pushConnStatus(self, ready)
+--- @param text string|nil 可选覆盖文案（本机未联网时用「未联网」代替「已断开」）
+function api.pushConnStatus(self, ready, text)
     if ready == nil then
         self._health_ok = nil
     else
@@ -74,10 +76,24 @@ function api.pushConnStatus(self, ready)
     Safe.safe(function()
         if ready == nil then
             ActivityStatus.setConnecting()
+        elseif text and text ~= "" then
+            ActivityStatus.setBase(text, ready)
         else
             ActivityStatus.setBase(ActivityStatus.statusText(ready), ready)
         end
     end)
+end
+--- 链路类失败（主机/网络不可达）：Kindle 唤醒后 Wi-Fi 未就绪、空闲断网时
+--- 常见 EHOSTUNREACH。不能按「后端服务异常」冷却 25s 或弹改地址提示。
+local function is_local_network_down(reason)
+    return BackendProbe and BackendProbe.is_local_net_error
+        and BackendProbe.is_local_net_error(reason) == true
+end
+local function local_off_text()
+    if ActivityStatus and ActivityStatus.statusLocalOff then
+        return ActivityStatus.statusLocalOff()
+    end
+    return _("未联网")
 end
 --- 用在「用户刚改完地址/端口/账号，页面正在关掉」这种时刻：不等首页心跳那一拍，
 --- 也不等进书时正文工具栏那次 health。同刻只认最后一次探活（seq 丢弃过期回调），
@@ -97,10 +113,22 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
         if self._conn_seq ~= seq then return end
         if api.backendAddress(self) ~= addr then return end
         self._conn_pending = nil
-        if ok or not keep_connecting then api.pushConnStatus(self, ok and true or false) end
+        local local_down = (not ok) and is_local_network_down(why) or false
+        self._local_net_down = local_down
+        if ok then
+            api.clearBackendDown(self)
+            api.pushConnStatus(self, true)
+        elseif not keep_connecting then
+            if local_down then
+                api.pushConnStatus(self, false, local_off_text())
+            else
+                api.pushConnStatus(self, false)
+            end
+        end
         Safe.safe(function()
             require("xread.core.plog").dlog("conn_status",
-                "refresh reason=%s addr=%s ok=%s", tostring(reason), addr, tostring(ok))
+                "refresh reason=%s addr=%s ok=%s%s", tostring(reason), addr, tostring(ok),
+                local_down and " local=1" or "")
         end)
         if type(on_done) == "function" then Safe.safe(on_done, ok, why) end
     end, Timer.app_scope())
@@ -139,15 +167,35 @@ function api.showBackendIssue(self, opts)
         msg = msg,
         note = note,
         sticky = true,
-        ok_text = _("修改"),
+        ok_text = opts.ok_text or _("修改"),
         callback = function(ok)
-            if ok then SHARED.services.server.showServerManage(self) end
+            if ok and not opts.no_settings then SHARED.services.server.showServerManage(self) end
         end,
     }
+end
+--- 本机网络/链路不可达：不写后端冷却、不提示改地址，明确告诉用户后端可能正常。
+local function notifyLocalNetDown(self, reason, silent)
+    api.clearBackendDown(self)
+    self._local_net_down = true
+    api.pushConnStatus(self, false, local_off_text())
+    logger.warn("xread local network unreachable:", api.backendAddress(self), tostring(reason))
+    if Autotest.enabled() then
+        Autotest.log("local_net_down " .. tostring(reason))
+    end
+    if not silent then
+        api.showBackendIssue(self, {
+            title = _("本机网络不可达"),
+            msg = _("当前无法访问局域网"),
+            note = _("Wi-Fi 可能尚未就绪或已断开，稍后会自动重试；后端服务可能正常。"),
+            ok_text = _("知道了"),
+            no_settings = true,
+        })
+    end
 end
 --- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
 local function notifyBackendDown(self, reason, silent)
     api.markBackendDown(self, reason)
+    self._local_net_down = false
     api.pushConnStatus(self, false)
     local msg = T(_("连不上 %1"), display_address(api.backendAddress(self)))
     local note = T(_("%1，点「修改」改地址。"), readable_error(reason))
@@ -228,8 +276,16 @@ function api.withBackend(self, fn, opts)
         hideConnectingToast(self)
         if not ok then
             -- quiet：调用方自己回显（测试管理页就地写一行），不弹全屏失败卡
-            if not opts.quiet then notifyBackendDown(self, reason) end
-            api.pushConnStatus(self, false)
+            if is_local_network_down(reason) then
+                if not opts.quiet then
+                    notifyLocalNetDown(self, reason)
+                else
+                    api.pushConnStatus(self, false, local_off_text())
+                end
+            else
+                if not opts.quiet then notifyBackendDown(self, reason) end
+                api.pushConnStatus(self, false)
+            end
             if type(opts.on_fail) == "function" then
                 Safe.safe(opts.on_fail, reason)
             end

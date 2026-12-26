@@ -8,6 +8,20 @@ local UIManager = require("ui/uimanager")
 local Subproc = require("xread.core.subproc")
 local Probe = {}
 Probe.DEFAULT_TIMEOUT = 2.5
+--- 失败原因是否属于本机网络/链路不可达（EHOSTUNREACH / ENETUNREACH）。
+--- Kindle 唤醒后 Wi-Fi 尚未就绪、或空闲后联网栈断开时，socket 返回
+--- Host/Network is unreachable；这类失败不能当作后端服务异常去冷却 25s。
+--- 注意：同网段后端主机关机也可能返回 EHOSTUNREACH，所以调用方只用来区分
+--- 「链路类失败」与「服务类失败」，提示文案不要把後端说成故障。
+function Probe.is_local_net_error(reason)
+    local s = tostring(reason or ""):lower()
+    return s:find("主机不可达", 1, true) ~= nil
+        or s:find("网络不可达", 1, true) ~= nil
+        or s:find("unreachable", 1, true) ~= nil
+        or s:find("no route to host", 1, true) ~= nil
+        or s:find("ehostunreach", 1, true) ~= nil
+        or s:find("enetunreach", 1, true) ~= nil
+end
 --- 从 "http://1.2.3.4:7777" 之类的地址里取 host / port
 -- 支持带 scheme、带路径、带尾斜杠、IPv6 方括号写法。
 -- @return host(string|nil), port(number)

@@ -94,7 +94,7 @@ for token in ("SHARED.hooks:get(\"loginAsync\")", "SHARED.hooks:get(\"fetchShelf
               "self._conn_seq", 'Timer.fire("net", 0.35'):
     need(token in sync_block, "异步凭据同步缺少契约: " + token)
 need("if api.backendAddress(self) ~= addr then return end" in bk, "refreshConnStatus 未校验地址变更")
-need("function api.pushConnStatus(self, ready)" in bk, "缺少 pushConnStatus 唯一写入口")
+need("function api.pushConnStatus(self, ready, text)" in bk, "缺少 pushConnStatus 唯一写入口")
 
 fh = read("feature/feature_home") + read("feature/home_sync")
 need("local function loginAsync(plugin, address, username, password, cb)" in fh, "缺少子进程异步登录入口")
@@ -122,8 +122,8 @@ need("ActivityStatus.statusText(self._health_ok)" in tb, "正文工具栏未知�
 sl = read("menus/autosleep")
 need("plugin._conn_seq = (tonumber(plugin._conn_seq) or 0) + 1" in sl, "休眠未作废在飞探活")
 need('backend.refreshConnStatus(plugin, "resume' in sl, "唤醒未走统一探活入口")
-need("attempt < 3" in sl, "唤醒探活未保留前两次失败为连接中")
-need(">= 3 then return end" in sl, "唤醒探活未限制为三次尝试")
+need("local RESUME_PROBE_MAX_ATTEMPTS = 6" in sl, "唤醒探活未限制为六次尝试")
+need("attempt < RESUME_PROBE_MAX_ATTEMPTS" in sl, "唤醒探活未保留前五次失败为连接中")
 
 print("conn_freeze_contracts=1")
 PY

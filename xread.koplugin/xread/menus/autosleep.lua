@@ -379,8 +379,12 @@ function M.onSuspend()
     Plog.dlog("autosleep", "event=suspend mode=%s", tostring(runtime.mode))
 end
 local resume_reconnect
+-- 0.8.98：Kindle 唤醒后 Wi-Fi/联网栈恢复常需 5~12s（诊断包实测 2~6s，偶发更久）。
+-- 原 3 次×2.5s（约 5s）窗口太短，末次失败会把顶部亮成「已断开」甚至误报后端故障；
+-- 放宽到 6 次（约 15s），期间保持「连接中」，只有最后一次仍失败才落最终结论。
+local RESUME_PROBE_MAX_ATTEMPTS = 6
 local function schedule_resume_retry(attempt)
-    if runtime.suspended or (tonumber(attempt) or 1) >= 3 then return end
+    if runtime.suspended or (tonumber(attempt) or 1) >= RESUME_PROBE_MAX_ATTEMPTS then return end
     Timer.after(M.RESUME_PROBE_KEY, 2.5, function()
         if runtime.suspended then return end
         Safe.safe(function() resume_reconnect((tonumber(attempt) or 1) + 1) end)
@@ -401,7 +405,7 @@ resume_reconnect = function(attempt)
             backend.refreshConnStatus(plugin, "resume" .. (attempt > 1 and ("_retry" .. tostring(attempt)) or ""),
                 function(ready)
                     if ready ~= true then schedule_resume_retry(attempt) end
-                end, attempt < 3)
+                end, attempt < RESUME_PROBE_MAX_ATTEMPTS)
         end
     end)
     return ok == true

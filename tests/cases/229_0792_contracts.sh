@@ -2,7 +2,8 @@
 # TC-229 0.7.92：真机刷新黑帧/夜模式目录残页修复契约
 # ① 目录打开/翻页/缓存行刷新不再直接请求 full：白天/夜间 e-ink 均用非闪 [partial] 强清底（夜间按设备映射 GC16 或 GL16_INV）；
 # ② 墨水屏停用 partial→full 自动晋升与章节边界全刷，正文跨章后不再黑一帧；
-# ③ 「更多」面板恢复全屏压暗（dim_backdrop=true），仍走 [partial] 上屏不整屏反相；
+# ③ 「更多」面板 0.8.98 起白天贴边/半屏取消全屏压暗（dim_backdrop=not flush），
+#    [partial] 上屏仍不整屏反相；居中弹窗保持压暗；
 # ④ 版本号推进到 0.7.92。
 CASE_ID="229_0792_contracts"
 source "$(dirname "$0")/../lib/common.sh"
@@ -38,8 +39,8 @@ cat = read("host/catalog")
 assert "local mode = Repaint.catalog_mode(dark)" in cat, "目录打开未走 Repaint.catalog_mode"
 
 mp = read("panels/more_panel")
-assert "dim_backdrop = true" in mp, "更多面板未恢复全屏压暗"
-assert "dim_backdrop = not flush" not in mp, "更多面板仍按 flush 关闭压暗"
+assert "dim_backdrop = not flush" in mp, "贴边/半屏更多面板未按 flush 关闭压暗"
+assert "dim_backdrop = true" not in mp, "更多面板仍固定全屏压暗"
 
 for rel in ("uikit/repaint", "book/catalog_view",
             "host/catalog", "panels/more_panel"):

@@ -304,8 +304,9 @@ function api.showMoreListPanel(self, title, items, opts)
         on_close = dismiss,
         align = align,
         margin = edge_margin,
-        -- 原来 alpha 遮罩会让整屏重画：点击更多时先整屏压暗（黑）再出现白面板。
-        dim_backdrop = true,   -- 0.7.92：保留压暗；[partial] 上屏不再整屏反相黑闪
+        -- 0.8.98：白天也取消贴边「更多」的全屏压暗（居中弹窗仍压暗），
+        -- 只重绘面板区域，刷新面积约减半；夜间仍由 Modal 走夜间高保真局刷。
+        dim_backdrop = not flush,
     }
     dialog._owner = self
     self._more_panel_view = dialog
