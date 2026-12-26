@@ -353,10 +353,10 @@ api.openBook = function(self, book, opts)
         end
         local function openWith(list)
             if not L.alive(scope) then return end
-            if not list or #list == 0 then
-                SHARED.services.feedback.showInfo(self, _("目录为空"))
-                api._cancelOpenBook(self)
-                return
+            if list and #list > 0 then book._xread_empty_catalog = nil else
+                book._xread_empty_catalog = true
+                list = { { title = tostring(book.name or _("正文")), url = "" } }
+                if Autotest.enabled() then Autotest.log("open_book empty_catalog placeholder=1") end
             end
             local st = start
             if st < 1 then st = 1 end

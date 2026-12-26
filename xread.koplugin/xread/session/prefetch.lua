@@ -326,6 +326,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         end
     end
     local _hit_ch = chapters and chapters[index]
+    if book and book._xread_empty_catalog then doOpen(); return end
     if self.chapter_cache:has(book, index, _hit_ch and _hit_ch.url) then
         Plog.dlogd("open_chapter", "index=%d hit=cache", index)
         doOpen()

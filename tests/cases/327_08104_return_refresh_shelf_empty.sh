@@ -1,0 +1,47 @@
+#!/bin/bash
+# TC-327 0.8.104：返回首页原地刷新 Hero/最近阅读 + 空目录占位进正文可换源 + 书架返回保留原页
+CASE_ID="327_08104_return_refresh_shelf_empty"
+source "$(dirname "$0")/../lib/common.sh"
+
+case_begin "TC-327 0.8.104 首页返回刷新、空目录占位与书架保页契约"
+
+python3 - "$PLUGIN_SRC" <<'PY'
+import sys
+from pathlib import Path
+import xread_contract as C
+plugin = Path(sys.argv[1])
+def rd(key): return C.read_text(key, plugin)
+meta = (plugin / "_meta.lua").read_text()
+assert '"0.8.104"' in meta, "版本号未升级到 0.8.104"
+home = rd("home/home_screen")
+for token in ("api.refreshHomeOnReturn = function(self, view, page)", "meta_cache:getShelf(nil)",
+              "BookFilter.filterReadable(books)", "meta_cache:pickRecent(books", "updateHero(",
+              "updateSection({ shelf_books = BookMap.toShelfBooks(pb, paths)", "shelf_pages = pages, shelf_total = #books }"):
+    assert token in home, "首页返回原地刷新契约缺失: " + token
+close = rd("quick/close")
+assert "refreshHomeOnReturn(self, view, self._home_shelf_page or 1)" in close, "正文直返首页未触发原地刷新"
+su = rd("host/shelf_ui")
+assert "refreshHomeOnReturn(self, home, self._home_shelf_page or 1)" in su, "书架返首页未触发原地刷新"
+assert 'SHARED.runtime:set("shelf_page", page_no)' in su, "书架翻页未写入共享页码"
+bv = rd("book/bookshelf_view")
+assert 'SHARED.runtime:set("shelf_page", page)' in bv, "showBookshelf 未写入共享页码"
+assert 'SHARED.runtime:get("shelf_page") or self._shelf_page or 1' in bv, "openShelf 未优先恢复共享页码"
+ob = rd("session/open_book")
+assert 'showInfo(self, _("目录为空"))' not in ob, "空目录仍被弹窗拦截"
+assert "book._xread_empty_catalog = true" in ob and 'list = { { title = tostring(book.name or _("正文")), url = "" } }' in ob, "空目录未合成占位章节"
+assert "_openChapterPrefetched(self, book, list, st)" in ob, "空目录占位未进入正文打开链路"
+oc = rd("session/open_chapter")
+for token in ("local is_comic = isComic(book) and not book._xread_empty_catalog",
+              "if isComic(book) and not book._xread_empty_catalog then",
+              "if has_cbz or (isComic(book) and not book._xread_empty_catalog) then",
+              "local ph_skip = book._xread_empty_catalog == true",
+              "local is_intro_node = (not book._xread_empty_catalog)",
+              "local comic = (not filled) and isComic(book) and not book._xread_empty_catalog"):
+    assert token in oc, "空目录文本占位契约缺失: " + token
+pf = rd("session/prefetch")
+assert "if book and book._xread_empty_catalog then doOpen(); return end" in pf, "空目录占位页未跳过网络等待"
+print("08104_static=1")
+PY
+[ "$?" -eq 0 ] || fail "0.8.104 三项修复静态契约未通过"
+
+case_finish

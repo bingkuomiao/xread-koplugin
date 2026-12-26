@@ -49,9 +49,9 @@ main = read("main")
 assert "SHARED.services.shelf.openShelf(self)" in main
 # 服务内部互调也走服务表
 assert "SHARED.services.shelf.showMiuiShelfGrid(self, books, page, cover_paths)" in bv
-assert "SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, cached)" in bv
+assert 'SHARED.services.shelf.showBookshelf(self, SHARED.runtime:get("shelf_page") or self._shelf_page or 1, cached)' in bv
 assert "SHARED.services.shelf._refreshShelfInBackground(self)" in bv
-assert "SHARED.services.shelf.showBookshelf(self)" in bv
+assert 'SHARED.services.shelf.showBookshelf(self, SHARED.runtime:get("shelf_page") or self._shelf_page or 1)' in bv
 # dev 流程同步走服务，并保留删书分页桩对服务表的捕获
 ah = read("dev/autotest_home_flow.lua")
 assert "SHARED.services.shelf.showMiuiShelfGrid(self, books, 1, {})" in ah

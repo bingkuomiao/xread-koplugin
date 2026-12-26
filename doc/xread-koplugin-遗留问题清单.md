@@ -1,6 +1,14 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.103（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.103 实测 40438）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.104（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.104 实测 40438）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+
+## 已关闭（v0.8.78～v0.8.104）
+
+| 原问题 | 状态 | 落地证据 |
+|-|-|-|
+| 返回首页 Hero/最近阅读不刷新（v0.8.104） | 已关闭（v0.8.104） | `home_screen.refreshHomeOnReturn` 原地更新 Hero+Section；`close.lua`/`shelf_ui.lua` 返回路径调用；TC-327 PASS |
+| 空目录弹窗阻止进正文（v0.8.104） | 已关闭（v0.8.104） | `open_book.lua` 合成占位章 + `open_chapter/prefetch` 空目录文本占位、跳过漫画下载；工具栏可换源；TC-327 PASS |
+| 书架某页开书后返回跳第一页（v0.8.104） | 已关闭（v0.8.104） | `SHARED.runtime` 共享 `shelf_page`，`bookshelf_view/shelf_ui` 写入与恢复；TC-89/202/271/327 PASS |
 
 ## 已关闭（v0.8.78～v0.8.103）
 

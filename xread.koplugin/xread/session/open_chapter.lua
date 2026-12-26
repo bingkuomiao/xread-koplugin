@@ -29,7 +29,7 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     local key = "chapter_switch"
     local title = type(chapters) == "table" and chapters[index] and chapters[index].title or nil
     local title_text = title and tostring(title) or ""
-    local is_comic = isComic(book)
+    local is_comic = isComic(book) and not book._xread_empty_catalog
     if is_comic then
         if Autotest.enabled() then
             Autotest.logf("chapter_switch_key=%s comic_skip_toast=1", tostring(index))
@@ -136,7 +136,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         after_open = function()
             if _base_after then Safe.safe(_base_after) end
             if not L.alive(scope) then return end
-            if isComic(book) then
+            if isComic(book) and not book._xread_empty_catalog then
                 -- 漫画换章后连续点击/滑动还有残余翻页事件，单靠一次 GotoPage 会被推走。
                 SHARED.services.comic_landing._armComicLanding(self, index, land)
             end
@@ -153,15 +153,13 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     Perf.finish("open_book")
     -- 继续跑只会和开书抢同一路网络；这里 terminate + waitpid 收掉。
     guard(function() SHARED.hooks:call("cancelBgDirPrefetch", "open_book") end)
-    -- SHARED.session.comic_layout 是全局单例，小说读完接着开小说时若不清，
-    -- pageChapterIndex 会拿漫画的页表去算小说的章节号（直接算错章）。
+    -- SHARED.session.comic_layout 是全局单例，小说读完接着开小说时若不清，会拿漫画页表算错章。
     local same_book = SHARED.session:get("book") and book and
         tostring(SHARED.session:get("book").bookUrl or SHARED.session:get("book").name) == tostring(book.bookUrl or book.name)
     if not same_book then
 SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
-    -- 「标题占位不弹窗」根治，跳过反而让卷标题跳到别的章。翻页桥/续章的跳过
-    -- 仍在各自的调用方（feature_quick_actions）保留，不影响章内/跨章翻页。
+    -- 「标题占位不弹窗」根治；翻页桥/续章的跳过仍在 feature_quick_actions 保留，不影响章内/跨章翻页。
     if os.getenv("XREAD_DIAG") == "1" then
         local dch = type(chapters) == "table" and chapters[index] or nil
         print(string.format("[XREAD_DIAG] open_at index=%s total=%s title=%s has_url=%s cached=%s shared_path=%s",
@@ -198,28 +196,23 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
     local count_last = math.min(index + max_chapters - 1, #chapters)
     local last = math.min(#chapters, math.max(count_last, byte_last))
-    -- 后台本地预加载范围 = 实际批次上界（至少配置章数，最多按字节目标扩展）。
-    -- 目录里的缓存高亮也按这个范围变化，与「服务器缓存预加载章节数」解耦：
-    -- 服务器缓存只由正文「缓存」按钮按需触发，不再顺带放大本地预加载。
+    -- 后台本地预加载范围 = 实际批次上界；目录缓存高亮同步跟随，与服务器缓存解耦。
     local bg_last = last
     -- 先取第一章原始 HTML：既能判断漫画，也能复用成正文（不重复请求）
     local raw, raw_ok = nil, false
     local cur_ch = type(chapters) == "table" and chapters[index] or nil
-    local ph_skip = false
+    local ph_skip = book._xread_empty_catalog == true
     if SHARED.tasks:get("_ph_skip_net") == index then
         ph_skip = true
         SHARED.tasks:set("prefetch", "_ph_skip_net", nil)
     end
     local cached_first = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
-    -- 原来这里躲在 `if not cached_first` 里面，只要章节缓存里有一段文本（哪怕就是
-    -- "[图 1]…" 的占位）就永远进不来 —— 漫画被当小说渲染，且有缓存就再也不自愈。
-    -- 现在先问「这本书是不是漫画」：本地已有本话的包、或运行期/落盘的漫画标记，
-    -- 都直接走漫画通道；文本缓存对漫画毫无意义，不必也不该参与判断。
+    -- 先判断是否漫画（本地包/运行期或落盘标记），直接走漫画通道；否则旧文本占位缓存会让漫画被当小说渲染且永不修复。
     do
         local cbz_local = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
         local has_cbz = lfs.attributes(cbz_local, "mode") == "file"
-        if has_cbz or isComic(book) then
+        if has_cbz or (isComic(book) and not book._xread_empty_catalog) then
             Plog.dlog("comic_open", "fast_path index=%d reason=%s bytes=%d", index,
                 has_cbz and "local_cbz" or "known_comic", fileSize(cbz_local))
             self._comic_prime_land = land
@@ -230,7 +223,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     -- 第二次同步调用仍会弹窗（真机表现为「正文已显示却又弹窗」）。
     -- 判断口径：无 url 或标题为序章类；有 url 的正常第一章仍走网络，不受影响。
     local pre_intro_done = false
-    if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
+    if not book._xread_empty_catalog and (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
         local pch = chapters[index]
         local ptitle = tostring(pch.title or "")
         local phas_url = (type(pch.url) == "string" and pch.url ~= "")
@@ -291,16 +284,15 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             self.chapter_cache:put(book, index, cached_first, cur_ch and cur_ch.url)
         end
     end
--- 序章→第一章走 onEndOfBook 拿到的是有 url 的章，故一向正常。正解：这类非标准正文章正文为空时用 book 简介（首页 hero 同字段集 + intro_text 清洗）兜底并写缓存；
--- 只对特殊章兜底，有 url 的正常章节取不到正文仍照旧报错，不掩盖真网络故障。
+-- 序章→第一章走 onEndOfBook 拿到的是有 url 的章；非标准章正文为空时用 book 简介兜底并写缓存，有 url 的正常章仍照旧报错。
     if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
         local ch = chapters[index]
         local title = tostring(ch.title or "")
         local has_url = (type(ch.url) == "string" and ch.url ~= "")
             or (type(ch.chapterUrl) == "string" and ch.chapterUrl ~= "")
-        local is_intro_node = (not has_url) or index == 1
+        local is_intro_node = (not book._xread_empty_catalog) and ((not has_url) or index == 1
             or title:find("序章", 1, true) or title:find("楔子", 1, true)
-            or title:find("简介", 1, true) or title:find("作品相关", 1, true)
+            or title:find("简介", 1, true) or title:find("作品相关", 1, true))
         if is_intro_node then
             local intro = ""
             for _, key in ipairs({ "intro", "description", "desc", "summary",
@@ -316,10 +308,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                 -- 只有真实简介才落盘缓存；纯占位不缓存，避免网络抖动时把占位写死
                 self.chapter_cache:put(book, index, intro, cur_ch and cur_ch.url)
             elseif title ~= "" then
-                -- 简介也为空（后端确实没带）：用章节标题做一屏占位，
-                -- 保证「第一章→序章」跨章翻页不弹「没有获取到正文」、能落到序章页尾。
-                -- 不写缓存，下次正文可取到时仍会走正常路径。
-                -- （crengine 据此生成原生 TOC），正文再写一遍就是用户截图里的「双标题」。
+                -- 简介为空时用标题做一屏占位，不写缓存；crengine 据此生成原生 TOC，正文不再重复标题。
                 cached_first = "　　（本章暂无内容）\n"
             end
             if Autotest.enabled() then
@@ -351,10 +340,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             tostring(index), title, tostring(has_url), #cached_first)
     end
     Perf.mark("at_content")
-    -- 拼 HTML：把本地已有的后续分片一并带上，第二次打开基本是秒开。
-    -- 用 HTML 而不是 TXT：crengine 支持 h2 换页（新章起新页、标题加大加粗）、
-    -- 段落缩进与空白行折叠（见 chapterBlock/chapterHtmlHead）；h2 还能自动生成原生 TOC。
-    -- 不写独立标题页：第 1 章直接从第 1 页开始。
+    -- 拼 HTML（h2 自动 TOC，无独立标题页）：把本地已有后续分片一并带上，第二次打开基本秒开。
     local parts = {
         chapterHtmlHead(book.name or ""),
     }
@@ -519,7 +505,7 @@ api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
     end
     local ch = chapters and chapters[index]
     local filled = self.chapter_cache:has(book, index, ch and (ch.url or ch.chapterUrl))
-    local comic = (not filled) and isComic(book)
+    local comic = (not filled) and isComic(book) and not book._xread_empty_catalog
     if filled then
         Plog.dlog("placeholder_fill", "ok index=%d tries=%d wait=%.1fs", index, tries, tries * 0.5)
     elseif comic then
