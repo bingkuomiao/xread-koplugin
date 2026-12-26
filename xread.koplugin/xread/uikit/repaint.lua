@@ -488,8 +488,9 @@ function M.resume_render(gen, mode_override)
     if _freeze.orig_repaint then
         UIManager._repaint = _freeze.orig_repaint
     end
+    local full_pending=false; for _,r in ipairs(UIManager._refresh_stack or {}) do if r.mode==M.full_mode() then full_pending=true end end
     guard(function() UIManager._refresh_stack = {} end)
-    local mode = mode_override or M.transition_mode()
+    local mode = mode_override or M.transition_mode(); if full_pending then mode=M.full_mode() end
     M.arm_home_full(mode)
     M.setDirty("all", mode)
     M.cancel_home_full()

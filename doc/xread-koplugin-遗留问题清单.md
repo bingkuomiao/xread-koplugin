@@ -1,6 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.105（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.105 实测 40438）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.106（2026-12-27）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.106 实测 40439）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+
+## 已关闭（v0.8.78～v0.8.106）
+
+| 原问题 | 状态 | 落地证据 |
+|-|-|-|
+| 正文点首页返回后中部控制按钮栏残缺、底部最近阅读短暂残缺（v0.8.106） | 已关闭（v0.8.106） | 日志 `HomePaint mode=full` 后仍按 `[partial]` 上屏；`repaint.lua` `resume_render` 保留 pending full，`close.lua`/`shelf_ui.lua` 复用首页返回走 `Repaint.full_mode()`；TC-274 单测 pending full 保留、TC-327 契约，定向和发布检查 PASS |
 
 ## 已关闭（v0.8.78～v0.8.105）
 

@@ -62,13 +62,12 @@ cat > "$LUA_TEST" <<'LUA'
 local plugin_root = assert(arg[1])
 local last_mode
 local screen = { night_mode = true }
-package.preload["ui/uimanager"] = function()
-    return {
-        setDirty = function(_, target, mode) last_mode = mode end,
-        _repaint = function() end,
-        _refresh_stack = {},
-    }
-end
+local UM = {
+    setDirty = function(_, target, mode) last_mode = mode end,
+    _repaint = function() end,
+    _refresh_stack = {},
+}
+package.preload["ui/uimanager"] = function() return UM end
 package.preload["xread.core.timer"] = function()
     return { after = function() return "t" end, after_global = function() return "t" end, cancel = function() end }
 end
@@ -94,6 +93,11 @@ local R = require("xread.uikit.repaint")
 local g1 = R.suspend_render(1)
 assert(R.resume_render(g1, R.home_transition_mode()) == true, "resume with home mode failed")
 assert(last_mode == "full", "night home resume mode should be full, got " .. tostring(last_mode))
+screen.night_mode = false
+UM._refresh_stack = { { mode = "full" } }
+local g3 = R.suspend_render(1)
+assert(R.resume_render(g3, "[partial]") == true, "resume with pending full failed")
+assert(last_mode == "full", "pending full must survive resume override, got " .. tostring(last_mode))
 local g2 = R.suspend_render(1)
 assert(R.resume_render(g2) == true, "resume without override failed")
 assert(last_mode == "[partial]", "generic resume should keep [partial], got " .. tostring(last_mode))

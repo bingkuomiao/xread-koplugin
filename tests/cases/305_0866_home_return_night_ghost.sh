@@ -45,7 +45,7 @@ assert "if not skip_final then M.restore(old, mode) end" in dt and "M.restore(Ge
 hs = read("home/home_screen")
 su = read("host/shelf_ui")
 for token in (
-    "Repaint.home_set_dirty(home)",
+    "Repaint.home_set_dirty(home, nil, mode)",
     "纯返回只抬回既有首页并重绘",
 ):
     assert token in su, "书架返回首页缺少纯返回直接抬回契约: %s" % token

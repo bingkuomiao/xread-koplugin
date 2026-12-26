@@ -1,13 +1,15 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-26（v0.8.105 修复首页翻书架 SHARED.runtime.shelf_page 未登记闪退）
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-27（v0.8.106 修复正文返回首页后下部残缺）
 >
 
 
 
 
 
-> **v0.8.105 最新发布（2026-12-26）**：v0.8.105（2026-12-26）：修复 v0.8.104 引入的「首页底部翻页/进书架闪退」回归。`SHARED.runtime` 白名单补登记 `shelf_page` 字段，消除 `xread: unknown SHARED.runtime.shelf_page` 未捕获异常，书架页码共享恢复正常；TC-327 新增 SHARED.runtime 真实 set/get 运行时校验。验证：lint PASS；生产 Lua 166 文件 / 40438 行、依赖边 669 无环、xread_methods=7；定向 `09/327/271/313/305/89/202` 与发布检查 `09/10/41/58/77/78/290/291/327` PASS（未执行全量回归）；发布 `release/0.8.105/v1/`（stamp `20261226-2314`，`REPRODUCIBLE`），tar 573985 B md5 `df0d76c7b9c54a695d4a7e5c731a3b3d`、tar.md5 33 B md5 `e7fe6568732fa2d0ec9c9bcc0452af56`、zip 707824 B md5 `f5f9b0acd82b3e4820f9ba4c3a1fc723`、zip.md5 33 B md5 `feecd0a8f28f9edefb46b30c683b8d1c`、filelist 294 B md5 `651e1c69badeff5263049a3bd60d8bdd`；NAS plugin/ 与飞书 koplugin 五件上传并回拉校验一致；默认不推送 GitHub。
+> **v0.8.106 最新发布（2026-12-27）**：v0.8.106（2026-12-27）：修复真机反馈的「正文点首页返回后页面下部残缺」：先出现中部控制按钮栏和底部最近阅读残缺，随后底部恢复但中部按钮栏仍不显示。根因是工具栏直返复用首页时，动作前预先计算的 `[partial]` 刷新模式在动作结束后由 `Repaint.resume_render` 覆盖了动作期间排队的 full 请求（日志打印 full 但真实仍按 partial 局刷），静态层的 Hero/按钮栏未进入 5 秒补刷区域。修复：`close.lua` 与 `host/shelf_ui.lua` 复用首页返回统一请求 `Repaint.full_mode()`；`repaint.lua` 的 `resume_render` 清空刷新栈前检测 pending full，存在时强制最终 mode=full；更新 TC-305/323/274 契约并扩充 TC-327（验证 pending full 保留与返回全刷）；同时复核 v0.8.105 最新诊断日志确认无新的脚本错误或崩溃。验证：lint PASS；生产 Lua 166 文件 / 40439 行、依赖边 669 无环、xread_methods=7；定向 `09/327/271/313/305/323/274/245/59/89/202/290/291/78/10/41/58/77` PASS（未执行全量回归）；发布 `release/0.8.106/v1/`（stamp `20261227-0000`，`REPRODUCIBLE`），tar 574036 B md5 `4a3a55bbabcd37c5cc8a56d84d339cd4`、tar.md5 33 B md5 `e64d6e5849bfb99cd99d59a6cc0e740f`、zip 707898 B md5 `1c186e46b9331068c9c4e4df49ea72a2`、zip.md5 33 B md5 `f22064169ab813eb9a9d816b5b1f9a0e`、filelist 294 B md5 `ea284e568bb7111f475a5e19ff367267`；NAS plugin/ 与飞书 koplugin 五件上传并回拉校验一致；默认不推送 GitHub。
+
+> **v0.8.105 发布（2026-12-26）**：v0.8.105（2026-12-26）：修复 v0.8.104 引入的「首页底部翻页/进书架闪退」回归。`SHARED.runtime` 白名单补登记 `shelf_page` 字段，消除 `xread: unknown SHARED.runtime.shelf_page` 未捕获异常，书架页码共享恢复正常；TC-327 新增 SHARED.runtime 真实 set/get 运行时校验。验证：lint PASS；生产 Lua 166 文件 / 40438 行、依赖边 669 无环、xread_methods=7；定向 `09/327/271/313/305/89/202` 与发布检查 `09/10/41/58/77/78/290/291/327` PASS（未执行全量回归）；发布 `release/0.8.105/v1/`（stamp `20261226-2314`，`REPRODUCIBLE`），tar 573985 B md5 `df0d76c7b9c54a695d4a7e5c731a3b3d`、tar.md5 33 B md5 `e7fe6568732fa2d0ec9c9bcc0452af56`、zip 707824 B md5 `f5f9b0acd82b3e4820f9ba4c3a1fc723`、zip.md5 33 B md5 `feecd0a8f28f9edefb46b30c683b8d1c`、filelist 294 B md5 `651e1c69badeff5263049a3bd60d8bdd`；NAS plugin/ 与飞书 koplugin 五件上传并回拉校验一致；默认不推送 GitHub。
 
 > **v0.8.104 发布（2026-12-26）**：v0.8.104（2026-12-26）：修复真机反馈的三项问题。① 正文点「首页」返回/从书架返回首页时，原地刷新 Hero 卡片与下方最近阅读/书架，不再需要手动刷新；② 书源异常导致目录为空时不再弹窗拦截，改为合成占位章进入正文占位页，可直接点工具栏「切换」换源，文本/漫画书均走占位路径且不写脏缓存；③ 从书架某页打开书（首本重排）后返回书架，保留并恢复打开前所在页码（共享 runtime shelf_page）。验证：lint PASS；生产 Lua 166 文件 / 40438 行、依赖边 669 无环、xread_methods=7；新增 TC-327 并更新 TC-271 契约；定向 `267/271/305/313/327/89/202/224/278` 与发布检查 `09/10/41/58/77/78/290/291` PASS（未执行全量回归）；发布 `release/0.8.104/v1/`（stamp `20261226-2248`，`REPRODUCIBLE`），tar 573981 B md5 `140828bab12472ac11808c9b962dec61`、tar.md5 33 B md5 `f07814065604131053abdac6804da92e`、zip 707819 B md5 `ad522aec6bdc55206105cfcba23593bc`、zip.md5 33 B md5 `cf9f0df807eeefb68f5bcd29b2753664`、filelist 294 B md5 `649a48d9a39b272b0dcbca89a53fee6d`；NAS plugin/ 与飞书 koplugin 五件上传并回拉校验一致；默认不推送 GitHub。
 

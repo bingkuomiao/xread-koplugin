@@ -41,7 +41,7 @@ assert "Repaint.home_set_dirty(" in hv and "Repaint.home_show(" in hv, "首页�
 cl = C.read_text("quick/close", plugin)
 assert "Repaint.home_set_dirty(view, nil, mode)" in cl, "正文返回首页未走真实全刷放行封装"
 su = C.read_text("host/shelf_ui", plugin)
-assert "Repaint.home_set_dirty(home)" in su, "书架返回首页未走真实全刷放行封装"
+assert "Repaint.home_set_dirty(home, nil, mode)" in su, "书架返回首页未走真实全刷放行封装"
 fsv = C.read_text("uikit/full_shelf_view", plugin)
 assert "Repaint.home_show(view, mode)" in fsv, "全屏书架展示未走真实全刷放行封装"
 
