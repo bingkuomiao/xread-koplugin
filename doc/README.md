@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.101**（2026-12-26 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.102**（2026-12-26 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+v0.8.102（2026-12-26）：修复夜间返回首页残缺与夜间漫画翻页重影。① `uikit/repaint.lua` 夜间放行首页真实 full 清底期间，orig._refresh 的区域合并冲突会递归调用 self:_refresh；原一次放行标记在递归进入降级分支时已被消费，full 被降级成 ui，导致首页整屏只做 GC16 局刷、留下旧正文/黑块残缺。新增 `_night_full_depth` 递归深度标记，真实 full 在同一次刷新内部递归合并期间保持 full 不降级。② 夜间漫画换页不再一律降成 ui：漫画（.cbz/.cbr）换页走原生 partial（夜间高保真 GL16_INV），每 4 页再放行一次真实 full 清底；同页工具栏/弹窗刷新仍降级 ui，文字书与日间路径不变。③ 验证：lint PASS；生产 Lua 166 文件 / 40438 行（基线/上限 40439）；定向 `323/326/305/24/164` 与发布检查 `09/41/58/77/78/290/291` PASS（未执行全量回归）；④ 发布：`release/0.8.102/v1/`（stamp `20261226-2058`，`REPRODUCIBLE`），tar 574185 B md5 `99ce513d71c4de2495dcdba961d08820`、tar.md5 33 B md5 `dac575605d9637ef385d786fa4a056be`、zip 707964 B md5 `7af25f6f76f378271644e91b99727f3c`、zip.md5 33 B md5 `45d219770c124b20f7c35261ab64d41d`、filelist 294 B md5 `b528f3736402ab2292f0b15fa05d6124`；NAS plugin/ 已上传回拉一致；默认不推送 GitHub。
 
 v0.8.101（2026-12-26）：v0.8.100 代码审查与逻辑缺陷修复。① 图标缓存：`uikit/icon_registry.lua` 删除 `icon_sig_cache` 的 `(size,mtime)` stat 缓存，`icon_source_sig` 每次读取当前源文件重新计算 `bit` 内容指纹，避免发布包/热更新源文件 mtime 固定为 0 时同进程同尺寸替换图标仍命中旧 `icon_mem`；`icon_cache_dir` 不再永久缓存失败状态，仅在目录创建/确认成功后写 `icon_dir_ready`，`Paths.root()` 非法或创建失败返回 false 且下次重试。② 连接探活：`net/backend.lua` `refreshConnStatus` 先递增 `_conn_seq`，空地址与回调地址变更分支均正确清除 `_conn_pending`，避免 `flushConnStatus` 永久跳过重探；`withBackend` quiet 分支补齐 `_local_net_down` 状态一致（本机链路失败清冷却并置 true，非链路失败置 false）。③ 验证：lint PASS；生产 Lua 166 文件 / 40439 行（基线/上限 40439）、依赖边 669 无环；定向 `09/58/199/325/236/174/291` 与性能 `82_home_build_perf` 中位 57.3ms、`85_shelf_build_perf` 中位 40.9ms 全部 PASS（WSL 噪声；未执行全量回归，最近完整口径 v0.8.87 315/315 PASS）。④ 发布：`release/0.8.101/v1/`（stamp `20261226-2000`，`REPRODUCIBLE`），tar 574806 B md5 `4649dfcc1a0db8bf0ea2e4387af3e9c3`、`.tar.gz.md5` 33 B md5 `c1ae9957e0dd00b5d2ce49bc7a87ddd0`、zip 708756 B md5 `80d311edcc62d39b6c0903592a6d7008`、`.zip.md5` 33 B md5 `7941e25462b370c741c57858cfa176d1`、`filelist.json` 294 B md5 `7a2e24890aa67cc2658288d634e5eb0e`；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `LoLRbgSwxoW1mpxG77ecG43b6Ig`、tar.md5 `TLf8byZqootVnBxIIvZcPfRn6Rf`、zip `Ey15bz2p0om3HTxcHSzcgAho6dh`、zip.md5 `KShVbpsmxoP9kVxCl4ccqqBs6Vb`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；默认不推送 GitHub。
 

@@ -1,6 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.101（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.102（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.102 实测 40438）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+
+## 已关闭（v0.8.78～v0.8.102）
+
+| 原问题 | 状态 | 落地证据 |
+|-|-|-|
+| 夜间返回首页残缺（full 被内部递归降级 ui）、夜间漫画翻页严重重影（v0.8.102） | 已关闭（v0.8.102） | `uikit/repaint.lua` `_night_full_depth` 放行真实 full 内部递归合并；夜间漫画换页走原生 partial 每 4 页真实 full 清底；lint、定向 `323/326/305/24/164` 与发布检查 `09/41/58/77/78/290/291` PASS；生产 Lua 40438 行、依赖边 669 无环 |
 
 ## 已关闭（v0.8.78～v0.8.101）
 

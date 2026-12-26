@@ -93,62 +93,72 @@ function M.night_panel_mode()
     if not (ok and eink) then return "ui" end
     return (forced == "ui" or forced == "full") and forced or "[partial]"
 end
--- 0.8.73：夜间墨水屏上 Modal 的全屏压暗（alpha 遮罩）会把整屏标脏并走整屏夜间刷新，
--- PW3 上会出现整屏泛白的中间帧（点昵称/Wi-Fi/已连接等弹窗时明显）。夜间改为无遮罩、只刷面板矩形。
--- 0.8.93：夜间墨水屏统一判定。PW3 夜间任何 GC16 FULL / flash 模式都会先白后黑整屏闪，
--- 甚至 GL16_INV 整屏局刷也会出现泛白中间帧；夜间上屏统一降级到 ui 模式。
--- 0.8.94：ui 在 PW3 上是 GC16_FAST PARTIAL，夜间换页残影极重。安装 Screen.refreshUIImp
--- 包装：仅夜间把 waveform_ui 临时替换为 waveform_full(GC16) 后调用原函数，得到
--- “GC16 + UPDATE_MODE_PARTIAL” 的高保真非闪烁局刷，清残影且不产生白闪。
--- 0.8.95：0.8.93 的夜间无闪降级会把首页整屏切换的 full 也降为 ui；0.8.94 只换成
--- GC16 波形但仍是 UPDATE_MODE_PARTIAL，PW3 上清不掉正文留下的整屏旧帧黑字。
--- 仅首页整屏切换显式请求 full 时放行一次真实 UPDATE_MODE_FULL 清底，其余夜间刷新
--- 继续走 GC16 PARTIAL 非闪路径；唤醒不再特殊放行（0.8.94 的唤醒兜底假设已回退）。
 local _home_full_once = false
+local _night_full_depth = 0
+local _night_comic_file, _night_comic_page, _night_comic_turns
+local NIGHT_COMIC_FULL_TURNS = 4
 local _gc16_wrapped = false
 local function install_night_gc16_ui()
     if _gc16_wrapped then return end
     local ok = guard(function()
-        local Device = require("device")
-        local screen = Device and Device.screen
+        local Device = require("device"); local screen = Device and Device.screen
         if not screen or type(screen.refreshUIImp) ~= "function" then return false end
         if screen.waveform_ui == nil or screen.waveform_full == nil then return false end
         if screen._xread_night_gc16 then return true end
         local orig_ui = screen.refreshUIImp
         screen.refreshUIImp = function(self, x, y, w, h, dither)
             if not M.night_eink() then return orig_ui(self, x, y, w, h, dither) end
-            local saved = self.waveform_ui
-            self.waveform_ui = self.waveform_full
+            local saved = self.waveform_ui; self.waveform_ui = self.waveform_full
             local ok_call, result = guard(orig_ui, self, x, y, w, h, dither)
             self.waveform_ui = saved
-            if not ok_call then
-                probe(function() logger.warn("[XRead][Repaint] night GC16 UI refresh failed", tostring(result)) end)
-                return nil
-            end
-            return result
+            if ok_call then return result end
+            probe(function() logger.warn("[XRead][Repaint] night GC16 UI refresh failed", tostring(result)) end)
         end
-        screen._xread_night_gc16 = true
-        return true
+        screen._xread_night_gc16 = true; return true
     end)
     _gc16_wrapped = ok == true
 end
 function M.night_eink()
     local ok, eink_night = guard(function()
-        local Device = require("device")
-        if not (Device and Device.hasEinkScreen and Device:hasEinkScreen() == true) then return false end
-        local screen = Device.screen
-        return (screen and screen.night_mode) and true or false
+        local D = require("device")
+        if not (D and D.hasEinkScreen and D:hasEinkScreen() == true) then return false end
+        return (D.screen and D.screen.night_mode) and true or false
     end)
     return ok and eink_night == true
 end
--- 0.8.95：首页整屏切换（正文/书架返回、休眠恢复、新建首页）夜间真实全刷一次。
 function M.arm_home_full(mode)
     if mode ~= "full" or not M.night_eink() then return false end
-    _home_full_once = true
-    return true
+    _home_full_once = true; return true
 end
-function M.cancel_home_full()
-    _home_full_once = false
+function M.cancel_home_full() _home_full_once = false end
+local function night_comic_target(self)
+    local ok, info = guard(function()
+        local stack = (self and self._window_stack) or {}
+        for i = #stack, 1, -1 do
+            local w = stack[i] and stack[i].widget
+            if w then
+                if w.name == "xread_home" then return nil end
+                local doc = w.document
+                if w.name == "ReaderUI" or (doc and doc.file) then
+                    local f = doc and tostring(doc.file or "") or ""
+                    local l = f:lower()
+                    if l:sub(-4) == ".cbz" or l:sub(-4) == ".cbr" then
+                        return { file = f, page = type(doc.getCurrentPage) == "function" and doc:getCurrentPage() or nil }
+                    end
+                    return nil
+                end
+            end
+        end
+        return nil
+    end)
+    return ok and type(info) == "table" and info or nil
+end
+local function night_call_full(orig, self, region, dither)
+    _night_full_depth = _night_full_depth + 1
+    local ok, res = probe(orig, self, "full", region, dither)
+    _night_full_depth = _night_full_depth - 1
+    if not ok then error(res) end
+    return res
 end
 function M.night_modal_no_dim()
     return M.night_eink()
@@ -165,63 +175,54 @@ function M.catalog_mode(dark)
 end
 function M.disable_auto_full_refresh()
     local ok, eink = guard(function()
-        local Device = require("device")
-        return Device and Device.hasEinkScreen and Device:hasEinkScreen() == true
+        local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true
     end)
     if not (ok and eink) then return end
-    guard(function() UIManager.FULL_REFRESH_COUNT = 0 end)
-    guard(function() UIManager.refresh_count = 0 end)
+    guard(function() UIManager.FULL_REFRESH_COUNT = 0; UIManager.refresh_count = 0 end)
+    guard(function() if G_reader_settings then G_reader_settings:saveSetting("refresh_on_chapter_boundaries", false) end end)
     guard(function()
-        if G_reader_settings then
-            G_reader_settings:saveSetting("refresh_on_chapter_boundaries", false)
-        end
+        if type(UIManager.ToggleNightMode) ~= "function" or UIManager._xread_quiet_toggle then return end
+        local orig = UIManager.ToggleNightMode
+        UIManager.ToggleNightMode = function(self, ...) local r = orig(self, ...); self.FULL_REFRESH_COUNT = 0; return r end
+        UIManager._xread_quiet_toggle = true
     end)
     guard(function()
-        if type(UIManager.ToggleNightMode) == "function" and not UIManager._xread_quiet_toggle then
-            local orig = UIManager.ToggleNightMode
-            UIManager.ToggleNightMode = function(self, ...)
-                local r = orig(self, ...)
-                self.FULL_REFRESH_COUNT = 0
-                return r
-            end
-            UIManager._xread_quiet_toggle = true
-        end
+        if type(UIManager.setRefreshRate) ~= "function" or UIManager._xread_quiet_rate then return end
+        local orig = UIManager.setRefreshRate
+        UIManager.setRefreshRate = function(self, ...) local r = orig(self, ...); self.FULL_REFRESH_COUNT = 0; return r end
+        UIManager._xread_quiet_rate = true
     end)
-    guard(function()
-        if type(UIManager.setRefreshRate) == "function" and not UIManager._xread_quiet_rate then
-            local orig = UIManager.setRefreshRate
-            UIManager.setRefreshRate = function(self, ...)
-                local r = orig(self, ...)
-                self.FULL_REFRESH_COUNT = 0
-                return r
-            end
-            UIManager._xread_quiet_rate = true
-        end
-    end)
-    -- 0.8.72：首页打开 KOReader 原生菜单 / 键盘 / 弹窗时，KOReader 会请求 flashui（PW3 上为
-    -- 全屏闪烁刷新，夜间先白后黑、日间先黑后白）。首页在栈中时把 flashui/flashpartial
-    -- 降级为非闪 [partial]；进入 Reader/FileManager 后不干预原刷新模式。
-    -- 0.8.93：夜间墨水屏上所有可能白闪的模式统一降级为非闪：
-    --   full → ui（全屏 GC16_FAST PARTIAL，灰度清屏不白闪）
-    --   partial → ui、[partial] → [ui]（避开 GL16_INV 泛白中间帧）
-    --   flashui / flashpartial → ui（夜间不再触发 FULL 闪烁刷新）
-    -- 覆盖漫画翻页、目录页、工具栏、更多面板、首页返回与弹窗等所有上屏路径。
     guard(function()
         if type(UIManager._refresh) ~= "function" or UIManager._xread_home_quiet then return end
         local orig = UIManager._refresh
         UIManager._refresh = function(self, mode, region, dither)
             if M.night_eink() then
+                if _night_full_depth > 0 then return orig(self, mode, region, dither) end
                 if _home_full_once and mode == "full" then
                     _home_full_once = false
-                    return orig(self, "full", region, dither)
+                    return night_call_full(orig, self, region, dither)
+                end
+                local comic = night_comic_target(self)
+                if not comic then
+                    _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
+                elseif (mode == "full" or mode == "partial") and region == nil and comic.page ~= nil and (_night_comic_file ~= comic.file or _night_comic_page ~= comic.page) then
+                    local first = _night_comic_file ~= comic.file or _night_comic_page == nil
+                    _night_comic_file, _night_comic_page = comic.file, comic.page
+                    _night_comic_turns = first and 0 or (_night_comic_turns + 1)
+                    if first or _night_comic_turns >= NIGHT_COMIC_FULL_TURNS then
+                        if not first then _night_comic_turns = 0 end
+                        probe(function() logger.info("[XRead][Repaint] night comic full", "page=", tostring(comic.page), "first=", tostring(first)) end)
+                        return night_call_full(orig, self, region, dither)
+                    end
+                    probe(function() logger.info("[XRead][Repaint] night comic partial", "page=", tostring(comic.page)) end)
+                    return orig(self, "partial", region, dither)
                 end
                 if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then
                     mode = "ui"
-                elseif mode == "[partial]" then
-                    mode = "[ui]"
-                end
+                elseif mode == "[partial]" then mode = "[ui]" end
                 return orig(self, mode, region, dither)
             end
+            _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
             if mode == "flashui" or mode == "flashpartial" then
                 local home_active = false
                 guard(function()
@@ -260,8 +261,6 @@ function M.transition_mode()
 end
 local _home_night
 function M.home_transition_mode()
-    -- 0.8.91：e-ink 夜间回首页必须 full 清残影。夜间部分刷新在真机正文→首页整屏换页时
-    -- 会残留旧正文，出现「首页残缺/半屏旧字」；日间继续走非闪 [partial]。
     local forced = os.getenv("XREAD_REPAINT_MODE")
     if forced == "full" or forced == "ui" or forced == "partial" or forced == "[partial]" or forced == "fast" then return forced end
     local ok, eink = guard(function() local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true end); if not (ok and eink) then return "ui" end
