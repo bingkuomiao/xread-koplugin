@@ -76,6 +76,9 @@ package.preload["xread.core.plog"] = function()
     return { dlog = function() end, dlogw = function() end }
 end
 package.preload["gettext"] = function() return function(s) return s end end
+package.preload["xread.uikit.repaint"] = function()
+    return { request_wake_cleanup = function() return true end }
+end
 package.preload["xread.menus.pinlock"] = function() return {} end
 
 package.path = plugin_root .. "/?.lua;" .. package.path

@@ -25,7 +25,7 @@ assert "AutoSleep" not in settings, "首页设置页仍 require AutoSleep"
 
 upd = read("menus/update") + "\n" + read("menus/boot_manage")
 for token in (
-    "休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idle_minutes",
+    "休眠管理", "自动休眠", "开合盖休眠", "AutoSleep.set_idle_minutes",
     "AutoSleep.set_cover_enabled", "IDLE_OPTIONS = { 0, 1, 5, 15, 30 }",
     "我的书架与本地书架同时生效。", "refreshBootManage",
 ):

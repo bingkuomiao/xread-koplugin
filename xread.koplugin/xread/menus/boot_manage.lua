@@ -136,7 +136,7 @@ function M.show(self)
     local cover_on = AutoSleep.cover_enabled()
     local cover_on_now = cover_on
     local cover_row
-    cover_row = MB.row(_("合盖休眠"),
+    cover_row = MB.row(_("开合盖休眠"),
         cover_supported and (cover_on_now and _("开") or _("关")) or _("本机不支持"),
         function()
             if not cover_supported then return end
@@ -149,7 +149,7 @@ function M.show(self)
     rows[#rows + 1] = MB.card({ idle_row, cover_row })
     rows[#rows + 1] = VerticalSpan:new{ width = hint_gap }
     rows[#rows + 1] = TextBoxWidget:new{
-        text = _("无操作达到设定时间后自动休眠；合盖休眠仅在设备支持时可用。"),
+        text = _("设定时间无操作自动休眠；开启后合盖自动休眠、开盖自动唤醒（需设备支持）。"),
         face = face_hint, fgcolor = Blitbuffer.COLOR_GRAY_6,
         width = inner_w, alignment = "left",
     }

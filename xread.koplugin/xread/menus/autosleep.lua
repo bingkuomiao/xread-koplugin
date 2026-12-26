@@ -179,7 +179,8 @@ function M.set_cover_enabled(plugin, on)
     local p = powerd()
     local ok = Safe.probe(function() p:onToggleHallSensor(on) end)
     if ok then save_setting(plugin, "cover_sleep_enabled_088", on) end
-    Plog.dlog("autosleep", "cover_set supported=1 on=%s ok=%s", tostring(on), tostring(ok))
+    -- onToggleHallSensor 同时控制霍尔传感器的合盖休眠(HALL_SUSPEND)与开盖唤醒(HALL_WAKEUP)。
+    Plog.dlog("autosleep", "cover_set supported=1 on=%s ok=%s close=sleep open=wake", tostring(on), tostring(ok))
     return ok
 end
 function M.ensure_cover_events(plugin)
@@ -419,6 +420,12 @@ function M.onResume()
     end)
     -- 唤醒后 Kindle 系统状态栏会抢画顶部；先关掉再让本页刷新覆盖残影。
     Safe.safe(function() M.hide_kindle_statusbar(true) end)
+    -- 0.8.94：夜间休眠/唤醒后驱动前帧与面板可能失步，局部刷新会漏画（首页动作排/封面缺块）。
+    -- 请 repaint 放行唤醒后的第一次 full 全屏重绘，并带兜底计时；夜间同样适用（含开盖唤醒）。
+    Safe.safe(function()
+        local Repaint = require("xread.uikit.repaint")
+        if type(Repaint.request_wake_cleanup) == "function" then Repaint.request_wake_cleanup() end
+    end)
     Safe.safe(function()
         local pin = pinlock_module()
         if pin and type(pin.on_resume) == "function" then pin.on_resume() end

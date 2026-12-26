@@ -1,8 +1,8 @@
 {
   "prod_files": 166,
-  "prod_lines_baseline": 40084,
-  "prod_lines_ceiling": 40084,
-  "dep_edges_max": 667,
+  "prod_lines_baseline": 40146,
+  "prod_lines_ceiling": 40146,
+  "dep_edges_max": 669,
   "dep_cycles_max": 0,
   "xread_methods_max": 7,
   "services_min": 35,

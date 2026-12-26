@@ -96,8 +96,38 @@ end
 -- 0.8.73：夜间墨水屏上 Modal 的全屏压暗（alpha 遮罩）会把整屏标脏并走整屏夜间刷新，
 -- PW3 上会出现整屏泛白的中间帧（点昵称/Wi-Fi/已连接等弹窗时明显）。夜间改为无遮罩、只刷面板矩形。
 -- 0.8.93：夜间墨水屏统一判定。PW3 夜间任何 GC16 FULL / flash 模式都会先白后黑整屏闪，
--- 甚至 GL16_INV 整屏局刷也会出现泛白中间帧；夜间上屏统一降级到 ui(GC16_FAST PARTIAL)，
--- 以灰度清屏方式上屏，不再产生白闪。
+-- 甚至 GL16_INV 整屏局刷也会出现泛白中间帧；夜间上屏统一降级到 ui 模式。
+-- 0.8.94：ui 在 PW3 上是 GC16_FAST PARTIAL，夜间换页残影极重。安装 Screen.refreshUIImp
+-- 包装：仅夜间把 waveform_ui 临时替换为 waveform_full(GC16) 后调用原函数，得到
+-- “GC16 + UPDATE_MODE_PARTIAL” 的高保真非闪烁局刷，清残影且不产生白闪。
+local _wake_cleanup = false
+local _gc16_wrapped = false
+local function install_night_gc16_ui()
+    if _gc16_wrapped then return end
+    local ok = guard(function()
+        local Device = require("device")
+        local screen = Device and Device.screen
+        if not screen or type(screen.refreshUIImp) ~= "function" then return false end
+        if screen.waveform_ui == nil or screen.waveform_full == nil then return false end
+        if screen._xread_night_gc16 then return true end
+        local orig_ui = screen.refreshUIImp
+        screen.refreshUIImp = function(self, x, y, w, h, dither)
+            if not M.night_eink() then return orig_ui(self, x, y, w, h, dither) end
+            local saved = self.waveform_ui
+            self.waveform_ui = self.waveform_full
+            local ok_call, result = guard(orig_ui, self, x, y, w, h, dither)
+            self.waveform_ui = saved
+            if not ok_call then
+                probe(function() logger.warn("[XRead][Repaint] night GC16 UI refresh failed", tostring(result)) end)
+                return nil
+            end
+            return result
+        end
+        screen._xread_night_gc16 = true
+        return true
+    end)
+    _gc16_wrapped = ok == true
+end
 function M.night_eink()
     local ok, eink_night = guard(function()
         local Device = require("device")
@@ -106,6 +136,25 @@ function M.night_eink()
         return (screen and screen.night_mode) and true or false
     end)
     return ok and eink_night == true
+end
+-- 0.8.94：休眠唤醒后驱动内部前帧与面板可能失步，PARTIAL 刷新会漏画/留残块。
+-- 允许唤醒后的第一次 full 真实下发（UPDATE_MODE_FULL 全屏重绘一次），并设 0.8s 兜底。
+function M.request_wake_cleanup()
+    if not M.night_eink() then return false end
+    _wake_cleanup = true
+    if type(Timer.cancel) == "function" then guard(Timer.cancel, "repaint.wake_cleanup") end
+    if type(Timer.after_global) == "function" then
+        guard(Timer.after_global, "repaint.wake_cleanup", 0.8, function()
+            if not _wake_cleanup then return end
+            guard(function() M.setDirty("all", "full") end)
+            _wake_cleanup = false
+        end)
+    end
+    return true
+end
+function M.cancel_wake_cleanup()
+    _wake_cleanup = false
+    if type(Timer.cancel) == "function" then guard(Timer.cancel, "repaint.wake_cleanup") end
 end
 function M.night_modal_no_dim()
     return M.night_eink()
@@ -168,6 +217,10 @@ function M.disable_auto_full_refresh()
         local orig = UIManager._refresh
         UIManager._refresh = function(self, mode, region, dither)
             if M.night_eink() then
+                if _wake_cleanup and mode == "full" then
+                    _wake_cleanup = false
+                    return orig(self, "full", region, dither)
+                end
                 if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then
                     mode = "ui"
                 elseif mode == "[partial]" then
@@ -197,6 +250,7 @@ function M.disable_auto_full_refresh()
         end
         UIManager._xread_home_quiet = true
     end)
+    install_night_gc16_ui()
 end
 function M.transition_mode()
     local forced = os.getenv("XREAD_REPAINT_MODE")

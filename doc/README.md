@@ -2,7 +2,7 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.93**（2026-12-26 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
+当前版本：**v0.8.94**（2026-12-26 发布），258 个文件（其中 Lua 166 个；`xread/` 下 164 个，另加 `main.lua` 与 `_meta.lua`）。
 
 热更新为**纯列目录模式**：插件列服务端 `plugin/` 目录，按包名里的语义版本挑最新规范包（tar.gz / zip / tgz 均可）安装，放包即发布，不需要清单文件；也支持把规范命名（`xread.koplugin_v<版本>_<时间戳>.<扩展名>`）的包放进插件目录，用「更多 → 关于本机 → 检查更新」离线安装（先查服务端，服务端不可用或无更高版本才装本地包）。
 
@@ -46,6 +46,8 @@ xread-koplugin/
 ```
 
 分层约束：跨层依赖环为 0；装配动作统一收在 `core/plugin_host.lua`，`main.lua` 不再承载业务装配。
+
+v0.8.94（2026-12-26）：夜间 GC16 高保真局刷 + 唤醒整屏清底 + 开合盖休眠双向语义。① `uikit/repaint.lua` 新增 `install_night_gc16_ui()`：夜间包装 `Device.screen.refreshUIImp`，临时将 `waveform_ui` 换成 `waveform_full`（PW3 GC16=2）调用原函数后恢复，在 `UPDATE_MODE_PARTIAL` 非闪刷新下获得 GC16 高保真清底，覆盖漫画/正文/目录/工具栏/弹窗/管理页与「更多」连续闪烁；新增 `request_wake_cleanup()`/`cancel_wake_cleanup()` 让夜间唤醒后首次 `full` 真实下发一次，并有 0.8s 兜底整屏 `full`，修复首页缺按钮/第一列封面与页面不全。② `reader/comic_plate.lua` 夜间加载牌统一走 `ui`，移除 `fast`(DU) 路径；③ `menus/autosleep.lua` 唤醒时请求清屏，`set_cover_enabled` 明确并启用合盖休眠 + 开盖唤醒双向霍尔事件；④ `menus/boot_manage.lua` 改名「开合盖休眠」并更新说明（控制在一行内不撑高面板）；⑤ 新增 `TC-324` 并更新 `TC-323/225/228/230/319/320/322`，基线 `40146/669`；定向用例、lint 与模拟器部署校验均 PASS。发布包 `release/0.8.94/v1/`（stamp `20261226-1023`，`REPRODUCIBLE`），tar 570611 B md5 `91f4ff6afe3def24a177b59f758accd7`、zip 704288 B md5 `c4936253a751ea7396e7fe0629904cf4`、`filelist.json` 292 B md5 `e1e8ab3d1f1e2aec873d02397f376f42`；NAS 与飞书 koplugin 五件归档并回拉 MD5 一致（飞书 tar `FklsbAxvCollAJx8MTbc5QR46he`、zip `GKGMbWjBxoiiIMxVTPrcWexX6gc`、filelist `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
 
 v0.8.93（2026-12-26）：五项夜间真机白闪/残影修复。① 夜间上屏统一降级为 ui/[ui] 非闪模式：`uikit/repaint.lua` 新增 `night_eink()`，`UIManager._refresh` 包装在 e-ink 夜间把 `full/partial/flashui/flashpartial` 降级为 `ui`、`[partial]` 降级为 `[ui]`（避开 PW3 夜间 full/flash 整屏白闪与 GL16_INV 整屏局刷泛白中间帧），覆盖漫画翻页、目录页、工具栏/更多面板、首页返回与弹窗；日间与非墨水屏保持原刷新模式。② 进入漫画瞬间白闪：`session/open_book.lua` 新增 `comicPackLocal()`，本地 CBZ 已就绪时即使文本缓存未命中也不显示全屏加载牌；`reader/comic_plate.lua` 夜间改用永不闪的 `fast`(DU) 上屏/更新/关闭，白天仍用 `full`。③ 更多按钮连续闪烁：`uikit/modal.lua` 显示新模态前撤销 `DialogTransition` 挂起的 `dialog.restore`，消除「旧工具栏恢复→新面板上屏→并集恢复」多次物理刷新。④ 首页弹窗残影：Modal 外层标记 `_xread_modal_surface=true` + `frame_dimen`，首页时钟/仪表盘刷新不再穿透模态叠画；面板刷新/关闭区域外扩 6px 盖住边框/圆角/阴影，关闭时按该区域整块重绘。⑤ 验证：lint PASS；新增 `TC-323`（静态契约 + 纯 Lua 夜间模式降级单测），更新 `TC-309` 为日间口径，`tests/baseline.json` 更新 `prod_lines_baseline=prod_lines_ceiling=40084`；定向 27 项（`09/10/41/47/76/78/126/138/139/245/295/296/305/306/307/309/310/316/321/322/323` 等）PASS；模拟器 `59/90` PASS；未执行全量回归（最近完整口径 v0.8.87 315/315 PASS）。⑥ 发布：`release/0.8.93/v1/`（stamp `20261226-0855`，`REPRODUCIBLE`），tar 569571 B md5 `b303a836c58e49da86243b642d511dd4`、`.tar.gz.md5` md5 `935741d2a2f74b5effafa92c1ef89088`、zip 703279 B md5 `311d872c8c8386f6c649409c0526c723`、`.zip.md5` md5 `98eb8bcc3c6ebe233bd0fa4c9d306ee7`、`filelist.json` 292 B md5 `32b07e860f915600dc54d975425650fd`；已部署 WSL 模拟器；NAS `plugin/` 与飞书 koplugin 五件已上传并回拉校验字节/MD5 一致（飞书 token：tar `Wa8ubkl4KojoS0xyl8acKS0L6Kg`、tar.md5 `HiMbbvCSDoKio7xFy4HcqYXw6Lc`、zip `XXUQbliHRoVIp8xEAehcJIOk6J5`、zip.md5 `BUUrbmrWUoNWxVxcGFichzqh6Ub`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）。
 

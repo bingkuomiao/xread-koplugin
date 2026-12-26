@@ -21,8 +21,8 @@ assert 'zh_pending = true\n            if setActive then setActive(key) end\n   
 assert "书籍类型" not in bsp, "正文设置页仍残留书籍类型文案"
 boot = read("menus/boot_manage")
 assert 'cover_supported and (cover_on_now and _("开") or _("关")) or _("本机不支持")' in boot, \
-    "合盖休眠未改为开/关开关样式"
-assert '{ value_bold = cover_supported })' in boot, "合盖休眠开关不应保留箭头或未加粗值"
+    "开合盖休眠未改为开/关开关样式"
+assert '{ value_bold = cover_supported })' in boot, "开合盖休眠开关不应保留箭头或未加粗值"
 assert 'pin_state.lock_value, function()' in boot and '{ value_bold = true })\n    pin_change_row' in boot, \
     "密码锁屏未改为无箭头开关样式"
 assert 'MB.row(_("密码修改"), pin_state.change_value, function()' in boot and \

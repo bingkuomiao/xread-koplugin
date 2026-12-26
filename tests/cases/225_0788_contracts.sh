@@ -56,7 +56,7 @@ for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "o
 settings = read("menus/settings")
 assert "休眠管理" not in settings and "AutoSleep" not in settings, "首页设置页仍残留休眠管理"
 update = read("menus/update") + "\n" + read("menus/boot_manage")
-for token in ("休眠管理", "自动休眠", "合盖休眠", "AutoSleep.set_idle_minutes", "AutoSleep.set_cover_enabled"):
+for token in ("休眠管理", "自动休眠", "开合盖休眠", "AutoSleep.set_idle_minutes", "AutoSleep.set_cover_enabled"):
     assert token in update, "插件管理页缺少休眠管理项: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"
@@ -134,6 +134,8 @@ package.preload["xread.core.err"] = function() return fake_err end
 package.preload["xread.core.plog"] = function() return fake_plog end
 package.preload["apps/filemanager/filemanager"] = function() return FM end
 package.preload["apps/reader/readerui"] = function() return Reader end
+local wake_requests = 0
+package.preload["xread.uikit.repaint"] = function() return { request_wake_cleanup = function() wake_requests = wake_requests + 1; return true end } end
 
 package.path = plugin_root .. "/?.lua;" .. package.path
 local AS = require("xread.menus.autosleep")
@@ -173,6 +175,17 @@ power.hall = false
 gsettings.data["kindle_hall_effect_sensor_enabled"] = false
 AS.ensure_cover_events(plugin)
 assert(power.hall == false, "迁移后仍强制重开盒盖休眠")
+
+-- 开合盖休眠：打开即启用霍尔传感器（合盖休眠 + 开盖唤醒），关闭即写回 0。
+assert(AS.set_cover_enabled(plugin, true) == true and power.hall == true, "开合盖休眠打开未同时启用合盖/开盖检测")
+assert(AS.set_cover_enabled(plugin, false) == true and power.hall == false, "开合盖休眠关闭未禁用霍尔传感器")
+assert(AS.set_cover_enabled(plugin, true) == true and power.hall == true, "开合盖休眠再次打开失败")
+local wake_log = false
+for _, l in ipairs(logs) do if tostring(l):find("close=sleep open=wake", 1, true) then wake_log = true end end
+assert(wake_log, "开合盖休眠日志未声明合盖休眠/开盖唤醒双向")
+-- 唤醒（含开盖 HALL_WAKEUP 与按键唤醒）必须请求 repaint 放行一次整屏清理。
+AS.onResume()
+assert(wake_requests == 1, "onResume 未请求夜间唤醒整屏清理")
 
 -- 无内置 AutoSuspend 时走兜底定时器；0.05 分钟 = 3 秒（测试用）。
 FM.instance = {}

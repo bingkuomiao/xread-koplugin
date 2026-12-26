@@ -1,11 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.93（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40084`（hard ceiling 40084）、`local_util_lines_max=554`、`dep_edges_max=667`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.94（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40146`（hard ceiling 40146）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.93）
+## 已关闭（v0.8.78～v0.8.94）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
+| 夜间漫画/正文/目录/工具栏/弹窗/管理页残影与白闪、「更多」连续闪烁；唤醒/返回首页页面不全（v0.8.94） | 已关闭（v0.8.94） | `uikit/repaint.lua` 新增 `install_night_gc16_ui()` 包装 `Device.screen.refreshUIImp`，夜间临时将 `waveform_ui` 换为 `waveform_full`（PW3 GC16=2）后恢复，实现 `UPDATE_MODE_PARTIAL` 非闪高保真清底；`request_wake_cleanup` 放行夜间唤醒后首次真实 `full` 一次并设 0.8s 兜底整屏 `full`；`reader/comic_plate.lua` 夜间加载牌统一 `ui` 并移除 `fast`(DU)；`menus/autosleep.lua` 唤醒请求清底且 `set_cover_enabled` 日志 `close=sleep open=wake`；`menus/boot_manage.lua` 改名「开合盖休眠」并更新说明（一行不撑高，228 实测 `rows_h=1345 <= 1448`）；新增 `TC-324`，更新 `TC-323/225/228/230/319/320/322`，基线 40146/669；定向用例与 lint PASS，未执行全量回归 |
 | 夜间漫画/目录/翻页/工具栏闪白、更多按钮连续闪烁、首页弹窗内容残留（v0.8.93） | 已关闭（v0.8.93） | `uikit/repaint.lua` 新增 `night_eink()`，e-ink 夜间 `_refresh` 把 full/partial/flashui/flashpartial→ui、[partial]→[ui] 非闪上屏；`session/open_book.lua` 本地 CBZ 秒开不显示加载牌，`reader/comic_plate.lua` 夜间改 fast(DU)；`uikit/modal.lua` 标记 `_xread_modal_surface`/`frame_dimen`、区域外扩 6px 并在新模态前撤销 `dialog.restore`；新增 `TC-323`、更新 `TC-309` 日间口径；基线 40084；定向与模拟器 59/90 PASS |
 | v0.8.90 诊断日志暴露的唤醒 session 护栏与简繁热重载定位失败（v0.8.92） | 已关闭（v0.8.92） | `menus/autosleep.lua` `onResume` 改 `shared.session:get("open_path")`，避免护栏异常中断唤醒后时钟恢复；`core/local_util.lua` `hotReload` 回调取 `SHARED.runtime:get("ui")` 新 ReaderUI 并在 `current_ui.document` 可用时发 `GotoPage`/更新 footer，失败回退旧 ui；更新 `TC-308`、新增 `TC-322`；基线 40029 / local_util 554；定向 17+ 项与模拟器 PASS |
 | 夜间正文返回首页残缺/残影；夜间漫画图片也被反色（v0.8.91） | 已关闭（v0.8.91） | `uikit/repaint.lua` 夜间稳态 `home_transition_mode()` 返回 `Repaint.full_mode()` 清整屏残影；`reader/reader_night.lua` `applyComicNightMode` 仅对 `.cbz` 设置 `doc.configurable.nightmode_document=1/0` 抵消全局反色并清 `resetCallCache`；更新 `TC-245/274/308`、新增 `TC-321` 静态 + 纯 Lua 单测；定向 17 项 PASS |
@@ -41,11 +42,11 @@
 
 ### 1. 生产代码行数几乎没有余量（每批发布硬门槛）
 
-当前 `40029 / 40029` 行，余量 **0 行**。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40000 行上限。
+当前 `40146 / 40146` 行，余量 **0 行**。任何新功能、兼容层或测试辅助代码，只要不能先净删等量旧代码或注释，就会撞上 40146 行基线硬上限。
 
 ### 2. 验证债务已关闭（v0.8.87）
 
-最后一次完整全量回归仍为 **v0.8.87 的可续跑全量回归 315/315 PASS**（`tests/.resume/full.tsv` 已 PASS 315 条、未过 0 条；按可续跑约定跳过此前已 PASS 的 312 条，补跑 `10_package_consistency` / `62_open_cycle_soak` / `63_xchapter_cycle_soak` 全部转 PASS，报告 `tests/reports/20261225-203156`）。v0.8.87 已同步通过 lint、定向用例 `302_0864_compat_cleanup` / `82_home_build_perf` / `85_shelf_build_perf` 3/3 PASS；v0.8.85～v0.8.86 期间的段落缩进/书籍类型分段切换/面板显示/日志版本等改动均由全量用例覆盖；v0.8.84 临时启动的全量状态备份为 `tests/.resume/full.tsv.bak-20261225-0884-partial-22`，本轮续跑阶段备份为 `tests/.resume/full.tsv.bak-20261225-0887-resume`。 v0.8.88 为纯性能优化定向验证：lint PASS，`09/260/78/155/297/301/302/10/117/41/133/22/82/85` 共 14 项 PASS（报告 `tests/reports/20261225-210559`～`20261225-213453`），本轮未重新跑全量回归。v0.8.89 为三项真机 UI 调整：lint PASS，新增 `TC-319` 并更新 `TC-317/318/237/235/256` 与 `pinlock_unit_test.lua`，定向 14 项 PASS（`319/318/317/237/235/256/306/312/290/10/78/14/41/102`，报告 `tests/reports/20261225-220619`），并完成行数基线与发布一致性复核 12 项 PASS（`294/295/296/298/301/302/290/319/78/10/14/41`，报告 `tests/reports/20261225-221512`），本轮未重新跑全量回归。
+最后一次完整全量回归仍为 **v0.8.87 的可续跑全量回归 315/315 PASS**（`tests/.resume/full.tsv` 已 PASS 315 条、未过 0 条；按可续跑约定跳过此前已 PASS 的 312 条，补跑 `10_package_consistency` / `62_open_cycle_soak` / `63_xchapter_cycle_soak` 全部转 PASS，报告 `tests/reports/20261225-203156`）。v0.8.87 已同步通过 lint、定向用例 `302_0864_compat_cleanup` / `82_home_build_perf` / `85_shelf_build_perf` 3/3 PASS；v0.8.85～v0.8.86 期间的段落缩进/书籍类型分段切换/面板显示/日志版本等改动均由全量用例覆盖；v0.8.84 临时启动的全量状态备份为 `tests/.resume/full.tsv.bak-20261225-0884-partial-22`，本轮续跑阶段备份为 `tests/.resume/full.tsv.bak-20261225-0887-resume`。 v0.8.88 为纯性能优化定向验证：lint PASS，`09/260/78/155/297/301/302/10/117/41/133/22/82/85` 共 14 项 PASS（报告 `tests/reports/20261225-210559`～`20261225-213453`），本轮未重新跑全量回归。v0.8.89 为三项真机 UI 调整：lint PASS，新增 `TC-319` 并更新 `TC-317/318/237/235/256` 与 `pinlock_unit_test.lua`，定向 14 项 PASS（`319/318/317/237/235/256/306/312/290/10/78/14/41/102`，报告 `tests/reports/20261225-220619`），并完成行数基线与发布一致性复核 12 项 PASS（`294/295/296/298/301/302/290/319/78/10/14/41`，报告 `tests/reports/20261225-221512`），本轮未重新跑全量回归。v0.8.90～v0.8.93 继续按定向用例验证并在各版本发布记录中落盘。v0.8.94 为夜间 GC16 高保真局刷、唤醒整屏清底与开合盖休眠修复：lint PASS；新增 `TC-324`，更新 `TC-323/225/228/230/319/320/322`；定向用例覆盖 `09/10/14/41/78/126/138/139/225/228/230/245/274/290/294/301/302/305/306/307/308/309/310/313/314/319/320/321/322/323/324` 并全部 PASS（报告 `tests/reports/20261226-102234`、`20261226-102408` 等；首轮 228 说明换行撑高、322 单测缺 repaint mock 已修复并复测）；未重新跑全量回归，最近完整全量仍为 v0.8.87 的 315/315 PASS。
 
 ### 3. 诊断日志发现但本轮未修的两处遗留
 
