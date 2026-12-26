@@ -134,15 +134,8 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     local perpage = tonumber(view.perpage) or layout.page_size
     local first = (cur_page - 1) * perpage + 1
     local last = math.min(#books, first + perpage - 1)
-    local paths = SHARED.services.cover.prepareCovers(self, books, first, last, layout, true)
-    for i = first, last do
-        local mb = miui_books[i]
-        local p = paths[books[i]]
-        if mb and p and mb.cover_path ~= p then
-            mb.cover_path = p
-            view:updateItem(i, mb)
-        end
-    end
+    -- 调用方 showBookshelf 已按同一 page/layout 完成 prepareCovers 并把 paths 写进 miui_books，
+    -- 这里不再重复逐本 bestPathFor（16 本纯重复 io.open），只保留缺封面队列与重试。
     SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, view)
     SHARED.services.cover._startCoverRetryLoop(self, view, nil)
 end

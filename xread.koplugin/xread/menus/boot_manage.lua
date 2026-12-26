@@ -136,7 +136,7 @@ function M.show(self)
     local cover_on = AutoSleep.cover_enabled()
     local cover_on_now = cover_on
     local cover_row
-    cover_row = MB.row(_("开合盖休眠"),
+    cover_row = MB.row(_("感应休眠"),
         cover_supported and (cover_on_now and _("开") or _("关")) or _("本机不支持"),
         function()
             if not cover_supported then return end

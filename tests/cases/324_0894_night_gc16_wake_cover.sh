@@ -47,9 +47,9 @@ assert "close=sleep open=wake" in sl, "开合盖休眠未声明/记录双向唤�
 assert 'p:onToggleHallSensor(on)' in sl, "开合盖休眠开关未操作霍尔传感器"
 
 bm = read("menus/boot_manage")
-assert '_("开合盖休眠")' in bm, "插件管理未改名为「开合盖休眠」"
-assert '_("合盖休眠")' not in bm, "插件管理仍残留旧名「合盖休眠」"
-assert '开启后合盖自动休眠、开盖自动唤醒' in bm, "开合盖休眠说明未写明开盖自动唤醒"
+assert '_("感应休眠")' in bm, "插件管理未改名为「感应休眠」"
+assert '_("开合盖休眠")' not in bm and '_("合盖休眠")' not in bm, "插件管理仍残留旧名「开合盖休眠/合盖休眠」"
+assert '开启后合盖自动休眠、开盖自动唤醒' in bm, "感应休眠说明未写明开盖自动唤醒"
 print("0894_contracts=1")
 PY
 [ "$?" -eq 0 ] || fail "0.8.94 夜间 GC16 / 唤醒 / 开合盖休眠静态契约未通过"

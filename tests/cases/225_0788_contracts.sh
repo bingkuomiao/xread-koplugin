@@ -56,7 +56,7 @@ for token in ("ensureKindleCoverEvents", "kindle_hall_effect_sensor_enabled", "o
 settings = read("menus/settings")
 assert "休眠管理" not in settings and "AutoSleep" not in settings, "首页设置页仍残留休眠管理"
 update = read("menus/update") + "\n" + read("menus/boot_manage")
-for token in ("休眠管理", "自动休眠", "开合盖休眠", "AutoSleep.set_idle_minutes", "AutoSleep.set_cover_enabled"):
+for token in ("休眠管理", "自动休眠", "感应休眠", "AutoSleep.set_idle_minutes", "AutoSleep.set_cover_enabled"):
     assert token in update, "插件管理页缺少休眠管理项: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"

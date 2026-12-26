@@ -477,11 +477,8 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
         info_lines={table.concat(meta,' · '),progress_text,table.concat(published,' · ')}
     end
     for i,value in ipairs(info_lines) do
-        put(text_x,title_h+(i-1)*row_h,TextBoxWidget:new{
-            text=value,face=Tokens.tf("stat.value"),bold=i==2,
-            width=meta_w,height=row_h,height_adjust=false,
-            height_overflow_show_ellipsis=true,fgcolor=Blitbuffer.COLOR_BLACK,
-        })
+        put(text_x,title_h+(i-1)*row_h,Ui.text(value,meta_w,row_h,Tokens.tf("stat.value"),
+            {bold=i==2,alignment='left',halign='left',fgcolor=Blitbuffer.COLOR_BLACK}))
     end
     local stat_hits = {}
     local function time_label(stats)

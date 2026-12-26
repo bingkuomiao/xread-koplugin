@@ -132,9 +132,18 @@ M.type = {
 --- 按角色取字号：Tokens.tf("list.title")。
 -- 角色名写错不该崩整屏：回落到 label 档，并留一行 warn 方便定位。
 local warn_role
+local tf_cache = {}
 function M.tf(role, fallback)
     local s = M.type[role]
-    if s then return UiScale.face(s[1], s[2], s[3], s[4]) end
+    if s then
+        local m = UiScale.metrics()
+        local font = UiScale.getFontName()
+        local c = tf_cache[role]
+        if c and c.m == m and c.f == font and c.s == s then return c.face end
+        local face = UiScale.face(s[1], s[2], s[3], s[4])
+        tf_cache[role] = {m = m, f = font, s = s, face = face}
+        return face
+    end
     if not warn_role then
         local ok, logger = Safe.probe(require, "logger")
         warn_role = (ok and type(logger.warn) == "function") and logger.warn or function() end

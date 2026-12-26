@@ -22,10 +22,9 @@ local function dashboard_clock_card(width, height, time_text, date_text)
         Tokens.tf("clock.time"), {
             bold = true, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
         })
-    local date_box = Ui.textbox(tostring(date_text or ""), inner_w, date_h,
+    local date_box = Ui.text(tostring(date_text or ""), inner_w, date_h,
         Tokens.tf("clock.date"), {
             bold = false, alignment = "center", halign = "center", fgcolor = Blitbuffer.COLOR_BLACK,
-            height_overflow_show_ellipsis = true,
         })
     local card = dashboard_frame(width, height, pad,
         VerticalGroup:new{align = "center", time_box, date_box})
@@ -154,10 +153,9 @@ local function dashboard_stats_card(title, stats, width, height, callback, expan
             Tokens.tf("dash.value"), {
                 bold = true, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
             }),
-        Ui.textbox(secondary, inner_w, secondary_h,
+        Ui.text(secondary, inner_w, secondary_h,
             Tokens.tf("dash.secondary"), {
                 bold = false, alignment = "left", halign = "left", fgcolor = Blitbuffer.COLOR_BLACK,
-                height_overflow_show_ellipsis = true,
             }),
     }
     if available and checks_h >= UiScale.dp(25, 22, 34) then

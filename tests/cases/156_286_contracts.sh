@@ -79,7 +79,8 @@ for name in ("function api.showReaderCatalog(self, page, order)",
              "function api.showCatalog(self, book, chapters, dur_index, page, cover_path, order, opts)"):
     assert name in cat, f"catalog 缺方法：{name}"
 assert sh.rstrip().endswith("return M") and cat.rstrip().endswith("return M"), "host 模块不是模块"
-assert nlines(sh) >= 180 and nlines(cat) >= 230, "host 模块行数异常，疑似被掏空"
+# 0.8.96：shelf_ui 删除 show 后的重复 prepareCovers 段，172 行仍保留完整书架/目录 UI 壳。
+assert nlines(sh) >= 160 and nlines(cat) >= 230, "host 模块行数异常，疑似被掏空"
 
 # main 里不许再有这些方法定义（搬出去就不许搬回来）
 for name in ("function XRead:showMiuiShelfGrid(", "function XRead:showBookCatalog(",

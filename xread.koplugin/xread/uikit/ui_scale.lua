@@ -19,11 +19,15 @@ local clamp = require("xread.core.metrics").clamp
 -- metrics() 原来每次调用都要读屏幕尺寸 + pcall(scaleBySize) + 开方，
 -- 而 dp/face/line/radius 全都会调它，一次布局要跑上千次。
 -- 屏幕尺寸与显示模式是唯一变量，按它做一级缓存即可。
-local metrics_cache, metrics_key
+local metrics_cache
+local metrics_sw, metrics_sh, metrics_mode
 local dp_cache = {}
+local line_cache = {}
 local function invalidate_layout_cache()
-    metrics_cache, metrics_key = nil, nil
+    metrics_cache = nil
+    metrics_sw, metrics_sh, metrics_mode = nil, nil, nil
     dp_cache = {}
+    line_cache = {}
 end
 function UiScale.setDisplayMode(mode)
     mode = tostring(mode or "standard")
@@ -56,10 +60,10 @@ local function text_face(name, size)
 end
 function UiScale.metrics()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local key = sw .. "x" .. sh .. ":" .. display_mode
-    if metrics_cache and metrics_key == key then return metrics_cache end
+    local mode = display_mode
+    if metrics_cache and metrics_sw == sw and metrics_sh == sh and metrics_mode == mode then return metrics_cache end
     -- 尺寸或模式变了：dp 的缓存键里没有这两项，必须一起清掉
-    if metrics_key ~= nil and metrics_key ~= key then dp_cache = {} end
+    if metrics_cache then dp_cache = {}; line_cache = {} end
     local short = math.max(1, math.min(sw, sh))
     local long = math.max(sw, sh)
     local density = 1
@@ -89,16 +93,21 @@ function UiScale.metrics()
         aspect = long / short,
         display_mode = display_mode,
     }
-    metrics_cache, metrics_key = result, key
+    metrics_cache = result
+    metrics_sw, metrics_sh, metrics_mode = sw, sh, mode
     return result
 end
 function UiScale.dp(value, minimum, maximum)
     local m = UiScale.metrics()
-    local key = (tonumber(value) or 0) .. "|" .. tostring(minimum) .. "|" .. tostring(maximum)
-    local hit = dp_cache[key]
+    -- 嵌套表命中，避免每次 dp 调用都拼 "value|min|max" 临时字符串。
+    local v = tonumber(value) or 0
+    local min_key, max_key = minimum or false, maximum or false
+    local by_min = dp_cache[v]
+    local by_max = by_min and by_min[min_key]
+    local hit = by_max and by_max[max_key]
     if hit then return hit end
     local factor = MODE_FACTORS[display_mode] or MODE_FACTORS.standard
-    local logical = (tonumber(value) or 0) * m.ratio * factor.spacing
+    local logical = v * m.ratio * factor.spacing
     logical = clamp(logical, minimum, maximum)
     local raw = logical
     if type(Screen.scaleBySize) == "function" then
@@ -106,7 +115,9 @@ function UiScale.dp(value, minimum, maximum)
         if ok and tonumber(scaled) then raw = tonumber(scaled) end
     end
     local result = math.max(0, math.floor(raw + .5))
-    dp_cache[key] = result
+    by_min = by_min or {}; dp_cache[v] = by_min
+    by_max = by_max or {}; by_min[min_key] = by_max
+    by_max[max_key] = result
     return result
 end
 function UiScale.raw(value, minimum, maximum)
@@ -136,13 +147,21 @@ function UiScale.iconFace(name, nominal, maximum, minimum)
     return Font:getFace(name, math.max(1, math.floor(clamp(adjusted, floor_size, cap) + .5)))
 end
 function UiScale.line(kind)
+    local key = kind == "thick" and "thick" or "thin"
+    local hit = line_cache[key]
+    if hit then return hit end
     local m = UiScale.metrics()
-    local base = kind == "thick" and 2 or 1
+    local base = key == "thick" and 2 or 1
     local value = math.floor(base * m.density * math.max(.84, m.ratio) + .5)
-    if kind == "thick" then return clamp(value, 3, 5) end
-    -- A one-pixel line is easily lost on several Kindle/Kobo panels after
-    -- partial refresh. Keep all visible UI borders at least two device pixels.
-    return clamp(value, 2, 3)
+    local result
+    if key == "thick" then result = clamp(value, 3, 5)
+    else
+        -- A one-pixel line is easily lost on several Kindle/Kobo panels after
+        -- partial refresh. Keep all visible UI borders at least two device pixels.
+        result = clamp(value, 2, 3)
+    end
+    line_cache[key] = result
+    return result
 end
 function UiScale.radius(value, minimum, maximum)
     return UiScale.dp(value, minimum or 3, maximum or 18)

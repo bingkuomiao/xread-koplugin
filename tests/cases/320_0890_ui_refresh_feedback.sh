@@ -15,8 +15,8 @@ assert os.environ["XREAD_VERSION_LINE"] in read("_meta"), "版本号与 _meta �
 
 # 1) 合盖休眠在密码锁屏之前（且二者各自卡片顺序保持）
 boot = read("menus/boot_manage")
-i_cover, i_pin = boot.find('_("开合盖休眠")'), boot.find('_("密码锁屏")')
-assert i_cover > 0 and i_pin > 0 and i_cover < i_pin, "开合盖休眠未排在密码锁屏之前"
+i_cover, i_pin = boot.find('_("感应休眠")'), boot.find('_("密码锁屏")')
+assert i_cover > 0 and i_pin > 0 and i_cover < i_pin, "感应休眠未排在密码锁屏之前"
 assert 'MB.card({ idle_row, cover_row })' in boot and 'MB.card({ pin_row, pin_change_row })' in boot, \
     "休眠/锁屏管理卡片结构被破坏"
 

@@ -332,11 +332,10 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
     end
     -- 阅读进度百分比角标已按用户要求移除（进度仍在正文/详情里显示）。
     local body = VerticalGroup:new{align = "center", cover_layer, VerticalSpan:new{width = vgap}}
-    body[#body + 1] = TextBoxWidget:new{
-        text = tostring(book.title or "未命名"),
-        face = Tokens.tf("card.title_action"), bold = true, width = inner_w, height = title_h,
-        height_adjust = false, height_overflow_show_ellipsis = true, alignment = "center",
-    }
+    body[#body + 1] = Ui.text(tostring(book.title or "未命名"), inner_w, title_h,
+        Tokens.tf("card.title_action"), {
+            bold = true, alignment = "center", halign = "center",
+        })
     if download_h > 0 then
         body[#body + 1] = VerticalSpan:new{width = vgap}
         body[#body + 1] = CenterContainer:new{
