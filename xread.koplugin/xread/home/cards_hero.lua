@@ -37,9 +37,14 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     local title_face = Tokens.tf(mini and "hero.title_mini"
         or (compact and "hero.title_compact" or "hero.title"))
     local title_line_h = UiScale.dp(22, 19, 30)
+    local title_face_h, title_face_a
     if title_face and title_face.ftsize and type(title_face.ftsize.getHeightAndAscender) == "function" then
-        local ok, fh = guard(title_face.ftsize.getHeightAndAscender, title_face.ftsize)
-        if ok and tonumber(fh) and tonumber(fh) > 0 then title_line_h = math.floor(tonumber(fh) + .5) end
+        local ok, fh, fa = guard(title_face.ftsize.getHeightAndAscender, title_face.ftsize)
+        if ok and tonumber(fh) and tonumber(fh) > 0 then
+            title_face_h = tonumber(fh)
+            title_face_a = tonumber(fa)
+            title_line_h = math.floor(title_face_h + .5)
+        end
     end
     local title_h = math.max(UiScale.dp(38, 34, 52), title_line_h * 2 + UiScale.dp(2, 1, 3))
     -- 卡片底部：进度条上方恢复一行「阅读进度 N%」（用户要求；图3）。
@@ -180,20 +185,49 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
     end
     -- 书名：height_adjust 让控件高度收到「实际行数」，
     -- 一格短书名后面就不会再空出一整行（用户反馈书名和详情之间空太大）。
-    local title_widget = TextBoxWidget:new{
-        text = tostring(book.title or "未命名"),
-        face = title_face,
-        bold = true,
-        width = title_w, height = title_h, height_adjust = true,
-        height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
-    }
+    -- 0.8.99：单行书名走轻量 TextWidget（xtext 单行测量，不建 charlist/逐字拆行/光标行），
+    -- 行高和基线按 TextBoxWidget(1.3em) 对齐；放不下再落回两行 TextBoxWidget。
+    local title_text = tostring(book.title or "未命名")
+    local title_widget, title_used_h = nil, title_h
+    local title_line_px = math.floor((1 + 0.3) * ((title_face and tonumber(title_face.size)) or 0) + .5)
+    local title_baseline, title_box_h = nil, title_line_px
+    if title_face_h and title_face_a and title_line_px > 0 then
+        local diff = math.floor(title_line_px - title_face_h)
+        title_baseline = math.floor(title_face_a + math.max(0, diff) / 2)
+        -- TextBoxWidget 的 _bb 高度会额外加上 glyph 超出 line_height_px 的部分
+        title_box_h = title_line_px + math.max(0, -diff)
+    end
+    if title_baseline and title_text ~= "" and not title_text:find("\n", 1, true) then
+        local probe = TextWidget:new{
+            text = title_text, face = title_face, bold = true, padding = 0,
+            fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        local sized_ok, psz = guard(function() return probe:getSize() end)
+        local pw = sized_ok and psz and tonumber(psz.w)
+        if pw and pw <= title_w and pw > 0 then
+            probe.forced_height = title_box_h
+            probe.forced_baseline = title_baseline
+            title_widget = probe
+            title_used_h = math.min(title_h, title_box_h)
+        elseif probe and type(probe.free) == "function" then
+            guard(probe.free, probe)
+        end
+    end
+    if not title_widget then
+        title_widget = TextBoxWidget:new{
+            text = title_text,
+            face = title_face,
+            bold = true,
+            width = title_w, height = title_h, height_adjust = true,
+            height_overflow_show_ellipsis = true, fgcolor = Blitbuffer.COLOR_BLACK,
+        }
+        guard(function()
+            local sz = title_widget:getSize()
+            local h = sz and tonumber(sz.h)
+            if h and h > 0 then title_used_h = math.min(title_h, math.floor(h)) end
+        end)
+    end
     info[#info + 1] = OffsetContainer:new{x_off = 0, y_off = title_y, title_widget}
-    local title_used_h = title_h
-    guard(function()
-        local sz = title_widget:getSize()
-        local h = sz and tonumber(sz.h)
-        if h and h > 0 then title_used_h = math.min(title_h, math.floor(h)) end
-    end)
     if Autotest.enabled() then
         -- 排版尺寸自检：字号/行距调过之后，靠这行数字判断简介还能放几行
         Autotest.logf("hero_geom inner_h=%d body_h=%d intro_h=%d line_h=%d title_h=%d header_h=%d bar=%d title_used=%d cover_top=%d cover_h=%d head_row=%d title_y=%d",

@@ -3,6 +3,8 @@ local Blitbuffer = require("ffi/blitbuffer")
 local ImageWidget = require("ui/widget/imagewidget")
 local TextWidget = require("ui/widget/textwidget")
 local lfs = require("libs/libkoreader-lfs")
+local ffi = require("ffi")
+local Paths = require("xread.core.paths")
 local logger = require("logger")
 local Registry = {}
 local source = debug.getinfo(1, "S").source or ""
@@ -112,8 +114,123 @@ function Registry.asset(name)
     if ok == nil then ok = lfs.attributes(path, "mode") == "file"; file_ok[path] = ok end
     return ok and path or nil
 end
+-- 0.8.99：图标位图旁路缓存。SVG 光栅化在冷进程里每个图标约 0.7~1.3ms；
+-- 首页头部/动作排一次建 10 个图标，把 flatten 后的 24/32 档 BB8 落盘到
+-- <data>/xread/icons/，下次启动直接读字节，源 SVG 更新后按 mtime 自动重渲。
+local icon_mem = {}
+local icon_dir_ready
+local ICON_BPP = { [0] = 0.5, [1] = 1, [2] = 2, [3] = 2, [4] = 3, [5] = 4 }
+local function icon_cache_dir()
+    if icon_dir_ready ~= nil then return icon_dir_ready end
+    local root = Paths.root()
+    if type(root) ~= "string" or not (root:match("^/") or root:match("^%a:[/\\]")) then
+        icon_dir_ready = false
+        return false
+    end
+    local function ensure(dir)
+        if lfs.attributes(dir, "mode") == "directory" then return true end
+        lfs.mkdir(dir)
+        return lfs.attributes(dir, "mode") == "directory"
+    end
+    local dir = root .. "/icons"
+    icon_dir_ready = (ensure(root) and ensure(dir)) and dir or false
+    return icon_dir_ready
+end
+local function icon_screen_layout(size)
+    local dev = package.loaded["device"]
+    local sbb = dev and dev.screen and dev.screen.bb
+    if not sbb then return nil end
+    local btype = sbb:getType()
+    local bpp = ICON_BPP[btype]
+    if not bpp then return nil end
+    local stride = btype == 0 and math.floor((size + 1) / 2) or math.floor(size * bpp)
+    return btype, stride
+end
+local function icon_cache_path(path, size)
+    local dir = icon_cache_dir()
+    if not dir then return nil end
+    local btype, stride = icon_screen_layout(size)
+    if not btype then return nil end
+    local base = path:gsub("^.*[/\\]", ""):gsub("%.[^%.]+$", ""):gsub("[^%w_%-]", "_")
+    local h = 5381
+    for i = 1, #path do h = (h * 33 + path:byte(i)) % 2147483647 end
+    local name = base .. "_" .. string.format("%08x", h) .. "_" .. size
+        .. "_" .. btype .. "_" .. stride .. ".raw"
+    return dir .. "/" .. name, btype, stride, stride * size
+end
+local function icon_wrap(bb, size)
+    local image
+    local ok = Safe.safe(function()
+        image = ImageWidget:new{
+            image = bb,
+            image_disposable = false,
+            width = size,
+            height = size,
+            is_icon = true,
+        }
+        image:getSize()
+    end)
+    if ok and image then return image end
+    return nil
+end
+local function icon_cache_load(path, size)
+    local key = path .. "|" .. size
+    local bb = icon_mem[key]
+    if bb then
+        local image = icon_wrap(bb, size)
+        if image then return image end
+        icon_mem[key] = nil
+    end
+    local cp, btype, stride, total = icon_cache_path(path, size)
+    if not cp then return nil end
+    local ca, sa = lfs.attributes(cp), lfs.attributes(path)
+    if not ca or not sa or tonumber(ca.size) ~= total
+        or tonumber(ca.modification or 0) < tonumber(sa.modification or 0) then return nil end
+    local f = io.open(cp, "rb")
+    if not f then return nil end
+    local data = f:read("*a"); f:close()
+    if not data or #data ~= total then return nil end
+    local ok, loaded = Safe.safe(function()
+        return Blitbuffer.fromstring(size, size, btype, data, stride)
+    end)
+    if not ok or not loaded then return nil end
+    icon_mem[key] = loaded
+    return icon_wrap(loaded, size)
+end
+local icon_pending, icon_flush_scheduled = {}, false
+local function icon_flush_pending()
+    icon_flush_scheduled = false
+    local pending = icon_pending
+    icon_pending = {}
+    for cp, data in pairs(pending) do
+        local f = io.open(cp, "wb")
+        if f then f:write(data); f:close() end
+    end
+end
+local function icon_cache_save(path, size, bb)
+    if not bb or bb:getWidth() ~= size or bb:getHeight() ~= size then return end
+    local cp, btype, stride, total = icon_cache_path(path, size)
+    if not cp or bb:getType() ~= btype or bb.stride ~= stride then return end
+    local data = ffi.string(bb.data, total)
+    -- 首次冷启动不在首页构建关键路径上写盘：先攒着，等 UI 空闲后由 Timer 一次性落盘。
+    icon_pending[cp] = data
+    if icon_flush_scheduled then return end
+    local Timer = package.loaded["xread.core.timer"]
+    if Timer and type(Timer.after_global) == "function" then
+        icon_flush_scheduled = true
+        Safe.safe(function()
+            Timer.after_global("xread.icon_cache_flush", 0.3, function()
+                Safe.safe(icon_flush_pending)
+            end)
+        end)
+    else
+        icon_flush_pending()
+    end
+end
 local function image_widget(path, size)
     if not (path and path ~= "" and is_file(path)) then return nil end
+    local cached = icon_cache_load(path, size)
+    if cached then return cached end
     local image
     local ok = Safe.safe(function()
         image = ImageWidget:new{
@@ -125,7 +242,10 @@ local function image_widget(path, size)
         }
         image:getSize()
     end)
-    if ok and image then return image end
+    if ok and image then
+        icon_cache_save(path, size, image._bb)
+        return image
+    end
     if image and type(image.free) == "function" then Safe.safe(image.free, image) end
     return nil
 end

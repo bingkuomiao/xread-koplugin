@@ -1,11 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.98（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40231`（hard ceiling 40231）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.99（2026-12-26）** 实测口径：`prod_files=166`、`prod_lines_baseline=40385`（hard ceiling 40385）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.98）
+## 已关闭（v0.8.78～v0.8.99）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
+| 首页构建图标重复光栅化、Hero 单行书名仍走多行排版（v0.8.99） | 已关闭（v0.8.99） | `uikit/icon_registry.lua` 新增图标位图磁盘/进程内缓存（键含路径哈希/size/btype/stride，mtime 失效，首帧延迟 0.3s 写盘，`Paths.root()` 定位目录）；`home/cards_hero.lua` 单行书名探针 `TextWidget` 快路径并按原生 `line_glyph_extra_height` 对齐高度/基线（43px/33px，回退保留 `TextBoxWidget`）；同进程插桩 12 图标 19.88→9.25ms、单行标题约 3.06→1.71ms；`82_home_build_perf` 两轮中位 49.2/54.9ms（基线 56.6ms，WSL 噪声），`85_shelf_build_perf` 中位 41.1ms 持平；lint、定向 14 项与发布检查 `09/10/41/58/77/78/290/291` PASS；生产 Lua 40385 行、依赖边 669 无环 |
 | 白天「更多」面板全屏压暗导致多余整屏刷新（v0.8.98） | 已关闭（v0.8.98） | `panels/more_panel.lua` 恢复 `dim_backdrop = not flush`，白天贴边/半屏「更多」仅刷面板区域 1072×776=831,872 px，整屏 1,552,256 px，面积 -46.4%；居中弹窗保持压暗（`35_modal_darken` 亮度极差 0.00）；`18_more_panel` 复测 PASS（ratio=0.536），更新 `TC-227/229` |
 | 与后端偶发断开误报、唤醒后短时不可达被当服务异常（v0.8.98） | 已关闭（v0.8.98） | 诊断包显示唤醒/空闲时 TCP 返回「主机不可达」，后端 `/health` 实测 200（约 55ms）；`net/backend_probe.lua` 新增 `is_local_net_error` 识别链路类失败；`net/backend.lua` 不写 25s 冷却、不弹服务异常/改地址，顶栏显示「未联网」，`refreshConnStatus` 成功恢复并清 `_backend_down`；`menus/autosleep.lua` 唤醒重试 3→6 次（约 15s）；`home/home_ticker.lua` 本机断网 8s 快重探且不弹软提示；`core/activity_status.lua` 新增「未联网」；新增 `TC-325`，更新 `TC-174/236` |
 | 首页 Hero / 书架徽标构建重复实现（v0.8.97） | 已关闭（v0.8.97） | `uikit/ui_primitives.lua` 新增共享 `BadgeOutline`/`outlined_badge`（每徽标 2 个 `TextWidget`、8 方向描边绘制偏移、`Safe.safe` 释放）；`home/cards.lua` 与 `uikit/full_shelf_view.lua` 删除各自重复徽标实现并委托共享原语，整页书架每卡少建 7 个 `TextWidget`；`home/cards_hero.lua`「最近阅读」eyebrow 由 `TextBoxWidget` 改单行 `TextWidget`（`max_width` + `truncate_with_ellipsis`）；lint PASS、定向 12 项 + 01_shelf_smoke + 发布后 6 项 PASS、perf 2/2 PASS（`home_build` 静态段 24.3→20.3ms、`shelf_build_cards` 20.2→16.5ms）；生产 Lua 40165→40142 行 |
