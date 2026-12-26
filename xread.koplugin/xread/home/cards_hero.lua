@@ -156,10 +156,9 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         local eyebrow_face = Tokens.tf(mini and "hero.eyebrow_mini" or "hero.eyebrow")
         local text_avail = math.max(1, label_w - mark_w - gap)
         local eyebrow_row = HorizontalGroup:new{align = "center"}
-        local eyebrow_text = TextBoxWidget:new{
+        local eyebrow_text = TextWidget:new{
             text = "最近阅读", face = eyebrow_face, bold = true,
-            width = text_avail, height = label_h, height_adjust = false,
-            height_overflow_show_ellipsis = true, fgcolor = INK.muted,
+            max_width = text_avail, truncate_with_ellipsis = true, fgcolor = INK.muted,
         }
         local baseline_y = eyebrow_text.line_glyph_baseline or math.floor(label_h * .78)
         local mark_h = UiScale.dp(10, 9, 13)

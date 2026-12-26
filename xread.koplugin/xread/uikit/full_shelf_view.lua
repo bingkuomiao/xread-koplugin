@@ -61,24 +61,7 @@ local function placeholder(width, height, title, author, top_inset)
         padding = pad, background = Blitbuffer.COLOR_WHITE, color = Blitbuffer.COLOR_GRAY,
     }, body)
 end
-local function outlined_badge(text, width, height)
-    local layer = OverlapGroup:new{dimen = Geom:new{w = width, h = height}, allow_mirroring = false}
-    local radius = math.max(2, UiScale.dp(2, 2, 3))
-    local offsets = {
-        {-radius,0},{radius,0},{0,-radius},{0,radius},
-        {-radius,-radius},{-radius,radius},{radius,-radius},{radius,radius},
-    }
-    for _, off in ipairs(offsets) do
-        layer[#layer + 1] = OffsetContainer:new{x_off = off[1], y_off = off[2],
-            CenterContainer:new{dimen = Geom:new{w = width, h = height}, TextWidget:new{
-                text = text, face = Tokens.tf("list.badge"), bold = true, fgcolor = Blitbuffer.COLOR_WHITE,
-            }}}
-    end
-    layer[#layer + 1] = CenterContainer:new{dimen = Geom:new{w = width, h = height}, TextWidget:new{
-        text = text, face = Tokens.tf("list.badge"), bold = true, fgcolor = Blitbuffer.COLOR_BLACK,
-    }}
-    return layer
-end
+local outlined_badge = Prims.outlined_badge
 local function book_card(book, width, height, on_select, on_hold, opts)
     local perf_t0 = Perf.now_ms()
     local plain = opts and opts.plain_covers == true
@@ -100,7 +83,8 @@ local function book_card(book, width, height, on_select, on_hold, opts)
     layer[#layer + 1] = cover
     if downloaded and not plain then
         local badge = UiScale.dp(20, 18, 28)
-        layer[#layer + 1] = OffsetContainer:new{x_off = badge_inset, y_off = badge_inset, outlined_badge("✓", badge, badge)}
+        layer[#layer + 1] = OffsetContainer:new{x_off = badge_inset, y_off = badge_inset,
+            outlined_badge("✓", badge, badge, Tokens.tf("list.badge"), UiScale.dp(2, 2, 3))}
     end
     local body = VerticalGroup:new{
         align = "center",

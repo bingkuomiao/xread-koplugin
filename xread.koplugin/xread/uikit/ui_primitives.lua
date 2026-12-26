@@ -10,6 +10,7 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Widget = require("ui/widget/widget")
+local TextWidget = require("ui/widget/textwidget")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local ffiutil = require("ffi/util")
 local ImageWidget = require("ui/widget/imagewidget")
@@ -260,6 +261,33 @@ function M.cover(path, width, height, opts)
     return M.rounded_image(width, height, Tokens.rd("md", 5, 13), tonumber(opts.ink_boost) or .08,
         CenterContainer:new{dimen = Geom:new{w = width, h = height}, image})
 end
+-- ---------- 描边徽标：只建 2 个 TextWidget，绘制时按 8 方向偏移白色描边 ----------
+local BADGE_OFFSETS = {{-1,0},{1,0},{0,-1},{0,1},{-1,-1},{-1,1},{1,-1},{1,1}}
+local BadgeOutline = Widget:extend{width=1, height=1, text="", face=nil, radius=nil}
+function BadgeOutline:init()
+    self.dimen = Geom:new{w = math.max(1, self.width), h = math.max(1, self.height)}
+    self._radius = math.max(2, tonumber(self.radius) or math.floor(math.min(self.width, self.height) / 8))
+    self._white = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE}
+    self._black = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_BLACK}
+end
+function BadgeOutline:getSize() return self.dimen end
+function BadgeOutline:paintTo(bb, x, y)
+    local size = self._black:getSize()
+    local tx = math.floor((self.dimen.w - size.w) / 2)
+    local ty = math.floor((self.dimen.h - size.h) / 2)
+    for i = 1, #BADGE_OFFSETS do
+        local off = BADGE_OFFSETS[i]
+        self._white:paintTo(bb, x + tx + off[1] * self._radius, y + ty + off[2] * self._radius)
+    end
+    self._black:paintTo(bb, x + tx, y + ty)
+end
+function BadgeOutline:free()
+    if self._white then Safe.safe(self._white.free, self._white); self._white = nil end
+    if self._black then Safe.safe(self._black.free, self._black); self._black = nil end
+end
+function M.outlined_badge(text, width, height, face, radius)
+    return BadgeOutline:new{text = text, width = width, height = height, face = face, radius = radius}
+end
 -- ---------- 定尺白框 ---------- 尺寸写死的 FrameContainer：宽度不受内容影响，内容居中。 options: bordersize / padding / margin / radius / background / color
 function M.frame(width, height, options, content)
     options = options or {}
@@ -284,7 +312,6 @@ function M.frame(width, height, options, content)
     }
 end
 -- ---------- 三态按钮 ---------- 以前的 text_button 只有白底 + 回调，页码到头（callback=nil）看起来仍是可点的； 加载态也没有任何反馈。这里用 tokens + states 直接画，三态可区分。
-local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local Repaint = require("xread.uikit.repaint")
 local Button = InputContainer:extend{

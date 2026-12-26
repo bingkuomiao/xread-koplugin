@@ -2,7 +2,7 @@ local Autotest = require("xread.core.autotest"); local Blitbuffer = require("ffi
 local CenterContainer = require("ui/widget/container/centercontainer"); local Geom = require("ui/geometry"); local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan"); local LeftContainer = require("ui/widget/container/leftcontainer"); local LineWidget = require("ui/widget/linewidget")
 local OverlapGroup = require("ui/widget/overlapgroup"); local TextBoxWidget = require("ui/widget/textboxwidget"); local TextWidget = require("ui/widget/textwidget")
-local VerticalGroup = require("ui/widget/verticalgroup"); local VerticalSpan = require("ui/widget/verticalspan"); local Widget = require("ui/widget/widget")
+local VerticalGroup = require("ui/widget/verticalgroup"); local VerticalSpan = require("ui/widget/verticalspan")
 local U = require("xread.uikit.util"); local UiScale = require("xread.uikit.ui_scale")
 local Tokens = require("xread.uikit.tokens"); local Ui = require("xread.uikit.ui_components"); local Prims = require("xread.uikit.ui_primitives"); local Err = require("xread.core.err")
 -- 0.6.282：首页卡片构建器（从 miui/home_view.lua 原样搬出，行为不变）。
@@ -219,40 +219,7 @@ local function shelf_folder_card(folder, width, height, callback)
         if callback then callback(folder, anchor) end
     end)
 end
-local BADGE_OFFSETS = {
-    {-1, 0}, {1, 0}, {0, -1}, {0, 1},
-    {-1, -1}, {-1, 1}, {1, -1}, {1, 1},
-}
-local BadgeOutline = Widget:extend{
-    width = 1, height = 1, text = "", face = nil,
-}
-function BadgeOutline:init()
-    self.dimen = Geom:new{w = math.max(1, self.width), h = math.max(1, self.height)}
-    self._radius = math.max(2, UiScale.dp(2, 2, 3))
-    self._white = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_WHITE}
-    self._black = TextWidget:new{text = self.text, face = self.face, bold = true, fgcolor = Blitbuffer.COLOR_BLACK}
-end
-function BadgeOutline:getSize()
-    return self.dimen
-end
-function BadgeOutline:paintTo(bb, x, y)
-    local size = self._black:getSize()
-    local tx = math.floor((self.dimen.w - size.w) / 2)
-    local ty = math.floor((self.dimen.h - size.h) / 2)
-    for i = 1, #BADGE_OFFSETS do
-        local off = BADGE_OFFSETS[i]
-        self._white:paintTo(bb, x + tx + off[1] * self._radius, y + ty + off[2] * self._radius)
-    end
-    self._black:paintTo(bb, x + tx, y + ty)
-end
-function BadgeOutline:free()
-    if self._white and self._white.free then guard(self._white.free, self._white) end
-    if self._black and self._black.free then guard(self._black.free, self._black) end
-end
--- 描边徽标只创建 2 个 TextWidget（旧实现 9 个），排版一次、绘制时偏移描边。
-local function outlined_badge_text(text, width, height, badge_face)
-    return BadgeOutline:new{text = text, width = width, height = height, face = badge_face}
-end
+local outlined_badge_text = Prims.outlined_badge
 local function shelf_cover_target_size(width, height, oversample)
     width = math.max(1, tonumber(width) or 1)
     height = math.max(1, tonumber(height) or 1)
@@ -327,7 +294,7 @@ local function shelf_book_card(book, width, height, callback, hold_callback, sho
         local inset = UiScale.dp(2, 1, 4)
         cover_layer[#cover_layer + 1] = OffsetContainer:new{
             x_off = inset, y_off = inset,
-            outlined_badge_text("✓", badge, badge, Tokens.tf("badge.glyph")),
+            outlined_badge_text("✓", badge, badge, Tokens.tf("badge.glyph"), UiScale.dp(2, 2, 3)),
         }
     end
     -- 阅读进度百分比角标已按用户要求移除（进度仍在正文/详情里显示）。
