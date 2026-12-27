@@ -11,7 +11,7 @@ from pathlib import Path
 import xread_contract as C
 plugin = Path(sys.argv[1])
 def rd(key): return C.read_text(key, plugin)
-meta = (plugin / "_meta.lua").read_text()
+meta = rd("_meta")
 assert re.search(r'version = "\d+\.\d+\.\d+"', meta), "版本号格式异常"
 home = rd("home/home_screen")
 assert "refreshHomeOnReturn" not in home, "返回首页重建新实例的猜测 API 未清理"

@@ -1,13 +1,13 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.115（2026-12-28）** 实测口径：`prod_files=166`、`prod_lines_baseline=40733`（hard ceiling 40733；v0.8.115 实测 40733）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.115（2026-12-28）** 实测口径：`prod_files=166`、`prod_lines_baseline=40664`（hard ceiling 40664；v0.8.115 实测 40664）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
 ## 已关闭（v0.8.78～v0.8.115）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
-| 夜间正文/工具栏/目录/设置残影与首页刷新闪白（v0.8.115） | 已修复待真机复测（v0.8.115） | `repaint.lua` 夜间文字书/大面积浮层每 6 次 full 清底，漫画顺序不变；`home/layout.lua` 记录 `_hero_dimen`，`home_view_refresh.lua` 只刷 Hero 区域，`repaint.home_hero_dirty` 夜间走原生 partial；TC-331 单测与模拟器 PASS |
-| 三段式弹窗分割线偏灰、尺寸不一、内容未垂直居中、连续弹窗重绘（v0.8.115） | 已修复待真机复测（v0.8.115） | `uikit/dialog_card.lua` 固定 `CARD_H=216` 槽位布局、分割线全部 `C_LINE` 黑色、`CenterContainer` 正文垂直居中，`setContent/setText/hideButtons` 原地更新正文/按钮槽位并局刷；模拟器 h/w/y 三次一致 `386/777/531`，`frame_reuse=true`、`holder_reuse=true`、`center=1/1/1` |
+| 夜间正文/工具栏/目录/设置残影与首页刷新闪白（v0.8.115 问题1/2） | 已回退（v0.8.115 回退修正） | 用户真机验收反馈两项未解决，按要求撤回 `repaint.lua`/`home/layout.lua`/`home_view_refresh.lua` 对应改动，恢复 v0.8.114 行为；仅保留问题3三段式弹窗统一；全量回归 328/328 PASS，报告 `tests/reports/20261228-040649/SUMMARY.md` |
+| 三段式弹窗分割线偏灰、尺寸不一、内容未垂直居中、连续弹窗重绘（v0.8.115 问题3） | 已修复待真机复测（v0.8.115 回退修正版） | `uikit/dialog_card.lua` 固定 `CARD_H=216` 槽位布局、分割线全部 `C_LINE` 黑色、`CenterContainer` 正文垂直居中，`setContent/setText/hideButtons` 原地更新正文/按钮槽位并局刷；模拟器 h/w/y 三次一致 `386/777/531`，`frame_reuse=true`、`holder_reuse=true`、`center=1/1/1`；全量回归 328/328 PASS |
 | 连接测试/诊断状态刷新整面板、贴顶面板整屏压暗（v0.8.114） | 已修复（v0.8.114） | `menus/test.lua` 状态行增量区域并集局刷、`InfoPanel:repaint_row` 单行刷新、`menu_builder.lua` 边缘面板 `dim_backdrop=not edge` 与 `modal.lua` 黑色底边线；已归档 v0.8.114 包 |
 | 夜间首页↔我的书架整页切换先整屏变白再变黑（v0.8.113） | 已修复待真机复测（v0.8.113） | 16:22 v0.8.112 诊断确认 `to_shelf first`+`shelf_refresh ok` 与返回首页 `HomePaint mode=full` 为预期 full，无异常额外刷新；`repaint.lua` 新增 `home_shelf_transition_mode()`：夜间首页↔书架前 5 次返回 `ui`（GC16 PARTIAL 无白闪），第 6 次周期 `full` 清底，任意真实 full 后计数清零；正文返回首页仍 full；TC-329 静态+运行态 PASS，更新 TC-227/245/276/305/323/327，lint 与定向 32 例 PASS，tar/zip/filelist 可复现并完成飞书/NAS 回拉校验 |
 | 首页返回残缺修复期间累积的猜测性代码（v0.8.104~v0.8.110） | 已清理（v0.8.112） | 删除返回重建新 Home、`_home_return_cleanup` 整内容区补刷、共享 `shelf_page` 镜像、扩展/临时诊断日志、`Screen.refreshFullImp` 监控、`arm_night_full_watch`、legacy 分支与 `direct_full` 兜底；保留 `night_call_base` 碰撞递归 full 放行、动态中继、`resume_render` pending full 保留和夜间漫画换页策略；生产 166 文件 / 40430 行，定向 30 例 PASS |

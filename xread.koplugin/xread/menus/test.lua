@@ -87,6 +87,9 @@ function M.setup(env)
                     if body_rows then
                         Safe.safe(function() body_rows:resetLayout() end)
                     end
+                    if box and type(box.resetLayout) == "function" then
+                        Safe.safe(function() box:resetLayout() end)
+                    end
                     if h_changed then
                         local pr = dialog and dialog._xread_panel_rect
                         if pr and old_rect then

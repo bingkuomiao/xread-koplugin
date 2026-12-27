@@ -157,17 +157,19 @@ AS.setup(p, shared)
 AS.onResume()
 assert(p.clears == 1, "onResume 未清后端失败冷却")
 assert(p.calls[1] == "resume", "onResume 未立即发起后端探活")
-assert(timer_tasks["autosleep.resume_probe"] ~= nil, "首次失败未安排 2.5s 补探")
-local retry = timer_tasks["autosleep.resume_probe"]; timer_tasks["autosleep.resume_probe"] = nil
-assert(retry.delay == 2.5, "补探延迟不是 2.5s")
-retry.fn()
-assert(p.calls[2] == "resume_retry2", "补探未带 retry 标记")
-assert(p.clears == 2, "补探前未再次清冷却")
-assert(p.keeps[1] == true and p.keeps[2] == true, "唤醒早次探活失败不应把顶栏判成已断开")
-local retry3 = timer_tasks["autosleep.resume_probe"]; assert(retry3 ~= nil, "第二次失败未安排末次补探")
-timer_tasks["autosleep.resume_probe"] = nil; retry3.fn()
-assert(p.calls[3] == "resume_retry3" and p.keeps[3] == false, "末次补探失败才应亮已断开")
-assert(timer_tasks["autosleep.resume_probe"] == nil, "末次补探失败后不应继续排重试")
+assert(p.keeps[1] == true, "首次探活失败不应把顶栏判成已断开")
+local pending = timer_tasks["autosleep.resume_probe"]
+for attempt = 2, 6 do
+    assert(pending ~= nil, "第 " .. tostring(attempt - 1) .. " 次失败未安排补探")
+    timer_tasks["autosleep.resume_probe"] = nil
+    assert(pending.delay == 2.5, "补探延迟不是 2.5s")
+    pending.fn()
+    assert(p.calls[attempt] == "resume_retry" .. tostring(attempt), "补探未带 retry 标记")
+    assert(p.clears == attempt, "补探前未再次清冷却")
+    assert(p.keeps[attempt] == (attempt < 6), "末次补探失败才应亮已断开")
+    pending = timer_tasks["autosleep.resume_probe"]
+end
+assert(pending == nil, "末次补探失败后不应继续排重试")
 AS.onSuspend()
 assert(timer_tasks["autosleep.resume_probe"] == nil, "休眠时未取消醒后补探")
 print("resume_unit=1")

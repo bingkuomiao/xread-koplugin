@@ -94,12 +94,9 @@ function M.night_panel_mode()
     return (forced == "ui" or forced == "full") and forced or "[partial]"
 end
 local _home_full_once = false
-local _home_partial_once = false
 local _night_full_depth = 0
 local _night_comic_file, _night_comic_page, _night_comic_turns
 local NIGHT_COMIC_FULL_TURNS = 4
-local _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
-local NIGHT_TEXT_CLEAR_EVERY = 6
 local HOME_SHELF_FULL_EVERY, _home_shelf_turns = 6, 0
 local _gc16_wrapped = false
 local function install_night_gc16_ui()
@@ -152,13 +149,8 @@ local function night_comic_target(self)
                 if w.name == "ReaderUI" or (doc and doc.file) then
                     local f = doc and tostring(doc.file or "") or ""
                     local l = f:lower()
-                    local is_comic = l:sub(-4) == ".cbz" or l:sub(-4) == ".cbr"
-                    local page = (type(doc.getCurrentPage) == "function") and doc:getCurrentPage() or nil
-                    if is_comic then
-                        return { file = f, page = page, comic = true }
-                    end
-                    if page ~= nil then
-                        return { file = f, page = page, comic = false }
+                    if l:sub(-4) == ".cbz" or l:sub(-4) == ".cbr" then
+                        return { file = f, page = type(doc.getCurrentPage) == "function" and doc:getCurrentPage() or nil }
                     end
                     return nil
                 end
@@ -167,14 +159,6 @@ local function night_comic_target(self)
         return nil
     end)
     return ok and type(info) == "table" and info or nil
-end
-local function night_region_area(region)
-    if type(region) ~= "table" then return 0, 0 end
-    local rw = tonumber(region.w) or 0
-    local rh = tonumber(region.h) or 0
-    local sw, sh = 0, 0
-    probe(function() local D = require("device"); sw = D.screen:getWidth() or 0; sh = D.screen:getHeight() or 0 end)
-    return rw * rh, sw * sh
 end
 -- 所有进入原始 _refresh 的调用都走深度放行：_refresh 碰撞合并会递归 self:_refresh，避免合并出的 full 再被夜间策略降级。
 local function night_call_base(orig, self, mode, region, dither)
@@ -201,60 +185,20 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
     if M.night_eink() then
         if _night_full_depth > 0 then return night_call_base(orig, self, mode, region, dither) end
         if _home_full_once and mode == "full" then _home_full_once = false; _home_shelf_turns = 0; return night_call_full(orig, self, region, dither) end
-        if _home_partial_once then
-            _home_partial_once = false
-            if mode == "partial" then
-                probe(function() logger.info("[XRead][Repaint] home hero partial") end)
-                return night_call_base(orig, self, "partial", region, dither)
+        local comic = night_comic_target(self)
+        if not comic then _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
+        elseif (mode == "full" or mode == "partial") and region == nil and comic.page ~= nil and (_night_comic_file ~= comic.file or _night_comic_page ~= comic.page) then
+            local first = _night_comic_file ~= comic.file or _night_comic_page == nil; _night_comic_file, _night_comic_page = comic.file, comic.page; _night_comic_turns = first and 0 or (_night_comic_turns + 1)
+            if first or _night_comic_turns >= NIGHT_COMIC_FULL_TURNS then
+                if not first then _night_comic_turns = 0 end; probe(function() logger.info("[XRead][Repaint] night comic full", "page=", tostring(comic.page), "first=", tostring(first)) end); return night_call_full(orig, self, region, dither)
             end
-        end
-        local reader = night_comic_target(self)
-        if not reader then
-            _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-            _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
-        elseif reader.comic then
-            _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
-            if (mode == "full" or mode == "partial") and region == nil and reader.page ~= nil and (_night_comic_file ~= reader.file or _night_comic_page ~= reader.page) then
-                local first = _night_comic_file ~= reader.file or _night_comic_page == nil; _night_comic_file, _night_comic_page = reader.file, reader.page; _night_comic_turns = first and 0 or (_night_comic_turns + 1)
-                if first or _night_comic_turns >= NIGHT_COMIC_FULL_TURNS then
-                    if not first then _night_comic_turns = 0 end; probe(function() logger.info("[XRead][Repaint] night comic full", "page=", tostring(reader.page), "first=", tostring(first)) end); return night_call_full(orig, self, region, dither)
-                end
-                probe(function() logger.info("[XRead][Repaint] night comic partial", "page=", tostring(reader.page)) end)
-                return night_call_base(orig, self, "partial", region, dither)
-            end
-        else
-            _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-            if _night_text_file ~= reader.file then
-                _night_text_file, _night_text_page, _night_text_surfaces = reader.file, reader.page, 0
-            end
-            local page_changed = reader.page ~= nil and _night_text_page ~= nil and reader.page ~= _night_text_page
-            local large_surface = false
-            local area, screen_area = night_region_area(region)
-            if region ~= nil and screen_area > 0 and area >= screen_area * .22
-                and (mode == "full" or mode == "partial" or mode == "[partial]") then
-                large_surface = true
-            end
-            if page_changed then
-                _night_text_page = reader.page
-                _night_text_surfaces = _night_text_surfaces + 1
-            elseif large_surface then
-                _night_text_surfaces = _night_text_surfaces + 1
-            end
-            if (page_changed or large_surface) and _night_text_surfaces >= NIGHT_TEXT_CLEAR_EVERY then
-                _night_text_surfaces = 0
-                local reason = page_changed and "page" or "surface"
-                probe(function() logger.info("[XRead][Repaint] night text full", "reason=", reason, "page=", tostring(reader.page)) end)
-                return night_call_full(orig, self, region, dither)
-            end
-            if page_changed then
-                probe(function() logger.info("[XRead][Repaint] night text ui", "page=", tostring(reader.page), "turns=", tostring(_night_text_surfaces), "/", tostring(NIGHT_TEXT_CLEAR_EVERY)) end)
-            end
+            probe(function() logger.info("[XRead][Repaint] night comic partial", "page=", tostring(comic.page)) end)
+            return night_call_base(orig, self, "partial", region, dither)
         end
         if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then mode = "ui" elseif mode == "[partial]" then mode = "[ui]" end
         return night_call_base(orig, self, mode, region, dither)
     end
     _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-    _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
     if mode == "flashui" or mode == "flashpartial" then
         local home_active = false
         guard(function() for i = #(self._window_stack or {}), 1, -1 do local w = self._window_stack[i] and self._window_stack[i].widget; local name = w and w.name; if name == "xread_home" then home_active = true; break elseif name == "ReaderUI" or name == "FileManager" then home_active = false; break end end end)
@@ -351,15 +295,6 @@ function M.setDirty(target, mode, region)
         mode = M.full_mode()
     end
     UIManager:setDirty(target, mode, region)
-end
-function M.home_hero_dirty(target, region)
-    if M.night_eink() then
-        _home_partial_once = true
-        M.setDirty(target, "partial", region)
-        return "partial"
-    end
-    M.setDirty(target, "ui", region)
-    return "ui"
 end
 function M.home_set_dirty(target, region, mode)
     mode = mode or M.home_transition_mode()

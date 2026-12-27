@@ -67,7 +67,7 @@ assert "api._showShelfManageDialog(self, books, selected, new_page or page)" not
 bset = read("panels/book_settings_panel")
 for token in ("local now = on_tap()", "r:setValue(now and _(\"开\") or _(\"关\"))",
               "font_face_row:setValue", "font_size_row:setValue",
-              "local function repaintDialog()", "Repaint.setDirty(dialog or \"all\", Repaint.panel_mode())"):
+              "local function repaintDialog(...)", "Repaint.setDirty(dialog or \"all\", Repaint.panel_mode(),"):
     assert token in bset, "书内设置缺少原地刷新契约: %s" % token
 assert "self:showBookSettingsPanel()" not in bset, "书内设置仍关闭重开"
 assert "refreshDialog" not in bset, "书内设置仍残留关闭重开刷新函数"

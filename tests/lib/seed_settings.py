@@ -12,6 +12,7 @@ BASE = {
     "page_mode": '"default"',
     "footer": "1",
     "shelf_layout": '"4x4"',
+    "log_level": '"debug"',
 }
 
 path = sys.argv[1] if len(sys.argv) > 1 else "/root/.config/koreader/settings/xread.lua"

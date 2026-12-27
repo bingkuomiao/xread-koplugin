@@ -23,7 +23,7 @@ assert main.index("local function warmup(self)") < main.index("function XRead:in
 hs = read("home/home_screen")
 assert "function XRead:showHome(" not in hs
 assert "local api = SHARED.services.home or {}; SHARED.services.home = api" in hs
-assert "api.showHome = function(self, page)" in hs
+assert "api.showHome = function(self, page" in hs
 assert hs.count("SHARED.services.home.showHome(self, page)") >= 2
 assert "self:showHome(" not in hs
 

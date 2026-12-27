@@ -46,7 +46,7 @@ assert 'Repaint.setDirty(d, "ui")' not in info and \
 mbld = read("panels/menu_builder")
 seg = mbld[mbld.index("function MenuBuilder.segmented"):]
 assert 'Repaint.setDirty(target, "ui")' not in seg and \
-    "Repaint.setDirty(target, Repaint.panel_mode())" in seg, "分段按钮刷新未使用 panel_mode"
+    "Repaint.setDirty(target, Repaint.panel_mode()," in seg, "分段按钮刷新未使用 panel_mode"
 
 cache = read("menus/cache")
 assert 'UIManager:setDirty(dialog or "all", "ui")' not in cache, "缓存管理原地改字仍用 ui"

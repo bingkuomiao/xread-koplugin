@@ -54,7 +54,6 @@ function M._mark_dirty(self, kind, previous_region)
     local region
     if kind == "section" then region = self.section_dimen
     elseif kind == "header" then region = self.header_dimen
-    elseif kind == "hero" then region = self._hero_dimen
     elseif kind == "content" then region = self.content_dimen
     elseif kind == "page" then region = self.dimen
     else
@@ -71,11 +70,7 @@ function M._mark_dirty(self, kind, previous_region)
         local right=math.min(Screen:getWidth(),(region.x or 0)+(region.w or 1)+safety)
         local bottom=math.min(Screen:getHeight(),(region.y or 0)+(region.h or 1)+safety)
         region=Geom:new{x=x,y=y,w=math.max(1,right-x),h=math.max(1,bottom-y)}
-        if kind=="hero" then
-            -- 首页刷新按钮只更新 hero 卡片区域；夜间走原生 partial（GL16_INV），
-            -- 避免整块内容区 GC16 局刷造成的整屏闪白。
-            Repaint.home_hero_dirty(self, region)
-        elseif kind=="section" then
+        if kind=="section" then
             -- First surface uses the normal UI waveform so tab/source/page
             -- switching is responsive. A coalesced full cleanup runs only after
             -- the user stops switching, preserving final e-ink quality.
@@ -330,7 +325,7 @@ function M.updateHero(self, hero)
         or Screen:getWidth() ~= self._last_screen_w or Screen:getHeight() ~= self._last_screen_h then
         return self:update(self.opts, "content")
     end
-    local previous_hero = self._hero_dimen and self._hero_dimen:copy() or nil
+    local previous_region = self.content_dimen and self.content_dimen:copy() or nil
     local previous_section = self.section_dimen and self.section_dimen:copy() or nil
     local layer = OverlapGroup:new{dimen = self.dimen:copy(), allow_mirroring = false}
     self:_build_sections(layer, m, tostring(self.opts.layout_style or "standard") == "compact", "static")
@@ -346,7 +341,7 @@ function M.updateHero(self, hero)
     root[self._static_body_layer_index] = layer
     self._static_body_layer = layer
     if old and old ~= layer and old.free then Cards.guard(old.free, old) end
-    self:_mark_dirty("hero", previous_hero)
+    self:_mark_dirty("content", previous_region)
     return self
 end
 function M.updateBook(self, book_id)

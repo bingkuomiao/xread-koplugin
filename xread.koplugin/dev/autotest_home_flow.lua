@@ -3758,7 +3758,7 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
                         and PinLock.verify_pin("1357") and not PinLock.verify_pin("2468"))
                     check("change_closed", not UIManager:isWidgetShown(cs3))
 
-                    -- 0.7.102：唤醒时保留屏保 widget，只在卡片区域局部刷新，解锁时再释放并整屏重绘。
+                    -- 0.8.90：唤醒时保留屏保 widget 并走 transition/局部刷新，不再整屏 full 反相闪；解锁时再释放并重绘。
                     local Device = require("device")
                     local Screensaver = require("ui/screensaver")
                     local orig_saver_widget = Screensaver.screensaver_widget
@@ -3787,7 +3787,7 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
                     self.onResume()
                     local top3 = UIManager._window_stack[#UIManager._window_stack].widget
                     check("wake_fullscreen_repaint", top3 and top3.name == "xread_pinlock"
-                        and wake_seen and wake_region == nil and wake_mode == "full" and top3.bg_bb ~= nil)
+                        and wake_seen and wake_mode ~= "full" and top3.bg_bb ~= nil)
                     -- 0.7.105：PIN 页显示中再次休眠/唤醒（连续按电源键）保留壁纸底图并整屏重绘。
                     self.onSuspend()
                     check("resuspend_keeps_wallpaper", PinLock.debug_state().locked == true
@@ -3797,7 +3797,7 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
                     UIManager.setDirty = orig_setdirty2
                     local top4 = UIManager._window_stack[#UIManager._window_stack].widget
                     check("rewake_fullscreen_wallpaper", top4 and top4.name == "xread_pinlock"
-                        and wake_seen and wake_region == nil and wake_mode == "full" and top4.bg_bb ~= nil
+                        and wake_seen and wake_mode ~= "full" and top4.bg_bb ~= nil
                         and UIManager:isWidgetShown(top4))
                     if top4 and top4.on_key then
                         for i = 1, 4 do top4.on_key(("1357"):sub(i, i)) end
