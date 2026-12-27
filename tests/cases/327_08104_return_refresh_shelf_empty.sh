@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-327 0.8.108：返回首页原地刷新 Hero/最近阅读 + 空目录占位进正文可换源 + 书架返回保留原页
+# TC-327 0.8.109：返回首页改为重建全新 Home 实例（不复用旧实例原地 update）+ 空目录占位 + 书架保页
 CASE_ID="327_08104_return_refresh_shelf_empty"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-327 0.8.108 首页返回刷新、空目录占位与书架保页契约"
+case_begin "TC-327 0.8.109 首页返回重建新实例、空目录占位与书架保页契约"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import sys
@@ -12,19 +12,22 @@ import xread_contract as C
 plugin = Path(sys.argv[1])
 def rd(key): return C.read_text(key, plugin)
 meta = (plugin / "_meta.lua").read_text()
-assert '"0.8.108"' in meta, "版本号未升级到 0.8.108"
+assert '"0.8.109"' in meta, "版本号未升级到 0.8.109"
 home = rd("home/home_screen")
 for token in ("api.refreshHomeOnReturn = function(self, view, page)", "meta_cache:getShelf(nil)",
-              "BookFilter.filterReadable(books)", "meta_cache:pickRecent(books",
-              "view:update({ hero = SHARED.services.home.heroInfo(self, hb, paths)",
-              "shelf_books = BookMap.toShelfBooks(pb, paths), shelf_page = p, shelf_pages = pages, shelf_total = #books }, \"page\"); view:_mark_dirty(\"section\")"):
-    assert token in home, "首页返回整页重建契约缺失: " + token
-assert "view:updateHero(" not in home and "view:updateSection(" not in home, "首页返回仍走增量图层替换，会丢失中部控制栏/最近阅读"
+              "BookFilter.filterReadable(books)", "self._home_shelf_page = p",
+              "api.showHome(self, p)", "local fresh = ok and self._home_view or nil", "return fresh"):
+    assert token in home, "首页返回重建新实例契约缺失: " + token
+assert "view:update({" not in home and "view:updateHero(" not in home and "view:updateSection(" not in home, "首页返回仍原地更新旧 Home 实例"
+assert "返回首页改为重建全新 Home 实例" in home, "缺少返回重建新实例的根因注释"
 close = rd("quick/close")
-assert "refreshHomeOnReturn(self, view, self._home_shelf_page or 1)" in close, "正文直返首页未触发原地刷新"
+assert "returned = SHARED.services.home.refreshHomeOnReturn(self, view, self._home_shelf_page or 1)" in close, "正文直返首页未接收重建后的新首页"
+assert "if returned and returned ~= view and not returned._miu_closed then" in close, "正文直返首页未采纳新实例"
+assert "self._home_view = view" in close and 'SHARED.runtime:set("home_view", view)' in close, "正文直返首页未回写新实例"
 assert "local mode = Repaint.home_transition_mode()" in close and "Repaint.home_set_dirty(view, nil, mode)" in close, "正文直返首页未走日间局部/夜间全刷切换"
 su = rd("host/shelf_ui")
-assert "refreshHomeOnReturn(self, home, self._home_shelf_page or 1)" in su, "书架返首页未触发原地刷新"
+assert "refreshed = SHARED.services.home.refreshHomeOnReturn(self, home, self._home_shelf_page or 1)" in su, "书架返首页未接收重建后的新首页"
+assert "if refreshed and not refreshed._miu_closed then home = refreshed end" in su, "书架返首页未采纳新实例"
 assert "Repaint.home_set_dirty(home)" in su, "书架返首页未走统一刷新封装"
 assert 'SHARED.runtime:set("shelf_page", page_no)' in su, "书架翻页未写入共享页码"
 bv = rd("book/bookshelf_view")
@@ -35,10 +38,6 @@ assert '"shelf_page"' in shared and "runtime = {" in shared, "SHARED.runtime 未
 rp = rd("uikit/repaint")
 for token in ("local full_pending=false", "if full_pending then mode=M.full_mode() end", "logger.info(\"[XRead][HomePaint] resume mode="):
     assert token in rp, "resume_render 未保留待执行的 full 刷新: " + token
-hs = rd("home/home_screen")
-assert "view._home_return_cleanup = true" in hs, "返回首页未标记内容区补偿清理"
-hvr = rd("home/home_view_refresh")
-assert "self._home_return_cleanup and self.content_dimen and self.content_dimen:copy()" in hvr, "返回首页补偿刷新未覆盖中部控制栏内容区"
 ob = rd("session/open_book")
 assert 'showInfo(self, _("目录为空"))' not in ob, "空目录仍被弹窗拦截"
 assert "book._xread_empty_catalog = true" in ob and 'list = { { title = tostring(book.name or _("正文")), url = "" } }' in ob, "空目录未合成占位章节"

@@ -1,11 +1,12 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.108（2026-12-27）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.108 实测 40438）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.109（2026-12-27）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.109 实测 40437）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.108）
+## 已关闭（v0.8.78～v0.8.109）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
+| 夜间正文点首页返回后页面下部残缺、旧正文残影，中部按钮栏与最近阅读缺失（v0.8.109） | 已关闭（v0.8.109） | 诊断包确认无脚本错误/崩溃且已入队 full；定位开书 `close_key("home")` 关闭旧 Home 生命周期 scope，返回改为 `showHome` 重建全新 Home 实例，close/shelf 回写新实例并重启 ticker；TC-327 与模拟器 TC-59 PASS |
 | 夜间正文点首页返回后中部控制按钮栏永久缺失、底部最近阅读先残缺后部分恢复（v0.8.108） | 已关闭（v0.8.108） | 真机日志确认 `resume_render` 已入队真实 full，根因改为 v0.8.104 `refreshHomeOnReturn` 增量 `updateHero/updateSection` 图层替换与旧层立即释放；改为 `view:update(..., "page")` 整页重建 + `_mark_dirty("section")` 保留 5 秒补偿，新增 cards/actions/尺寸/入队区域/窗口栈诊断；TC-327 PASS |
 
 ## 已关闭（v0.8.78～v0.8.107）

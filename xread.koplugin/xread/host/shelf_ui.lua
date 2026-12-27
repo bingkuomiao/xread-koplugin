@@ -62,7 +62,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                         guard(function() Repaint.close(FM.instance) end)
                     end
                 end
-                guard(function() SHARED.services.home.refreshHomeOnReturn(self, home, self._home_shelf_page or 1) end)
+                local refreshed; guard(function() refreshed = SHARED.services.home.refreshHomeOnReturn(self, home, self._home_shelf_page or 1) end); if refreshed and not refreshed._miu_closed then home = refreshed end
                 guard(function() SHARED.services.home_ticker.startHomeTicker(self, home) end)
                 Repaint.home_set_dirty(home)
                 -- 纯返回只抬回既有首页并重绘，不再延迟整页重建（避免回到首页约 1 秒后又闪一次）。
