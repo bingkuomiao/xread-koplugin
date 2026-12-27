@@ -483,7 +483,7 @@ function HomeView.show(opts, refresh_kind)
     widget._miu_resume_waiting_interaction=false
     live_widget = widget
     -- 强制时才按强制波形上屏，用来出三档对照基线。
-    local show_mode = Repaint.home_show(widget, nil, widget.dimen)
+    local show_mode = Repaint.home_show(widget, opts.refresh_mode, widget.dimen)
     Cards.guard(function()
         logger.info("[XRead][HomePaint] mode=" .. show_mode .. " gen=" .. tostring(home_generation))
     end)

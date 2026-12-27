@@ -34,7 +34,8 @@ def func_body(text, header):
     j = text.find("\nfunction ", i + len(header))
     return text[i:j if j > 0 else len(text)]
 resume_body = func_body(rp, "function M.resume_render")
-assert "M.full_mode()" not in resume_body, "resume_render 仍在使用整屏 full_mode"
+assert "local full_pending=false" in resume_body and "if full_pending then mode=M.full_mode() end" in resume_body, "resume_render 0.8.112 碰撞合并 full_pending 放行契约缺失"
+assert "M.arm_home_full(mode)" in resume_body and "M.cancel_home_full()" in resume_body, "resume_render 放行 full 未走 arm/cancel 保护"
 settle_body = func_body(rp, "function M.full_if_changed")
 assert "M.full_mode()" not in settle_body, "full_if_changed settle 仍在使用整屏 full_mode"
 assert rp.count('M.setDirty("all", M.transition_mode())') >= 2, "resume/settle 未全部切到 transition_mode"
@@ -42,7 +43,7 @@ assert rp.count('M.setDirty("all", M.transition_mode())') >= 2, "resume/settle �
 hv = read("home/home_view")
 assert "local mode = Repaint.home_transition_mode()" in hv, "HomeView.unpark 未走昼夜感知切换模式"
 assert "Repaint.home_set_dirty(live_widget)" in hv, "HomeView.resume 未走昼夜感知切换模式"
-assert "local show_mode = Repaint.home_show(widget, nil, widget.dimen)" in hv, "HomeView.show 未走昼夜感知切换模式"
+assert "local show_mode = Repaint.home_show(widget, opts.refresh_mode, widget.dimen)" in hv, "HomeView.show 未走昼夜感知切换模式"
 assert "rebuilt and Repaint.full_mode()" not in hv, "HomeView 仍按 rebuilt 整屏 full"
 
 mp = read("uikit/modal")

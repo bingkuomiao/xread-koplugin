@@ -61,7 +61,7 @@ fs = read("uikit/full_shelf_view")
 assert "local mode = opts.refresh_mode or Repaint.panel_mode()" in fs, "FullShelfView.show 未支持显式刷新模式"
 assert "Repaint.setDirty(self, \"ui\", Geom:new{x = rec.x, y = rec.y, w = rec.w, h = rec.h})" in fs, "updateItem 应使用普通 ui 局部刷新避免逐格闪黑"
 su = read("host/shelf_ui")
-assert "refresh_mode = Repaint.home_transition_mode()" in su, "书架展示未沿用 home_transition_mode"
+assert "refresh_mode = Repaint.home_shelf_transition_mode()" in su, "书架展示未沿用 home_shelf_transition_mode"
 assert "SHARED.services.update = api" in read("menus/update"), "0.8.37 更新服务绑定修复缺失"
 
 # 4) 棘轮与语法

@@ -97,6 +97,7 @@ local _home_full_once = false
 local _night_full_depth = 0
 local _night_comic_file, _night_comic_page, _night_comic_turns
 local NIGHT_COMIC_FULL_TURNS = 4
+local HOME_SHELF_FULL_EVERY, _home_shelf_turns = 6, 0
 local _gc16_wrapped = false
 local function install_night_gc16_ui()
     if _gc16_wrapped then return end
@@ -183,7 +184,7 @@ end
 function M._night_refresh_dispatch(self, orig, mode, region, dither)
     if M.night_eink() then
         if _night_full_depth > 0 then return night_call_base(orig, self, mode, region, dither) end
-        if _home_full_once and mode == "full" then _home_full_once = false; return night_call_full(orig, self, region, dither) end
+        if _home_full_once and mode == "full" then _home_full_once = false; _home_shelf_turns = 0; return night_call_full(orig, self, region, dither) end
         local comic = night_comic_target(self)
         if not comic then _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
         elseif (mode == "full" or mode == "partial") and region == nil and comic.page ~= nil and (_night_comic_file ~= comic.file or _night_comic_page ~= comic.page) then
@@ -272,6 +273,15 @@ function M.home_transition_mode()
     _home_night = night
     if night or changed then return M.full_mode() end
     return M.transition_mode()
+end
+function M.home_shelf_transition_mode()
+    local forced = os.getenv("XREAD_REPAINT_MODE")
+    if forced == "full" or forced == "ui" or forced == "partial" or forced == "[partial]" or forced == "fast" then return forced end
+    if not M.night_eink() then _home_shelf_turns = 0; return M.home_transition_mode() end
+    _home_shelf_turns = _home_shelf_turns + 1
+    if _home_shelf_turns >= HOME_SHELF_FULL_EVERY then _home_shelf_turns = 0; probe(function() logger.info("[XRead][Repaint] home_shelf periodic full") end); return M.full_mode() end
+    probe(function() logger.info("[XRead][Repaint] home_shelf mode=ui turn=" .. tostring(_home_shelf_turns) .. "/" .. tostring(HOME_SHELF_FULL_EVERY)) end)
+    return "ui"
 end
 function M.setDirty(target, mode, region)
     if type(mode) == "function" then

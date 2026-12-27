@@ -1,12 +1,14 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.111（2026-12-27）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.111 实测 40439）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.113（2026-12-27）** 实测口径：`prod_files=166`、`prod_lines_baseline=40441`（hard ceiling 40441；v0.8.113 实测 40441）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.110）
+## 已关闭（v0.8.78～v0.8.113）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
-| 夜间正文点首页返回后页面下部残缺、旧正文残影（v0.8.111 第二层根因修复） | 已修复待真机复测（v0.8.111） | 14:44 诊断包 `legacy=false issued=false seq=1>1/3>3` 证明 full 已入队但 `Screen.refreshFullImp` 零调用；复核 `uimanager.lua` 发现 `_refresh` 遇刷新区域碰撞会将 pending full 与其他 ui/partial 合并后递归 `self:_refresh`，`_home_full_once` 已消费且 depth=0 导致合并后的 full 被再次降级 ui。`repaint.lua` 新增 `night_call_base` 维护 `_night_full_depth` 放行所有进入原始 `_refresh` 的递归调用；TC-326/328 更新并新增碰撞递归回归；lint、定向 26 例、10 包一致性 PASS，tar/zip/filelist 构建可复现并完成飞书/NAS 回拉校验 |
+| 夜间首页↔我的书架整页切换先整屏变白再变黑（v0.8.113） | 已修复待真机复测（v0.8.113） | 16:22 v0.8.112 诊断确认 `to_shelf first`+`shelf_refresh ok` 与返回首页 `HomePaint mode=full` 为预期 full，无异常额外刷新；`repaint.lua` 新增 `home_shelf_transition_mode()`：夜间首页↔书架前 5 次返回 `ui`（GC16 PARTIAL 无白闪），第 6 次周期 `full` 清底，任意真实 full 后计数清零；正文返回首页仍 full；TC-329 静态+运行态 PASS，更新 TC-227/245/276/305/323/327，lint 与定向 32 例 PASS，tar/zip/filelist 可复现并完成飞书/NAS 回拉校验 |
+| 首页返回残缺修复期间累积的猜测性代码（v0.8.104~v0.8.110） | 已清理（v0.8.112） | 删除返回重建新 Home、`_home_return_cleanup` 整内容区补刷、共享 `shelf_page` 镜像、扩展/临时诊断日志、`Screen.refreshFullImp` 监控、`arm_night_full_watch`、legacy 分支与 `direct_full` 兜底；保留 `night_call_base` 碰撞递归 full 放行、动态中继、`resume_render` pending full 保留和夜间漫画换页策略；生产 166 文件 / 40430 行，定向 30 例 PASS |
+| 夜间正文点首页返回后页面下部残缺、旧正文残影（v0.8.111 根因修复；v0.8.112 清理收口） | 已修复并真机确认（v0.8.111，v0.8.112 清理完成） | 15:11 真机诊断 `xread-diag-20261227-151110.xml.zip` 确认 `legacy=false issued=true whole=true seq=3>4`、`seq=4>5`，用户复测不再复现；v0.8.112 清理猜测性重建/补刷/legacy 兜底/共享页码镜像与临时诊断，保留 `night_call_base` 碰撞递归 full 放行与动态中继；生产 40430 行，定向 30 例 PASS，tar/zip/filelist 构建可复现并完成飞书/NAS 回拉校验 |
 | 夜间正文点首页返回后页面下部残缺、旧正文残影（v0.8.110 修复未闭环） | 未闭环（v0.8.110 真机仍复现） | 热更新动态中继修复了旧闭包失联，但 14:44 真机日志 `legacy=false issued=false` 表明 full 仍在 `_refresh` 碰撞递归中被二次降级 ui，由 v0.8.111 继续第二层根因修复 |
 | 夜间正文点首页返回后下部残缺、旧正文残影（v0.8.109 修复未闭环） | 未闭环（v0.8.109 真机仍复现） | 改为返回重建全新 Home 实例后仍出现第二行左下两本缺失及正文残影，证明主因另在热更新 `UIManager._refresh` 旧闭包失联，由 v0.8.110 继续根因修复 |
 | 夜间正文点首页返回后中部控制按钮栏永久缺失、底部最近阅读先残缺后部分恢复（v0.8.108） | 已关闭（v0.8.108） | 真机日志确认 `resume_render` 已入队真实 full，根因改为 v0.8.104 `refreshHomeOnReturn` 增量 `updateHero/updateSection` 图层替换与旧层立即释放；改为 `view:update(..., "page")` 整页重建 + `_mark_dirty("section")` 保留 5 秒补偿，新增 cards/actions/尺寸/入队区域/窗口栈诊断；TC-327 PASS |

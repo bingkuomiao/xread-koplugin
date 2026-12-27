@@ -63,12 +63,12 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                     end
                 end
                 guard(function() SHARED.services.home_ticker.startHomeTicker(self, home) end)
-                Repaint.home_set_dirty(home)
+                Repaint.home_set_dirty(home, nil, Repaint.home_shelf_transition_mode())
                 -- 纯返回只抬回既有首页并重绘，不再延迟整页重建（避免回到首页约 1 秒后又闪一次）。
             else
                 local prev_skip = self._home_skip_skeleton
                 self._home_skip_skeleton = true
-                local ok, err_id, err_text = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
+                local ok, err_id, err_text = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1, Repaint.home_shelf_transition_mode()) end)
                 self._home_skip_skeleton = prev_skip
                 if not ok then
                     logger.warn("xread back to home failed:", tostring(err_id), tostring(err_text))
@@ -85,7 +85,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         title = _("我的书架"),
         page = page,
         layout_mode = shelf_mode,
-        refresh_mode = Repaint.home_transition_mode(),
+        refresh_mode = Repaint.home_shelf_transition_mode(),
         on_select = function(mbook)
             SHARED.services.open_book.openBook(self, mbook._xread_book)
         end,

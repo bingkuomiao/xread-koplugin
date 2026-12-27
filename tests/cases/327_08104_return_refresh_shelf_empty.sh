@@ -24,7 +24,7 @@ assert "Repaint.home_set_dirty(view, nil, mode)" in close, "正文直返首页�
 su = rd("host/shelf_ui")
 assert "refreshHomeOnReturn" not in su, "书架返首页仍在调用重建 API"
 assert 'SHARED.runtime:set("shelf_page"' not in su, "书架返首页仍在写共享页码镜像"
-assert "Repaint.home_set_dirty(home)" in su, "书架返首页未走统一刷新封装"
+assert "Repaint.home_set_dirty(home, nil, Repaint.home_shelf_transition_mode())" in su, "书架返首页未走统一刷新封装"
 bv = rd("book/bookshelf_view")
 assert 'SHARED.runtime:set("shelf_page"' not in bv and 'SHARED.runtime:get("shelf_page")' not in bv, "书架仍依赖已删除的共享页码镜像"
 assert "SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, cached)" in bv, "openShelf 缓存路径未恢复实例页码"

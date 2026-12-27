@@ -34,7 +34,7 @@ function M.setup(env)
         if ok and shown(cur) then return cur end
         return nil
     end
-    api.showHome = function(self, page)
+    api.showHome = function(self, page, refresh_mode)
         local LC = SHARED.services.lifecycle
         local lscope = LC and LC.acquire("home", "home")
         if type(self.hideKindleStatusBar) == "function" then
@@ -240,6 +240,7 @@ function M.setup(env)
         local dev_status = ActivityStatus.device_status()
         local opts = {
             title = _("阅读X"),
+            refresh_mode = refresh_mode,
             account_name = nickname,
             sync_text = sync_text,
             battery_text = dev_status.battery_text,
