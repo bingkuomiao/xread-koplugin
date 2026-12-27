@@ -352,8 +352,7 @@ function M.setup(env)
         local pb, first = {}, (p - 1) * per + 1; for i = first, math.min(#books, first + per - 1) do pb[#pb + 1] = books[i] end
         local layout = Layout.shelf(#pb); local paths = SHARED.services.cover.prepareCovers(self, pb, 1, #pb, layout, true); local hb = self.meta_cache:pickRecent(books, self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")) or books[1]
         if paths[hb] == nil then local ok, hc = Safe.safe(function() return SHARED.services.cover.prepareCovers(self, { hb }, 1, 1, layout, true) end); if ok and type(hc) == "table" then for b, cp in pairs(hc) do paths[b] = cp end end end; view._home_return_cleanup = true
-        view:updateHero(SHARED.services.home.heroInfo(self, hb, paths))
-        view:updateSection({ shelf_books = BookMap.toShelfBooks(pb, paths), shelf_page = p, shelf_pages = pages, shelf_total = #books })
+        view:update({ hero = SHARED.services.home.heroInfo(self, hb, paths), shelf_books = BookMap.toShelfBooks(pb, paths), shelf_page = p, shelf_pages = pages, shelf_total = #books }, "page"); view:_mark_dirty("section")
         return true
     end end
 return M

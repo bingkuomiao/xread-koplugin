@@ -1,9 +1,9 @@
 #!/bin/bash
-# TC-327 0.8.107：返回首页原地刷新 Hero/最近阅读 + 空目录占位进正文可换源 + 书架返回保留原页
+# TC-327 0.8.108：返回首页原地刷新 Hero/最近阅读 + 空目录占位进正文可换源 + 书架返回保留原页
 CASE_ID="327_08104_return_refresh_shelf_empty"
 source "$(dirname "$0")/../lib/common.sh"
 
-case_begin "TC-327 0.8.107 首页返回刷新、空目录占位与书架保页契约"
+case_begin "TC-327 0.8.108 首页返回刷新、空目录占位与书架保页契约"
 
 python3 - "$PLUGIN_SRC" <<'PY'
 import sys
@@ -12,12 +12,14 @@ import xread_contract as C
 plugin = Path(sys.argv[1])
 def rd(key): return C.read_text(key, plugin)
 meta = (plugin / "_meta.lua").read_text()
-assert '"0.8.107"' in meta, "版本号未升级到 0.8.107"
+assert '"0.8.108"' in meta, "版本号未升级到 0.8.108"
 home = rd("home/home_screen")
 for token in ("api.refreshHomeOnReturn = function(self, view, page)", "meta_cache:getShelf(nil)",
-              "BookFilter.filterReadable(books)", "meta_cache:pickRecent(books", "updateHero(",
-              "updateSection({ shelf_books = BookMap.toShelfBooks(pb, paths)", "shelf_pages = pages, shelf_total = #books }"):
-    assert token in home, "首页返回原地刷新契约缺失: " + token
+              "BookFilter.filterReadable(books)", "meta_cache:pickRecent(books",
+              "view:update({ hero = SHARED.services.home.heroInfo(self, hb, paths)",
+              "shelf_books = BookMap.toShelfBooks(pb, paths), shelf_page = p, shelf_pages = pages, shelf_total = #books }, \"page\"); view:_mark_dirty(\"section\")"):
+    assert token in home, "首页返回整页重建契约缺失: " + token
+assert "view:updateHero(" not in home and "view:updateSection(" not in home, "首页返回仍走增量图层替换，会丢失中部控制栏/最近阅读"
 close = rd("quick/close")
 assert "refreshHomeOnReturn(self, view, self._home_shelf_page or 1)" in close, "正文直返首页未触发原地刷新"
 assert "local mode = Repaint.home_transition_mode()" in close and "Repaint.home_set_dirty(view, nil, mode)" in close, "正文直返首页未走日间局部/夜间全刷切换"
@@ -53,7 +55,7 @@ pf = rd("session/prefetch")
 assert "if book and book._xread_empty_catalog then doOpen(); return end" in pf, "空目录占位页未跳过网络等待"
 print("08104_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.107 三项修复静态契约未通过"
+[ "$?" -eq 0 ] || fail "0.8.108 首页返回整页重建静态契约未通过"
 
 LUA_TEST="/tmp/xread_shelf_page_runtime.lua"
 cat > "$LUA_TEST" <<'LUA'

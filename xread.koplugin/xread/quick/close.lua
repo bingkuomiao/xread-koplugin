@@ -499,7 +499,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                     guard(function() SHARED.services.home_ticker.startHomeTicker(self, view) end)
                     local mode = Repaint.home_transition_mode()
                     Repaint.home_set_dirty(view, nil, mode)
-                    logger.info("[XRead][HomePaint] mode=" .. mode .. " reuse=true")
+                    logger.info("[XRead][HomePaint] mode=" .. mode .. " reuse=true" .. " cards=" .. tostring(#(view.opts and view.opts.shelf_books or {})) .. " actions=" .. tostring(#(view.opts and view.opts.home_actions or {})) .. " sw=" .. tostring(view.dimen and view.dimen.w) .. " sh=" .. tostring(view.dimen and view.dimen.h) .. " stack=" .. tostring(#(UIManager._window_stack or {})))
                 end
             end
             if Autotest.enabled() then

@@ -494,7 +494,7 @@ function M.resume_render(gen, mode_override)
     M.arm_home_full(mode)
     M.setDirty("all", mode)
     M.cancel_home_full()
-    perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode)); probe(function() local qm; for _,r in ipairs(UIManager._refresh_stack or {}) do qm=r.mode end; logger.info("[XRead][HomePaint] resume mode="..tostring(mode).." queued="..tostring(qm)) end)
+    perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode)); probe(function() local qs={} for _,r in ipairs(UIManager._refresh_stack or {}) do qs[#qs+1]=tostring(r.mode)..":"..tostring(r.region and (r.region.x..","..r.region.y..","..r.region.w..","..r.region.h) or "all") end; local ws={} for _,w in ipairs(UIManager._window_stack or {}) do ws[#ws+1]=tostring(w.widget and (w.widget.name or w.widget.id or "?")) end; logger.info("[XRead][HomePaint] resume mode="..tostring(mode).." queued="..table.concat(qs,"|").." stack="..table.concat(ws,">")) end)
     return true
 end
 function M.resume_deferred()
