@@ -152,6 +152,14 @@ function InfoPanel:repaint()
     -- 物理刷新仅限这一块；面板外不会跟着闪，e-ink 用 [partial] 清残影。
     Repaint.setDirty(d, Repaint.panel_mode(), rect)
 end
+--- 只刷新某个取值行（异步回填版本号用）：不重绘整个面板。
+function InfoPanel:repaint_row(key)
+    local d = self.dialog
+    if not d or d._miu_closed then return end
+    local w = self.rows[key]
+    local rect = w and Repaint.region_of(w) or nil
+    Repaint.setDirty(d, Repaint.panel_mode(), rect or d._xread_panel_rect)
+end
 --- 关闭面板（幂等）。
 function InfoPanel:close()
     local d = self.dialog

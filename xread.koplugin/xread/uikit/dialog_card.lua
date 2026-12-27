@@ -102,8 +102,9 @@ local GAP_HEAD = 8
 local GAP_MSG_NOTE = 4
 local GAP_BODY = 14
 local BTN_H = 44              -- 触摸目标 ≥44px（Dialog Kit 约束）
-local BTN_PAD_Y = 8           -- 旧第三段高度基准：用于保持弹窗总高不变
+local BTN_PAD_Y = 8           -- 旧第三段高度基准：仅用于遗留 bottom_fill 记法
 local ACTION_H = 56           -- 第三段目标高度（逻辑值；减1px取整误差确保1072屏实测100px）
+local CARD_H = 216            -- 所有带按钮的三段式弹窗统一外框高度（逻辑值），正文在中间槽位垂直居中
 local CARD_RATIO = 0.72
 local CARD_MAX = 560
 local GAP_TOP = 0.04
@@ -118,9 +119,10 @@ local C_FG = Blitbuffer.COLOR_BLACK
 local C_LINE = Blitbuffer.COLOR_BLACK
 local C_LINE_SUB = Blitbuffer.COLOR_LIGHT_GRAY
 function M.metrics()
-    local sw = Screen:getWidth()
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
     return {
         card_w = math.min(math.floor(sw * CARD_RATIO), Screen:scaleBySize(CARD_MAX)),
+        card_h = math.min(Screen:scaleBySize(CARD_H), math.floor(sh * 0.42)),
         pad = Screen:scaleBySize(PAD),
         border = Size and Size.border.window or Screen:scaleBySize(2),
         top_ratio = GAP_TOP,
@@ -149,7 +151,7 @@ local Card = InputContainer:extend{
     left_align = false,
     top_ratio = nil,
     -- 多阶段弹窗在「检查中有 note → 结果显示无 note → 确认又有 note」间切换时，
-    -- 正文高度不再随 note 有无变化，卡片矩形/落点保持完全一致，避免 e-ink 重影。
+    -- 统一外框高度本身已为说明行留好固定槽位；reserve_note 保留为兼容字段。
     reserve_note = false,
     _xread_owned = true,
     _xread_transient = true,
@@ -168,6 +170,7 @@ function Card:init()
     self.inner_w = m.card_w - m.pad * 2
     self.btn_h = m.btn_h
     self.div_h = m.div_h
+    self._fixed_h = nil
     self:_build()
     self.ges_events = {}
     if Device:hasKeys() then
@@ -175,12 +178,8 @@ function Card:init()
     end
     M.track(self)
 end
-function Card:_build()
-    local m = self._m
+function Card:_makeHeader()
     local inner_w = self.inner_w
-    local face_body = Font:getFace("cfont", FACE_BODY)
-    local face_msg = Font:getFace("cfont", FACE_MSG)
-    local face_note = Font:getFace("cfont", FACE_NOTE)
     local header = VerticalGroup:new{ align = "center" }
     local close_w = UICommon.closeButtonSize()
     local has_title = self.title and self.title ~= ""
@@ -204,7 +203,13 @@ function Card:_build()
     elseif self.show_close then
         header[#header + 1] = VerticalSpan:new{ width = close_w }
     end
-    local header_h = header:getSize().h
+    return header, header:getSize().h, close_w, has_title
+end
+function Card:_makeBody()
+    local inner_w = self.inner_w
+    local face_body = Font:getFace("cfont", FACE_BODY)
+    local face_msg = Font:getFace("cfont", FACE_MSG)
+    local face_note = Font:getFace("cfont", FACE_NOTE)
     local body = VerticalGroup:new{ align = self.left_align and "left" or "center" }
     local function addLines(str, face, bold, fgcolor)
         local lines = CardText.wrapText(str, face, inner_w)
@@ -224,7 +229,7 @@ function Card:_build()
     end
     local note_reserve = 0
     if self.reserve_note and not (self.note and self.note ~= "") then
-        -- 没有 note 的阶段保留同样总高度，但把预留空白上下均分，保证可见主文案垂直居中。
+        -- 兼容预留说明行高度（固定高度布局下仍让提示文字在说明行区域居中）。
         local note_probe = TextWidget:new{ text = " ", face = face_note, max_width = inner_w }
         note_reserve = Screen:scaleBySize(GAP_MSG_NOTE) + note_probe:getSize().h
         body[#body + 1] = VerticalSpan:new{ width = math.floor(note_reserve / 2) }
@@ -243,13 +248,15 @@ function Card:_build()
     if self.status_line and self.status_line ~= "" then
         body[#body + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }
         body[#body + 1] = Divider:new{
-            width = inner_w, height = self.div_h,
+            width = inner_w, height = self.div_h, color = C_LINE,
             x_off = -self.pad, x_ext = self.pad * 2,
         }
         body[#body + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_MSG_NOTE) }
         addLines(self.status_line, face_body, false)
     end
-    local body_h = body:getSize().h
+    return body, body:getSize().h
+end
+function Card:_makeActions(action_h)
     local n_btn = self.buttons and #self.buttons or 0
     self._n_btn = n_btn
     self._action_gap = 0
@@ -259,118 +266,166 @@ function Card:_build()
     self._btn_widgets = nil
     self._action_h = nil
     self._btn_center_y = nil
-    local btn_pad = Screen:scaleBySize(BTN_PAD_Y)
-    local old_action_h = self.btn_h + btn_pad * 2
-    local action_h = n_btn > 0 and (Screen:scaleBySize(ACTION_H) - 1) or 0
-    local delta = n_btn > 0 and math.max(0, old_action_h - action_h) or 0
-    local bottom_fill = n_btn > 0 and math.max(0, self.pad * 2 - btn_pad * 2) or 0
-    local body_top, body_bottom = 0, 0
-    if n_btn > 0 then
-        local region_h = bottom_fill + body_h + delta
-        if has_title then region_h = region_h + Screen:scaleBySize(GAP_BODY) end
-        body_top = math.floor((region_h - body_h) / 2)
-        body_bottom = region_h - body_h - body_top
-    else
-        body_top = has_title and Screen:scaleBySize(GAP_BODY) or 0
-        body_bottom = self.pad
+    if n_btn <= 0 then return nil end
+    local m = self._m
+    local action_w = self.card_w
+    self._action_h = action_h
+    local row = HorizontalGroup:new{ align = "center" }
+    local bw = math.max(1, math.floor(action_w / n_btn))
+    self._bw = bw
+    self._btn_widgets = {}
+    local widths = {}
+    local row_w = 0
+    for i = 1, n_btn do
+        local btn = self.buttons[i]
+        local w = (i == n_btn)
+            and math.max(1, action_w - bw * (n_btn - 1))
+            or bw
+        widths[i] = w
+        row_w = row_w + w
+        local corner = (n_btn == 1) and "both"
+            or (i == 1 and "left" or (i == n_btn and "right" or "none"))
+        local cb = CardButton:new{
+            text = btn.text,
+            width = w,
+            height = action_h,
+            bold = btn.bold == true or n_btn == 1,
+            corner = corner,
+            corner_radius = math.max(0, m.radius - m.border),
+            host = self,
+            immediate = btn.immediate == true,
+            callback = function()
+                if btn.callback then Safe.safe(btn.callback) end
+                if btn.close_on_tap ~= false then
+                    self:close()
+                    if btn.immediate then UIManager:forceRePaint() end
+                end
+            end,
+        }
+        -- CardButton 的 self._tw 在 CenterContainer 内做垂直/水平居中。
+        row[#row + 1] = cb
+        self._btn_widgets[i] = cb
     end
-    local content = VerticalGroup:new{ align = self.left_align and "left" or "center" }
-    if header_h > 0 then content[#content + 1] = header end
-    if body_top > 0 then content[#content + 1] = VerticalSpan:new{ width = body_top } end
-    if body_h > 0 then content[#content + 1] = body end
-    local content_h = content:getSize().h
-    self._content_h = content_h
-    local holder = CenterContainer:new{
-        dimen = Geom:new{ w = inner_w, h = content_h }, content,
+    self._btn_widths = widths
+    self._btn_row_w = row_w
+    self._btn_row_x = 0
+    local buttons_area = OverlapGroup:new{
+        dimen = Geom:new{ w = action_w, h = action_h },
+        allow_mirroring = false, row,
     }
+    for i = 1, n_btn - 1 do
+        local vl = Divider:new{ width = self.div_h, height = action_h, color = C_LINE }
+        local center = bw * i
+        vl.overlap_offset = { math.max(0, center - math.floor(self.div_h / 2)), 0 }
+        buttons_area[#buttons_area + 1] = vl
+    end
+    local actions = VerticalGroup:new{ align = "left" }
+    actions[#actions + 1] = Divider:new{
+        width = action_w, height = self.div_h, color = C_LINE,
+    }
+    actions[#actions + 1] = buttons_area
+    return actions
+end
+function Card:_makeTopBlock(header, header_h, body, body_h, body_area_h, has_title, n_btn, close_w)
+    local m = self._m
+    local inner_w = self.inner_w
+    local column = VerticalGroup:new{ align = "center" }
+    if header_h > 0 then column[#column + 1] = header end
+    if n_btn > 0 or self._fixed_h then
+        local holder = CenterContainer:new{
+            dimen = Geom:new{ w = inner_w, h = math.max(1, body_area_h) },
+            body,
+        }
+        column[#column + 1] = holder
+        self._body_holder = holder
+    else
+        if has_title and body_h > 0 then
+            column[#column + 1] = VerticalSpan:new{ width = Screen:scaleBySize(GAP_BODY) }
+        end
+        if body_h > 0 then column[#column + 1] = body end
+        self._body_holder = nil
+    end
+    local column_h = column:getSize().h
     local top_layered
     if self.show_close then
         local close_mark = UICommon.closeButtonAtEdge(function() self:close() end, 0)
         top_layered = OverlapGroup:new{
-            dimen = Geom:new{ w = inner_w, h = content_h },
+            dimen = Geom:new{ w = inner_w, h = column_h },
             allow_mirroring = false,
-            holder,
+            column,
             RightContainer:new{
                 dimen = Geom:new{ w = inner_w, h = close_w }, close_mark,
             },
         }
     else
         top_layered = OverlapGroup:new{
-            dimen = Geom:new{ w = inner_w, h = content_h },
-            allow_mirroring = false, holder,
+            dimen = Geom:new{ w = inner_w, h = column_h },
+            allow_mirroring = false, column,
         }
     end
     local top_block = FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0,
         padding_left = m.pad, padding_right = m.pad,
-        padding_top = m.pad, padding_bottom = body_bottom,
+        padding_top = m.pad, padding_bottom = (n_btn > 0 and 0 or m.pad),
         top_layered,
     }
-    local action_block
+    return top_block, column_h
+end
+function Card:_build()
+    local m = self._m
+    local inner_w = self.inner_w
+    local header, header_h, close_w, has_title = self:_makeHeader()
+    local body, body_h = self:_makeBody()
+    local n_btn = self.buttons and #self.buttons or 0
+    local old_action_h = self.btn_h + Screen:scaleBySize(BTN_PAD_Y) * 2
+    local action_h = n_btn > 0 and (Screen:scaleBySize(ACTION_H) - 1) or 0
+    -- 旧版第三段压低后通过 bottom_fill 回填总高度；固定高度布局改由正文槽位均分居中，
+    -- 这里保留计算仅用于外框高度兼容推导。
+    local bottom_fill = n_btn > 0 and math.max(0, self.pad * 2 - Screen:scaleBySize(BTN_PAD_Y) * 2) or 0
+    _ = old_action_h + bottom_fill
+    if n_btn > 0 and not self._fixed_h then self._fixed_h = m.card_h end
+    local fixed_h = self._fixed_h
+    local body_area_h
     if n_btn > 0 then
-        local action_w = self.card_w
-        self._action_h = action_h
-        self._action_top = m.pad + content_h + body_bottom
-        local row = HorizontalGroup:new{ align = "center" }
-        local bw = math.max(1, math.floor(action_w / n_btn))
-        self._bw = bw
-        self._btn_widgets = {}
-        local widths = {}
-        local row_w = 0
-        for i = 1, n_btn do
-            local btn = self.buttons[i]
-            local w = (i == n_btn)
-                and math.max(1, action_w - bw * (n_btn - 1))
-                or bw
-            widths[i] = w
-            row_w = row_w + w
-            local corner = (n_btn == 1) and "both"
-                or (i == 1 and "left" or (i == n_btn and "right" or "none"))
-            local cb = CardButton:new{
-                text = btn.text,
-                width = w,
-                height = action_h,
-                bold = btn.bold == true or n_btn == 1,
-                corner = corner,
-                corner_radius = math.max(0, m.radius - m.border),
-                host = self,
-                immediate = btn.immediate == true,
-                callback = function()
-                    if btn.callback then Safe.safe(btn.callback) end
-                    if btn.close_on_tap ~= false then
-                        self:close()
-                        if btn.immediate then UIManager:forceRePaint() end
-                    end
-                end,
-            }
-            row[#row + 1] = cb
-            self._btn_widgets[i] = cb
-        end
-        self._btn_widths = widths
-        self._btn_row_w = row_w
-        self._btn_row_x = 0
-        local buttons_area = OverlapGroup:new{
-            dimen = Geom:new{ w = action_w, h = action_h },
-            allow_mirroring = false, row,
-        }
-        for i = 1, n_btn - 1 do
-            local vl = Divider:new{ width = self.div_h, height = action_h }
-            local center = bw * i
-            vl.overlap_offset = { math.max(0, center - math.floor(self.div_h / 2)), 0 }
-            buttons_area[#buttons_area + 1] = vl
-        end
-        local actions = VerticalGroup:new{ align = "left" }
-        actions[#actions + 1] = Divider:new{
-            width = action_w, height = self.div_h,
-        }
-        actions[#actions + 1] = buttons_area
-        action_block = actions
-        self._btn_center_y = m.border + self._action_top + self.div_h
-            + math.floor(action_h / 2)
+        local base_body = fixed_h - m.border * 2 - m.pad - header_h - self.div_h - action_h
+        if base_body < 1 then base_body = 1 end
+        self._base_body_area_h = base_body
+        body_area_h = math.max(base_body, body_h)
+        fixed_h = fixed_h + (body_area_h - base_body)
+        self._fixed_h = fixed_h
+    elseif fixed_h then
+        local base_body = fixed_h - m.border * 2 - m.pad * 2 - header_h
+        if base_body < 1 then base_body = 1 end
+        self._base_body_area_h = base_body
+        body_area_h = math.max(base_body, body_h)
+        fixed_h = fixed_h + (body_area_h - base_body)
+        self._fixed_h = fixed_h
+    else
+        self._base_body_area_h = nil
+        body_area_h = body_h
+    end
+    local action_block = self:_makeActions(action_h)
+    local top_block = self:_makeTopBlock(header, header_h, body, body_h, body_area_h, has_title, n_btn, close_w)
+    local content_h = header_h + (n_btn > 0 and body_area_h or 0)
+    if n_btn <= 0 and not self._fixed_h then
+        content_h = top_block:getSize().h - m.pad
+    end
+    self._header_h = header_h
+    self._body = body
+    self._body_h = body_h
+    self._body_area_h = body_area_h
+    self._has_title = has_title
+    self._top_block = top_block
+    self._action_block = action_block
+    self._content_h = content_h
+    self._action_top = m.pad + content_h
+    if n_btn > 0 and action_block then
+        self._btn_center_y = m.border + self._action_top + self.div_h + math.floor(action_h / 2)
     end
     local body_root = VerticalGroup:new{ align = "left" }
     body_root[#body_root + 1] = top_block
     if action_block then body_root[#body_root + 1] = action_block end
+    self._body_root = body_root
     local card = FrameContainer:new{
         bordersize = m.border, color = C_LINE,
         background = C_BG, radius = m.radius,
@@ -424,10 +479,55 @@ function Card:_redrawAfterRebuild(old_h, old_rect, mode)
     -- 新卡片多出的上下边缘会留在屏上（升级弹窗/检查更新残影）。
     self._xread_refresh_region = self._card_rect
 end
+function Card:_clipRegion(x, y, w, h)
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+    local x1, y1 = math.max(0, math.floor(x)), math.max(0, math.floor(y))
+    local x2 = math.min(sw, math.ceil(x + w))
+    local y2 = math.min(sh, math.ceil(y + h))
+    if x2 <= x1 or y2 <= y1 then return nil end
+    return Geom:new{ x = x1, y = y1, w = x2 - x1, h = y2 - y1 }
+end
+function Card:_bodyRegion()
+    local r, m = self._card_rect, self._m
+    if not r then return nil end
+    return self:_clipRegion(r.x + m.border, r.y + m.border + m.pad + self._header_h,
+        self.card_w, self._body_area_h)
+end
+function Card:_actionRegion()
+    local r, m = self._card_rect, self._m
+    if not r or not self._action_block then return nil end
+    return self:_clipRegion(r.x + m.border, r.y + m.border + self._action_top,
+        self.card_w, self.div_h + self._action_h)
+end
+function Card:_replaceBodyInPlace(new_body, new_body_h)
+    if not self._body_holder then return false end
+    if new_body_h > self._base_body_area_h then return false end
+    self._body_holder[1] = new_body
+    self._body = new_body
+    self._body_h = new_body_h
+    return true
+end
+function Card:_rebuildActionInPlace(action_h)
+    if not self._body_root then return false end
+    local old_action = self._action_block
+    local new_action = self:_makeActions(action_h)
+    if not new_action then return false end
+    if old_action then
+        self._body_root[2] = new_action
+    else
+        self._body_root[2] = new_action
+    end
+    self._action_block = new_action
+    local m = self._m
+    self._btn_center_y = m.border + self._action_top + self.div_h + math.floor(action_h / 2)
+    return true
+end
 function Card:setContent(opts)
     opts = opts or {}
     local old_h = self._card_h
     local old_rect = self._card_rect
+    local old_title, old_show_close = self.title, self.show_close
+    local old_msg, old_text, old_note, old_status = self.msg, self.text, self.note, self.status_line
     if opts.title ~= nil then self.title = tostring(opts.title) end
     if opts.msg ~= nil then
         self.msg, self.text = opts.msg, nil
@@ -436,11 +536,52 @@ function Card:setContent(opts)
     end
     if opts.keep_note ~= true then self.note = opts.note end
     if opts.keep_status_line ~= true then self.status_line = opts.status_line end
+    local buttons_touched = false
     if opts.buttons ~= nil or opts.hide_buttons then
+        buttons_touched = true
         self.buttons = opts.hide_buttons and nil or opts.buttons
     end
     if opts.show_close ~= nil then self.show_close = opts.show_close end
     self._button_pressed = false
+    local body_changed = old_msg ~= self.msg or old_text ~= self.text
+        or old_note ~= self.note or old_status ~= self.status_line
+    local header_changed = tostring(old_title or "") ~= tostring(self.title or "")
+        or old_show_close ~= self.show_close
+    local n_btn = self.buttons and #self.buttons or 0
+    local can_inplace = not header_changed and self._fixed_h ~= nil
+        and self._card_h == self._fixed_h and self._action_block ~= nil and n_btn > 0
+    if can_inplace then
+        local changed_body, changed_action = false, false
+        if body_changed then
+            local new_body, new_body_h = self:_makeBody()
+            if not self:_replaceBodyInPlace(new_body, new_body_h) then
+                can_inplace = false
+            else
+                changed_body = true
+            end
+        end
+        if can_inplace and buttons_touched then
+            local action_h = Screen:scaleBySize(ACTION_H) - 1
+            if not self:_rebuildActionInPlace(action_h) then
+                can_inplace = false
+            else
+                changed_action = true
+            end
+        end
+        if can_inplace then
+            local region
+            if changed_body then region = self:_bodyRegion() end
+            if changed_action then
+                local ar = self:_actionRegion()
+                region = region and ar and region:combine(ar) or ar or region
+            end
+            if region then
+                Repaint.setDirty(self, "ui", region)
+            end
+            self._xread_refresh_region = self._card_rect
+            return self
+        end
+    end
     self:_build()
     self:_redrawAfterRebuild(old_h, old_rect, Repaint.panel_mode())
     return self
@@ -451,11 +592,22 @@ function Card:setText(msg, note)
     self.msg = msg
     self.note = note
     self.text = nil
-    self:_build()
+    local new_body, new_body_h = self:_makeBody()
+    local inplace = self._fixed_h ~= nil and self._card_h == self._fixed_h
+        and self:_replaceBodyInPlace(new_body, new_body_h)
+    if not inplace then
+        self:_build()
+    end
     -- 进度数字高频刷新保持 ui 省刷新；若换行/换说明导致卡片高度变化，仍按面板清底，
     -- 避免缩小/长高后的旧文字留在底部（与 setContent/hideButtons 同一套残影风险）。
     local mode = (self._card_h ~= old_h) and Repaint.panel_mode() or "ui"
-    self:_redrawAfterRebuild(old_h, old_rect, mode)
+    if inplace then
+        local region = self:_bodyRegion()
+        if region then Repaint.setDirty(self, mode, region) end
+        self._xread_refresh_region = self._card_rect
+    else
+        self:_redrawAfterRebuild(old_h, old_rect, mode)
+    end
     return self
 end
 function Card:buttonCenter(i)
@@ -468,6 +620,7 @@ function Card:hideButtons()
     if not self.buttons or #self.buttons == 0 then return end
     local old_h = self._card_h
     local old_rect = self._card_rect
+    self._fixed_h = self._fixed_h or self._card_h
     self.buttons = nil
     self:_build()
     self:_redrawAfterRebuild(old_h, old_rect, Repaint.panel_mode())

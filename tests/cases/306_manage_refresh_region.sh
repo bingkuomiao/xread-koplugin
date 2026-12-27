@@ -21,13 +21,19 @@ test = read_text("menus/test", root)
 assert "local function paint(region)" in test, "测试管理 paint 未接收局部 region"
 assert "Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect)" in test, \
     "测试管理未把 region 传给 setDirty"
+assert "local function setStatus(text)" in test and "return region" in test, \
+    "setStatus 未返回局部刷新区域"
+assert "local h_changed = math.abs(old_h - sz.h) > 0.5" in test, "状态行改高未进入局部高度变化分支"
+assert "force_panel" not in test and "paint()\n" not in test, \
+    "维护管理状态刷新仍会退回整面板 paint()"
 for token in ("Repaint.region_of(level_btns[1], level_btns[2], level_btns[3], level_box)",
-              "Repaint.region_of(test_btn, status_box)",
+              "paint_with(Repaint.region_of(test_btn), sr)",
+              "paint_with(Repaint.region_of(log_btn), sr)",
               "Repaint.region_of(open_btn)",
-              "Repaint.region_of(diag_btn, status_box, backend_box)",
-              "Repaint.region_of(log_btn, status_box)"):
+              "Repaint.region_of(diag_btn, status_box, backend_box)"):
     assert token in test, "测试管理按钮刷新缺少区域: %s" % token
-assert "force_panel = true" in test, "状态行改高未回退面板区域刷新"
+assert 'Repaint.close(dialog, "defer")' in test, \
+    "导出首次出现后端日志地址重开面板未走 defer 合并刷新"
 
 cache = read_text("menus/cache", root)
 assert "local function refreshDialog(region)" in cache and \
@@ -55,6 +61,11 @@ about = read_text("menus/update_about", root)
 assert "close_and(function() SHARED.services.update.checkForUpdateInteractive(self) end)" not in about, \
     "检查更新仍先关闭关于本机整页再打开弹窗"
 assert "SHARED.services.update.checkForUpdateInteractive(self)" in about, "检查更新入口缺失"
+assert 'panel:repaint_row("server")' in about and "panel:repaint()" not in about, \
+    "关于本机异步回填后端版本仍整面板重绘"
+info = read_text("panels/info_panel", root)
+assert "function InfoPanel:repaint_row(key)" in info and "Repaint.region_of(w)" in info, \
+    "InfoPanel 缺少取值行局部刷新入口"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("uikit/repaint", "menus/test", "menus/cache",

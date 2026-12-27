@@ -2658,9 +2658,11 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
             end)
         elseif flow == "update_dialog_fixed" then
             -- 0.7.95：检查更新三阶段（检查中/最新结果/新版本确认）共用同一张固定尺寸卡片。
-            UIManager:scheduleIn(3, function()
+            UIManager:scheduleIn(3.5, function()
                 local MessageBox = require("xread.panels.message_box")
                 local Overlay = require("xread.uikit.overlay")
+                MessageBox.close()
+                UIManager:scheduleIn(0.5, function()
                 local box = MessageBox.show{
                     title = "检查更新",
                     msg = "正在检查更新…",
@@ -2669,6 +2671,12 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
                     dismissable = true,
                     buttons = { { text = "取消" } },
                 }
+                if not box then
+                    mark("update_fixed box_nil=1")
+                    mark("flow=update_dialog_fixed done")
+                    UIManager:quit()
+                    return
+                end
                 local h1, y1 = box._card_h, box._card_rect and box._card_rect.y
                 local w1 = box._card_w
                 UIManager:scheduleIn(0.5, function()
@@ -2701,6 +2709,84 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
                             UIManager:quit()
                         end)
                     end)
+                end)
+                end)
+            end)
+        elseif flow == "dialog_unified_feedback" then
+            -- 0.8.115：所有三段式弹窗尺寸一致、中间内容垂直居中，setContent 原地只换正文/按钮槽位。
+            UIManager:scheduleIn(4.5, function()
+                local MessageBox = require("xread.panels.message_box")
+                MessageBox.close()
+                UIManager:scheduleIn(0.5, function()
+                local function centerDiff(box)
+                    local holder, body = box._body_holder, box._body
+                    if not (holder and body and holder.dimen) then return -1 end
+                    local hh = holder.dimen.h or 0
+                    local ok, bs = pcall(function() return body:getSize() end)
+                    if not ok or not bs then return -1 end
+                    local bh = bs.h or 0
+                    if hh <= 0 or bh <= 0 or bh > hh then return 999 end
+                    -- CenterContainer 将正文画在槽位内 (hh - bh)/2 处，左右余量差即垂直居中偏差。
+                    local top_gap = math.floor((hh - bh) / 2)
+                    local bottom_gap = hh - bh - top_gap
+                    return math.abs(top_gap - bottom_gap)
+                end
+                local box1 = MessageBox.show{
+                    title = "检查更新",
+                    msg = "正在检查更新…",
+                    note = "正在连接更新服务，请稍候。",
+                    reserve_note = true,
+                    dismissable = true,
+                    buttons = { { text = "取消" } },
+                }
+                if not box1 then
+                    mark("dialog_unified box1_nil=1")
+                    mark("flow=dialog_unified_feedback done")
+                    UIManager:quit()
+                    return
+                end
+                UIManager:scheduleIn(0.45, function()
+                    local frame1, holder1 = box1._card_frame, box1._body_holder
+                    local w1, h1 = box1._card_w, box1._card_h
+                    local y1 = box1._card_rect and box1._card_rect.y
+                    local cd1 = centerDiff(box1)
+                    box1:setContent{
+                        title = "检查更新",
+                        msg = "当前 0.8.115 已是最新版本",
+                        note = nil,
+                        buttons = { { text = "知道了", bold = true } },
+                    }
+                    UIManager:scheduleIn(0.45, function()
+                        local same_frame = box1._card_frame == frame1
+                        local same_holder = box1._body_holder == holder1
+                        local w2, h2 = box1._card_w, box1._card_h
+                        local y2 = box1._card_rect and box1._card_rect.y
+                        local cd2 = centerDiff(box1)
+                        box1:close()
+                        UIManager:scheduleIn(0.45, function()
+                            local box2 = MessageBox.show{
+                                title = "缓存书籍",
+                                msg = "让服务器缓存《三国之蜀汉我做主》？",
+                                note = "缓存后阅读秒开，失败会提示。",
+                                dismissable = true,
+                                buttons = { { text = "取消" }, { text = "缓存", bold = true } },
+                            }
+                            UIManager:scheduleIn(0.45, function()
+                                local w3, h3 = box2._card_w, box2._card_h
+                                local y3 = box2._card_rect and box2._card_rect.y
+                                local cd3 = centerDiff(box2)
+                                mark(string.format(
+                                    "dialog_unified h=%d/%d/%d w=%d/%d/%d y=%s/%s/%s frame_reuse=%s holder_reuse=%s center=%d/%d/%d",
+                                    h1 or -1, h2 or -1, h3 or -1, w1 or -1, w2 or -1, w3 or -1,
+                                    tostring(y1), tostring(y2), tostring(y3),
+                                    tostring(same_frame), tostring(same_holder), cd1, cd2, cd3))
+                                box2:close()
+                                mark("flow=dialog_unified_feedback done")
+                                UIManager:quit()
+                            end)
+                        end)
+                    end)
+                end)
                 end)
             end)
         elseif flow == "shelf_sync_live" then

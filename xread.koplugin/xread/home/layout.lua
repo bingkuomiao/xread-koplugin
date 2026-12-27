@@ -291,6 +291,7 @@ if build_static then
     else
         self:_add(children, x, y, Cards.welcome_card(hero_w, available_h, self.opts.on_empty_account))
     end
+    self._hero_dimen = Geom:new{x = x, y = y, w = hero_w, h = available_h}
     self:_build_dashboard(children, dashboard_x, y, dashboard_w, available_h, gap,
         UiScale.dp(66, 58, 90), .32, 2)
 end
@@ -374,6 +375,7 @@ if y + hero_h < bottom then
         else
             self:_add(children, x, y, Cards.welcome_card(hero_w, hero_h, self.opts.on_empty_account))
         end
+        self._hero_dimen = Geom:new{x = x, y = y, w = hero_w, h = hero_h}
         self:_build_dashboard(children, dashboard_x, y, dashboard_w, hero_h, gap,
             UiScale.dp(68, 60, 92), .29, 1)
     end

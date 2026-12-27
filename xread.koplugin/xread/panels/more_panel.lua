@@ -225,8 +225,8 @@ function api.showMoreListPanel(self, title, items, opts)
         rows[#rows + 1] = row
         if item.key then rows_map[item.key] = row end
         if inset_rows then
-            rows[#rows + 1] = MenuBuilder.divider(inner_w, row_inset, row_inset)
             if idx < #items then
+                rows[#rows + 1] = MenuBuilder.divider(inner_w, row_inset, row_inset)
                 rows[#rows + 1] = HorizontalSpan:new{ width = gap }
             end
         elseif idx < #items then
@@ -307,6 +307,8 @@ function api.showMoreListPanel(self, title, items, opts)
         -- 0.8.98：白天也取消贴边「更多」的全屏压暗（居中弹窗仍压暗），
         -- 只重绘面板区域，刷新面积约减半；夜间仍由 Modal 走夜间高保真局刷。
         dim_backdrop = not flush,
+        -- 面板下边沿补一条整宽黑色边线（与 KOReader 原生系统管理菜单一致）。
+        bottom_rule = flush,
     }
     dialog._owner = self
     self._more_panel_view = dialog

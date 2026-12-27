@@ -42,10 +42,24 @@ function M.setup(env)
         local backend_tw, backend_box
         local level_btns = {}
         local level_box
-        local force_panel = false
+        local function rect_copy(w)
+            local d = w and (w._screen_rect or w.dimen)
+            if type(d) == "table" and d.x and d.y and d.w and d.h and d.w > 0 and d.h > 0 then
+                return Geom:new{ x = math.floor(d.x), y = math.floor(d.y),
+                    w = math.ceil(d.w), h = math.ceil(d.h) }
+            end
+        end
+        local function region_union(a, b)
+            if not a then return b end
+            if not b then return a end
+            local x1 = math.min(a.x, b.x)
+            local y1 = math.min(a.y, b.y)
+            local x2 = math.max(a.x + a.w, b.x + b.w)
+            local y2 = math.max(a.y + a.h, b.y + b.h)
+            return Geom:new{ x = x1, y = y1, w = math.max(1, x2 - x1), h = math.max(1, y2 - y1) }
+        end
         local function paint(region)
             if dialog and not dialog._closed then
-                if force_panel then region = dialog._xread_panel_rect; force_panel = false end
                 Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect)
             end
         end
@@ -57,23 +71,45 @@ function M.setup(env)
                 tw:getSize()
             end)
         end
+        -- 改状态行文字并返回需要刷新的局部区域；调用方与按钮区域合并后一次 paint。
+        -- 高度不变只刷状态文本行；确实换行导致下方控件位移时，才刷「状态行顶部到面板
+        -- 底边」的底部条带，绝不退回整面板刷新。
         local function setStatus(text)
+            local old_rect = rect_copy(status_box)
             setText(status_tw, text)
+            local region
             if status_tw and status_box then
                 local ok, sz = Safe.safe(function() return status_tw:getSize() end)
                 if ok and sz and sz.h and sz.h > 0 then
-                    if status_box.dimen and math.abs((status_box.dimen.h or 0) - sz.h) > 0.5 then force_panel = true end
+                    local old_h = (status_box.dimen and status_box.dimen.h) or 0
+                    local h_changed = math.abs(old_h - sz.h) > 0.5
                     status_box.dimen.h = sz.h
                     if body_rows then
                         Safe.safe(function() body_rows:resetLayout() end)
                     end
-                    if box and type(box.resetLayout) == "function" then
-                        Safe.safe(function() box:resetLayout() end)
+                    if h_changed then
+                        local pr = dialog and dialog._xread_panel_rect
+                        if pr and old_rect then
+                            local top = math.max(pr.y, old_rect.y - 2)
+                            region = Geom:new{ x = pr.x, y = top, w = pr.w, h = math.max(1, pr.y + pr.h - top) }
+                        else
+                            region = Repaint.region_of(status_box, level_box, backend_box)
+                        end
                     else
-                        paint()
+                        region = Repaint.region_of(status_box)
                     end
                 end
             end
+            if not region then region = Repaint.region_of(status_box, level_box, backend_box) end
+            if old_rect then
+                region = region_union(region, Geom:new{ x = old_rect.x - 2, y = old_rect.y - 2,
+                    w = old_rect.w + 4, h = old_rect.h + 4 })
+            end
+            return region
+        end
+        local function paint_with(base_region, extra_region)
+            local region = region_union(base_region, extra_region)
+            if region then paint(region) else paint() end
         end
         local function setLevelText(text) setText(level_tw, text) end
         local LEVEL_STATUS = {
@@ -103,8 +139,8 @@ function M.setup(env)
                 test_gen = test_gen + 1
                 test_btn:setActive(false)
                 test_btn:setText(_("测试"))
-                setStatus(_("已取消本次测试。"))
-                paint(Repaint.region_of(test_btn, status_box))
+                local sr = setStatus(_("已取消本次测试。"))
+                paint_with(Repaint.region_of(test_btn), sr)
                 return
             end
             test_running = true
@@ -112,8 +148,8 @@ function M.setup(env)
             local gen = test_gen
             test_btn:setActive(true)
             test_btn:setText(_("测试中…"))
-            setStatus(T(_("正在检测 %1 …"), display_address(Shared.services.backend.backendAddress(self))))
-            paint(Repaint.region_of(test_btn, status_box))
+            local sr = setStatus(T(_("正在检测 %1 …"), display_address(Shared.services.backend.backendAddress(self))))
+            paint_with(Repaint.region_of(test_btn), sr)
             Shared.services.backend.testConnection(self, {
                 quiet = true,
                 on_result = function(ok, short)
@@ -121,8 +157,8 @@ function M.setup(env)
                     test_running = false
                     test_btn:setActive(false)
                     test_btn:setText(_("测试"))
-                    setStatus(short or (ok and _("已连接") or _("连接失败")))
-                    paint(Repaint.region_of(test_btn, status_box))
+                    local sr2 = setStatus(short or (ok and _("已连接") or _("连接失败")))
+                    paint_with(Repaint.region_of(test_btn), sr2)
                 end,
             })
         end
@@ -178,25 +214,25 @@ function M.setup(env)
         local diag_btn
         local backend_url_shown = ""
         local wrapFixedLines   -- 前向声明：finish() 原地更新后端地址行时也要用
-        local function exportPaint()
-            paint(Repaint.region_of(diag_btn, status_box, backend_box))
+        local function exportPaint(extra_region)
+            paint_with(Repaint.region_of(diag_btn, status_box, backend_box), extra_region)
         end
         local function exportDiag()
             if diag_btn._busy then return end
             diag_btn._busy = true
             diag_btn:setActive(true)
             diag_btn:setText(_("打包中…"))
-            setStatus(_("正在打包诊断信息…"))
-            exportPaint()
+            local sr = setStatus(_("正在打包诊断信息…"))
+            exportPaint(sr)
             self._diag_export_result = nil
             local ok_d, D = Safe.probe(require, "xread.core.diag")
             if not ok_d or not D then
                 diag_btn._busy = false
                 diag_btn:setActive(false)
                 diag_btn:setText(_("导出"))
-                setStatus(_("诊断模块加载失败"))
+                local sr_err = setStatus(_("诊断模块加载失败"))
                 self._diag_export_result = { ok = false, msg = _("诊断模块加载失败") }
-                exportPaint()
+                exportPaint(sr_err)
                 return
             end
             local function finish(path, up_ok, up_msg, up_target, pack_err)
@@ -207,8 +243,8 @@ function M.setup(env)
                     local msg = tostring(pack_err or _("未知错误"))
                     self._test_status = T(_("打包失败：%1"), msg)
                     self._diag_export_result = { ok = false, msg = msg }
-                    setStatus(self._test_status)
-                    exportPaint()
+                    local sr_fail = setStatus(self._test_status)
+                    exportPaint(sr_fail)
                     return
                 end
                 if up_ok then
@@ -232,20 +268,21 @@ function M.setup(env)
                 if need_reopen then
                     backend_url_shown = new_url
                     Safe.safe(function()
-                        if dialog and not dialog._closed and type(dialog.close) == "function" then
-                            dialog:close()
+                        if dialog and not dialog._closed then
+                            if LC and dialog_scope then LC.close(dialog_scope, "dialog_close") end
+                            Repaint.close(dialog, "defer")
                         end
                     end)
                     MenuEntries.showTestManage(self)
                 else
-                    setStatus(self._test_status)
+                    local sr_done = setStatus(self._test_status)
                     if panel_open then
                         if backend_tw and new_url ~= backend_url_shown then
                             setText(backend_tw, table.concat(wrapFixedLines(
                                 _("后端日志文件：") .. new_url, 2), "\n"))
                             backend_url_shown = new_url
                         end
-                        exportPaint()
+                        exportPaint(sr_done)
                     end
                 end
             end
@@ -331,8 +368,8 @@ function M.setup(env)
         local log_btn
         local function clearLog()
             local freed = LogApi.clearDebugLog() or 0
-            setStatus(T(_("已清除诊断日志，释放 %1 KB"), string.format("%.1f", freed / 1024)))
-            paint(Repaint.region_of(log_btn, status_box))
+            local sr = setStatus(T(_("已清除诊断日志，释放 %1 KB"), string.format("%.1f", freed / 1024)))
+            paint_with(Repaint.region_of(log_btn), sr)
         end
         local btn_gap = Screen:scaleBySize(8)
         local diag_w = math.min(Screen:scaleBySize(120),

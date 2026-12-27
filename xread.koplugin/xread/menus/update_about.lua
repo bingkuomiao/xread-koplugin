@@ -73,7 +73,7 @@ function methods.install(env, api)
             if not panel then return end
             local ok, changed = panel:set_value("server", label)
             if ok and changed then
-                guard(function() panel:repaint() end)
+                guard(function() panel:repaint_row("server") end)
             end
         end
         setRowLabel(_("检测中…"))

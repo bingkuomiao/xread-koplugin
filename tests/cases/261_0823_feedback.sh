@@ -40,7 +40,7 @@ assert "local function no_bar_scroll" in mb, "缺少无滚动条容器"
 assert "function MenuBuilder.layout(opts)" in mb and "opts.edge == true" in mb and "fullscreen or" in mb, "layout 未支持 fullscreen/edge"
 assert "local fullscreen = opts.fullscreen == true" in mb and mb.count("no_bar_scroll(") >= 3, "超屏时未切无滚动条容器"
 assert "close_w - pad - (opts.title_extra or 0)" in mb, "标题行关闭按钮宽度未扣全，仍会横向溢出"
-assert "fullscreen_blank_close = fullscreen" in mb and "dim_backdrop = not fullscreen" in mb, "整屏面板未启用空白关闭且关闭背景暗化"
+assert "fullscreen_blank_close = fullscreen" in mb and "dim_backdrop = not edge" in mb, "整屏/贴顶面板未启用空白关闭且关闭背景暗化"
 assert "frame.width, frame.height = sw, sh" in mb, "整屏面板未铺满屏幕"
 
 modal = read("uikit/modal")

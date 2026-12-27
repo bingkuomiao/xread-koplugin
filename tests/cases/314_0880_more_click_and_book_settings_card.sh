@@ -43,7 +43,7 @@ mb = read("panels/menu_builder")
 assert "function MenuBuilder.layout(opts)" in mb and "opts.edge == true" in mb and "(fullscreen or" in mb, \
     "MenuBuilder.layout 未支持 edge 全宽贴顶"
 assert "edge = opts.edge == true or fullscreen" in mb, "card_panel 缺少 edge 分支"
-assert 'align = edge and "top" or nil' in mb and "dim_backdrop = not fullscreen" in mb, "贴顶卡片定位/遮罩异常"
+assert 'align = edge and "top" or nil' in mb and "dim_backdrop = not edge" in mb, "贴顶卡片定位/遮罩异常"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("panels/more_panel", "panels/book_settings_panel", "panels/menu_builder",

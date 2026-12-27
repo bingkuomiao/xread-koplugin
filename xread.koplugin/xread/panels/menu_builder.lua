@@ -290,7 +290,11 @@ function MenuBuilder.card_panel(opts)
     local Modal = require("xread.uikit.modal")
     return Modal.show{ frame = frame, align = edge and "top" or nil,
         margin = edge and 0 or Screen:scaleBySize(12), on_close = opts.on_close,
-        fullscreen_blank_close = fullscreen, dim_backdrop = not fullscreen }
+        fullscreen_blank_close = fullscreen,
+        -- 贴顶/整屏面板不做全屏压暗：无遮罩时上屏/关闭/状态刷新都只覆盖面板矩形，
+        -- 避免 dim_backdrop=true 把 show_dimen 置 nil 触发整屏刷新。
+        dim_backdrop = not edge,
+        bottom_rule = edge and not fullscreen }
 end
 local SegItem = InputContainer:extend{
     text = nil, key = nil, width = nil, height = nil, active = false, on_tap = nil, invert = false,

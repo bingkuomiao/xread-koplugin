@@ -4,6 +4,8 @@ local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Geom = require("ui/geometry")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local Blitbuffer = require("ffi/blitbuffer")
+local Size = require("ui/size")
 local UIManager = require("ui/uimanager")
 local UICommon = require("xread.uikit.ui_common")
 local Repaint = require("xread.uikit.repaint")
@@ -27,6 +29,11 @@ function M.show(opts)
     local dim_backdrop = opts.dim_backdrop ~= false
     -- 0.8.73：夜间墨水屏取消全屏压暗，改为无遮罩的面板矩形局部刷新，避免整屏泛白中间帧。
     if dim_backdrop and Repaint.night_modal_no_dim() then dim_backdrop = false end
+    local rule_h = 0
+    if opts.bottom_rule == true then
+        local native = (Size and Size.border and Size.border.window) or Device.screen:scaleBySize(1.5)
+        rule_h = math.max(1, math.floor((tonumber(native) or 1.5) + 0.5))
+    end
     local d
     local closing = false
     local function request_close()
@@ -102,6 +109,10 @@ function M.show(opts)
                 py = y
             end
             frame:paintTo(bb, px, py)
+            local rule = self._xread_bottom_rule or 0
+            if rule > 0 then
+                bb:paintRect(px, math.floor(py + fh - rule), fw, rule, Blitbuffer.COLOR_BLACK)
+            end
             return
         end
         if align == "top_right" then
@@ -113,12 +124,17 @@ function M.show(opts)
                 if px < x then px = x end
                 if py < y then py = y end
                 frame:paintTo(bb, px, py)
+                local rule = self._xread_bottom_rule or 0
+                if rule > 0 then
+                    bb:paintRect(px, math.floor(py + fh - rule), fw, rule, Blitbuffer.COLOR_BLACK)
+                end
                 return
             end
         end
         self[1]:paintTo(bb, x, y)
     end
     d = Overlay:new{}
+    d._xread_bottom_rule = rule_h
     d._xread_owned = true
     d._xread_modal_surface = true
     d._xread_home_occluder = opts.fullscreen_blank_close == true
