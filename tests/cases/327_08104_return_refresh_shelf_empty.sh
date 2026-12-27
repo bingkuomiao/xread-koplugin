@@ -6,13 +6,13 @@ source "$(dirname "$0")/../lib/common.sh"
 case_begin "TC-327 0.8.109 首页返回重建新实例、空目录占位与书架保页契约"
 
 python3 - "$PLUGIN_SRC" <<'PY'
-import sys
+import re, sys
 from pathlib import Path
 import xread_contract as C
 plugin = Path(sys.argv[1])
 def rd(key): return C.read_text(key, plugin)
 meta = (plugin / "_meta.lua").read_text()
-assert '"0.8.109"' in meta, "版本号未升级到 0.8.109"
+assert re.search(r'version = "\d+\.\d+\.\d+"', meta), "版本号格式异常"
 home = rd("home/home_screen")
 for token in ("api.refreshHomeOnReturn = function(self, view, page)", "meta_cache:getShelf(nil)",
               "BookFilter.filterReadable(books)", "self._home_shelf_page = p",
@@ -54,7 +54,7 @@ pf = rd("session/prefetch")
 assert "if book and book._xread_empty_catalog then doOpen(); return end" in pf, "空目录占位页未跳过网络等待"
 print("08104_static=1")
 PY
-[ "$?" -eq 0 ] || fail "0.8.108 首页返回整页重建静态契约未通过"
+[ "$?" -eq 0 ] || fail "首页返回整页重建静态契约未通过"
 
 LUA_TEST="/tmp/xread_shelf_page_runtime.lua"
 cat > "$LUA_TEST" <<'LUA'

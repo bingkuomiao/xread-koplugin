@@ -98,25 +98,29 @@ local _night_full_depth = 0
 local _night_comic_file, _night_comic_page, _night_comic_turns
 local NIGHT_COMIC_FULL_TURNS = 4
 local _gc16_wrapped = false
+local DISPATCH_VERSION = "0.8.110"
+-- 夜间 UI 刷新统一走 GC16 全波；热更新后 UIManager 中继动态取当前模块的 _night_refresh_dispatch。
+function M._night_ui_refresh(orig_ui, self, x, y, w, h, dither)
+    local saved = self.waveform_ui; self.waveform_ui = self.waveform_full; local ok_call, result = guard(orig_ui, self, x, y, w, h, dither); self.waveform_ui = saved
+    if ok_call then return result end; probe(function() logger.warn("[XRead][Repaint] night GC16 UI refresh failed", tostring(result)) end)
+end
 local function install_night_gc16_ui()
     if _gc16_wrapped then return end
-    local ok = guard(function()
-        local Device = require("device"); local screen = Device and Device.screen
-        if not screen or type(screen.refreshUIImp) ~= "function" then return false end
-        if screen.waveform_ui == nil or screen.waveform_full == nil then return false end
-        if screen._xread_night_gc16 then return true end
-        local orig_ui = screen.refreshUIImp
+    local ok = guard(function() local screen = require("device").screen
+        if not screen or type(screen.refreshUIImp) ~= "function" or screen.waveform_ui == nil or screen.waveform_full == nil then return false end; if screen._xread_night_gc16 then return true end
+        local orig_ui = screen._xread_orig_ui_imp or screen.refreshUIImp; screen._xread_orig_ui_imp = orig_ui
         screen.refreshUIImp = function(self, x, y, w, h, dither)
-            if not M.night_eink() then return orig_ui(self, x, y, w, h, dither) end
-            local saved = self.waveform_ui; self.waveform_ui = self.waveform_full
-            local ok_call, result = guard(orig_ui, self, x, y, w, h, dither)
-            self.waveform_ui = saved
-            if ok_call then return result end
-            probe(function() logger.warn("[XRead][Repaint] night GC16 UI refresh failed", tostring(result)) end)
+            if not M.night_eink() then return orig_ui(self, x, y, w, h, dither) end -- night GC16
+            return M._night_ui_refresh(orig_ui, self, x, y, w, h, dither)
         end
         screen._xread_night_gc16 = true; return true
+    end); _gc16_wrapped = ok == true
+end
+local function install_full_imp_monitor()
+    guard(function() local screen = require("device").screen
+        if not screen or type(screen.refreshFullImp) ~= "function" then return end
+        local orig = screen._xread_orig_full_imp or screen.refreshFullImp; screen._xread_orig_full_imp = orig; screen.refreshFullImp = function(self, x, y, w, h, d) self._xread_full_imp_seq = (tonumber(self._xread_full_imp_seq) or 0) + 1; self._xread_full_imp_last = { x = x, y = y, w = w, h = h, seq = self._xread_full_imp_seq }; return orig(self, x, y, w, h, d) end
     end)
-    _gc16_wrapped = ok == true
 end
 function M.night_eink()
     local ok, eink_night = guard(function()
@@ -173,6 +177,32 @@ function M.catalog_mode(dark)
     end)
     return ok and mode or "ui"
 end
+-- 当前模块的夜间刷新策略；由 UIManager._refresh 的固定中继每帧动态调用。
+function M._night_refresh_dispatch(self, orig, mode, region, dither)
+    if M.night_eink() then
+        if _night_full_depth > 0 then return orig(self, mode, region, dither) end
+        if _home_full_once and mode == "full" then _home_full_once = false; return night_call_full(orig, self, region, dither) end
+        local comic = night_comic_target(self)
+        if not comic then _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
+        elseif (mode == "full" or mode == "partial") and region == nil and comic.page ~= nil and (_night_comic_file ~= comic.file or _night_comic_page ~= comic.page) then
+            local first = _night_comic_file ~= comic.file or _night_comic_page == nil; _night_comic_file, _night_comic_page = comic.file, comic.page; _night_comic_turns = first and 0 or (_night_comic_turns + 1)
+            if first or _night_comic_turns >= NIGHT_COMIC_FULL_TURNS then
+                if not first then _night_comic_turns = 0 end; probe(function() logger.info("[XRead][Repaint] night comic full", "page=", tostring(comic.page), "first=", tostring(first)) end); return night_call_full(orig, self, region, dither)
+            end
+            probe(function() logger.info("[XRead][Repaint] night comic partial", "page=", tostring(comic.page)) end)
+            return orig(self, "partial", region, dither)
+        end
+        if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then mode = "ui" elseif mode == "[partial]" then mode = "[ui]" end
+        return orig(self, mode, region, dither)
+    end
+    _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
+    if mode == "flashui" or mode == "flashpartial" then
+        local home_active = false
+        guard(function() for i = #(self._window_stack or {}), 1, -1 do local w = self._window_stack[i] and self._window_stack[i].widget; local name = w and w.name; if name == "xread_home" then home_active = true; break elseif name == "ReaderUI" or name == "FileManager" then home_active = false; break end end end)
+        if home_active then mode = "[partial]" end
+    end
+    return orig(self, mode, region, dither)
+end
 function M.disable_auto_full_refresh()
     local ok, eink = guard(function()
         local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true
@@ -193,59 +223,18 @@ function M.disable_auto_full_refresh()
         UIManager._xread_quiet_rate = true
     end)
     guard(function()
-        if type(UIManager._refresh) ~= "function" or UIManager._xread_home_quiet then return end
-        local orig = UIManager._refresh
+        if type(UIManager._refresh) ~= "function" then return end
+        local base = UIManager._xread_refresh_base
+        if not base then if UIManager._xread_home_quiet then UIManager._xread_refresh_legacy = true; return end; base = UIManager._refresh; UIManager._xread_refresh_base = base end -- 旧版热更新遗留闭包：保留并标记，由 after-paint 补真实 full
         UIManager._refresh = function(self, mode, region, dither)
-            if M.night_eink() then
-                if _night_full_depth > 0 then return orig(self, mode, region, dither) end
-                if _home_full_once and mode == "full" then
-                    _home_full_once = false
-                    return night_call_full(orig, self, region, dither)
-                end
-                local comic = night_comic_target(self)
-                if not comic then
-                    _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-                elseif (mode == "full" or mode == "partial") and region == nil and comic.page ~= nil and (_night_comic_file ~= comic.file or _night_comic_page ~= comic.page) then
-                    local first = _night_comic_file ~= comic.file or _night_comic_page == nil
-                    _night_comic_file, _night_comic_page = comic.file, comic.page
-                    _night_comic_turns = first and 0 or (_night_comic_turns + 1)
-                    if first or _night_comic_turns >= NIGHT_COMIC_FULL_TURNS then
-                        if not first then _night_comic_turns = 0 end
-                        probe(function() logger.info("[XRead][Repaint] night comic full", "page=", tostring(comic.page), "first=", tostring(first)) end)
-                        return night_call_full(orig, self, region, dither)
-                    end
-                    probe(function() logger.info("[XRead][Repaint] night comic partial", "page=", tostring(comic.page)) end)
-                    return orig(self, "partial", region, dither)
-                end
-                if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then
-                    mode = "ui"
-                elseif mode == "[partial]" then mode = "[ui]" end
-                return orig(self, mode, region, dither)
-            end
-            _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-            if mode == "flashui" or mode == "flashpartial" then
-                local home_active = false
-                guard(function()
-                    local stack = self._window_stack or {}
-                    for i = #stack, 1, -1 do
-                        local w = stack[i] and stack[i].widget
-                        local name = w and w.name
-                        if name == "xread_home" then
-                            home_active = true
-                            break
-                        elseif name == "ReaderUI" or name == "FileManager" then
-                            home_active = false
-                            break
-                        end
-                    end
-                end)
-                if home_active then mode = "[partial]" end
-            end
-            return orig(self, mode, region, dither)
+            local R = package.loaded["xread.uikit.repaint"]
+            if R and type(R._night_refresh_dispatch) == "function" then return R._night_refresh_dispatch(self, base, mode, region, dither) end
+            return base(self, mode, region, dither)
         end
-        UIManager._xread_home_quiet = true
+        UIManager._xread_refresh_dispatch_version = DISPATCH_VERSION; UIManager._xread_home_quiet = true
     end)
     install_night_gc16_ui()
+    install_full_imp_monitor()
 end
 function M.transition_mode()
     local forced = os.getenv("XREAD_REPAINT_MODE")
@@ -297,6 +286,18 @@ function M.home_show(widget, mode, region)
     M.cancel_home_full()
     return mode
 end
+
+local _full_watch_token = 0
+local function arm_night_full_watch(tag)
+    if not M.night_eink() then return false end
+    _full_watch_token = _full_watch_token + 1; local token, legacy = _full_watch_token, UIManager._xread_refresh_legacy == true; local Screen = require("device").screen; M._full_watch_seq0 = tonumber(Screen._xread_full_imp_seq) or 0
+    M.on_after_paint(function()
+        if token ~= _full_watch_token then return end; local s = require("device").screen; local seq = tonumber(s._xread_full_imp_seq) or 0; local last = s._xread_full_imp_last
+        local whole = seq > M._full_watch_seq0 and last and last.x == 0 and last.y == 0 and last.w >= (s:getWidth() - 1) and last.h >= (s:getHeight() - 1)
+        probe(function() logger.info("[XRead][HomePaint] full_check tag=" .. tostring(tag) .. " legacy=" .. tostring(legacy) .. " issued=" .. tostring(seq > M._full_watch_seq0) .. " whole=" .. tostring(whole) .. " seq=" .. tostring(M._full_watch_seq0) .. ">" .. tostring(seq)) end)
+        if legacy and not whole then guard(function() if type(Screen.refreshWaitForLast) == "function" then Screen:refreshWaitForLast() end; Screen:refreshFull(0, 0, Screen:getWidth(), Screen:getHeight()) end); probe(function() logger.info("[XRead][HomePaint] direct_full fallback=legacy_hot_reload") end) end
+    end); return true
+end; M.arm_night_full_watch = arm_night_full_watch
 function M.region_of(...)
     local x1, y1, x2, y2
     for i = 1, select("#", ...) do
@@ -491,6 +492,7 @@ function M.resume_render(gen, mode_override)
     local full_pending=false; for _,r in ipairs(UIManager._refresh_stack or {}) do if r.mode==M.full_mode() then full_pending=true end end
     guard(function() UIManager._refresh_stack = {} end)
     local mode = mode_override or M.transition_mode(); if full_pending then mode=M.full_mode() end
+    if mode == "full" and M.night_eink() then arm_night_full_watch("resume_render") end
     M.arm_home_full(mode)
     M.setDirty("all", mode)
     M.cancel_home_full()
