@@ -98,7 +98,7 @@ local _night_full_depth = 0
 local _night_comic_file, _night_comic_page, _night_comic_turns
 local NIGHT_COMIC_FULL_TURNS = 4
 local _gc16_wrapped = false
-local DISPATCH_VERSION = "0.8.110"
+local DISPATCH_VERSION = "0.8.111"
 -- 夜间 UI 刷新统一走 GC16 全波；热更新后 UIManager 中继动态取当前模块的 _night_refresh_dispatch。
 function M._night_ui_refresh(orig_ui, self, x, y, w, h, dither)
     local saved = self.waveform_ui; self.waveform_ui = self.waveform_full; local ok_call, result = guard(orig_ui, self, x, y, w, h, dither); self.waveform_ui = saved
@@ -157,13 +157,13 @@ local function night_comic_target(self)
     end)
     return ok and type(info) == "table" and info or nil
 end
-local function night_call_full(orig, self, region, dither)
-    _night_full_depth = _night_full_depth + 1
-    local ok, res = probe(orig, self, "full", region, dither)
-    _night_full_depth = _night_full_depth - 1
+-- 所有进入原始 _refresh 的调用都走深度放行：_refresh 碰撞合并会递归 self:_refresh，避免合并出的 full 再被夜间策略降级。
+local function night_call_base(orig, self, mode, region, dither)
+    _night_full_depth = _night_full_depth + 1; local ok, res = probe(orig, self, mode, region, dither); _night_full_depth = _night_full_depth - 1
     if not ok then error(res) end
     return res
 end
+local function night_call_full(orig, self, region, dither) return night_call_base(orig, self, "full", region, dither) end -- 真实 full 走递归深度放行封装
 function M.night_modal_no_dim()
     return M.night_eink()
 end
@@ -180,7 +180,7 @@ end
 -- 当前模块的夜间刷新策略；由 UIManager._refresh 的固定中继每帧动态调用。
 function M._night_refresh_dispatch(self, orig, mode, region, dither)
     if M.night_eink() then
-        if _night_full_depth > 0 then return orig(self, mode, region, dither) end
+        if _night_full_depth > 0 then return night_call_base(orig, self, mode, region, dither) end
         if _home_full_once and mode == "full" then _home_full_once = false; return night_call_full(orig, self, region, dither) end
         local comic = night_comic_target(self)
         if not comic then _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
@@ -190,10 +190,10 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
                 if not first then _night_comic_turns = 0 end; probe(function() logger.info("[XRead][Repaint] night comic full", "page=", tostring(comic.page), "first=", tostring(first)) end); return night_call_full(orig, self, region, dither)
             end
             probe(function() logger.info("[XRead][Repaint] night comic partial", "page=", tostring(comic.page)) end)
-            return orig(self, "partial", region, dither)
+            return night_call_base(orig, self, "partial", region, dither)
         end
         if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then mode = "ui" elseif mode == "[partial]" then mode = "[ui]" end
-        return orig(self, mode, region, dither)
+        return night_call_base(orig, self, mode, region, dither)
     end
     _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
     if mode == "flashui" or mode == "flashpartial" then
@@ -201,7 +201,7 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
         guard(function() for i = #(self._window_stack or {}), 1, -1 do local w = self._window_stack[i] and self._window_stack[i].widget; local name = w and w.name; if name == "xread_home" then home_active = true; break elseif name == "ReaderUI" or name == "FileManager" then home_active = false; break end end end)
         if home_active then mode = "[partial]" end
     end
-    return orig(self, mode, region, dither)
+    return night_call_base(orig, self, mode, region, dither)
 end
 function M.disable_auto_full_refresh()
     local ok, eink = guard(function()

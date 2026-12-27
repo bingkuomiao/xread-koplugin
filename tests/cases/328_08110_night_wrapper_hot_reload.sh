@@ -151,6 +151,35 @@ assert(base_calls[#base_calls] == "full", "第二次放行应来自 R3 新状态
 R3.arm_home_full("full")
 UIManager2:setDirty("all", "partial")
 assert(base_calls[#base_calls] == "ui", "非 full 仍应降级为 ui, got " .. tostring(base_calls[#base_calls]))
+
+-- ③ 真机 14:44：resume 已入队 full，随后其他控件 setDirty(ui) 与 full 碰撞合并，递归 self:_refresh(full) 不得再被夜间策略降级成 ui。
+local UIManager3 = { _repaint = function() end, _window_stack = {}, _refresh_stack = {}, _xread_home_quiet = nil, FULL_REFRESH_COUNT = 0, refresh_count = 0 }
+local function geom3(x, y, w, h)
+    return { x = x, y = y, w = w, h = h, openIntersectWith = function() return true end, combine = function(a) return a end }
+end
+UIManager3._refresh = function(self, mode, region, dither)
+    if not region then region = geom3(0, 0, 1072, 1448) end
+    if #self._refresh_stack > 0 then
+        local prev = table.remove(self._refresh_stack)
+        local rank = { ui = 3, partial = 4, full = 9 }
+        if (rank[prev.mode] or 0) > (rank[mode] or 0) then mode = prev.mode end
+        return self:_refresh(mode, prev.region, dither)
+    end
+    self._refresh_stack[#self._refresh_stack + 1] = { mode = mode, region = region }
+end
+UIManager3.setDirty = function(_, target, mode, region) UIManager3:_refresh(mode, region, false) end
+UIManager3.show = function(_, target, mode, region) UIManager3:_refresh(mode, region, false) end
+package.preload["ui/uimanager"] = function() return UIManager3 end
+package.loaded["ui/uimanager"] = nil
+package.loaded["xread.uikit.repaint"] = nil
+local R4 = require("xread.uikit.repaint")
+R4.disable_auto_full_refresh()
+assert(R4.arm_home_full("full") == true, "R4 arm 应成功")
+UIManager3:setDirty("all", "full")
+assert(UIManager3._refresh_stack[1].mode == "full", "resume 初始未入队 full")
+UIManager3:setDirty("all", "ui")
+assert(#UIManager3._refresh_stack == 1 and UIManager3._refresh_stack[1].mode == "full", "full 与 ui 碰撞合并后被夜间策略二次降级, got " .. tostring(UIManager3._refresh_stack[1].mode))
+print("08111_full_collision_runtime=1")
 print("08110_hot_reload_runtime=1")
 LUA
 /opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "0.8.110 热更新包装运行态单元测试失败"

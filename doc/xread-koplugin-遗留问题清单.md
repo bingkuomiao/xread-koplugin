@@ -1,12 +1,13 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.110（2026-12-27）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.110 实测 40439）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.111（2026-12-27）** 实测口径：`prod_files=166`、`prod_lines_baseline=40439`（hard ceiling 40439；v0.8.111 实测 40439）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
-## 已关闭（v0.8.78～v0.8.109）
+## 已关闭（v0.8.78～v0.8.110）
 
 | 原问题 | 状态 | 落地证据 |
 |-|-|-|
-| 夜间正文点首页返回后页面下部残缺、旧正文残影（v0.8.110 根因修复） | 已修复待真机复测（v0.8.110） | 13:12 诊断包确认日志 `mode=full` 但热更新只重载 `repaint.lua`，`UIManager._refresh` 旧包装闭包中的 `_home_full_once` 无法被新模块改写，夜间 full 被旧闭包降级为 `ui`（GC16 PARTIAL）；改为 `_xread_refresh_base` + 动态 `_night_refresh_dispatch` 中继，旧遗留包装走 `refreshFullImp` 监控并在 after-paint 补整屏硬件 full；新增 TC-328 PASS |
+| 夜间正文点首页返回后页面下部残缺、旧正文残影（v0.8.111 第二层根因修复） | 已修复待真机复测（v0.8.111） | 14:44 诊断包 `legacy=false issued=false seq=1>1/3>3` 证明 full 已入队但 `Screen.refreshFullImp` 零调用；复核 `uimanager.lua` 发现 `_refresh` 遇刷新区域碰撞会将 pending full 与其他 ui/partial 合并后递归 `self:_refresh`，`_home_full_once` 已消费且 depth=0 导致合并后的 full 被再次降级 ui。`repaint.lua` 新增 `night_call_base` 维护 `_night_full_depth` 放行所有进入原始 `_refresh` 的递归调用；TC-326/328 更新并新增碰撞递归回归；lint、定向 26 例、10 包一致性 PASS，tar/zip/filelist 构建可复现并完成飞书/NAS 回拉校验 |
+| 夜间正文点首页返回后页面下部残缺、旧正文残影（v0.8.110 修复未闭环） | 未闭环（v0.8.110 真机仍复现） | 热更新动态中继修复了旧闭包失联，但 14:44 真机日志 `legacy=false issued=false` 表明 full 仍在 `_refresh` 碰撞递归中被二次降级 ui，由 v0.8.111 继续第二层根因修复 |
 | 夜间正文点首页返回后下部残缺、旧正文残影（v0.8.109 修复未闭环） | 未闭环（v0.8.109 真机仍复现） | 改为返回重建全新 Home 实例后仍出现第二行左下两本缺失及正文残影，证明主因另在热更新 `UIManager._refresh` 旧闭包失联，由 v0.8.110 继续根因修复 |
 | 夜间正文点首页返回后中部控制按钮栏永久缺失、底部最近阅读先残缺后部分恢复（v0.8.108） | 已关闭（v0.8.108） | 真机日志确认 `resume_render` 已入队真实 full，根因改为 v0.8.104 `refreshHomeOnReturn` 增量 `updateHero/updateSection` 图层替换与旧层立即释放；改为 `view:update(..., "page")` 整页重建 + `_mark_dirty("section")` 保留 5 秒补偿，新增 cards/actions/尺寸/入队区域/窗口栈诊断；TC-327 PASS |
 

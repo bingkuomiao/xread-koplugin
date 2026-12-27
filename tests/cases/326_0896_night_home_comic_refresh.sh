@@ -20,11 +20,12 @@ for token in (
     "local NIGHT_COMIC_FULL_TURNS = 4",
     "if _night_full_depth > 0 then",
     "local function night_comic_target(self)",
+    "local function night_call_base(orig, self, mode, region, dither)",
     "local function night_call_full(orig, self, region, dither)",
 ):
     assert token in rp, "0.8.102 刷新修复契约缺失: %s" % token
 assert "return night_call_full(orig, self, region, dither)" in rp, "真实 full 未走递归深度放行封装"
-assert 'return orig(self, "partial", region, dither)' in rp, "夜间漫画换页未走原生 partial"
+assert 'return night_call_base(orig, self, "partial", region, dither)' in rp, "夜间漫画换页未走原生 partial"
 assert "[XRead][Repaint] night comic full" in rp and "[XRead][Repaint] night comic partial" in rp, "夜间漫画刷新日志埋点缺失"
 print("0896_static=1")
 PY
