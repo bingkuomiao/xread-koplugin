@@ -351,7 +351,7 @@ function M.setup(env)
         local pages = math.max(1, math.ceil(#books / per)); local p = math.max(1, math.min(pages, tonumber(page) or self._home_shelf_page or 1)); self._home_shelf_page = p
         local pb, first = {}, (p - 1) * per + 1; for i = first, math.min(#books, first + per - 1) do pb[#pb + 1] = books[i] end
         local layout = Layout.shelf(#pb); local paths = SHARED.services.cover.prepareCovers(self, pb, 1, #pb, layout, true); local hb = self.meta_cache:pickRecent(books, self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")) or books[1]
-        if paths[hb] == nil then local ok, hc = Safe.safe(function() return SHARED.services.cover.prepareCovers(self, { hb }, 1, 1, layout, true) end); if ok and type(hc) == "table" then for b, cp in pairs(hc) do paths[b] = cp end end end
+        if paths[hb] == nil then local ok, hc = Safe.safe(function() return SHARED.services.cover.prepareCovers(self, { hb }, 1, 1, layout, true) end); if ok and type(hc) == "table" then for b, cp in pairs(hc) do paths[b] = cp end end end; view._home_return_cleanup = true
         view:updateHero(SHARED.services.home.heroInfo(self, hb, paths))
         view:updateSection({ shelf_books = BookMap.toShelfBooks(pb, paths), shelf_page = p, shelf_pages = pages, shelf_total = #books })
         return true

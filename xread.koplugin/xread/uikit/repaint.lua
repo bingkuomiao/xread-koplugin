@@ -494,7 +494,7 @@ function M.resume_render(gen, mode_override)
     M.arm_home_full(mode)
     M.setDirty("all", mode)
     M.cancel_home_full()
-    perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode))
+    perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode)); probe(function() local qm; for _,r in ipairs(UIManager._refresh_stack or {}) do qm=r.mode end; logger.info("[XRead][HomePaint] resume mode="..tostring(mode).." queued="..tostring(qm)) end)
     return true
 end
 function M.resume_deferred()
