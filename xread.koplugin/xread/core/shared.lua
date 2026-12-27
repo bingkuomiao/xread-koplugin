@@ -2,7 +2,7 @@
 -- session 按 epoch 整体替换对象；runtime/session/tasks 只暴露 get/set；tasks 写入必须声明 owner。
 local Trace = require("xread.core.trace")
 local FIELDS = {
-    runtime = { "client", "ui", "ui_source", "ui_at", "fm", "plugin", "settings", "panel", "more_panel", "more_panel_sig", "home_view", "shelf_view", "cover_paths", "books", "zh_mode", "boot_target_started", "prev_end_action", "bg_dir_pids", "bg_dir_fail", "shelf_page" },
+    runtime = { "client", "ui", "ui_source", "ui_at", "fm", "plugin", "settings", "panel", "more_panel", "more_panel_sig", "home_view", "shelf_view", "cover_paths", "books", "zh_mode", "boot_target_started", "prev_end_action", "bg_dir_pids", "bg_dir_fail" },
     session = { "book", "chapters", "index", "open_path", "txt_path", "txt_size", "doc_path", "doc_first", "doc_last", "file_last", "is_comic", "comic_layout", "comic_visual", "cache_visual", "read_start", "source_cursor", "local_reading", "reloading", "_footer_painted_text", "_toc_page_snap", "_chapter_switch_seen", "_chrome_file", "_chrome_idx", "_autotest_jump_done" },
     tasks = { "doc_switching", "doc_switching_gen", "footer_gate", "footer_gate_gen", "_chapter_turning", "_chapter_turning_gen", "_chapter_turn_reason", "_end_turn_path", "_end_turn_target", "_end_turn_at", "_comic_land_gen", "_comic_land_lock", "_comic_open_fork", "_comic_job", "_prefetch_tasks", "_next_batch_prefetch_key", "_ph_skip_net", "_panel_just_opened", "_quick_panel_guard" },
     hooks = {},

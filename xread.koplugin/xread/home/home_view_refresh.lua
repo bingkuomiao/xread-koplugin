@@ -75,7 +75,7 @@ function M._mark_dirty(self, kind, previous_region)
             -- switching is responsive. A coalesced full cleanup runs only after
             -- the user stops switching, preserving final e-ink quality.
             Repaint.setDirty(self,"ui",region)
-            local clean_region=(self._home_return_cleanup and self.content_dimen and self.content_dimen:copy() or region:copy()); self._home_return_cleanup=nil
+            local clean_region=region:copy()
             -- 低内存档（KPW3 等）用更长的补刷窗口：快速连切多个页签时把多次
             -- full 补刷合并成一次，少一次黑闪；补刷本身保留以清残影。
             local clean_delay=math.max(.8, Memory.is_low() and CLEAN_REFRESH_DELAY_LOW or CLEAN_REFRESH_DELAY)

@@ -344,14 +344,5 @@ function M.setup(env)
             end, lscope)
         end
     end
-    api.refreshHomeOnReturn = function(self, view, page)
-        if not view or view._miu_closed then return false end
-        local books = self.meta_cache:getShelf(nil); books = type(books) == "table" and BookFilter.filterReadable(books) or {}; if #books == 0 then return false end
-        self._shelf_books = books; local cols = Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self)); local per = cols * ((cols == 3) and 1 or 2)
-        local p = math.max(1, math.min(math.max(1, math.ceil(#books / per)), tonumber(page) or self._home_shelf_page or 1)); self._home_shelf_page = p
-        -- 0.8.109：返回首页改为重建全新 Home 实例，不再原地 update 已关闭 lifecycle scope 的旧实例（夜间真机顶区正常、中部控制栏/最近阅读缺失）。
-        local prev_skip = self._home_skip_skeleton; self._home_skip_skeleton = true; local ok = Safe.safe(function() api.showHome(self, p) end); self._home_skip_skeleton = prev_skip
-        local fresh = ok and self._home_view or nil; if fresh and not fresh._miu_closed then return fresh end
-        return false
-    end end
+end
 return M

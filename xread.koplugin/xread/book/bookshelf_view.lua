@@ -70,7 +70,7 @@ function M.setup(env)
         if want_last then page = page_count end
         if page < 1 then page = 1 end
         if page > page_count then page = page_count end
-        self._shelf_page = page; SHARED.runtime:set("shelf_page", page)
+        self._shelf_page = page
         local first = (page - 1) * layout.page_size + 1
         local last = math.min(#books, first + layout.page_size - 1)
         -- 显示后预取本页书籍的章节目录（最近在读优先），下次点开直接命中缓存
@@ -102,7 +102,7 @@ function M.setup(env)
         local cache_disabled = os.getenv("XREAD_SHELF_CACHE") == "0"
         local cached = not cache_disabled and self.meta_cache:getShelf(nil) or nil
         if cached then
-            SHARED.services.shelf.showBookshelf(self, SHARED.runtime:get("shelf_page") or self._shelf_page or 1, cached)
+            SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, cached)
             -- 节流：反复进出不重复排队全量 getBookshelf。
             local last = self._shelf_refresh_at or 0
             if os.time() - last >= 60 then
@@ -121,7 +121,7 @@ function M.setup(env)
         SHARED.services.backend.withBackend(self, function()
             SHARED.services.backend.runQuiet(self, function()
                 if SHARED.services.backend.ensureLogin(self) then
-                    SHARED.services.shelf.showBookshelf(self, SHARED.runtime:get("shelf_page") or self._shelf_page or 1)
+                    SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1)
                 else
                     -- 书架没打开：把刚停掉的首页心跳放回去，别让首页时钟一直停着
                     local home = self._home_view

@@ -495,11 +495,10 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                     guard(function() UIManager:show(view) end)
                 end
                 if reuse_home then
-                    local returned; guard(function() returned = SHARED.services.home.refreshHomeOnReturn(self, view, self._home_shelf_page or 1) end); if returned and returned ~= view and not returned._miu_closed then view = returned; self._home_view = view; SHARED.runtime:set("home_view", view) end
                     guard(function() SHARED.services.home_ticker.startHomeTicker(self, view) end)
                     local mode = Repaint.home_transition_mode()
                     Repaint.home_set_dirty(view, nil, mode)
-                    logger.info("[XRead][HomePaint] mode=" .. mode .. " reuse=true rebuilt=true" .. " cards=" .. tostring(#(view.opts and view.opts.shelf_books or {})) .. " actions=" .. tostring(#(view.opts and view.opts.home_actions or {})) .. " sw=" .. tostring(view.dimen and view.dimen.w) .. " sh=" .. tostring(view.dimen and view.dimen.h) .. " stack=" .. tostring(#(UIManager._window_stack or {})))
+                    logger.info("[XRead][HomePaint] mode=" .. mode .. " reuse=true")
                 end
             end
             if Autotest.enabled() then

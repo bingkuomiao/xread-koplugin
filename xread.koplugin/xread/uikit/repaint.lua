@@ -98,29 +98,31 @@ local _night_full_depth = 0
 local _night_comic_file, _night_comic_page, _night_comic_turns
 local NIGHT_COMIC_FULL_TURNS = 4
 local _gc16_wrapped = false
-local DISPATCH_VERSION = "0.8.111"
--- 夜间 UI 刷新统一走 GC16 全波；热更新后 UIManager 中继动态取当前模块的 _night_refresh_dispatch。
-function M._night_ui_refresh(orig_ui, self, x, y, w, h, dither)
-    local saved = self.waveform_ui; self.waveform_ui = self.waveform_full; local ok_call, result = guard(orig_ui, self, x, y, w, h, dither); self.waveform_ui = saved
-    if ok_call then return result end; probe(function() logger.warn("[XRead][Repaint] night GC16 UI refresh failed", tostring(result)) end)
-end
 local function install_night_gc16_ui()
     if _gc16_wrapped then return end
-    local ok = guard(function() local screen = require("device").screen
-        if not screen or type(screen.refreshUIImp) ~= "function" or screen.waveform_ui == nil or screen.waveform_full == nil then return false end; if screen._xread_night_gc16 then return true end
-        local orig_ui = screen._xread_orig_ui_imp or screen.refreshUIImp; screen._xread_orig_ui_imp = orig_ui
+    local ok = guard(function()
+        local Device = require("device")
+        local screen = Device and Device.screen
+        if not screen or type(screen.refreshUIImp) ~= "function" then return false end
+        if screen.waveform_ui == nil or screen.waveform_full == nil then return false end
+        if screen._xread_night_gc16 then return true end
+        local orig_ui = screen.refreshUIImp
         screen.refreshUIImp = function(self, x, y, w, h, dither)
-            if not M.night_eink() then return orig_ui(self, x, y, w, h, dither) end -- night GC16
-            return M._night_ui_refresh(orig_ui, self, x, y, w, h, dither)
+            if not M.night_eink() then return orig_ui(self, x, y, w, h, dither) end
+            local saved = self.waveform_ui
+            self.waveform_ui = self.waveform_full
+            local ok_call, result = guard(orig_ui, self, x, y, w, h, dither)
+            self.waveform_ui = saved
+            if not ok_call then
+                probe(function() logger.warn("[XRead][Repaint] night GC16 UI refresh failed", tostring(result)) end)
+                return nil
+            end
+            return result
         end
-        screen._xread_night_gc16 = true; return true
-    end); _gc16_wrapped = ok == true
-end
-local function install_full_imp_monitor()
-    guard(function() local screen = require("device").screen
-        if not screen or type(screen.refreshFullImp) ~= "function" then return end
-        local orig = screen._xread_orig_full_imp or screen.refreshFullImp; screen._xread_orig_full_imp = orig; screen.refreshFullImp = function(self, x, y, w, h, d) self._xread_full_imp_seq = (tonumber(self._xread_full_imp_seq) or 0) + 1; self._xread_full_imp_last = { x = x, y = y, w = w, h = h, seq = self._xread_full_imp_seq }; return orig(self, x, y, w, h, d) end
+        screen._xread_night_gc16 = true
+        return true
     end)
+    _gc16_wrapped = ok == true
 end
 function M.night_eink()
     local ok, eink_night = guard(function()
@@ -225,16 +227,28 @@ function M.disable_auto_full_refresh()
     guard(function()
         if type(UIManager._refresh) ~= "function" then return end
         local base = UIManager._xread_refresh_base
-        if not base then if UIManager._xread_home_quiet then UIManager._xread_refresh_legacy = true; return end; base = UIManager._refresh; UIManager._xread_refresh_base = base end -- 旧版热更新遗留闭包：保留并标记，由 after-paint 补真实 full
+        if not base then
+            -- 0.8.100~0.8.109 旧版热更新遗留闭包：从其 orig 上值取回原始 _refresh，再交给新中继。
+            if UIManager._xread_home_quiet and type(debug) == "table" and type(debug.getupvalue) == "function" then
+                local i = 1
+                while true do
+                    local name, val = debug.getupvalue(UIManager._refresh, i)
+                    if not name then break end
+                    if name == "orig" and type(val) == "function" then base = val; break end
+                    i = i + 1
+                end
+            end
+            if not base then base = UIManager._refresh end
+            UIManager._xread_refresh_base = base
+        end
         UIManager._refresh = function(self, mode, region, dither)
             local R = package.loaded["xread.uikit.repaint"]
             if R and type(R._night_refresh_dispatch) == "function" then return R._night_refresh_dispatch(self, base, mode, region, dither) end
             return base(self, mode, region, dither)
         end
-        UIManager._xread_refresh_dispatch_version = DISPATCH_VERSION; UIManager._xread_home_quiet = true
+        UIManager._xread_home_quiet = true
     end)
     install_night_gc16_ui()
-    install_full_imp_monitor()
 end
 function M.transition_mode()
     local forced = os.getenv("XREAD_REPAINT_MODE")
@@ -287,17 +301,6 @@ function M.home_show(widget, mode, region)
     return mode
 end
 
-local _full_watch_token = 0
-local function arm_night_full_watch(tag)
-    if not M.night_eink() then return false end
-    _full_watch_token = _full_watch_token + 1; local token, legacy = _full_watch_token, UIManager._xread_refresh_legacy == true; local Screen = require("device").screen; M._full_watch_seq0 = tonumber(Screen._xread_full_imp_seq) or 0
-    M.on_after_paint(function()
-        if token ~= _full_watch_token then return end; local s = require("device").screen; local seq = tonumber(s._xread_full_imp_seq) or 0; local last = s._xread_full_imp_last
-        local whole = seq > M._full_watch_seq0 and last and last.x == 0 and last.y == 0 and last.w >= (s:getWidth() - 1) and last.h >= (s:getHeight() - 1)
-        probe(function() logger.info("[XRead][HomePaint] full_check tag=" .. tostring(tag) .. " legacy=" .. tostring(legacy) .. " issued=" .. tostring(seq > M._full_watch_seq0) .. " whole=" .. tostring(whole) .. " seq=" .. tostring(M._full_watch_seq0) .. ">" .. tostring(seq)) end)
-        if legacy and not whole then guard(function() if type(Screen.refreshWaitForLast) == "function" then Screen:refreshWaitForLast() end; Screen:refreshFull(0, 0, Screen:getWidth(), Screen:getHeight()) end); probe(function() logger.info("[XRead][HomePaint] direct_full fallback=legacy_hot_reload") end) end
-    end); return true
-end; M.arm_night_full_watch = arm_night_full_watch
 function M.region_of(...)
     local x1, y1, x2, y2
     for i = 1, select("#", ...) do
@@ -492,11 +495,10 @@ function M.resume_render(gen, mode_override)
     local full_pending=false; for _,r in ipairs(UIManager._refresh_stack or {}) do if r.mode==M.full_mode() then full_pending=true end end
     guard(function() UIManager._refresh_stack = {} end)
     local mode = mode_override or M.transition_mode(); if full_pending then mode=M.full_mode() end
-    if mode == "full" and M.night_eink() then arm_night_full_watch("resume_render") end
     M.arm_home_full(mode)
     M.setDirty("all", mode)
     M.cancel_home_full()
-    perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode)); probe(function() local qs={} for _,r in ipairs(UIManager._refresh_stack or {}) do qs[#qs+1]=tostring(r.mode)..":"..tostring(r.region and (r.region.x..","..r.region.y..","..r.region.w..","..r.region.h) or "all") end; local ws={} for _,w in ipairs(UIManager._window_stack or {}) do ws[#ws+1]=tostring(w.widget and (w.widget.name or w.widget.id or "?")) end; logger.info("[XRead][HomePaint] resume mode="..tostring(mode).." queued="..table.concat(qs,"|").." stack="..table.concat(ws,">")) end)
+    perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode))
     return true
 end
 function M.resume_deferred()
