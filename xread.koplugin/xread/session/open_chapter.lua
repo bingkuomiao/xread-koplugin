@@ -494,30 +494,41 @@ end
 api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
     local scope = D.Lifecycle.current("chapter")
     if not scope then return end
+    if not tries then self._placeholder_watch_at = wallClock() end
     tries = (tries or 0) + 1
-    if tries > 240 then
-        Plog.dlogw("placeholder_fill", "give_up index=%s tries=%d", tostring(index), tries)
-        return
+    local function stop_watch(reason)
+        Plog.dlogw("placeholder_fill", "stop index=%s reason=%s tries=%d", tostring(index), reason, tries)
+        self._open_chapter_key, self._open_chapter_at, self._placeholder_watch_at = nil, 0, nil
+        guard(function() ProgressToast.close() end)
     end
+    if tries > 16 then stop_watch("give_up"); return end
     if SHARED.session:get("book") ~= book or SHARED.session:get("index") ~= index or SHARED.session:get("txt_path") ~= path then
         Plog.dlogd("placeholder_fill", "abandon index=%s user_left=1", tostring(index))
+        self._placeholder_watch_at = nil
         return
     end
     local ch = chapters and chapters[index]
     local filled = self.chapter_cache:has(book, index, ch and (ch.url or ch.chapterUrl))
     local comic = (not filled) and isComic(book) and not book._xread_empty_catalog
-    if filled then
-        Plog.dlog("placeholder_fill", "ok index=%d tries=%d wait=%.1fs", index, tries, tries * 0.5)
-    elseif comic then
-        Plog.dlog("placeholder_fill", "comic_mark index=%d tries=%d wait=%.1fs", index, tries, tries * 0.5)
-    end
+    local waited = math.max(0, wallClock() - (self._placeholder_watch_at or wallClock()))
+    if filled then Plog.dlog("placeholder_fill", "ok index=%d tries=%d wait=%.1fs", index, tries, waited)
+    elseif comic then Plog.dlog("placeholder_fill", "comic_mark index=%d tries=%d wait=%.1fs", index, tries, waited) end
     if filled or comic then
         guard(function() ProgressToast.close() end)
         self._open_chapter_key, self._open_chapter_at = nil, 0
+        self._placeholder_watch_at = nil
         api.openAtChapter(self, book, chapters, index, nil, "start")
         return
     end
-    Timer.after(Timer.key_for(self, "open_chapter.placeholder_fill"), 0.5, function()
+    local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
+    local tasks = SHARED.tasks:get("_prefetch_tasks")
+    local task = tasks and tasks[key]
+    if task then
+        local alive = task.pid and not ffiutil.isSubProcessDone(task.pid, false)
+        if task.done or not alive then stop_watch(task.done and "task_done" or "task_exit"); return end
+    elseif tries > 1 then stop_watch("no_task"); return end
+    local FILL_DELAYS = {0.5, 1, 2, 4, 5}
+    Timer.after(Timer.key_for(self, "open_chapter.placeholder_fill"), FILL_DELAYS[math.min(tries, #FILL_DELAYS)], function()
         api._watchPlaceholderFill(self, book, chapters, index, path, tries + 1)
     end, scope)
 end

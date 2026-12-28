@@ -71,11 +71,7 @@ function M.show(text, opts)
             buttons = { { text = _("知道了"), bold = true, immediate = true } }
         elseif with_buttons then
             buttons = {
-                {
-                    text = "取消",
-                    bold = false,
-                    callback = function() toast.aborted = true; last_aborted = true end,
-                },
+                { text = "取消", bold = false, close_on_tap = false, callback = function() toast.aborted = true; last_aborted = true end },
             }
             if not only_cancel then
                 buttons[#buttons + 1] = {
@@ -155,7 +151,7 @@ function M.update(text, delay, force_paint)
     if Autotest.enabled() and text ~= nil then
         Autotest.logf("progress_update text=%s live=%s", tostring(text), tostring(toast ~= nil))
     end
-    local aborted = toast ~= nil and toast.aborted == true
+    local aborted = last_aborted or (toast ~= nil and toast.aborted == true)
     yield_slice(delay)
     return not aborted
 end

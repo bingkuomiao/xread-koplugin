@@ -143,6 +143,7 @@ local p = { ui = {}, _settings = {}, clears = 0, calls = {}, keeps = {}, probe_o
 function p:getSetting(k, d) local v = self._settings[k]; if v == nil then return d end return v end
 function p:saveSetting(k, v) self._settings[k] = v end
 local backend = {}
+function backend.backendAddress(plugin) return "http://127.0.0.1:8080" end
 function backend.clearBackendDown(plugin) plugin.clears = plugin.clears + 1 end
 function backend.refreshConnStatus(plugin, reason, on_done, keep)
     plugin.calls[#plugin.calls + 1] = reason
@@ -159,19 +160,22 @@ assert(p.clears == 1, "onResume 未清后端失败冷却")
 assert(p.calls[1] == "resume", "onResume 未立即发起后端探活")
 assert(p.keeps[1] == true, "首次探活失败不应把顶栏判成已断开")
 local pending = timer_tasks["autosleep.resume_probe"]
-for attempt = 2, 6 do
+for attempt = 2, 4 do
     assert(pending ~= nil, "第 " .. tostring(attempt - 1) .. " 次失败未安排补探")
     timer_tasks["autosleep.resume_probe"] = nil
-    assert(pending.delay == 2.5, "补探延迟不是 2.5s")
+    assert(pending.delay == 2 * (attempt - 1), "补探延迟不是 2s/4s/6s 退避")
     pending.fn()
     assert(p.calls[attempt] == "resume_retry" .. tostring(attempt), "补探未带 retry 标记")
     assert(p.clears == attempt, "补探前未再次清冷却")
-    assert(p.keeps[attempt] == (attempt < 6), "末次补探失败才应亮已断开")
+    assert(p.keeps[attempt] == (attempt < 4), "末次补探失败才应亮已断开")
     pending = timer_tasks["autosleep.resume_probe"]
 end
 assert(pending == nil, "末次补探失败后不应继续排重试")
 AS.onSuspend()
 assert(timer_tasks["autosleep.resume_probe"] == nil, "休眠时未取消醒后补探")
+p._health_ok, p.calls = true, {}
+AS.onResume()
+assert(#p.calls == 0, "已连接状态唤醒仍重复探活")
 print("resume_unit=1")
 LUA
 /opt/koreader/lib/koreader/luajit "$LUA_TEST" "$PLUGIN_SRC" || fail "醒后重连纯 Lua 单测未通过"

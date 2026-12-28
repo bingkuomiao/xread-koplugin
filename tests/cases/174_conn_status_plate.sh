@@ -121,8 +121,9 @@ check(bk.index('api.pushConnStatus(self, false)') < bk.index('if type(opts.on_fa
 ht = read('home/home_ticker')
 check('if rounds % 4 == 1 or self._health_ok ~= true then' in ht,
       '首页心跳仍是固定 4 分钟一轮（断线恢复要等 4 分钟）')
-check('local delay = (self._health_ok == false) and ((self._local_net_down and 8) or 25) or next_tick_delay()' in ht,
-      '断线期间心跳未缩短（本机未联网 8s / 后端故障 25s）')
+check('local delay = (self._health_ok == false) and fail_delay() or next_tick_delay()' in ht
+      and 'local BACKOFF = {16, 30, 60, 120, 300}' in ht,
+      '断线期间心跳未走指数退避（16/30/60/120/300s）')
 
 # 地址/账号改完：主动探活 + 关页补推，不等定时心跳
 check('function api.refreshConnStatus(self, reason, on_done, keep_connecting)' in bk, 'backend 缺少 refreshConnStatus')

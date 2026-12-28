@@ -39,8 +39,8 @@ function M.show(opts)
     local function request_close()
         if closing then return end
         closing = true
+        if on_close then local ok_close, keep = Safe.safe(on_close); if ok_close and keep == false then closing = false; return end end
         if live == d then live = nil end
-        if on_close then Safe.safe(on_close) end
         local clean_mode = (d and d._xread_refresh_mode) or Repaint.panel_mode()
         local clean_region = d and d._xread_refresh_region or nil
         if still_shown(d) then

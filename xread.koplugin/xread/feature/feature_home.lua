@@ -319,11 +319,9 @@ function M.setup(env)
     api.syncProgressFromHome = function(self, opts) return HomeSync.syncProgressFromHome(self, opts) end
     -- 搜书并加入书架：按书名搜启用书源，结果点一下即 saveBook
     api.searchAndAddBook = function(self)
-        local _search_now = WallClock.now()
-        if (_search_now - (self._search_dialog_at or 0)) < 2.0 then
-            return
-        end
-        self._search_dialog_at = _search_now
+        local prev = self._search_dialog
+        if prev and UIManager:isWidgetShown(prev) then return end
+        self._search_dialog = nil
         local InputDialog = require("ui/widget/inputdialog")
         local d
         d = InputDialog:new{
@@ -331,9 +329,10 @@ function M.setup(env)
             input = "",
             input_type = "string",
             buttons = {{
-                { text = _("取消"), callback = function() Repaint.close(d) end },
+                { text = _("取消"), callback = function() if self._search_dialog == d then self._search_dialog = nil end Repaint.close(d) end },
                 { text = _("搜索"), is_enter_default = true, callback = function()
                     local kw = d:getInputValue()
+                    if self._search_dialog == d then self._search_dialog = nil end
                     Repaint.close(d)
                     if not kw or kw == "" then return end
                     SHARED.services.backend.withBackend(self, function()
@@ -397,6 +396,7 @@ function M.setup(env)
                 end },
             }},
         }
+        self._search_dialog = d
         UIManager:show(d)
         Timer.next_tick(function()
             Err.safe("misc", "home.keyboard", nil, function() d:onShowKeyboard() end)

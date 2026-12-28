@@ -321,8 +321,6 @@ function M.suspend_now(reason, elapsed, timeout)
         return false
     end
     if not screensaver_ui_present() then
-        -- 绝不能在没有 UI 底座时进入 Suspend：Screensaver 会跳过，
-        -- 唤醒时 screen_saver_mode 仍为 false，输入抑制不会恢复。
         Plog.dlog("autosleep", "trigger_reject reason=%s why=no_ui", tostring(reason))
         return false
     end
@@ -346,7 +344,6 @@ function M.tick()
     if M.due(elapsed, timeout) then
         local ok = M.suspend_now("idle", elapsed, timeout)
         if not ok then
-            -- 拿不到 UI 底座/设备不可休眠：不强行睡，稍后再试。
             runtime.last_input = now
             schedule_in(math.min(60, math.max(10, timeout)))
         end
@@ -364,7 +361,6 @@ function M.onSuspend()
     runtime.timer_armed = false
     Timer.cancel(M.TIMER_KEY)
     Timer.cancel(M.RESUME_PROBE_KEY)
-    -- 休眠期间旧探活/旧回调一律作废，醒来后只认 resume_reconnect 的新一轮结论。
     Safe.safe(function()
         local plugin = runtime.plugin
         if plugin then
@@ -379,13 +375,22 @@ function M.onSuspend()
     Plog.dlog("autosleep", "event=suspend mode=%s", tostring(runtime.mode))
 end
 local resume_reconnect
--- 0.8.98：Kindle 唤醒后 Wi-Fi/联网栈恢复常需 5~12s（诊断包实测 2~6s，偶发更久）。
--- 原 3 次×2.5s（约 5s）窗口太短，末次失败会把顶部亮成「已断开」甚至误报后端故障；
--- 放宽到 6 次（约 15s），期间保持「连接中」，只有最后一次仍失败才落最终结论。
-local RESUME_PROBE_MAX_ATTEMPTS = 6
+local RESUME_PROBE_MAX_ATTEMPTS = 4
+local function resume_should_probe(plugin)
+    if not plugin or plugin._health_ok == true then return false end
+    local backend = runtime.shared and runtime.shared.services.backend
+    if not backend or type(backend.backendAddress) ~= "function" then return false end
+    if tostring(backend.backendAddress(plugin) or ""):match("^%s*$") then return false end
+    local ok_nm, NetworkMgr = Safe.probe(function() return require("ui/network/manager") end)
+    if ok_nm and NetworkMgr and type(NetworkMgr.isWifiOn) == "function" then
+        local ok_w, on = Safe.probe(function() return NetworkMgr:isWifiOn() end)
+        if ok_w and on == false then return false end
+    end
+    return true
+end
 local function schedule_resume_retry(attempt)
     if runtime.suspended or (tonumber(attempt) or 1) >= RESUME_PROBE_MAX_ATTEMPTS then return end
-    Timer.after(M.RESUME_PROBE_KEY, 2.5, function()
+    Timer.after(M.RESUME_PROBE_KEY, math.min(8, 2 * (tonumber(attempt) or 1)), function()
         if runtime.suspended then return end
         Safe.safe(function() resume_reconnect((tonumber(attempt) or 1) + 1) end)
     end, Timer.app_scope())
@@ -422,7 +427,6 @@ function M.onResume()
             shared.services.home_ticker.startHomeTicker(plugin, plugin._home_view)
         end
     end)
-    -- 唤醒后 Kindle 系统状态栏会抢画顶部；先关掉再让本页刷新覆盖残影。
     Safe.safe(function() M.hide_kindle_statusbar(true) end)
     Safe.safe(function()
         local pin = pinlock_module()
@@ -433,7 +437,7 @@ function M.onResume()
         local timeout = current_timeout_seconds()
         if timeout > 0 then schedule_in(timeout) end
     end
-    Safe.safe(function() resume_reconnect(1) end)
+    if resume_should_probe(runtime.plugin) then Safe.safe(function() resume_reconnect(1) end) end
 end
 --- 插件入口：在 XRead:init 里调用。可被 FM / ReaderUI 两个实例重复调用。
 function M.setup(plugin, shared)
@@ -447,8 +451,6 @@ function M.setup(plugin, shared)
             plugin.onResume = function() M.onResume() end
         end
         if type(plugin.hideKindleStatusBar) ~= "function" then
-            -- 兼容 self:hideKindleStatusBar(false) / plugin.hideKindleStatusBar(false) 两种调用：
-            -- 前者第一个参数是 self，若不剥离会把 truthy 的 self 当成 force=true，导致节流失效。
             plugin.hideKindleStatusBar = function(a, b)
                 local force = b
                 if type(a) == "boolean" then force = a end

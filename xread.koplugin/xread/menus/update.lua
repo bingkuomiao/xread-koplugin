@@ -252,9 +252,15 @@ install_apply = function(XRead, env, api)
             self._update_manifest, self._update_info, self._update_pending_notice, self._update_notified = lm, li, nil, li.remote_version
             Timer.next_tick(function() guard(function() SHARED.services.update.confirmUpdate(self) end) end, Timer.app_scope()); return
         end
+        self._update_check_attempt = (self._update_check_attempt or 0) + 1
+        local attempt, lock_key = self._update_check_attempt
         self._update_checking = true
-        local function done() self._update_checking = false; Timer.cancel("menu.update.interactive_lock") end
-        Timer.after("menu.update.interactive_lock", 40, done, Timer.app_scope())
+        local function done()
+            if self._update_check_attempt ~= attempt then return end
+            self._update_checking = false
+            if lock_key then Timer.cancel(lock_key); lock_key = nil end
+        end
+        lock_key = Timer.after("menu.update.interactive_lock", 40, done, Timer.app_scope())
         local box
         local cancelled = false
         local function clear_box_ref()
@@ -312,6 +318,7 @@ install_apply = function(XRead, env, api)
             show_result(UpdateJobs.failureText(reason))
         end
         local function on_result(ok, manifest, info, err_text)
+            if self._update_check_attempt ~= attempt then return end
             done()
             if cancelled then return end
             if not ok or not manifest or not info then
@@ -340,9 +347,9 @@ install_apply = function(XRead, env, api)
             reserve_note = true,
             dismissable = true,
             buttons = {
-                { text = _("取消"), callback = function() cancelled = true end },
+                { text = _("取消"), callback = function() cancelled = true; done() end },
             },
-            on_close = clear_box_ref,
+            on_close = function() clear_box_ref(); done() end,
         }
         self._update_check_box = box
         local accepted = SHARED.services.backend.withBackend(self, function()

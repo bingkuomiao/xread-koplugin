@@ -122,8 +122,8 @@ need("ActivityStatus.statusText(self._health_ok)" in tb, "正文工具栏未知�
 sl = read("menus/autosleep")
 need("plugin._conn_seq = (tonumber(plugin._conn_seq) or 0) + 1" in sl, "休眠未作废在飞探活")
 need('backend.refreshConnStatus(plugin, "resume' in sl, "唤醒未走统一探活入口")
-need("local RESUME_PROBE_MAX_ATTEMPTS = 6" in sl, "唤醒探活未限制为六次尝试")
-need("attempt < RESUME_PROBE_MAX_ATTEMPTS" in sl, "唤醒探活未保留前五次失败为连接中")
+need("local RESUME_PROBE_MAX_ATTEMPTS = 4" in sl, "唤醒探活未限制为四次尝试")
+need("attempt < RESUME_PROBE_MAX_ATTEMPTS" in sl, "唤醒探活未保留前三次失败为连接中")
 
 print("conn_freeze_contracts=1")
 PY

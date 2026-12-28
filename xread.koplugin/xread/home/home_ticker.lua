@@ -16,12 +16,15 @@ function M.setup(env)
         local overlay_retry = 0   -- 被遮罩挡住的探活最多重试 6 次（约 30s），之后回正常节奏
         local last_minute, last_date
         local last_battery = tostring(view.opts and view.opts.battery_text or "")
+        local BACKOFF = {16, 30, 60, 120, 300}
+        local fail_streak = 0
+        local function fail_delay() return BACKOFF[math.min(math.max(fail_streak, 1), #BACKOFF)] end
         -- 对齐到下一个整分钟再触发，分钟一到就换字。
         local function next_tick_delay()
             local sec = os.time() % 60
             return math.max(0.6, 60 - sec + 0.15)
         end
-        local tick
+        local tick, arm
         local function live_home()
             local fn = SHARED.services.home and SHARED.services.home.liveView
             if fn then
@@ -32,19 +35,14 @@ function M.setup(env)
             if hv and not hv._miu_closed then return hv end
             return nil
         end
+        arm = function(delay)
+            if live_home() ~= view or view._miu_closed then self._home_timer, self._home_timer_key = nil, nil; return end
+            self._home_timer = tick
+            self._home_timer_key = Timer.after(Timer.key_for(self, "tick"), delay, tick, hscope)
+        end
         tick = function()
-            if live_home() ~= view or view._miu_closed then
-                self._home_timer = nil
-                return   -- 首页实例已替换/已关闭：心跳彻底停止（唯一终止条件）
-            end
-            -- 会让 ticker 在第一拍就自杀、且没有任何自愈路径 —— 首页时钟从此永久停摆
-            -- （用户只能靠重建首页才恢复）。书开着说明首页被阅读器盖住，此时不刷屏即可，
-            -- 但心跳必须保留：等真的回到首页，下一拍就能自动恢复走字。
-            if SHARED.session:get("open_path") or self._opening_book then
-                self._home_timer = tick
-                Timer.after(Timer.key_for(self, "tick"), next_tick_delay(), tick, hscope)
-                return
-            end
+            if live_home() ~= view or view._miu_closed then self._home_timer, self._home_timer_key = nil, nil; return end
+            if SHARED.session:get("open_path") or self._opening_book then arm(next_tick_delay()); return end
             rounds = rounds + 1
             -- 只在「分钟真的变了」时重绘：e-ink 上每一帧都是可见的闪动 + 耗电，
             -- 原来的 30s 一拍即使时间没变也会刷一次首页头部。
@@ -53,11 +51,6 @@ function M.setup(env)
                 local date_str = HomeDate.format()
                 local minute_changed = now_str ~= last_minute
                 local date_changed = date_str ~= last_date
-                -- 时间区域。弹层会把首页压成灰色遮罩，而这两个区域每分钟都会被单独
-                -- 标脏重绘 —— 重绘出来的白底与周围被压暗的底色不一致，用户看到的就是
-                -- 「时间区域颜色和其他区域不一样」（顶部 15:05 和右侧大钟各一块灰）。
-                -- 这里只记下「该刷了」，等弹层消失后的下一拍再一起刷（last_minute 不动，
-                -- 下一拍仍然会判定为 changed）。
                 if SHARED.services.feedback.uiHasOverlay(self) then
                     self._home_time_deferred = true
                 else
@@ -65,10 +58,6 @@ function M.setup(env)
                         last_minute = now_str
                         view:updateHeader{ time_text = now_str }
                     end
-                    -- 于是卡片时钟只在进首页后的首 tick 更新一次，之后整天卡住，而顶部
-                    -- 时间照常走（用户看到「顶部 08:20 / 卡片 08:17」）。分钟变化必须同时
-                    -- 驱动大钟。两个条件合并成一次 updateDashboard，让 region 自然合并、
-                    -- 一帧只刷一次（跨天时也不会连刷两次）。
                     if minute_changed or date_changed then
                         last_date = date_str
                         view:updateDashboard{
@@ -109,17 +98,17 @@ function M.setup(env)
                             local local_down = (not ok) and BackendProbe.is_local_net_error
                                 and BackendProbe.is_local_net_error(why) == true or false
                             self._local_net_down = local_down
+                            if ok then fail_streak = 0; SHARED.services.backend.clearBackendDown(self)
+                            else fail_streak = math.min(fail_streak + 1, #BACKOFF); if not local_down then SHARED.services.backend.markBackendDown(self, why) end end
                             Safe.safe(function()
                                 local text = local_down and ActivityStatus.statusLocalOff
                                     and ActivityStatus.statusLocalOff() or ActivityStatus.statusText(self._health_ok)
                                 ActivityStatus.setBase(text, self._health_ok)
                             end)
-                            -- 之前连通过、这次却连不上：给一次不遮挡的软提示。
-                            -- 本机链路不可达（唤醒 Wi-Fi 未就绪等）不提示「服务异常」，
-                            -- 顶栏显示「未联网」，并按更短间隔自动重探。
                             if not ok and not local_down then
                                 SHARED.services.backend.notifyBackendSoftDownOnce(self)
                             end
+                            if live_home() == view and not view._miu_closed then arm(ok and next_tick_delay() or fail_delay()) end
                         end
                         if LC and LC.bind then on_probe = LC.bind(hscope, on_probe) end; BackendProbe.check(probe_addr, 2.5, on_probe, hscope)
                     end
@@ -131,23 +120,21 @@ function M.setup(env)
                     if overlay_retry < 6 then
                         overlay_retry = overlay_retry + 1
                         rounds = rounds - 1
-                        Timer.after(Timer.key_for(self, "tick"), 5, tick, hscope)
+                        arm(5)
                         return
                     end
                 end
             end
-            local delay = (self._health_ok == false) and ((self._local_net_down and 8) or 25) or next_tick_delay()
-            Timer.after(Timer.key_for(self, "tick"), delay, tick, hscope)
+            local delay = (self._health_ok == false) and fail_delay() or next_tick_delay()
+            arm(delay)
         end
         self._home_timer = tick
         -- 先立刻测一次连接
-        Timer.after(Timer.key_for(self, "tick"), 0.5, tick, hscope)
+        arm(0.5)
     end
     api.stopHomeTicker = function(self)
-        if self._home_timer then
-            Timer.cancel(Timer.key_for(self, "tick"))
-            self._home_timer = nil
-        end
+        if self._home_timer_key then Timer.cancel(self._home_timer_key); self._home_timer_key = nil end
+        self._home_timer = nil
     end
 end
 return M

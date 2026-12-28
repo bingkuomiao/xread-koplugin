@@ -23,6 +23,7 @@ function M.setup(env)
     local Ctx = env.Ctx or {}
     local function openCatalogView(self, book, chapters, cfg)
         Perf.begin("catalog_open")
+        api.cancelCatalogJump(self)
         if self._catalog_view then
             Overlay.close(self._catalog_view, { channel = "catalog" })
             self._catalog_view = nil
@@ -45,7 +46,7 @@ function M.setup(env)
         local view
         view = CatalogView:new{
             lifecycle_scope = cat_scope, lifecycle = LC,
-            on_lifecycle_close = LC and function() LC.close(cat_scope, "catalog_close") end,
+            on_lifecycle_close = LC and function() api.cancelCatalogJump(self); LC.close(cat_scope, "catalog_close") end,
             book = book,
             chapters = chapters,
             cover_path = cover_path,
@@ -112,6 +113,7 @@ function api.showReaderCatalog(self, page, order)
         back_label = _("返回"),
         reopen = function(p, ord) api.showReaderCatalog(self, p, ord) end,
         on_back = function(view)
+            api.cancelCatalogJump(self)
             self._catalog_view = nil
             -- 用户没等跳章完成就返回：撤销「等新文档就绪再关目录」的挂起状态
             if self._switch_overlay == view then self._switch_overlay = nil end
@@ -119,12 +121,19 @@ function api.showReaderCatalog(self, page, order)
         end,
     })
 end
+function api.cancelCatalogJump(self)
+    if self._catalog_jump_timer_key then Timer.cancel(self._catalog_jump_timer_key); self._catalog_jump_timer_key = nil end
+    self._catalog_jump_pending, self._catalog_jump_view = nil, nil
+end
 function api.queueCatalogJump(self, view, book, chapters, i)
+    if self._catalog_jump_view and self._catalog_jump_view ~= view then api.cancelCatalogJump(self) end
+    if view and view.lifecycle_scope and not view.lifecycle_scope.alive then api.cancelCatalogJump(self) end
     self._catalog_jump_pending = { view = view, book = book, chapters = chapters, i = i }
-    if self._catalog_jump_timer then return end
-    self._catalog_jump_timer = true
-    Timer.after(Timer.key_for(self, "catalog.jump_debounce"), 0.12, function()
-        self._catalog_jump_timer = nil
+    if self._catalog_jump_timer_key then return end
+    self._catalog_jump_view = view
+    self._catalog_jump_timer_key = Timer.after(Timer.key_for(self, "catalog.jump_debounce"), 0.02, function()
+        self._catalog_jump_timer_key = nil
+        self._catalog_jump_view = nil
         local p = self._catalog_jump_pending
         self._catalog_jump_pending = nil
         if not p then return end
@@ -134,6 +143,7 @@ function api.queueCatalogJump(self, view, book, chapters, i)
         end
         api.jumpToChapterFromCatalog(self, p.view, p.book, p.chapters, p.i)
     end, view and view.lifecycle_scope or (SHARED.services.lifecycle and (SHARED.services.lifecycle.current("book") or SHARED.services.lifecycle.app())))
+    if not self._catalog_jump_timer_key then api.cancelCatalogJump(self) end
 end
 function api.jumpToChapterFromCatalog(self, view, book, chapters, i)
     -- 第二下会再排一次 _openChapterPrefetched（两次 switchDocument 抢同一个 ReaderUI）。

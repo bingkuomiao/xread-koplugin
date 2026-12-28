@@ -14,7 +14,7 @@ def read(rel): return C.read_text(rel, plugin)
 
 host = read("host/catalog")
 for token in ("LC.open(\"catalog\", \"catalog\", \"book\")",
-              "on_lifecycle_close = LC and function() LC.close(cat_scope, \"catalog_close\") end",
+              "on_lifecycle_close = LC and function() api.cancelCatalogJump(self); LC.close(cat_scope, \"catalog_close\") end",
               "LC.close_key(\"catalog\", \"catalog_reopen\")"):
     assert token in host, f"目录 scope 生命周期标记缺失: {token}"
 

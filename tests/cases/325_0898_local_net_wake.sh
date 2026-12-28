@@ -100,15 +100,18 @@ need("api.clearBackendDown(self)\n            api.pushConnStatus(self, true)" in
 need("notifyLocalNetDown(self, reason)" in bk, "withBackend 未走本机断网提示")
 
 sl = read("menus/autosleep")
-need("local RESUME_PROBE_MAX_ATTEMPTS = 6" in sl, "唤醒探活未放宽到 6 次")
-need("attempt < RESUME_PROBE_MAX_ATTEMPTS" in sl, "唤醒前 5 次失败未保持连接中")
-need(">= RESUME_PROBE_MAX_ATTEMPTS then return end" in sl, "唤醒重试未按 6 次封顶")
+need("local RESUME_PROBE_MAX_ATTEMPTS = 4" in sl, "唤醒探活未收敛到 4 次")
+need("attempt < RESUME_PROBE_MAX_ATTEMPTS" in sl, "唤醒前 3 次失败未保持连接中")
+need(">= RESUME_PROBE_MAX_ATTEMPTS then return end" in sl, "唤醒重试未按 4 次封顶")
+need("math.min(8, 2 * (tonumber(attempt) or 1))" in sl, "唤醒重连未退避")
+need("resume_should_probe(runtime.plugin)" in sl, "唤醒探活未检查地址/Wi-Fi")
 
 ht = read("home/home_ticker")
 need("BackendProbe.is_local_net_error(why)" in ht, "首页心跳未区分本机断网")
 need("ActivityStatus.statusLocalOff" in ht, "首页本机断网未显示未联网")
 need("if not ok and not local_down then" in ht, "首页本机断网仍会弹服务异常软提示")
-need("(self._local_net_down and 8) or 25" in ht, "首页本机断网未缩短到 8s 重探")
+need("local BACKOFF = {16, 30, 60, 120, 300}" in ht, "首页心跳缺少指数退避")
+need("(self._local_net_down and 8) or 25" not in ht, "首页心跳仍有 8s/25s 永久重探")
 
 mp = read("panels/more_panel")
 need("dim_backdrop = not flush" in mp, "白天贴边更多面板未取消全屏压暗")

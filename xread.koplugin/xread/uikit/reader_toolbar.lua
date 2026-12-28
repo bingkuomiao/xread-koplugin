@@ -306,7 +306,7 @@ function Toolbar:onClose() return self:_close() end
 function Toolbar:onShow()
     self._controls_ready=false
     self._swallow_dismiss=true
-    Timer.after(Timer.key_for(self, "swallow_dismiss"), 0.6, function()
+    Timer.after(Timer.key_for(self, "swallow_dismiss"), 0.1, function()
         if not self.closed then self._swallow_dismiss=false end
     end, Timer.book_scope())
     Timer.next_tick(function()

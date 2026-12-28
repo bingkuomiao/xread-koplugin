@@ -85,13 +85,12 @@ function M.dimBackdrop(bb, x, y, w, h, amount)
     -- 极老的 BlitBuffer 没有 darkenRect：宁可不画遮罩，也不要盖掉背景内容
 end
 function M.setupCardParts(deps)
-    local Repaint, Timer, UIManager = deps.Repaint, deps.Timer, deps.UIManager
+    local Repaint, UIManager = deps.Repaint, deps.UIManager
     local C_BG, C_FG, C_LINE_SUB, FACE_BTN = deps.C_BG, deps.C_FG, deps.C_LINE_SUB, deps.FACE_BTN
 local CardButton = InputContainer:extend{
     text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil, immediate = false,
     corner = "both", corner_radius = 0,
 }
-local BTN_PRESS_FEEDBACK_DELAY = 0.18
 function CardButton:init()
     self._pressed = false
     self._tw = TextWidget:new{
@@ -151,17 +150,11 @@ function CardButton:onTap()
     local host = self.host
     if self._pressed or (host and host._button_pressed) then return true end
     if host then host._button_pressed = true end
-    local cb = self.callback
-    if self.immediate then
-        if cb then Safe.safe(cb) end
-        if host then host._button_pressed = false end
-        return true
-    end
     self:setPressed(true)
-    Timer.fire("dialog_card.btn", BTN_PRESS_FEEDBACK_DELAY, function()
-        if host then host._button_pressed = false end
-        if cb then Safe.safe(cb) end
-    end, Timer.app_scope())
+    local cb = self.callback
+    if cb then Safe.safe(cb) end
+    if host then host._button_pressed = false end
+    if not (host and host._closed) then self:setPressed(false) end
     return true
 end
 local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,

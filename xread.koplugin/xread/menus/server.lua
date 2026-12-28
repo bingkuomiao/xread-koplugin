@@ -89,10 +89,7 @@ function M.setup(env)
                 T(_("当前地址：%1"), tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")),
             },
             reopen = function() api.showServerManage(self) end,
-            on_save = function(d)
-                api.applyServerAddress(self, d.ip, d.port)
-                self._server_draft = nil
-            end,
+            on_save = function(d) if api.applyServerAddress(self, d.ip, d.port) == false then return false end self._server_draft = nil; return true end,
             on_after_close = function()
                 self._server_draft = nil
                 SHARED.services.backend.flushConnStatus(self, "server_page")

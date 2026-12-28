@@ -19,6 +19,8 @@ cache = cache_domain(root)
 
 assert "function M.abort()" in toast, "缺少外部取消入口 ProgressToast.abort"
 assert "toast.aborted = true" in toast, "取消按钮未置 aborted"
+assert "close_on_tap = false" in toast[toast.index('text = "取消"') - 40:toast.index('text = "取消"') + 160], "取消按钮点击后提前关卡"
+assert "local aborted = last_aborted or (toast ~= nil and toast.aborted == true)" in toast, "update 未检查 last_aborted"
 assert "return not aborted" in toast, "update 未把 aborted 回传给调用方"
 assert "text = \"取消\"" in toast, "进度卡没有取消按钮"
 

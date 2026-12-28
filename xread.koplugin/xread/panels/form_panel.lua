@@ -166,7 +166,7 @@ function M.show(opts)
     end
     local function saveAndClose()
         local changed = draftChanged()
-        if changed and opts.on_save then opts.on_save(draft) end
+        if changed and opts.on_save and opts.on_save(draft) == false then return false end
         Repaint.close(dialog)   -- 0.6.132：close 自带 full
         if opts.on_after_close then opts.on_after_close(changed) end
     end

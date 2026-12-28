@@ -350,11 +350,6 @@ end
 local function syncProgressFromHome(self, opts)
     local api = SHARED.services.home
     if self._sync_home_pending then return end
-    local _sync_now = WallClock.now()
-    if (_sync_now - (self._sync_home_at or 0)) < 2.0 then
-        return
-    end
-    self._sync_home_at = _sync_now
     self._sync_home_pending = true
     local no_push = type(opts) == "table" and opts.no_push == true
     local function finish_sync() self._sync_home_pending = nil end
@@ -369,6 +364,7 @@ local function syncProgressFromHome(self, opts)
             end)
         end
         syncProgressAsync(self, local_books, no_push, function(res)
+            finish_sync()
             Err.safe("misc", "home.sync.finish", nil, function()
                 Err.safe("misc", "home.toast.close", nil, function() ProgressToast.close() end)
                 if Autotest.enabled() then Autotest.log("sync_progress_closed=1") end
@@ -402,7 +398,7 @@ local function syncProgressFromHome(self, opts)
                     if pushed > 0 then MessageBox.toast(T(_("已同步 %1 本"), tostring(pushed)), 3) end
                 end
                 Repaint.debounce("home.sync.refresh", 0.01, function()
-                    Err.safe("misc", "home.refresh2", nil, function() api.refreshHomeIfOpen(self) end); finish_sync() end)
+                    Err.safe("misc", "home.refresh2", nil, function() api.refreshHomeIfOpen(self) end) end)
             end)
         end, scope)
     end, { on_fail = finish_sync })

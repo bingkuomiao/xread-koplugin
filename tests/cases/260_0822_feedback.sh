@@ -36,12 +36,14 @@ assert "最多尝试 5 个启用文字书源查找本书并定位当前章节，
 pt = read("panels/progress_toast")
 assert '{ text = _("知道了"), bold = true, immediate = true }' in pt, "知道了按钮未启用即时关闭"
 dc = read("uikit/dialog_card")
-assert "immediate = false," in dc and "if self.immediate then" in dc, "CardButton 缺少即时回调分支"
+assert "immediate = false," in dc and "immediate = btn.immediate == true" in dc, "CardButton 缺少即时回调字段"
 assert "immediate = btn.immediate == true" in dc, "按钮 immediate 未传入 CardButton"
 assert "if btn.immediate then UIManager:forceRePaint() end" in dc, "即时关闭后未强制上屏"
 tap = dc[dc.index("function CardButton:onTap()"):dc.index("local Divider = Widget:extend")]
-assert tap.index("if self.immediate then") < tap.index("Timer.fire("), "即时关闭分支仍在延时定时器之后"
-assert "BTN_PRESS_FEEDBACK_DELAY" in tap, "普通按钮按压反馈被破坏"
+assert "if btn.immediate then UIManager:forceRePaint() end" in dc, "即时关闭后未强制上屏"
+assert "BTN_PRESS_FEEDBACK_DELAY" not in tap and "Timer.fire(" not in tap, "弹窗按钮仍有固定延迟"
+assert tap.index("setPressed(true)") < tap.index("Safe.safe(cb)") < tap.index("host._button_pressed = false"), \
+    "按钮按下反馈/同步回调/解锁顺序异常"
 
 # 5) 首页「我的书架 共 N 本」数量小字恢复灰色，与本地书架一致
 cards = read("home/cards") + read("home/cards_hero")

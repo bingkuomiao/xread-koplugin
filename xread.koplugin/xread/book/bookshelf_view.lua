@@ -8,7 +8,6 @@ local BookFilter = require("xread.data.book_filter")
 local Timer = require("xread.core.timer")
 local _ = require("gettext")
 local SHARED = require("xread.core.shared")
-local wallClock = Timer.now
 local logger = require("logger")
 local M = {}
 function M.setup(env)
@@ -112,23 +111,25 @@ function M.setup(env)
             return
         end
         -- 本地没有可用书架缓存：这是唯一必须等网络的路径， 先探活（2.5s、不冻结 UI），地址不通时直接提示，不再卡到 socket 超时。
-        local _shelf_now = wallClock()
-        if (_shelf_now - (self._shelf_net_at or 0)) < 2.0 then
-            Plog.dlog("open_shelf", "dedupe network")
-            return
-        end
-        self._shelf_net_at = _shelf_now
-        SHARED.services.backend.withBackend(self, function()
+        if self._shelf_net_pending then Plog.dlog("open_shelf", "dedupe network"); return end
+        self._shelf_net_pending = true
+        local function finish_shelf() self._shelf_net_pending = nil end
+        local accepted = SHARED.services.backend.withBackend(self, function()
             SHARED.services.backend.runQuiet(self, function()
-                if SHARED.services.backend.ensureLogin(self) then
-                    SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1)
-                else
-                    -- 书架没打开：把刚停掉的首页心跳放回去，别让首页时钟一直停着
-                    local home = self._home_view
-                    if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
-                end
+                local ok_run, err_run, err_text = Err.safe("misc", "shelf.open_run", nil, function()
+                    if SHARED.services.backend.ensureLogin(self) then
+                        SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1)
+                    else
+                        -- 书架没打开：把刚停掉的首页心跳放回去，别让首页时钟一直停着
+                        local home = self._home_view
+                        if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
+                    end
+                end)
+                finish_shelf()
+                if not ok_run then error(err_text or err_run) end
             end)
-        end)
+        end, { on_fail = finish_shelf })
+        if not accepted then finish_shelf() end
     end
     -- 后台静默刷新书架元数据：只写缓存，不重建当前界面（避免点书/翻页时被闪掉）
     function api._refreshShelfInBackground(self)

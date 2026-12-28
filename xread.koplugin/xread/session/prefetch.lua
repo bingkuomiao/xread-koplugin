@@ -383,7 +383,6 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         -- 再干等只会让「点书没反应」继续。到点先开占位页，正文落盘后自动补。
         if task.done or not alive or tries > 30 then   -- 6s 兜底
             local timed_out_alive = alive and (tries > 30)
-            clearTask()
             Plog.dlogw("open_chapter", "index=%d hit=none reason=%s wait=%.1fs", index,
                 task.done and "prefetch_empty" or (not alive and "proc_exit" or "timeout"), tries * 0.2)
             if timed_out_alive and task.pid then
@@ -395,6 +394,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
                 doOpen()
                 return false
             end
+            clearTask()
             -- 子进程已结束/没产出：不再需要它。
             if alive and task.pid then
                 guard(function() ffiutil.terminateSubProcess(task.pid, false) end)
