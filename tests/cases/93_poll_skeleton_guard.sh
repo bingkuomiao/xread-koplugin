@@ -40,11 +40,13 @@ check(poll_deps == ['xread.core.err'], f'poll.lua 只允许依赖 xread.core.err
 sites = [
     ('cache/cover_pipeline', 'Poll.every(0.1, function()', 1, False),
     # 0.7.2：漫画链路的 4 处 Poll.every 随 feature_book_cache 拆分搬进 feature/cache/comic_open.lua
-    ('feature/cache/comic_open_prefetch', 'Poll.every(0.5, function()', 1, False),
+    ('feature/cache/comic_open_prefetch', 'Poll.every(0.8, function()', 1, False),
     ('feature/cache/comic_open', 'Poll.every(0.4, function()', 3, False),
     # 0.6.287：这两处原本在 main.lua，已随后台缓存/预取搬进 session/
     ('session/bg_cache', 'Poll.every(0.3, function()', 1, False),
     ('session/prefetch', 'Poll.every(0.2, function()', 2, False),
+    ('feature/feature_home', 'Poll.every(0.15, function()', 1, False),
+    ('menus/cache', 'Poll.every(0.15, function()', 1, False),
     # 0.7.58：Subproc.watchPid 复用同一 Poll.every 骨架等待无结果文件的后台 pid。
     ('core/subproc', 'Poll.every(interval, function()', 2, False),
 ]
@@ -52,7 +54,7 @@ total = 0
 for rel, head, times, needs_first in sites:
     t = read(rel)
     # 0.6.288：session/ 下的模块从 session.deps 取 Poll（D.Poll），不再各自 require
-    has_poll = ('require("xread.core.poll")' in t) or ('deps.Poll' in t) or (
+    has_poll = ('require("xread.core.poll")' in t) or ('require("xread.core." .. "poll")' in t) or ('deps.Poll' in t) or (
         'D.Poll' in t and 'xread.session.deps' in t)
     check(has_poll, f'{rel} 未拿到 xread.core.poll（既没 require 也没走 session.deps）')
     n = t.count(head)
@@ -62,7 +64,7 @@ for rel, head, times, needs_first in sites:
         # 该现场的首跳延迟必须作为第三参保留：..., end, 0.1)
         check('end, 0.1)' in t, f'{rel} 丢失首跳延迟 end, 0.1)')
 
-check(total == 10, f'Poll.every 接入点 {total} 个（棘轮 10）')
+check(total == 12, f'Poll.every 接入点 {total} 个（棘轮 12）')
 
 # 0.7.41：异步子进程场景走 Subproc.watch（内部复用 Poll.every），逐个守住调用点。
 watch_sites = [

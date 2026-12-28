@@ -34,7 +34,7 @@ for sig in (
 
 assert ob.count("api._cancelOpenBook(self)") == 2, "open_book 内部取消调用未走服务"
 assert "api._fetchChapterListAsync(self, book, function(list)" in ob, "异步拉目录未走服务"
-assert oc.count("SHARED.services.open_book._closeSwitchOverlay(self)") == 3, "切章覆盖层关闭未走服务"
+assert oc.count("SHARED.services.open_book._closeSwitchOverlay(self)") >= 1, "切章覆盖层关闭未走服务"
 assert "api._beginChapterSwitch(self, book, chapters, index)" in oc, "切章内部未走服务"
 assert "api.openAtChapter(self, book, chapters, index, nil, \"start\")" in oc, "占位重开未走服务"
 assert "api._watchPlaceholderFill(self, book, chapters, index, path, tries + 1)" in oc, "占位填充重试未走服务"

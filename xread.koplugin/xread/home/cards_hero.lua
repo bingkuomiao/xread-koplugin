@@ -1,6 +1,7 @@
 -- xread.koplugin/xread/home/cards_hero.lua
 -- 0.8.53：从 home/cards 拆出的 Hero 卡片构建器；内部依赖由 setup 注入，零内部 require。
 local Blitbuffer = require("ffi/blitbuffer"); local _ = require("gettext"); local T = require("ffi/util").template
+local gettime = require("ffi/util").gettime
 local CenterContainer = require("ui/widget/container/centercontainer"); local Device = require("device"); local Geom = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup"); local HorizontalSpan = require("ui/widget/horizontalspan"); local LineWidget = require("ui/widget/linewidget")
 local OverlapGroup = require("ui/widget/overlapgroup"); local TextBoxWidget = require("ui/widget/textboxwidget"); local TextWidget = require("ui/widget/textwidget"); local Widget = require("ui/widget/widget")
@@ -372,16 +373,22 @@ local function hero_card(book, width, height, callback, compact, hold_callback, 
         }
     end
     -- 整卡只有一个输入所有者：落在右上角刷新区就刷新，其余区域进书。
+    local last_refresh_at, last_open_at = 0, 0
     local function on_card_tap(anchor, gest)
         local pos = gest and gest.pos
+        local now = gettime()
         if book.on_refresh and pos and anchor and tonumber(anchor.x) and tonumber(anchor.y) then
             local rx, ry = anchor.x + refresh_x, anchor.y + refresh_y
             if pos.x >= rx and pos.x < rx + history_w
                 and pos.y >= ry and pos.y < ry + refresh_hit_h then
+                if now - last_refresh_at < 0.2 then return end
+                last_refresh_at = now
                 book.on_refresh()
                 return
             end
         end
+        if now - last_open_at < 0.2 then return end
+        last_open_at = now
         if callback then callback(anchor, gest) end
     end
     layers[#layers + 1] = tappable(width, height, Widget:new{dimen = Geom:new{w = width, h = height}},
@@ -600,6 +607,13 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
         },content)}
     -- One input owner prevents nested tap/hold priority bugs on old Kindle.
     -- Rectangles are computed in the same inner coordinate system as painting.
+    local last_action = {}
+    local function once(kind, fn)
+        local now = gettime()
+        if now - (last_action[kind] or 0) < 0.2 then return end
+        last_action[kind] = now
+        fn()
+    end
     local function on_card_tap(anchor,gesture)
         local pos=gesture and gesture.pos
         if pos and anchor and tonumber(anchor.x) and tonumber(anchor.y)
@@ -608,19 +622,19 @@ local function hero_card_classic(book, width, height, callback, hold_callback, s
             local y=pos.y-anchor.y-frame_inset-pad
             if x>=0 and y>=0 and x<inner_w and y<inner_h then
                 if book.on_refresh and x>=text_x+text_w-history_w and y<history_h then
-                    book.on_refresh();return
+                    once("refresh", book.on_refresh); return
                 end
                 if book.on_intro and intro_available and x>=text_x and y>=intro_y then
-                    book.on_intro();return
+                    once("intro", book.on_intro); return
                 end
                 for _,hit in ipairs(stat_hits) do
                     if x>=hit.x and x<hit.x+hit.w and y>=hit.y and y<hit.y+hit.h then
-                        if hit.kind=='local' and on_local_stats then on_local_stats();return end
+                        if hit.kind=='local' and on_local_stats then once("stats", on_local_stats); return end
                     end
                 end
             end
         end
-        if callback then callback(anchor,gesture) end
+        if callback then once("open", function() callback(anchor,gesture) end) end
     end
     return tappable(width,height,frame,on_card_tap,
         function(anchor) if hold_callback then hold_callback(book,anchor) end end)

@@ -28,8 +28,11 @@ function M.state(self, ctx, book, i, chapters, is_comic)
         local cvis = SHARED.session:get("comic_visual")
         if cvis and cvis.key == bkey and i == cvis.index then return "active" end
         local p = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
+        local ch = chapters and chapters[i]
+        local url = ch and (ch.url or ch.chapterUrl) or ""
         local good = ComicCache.packOk(p)
-            and (ComicCache.hasDone(p) or ComicCache.readMan(p) ~= nil)
+            and (not ComicCache.identityOk or ComicCache.identityOk(p, bkey, url, i))
+            and ComicCache.hasDone(p)
         if good then return "cached" end
     end
     -- 已预加载（本地有正文分片）的章节统一高亮，供目录页区分。

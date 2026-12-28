@@ -333,6 +333,7 @@ function XRead:init()
     Perf.mark("boot_ready")
     Perf.finish("plugin_init")
     Perf.watchdog()
+    guard(function() Perf.stall_watch() end)
 end
 function XRead:addToMainMenu(menu_items)
     menu_items.xread = {
@@ -378,7 +379,7 @@ local MemGuard = require("xread.feature.feature_mem_guard")
 Mod232.ctx = {
     Context = Context, Perf = Perf, Repaint = Repaint, SHARED = SHARED,
     UIManager = UIManager, Autotest = Autotest, autotest_now = autotest_now,
-    wallClock = wallClock, guard = guard,
+    wallClock = wallClock, guard = guard, Lifecycle = Lifecycle,
     bookCacheStem = bookCacheStem, isComicBook = isComicBook, isComic = isComic,
     BookExport = BookExport, ReadingStats = ReadingStats,
     WifiInfo = require("xread.panels.wifi_info"),

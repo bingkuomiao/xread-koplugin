@@ -97,32 +97,12 @@ function M.setup(env)
             Plog.dlogw("sync_exit", "skip chapter=%d reason=backend_unusable", idx)
             return
         end
-        local zero = math.max(0, idx - 1)
         Plog.dlog("sync_exit", "submit chapter=%d zero=%d book=%s",
-            idx, zero, tostring(book.name))
-        -- 而它跑在 onCloseDocument 里 —— 关书时 UI 线程直接冻住，用户看到的就是
-        -- 「退出后点阅读X/插件管理半天没反应」。改到子进程：失败静默，
-        -- 下次开书/退出会再报一次进度，语义不变。
-        local client, meta = self.client, self.meta_cache
-        local book_url = book.bookUrl or book.name
-        -- SHARED.session.chapters 配属当前书，fork 前取出成 upvalue，子进程内只读。
-        local chapters = SHARED.session:get("chapters")
-        local forked = SHARED.services.feedback.spawnNetTask(self, function()
-            Safe.safe(function() client:saveBookProgress(book, zero) end)
-            Safe.safe(function()
-                meta:updateShelfProgress(book_url, zero, os.time(), chapters)
-            end)
-        end)
-        if not forked then
-            -- 没有 ffiutil 的老环境：保持原来的同步上传
-            local ok = Safe.safe(function() client:saveBookProgress(book, zero) end)
-            if not ok then return end
-            Safe.safe(function()
-                meta:updateShelfProgress(book_url, zero, os.time(), chapters)
-            end)
-        end
+            idx, idx - 1, tostring(book.name))
+        local committed = SHARED.services.reader_close._commitReadProgress(
+            self, { upload = true, reason = "exit_upload" })
         if Autotest.enabled() then
-            Autotest.log("sync_exit chapter=" .. tostring(idx) .. " async=" .. tostring(forked))
+            Autotest.log("sync_exit chapter=" .. tostring(committed or idx) .. " async=1")
         end
     end
     -- 简繁切换：切完要把当前正文文件按新模式重拼一遍再热重载，

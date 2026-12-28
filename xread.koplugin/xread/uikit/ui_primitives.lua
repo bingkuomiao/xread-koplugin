@@ -72,13 +72,15 @@ function TapBox:paintTo(bb, x, y)
     if self[1] then self[1]:paintTo(bb, x, y) end
 end
 function TapBox:onTapSelect(_, ges)
+    local now = ffiutil.gettime()
     if self._hold_handled then
+        local held = tonumber(self._hold_handled_at) or now
         self._hold_handled = false
-        return true
+        self._hold_handled_at = nil
+        if now - held <= 0.6 then return true end
     end
     if self.enabled == false then return true end
     -- 用墙上时钟做双击防抖（os.clock 在 UI 卡住时几乎不走）。
-    local now = ffiutil.gettime()
     local gx = tonumber(ges and ges.pos and ges.pos.x) or tonumber(self.dimen.x) or 0
     local gy = tonumber(ges and ges.pos and ges.pos.y) or tonumber(self.dimen.y) or 0
     if cross_tap_blocked(gx, gy, now) then
@@ -97,15 +99,27 @@ end
 function TapBox:onHoldSelect()
     if not self.hold_callback then return false end
     self._hold_handled = true
+    self._hold_handled_at = ffiutil.gettime()
     self.hold_callback(self.dimen:copy())
     return true
 end
 function TapBox:onHoldReleaseSelect()
     if not self._hold_handled then return false end
     self._hold_handled = false
+    self._hold_handled_at = nil
     local window = tonumber(self.debounce) or 0
     if window > 0 then self._tap_block_until = ffiutil.gettime() + window end
     return true
+end
+function TapBox:onFocusLost()
+    self._hold_handled = false
+    self._hold_handled_at = nil
+    return false
+end
+function TapBox:resetTransient()
+    self._hold_handled = false
+    self._hold_handled_at = nil
+    self._tap_block_until = nil
 end
 M.TapBox = TapBox
 -- 定尺可点卡片：盒子大小固定，子控件居中。

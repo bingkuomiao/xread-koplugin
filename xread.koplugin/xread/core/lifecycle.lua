@@ -130,16 +130,33 @@ function M.close_all(reason)
     end
     return n
 end
+local suspend_snapshot = nil
 function M.suspend(reason)
     if M.suspended then return 0 end
     M.suspended = true
     gen = gen + 1
+    local snap = {}
+    for _, s in pairs(active) do
+        snap[#snap + 1] = { id = s.id, key = s.key, kind = s.kind,
+            parent = s.parent and s.parent.key or nil }
+    end
+    table.sort(snap, function(a, b) return a.id < b.id end)
+    suspend_snapshot = snap
     return M.close_all(reason or "suspend")
 end
 function M.resume()
     M.suspended = false
     gen = gen + 1
-    M.acquire("app", "app")
+    local app = M.acquire("app", "app")
+    local restored = {}
+    for _, it in ipairs(suspend_snapshot or {}) do
+        if it.key ~= "app" and (it.kind == "home" or it.kind == "book"
+            or it.kind == "chapter" or it.kind == "catalog") then
+            local parent = it.parent and (restored[it.parent] or (it.parent == "app" and app)) or nil
+            restored[it.key] = M.acquire(it.key, it.kind, parent)
+        end
+    end
+    suspend_snapshot = nil
     return true
 end
 function M.attach(deps)

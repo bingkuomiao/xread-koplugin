@@ -117,6 +117,29 @@ local function scheduleBg(delay)
     job.scope = scope
     Timer.after("bg_cache.step", delay or 1.2, function() if BG.job == job then bgStep() end end, scope)
 end
+local function reloadCommitted(job, ui)
+    local prev_doc, prev_txt = SHARED.session:get("doc_last"), SHARED.session:get("txt_size")
+    local committed = false
+    local function commit()
+        if committed or job.path ~= SHARED.session:get("txt_path") then return end
+        committed = true
+        SHARED.session:set("doc_last", SHARED.session:get("file_last"))
+        SHARED.session:set("txt_size", fileSize(job.path))
+    end
+    if not hotReload(ui, job.path, commit) then
+        SHARED.session:set("doc_last", prev_doc)
+        SHARED.session:set("txt_size", prev_txt)
+        Plog.dlogw("bg_reload", "rollback reason=%s", "hotreload_false:" .. tostring(job.path))
+        return false
+    end
+    Timer.after(Timer.key_for(job, "bg_cache.reload_check"), 1.5, function()
+        if committed then return end
+        SHARED.session:set("doc_last", prev_doc)
+        SHARED.session:set("txt_size", prev_txt)
+        Plog.dlogw("bg_reload", "rollback reason=%s", "reload_timeout:" .. tostring(job.path))
+    end, Timer.book_scope())
+    return true
+end
 local function stopBg(reason)
     local job = BG.job
     BG.job = nil
@@ -241,7 +264,6 @@ bgStep = function()
             if job.target_bytes and fileSize(job.path) >= job.target_bytes then
                 job.last = math.min(job.last, job.end_index)
             end
-            -- doc_last 代表「当前已加载进阅读器的文档章数」，只在 hotReload 成功后才推进，
             SHARED.session:set("file_last", math.max(SHARED.session:get("file_last") or 0, job.end_index))
             job.ok = (job.ok or 0) + 1
         else
@@ -253,26 +275,17 @@ bgStep = function()
         if job.on_progress then Safe.safe(job.on_progress, job) end
         if job.want_reload then
             job.want_reload = false
-            SHARED.session:set("txt_size", fileSize(job.path))
-            -- doc_last 推到 file_last。旧代码只在「用户手动读到末尾」那条路径同步，
-            -- 后台追加/重解析走这里时 doc_last 仍停在旧批次末章，于是下一批已经
-            -- 能翻页了，账本却认为「下一章越界」，出现 chapter_index_out_of_range。
-            if job.path == SHARED.session:get("txt_path") and (SHARED.session:get("file_last") or 0) >= (SHARED.session:get("doc_last") or 0) then
-                SHARED.session:set("doc_last", SHARED.session:get("file_last"))
-            end
             local ui = SHARED.runtime:get("ui")
-            Timer.next_tick(function() hotReload(ui, job.path) end, Timer.book_scope())
+            Timer.next_tick(function() reloadCommitted(job, ui) end, Timer.book_scope())
         end
         if job.next > job.last then
             if job.on_done then Safe.safe(job.on_done, job) end
             stopBg("done")
-            -- 后台缓存完成不再弹窗打扰阅读（目录页高亮已足够提示）
             return
         end
         scheduleBg(1.2)
         return
     end
-    -- 子进程模式：读进度文件推进状态（UI 线程只做文件读取，毫秒级，不阻塞点击）
     local changed, done = false, false
     if job.progress_file then
         local f = io.open(job.progress_file, "r")
@@ -289,7 +302,6 @@ bgStep = function()
                     job.ok, job.failed = ok_n, fail_n
                     if end_i then
                         job.end_index = end_i
-                        -- doc_last 留到 hotReload 成功后同步（见 feature_quick_actions）。
                         SHARED.session:set("file_last", math.max(SHARED.session:get("file_last") or 0, end_i))
                     end
                     changed = true
@@ -301,7 +313,6 @@ bgStep = function()
             end
         end
     end
-    -- 目录页预加载高亮状态：active = 正在下载的那一章（cache_visual.lua 侧读取）
     SHARED.session:set("cache_visual", (job.next <= job.last) and {
         book_url = job.book and job.book.bookUrl,
         active = job.next,
@@ -317,23 +328,16 @@ bgStep = function()
         end
         Safe.safe(function() SHARED.hooks:call("catalog_cache_notify") end)
     end
-    -- 用户已经读到本批末尾、正在等新章节：补上章后热加载
     if job.want_reload and changed then
         job.want_reload = false
-        SHARED.session:set("txt_size", fileSize(job.path))
-        if job.path == SHARED.session:get("txt_path") and (SHARED.session:get("file_last") or 0) >= (SHARED.session:get("doc_last") or 0) then
-            SHARED.session:set("doc_last", SHARED.session:get("file_last"))
-        end
         local ui = SHARED.runtime:get("ui")
-        Timer.next_tick(function() hotReload(ui, job.path) end, Timer.book_scope())
+        Timer.next_tick(function() reloadCommitted(job, ui) end, Timer.book_scope())
     end
     if done or job.next > job.last then
         if job.on_done then Safe.safe(job.on_done, job) end
         stopBg("done")
-        -- 后台缓存完成不再弹窗打扰阅读（目录页高亮已足够提示）
         return
     end
-    -- 子进程异常退出且未写 DONE（崩溃/被系统杀）：重启一次继续，最多 2 次
     if ffiutil.isSubProcessDone(job.proc_pid) then
         job.restarts = (job.restarts or 0) + 1
         if job.restarts > 2 then
@@ -345,7 +349,6 @@ bgStep = function()
     scheduleBg(1.2)
 end
 function startBg(job)
-    -- worker 是 `io.open(job.path, "a")` 写的，写坏的是整个漫画包（zip 结构废掉）。
     local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
     if okcc and ComicCache and ComicCache.pathIsComicPack(job and job.path) then
         logger.warn("xread bg cache refused: comic pack path", tostring(job and job.path))
@@ -365,13 +368,11 @@ function startBg(job)
     job.failed = job.failed or 0
     SHARED.session:set("cache_visual", nil)
     disableEndPopup()
-    -- 后台静默缓存：无进度卡，但顶部同步图标显示「缓存中」，让用户看得见在干活。
     guard(function() ActivityStatus.set(_("缓存中")) end)
     spawnWorker(job)
     scheduleBg(2.5)   -- 先让阅读器把书打开、首屏排好版
 end
 function api.startCacheMore(self, count)
-    -- 同一段章节被反复从头抓，网络和闪存都白耗。
     if BG.job and not BG.job.stopped then
         Plog.dlog("cache_more", "dedupe running")
         return false, _("正在缓存中")
@@ -381,7 +382,6 @@ function api.startCacheMore(self, count)
     if not book or not chapters or not path then
         return false, _("当前书无法缓存")
     end
-    -- 漫画这里 path 就是包本身，追进去等于毁包。漫画有自己的预取队列，直接拒绝。
     if isComic(book) then
         Plog.dlog("cache_more", "skip reason=comic book=%s", tostring(book.name))
         return false, _("漫画不支持按章缓存，请使用漫画预取")
@@ -422,8 +422,6 @@ function api.startCacheMore(self, count)
     return true
 end
 function api.cacheHintText(self, book, chapters, index)
-    -- 真机（慢闪存）上就是「点中部要等一下面板才出来」的一部分耗时；
-    -- 连点呼面板时同一本书同一位置会反复算同一个结果，没必要。
     local memo = self._cache_hint_memo
     local key = tostring(book and (book.bookUrl or book.name) or "")
     local now = os.time()
@@ -433,9 +431,6 @@ function api.cacheHintText(self, book, chapters, index)
     end
     local cached = api.countCachedAhead(self, book, chapters, index)
     local remain = #chapters - index + 1
-    -- 两件事必须分清，否则用户会以为"缓存"= 下载到本机：
-    --   ① 本地已预取到设备的章节数（countCachedAhead，只 stat）
-    --   ② 点这个按钮做的是「把整本缓存到服务器」（cacheBookSSE）
     local comic = isComic(book)
     local unit = comic and _("话") or _("章")
     local text
@@ -448,8 +443,6 @@ function api.cacheHintText(self, book, chapters, index)
     self._cache_hint_memo = { key = key, idx = tonumber(index) or 0, at = now, text = text }
     return text
 end
--- 面板「缓存后续章节」的存在性计数：只做 has（一次 stat），不读正文。每次开工具栏、每次进度回调都会跑，用 get 时
--- 「已缓存 200 章 = 读 200 个文件 + 200 次目录 hash」是工具栏点一下才出来的主因；另加扫描上限，整本已缓存时不必数完 3000 章。
 local COUNT_CACHED_MAX_SCAN = 500
 local function primeComicSidecar(path, index, land)
     if not path then return end
@@ -464,7 +457,6 @@ local function primeComicSidecar(path, index, land)
         end
     end
     if not page or page < 1 then
-        -- 兜底：布局没建好时按包内清单取页数（一话一包时 pages 就是本话总页数）
         local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
         local okm, man = false, nil
         if okcc and ComicCache then
@@ -495,8 +487,6 @@ end
 function api.countCachedAhead(self, book, chapters, index)
     local n = 0
     local last = math.min(#chapters, index + COUNT_CACHED_MAX_SCAN - 1)
-    -- 旧实现只查 chapter_cache:has（文本分片），漫画因此永远显示 0/N，
-    -- 即使后台已经预取好几话，用户也会以为预取没生效、反复点「缓存」。
     local comic = isComic(book)
     if comic then
         local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
@@ -504,9 +494,10 @@ function api.countCachedAhead(self, book, chapters, index)
             local p = comicPackPath(book, i)
             local good
             if okcc and ComicCache then
-                -- 只认 .done 会让工具栏一直显示 0/N，用户反复点「缓存」重复下载；
-                -- 有 .man 说明是本插件按当前这话写的包，直接算可读。
+                local ch = chapters and chapters[i]
+                local url = ch and (ch.url or ch.chapterUrl) or ""
                 good = ComicCache.packOk(p)
+                    and ComicCache.identityOk(p, tostring(book.bookUrl or book.name or ""), url, i)
                     and (ComicCache.hasDone(p) or ComicCache.readMan(p) ~= nil)
             else
                 good = (lfs.attributes(p, "mode") == "file")
@@ -523,11 +514,8 @@ function api.countCachedAhead(self, book, chapters, index)
     end
     return n
 end
--- ---------- 设置界面 ----------
--- ---------- 书内设置 / 排版 / 同步 → xread/feature/feature_book_settings.lua ----------
 XRead.pageChapterIndex = pageChapterIndex
 XRead.chapterTitleAgrees = chapterTitleAgrees
--- 切换打开方式：写/删漫画标记并清掉该书文本分片，重新打开生效；可按漫画写回，可逆。
 function api.setComicMode(self, book, on)
     book = book or SHARED.session:get("book")
     if type(book) ~= "table" then return false end

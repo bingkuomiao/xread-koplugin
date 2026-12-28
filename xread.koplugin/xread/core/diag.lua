@@ -1,32 +1,16 @@
---
---   info.txt            版本、设备、屏幕、KOReader 版本、trace、时间
---   settings/xread.lua  设置快照（token/password 已脱敏）
---   log/xread_debug.log 最近 2MB 诊断日志（含 .1 轮转文件尾部）
---                       <data>/xread/diag/crash.log 后一并入包；找不到写占位说明）
---   meta/_meta.lua      插件元信息
--- zip 用 store（不压缩），纯 Lua 实现，不依赖设备上有 zip 命令。
--- 清理：Diag.cleanup() 按文件名时间戳保留 <data>/xread-diag/ 下最近 KEEP_ZIPS 份。
---
--- 上传：设置 diag_upload_url 指向 WebDAV 目录（如 …/reader3/webdav/plugin/），
--- 可选 diag_upload_auth 填 Basic 认证串；上传失败不影响本地文件。
 local Safe = require("xread.core.err").scope("diag")
 local SHARED = require("xread.core.shared")
 local Trace = require("xread.core.trace")
 local Diag = {}
 local Paths = require("xread.core.paths")
--- 于是「导出成功」这一行自己抛异常（[ERR] diag.lua:236 attempt to index global 'logger'）。
--- 模块内只用一次，直接本地 require，不依赖全局是否就绪。
 local logger = require("logger")
 local MAX_LOG = 2 * 1024 * 1024
 local MAX_LOG1 = 1024 * 1024
 local MAX_CRASH = 2 * 1024 * 1024  -- 0.7.78：crash.log 副本上限，避免把超大文件塞进包
 local KEEP_ZIPS = 3
--- 依赖惰性加载：单测可直接 require 本模块测 zip，不必拉起整个 KOReader 栈。
 local function dep(name) return require(name) end
--- ---------------- zip（store） ----------------
 local bit = require("bit")
 local band, bxor, rshift, lshift = bit.band, bit.bxor, bit.rshift, bit.lshift
--- ---------------- Base64（Basic 认证用，不依赖外部模块） ----------------
 local B64CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local function b64(s)
     local out = {}
@@ -106,7 +90,6 @@ local function zipStore(path, entries)
     f:close()
     return true
 end
--- ---------------- 采集 ----------------
 local function readHead(path, max)
     local f = io.open(path, "rb")
     if not f then return nil end
@@ -125,8 +108,6 @@ local function readTail(path, max)
     return data
 end
 local function pluginRoot(plugin)
-    -- `plugin.path`；旧实现只看 SHARED.runtime.plugin.path，而 SHARED.runtime.plugin 在部分
-    -- 时序下是空的，于是 info/meta 全落到 "."（真机诊断包 version=?、meta 0 字节）。
     local p
     if plugin and plugin.path and tostring(plugin.path) ~= "" then
         p = tostring(plugin.path)
@@ -137,27 +118,17 @@ local function pluginRoot(plugin)
         p = ok and v or ""
     end
     if p == "" then return "." end
-    -- PluginLoader 在模拟器/部分设备上传的是相对路径（plugins/xread.koplugin）。
-    -- 诊断包里写绝对路径，收包人才能确认 meta 到底读的是哪一份。
     if p:sub(1, 1) ~= "/" and not p:match("^%a:[/\\]") then
-        -- libs/libkoreader-lfs），真机表现为 info.txt 路径退化成相对路径，并在
-        -- 日志里留一条 [ERR] module 'lfs' not found。
         local ok, cwd = Safe.safe(function() return require("libs/libkoreader-lfs").currentdir() end)
         if ok and cwd and cwd ~= "" then return cwd .. "/" .. p end
     end
     return p
 end
--- KOReader 的 crash.log 由启动脚本把 stdout/stderr 重定向生成，落在 KOReader
--- 安装目录（Kindle: koreader/；Kobo: .adds/koreader/；Cervantes: /mnt/private/koreader）。
--- 诊断导出跑在子进程里，DataStorage:getDataDir() 会退化成 "."（见 info.txt），
--- 因此不能只靠 DataStorage：优先从 pluginRoot 上溯推导，再逐层兜底。
 local function koreaderDirFromPlugin(root)
     if type(root) ~= "string" or root == "" or root == "." then return nil end
     local r = root:gsub("/+$", "")
-    -- <koreader>/plugins/xread.koplugin -> <koreader>
     local base = r:match("^(.*)/plugins/[^/]+$")
     if base and base ~= "" then return base end
-    -- 兜底：上溯两级
     local up = r:match("^(.*)/[^/]+/[^/]+$")
     if up and up ~= "" then return up end
     return nil
@@ -169,20 +140,16 @@ local function crashLogCandidates(plugin)
             list[#list + 1] = dir .. "/crash.log"
         end
     end
-    -- 1) 从插件根上溯（子进程里最可靠：plugin.path 是绝对路径）
     local kr = koreaderDirFromPlugin(pluginRoot(plugin))
     if kr then add(kr) end
-    -- 2) DataStorage dataDir（主进程可靠）
     Safe.safe(function()
         local ds = dep("datastorage")
         if ds and ds.getDataDir then add(ds:getDataDir()) end
     end)
-    -- 3) Paths.root() 的上一级即 <data>，crash.log 就在 <data>/crash.log
     Safe.safe(function()
         local parent = Paths.root():gsub("/+$", ""):match("^(.*)/[^/]+$")
         if parent and parent ~= "" then add(parent) end
     end)
-    -- 4) cwd（子进程常以 KOReader 根目录为工作目录）
     list[#list + 1] = "crash.log"
     return list
 end
@@ -197,9 +164,6 @@ local function crashLogSource(plugin)
     end
     return nil
 end
---- 把 KOReader 的 crash.log 复制一份到诊断日志文件夹 <data>/xread/diag/crash.log。
---- 只保留尾部 MAX_CRASH（崩溃信息在末尾），不影响原文件。
---- @return dest_path, size 或 nil, err
 function Diag.copyCrashLog(plugin)
     local src, size = crashLogSource(plugin)
     if not src then return nil, "no crash.log" end
@@ -258,7 +222,6 @@ function Diag.buildInfo(plugin)
     end)
     local sw, sh = 0, 0
     Safe.safe(function()
-        -- 模块上下文里没有全局 Screen；优先用 device.screen，测试桩再兼容全局 Screen。
         local device = require("device")
         local scr = device.screen or Screen
         if scr and scr.getWidth then sw, sh = scr:getWidth(), scr:getHeight() end
@@ -284,7 +247,6 @@ function Diag.buildInfo(plugin)
         "pluginRoot=" .. root,
     }, "\n") .. "\n"
 end
---- 生成诊断包，返回 path 或 nil, err
 function Diag.export(plugin)
     local dir = Paths.diagDir()
     Safe.safe(function() require("util").makePath(dir) end)
@@ -293,8 +255,6 @@ function Diag.export(plugin)
     local log_path = Paths.debugLogPath()
     local root = pluginRoot(plugin)
     local log1 = readTail(log_path .. ".1", MAX_LOG1)
-    -- 再把副本内容纳入包。native 层崩溃时 xread_debug.log 来不及写，crash.log
-    -- 是唯一线索；找不到就写占位说明，不影响导出。
     local crash_copy, crash_size = Diag.copyCrashLog(plugin)
     local crash_data
     if crash_copy then crash_data = readHead(crash_copy, MAX_CRASH) end
@@ -303,7 +263,6 @@ function Diag.export(plugin)
         { "settings/xread.lua", settingsText() },
         { "meta/_meta.lua", readHead(root .. "/_meta.lua", 4096) or "(missing _meta.lua)\n" },
         { "log/xread_debug.log", readTail(log_path, MAX_LOG) or "(no log)\n" },
-        -- 否则收包的人无法区分「文件存在但内容丢了」和「本来就没有轮转日志」。
         { "log/xread_debug.log.1", log1 or "(no rotated log)\n" },
         { "log/crash.log", crash_data or "(no KOReader crash.log found)\n" },
     }
@@ -314,11 +273,9 @@ function Diag.export(plugin)
     local ok, err = zipStore(out, entries)
     if not ok then return nil, err end
     Safe.safe(function() logger.info("xread diag export " .. out) end)
-    -- 只留最近几份：导出即清理（启动时 initLogTap 也会调一次）
     Safe.safe(function() Diag.cleanup() end)
     return out
 end
--- ---------------- 清理 ----------------
 local function listDiagZips(dir)
     local out = {}
     local ok, lfs = Safe.probe(require, "libs/libkoreader-lfs")
@@ -335,7 +292,6 @@ local function listDiagZips(dir)
     end)
     return out
 end
---- 清理诊断包：仅 <data>/xread-diag/ 下的 xread-diag-YYYYMMDD-HHMMSS.zip，
 --- 按名倒序只保留最近 keep 份。
 --- @return 删除的文件数
 function Diag.cleanup(keep)

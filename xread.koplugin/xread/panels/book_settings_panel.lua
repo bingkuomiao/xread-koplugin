@@ -31,15 +31,20 @@ function M.show(self)
         local face_desc = Font:getFace("cfont", 15)
         local dialog  -- forward
         local zh_pending = false
+        local function flushZh()
+            if not zh_pending then return end
+            zh_pending = false
+            SHARED.services.lifecycle.next_tick(function() Safe.safe(function() SHARED.services.book_settings.rewriteZhConvertNow(self) end) end, SHARED.services.lifecycle.app())
+        end
         local function repaintDialog(...)
             Repaint.setDirty(dialog or "all", Repaint.panel_mode(), Repaint.region_of(...))
         end
         local function closePanel()
+            flushZh()
+            local sub = self._book_settings_sub
+            self._book_settings_sub = nil
+            if sub then Safe.safe(function() UIManager:close(sub) end) end
             Repaint.close(dialog)
-            if zh_pending then
-                zh_pending = false
-                SHARED.services.lifecycle.next_tick(function() Safe.safe(function() SHARED.services.book_settings.rewriteZhConvertNow(self) end) end, SHARED.services.lifecycle.app())
-            end
         end
         local MB = MenuBuilder.new{
             inner_w = inner_w, content_w = content_w, hpad = hpad, row_h = row_h,
@@ -53,6 +58,7 @@ function M.show(self)
         local groupTitle, card = MB.group_title, MB.card
         local ctlRow, row = MB.ctl_row, MB.row
         local function pickFromList(title, items, on_done, row_widget)
+            flushZh()
             local entries = {}
             for _i, it in ipairs(items) do
                 entries[#entries + 1] = {
@@ -64,7 +70,8 @@ function M.show(self)
                     end,
                 }
             end
-            SHARED.services.menu_entries.showMoreListPanel(self, title, entries, { hint = _("点击选择；点右上角 ✕ 或弹窗外区域返回。") })
+            self._book_settings_sub = SHARED.services.menu_entries.showMoreListPanel(self, title, entries,
+                { hint = _("点击选择；点右上角 ✕ 或弹窗外区域返回。"), channel = "book_settings.sub", replace = false })
         end
         local function segmented(options, current, on_pick, invert)
             return MenuBuilder.segmented{
@@ -116,8 +123,10 @@ function M.show(self)
             pickCatalogSwipe("down_prev"), { value_face = face_desc, selected = not catalog_swipe_up })
         catalog_swipe_rows = { catalog_swipe_up_row, catalog_swipe_down_row }
         local function currentFontFace()
-            local v = nil
-            Safe.safe(function() v = Context.current(self) and Context.current(self).font and Context.current(self).font.font_face end)
+            local v = ""
+            Safe.safe(function()
+                v = SHARED.services.font.fontFacePref and SHARED.services.font.fontFacePref(self) or ""
+            end)
             return tostring(v or "")
         end
         local function currentFontSize()
@@ -138,6 +147,22 @@ function M.show(self)
                     return cre and cre.getFontFaces()
                 end)
                 local cur = currentFontFace()
+                items[#items + 1] = {
+                    label = _("系统默认"),
+                    current = cur == "",
+                    on_pick = function()
+                        Safe.safe(function()
+                            SHARED.services.font.rememberFontFace(self, "")
+                            local fo = Context.current(self) and Context.current(self).font
+                            if fo then fo.font_face = nil end
+                            SHARED.services.font.applyFontFacePref(self, SHARED.services.font.defaultFontFace())
+                            if Context.current(self) then
+                                local Event = require("ui/event")
+                                Context.current(self):handleEvent(Event:new("UpdatePos"))
+                            end
+                        end)
+                    end,
+                }
                 if ok_f and type(faces) == "table" then
                     for _i, f in ipairs(faces) do
                         items[#items + 1] = {
@@ -145,6 +170,7 @@ function M.show(self)
                             current = tostring(f) == cur,
                             on_pick = function()
                                 Safe.safe(function()
+                                    SHARED.services.font.rememberFontFace(self, tostring(f))
                                     local fo = Context.current(self) and Context.current(self).font
                                     if fo then
                                         fo.font_face = tostring(f)

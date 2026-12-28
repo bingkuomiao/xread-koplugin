@@ -1,7 +1,3 @@
--- xread.koplugin/xread/feature/cache/pack.lua
--- 漫画三件套：一话的本地包路径、漫画标记落盘、[first..last] 区间打包成 CBZ。
--- 原来在 feature_book_cache.lua 文件头，被预取 / 额度回收 / 下载并打开三条链路共用；
--- 0.7.2 独立成模块，env 上的绑定改由 init(env) 落到模块内的 BC 表，调用点签名不变。
 local Paths = require("xread.core.paths")
 local Plog = require("xread.core.plog")
 local lfs = require("libs/libkoreader-lfs")
@@ -9,11 +5,7 @@ local _ = require("gettext")
 local ComicCache = require("xread.cache.comic_cache")
 local guard = require("xread.feature.cache.guard")
 local M = {}
--- 0.7.26：自适应并发 + 滚动下载池。
--- 低内存档保持 2 路（照顾 KPW3），普通档 3 路；并发窗口随已完成任务滚动补位，
--- 不再等「一批全结束」才发下一批。结果按 j 顺序流式交给调用方，落盘后的临时
--- 文件也按序读取释放，常驻内存仍只有 1 张图量级（其余在子进程/临时文件中）。
-local LOW_PARALLEL, NORMAL_PARALLEL = 2, 3
+local LOW_PARALLEL, NORMAL_PARALLEL = 1, 2
 local PARALLEL_IMAGES = NORMAL_PARALLEL
 local function parallel_limit()
     local ok, Memory = guard(function() return require("xread.uikit.memory") end)
@@ -63,7 +55,6 @@ local function launch_job(client, book, j, url, ffiutil)
         if ok_fork and type(child) == "number" then pid = child end
     end
     if not pid then
-        -- fork 不可用：退回同步下载，保持旧行为可工作
         local data, err = client:downloadImage(url, nil, book.origin, 10)
         if out and data then
             local f = io.open(out, "wb")
@@ -75,11 +66,6 @@ local function launch_job(client, book, j, url, ffiutil)
     end
     return { j = j, out = out, errp = errp, pid = pid, done = (pid == nil), t0 = os.time() }
 end
---- 滚动并发下载 [from_j .. from_j+count-1] 的图片。
---- 返回按 j 升序的 { j=, data=, err= }；传 opts.on_result(j,data,err) 时逐张流式
---- 回调（不积攒整批图片数据）。opts.should_stop / opts.max_parallel 可选。
---- 子进程只负责下载并落临时文件；fork 失败会当场退回同步下载，
---- 保证单张超时/异常时不会丢页、不会改变调用方口径。
 local function fetch_image_batch(client, book, urls, from_j, count, ffiutil, opts)
     count = tonumber(count) or 0
     if count <= 0 then return {} end
@@ -142,7 +128,6 @@ local function fetch_image_batch(client, book, urls, from_j, count, ffiutil, opt
             local job = active[idx]
             local ok_done, done = guard(ffiutil.isSubProcessDone, job.pid, false)
             if not (ok_done and done) and os.time() - (job.t0 or 0) > 15 then
-                -- 单张客户端超时 10s；再兜一层，避免子进程异常卡死拖住整话
                 guard(ffiutil.terminateSubProcess, job.pid)
                 guard(ffiutil.isSubProcessDone, job.pid, false)
                 job.timed_out, done = true, true
@@ -175,10 +160,6 @@ M.PARALLEL_IMAGES = PARALLEL_IMAGES
 M.parallelImages = parallel_limit
 M.fetchImageBatch = fetch_image_batch
 M.getFfiUtil = get_ffiutil
--- 0.6.290：4xx／缺书源是「按书永久失败」，同一本书的多条链路（预取、额度回收、点开）
--- 各自再试一次，每次都会让 cache.guard 打一条同样的 EC0002；两条相同错误即触发
--- ERRDUP 致命中断（126 漫画跨话加载牌就是这么被判红的）。这里按书短期记忆失败，
--- 后到的链路直接返回，不再重复请求、不再重复打日志。
 local PERM_FAIL_TTL = 120
 local perm_fail_at = {}
 local function perm_fail_key(book)
@@ -196,15 +177,10 @@ end
 local function perm_fail_mark(book)
     perm_fail_at[perm_fail_key(book)] = os.time()
 end
--- 0.6.263：漫画三件套（一话路径 / 漫画标记 / 区间打包）从 M.setup 提升为文件级函数。
--- 它们被预取、额度回收、下载并打开三条链路共用，留在 setup 里会把 M.setup 顶到 1,319 行；
--- env 上的绑定改由 BC 承载，调用点签名不变。
 local BC = {}
 local function comicPathOf(book, chapter)
     return BC.BOOK_DIR .. "/" .. BC.bookCacheStem(book) .. "_" .. tostring(chapter) .. ".cbz"
 end
---- "[图 1]…" 占位文本会让下次打开永远走文本分支）。统一走 main.lua 的 writeComicMark
---- （带书籍指纹），两边各写一份靠命名约定同步的旧写法容易写串。
 local function markComicBook(book)
     if BC.writeComicMark then
         BC.writeComicMark(book, "open_cbz")
@@ -215,18 +191,11 @@ local function markComicBook(book)
         end)
     end
 end
---- 把 [first..last] 这几话的图片打包成 cbz。
---- @param opts table { path=, first=, last=, budget=, pages_limit=, mtime= }
--- packComicRange 原文
 local function packComicRange(self, book, chapters, opts)
     local Archiver = require("ffi/archiver")
     local path = opts.path
-    -- 中途异常/被杀只会留下 .part（下次 junk 清理），不会留下「半个包被当成好包」。
     local tmp = path .. ".part"
     guard(os.remove, tmp)
-    -- 后端抓这一话 HTML 的 10~15s 全算进预算里，慢后端会出现
-    -- 「一张图都没下就 budget_stop」，用户看到空白漫画。
-    -- 现在 deadline 在拿到第一份 HTML 之后才起算。
     local budget_secs = math.max(5, tonumber(opts.budget) or 30)
     local deadline = nil
     local pages_limit = tonumber(opts.pages_limit) or 0   -- 0 = 不限（整话都下）
@@ -242,10 +211,7 @@ local function packComicRange(self, book, chapters, opts)
     local ffiutil = get_ffiutil()
     local total_img, total_ch = 0, 0
     local first_expect = 0
-    -- 是否有截断（超时预算 / 页数上限 / 有图下载失败）：只有全下齐才算「完整」
     local truncated = false
-    -- 用 pcall 包住整个下载 + 写包过程：任何异常都必须能走到 arc:close()，
-    -- 否则 libarchive 句柄泄漏，并留下半个 .cbz（下次会被当成完整缓存直接打开）。
     local ok_loop, loop_err_id, loop_err_text = guard(function()
         for i = opts.first, math.min(opts.last, #chapters) do
             if deadline and os.time() > deadline then
@@ -257,20 +223,13 @@ local function packComicRange(self, book, chapters, opts)
             if ch then
                 local ok, html = guard(function() return self.client:getBookContentRaw(ch, book) end)
                 if not ok then
-                    -- 0.6.289：永久性失败（4xx／缺书源）重试一次也必失败，重试只会把同一条
-                    -- 错误再打一条 ERR，累计两条即触发 ERRDUP 致命中断（后台打包 fork 收尾时
-                    -- 尤其明显，用例会被判 FAIL）。只在可能瞬时失败时才重试。
                     local emsg = tostring(html or "")
                     local permanent = emsg:find("400", 1, true) or emsg:find("bookSource", 1, true)
                     if permanent then
                         perm_fail_mark(book)
                         Plog.dlogw("comic_pack", "chapter_fail_permanent i=%d msg=%s", i, emsg)
-                        -- 同一本书后面每一话都会是同一条 400：继续循环只会把同一条错误
-                        -- 再打一遍（两条即 ERRDUP 致命中断），这里直接收尾。
                         break
                     else
-                        -- 第一次可能是后端正在联网抓这一话（或本地网络抖了一下）：
-                        -- 立刻重试一次，第二次基本命中后端刚写好的缓存。
                         ok, html = guard(function() return self.client:getBookContentRaw(ch, book) end)
                         if ok then Plog.dlogd("comic_pack", "chapter_retry i=%d ok=true", i) end
                     end
@@ -319,20 +278,17 @@ local function packComicRange(self, book, chapters, opts)
                             on_result = accept,
                         })
                     else
-                        -- 单张或并发不可用：保持旧串行路径
                         for j = 1, #urls do
                             if should_stop() then break end
                             local data, err = self.client:downloadImage(urls[j], nil, book.origin, 10)
                             accept(j, data, err)
                         end
                     end
-                    -- 静默下载：不弹进度框，点书后直接等正文打开（避免弹窗挡住操作）
                     if n > 0 then total_ch = total_ch + 1 end
                     if failed > 0 or (pages_limit > 0 and n < #urls) then truncated = true end
                     Plog.dlogd("comic_pack", "chapter i=%d urls=%d ok=%d failed=%d",
                         i, #urls, n, failed)
                 else
-                    -- 后端取正文失败（连接超时属于这一类）：留日志便于真机判断
                     Plog.dlogw("comic_pack", "chapter i=%d raw_error=%s", i, tostring(html))
                 end
             end
@@ -341,7 +297,6 @@ local function packComicRange(self, book, chapters, opts)
     guard(arc.close, arc)
     if not ok_loop then
         guard(os.remove, tmp)
-        -- 0.7.19：返回原文（第三个返回值）给上层弹窗，E 号只进日志
         return 0, 0, tostring(loop_err_text or loop_err_id)
     end
     if total_img == 0 then
@@ -349,14 +304,12 @@ local function packComicRange(self, book, chapters, opts)
         return 0, 0, "没有下载到任何图片"
     end
     if opts.last > #chapters then truncated = true end
-    -- 落最终路径：先腾出旧文件（Windows 上 rename 不覆盖已存在目标）
     if lfs.attributes(path, "mode") == "file" then guard(os.remove, path) end
     local renamed = os.rename(tmp, path)
     if not renamed then
         guard(os.remove, tmp)
         return 0, 0, "无法写入漫画文件"
     end
-    -- 完整包才写 .done：预算截断的包照样能读，但下次进书会被后台补全
     if truncated then
         ComicCache.clearDone(path)
     else
@@ -372,17 +325,10 @@ local function packComicRange(self, book, chapters, opts)
         chs = total_ch,
         complete = (not truncated) and (total_img >= first_expect and first_expect > 0),
     })
-    -- 0.6.235：这一话落盘就按额度收一次，别攒到关书（关书前能涨到几百 MB）
-    -- 0.7.15：开书首包走 force —— 这是「窗口刚挪位」的那一拍，必须真扫一次；
-    -- 之后的预取落盘共用节流窗口，避免连落几话时在同一帧里叠三次全扫。
-    guard(function() BC.SHARED.services.comic_open.trimCache(self, book, opts.first, true) end)
+    guard(function() BC.SHARED.services.comic_open.scheduleTrim(self, book, opts.first, true) end)
     return total_img, total_ch, nil, not truncated
 end
---- SHARED.session.open_path（换话时 onCloseDocument 清掉，队列死掉，下一话退回同步下载）；每次打开
---- 新起队列，切话时旧队列子进程无人回收成僵尸。现在 job 绑 bookKey，切话只追加范围，
---- 真离开/删书/换书才 cancel（terminate + 非阻塞 waitpid + 清 .part 残片）。
 local install_remove, install_download, install_cache, install_comic
---- 把 env 上的绑定落到模块内的 BC 表（setup 期调用一次）。
 function M.init(env)
     BC.BOOK_DIR = Paths.bookDir(); BC.SHARED = env.SHARED
     BC.bookCacheStem = env.bookCacheStem

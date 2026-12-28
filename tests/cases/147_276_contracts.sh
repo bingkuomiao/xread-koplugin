@@ -74,7 +74,7 @@ assert 'T(hero_comic and _("第 %1 话") or _("第 %1 章")' in hero_info, "首�
 assert "CatalogView.countLabel(chap_total, hero_comic)" in hero_info, "首页卡片共 N 章未走统一文案"
 
 # ---------- ④ 关书进度收口：写缓存必须早于重建首页/书架 ----------
-assert "api._commitReadProgress = function(self)" in qa, "缺少统一的进度落盘入口"
+assert "api._commitReadProgress = function(self, opts)" in qa, "缺少统一的进度落盘入口"
 i_shelf = qa.index("api.closeBookToShelf = function(self)")
 i_commit_shelf = qa.index("api._commitReadProgress(self)", i_shelf)
 i_tick = qa.index("Timer.next_tick(function()", i_shelf)

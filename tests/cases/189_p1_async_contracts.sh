@@ -25,8 +25,9 @@ ob = (__import__("xread_contract").resolve_path("session/open_book", root)).read
 assert "defer_net" in oc, "缺少 defer_net 占位先行分支"
 assert "SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, index, true)" in oc, "占位先行没有起后台预取"
 assert "ph_skip = true" in oc, "占位先行没有置 ph_skip"
-# 静态兜底仍在（无 fork 老环境）
-assert "timeout = 10" in oc, "无 fork 回退的同步兜底被误删"
+# Batch6 已移除 UI 线程同步兜底：无缓存时统一占位先行 + 后台预取
+assert "getBookContentRaw" not in oc, "open_chapter 又直接同步读正文"
+assert "no_sync_fallback" in oc, "占位先行分支缺少无同步兜底标记"
 
 # --- _watchPlaceholderFill：认漫画标记 + 清去重键 ---
 fill = oc[oc.find("api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)"):]

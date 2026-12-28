@@ -23,21 +23,33 @@ LUAJIT="$KOREADER_DIR/lib/koreader/luajit"
 #    只认以 xread 开头的模块名，KOReader 自带模块（ui/uimanager、ffi/util 等）不在包内，跳过。
 bad=0
 checked=0
-while IFS= read -r line; do
-    file="${line%%:*}"
-    mod=$(printf '%s' "$line" | grep -oP 'require\s*[,((]\s*"\K[^"]+' | tail -1)
+scan_out=$(python3 - "$DEPLOY" <<'PY'
+import os, re, sys
+root = sys.argv[1]
+pat = re.compile(r'require\s*[,((]\s*("(?:[^"]*)"(?:\s*\.\.\s*"[^"]*")*)')
+strpat = re.compile(r'"([^"]*)"')
+for dirpath, _, names in os.walk(os.path.join(root, 'xread')):
+    for name in sorted(names):
+        if not name.endswith('.lua'):
+            continue
+        path = os.path.join(dirpath, name)
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for lineno, line in enumerate(f, 1):
+                for m in pat.finditer(line):
+                    mod = ''.join(strpat.findall(m.group(1)))
+                    if mod.startswith('xread'):
+                        print(f"{path}:{lineno}\t{mod}")
+PY
+)
+while IFS=$'\t' read -r file mod; do
     [ -n "$mod" ] || continue
-    case "$mod" in
-        xread*) ;;
-        *) continue ;;
-    esac
-    rel=$(printf '%s' "$mod" | tr '.' '/')
+    rel_lua="${mod//./\/}.lua"
     checked=$((checked+1))
-    if [ ! -f "$DEPLOY/$rel.lua" ]; then
-        fail "悬空 require: ${file#$DEPLOY/} → \"$mod\"（$rel.lua 不存在）"
+    if [ ! -f "$DEPLOY/$rel_lua" ]; then
+        fail "悬空 require: ${file#$DEPLOY/} → \"$mod\"（$rel_lua 不存在）"
         bad=$((bad+1))
     fi
-done < <(grep -rn 'require[[:space:]]*[,((][[:space:]]*"xread' "$DEPLOY/xread" 2>/dev/null)
+done <<< "$scan_out"
 
 log "  静态扫描 xread.* require $checked 处，悬空 $bad 处"
 

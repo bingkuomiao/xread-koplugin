@@ -1,6 +1,6 @@
 # xread-koplugin 遗留问题清单与治理优先级
 
-统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.115（2026-12-28）** 实测口径：`prod_files=166`、`prod_lines_baseline=40664`（hard ceiling 40664；v0.8.115 实测 40664）、`local_util_lines_max=554`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
+统计口径：生产 Lua 文件（排除 dev/，含 main.lua 与 _meta.lua）；服务数按 SHARED.services 命名空间计，行数按生产 Lua 总行数计。数据为 **v0.8.119（2026-12-28）** 实测口径：`prod_files=166`、`prod_lines_baseline=40665`（hard ceiling 40665；v0.8.119 实测 40665）、`local_util_lines_max=567`、`dep_edges_max=669`、`services_min=35`、`xread_methods_max=7`、`shared_refs_max` 四项均为 0、`test_path_literals_max=0`。
 
 ## 已关闭（v0.8.78～v0.8.115）
 

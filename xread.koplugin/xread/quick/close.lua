@@ -1,4 +1,3 @@
--- xread/quick/close.lua —— 关书、读到章末、进度提交与回书架/回首页。
 local Autotest = require("xread.core.autotest")
 local ComicPlate = require("xread.reader.comic_plate")
 local Context = require("xread.core.context")
@@ -17,6 +16,7 @@ local guard = Common.guard
 local Turn = require("xread.quick.turn")
 local TailPlan = require("xread.quick.tail_plan")
 local Timer = require("xread.core.timer")
+local Idle = package.loaded["xread.core.idle"] or require("xread.core." .. "idle")
 local endOfBookTailPlan = TailPlan.endOfBookTailPlan
 local M, api = {}, {}
 function M.setup(env)
@@ -41,22 +41,31 @@ function M.setup(env)
             Plog.dlog("doc_switch", "clear reason=%s", tostring(reason))
         end
     end
+    local function clearChapterTurn(reason)
+        SHARED.tasks:set("chapter_turn", "_chapter_turning_gen", (tonumber(SHARED.tasks:get("_chapter_turning_gen")) or 0) + 1)
+        for _, k in ipairs({ "_chapter_turning", "_chapter_turn_reason", "_end_turn_path", "_end_turn_target", "_end_turn_at" }) do
+            SHARED.tasks:set("chapter_turn", k, nil)
+        end
+        Plog.dlog("chapter_turn", "clear reason=%s", tostring(reason))
+    end
     api.releaseReadingState = function(self, reason, force)
-        -- force=true：onCloseDocument 触发时 ReaderUI 还在，Context.current(self).document 尚未销毁，
-        -- 不能拿它当“仍在阅读”的判据；此时调用方已确认非换章。
         if not force and (SHARED.session:get("open_path") or (Context.current(self) and Context.current(self).document)) then return false end
+        self._opening_book, self._opening_book_key = false, nil
+        self._open_cloud_gate, self._open_chapter_inflight = nil, nil
+        self._open_chapter_key, self._open_chapter_at = nil, 0
+        self._prefetch_chapter_key, self._prefetch_chapter_at = nil, 0
+        self._open_gen = (self._open_gen or 0) + 1
+        clearChapterTurn(reason)
+        if SHARED.services.comic_landing then guard(function() SHARED.services.comic_landing._cancelLanding(self, "release", false) end) end
         local LC = SHARED.services.lifecycle
         if LC then
+            LC.close_key("open_html", "release:" .. tostring(reason))
             LC.close_key("chapter", "release:" .. tostring(reason))
             LC.close_key("book", "release:" .. tostring(reason))
         end
         local had_book = SHARED.session:get("book") ~= nil
         self._comic_open_ctx = nil
         guard(function() ComicPlate.close("release") end)
-        -- 内重开书会继续被当成「换章中」。 递增 _chapter_turning_gen 同时让兜底定时器失效。
-        if SHARED.tasks:get("_chapter_turning") then
-            SHARED.tasks:set("chapter_turn", "_chapter_turning_gen", (tonumber(SHARED.tasks:get("_chapter_turning_gen")) or 0) + 1)
-        end
         SHARED.session:clear(reason)
         if had_book then
             Plog.dlog("state_release", "reason=%s", tostring(reason or ""))
@@ -66,13 +75,9 @@ function M.setup(env)
         end
         return true
     end
-    -- 退出书籍：清掉“正在阅读”标记，后台缓存下一步就会自己停
-    -- 退出书籍：清掉“正在阅读”标记，后台缓存下一步就会自己停
     function XRead:onCloseDocument()
-        -- 热加载（追加新章节后刷新同一个文件）不算退出书籍
         if SHARED.session:get("reloading") then return end
         Timer.cancel("quick.footer_guard")
-        -- 结算本次阅读会话（阅读记录），跳章切换文档时也会走这里，之后由 onReaderReady 重新计时
         if SHARED.session:get("read_start") and SHARED.session:get("book") then
             local elapsed = os.time() - SHARED.session:get("read_start")
             SHARED.session:set("read_start", nil)
@@ -91,13 +96,18 @@ function M.setup(env)
             SHARED.runtime:set("panel", nil)
             Repaint.close(panel)   -- 0.6.133：整屏压暗层，纯关闭需 full
         end
-        -- 文档路径：优先当前阅读器的 ui.document，其次插件实例快照的 self.document。 self.document
-        -- 是插件实例创建时传入的快照，reloadDocument 之后它会指向 已关闭的旧对象；只认它会让下面的清理（open_path / txt_path / 首页时钟）全部失效。
         local doc = Context.current(self) and Context.current(self).document
         local path = (doc and doc.file) or (self.document and self.document.file)
-        -- 恢复被 _applyReaderFooter 改写的底栏定制（只影响本实例，不动全局设置）
         SHARED.services.reader_footer._restoreReaderFooter(self)
-        if not path then return end
+        if not path then
+            restoreEndPopup()
+            if not SHARED.tasks:get("doc_switching") then
+                api.releaseReadingState(self, "close_book_nopath", true)
+            end
+            return
+        end
+        local active_path = SHARED.session:get("txt_path")
+        if active_path and active_path ~= path then return end
         if SHARED.session:get("open_path") == path then
             SHARED.session:set("open_path", nil)
         end
@@ -111,52 +121,39 @@ function M.setup(env)
                 tostring(SHARED.session:get("chapters") and #SHARED.session:get("chapters")),
                 tostring(SHARED.tasks:get("doc_switching") or false),
                 tostring(SHARED.session:get("read_start") and (os.time() - SHARED.session:get("read_start")) or 0))
-            -- 退出同步：关书时把当前章上传到云端。放在清空 SHARED.session.index 之前， 失败静默（后端刚判定不可达时直接跳过，不让关书卡在网络超时上）。
             SHARED.services.book_settings.uploadProgressOnExit(self)
-            -- 保证返回书架/首页时刚打开的书排在第一位。
             if not SHARED.tasks:get("doc_switching") then api._commitReadProgress(self) end
             SHARED.session:set("txt_path", nil)
             SHARED.session:set("txt_size", nil)
-            -- —— 换话时旧文档先关，而新文档的 onReaderReady 会按 .cbz 后缀自己复原；清掉反而让新话丢掉漫画状态。
             if not SHARED.tasks:get("doc_switching") then
 SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             end
             restoreEndPopup()
             if BG.job and BG.job.path == path then stopBg("closed book") end
-            -- 跳章（doc_switching=true）也走 onCloseDocument，必须排除，否则会把刚 预缓存的章节清掉，导致来回翻章反复联网。
-            -- 记下本书最近使用时间（额度回收按它排序）； 2) 裁掉「上次读到位置 ±window」以外的旧分片，占用有上限； 3) 排一次空闲额度回收（正在看书就跳过，回书架才跑）。
-            -- 目录灰底的语义也随之变成「本机已有这一章」，不再靠删缓存对齐样式。
             if not SHARED.tasks:get("doc_switching") and SHARED.session:get("book") then
-                -- isSubProcessDone 轮询、从不收尾，切话多了就留一堆僵尸）； · 顺手删掉 .part 残片，避免被下次的 junk 清理当成半成品。
-                -- 跳章/换话（doc_switching）不清：同一条队列要继续给新话打前站。
                 guard(function() SHARED.hooks:call("cancelComicPrefetch", "close_book") end)
                 local cc = self.chapter_cache
-                -- 位置取「正在读的那一章」：index 是当前章，doc_first 是本次 拼进 TXT 的第一章（两者一般相同，取不到就跳过裁剪，别乱删）。
                 local idx = tonumber(SHARED.session:get("index")) or tonumber(SHARED.session:get("doc_first"))
-                if cc then
-                    guard(function() cc:touch(SHARED.session:get("book")) end)
-                    if idx then
-                        guard(function()
-                            cc:trimBook(SHARED.session:get("book"), idx,
-                                tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_window", 20)) or 20)
-                        end)
-                    end
-                    guard(function()
-                        local ttl_days = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_ttl_days", 30)) or 30
-                        local ttl_sec = ttl_days > 0 and (ttl_days * 86400) or 0
-                        cc:gcSoon(tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_mb", 64)) or 64, nil, ttl_sec)
-                    end)
-                    local cov = self.cover_cache
-                    if cov and cov.trim then
-                        guard(function() cov:trim(32) end)
-                    end
-                    if SHARED.session:get("is_comic") then
-                        guard(function() SHARED.services.comic_open.trimCache(self, SHARED.session:get("book"), idx, true) end)
-                    end
+                local trim_book = SHARED.session:get("book")
+                local trim_comic = SHARED.session:get("is_comic") and true or false
+                if cc and trim_book then
+                    local max_ch = math.max(20, tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3)
+                    local ttl_days = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_ttl_days", 30)) or 30
+                    local ttl_sec = ttl_days > 0 and (ttl_days * 86400) or 0
+                    local cache_mb = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_mb", 64)) or 64
+                    Idle.schedule("cache.close_trim", function()
+                        guard(function() cc:touch(trim_book) end)
+                        if idx then guard(function() cc:trimBook(trim_book, idx, max_ch) end) end
+                        guard(function() cc:gcSoon(cache_mb, nil, ttl_sec) end)
+                        local cov = self.cover_cache
+                        if cov and cov.trim then guard(function() cov:trim(32) end) end
+                        if trim_comic then
+                            guard(function() SHARED.services.comic_open.scheduleTrim(self, trim_book, idx, true) end)
+                        end
+                    end, { quiet = 1, max_wait = 8 })
                 end
             end
         end
-        -- xread_books 清了，但 DocCache 仍攥着几十 MB。只在真正退出 漫画（非换话）时清，避免把刚打开的新一话缓存也清掉。
         if closing_comic and not SHARED.tasks:get("doc_switching") then
             local cleared = guard(function()
                 require("document/doccache"):clear()
@@ -176,30 +173,18 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         local unit = SHARED.session:get("is_comic") and _("话") or _("章")
         guard(function() MessageBox.toast(T(_("正在加载下一%1…"), unit), 2.5) end)
     end
-    -- 读到本批末尾：若磁盘上已经追加了新章节，就热加载让用户接着往下翻
     function XRead:onEndOfBook()
         local doc = Context.current(self).document
         if not doc or not doc.file then return end
         local path = doc.file
         if SHARED.session:get("txt_path") ~= path then return end
-        -- 读到末尾前再兜一次：任何路径把 end_document_action 恢复成别的值时， KOReader 会在最后一页执行原生结束动作（打开文件管理器/下一本），
-        -- 真机表现就是连续翻页突然闪回书架。
         disableEndPopup()
-        -- 真机表现就是「读完最后一页卡住、按钮没反应」。
         if SHARED.session:get("reloading") then
             Plog.dlog("end_of_book", "wait_reloading")
             return true
         end
         local size = fileSize(path)
         logger.dbg("xread EndOfBook", path, "size", tostring(size), "loaded", tostring(SHARED.session:get("txt_size")))
-        -- 762ms（crengine 重解析整份文档 + 重排版）；按批开新文档 在 perf_boundary 里只有 38.4ms，且文档始终只装一批，内存更稳。
-        if SHARED.tasks:get("_chapter_turning") then
-            Plog.dlog("end_of_book", "wait_turning reason=%s file=%s",
-                tostring(SHARED.tasks:get("_chapter_turn_reason")),
-                tostring(tostring(path):match("[^/\\]+$")))
-            _endBookWaitToast(self)
-            return true
-        end
         local last_ch = math.max(tonumber(SHARED.session:get("doc_last")) or 0, tonumber(SHARED.session:get("index")) or 0)
         local total_ch = type(SHARED.session:get("chapters")) == "table" and #SHARED.session:get("chapters") or 0
         Plog.dlog("end_of_book", "doc_last=%s total=%s comic=%s size=%s",
@@ -220,12 +205,18 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                 _endBookWaitToast(self)
                 return true
             end
+        end
+        if SHARED.tasks:get("_chapter_turning") then
+            Plog.dlog("end_of_book", "wait_turning reason=%s file=%s",
+                tostring(SHARED.tasks:get("_chapter_turn_reason")),
+                tostring(tostring(path):match("[^/\\]+$")))
+            _endBookWaitToast(self)
+            return true
+        end
+        if next_readable then
+            local target = next_readable
             SHARED.tasks:set("chapter_turn", "_end_turn_path", path); SHARED.tasks:set("chapter_turn", "_end_turn_target", target); SHARED.tasks:set("chapter_turn", "_end_turn_at", os.time())
-            -- 增量加载不依赖当前 HTML 是否已变大；txt_size 只用于刷新时判断旧文档。
-            if SHARED.session:get("txt_size") and size > SHARED.session:get("txt_size") + 512 then
-                SHARED.session:set("txt_size", size)
-            end
-            _beginChapterTurn("end_of_book")   -- 0.6.132：闭环，onReaderReady 解锁
+            _beginChapterTurn("end_of_book")   -- onReaderReady 后由落点状态机收口解锁
             if Autotest.enabled() then
                 Autotest.logf("end_of_book incremental from=%s to=%s total=%s",
                     tostring(last_ch), tostring(target), tostring(total_ch))
@@ -239,11 +230,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             end, Timer.app_scope())
             return true
         end
-        -- 要重解析全文 + 重排版），而且它先把 doc_last 推到 file_last 再重载， 重载一旦被打断（连点/换书/触摸抑制窗口），账本就超前，后面换算必然越界。
-        -- 现在改成三级： ① 尾部章节在目录里可寻址 → 走和正常续章同一条「按批增量」路径（实测 38ms 级） ② 不可寻址但文件确实变长 → 才整份热重载，且失败回滚账本 ③
-        -- 文件没变长 / 没有新增章 → 什么都不做（避免无意义重解析）
         if SHARED.session:get("txt_size") and size > SHARED.session:get("txt_size") + 512 then
-            -- 不恢复，下一次末章判断 size > txt_size + 512 恒为假，尾部章节永远不重试。
             local prev_txt_size = SHARED.session:get("txt_size")
             local doc_end = tonumber(SHARED.session:get("doc_last")) or 0
             local file_end = tonumber(SHARED.session:get("file_last")) or 0
@@ -268,21 +255,17 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                 end
             end
             if plan == "reload" then
-                -- ② 尾部不可寻址（目录比文件短/目录已过期）：整份重载是唯一能补全末章的办法。
-                -- reload 的本来就是同一个 path， 失败时旧文档还挂着，判断恒真，回滚永远不执行；txt_size 也早就被改掉。
                 local prev_doc = SHARED.session:get("doc_last")
-                SHARED.session:set("doc_last", file_end)
                 Timer.next_tick(function()
                     local t0 = os.clock()
                     local committed = false
                     local function commit()
                         if committed then return end
                         committed = true
+                        SHARED.session:set("doc_last", file_end)
                         SHARED.session:set("txt_size", size)
                     end
                     hotReload(Context.current(self), path, commit)
-                    -- on_ok 可能在 reloadDocument 内同步触发，也可能稍晚（ReaderReady）； 1.5s 后还没提交就认定失败：doc_last 和
-                    -- txt_size 一起还原， 保证下一次末章事件还能重新判定、重新 reload。
                     Timer.fire("quick.close", 1.5, function()
                         if committed then
                             if self.dlogd then
@@ -310,8 +293,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             logger.info("xread end of book, waiting for next chunks")
             return true
         end
-        -- 真正的全书末章：同样吞掉事件。 不能让 KOReader 落回自带的「文档结束」动作（可能配置成打开文件管理器/下一本），
-        -- 否则正文里连续点下一页会突然闪回书架。退出请走工具栏「书架 / 首页」。 但完全静默会让人误以为"翻页失灵/卡死"，所以第一次到底给一次轻提示。
         if self._end_notified_path ~= path then
             self._end_notified_path = path
             Timer.next_tick(function()
@@ -323,13 +304,14 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         logger.info("xread end of book, no more chunks; swallow end action")
         return true
     end
-    -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
-    -- 返回书架：先退出书籍，回到文件管理器，再把书架弹出来
-    api._commitReadProgress = function(self)
+    api._commitReadProgress = function(self, opts)
         if not SHARED.session:get("book") or SHARED.tasks:get("doc_switching") then return nil end
         local idx = tonumber(SHARED.session:get("index")) or 1
         local ui = Context.current(self)
-        if ui and ui.document and type(SHARED.session:get("chapters")) == "table" and #SHARED.session:get("chapters") > 0 then
+        local doc_path = SHARED.session:get("txt_path")
+        local doc_ok = ui and ui.document and (not doc_path or ui.document.file == doc_path)
+        local open_gen = self._open_gen or 0
+        if doc_ok and type(SHARED.session:get("chapters")) == "table" and #SHARED.session:get("chapters") > 0 then
             local pageno
             guard(function()
                 pageno = ui.document.getCurrentPage and ui.document:getCurrentPage()
@@ -342,30 +324,37 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         end
         if idx < 1 then idx = 1 end
         SHARED.session:set("index", idx)
-        local url = tostring(SHARED.session:get("book").bookUrl or SHARED.session:get("book").name or "")
-        if url ~= "" and self.meta_cache then
-            local chapters = SHARED.session:get("chapters")
-            guard(function()
-                self.meta_cache:updateShelfProgress(url, idx - 1, os.time(), chapters)
-            end)
-        end
         local bk = SHARED.session:get("book")
-        if bk and url ~= "" and self.client and self.client.accessToken then
-            local mark = url .. "#" .. tostring(idx)
-            if self._auto_synced_mark ~= mark then
-                local client, zero = self.client, idx - 1
-                local forked = SHARED.services.feedback.spawnNetTask(self, function()
-                    guard(function() client:saveBookProgress(bk, zero) end)
+        local url = tostring(bk.bookUrl or bk.name or "")
+        local sig = url .. "#" .. tostring(idx) .. "#" .. tostring(open_gen)
+        local need_upload = opts and opts.upload == true
+        if self._progress_commit_sig ~= sig then
+            local commit_seq = (self._progress_commit_seq or 0) + 1
+            self._progress_commit_seq = commit_seq
+            self._progress_commit_sig, self._progress_uploaded_sig = sig, nil
+            if url ~= "" and self.meta_cache then
+                local chapters = SHARED.session:get("chapters")
+                guard(function()
+                    self.meta_cache:updateShelfProgress(url, idx - 1, os.time(), chapters)
                 end)
-                if forked then
-                    self._auto_synced_mark = mark
-                    if Autotest.enabled() then Autotest.log("auto_sync close idx=" .. tostring(idx)) end
-                end
+            end
+        end
+        if not need_upload or self._progress_uploaded_sig == sig then return idx end
+        local commit_seq = self._progress_commit_seq
+        if url ~= "" and self.client and self.client.accessToken then
+            self._progress_uploaded_sig = sig
+            local client, zero, mark = self.client, idx - 1, url .. "#" .. tostring(idx)
+            local forked = SHARED.services.feedback.spawnNetTask(self, function()
+                if self._progress_commit_seq ~= commit_seq then return end
+                guard(function() client:saveBookProgress(bk, zero) end)
+            end)
+            if forked then
+                self._auto_synced_mark = mark
+                if Autotest.enabled() then Autotest.log("auto_sync close idx=" .. tostring(idx)) end
             end
         end
         return idx
     end
-    -- ReaderUI 关书后需要原生文件管理器作为底衬；它入窗不带刷新，同一 tick 会被上层书架/首页盖住。
     local function ensureFileManagerBase(ui, file)
         local FM
         guard(function() FM = require("apps/filemanager/filemanager") end)
@@ -385,10 +374,10 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             action
     end
     api.closeBookToShelf = function(self)
-        -- 验收标记：仅供 tests/ 判定返回书架链路是否执行（生产环境不输出）
         if Autotest.enabled() then
             Autotest.log("close_book_to_shelf done")
         end
+        SHARED.session:set("local_reading", nil)
         self._comic_open_ctx = nil
         _clearDocSwitching("shelf")
         api._commitReadProgress(self)
@@ -416,7 +405,9 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         end, Timer.app_scope())
     end
     api.closeBookToHome = function(self, direct)
-        if not direct and SHARED.runtime:get("shelf_view") and not SHARED.runtime:get("shelf_view")._miu_closed
+        local was_local = SHARED.session:get("local_reading") ~= nil
+        SHARED.session:set("local_reading", nil)
+        if not was_local and not direct and SHARED.runtime:get("shelf_view") and not SHARED.runtime:get("shelf_view")._miu_closed
             and UIManager:isWidgetShown(SHARED.runtime:get("shelf_view")) then
             Plog.dlog("home_return", "skip_home book_from_shelf=1")
             return api.closeBookToShelf(self)

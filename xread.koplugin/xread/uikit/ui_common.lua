@@ -154,7 +154,7 @@ function CardButton:onTap()
     local cb = self.callback
     if cb then Safe.safe(cb) end
     if host then host._button_pressed = false end
-    if not (host and host._closed) then self:setPressed(false) end
+    if not (host and host._xread_card_closed) then self:setPressed(false) end
     return true
 end
 local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,

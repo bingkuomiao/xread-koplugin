@@ -2512,6 +2512,7 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
                     local freed = 0
                     -- 按用户真实路径：点「清除」按钮（回调里 refreshUsage + toast）
                     pcall(function() ui.press_clear_chapter() end)
+                    pcall(function() ui.confirm_clear_chapter() end)
                     UIManager:scheduleIn(1.2, function()
                         local d_total = ui.usage_total()
                         local d_detail = ui.usage_detail()

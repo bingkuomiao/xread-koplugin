@@ -59,6 +59,11 @@ function methods.trimQueue(SHARED, job, ahead, anchor, ranges)
 end
 function methods.install(XReadArg, SHAREDArg, apiArg)
     XRead, SHARED, api = XReadArg, SHAREDArg, apiArg
+local function packGood(path, book_key, ch, target)
+    return ComicCache.packOk(path)
+        and ComicCache.identityOk(path, book_key, ch and (ch.url or ch.chapterUrl) or "", target)
+        and ComicCache.hasDone(path)
+end
 local function cancelComicPrefetch(reason)
     local job = SHARED.tasks:get("_comic_job")
     if not job then return end
@@ -91,14 +96,16 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
     from_index = tonumber(from_index) or 1
     local last = math.min(from_index + count - 1, #chapters)
     if from_index > last then return end
-    local key = tostring(book.bookUrl or book.name or "")
+    local book_key = tostring(book.bookUrl or book.name or "")
+    local fingerprint = ComicCache.chapterFingerprint(chapters)
+    local key = book_key
     local job = SHARED.tasks:get("_comic_job")
-    if job and (job.cancelled or job.key ~= key) then
+    if job and (job.cancelled or job.key ~= key or job.sig ~= fingerprint) then
         cancelComicPrefetch("replace")
         job = nil
     end
     if not job then
-        job = { key = key, book = book, chapters = chapters, queue = {}, order = {},
+        job = { key = key, sig = fingerprint, book = book, chapters = chapters, queue = {}, order = {},
             cancelled = false, pid = nil, part = nil, worker_alive = false }
         local LC = SHARED.services and SHARED.services.lifecycle
         if LC then
@@ -127,8 +134,11 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
         from_index, last, tostring(book.name), #job.order)
     local function finish()
         job.worker_alive = false
-        SHARED.session:set("comic_visual", nil)
-        if SHARED.tasks:get("_comic_job") == job then SHARED.tasks:set("comic_prefetch", "_comic_job", nil)end
+        if SHARED.tasks:get("_comic_job") == job then
+            local cur = SHARED.session:get("comic_visual")
+            if cur and tostring(cur.key) == tostring(job.key) then SHARED.session:set("comic_visual", nil) end
+            SHARED.tasks:set("comic_prefetch", "_comic_job", nil)
+        end
         Plog.dlog("comic_prefetch", "done")
     end
     local function nextTarget()
@@ -136,7 +146,8 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             local i = table.remove(job.order, 1)
             job.queue[i] = nil
             local p = comicPathOf(book, i)
-            if ComicCache.packOk(p) and ComicCache.hasDone(p) then
+            local ch = chapters[i]
+            if packGood(p, key, ch, i) and ComicCache.identityOk(p, key, ch and (ch.url or ch.chapterUrl) or "", i) then
                 Plog.dlogd("comic_prefetch", "skip i=%d reason=cached", i)
             else
                 return i, p
@@ -210,7 +221,7 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
         end
         job.pid, job.part = pid, path .. ".part"
         SHARED.services.subproc.track(pid, job.part, job.scope)
-        Poll.every(0.5, function()
+        Poll.every(0.8, function()
             if job.cancelled or SHARED.tasks:get("_comic_job") ~= job then return false end
             if not ffiutil.isSubProcessDone(pid, false) then return true end
             job.pid = nil
@@ -228,7 +239,8 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             if ComicCache.packOk(tmp) then
                 if lfs.attributes(path, "mode") == "file" then guard(os.remove, path) end
                 if os.rename(tmp, path) then
-                    if fail == 0 and okn > 0 then
+                    local full = expect > 0 and okn >= expect and fail == 0
+                    if full then
                         ComicCache.markDone(path, okn)
                     else
                         ComicCache.clearDone(path)
@@ -236,13 +248,12 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
                     ComicCache.writeMan(path, {
                         book = book.bookUrl or book.name,
                         chapter = ch and (ch.url or ch.chapterUrl) or "",
-                        pages = okn,
-                        total = expect,
-                        complete = (fail == 0 and expect > 0 and okn >= expect),
+                        index = target, chs = 1,
+                        pages = okn, total = expect, complete = full,
                     })
                     Plog.dlog("comic_prefetch", "chunk i=%d bytes=%d ok=%d fail=%d",
                         target, lfs.attributes(path, "size") or 0, okn, fail)
-                    guard(function() api.trimCache(self, book, target) end)
+                    guard(function() api.scheduleTrim(self, book, target) end)
                     guard(function() SHARED.hooks:call("catalog_cache_notify") end)
                 else
                     guard(os.remove, tmp)
@@ -255,7 +266,7 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             job.part = nil
             pump()
             return false
-        end, 0.5, job.scope)
+        end, 0.8, job.scope)
     end
     pump()
 end

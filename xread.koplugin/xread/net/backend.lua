@@ -17,23 +17,14 @@ function M.setup(env)
     local readable_error_parts = env.readable_error_parts
     local ActivityStatus = env.ActivityStatus
     local now_ms = env.now_ms
--- ---------- 后端可用性守卫 ---------- 背景：地址填错 / 后端没起时，插件里所有 HTTP 都是 UI 线程上的同步调用。
--- 以前点「我的首页 / 我的书架 / 测试连接 / 更新」会整机冻结十几秒到半分钟， 画面停在原处、点击毫无反应，也**不报任何错**——用户只能以为插件坏了。 
--- 现在：真要发网络请求之前，先用子进程做一次 2.5s 的 TCP 探活（UI 不冻结）， 失败立刻弹一条「连不上哪台机器 + 去地址管理改」的提示，并在 25s 内不再重试，
--- 避免用户每点一次都白等一次超时。探活通过后才在主线程发正式请求。
 local BackendProbe = require("xread.net.backend_probe")
 local Timer = require("xread.core.timer")
--- 后端不可达后的冷却窗口（秒）
 local BACKEND_DOWN_COOLDOWN = 25
---- 当前配置的后端地址（空串表示还没填）
---- 设置里可能残留 http://host:7777/#/ 这种 Web UI 链接（用户直接粘贴的），
---- 拼 "/reader3/..." 之前不清理，# 之后整段都会被 HTTP 当成 fragment 丢掉。
 function api.backendAddress(self)
     local s = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or ""):gsub("%s", "")
     s = s:gsub("#.*$", ""):gsub("/+$", "")
     return s
 end
---- 把 http://1.2.3.4:7777/ 缩成 1.2.3.4:7777，提示里更短更好认
 local function display_address(addr)
     local s = tostring(addr or ""):gsub("^%s+", ""):gsub("%s+$", "")
     s = s:gsub("#.*$", "")                    -- 0.7.13：#/ 是前端路由，别拿来当地址显示
@@ -41,7 +32,6 @@ local function display_address(addr)
     return s ~= "" and s or _("未设置")
 end
 M.display_address = display_address
---- 冷却期内返回上次失败原因，否则 nil
 local function backendDownReason(self)
     local down = self._backend_down
     if type(down) ~= "table" then return nil end
@@ -51,22 +41,13 @@ local function backendDownReason(self)
     end
     return tostring(down.reason or "")
 end
---- 地址改动 / 手动重试后解除冷却
 function api.clearBackendDown(self)
     self._backend_down = nil
     self._local_net_down = false
 end
---- 记录一次后端不可达（后台任务用：静默记录，不弹窗）
 function api.markBackendDown(self, reason)
     self._backend_down = { at = os.time(), reason = tostring(reason or "") }
 end
---- 顶部「已连接 / 已断开」此前只有三处改：首页心跳（4 分钟才探一次）、正文工具栏
---- （呼出时补一次 health）、测试连接。于是「后端已经恢复，顶部还挂着已断开，
---- 进书才变」——真机反馈就是这条。统一成 pushConnStatus 后，任何一次已知结论
---- （探活通过/失败、地址保存）都会立刻纠正顶部，并且顺手同步首页重建用的 _health_ok，
---- 回首页重建时不会再从旧值画一遍。
---- @param ready boolean|nil true=已连接，false=已断开，nil=连接中（结论未知）
---- @param text string|nil 可选覆盖文案（本机未联网时用「未联网」代替「已断开」）
 function api.pushConnStatus(self, ready, text)
     if ready == nil then
         self._health_ok = nil
@@ -83,8 +64,6 @@ function api.pushConnStatus(self, ready, text)
         end
     end)
 end
---- 链路类失败（主机/网络不可达）：Kindle 唤醒后 Wi-Fi 未就绪、空闲断网时
---- 常见 EHOSTUNREACH。不能按「后端服务异常」冷却 25s 或弹改地址提示。
 local function is_local_network_down(reason)
     return BackendProbe and BackendProbe.is_local_net_error
         and BackendProbe.is_local_net_error(reason) == true
@@ -95,11 +74,6 @@ local function local_off_text()
     end
     return _("未联网")
 end
---- 用在「用户刚改完地址/端口/账号，页面正在关掉」这种时刻：不等首页心跳那一拍，
---- 也不等进书时正文工具栏那次 health。同刻只认最后一次探活（seq 丢弃过期回调），
---- 连改两次地址时，旧地址的失败结论不会盖住新地址的成功结论。
---- @param reason string 诊断日志用的触发来源（server_page / account_page / login_fail …）
---- @param on_done function|nil 可选回调 (ok, why)：需要就地回执的调用方（地址保存）用
 function api.refreshConnStatus(self, reason, on_done, keep_connecting)
     local addr = api.backendAddress(self)
     local seq = (self._conn_seq or 0) + 1
@@ -109,12 +83,9 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
         return
     end
     self._conn_pending = seq
-    -- 先亮「连接中」：旧地址时期的「已断开」不能留在顶栏上继续误导。
     api.pushConnStatus(self, nil)
     BackendProbe.check(addr, 2.5, function(ok, why)
-        -- 有更新的探活发出：这次结论对现在已经没意义，直接丢弃。
         if self._conn_seq ~= seq then return end
-        -- 当前代次已结束，无论地址是否变化都要清 pending；否则 flushConnStatus 会永久跳过重探。
         self._conn_pending = nil
         if api.backendAddress(self) ~= addr then return end
         local local_down = (not ok) and is_local_network_down(why) or false
@@ -137,10 +108,6 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
         if type(on_done) == "function" then Safe.safe(on_done, ok, why) end
     end, Timer.app_scope())
 end
---- 场景：探活结论在设置页/地址页还开着时就到了，控件当时被弹层压着；
---- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
---- 顶栏还没确认「已连接」且没有探活在飞：顺手真探一次——这正是用户说的
---- 「关掉地址页就把顶栏刷新掉，别等定时检测」。
 function api.flushConnStatus(self, reason)
     if ActivityStatus and ActivityStatus.refresh then
         Safe.safe(ActivityStatus.refresh)
@@ -149,10 +116,6 @@ function api.flushConnStatus(self, reason)
         api.refreshConnStatus(self, reason or "page_close")
     end
 end
---- 后端类问题的统一弹窗：居中等宽卡片，一句话说明现状，
---- 底部「忽略」在左继续用缓存、「修改」在右直达地址管理；右上角另有 ✕。
---- 文案按 Dialog Kit 三槽位分层：msg 主信息浓墨加粗、note 说明弱化。
---- 兼容老的 title+text 调用：text 按换行拆段，单行整段作主信息。
 function api.showBackendIssue(self, opts)
     opts = opts or {}
     local msg, note = opts.msg, opts.note
@@ -162,11 +125,8 @@ function api.showBackendIssue(self, opts)
         msg = first or text
         if not note and rest and rest ~= "" then note = rest end
     end
-    -- note 兜底洗白：有调用点直接把底层异常 tostring 塞进 note，
-    -- 会把 client.lua:317: HTTP GET 失败: 400 这类源码位置/路径露给用户。
     if note then note = readable_error(note) end
     MessageBox.confirm{
-        -- 的卡片都叫服务异常；具体动作失败如「获取书架失败」仍保留各自标题）
         title = opts.title or _("服务异常"),
         msg = msg,
         note = note,
@@ -177,7 +137,6 @@ function api.showBackendIssue(self, opts)
         end,
     }
 end
---- 本机网络/链路不可达：不写后端冷却、不提示改地址，明确告诉用户后端可能正常。
 local function notifyLocalNetDown(self, reason, silent)
     api.clearBackendDown(self)
     self._local_net_down = true
@@ -196,7 +155,6 @@ local function notifyLocalNetDown(self, reason, silent)
         })
     end
 end
---- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
 local function notifyBackendDown(self, reason, silent)
     api.markBackendDown(self, reason)
     self._local_net_down = false
@@ -211,9 +169,6 @@ local function notifyBackendDown(self, reason, silent)
         api.showBackendIssue(self, { title = _("服务异常"), msg = msg, note = note })
     end
 end
---- 探活期间的等待提示。
--- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。 文案按 Dialog Kit 分层：横线上方是主信息（服务器 IP:port），下方横线分隔出
--- 状态行「连接中」——即「正在跟谁连 / 现在什么状态」一眼分清。
 local function showConnectingToast(self, addr)
     if Autotest.enabled() then
         Autotest.log("connecting_toast addr=" .. display_address(addr))
@@ -224,38 +179,24 @@ local function showConnectingToast(self, addr)
         dismissable = false,
     }
 end
---- 收起探活等待卡（探活结束、无论成败都调）
 local function hideConnectingToast(self)
     local box = self._connecting_box
     self._connecting_box = nil
     if not box then return end
     Safe.safe(function() box:close() end)
-    -- 连接卡是探活过程卡：收起后紧接着业务 UI（同步进度卡 / 失败卡 / 内容页） 就会画上来。Box:close 默认走 120ms 延迟合并的局部刷新，残影还没清掉，
-    -- 新卡已经叠上去（真机表现为「正在同步」和「正在连接」两张卡上下叠着）。 这里立即整屏刷新一次，保证过程卡先彻底消失。
     Safe.safe(function() Repaint.commit() end)
 end
---- 首页秒开后的「软失败」提示：与 notifyBackendDown 的模态卡片同一套样式，
---- 一句话说现状 + 给出路，本次启动只提示一次（手动关闭后才算看完）。
--- 只对「本地有缓存、之前连通过」的首页生效：无缓存时 withBackend 已经弹过模态引导。
 function api.notifyBackendSoftDownOnce(self)
     if self._home_soft_down_notified then return end
-    -- 不依赖 openHome 是否走过（从书里返回首页走 showHome），直接看本地缓存：
-    -- 有缓存 = 之前连通过，这次连不上才提示；无缓存时 withBackend 会弹窗。
     local cached = self.meta_cache:getShelf(nil)
     if not cached or #cached == 0 then return end
     self._home_soft_down_notified = true
-    -- 与「移除书籍」确认框同一张居中卡片：一句话说现状 + 给出路，
-    -- 点「修改」直达地址管理，点「忽略」或 ✕ 则继续看缓存书架。
     api.showBackendIssue(self, {
         title = _("服务异常"),
         text = _("当前显示的是缓存书架，请检查后端服务是否正常。"),
     })
     if Autotest.enabled() then Autotest.log("soft_backend_down") end
 end
---- 网络入口统一守卫：先探活，再执行 fn。
--- @param fn     function() 探活通过后在主线程执行
--- @param opts   { force=忽略冷却, timeout=探活秒数, connecting=显示「正在连接…」 }
--- 连不上时仍然照旧弹失败卡片（那才是需要用户处理的信息）。 @return boolean 是否已受理（false = 直接失败并已提示）
 function api.withBackend(self, fn, opts)
     opts = opts or {}
     local addr = api.backendAddress(self)
@@ -270,16 +211,13 @@ function api.withBackend(self, fn, opts)
     end
     local cooling = backendDownReason(self)
     if cooling and not opts.force then
-        -- 冷却期内直接给结论，不再让用户白等一次超时
         notifyBackendDown(self, cooling)
-        return false
+        if type(opts.on_fail) == "function" then Safe.safe(opts.on_fail, cooling) end; return false
     end
     if opts.connecting then showConnectingToast(self, addr) end
     BackendProbe.check(addr, opts.timeout, function(ok, reason)
-        -- 探活有结论：先收起「正在连接…」过程卡，后续提示（失败卡 / 业务 UI）才不会被它盖住
         hideConnectingToast(self)
         if not ok then
-            -- quiet：调用方自己回显（测试管理页就地写一行），不弹全屏失败卡
             if is_local_network_down(reason) then
                 if not opts.quiet then
                     notifyLocalNetDown(self, reason)
@@ -306,14 +244,12 @@ function api.withBackend(self, fn, opts)
             local body, hint = readable_error_parts(tostring(err_text or err_id))
             SHARED.services.feedback.showInfo(self, { title = _("失败"), msg = body, note = hint })
             if type(opts.on_fail) == "function" then
-                -- on_fail 仍传 E 号：调用方（如 open_book）用它区分「探活失败」与「任务内抛错」
                 Safe.safe(opts.on_fail, err_id)
             end
         end
     end, Timer.app_scope())
     return true
 end
---- 后台任务用：后端已知不可达就直接跳过（不弹窗、不卡 UI）
 function api._backendUsable(self)
     return backendDownReason(self) == nil
 end
@@ -322,11 +258,8 @@ function api.runQuiet(self, fn)
         local ok, err, err_text = Safe.safe(fn)
         Trapper:clear()   -- 清掉任务中可能弹出的进度框，避免残留遮挡
         if not ok then
-            -- 任务中途抛错时调用方来不及走到自己的 finish_progress，
-            -- 无按钮的进度卡会一直压在屏幕上；这里统一兜一次。
             Safe.safe(function() ProgressToast.close() end)
             logger.warn("xread quiet task error:", tostring(err), tostring(err_text))
-            -- 给用户看的是原文，E 号只进日志（否则弹窗只剩「EN0007」）
             local msg = tostring(err_text or err)
             if msg:find("后端返回", 1, true) then
                 msg = msg:match("(后端返回[^|]+)") or msg
@@ -336,7 +269,6 @@ function api.runQuiet(self, fn)
         end
     end)
 end
--- 启动时只有地址和账号都相符才恢复：换后端地址或换账号，都不会拿旧 token 去打新服务器。 这样第二次启动省掉一次 net_login（实测 0.86~2.66s，后端波动时更久）。
 local AUTH_STATE_KEY = "auth_state"
 function api._persistAuthState(self)
     local c = self.client
@@ -355,7 +287,6 @@ function api._restoreAuthState(self)
     if type(rec) ~= "table" or not rec.token or rec.token == "" then return false end
     local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
     local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
-    -- 归属校验：地址或账号任一不符，旧 token 一律作废，避免带着它打新服务器
     if tostring(rec.address or "") ~= address or tostring(rec.username or "") ~= user then
         return false
     end
@@ -364,7 +295,6 @@ function api._restoreAuthState(self)
     c.accessToken = rec.token
     c.secureKey = rec.secureKey
     c.userNS = rec.userNS
-    -- 恢复账号密码：token 万一失效，_reauthorize 要用它们静默重登
     c.username = user
     c.password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
     self._token_addr = address
@@ -372,16 +302,13 @@ function api._restoreAuthState(self)
     return true
 end
 function api._clearAuthState(self)
-    -- 用官方 delSetting 显式删除（saveSetting(key, nil) 虽等价于删除，但语义不清）
     self.settings:delSetting(AUTH_STATE_KEY)
     self.settings:flush()
 end
--- ---------- 登录 ----------
 function api.ensureLogin(self)
     local user = SHARED.services.settings_log.getSetting(self, "username", "")
     local pass = SHARED.services.settings_log.getSetting(self, "password", "")
     local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
-    -- token 必须属于「当前地址 + 当前账号」。原来只判 token 非空： 换后端地址后仍带着旧服务器的 token → 全部接口 401 → 插件看起来"书架为空/目录为空"，
     local token_valid = self.client.accessToken ~= nil
         and self._token_addr == address
         and self._token_user == tostring(user)
@@ -407,6 +334,110 @@ function api.ensureLogin(self)
     end
     self._token_addr = address
     self._token_user = tostring(user)
+    return true
+end
+api.asyncStats = { n = 0, max_ms = 0, total_ms = 0 }
+function api.asyncEnabled(name)
+    return os.getenv("XREAD_ASYNC_" .. tostring(name or ""):upper()) ~= "0"
+end
+function api.clientTask(self, tag, fn, on_done, opts)
+    local sub = SHARED.services and SHARED.services.subproc
+    if not sub or type(sub.client_task) ~= "function" then
+        if type(on_done) == "function" then
+            Timer.next_tick(function() Safe.safe(on_done, false, nil, "当前环境不支持后台任务") end, Timer.app_scope())
+        end
+        return nil, "unavailable"
+    end
+    if opts and opts.rollout and not api.asyncEnabled(opts.rollout) then return nil, "disabled" end
+    local t0 = now_ms()
+    local function wrapped(ok, data, err)
+        local ms = math.floor(now_ms() - t0 + 0.5)
+        local st = api.asyncStats
+        st.n = st.n + 1; st.total_ms = st.total_ms + ms
+        if ms > st.max_ms then st.max_ms = ms end
+        Safe.safe(function() Plog.dlog("async_task", "tag=%s ok=%s ms=%d max=%d", tostring(tag), tostring(ok), ms, st.max_ms) end)
+        if type(on_done) == "function" then Safe.safe(on_done, ok, data, err) end
+    end
+    return sub.client_task(self, tag, fn, wrapped, opts)
+end
+function api.ensureLoginAsync(self, on_done, opts)
+    opts = opts or {}
+    local cb = function(...) if type(on_done) == "function" then Safe.safe(on_done, ...) end end
+    local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
+    local pass = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
+    local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
+    local token_valid = self.client.accessToken ~= nil
+        and self._token_addr == address and self._token_user == user
+    self.client.username = user
+    self.client.password = pass
+    if token_valid then cb(true) return true end
+    if self.client.accessToken ~= nil then
+        self.client.accessToken, self.client.secureKey, self.client.userNS = nil, nil, nil
+        Safe.safe(function() api._clearAuthState(self) end)
+    end
+    if user == "" or pass == "" then
+        SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
+        cb(false, _("请先在菜单中填写后端地址与账号密码"))
+        return false
+    end
+    self.client.address = address
+    self._login_pending = self._login_pending or {}
+    self._login_pending[#self._login_pending + 1] = cb
+    if self._login_running then
+        if opts.on_cancel then self._login_cancel = opts.on_cancel end
+        return true
+    end
+    self._login_running = true
+    if not api.asyncEnabled("login") then
+        local ok2 = api.ensureLogin(self)
+        self._login_running = false
+        for _i, fn in ipairs(self._login_pending or {}) do Safe.safe(fn, ok2) end
+        self._login_pending = {}
+        return ok2
+    end
+    local function finish(ok, data_or_err)
+        self._login_running = false
+        local list = self._login_pending or {}
+        self._login_pending = {}
+        if ok then
+            local data = type(data_or_err) == "table" and data_or_err or {}
+            self.client.accessToken = data.token or data.accessToken
+            self.client.secureKey = data.secureKey
+            self.client.userNS = data.userNS
+            self._token_addr, self._token_user = address, user
+            Safe.safe(function() api._persistAuthState(self) end)
+            api.pushConnStatus(self, true)
+        else
+            local body, hint = readable_error_parts(tostring(data_or_err or ""))
+            SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
+                msg = body ~= "" and body or _("登录失败，请检查用户名或密码"), note = hint })
+        end
+        for _i, fn in ipairs(list) do Safe.safe(fn, ok, ok and data_or_err or data_or_err) end
+    end
+    local login_async = SHARED and SHARED.hooks and SHARED.hooks:get("loginAsync")
+    if type(login_async) == "function" then
+        login_async(self, address, user, pass, function(ok, data_or_err)
+            finish(ok, data_or_err)
+        end)
+        self._login_cancel = opts.on_cancel
+        return true
+    end
+    local task = api.clientTask(self, "backend.login", function(c)
+        local r = c:login(user, pass)
+        local d = type(r) == "table" and (r.data or r) or nil
+        if type(d) == "table" and (d.accessToken or d.token) then
+            return { token = d.accessToken or d.token, secureKey = d.secureKey or c.secureKey, userNS = d.userNS or c.userNS }
+        end
+        return nil, (type(r) == "table" and (r.errorMsg or r.message)) or "登录失败"
+    end, function(ok, data, err)
+        finish(ok, ok and data or err)
+    end, { timeout = opts.timeout or 15, scope = opts.scope })
+    if type(task) ~= "table" then
+        self._login_cancel = opts.on_cancel
+        finish(false, tostring(task or "登录任务启动失败"))
+        return false
+    end
+    self._login_cancel = task.cancel or opts.on_cancel
     return true
 end
 function api._syncCredentials(self, old_username, old_password, old_address, defer_login)
@@ -462,7 +493,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
                 return
             end
             local data = type(data_or_err) == "table" and data_or_err or {}
-            self.client.accessToken = data.token
+            self.client.accessToken = data.token or data.accessToken
             self.client.secureKey = data.secureKey
             self.client.userNS = data.userNS
             self._token_addr = address
@@ -563,3 +594,61 @@ function api.testConnection(self, opts)
 end
 end
 return M
+-- ---------- 后端可用性守卫 ---------- 背景：地址填错 / 后端没起时，插件里所有 HTTP 都是 UI 线程上的同步调用。
+-- 以前点「我的首页 / 我的书架 / 测试连接 / 更新」会整机冻结十几秒到半分钟， 画面停在原处、点击毫无反应，也**不报任何错**——用户只能以为插件坏了。 
+-- 现在：真要发网络请求之前，先用子进程做一次 2.5s 的 TCP 探活（UI 不冻结）， 失败立刻弹一条「连不上哪台机器 + 去地址管理改」的提示，并在 25s 内不再重试，
+-- 避免用户每点一次都白等一次超时。探活通过后才在主线程发正式请求。
+-- 后端不可达后的冷却窗口（秒）
+--- 当前配置的后端地址（空串表示还没填）
+--- 设置里可能残留 http://host:7777/#/ 这种 Web UI 链接（用户直接粘贴的），
+--- 拼 "/reader3/..." 之前不清理，# 之后整段都会被 HTTP 当成 fragment 丢掉。
+--- 把 http://1.2.3.4:7777/ 缩成 1.2.3.4:7777，提示里更短更好认
+--- 冷却期内返回上次失败原因，否则 nil
+--- 地址改动 / 手动重试后解除冷却
+--- 记录一次后端不可达（后台任务用：静默记录，不弹窗）
+--- 顶部「已连接 / 已断开」此前只有三处改：首页心跳（4 分钟才探一次）、正文工具栏
+--- （呼出时补一次 health）、测试连接。于是「后端已经恢复，顶部还挂着已断开，
+--- 进书才变」——真机反馈就是这条。统一成 pushConnStatus 后，任何一次已知结论
+--- （探活通过/失败、地址保存）都会立刻纠正顶部，并且顺手同步首页重建用的 _health_ok，
+--- 回首页重建时不会再从旧值画一遍。
+--- @param ready boolean|nil true=已连接，false=已断开，nil=连接中（结论未知）
+--- @param text string|nil 可选覆盖文案（本机未联网时用「未联网」代替「已断开」）
+--- 链路类失败（主机/网络不可达）：Kindle 唤醒后 Wi-Fi 未就绪、空闲断网时
+--- 常见 EHOSTUNREACH。不能按「后端服务异常」冷却 25s 或弹改地址提示。
+--- 用在「用户刚改完地址/端口/账号，页面正在关掉」这种时刻：不等首页心跳那一拍，
+--- 也不等进书时正文工具栏那次 health。同刻只认最后一次探活（seq 丢弃过期回调），
+--- 连改两次地址时，旧地址的失败结论不会盖住新地址的成功结论。
+--- @param reason string 诊断日志用的触发来源（server_page / account_page / login_fail …）
+--- @param on_done function|nil 可选回调 (ok, why)：需要就地回执的调用方（地址保存）用
+    -- 先亮「连接中」：旧地址时期的「已断开」不能留在顶栏上继续误导。
+        -- 有更新的探活发出：这次结论对现在已经没意义，直接丢弃。
+        -- 当前代次已结束，无论地址是否变化都要清 pending；否则 flushConnStatus 会永久跳过重探。
+--- 场景：探活结论在设置页/地址页还开着时就到了，控件当时被弹层压着；
+--- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
+--- 顶栏还没确认「已连接」且没有探活在飞：顺手真探一次——这正是用户说的
+--- 「关掉地址页就把顶栏刷新掉，别等定时检测」。
+--- 后端类问题的统一弹窗：居中等宽卡片，一句话说明现状，
+--- 底部「忽略」在左继续用缓存、「修改」在右直达地址管理；右上角另有 ✕。
+--- 文案按 Dialog Kit 三槽位分层：msg 主信息浓墨加粗、note 说明弱化。
+--- 兼容老的 title+text 调用：text 按换行拆段，单行整段作主信息。
+    -- note 兜底洗白：有调用点直接把底层异常 tostring 塞进 note，
+    -- 会把 client.lua:317: HTTP GET 失败: 400 这类源码位置/路径露给用户。
+        -- 的卡片都叫服务异常；具体动作失败如「获取书架失败」仍保留各自标题）
+--- 本机网络/链路不可达：不写后端冷却、不提示改地址，明确告诉用户后端可能正常。
+--- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
+--- 探活期间的等待提示。
+-- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。 文案按 Dialog Kit 分层：横线上方是主信息（服务器 IP:port），下方横线分隔出
+-- 状态行「连接中」——即「正在跟谁连 / 现在什么状态」一眼分清。
+--- 收起探活等待卡（探活结束、无论成败都调）
+    -- 连接卡是探活过程卡：收起后紧接着业务 UI（同步进度卡 / 失败卡 / 内容页） 就会画上来。Box:close 默认走 120ms 延迟合并的局部刷新，残影还没清掉，
+    -- 新卡已经叠上去（真机表现为「正在同步」和「正在连接」两张卡上下叠着）。 这里立即整屏刷新一次，保证过程卡先彻底消失。
+--- 首页秒开后的「软失败」提示：与 notifyBackendDown 的模态卡片同一套样式，
+--- 一句话说现状 + 给出路，本次启动只提示一次（手动关闭后才算看完）。
+-- 只对「本地有缓存、之前连通过」的首页生效：无缓存时 withBackend 已经弹过模态引导。
+    -- 不依赖 openHome 是否走过（从书里返回首页走 showHome），直接看本地缓存：
+    -- 有缓存 = 之前连通过，这次连不上才提示；无缓存时 withBackend 会弹窗。
+    -- 与「移除书籍」确认框同一张居中卡片：一句话说现状 + 给出路，
+    -- 点「修改」直达地址管理，点「忽略」或 ✕ 则继续看缓存书架。
+--- 网络入口统一守卫：先探活，再执行 fn。
+-- @param opts   { force=忽略冷却, timeout=探活秒数, connecting=显示「正在连接…」 }
+-- 连不上时仍然照旧弹失败卡片（那才是需要用户处理的信息）。 @return boolean 是否已受理（false = 直接失败并已提示）

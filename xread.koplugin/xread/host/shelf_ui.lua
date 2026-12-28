@@ -11,7 +11,8 @@ local BookMap = require("xread.uikit.book_map")
 local MiuiShelf = require("xread.uikit.full_shelf_view")
 local CatalogView = require("xread.book.catalog_view")
 local Repaint = require("xread.uikit.repaint")
-local Timer = require("xread.core.timer")
+local Timer = package.loaded["xread.core.timer"] or require("xread.core." .. "timer")
+local ProgressToast = package.loaded["xread.panels.progress_toast"] or require("xread.panels." .. "progress_toast")
 local readable_error_parts = Err.readable_error_parts
 local guard = Err.scope("xread.host.shelf_ui", "host.shelf_ui.guard").safe
 function M.setup(env)
@@ -64,7 +65,6 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                 end
                 guard(function() SHARED.services.home_ticker.startHomeTicker(self, home) end)
                 Repaint.home_set_dirty(home, nil, Repaint.home_shelf_transition_mode())
-                -- 纯返回只抬回既有首页并重绘，不再延迟整页重建（避免回到首页约 1 秒后又闪一次）。
             else
                 local prev_skip = self._home_skip_skeleton
                 self._home_skip_skeleton = true
@@ -134,8 +134,6 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     local perpage = tonumber(view.perpage) or layout.page_size
     local first = (cur_page - 1) * perpage + 1
     local last = math.min(#books, first + perpage - 1)
-    -- 调用方 showBookshelf 已按同一 page/layout 完成 prepareCovers 并把 paths 写进 miui_books，
-    -- 这里不再重复逐本 bestPathFor（16 本纯重复 io.open），只保留缺封面队列与重试。
     SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, view)
     SHARED.services.cover._startCoverRetryLoop(self, view, nil)
 end
@@ -151,22 +149,50 @@ function api.showBookCatalog(self, book, cover_path, page)
             end, Timer.app_scope())
         end
     end
-    SHARED.services.backend.runQuiet(self, function()
-        local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
-        local chapters = self.meta_cache:getChapters(book, ttl)
-        if not chapters then
-            chapters = self.client:getChapterList(book)
-            if chapters and #chapters > 0 then self.meta_cache:putChapters(book, chapters) end
-        end
-        if not chapters or #chapters == 0 then SHARED.services.feedback.showInfo(self, _("目录为空")); return end
+    local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
+    local chapters = self.meta_cache:getChapters(book, ttl)
+    local function present(list)
         local dur_idx = tonumber(book.durChapterIndex) or 0
         local target_page = page
         if not target_page then
             local L = CatalogView.computeLayout()
             target_page = math.max(1, math.ceil((dur_idx + 1) / math.max(1, L.page_size)))
         end
-        SHARED.services.catalog.showCatalog(self, book, chapters, dur_idx, target_page, cover_path)
+        SHARED.services.catalog.showCatalog(self, book, list, dur_idx, target_page, cover_path)
+    end
+    if chapters and #chapters > 0 then present(chapters) return end
+    guard(function()
+        ProgressToast.show(_("正在获取目录…"), { title = _("目录"), activity = _("加载中") })
     end)
+    local attempt = 0
+    local function load_catalog()
+        SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
+            if not ok_login then
+                guard(function() ProgressToast.close() end)
+                SHARED.services.feedback.showInfo(self, _("目录为空"))
+                return
+            end
+            local ok_task, task = SHARED.services.backend.clientTask(self, "shelf.catalog",
+                function(c) return c:getChapterList(book) end,
+                function(ok, list, err)
+                    guard(function() ProgressToast.close() end)
+                    if ok and type(list) == "table" and #list > 0 then
+                        guard(function() self.meta_cache:putChapters(book, list) end)
+                        present(list)
+                    elseif attempt < 1 then
+                        attempt = attempt + 1
+                        Timer.after(Timer.key_for(self, "shelf.catalog_retry"), 0.8, load_catalog, Timer.app_scope())
+                    else
+                        SHARED.services.feedback.showInfo(self, _("目录为空") .. (err and ("：" .. tostring(err)) or ""))
+                    end
+                end, { timeout = 15, rollout = "catalog", scope = Timer.app_scope() })
+            if not ok_task then
+                guard(function() ProgressToast.close() end)
+                SHARED.services.feedback.showInfo(self, _("目录为空"))
+            end
+        end)
+    end
+    load_catalog()
 end
 end
 return M

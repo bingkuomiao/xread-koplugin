@@ -74,15 +74,14 @@ function ChapterCache:has(book, index, url)
         -- countCachedAhead 也走这里，旧的还挡住新的（自己永远不被重写覆盖）。
         -- 现在：无头 → 未命中，交给调用方重新抓一次并覆盖成带头分片；一次升级一次性收敛。
         local f = io.open(path, "r")
-        if f then
-            local first = f:read("*l")
-            f:close()
-            if type(first) ~= "string" or first:sub(1, #HEAD) ~= HEAD then
-                return false
-            end
-            if first:sub(#HEAD + 1) ~= tostring(hash(tostring(url))) then
-                return false
-            end
+        if not f then return false end
+        local first = f:read("*l")
+        f:close()
+        if type(first) ~= "string" or first:sub(1, #HEAD) ~= HEAD then
+            return false
+        end
+        if first:sub(#HEAD + 1) ~= tostring(hash(tostring(url))) then
+            return false
         end
     end
     return true
@@ -99,18 +98,19 @@ function ChapterCache:get(book, index, url)
         return nil
     end
     local body = data
+    if url and tostring(url) ~= "" then
+        if data:sub(1, #HEAD) ~= HEAD then return nil end
+    end
     if data:sub(1, #HEAD) == HEAD then
         local nl = data:find("\n", 1, true)
         local head = nl and data:sub(#HEAD + 1, nl - 1) or data:sub(#HEAD + 1)
         local expect = (url and tostring(url) ~= "") and tostring(hash(tostring(url))) or nil
-        -- 目录刷新后同一序号可能换了章：身份不符必须当未命中， 否则「秒开」开到的是错章正文，比重新下载更糟。 注意这里"只返回 nil、不删文件"：这个分片对"另一个 url 的同一序号"
-        -- 可能正是有效内容（目录刷新只是重排了序号），删了等于替别人毁缓存。 调用方拿到 nil 会重新下载并覆盖本序号，脏数据不会长期留着。
         if expect and head ~= expect then
             return nil
         end
         body = nl and data:sub(nl + 1) or ""
     end
-    if body == "" then return nil end
+    if not body or #body < MIN_BYTES then return nil end
     if XUtil.is_comic_placeholder(body) then
         Safe.probe(os.remove, path)
         return nil
@@ -181,17 +181,11 @@ function ChapterCache:touch(book)
     return true
 end
 -- - 只保留「上次读到的那一章附近 ±window」的分片，其余删掉。 单次遍历目录，通常只删个位数文件（窗口每关书都维护一次，不会攒成山）。
--- 0.7.15（缓存融合）：窗口形状取 JC.window（与漫画「前一话..+ahead」共用同一处定义），
--- 淘汰决策取 JC.plan_evict（keep=0 = 窗口外全删；limit=nil = 单书不设字节闸，
--- 字节额度交给 gc 那一层的「整本目录 LRU」）。这里只剩「怎么遍历、怎么删」。
 function ChapterCache:trimBook(book, around, window)
     around = tonumber(around) or 1
     window = tonumber(window) or 0
     if window < 0 then window = 0 end
     local dir = self:dirFor(book)
-    -- 0.6.265（问题归档 #8）：目录可能刚被裁剪/额度回收线程删掉，lfs.dir 会直接抛
-    -- "cannot open .../chapters/xxx: No such file or directory"。这条链路挂在
-    -- onClose 同步栈上，一旦抛出，KOReader 会就近回退到文件管理器。先判存在再遍历。
     if lfs.attributes(dir, "mode") ~= "directory" then return 0, 0 end
     local keep, list = {}, {}
     for _i, idx in ipairs(JC.window("chapter", around, { window = window })) do
@@ -208,17 +202,13 @@ function ChapterCache:trimBook(book, around, window)
             end
         end
     end)
-    -- 分片不带 size：单书不设字节闸，plan_evict 的额度刀永远不会触发（limit=inf）。
     local drop = JC.plan_evict(list, { protect = keep, keep = 0, limit = math.huge })
     local n_removed = 0
     for _i, it in ipairs(drop) do
         if os.remove(it.path) then n_removed = n_removed + 1 end
     end
-    -- 0.7.17：第二返回值是「实际留下的分片数」，必须减去真删成功的数量。原来减的是
-    -- 计划数 #drop，删失败的项也算成已删，留下的会被少报。（当前无消费方，属口径修正。）
     return n_removed, #list - n_removed
 end
---- 目录占用/统计/回收统一走 data/json_cache；本模块只绑定分片文件模式。
 local SHARD_PATTERN = "^0*[%d]+%.txt$"
 function ChapterCache:pathBytes(dir)
     return JC.dir_bytes(dir)
@@ -247,10 +237,6 @@ function ChapterCache:gcByAge(max_age_sec, keep_dir, now)
     end
     return freed, books
 end
---- 空闲时回收一次（每进程最多排一次）。阅读中也回收，只保护当前书（keep_dir）。
--- 0.7.17：排到空闲期（距上次输入 ≥ 2s 或已等满 30s）。原来写死 `Timer.after(8)`：8 秒
--- 只是个延时，用户在翻页/点目录时照样撞上整盘扫描；0.7.15 的 30s 冷却也只是「慢过
--- 一次就别再扫」的被动降频。现在等真没输入（或等满上限，防一直翻页饿死）才扫。
 function ChapterCache:gcSoon(limit_mb, keep_dir, ttl_sec)
     if self._gc_scheduled then return end
     self._gc_scheduled = true
@@ -267,7 +253,6 @@ function ChapterCache:gcSoon(limit_mb, keep_dir, ttl_sec)
         self_cc._gc_scheduled = false
     end, { quiet = 2, max_wait = 30 })
 end
---- 清空所有章节缓存（设置页入口），返回释放的字节数
 function ChapterCache:clearAll()
     local freed = JC.clear_all(self.root, function(dir) return self:dirBytes(dir) end)
     self._dir_cache = {}

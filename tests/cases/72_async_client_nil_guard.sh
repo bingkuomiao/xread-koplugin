@@ -28,8 +28,8 @@ b = read(backend)
 
 cases = [
     # 0.7.58：搜书加入书架已从单本 saveBook 改为批量 upsert；换源保留书架位置走 setBookSource。
-    (h, "self.client:batchBooks({ r }, \"upsert\")", "搜书加入书架 batchBooks"),
-    (q, "self.client:setBookSource(old_url, new_url, src_url)", "换源后原位更新书源"),
+    (h, "return c:batchBooks({ r }, \"upsert\")", "搜书加入书架 batchBooks"),
+    (q, "function() return c:setBookSource(old_url, new_url, src_url) end", "换源后原位更新书源"),
 ]
 for text, call, label in cases:
     pos = text.find(call)
@@ -39,7 +39,7 @@ for text, call, label in cases:
     # 0.6.259：Err.safe("域", "op", nil, function() ... ) 前缀比 pcall 长得多，
     # 原来 80 字符窗口会把合法守卫判成没有守卫
     ctx = text[max(0, pos - 200):pos + len(call) + 20]
-    if "pcall(function()" not in ctx and "Err.safe(" not in ctx:
+    if "pcall(function()" not in ctx and "Err.safe(" not in ctx and "clientTask(" not in ctx:
         print(f"FAIL: {label} 没有异常守卫")
         sys.exit(1)
 

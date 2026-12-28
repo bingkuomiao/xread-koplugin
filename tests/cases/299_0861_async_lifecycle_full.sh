@@ -46,7 +46,7 @@ assert not raw_sched, f"仍有裸 scheduleIn: {raw_sched}"
 assert not raw_tick, f"仍有裸 nextTick: {raw_tick}"
 direct_allowed = {"core/subproc", "book/book_export", "feature/cache/pack"}
 tracked = {
-    "cache/cover_pipeline": "services.subproc.track(pid, nil, Timer.app_scope())",
+    "cache/cover_pipeline": "services.subproc.track(pid, res_path, Timer.app_scope())",
     "feature/cache/cache_ops": "services.subproc.track(pid, prog_file, task_scope)",
     "feature/cache/comic_open": "services.subproc.track(pid",
     "feature/cache/comic_open_prefetch": "services.subproc.track(pid",

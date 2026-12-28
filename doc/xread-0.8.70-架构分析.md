@@ -5,6 +5,13 @@
 > 分析版本：v0.8.70（2026-12-24 SHARED 显式所有权对象模型 + 封口字段 + lint 约束强化）  
 > 统计口径：生产 Lua 文件（排除 `dev/`，包含 `main.lua` 与 `_meta.lua`）；依赖边按 `require("xread...")` 静态解析；`XRead:` 方法数按 `function XRead:` 统计。
 
+## v0.8.119 整改收尾架构基线
+
+- **生命周期显式化**：Timer/Poll/Subproc/AsyncHttp/nextTick 全部显式传 scope；视图关闭走 `Lifecycle.bind/add_cleanup`；`Lifecycle.suspend/resume` 在挂起时记录活跃 scope 快照，唤醒重建 app 后按快照恢复 home/book/chapter/catalog 层级，修复挂起后阅读期回调失联。
+- **异步与阻塞治理**：`core/subproc.lua` 新增 `client_task` 通用后台任务（fork、进度/结果原子读写、超时/取消/生命周期回收）；`Backend.clientTask` 统一异步封装、耗时统计与 `XREAD_ASYNC_<MODULE>` 灰度；搜书/切源/删书/空目录/封面解码迁入后台，缓存面板占位先行，主线程接入 `Perf.stall_watch` 阻塞观测。
+- **缓存身份与耗电收敛**：章节/元信息/漫画缓存补齐书籍身份与代次校验；漫画预取默认 2→1 话且允许 0 话关闭，轮询 0.5→0.8s、低/正常并发 2/3→1/2；状态栏隐藏结果复用、静默更新延迟 120s。
+- **交互与模态**：`Modal.show` 支持独立 `channel/replace`，书内设置子列表保留父面板；首页 TapBox 防抖拆锁（刷新与开书独立 0.2s）；长按后 0.6s 防误触并补焦点丢失/瞬态复位。
+- **门禁与验证**：生产 Lua 166 文件 / 40665 行精确基线；静态依赖 669 边、0 环；`SHARED.services` 35 组；`XRead:` 方法 7；裸 `pcall` 0（`core/subproc.lua` 已改 `Err.safe_text`/`Err.probe`）；新增 TC-333（Batch3+4）、TC-334（Batch5）、TC-335（Batch7）；93 轮询守卫 12 接入点（feature_home 搜索取消与 cache 清空取消改走 Poll.every，自递归 0）；最终验证：lint PASS；全量可续跑回归 332/332 PASS（`tests/.resume/full.tsv` 332 PASS / 0 FAIL，报告 `tests/reports/20261228-184534/SUMMARY.md`；93 轮询守卫 12 接入点自递归 0）；`10_package_consistency` 与 `41_build_reproducible` PASS；重建 `release/0.8.119/v1/`（stamp `20261228-1847`，`REPRODUCIBLE`）：`xread.koplugin_v0.8.119_20261228-1847.tar.gz` 549457 B md5 `7bb18bd3ec8a640da06bd0f4f4f876ab`、`.tar.gz.md5` 33 B md5 `090cd71799648c8ad87326c52bdf70c6`、`.zip` 676303 B md5 `66fb40c7d352405322ed5602b1a5e1b5`、`.zip.md5` 33 B md5 `9f464a3853c93fa42fa8c49c84c816ea`、`filelist.json` 294 B md5 `78e2dabb61e0476b04d975656d8444a9`；NAS `plugin/` 五件上传回拉 `NAS_MATCH`；飞书 `koplugin` 五件上传回拉 `DRIVE_MATCH`（tar `Sy9mbkUNEoK2oKxuK9hc0gUZ6Tf`、tar.md5 `QTpFbHoGpohIOpxSKOEcoYQb6Kh`、zip `AHVjbQAAzopBSTx5QO2cPGJ96dg`、zip.md5 `UkXSbT0pioA3GgxsL3ccZOoO64c`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；已推送 GitHub `main`。
 ## v0.8.70 SHARED 显式所有权对象
 
 - **顶层封口**：`core/shared.lua` 不再登记散字段，改用 `FIELDS.runtime/session/tasks/hooks` 声明字段集合；`owned()` 为四个对象安装 `__index`/`__newindex` 守卫，未登记字段读写直接报错；顶层 `SHARED` 同样对未登记字段禁止读写。

@@ -304,6 +304,8 @@ function api.showMoreListPanel(self, title, items, opts)
         on_close = dismiss,
         align = align,
         margin = edge_margin,
+        channel = opts and opts.channel or nil,
+        replace = opts and opts.replace,
         -- 0.8.98：白天也取消贴边「更多」的全屏压暗（居中弹窗仍压暗），
         -- 只重绘面板区域，刷新面积约减半；夜间仍由 Modal 走夜间高保真局刷。
         dim_backdrop = not flush,
@@ -317,6 +319,7 @@ function api.showMoreListPanel(self, title, items, opts)
     if opts and type(opts.on_rows_built) == "function" then
         Safe.safe(opts.on_rows_built, rows_map)
     end
+    return dialog
 end
 end
 return M

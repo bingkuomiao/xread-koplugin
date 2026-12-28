@@ -464,11 +464,24 @@ local function hotReload(ui, path, on_ok)
                 local current_ui = SHARED and SHARED.runtime and SHARED.runtime:get("ui") or nil
                 if not (current_ui and current_ui.document) then current_ui = ui end
                 if resume_page > 1 and current_ui and current_ui.document then
-                    Err.safe("misc", "main.reload.goto_page", nil, current_ui.handleEvent, current_ui, Event:new("GotoPage", resume_page))
+                    local cur_page = nil
+                    Err.safe("misc", "main.reload.cur_page", nil, function()
+                        cur_page = tonumber(current_ui.document:getCurrentPage())
+                    end)
+                    if cur_page ~= resume_page then
+                        Err.safe("misc", "main.reload.goto_page", nil, current_ui.handleEvent, current_ui, Event:new("GotoPage", resume_page))
+                    end
                 end
                 Err.safe("misc", "main.reload.footer", nil, function()
                     local footer = current_ui and current_ui.view and current_ui.view.footer
-                    if footer and footer.updateFooterText then
+                    if not (footer and footer.updateFooterText) then return end
+                    local prev_sig = SHARED.session:get("_footer_painted_text")
+                    local new_sig = nil
+                    Err.safe("misc", "main.reload.footer.sig", nil, function()
+                        if footer.genFooterText then new_sig = footer:genFooterText() end
+                    end)
+                    if new_sig and new_sig ~= prev_sig then
+                        SHARED.session:set("_footer_painted_text", new_sig)
                         footer:updateFooterText(true)
                         repaint().setDirty(footer, "ui")
                     end

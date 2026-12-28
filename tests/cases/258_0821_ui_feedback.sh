@@ -33,7 +33,7 @@ assert "最多尝试 5 个启用文字书源查找本书并定位当前章节" i
 assert "本地书籍不支持切换书源" in sw, "换源入口未拦截本地书"
 assert "doSwitchBookSource(self)" in sw, "确认后未执行换源"
 now = ops[ops.index("function doSwitchBookSource(self)"):]
-assert 'ProgressToast.show(T(_("正在切换书源' in now, "换源进度提示被破坏"
+assert 'ProgressToast.show(_("正在切换书源' in now, "换源进度提示被破坏"
 assert "ack = true" in now[now.index("正在切换书源"):now.index("local pos")], "换源进度卡缺少 ack 按钮契约"
 assert "本地书籍不支持切换书源" in now, "换源执行函数未本地书兜底"
 

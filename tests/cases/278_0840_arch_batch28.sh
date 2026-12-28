@@ -18,7 +18,7 @@ cl = read("quick/close")
 assert "SHARED.services.reader_close = api" in cl, "reader_close 服务未挂载"
 for sig in (
     "api.releaseReadingState = function(self, reason, force)",
-    "api._commitReadProgress = function(self)",
+    "api._commitReadProgress = function(self, opts)",
     "api.closeBookToShelf = function(self)",
     "api.closeBookToHome = function(self, direct)",
 ):

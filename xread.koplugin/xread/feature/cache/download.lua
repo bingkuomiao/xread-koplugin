@@ -1,6 +1,3 @@
--- xread.koplugin/xread/feature/cache/download.lua
--- 正文「下载」：把整本书导出为 EPUB 到 Kindle/KOReader 本地文档目录（后端无整本接口，
--- 按目录逐章取正文，优先用本地章节缓存，联网拉取带重试）。
 local Autotest = require("xread.core.autotest")
 local Trapper = require("ui/trapper")
 local lfs = require("libs/libkoreader-lfs")
@@ -16,12 +13,8 @@ local Paths = require("xread.core.paths")
 local XUtil = require("xread.core.util")
 local guard = require("xread.feature.cache.guard")
 local M = {}
--- 导出完成/取消前再次点「下载」只重显已有进度卡，不再 fork 第二个子进程。
--- 旧实现两次导出共用 <stem>.exportprog/.exportres 和同一个临时成品文件，互相
--- os.remove/覆盖，最后两边都读不到结果而判「下载失败」。
 local active_exports = {}
 local task_seq = 0
--- 读进度文件：done / total / state（文件缺失或损坏时返回 0,0,nil）
 local function readProgressFile(path)
     local f = path and io.open(path, "r")
     if not f then return 0, 0, nil end
@@ -46,8 +39,6 @@ function M.setup(env)
     local fileSize = env.fileSize
     local readable_error = env.readable_error
     local reapSubProcess = env.reapSubProcess
-    -- 同一本书已有导出在跑：只把现有进度卡重新显示出来（原轮询协程会继续
-    -- 通过 ProgressToast.update 刷新这张卡），绝不新起第二个导出进程。
     local function reshowActiveExport(act)
         local done, total = readProgressFile(act.prog_file)
         if total <= 0 then total = tonumber(act.total) or 0 end
@@ -59,8 +50,6 @@ function M.setup(env)
         })
     end
     function api.downloadBookToDevice(self, book)
-        -- os.clock 是 CPU 时间，空闲时窗口被拉得极长，取消一次之后要等很久才能再点。
-        -- 「连点只弹一个框」由 MessageBox 的单实例保证（已有卡在屏上时不重复弹）。
         if not book then
             SHARED.services.feedback.showInfo(self, _("没有可下载的书"))
             return
@@ -75,9 +64,6 @@ function M.setup(env)
             reshowActiveExport(active)
             return
         end
-        -- 已经导出过：确认框改成「覆盖」。
-        -- 不再向用户展示本机文件系统路径（Kindle 上是 /mnt/us/documents/xread/…，
-        -- 又长又没用）——只说「本机文档目录」/「旧文件」，路径留在日志里。
         local existing
         guard(function() existing = BookExport:exportPath(book) end)
         local exists = existing and lfs.attributes(existing, "mode") == "file"
@@ -120,14 +106,7 @@ function M.setup(env)
                 active_exports[stem_lock] = nil
             end
         end
-        -- 导出的网络 + 打包全部在 fork 出的子进程里做，主进程只轮询进度文件。
-        -- 原实现逐章同步请求跑在 UI 线程（每章一个 12s 超时），几千章要跑很久，
-        -- 期间界面完全无响应；失败章节还被写成「（本章获取失败）」后仍提示"下载完成"。
         Trapper:wrap(function()
-            -- 取目录这一次请求仍在 UI 线程（本地缓存命中时是 0 网络）。
-            -- 原来这里弹一个系统 Trapper:info「正在准备目录…」，样式与统一卡片不一致，
-            -- 且紧接着就会进下面的 ProgressToast 进度卡，中间的横幅只会闪一下造成观感割裂；
-            -- 直接由统一进度卡接管（见下方 ProgressToast.show），不再单独提示。
             local ok_chapters, chapters = guard(function()
                 local cached = self.meta_cache:getChapters(book)
                 if type(cached) == "table" and #cached > 0 then return cached end
@@ -142,7 +121,6 @@ function M.setup(env)
             local total = #chapters
             local stem = bookCacheStem(book)
             export_entry.total = total
-            -- 杜绝旧共享文件名被另一次导出删掉/覆盖，或读到上一次残留进度（首帧 31%）。
             local prog_file = BOOK_DIR .. "/" .. stem .. ".exportprog." .. task_id
             local res_file = BOOK_DIR .. "/" .. stem .. ".exportres." .. task_id
             export_entry.prog_file, export_entry.res_file = prog_file, res_file
@@ -175,7 +153,6 @@ function M.setup(env)
                     end
                     return nil       -- nil = 该章失败，由 book_export 统计并计入门槛
                 end
-                -- 多返回值用表接：createEpub -> path, err, stats
                 local r = { guard(BookExport.createEpub, BookExport, book, chapters, getContent,
                     function(done) writeProg(done, "run") end) }
                 if r[1] and r[2] then
@@ -202,13 +179,7 @@ function M.setup(env)
                 if task_scope and not task_closed then task_closed = true; LC.close(task_scope, "done") end
             end
             SHARED.services.subproc.track(pid, prog_file, task_scope)
-            -- 先关掉上面那条「正在准备目录…」：Trapper:clear() 会把它从窗口栈上摘掉，
-            -- 否则它会一直压在进度框上面（看着像进度框没出来、旧的提示一直不消失）。
             Trapper:clear()
-            -- 进度框：只建一次，文字原地刷新（见 xread/panels/progress_toast.lua 里的说明）。
-            -- 原来是每轮 Trapper:info(nil) —— 它会新建一个空文字 InfoMessage，
-            -- 真机上就是「进度框不停闪 + 反复出现空框」。
-            -- 不再先用「0/0」建卡再被同 tick 的 update 覆盖（首帧残影）。
             local init_done = readProgressFile(prog_file)
             if init_done > total then init_done = total end
             if Autotest.enabled() then
@@ -219,8 +190,6 @@ function M.setup(env)
                 buttons = true, wait_button = true,
                 key = "download:" .. tostring(stem),
             })
-            -- 旧实现异常会穿透到 Trapper:wrap，进度卡没有 finally，会一直压在屏上，
-            -- 表现为「导出/导入进度弹窗卡住不消失」。
             local progress_ok, progress_err = Err.safe(
                 "cache", "export.progress", { book = book.name }, function()
             local deadline = os.time() + math.max(180, total * 30)
@@ -237,10 +206,6 @@ function M.setup(env)
                 local state = text:match("state=(%w+)")
                 local done = tonumber(text:match("done=(%d+)")) or 0
                 if state == "end" then break end
-                -- 进度框自己出问题（被系统关掉、被别的弹层顶掉）时 update 会抛错，
-                -- 旧写法把整段轮询包在一个 Err.safe 里，抛一次就判整个下载失败，
-                -- 而子进程其实还在正常写——用户白等一本其实能下成的书。
-                -- 现在单次刷新失败只停界面刷新，继续等子进程的结果文件。
                 if not ui_dead then
                     local ui_res = { Err.safe("cache", "export.update",
                         { book = book.name }, function()
@@ -253,7 +218,6 @@ function M.setup(env)
                         else
                             go_on = ProgressToast.update(nil)   -- 保持提示，仅让出一次时间片
                         end
-                        -- 用表包一层：nil 才是「刷新失败」，false 才是「用户点了进度框」
                         return { go = go_on }
                     end) }
                     local box = ui_res[1]
@@ -263,6 +227,8 @@ function M.setup(env)
                         user_aborted = true
                         break
                     end
+                else
+                    ProgressToast.yield_slice(0.2)
                 end
             end
             reapSubProcess(pid, user_aborted or os.time() >= deadline)

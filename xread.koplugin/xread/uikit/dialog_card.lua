@@ -657,6 +657,7 @@ function Card:close()
         return
     end
     self._closed = true
+    self._xread_card_closed = true
     M.untrack(self)
     if self.on_close then Safe.safe(self.on_close) end
     -- Repaint.close 会取 widget._xread_refresh_region（卡片矩形）与 ui 波形：

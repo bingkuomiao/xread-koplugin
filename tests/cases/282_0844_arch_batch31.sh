@@ -27,16 +27,16 @@ sigs = (
 )
 for sig in sigs:
     assert sig in combined, "方法缺失: " + sig
-assert "api.trimCache(self, book, target)" in combined
+assert "api.scheduleTrim(self, book, target)" in combined
 assert "api.extendIfNeeded(self, book, chapters, index, attempt + 1)" in co
 assert "api.prefetchChapters(self, book, chapters, index, 1)" in co
 assert "api.prefetchChapters(self, book, chapters, last_ch + 1, batch)" in co
 assert "api.prefetchChapters(self, book, chapters, start_index, 1)" in co
 assert "api.extendIfNeeded(self, book, chapters, start_index, 0)" in co
-assert "BC.SHARED.services.comic_open.trimCache(self, book, opts.first, true)" in read("feature/cache/pack")
-assert 'SHARED.services.comic_open.trimCache(self, SHARED.session:get("book"), idx, true)' in read("quick/close")
+assert "BC.SHARED.services.comic_open.scheduleTrim(self, book, opts.first, true)" in read("feature/cache/pack")
+assert 'SHARED.services.comic_open.scheduleTrim(self, trim_book, idx, true)' in read("quick/close")
 oc = read("session/open_chapter")
-assert oc.count("SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)") == 2
+assert oc.count("SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)") == 1
 pf = read("session/prefetch")
 assert "SHARED.services.comic_open.prefetchChapters(self, book, chapters, ctarget, 1)" in pf
 assert 'SHARED.services.comic_open and type(SHARED.services.comic_open.prefetchChapters) == "function"' in pf

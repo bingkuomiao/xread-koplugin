@@ -103,6 +103,15 @@ function M.cancel_prefix(prefix)
     for i = 1, #hit do M.cancel(hit[i]) end
     return #hit
 end
+function M.cancel_contains(fragment)
+    fragment = tostring(fragment or "")
+    local hit = {}
+    for k in pairs(tasks) do
+        if k:find(fragment, 1, true) then hit[#hit + 1] = k end
+    end
+    for i = 1, #hit do M.cancel(hit[i]) end
+    return #hit
+end
 function M.live(key) return tasks[key] ~= nil end
 --- os.clock() 是 CPU 时间，等待 I/O/绘图时几乎不走；ffiutil.gettime() 才是墙钟。
 function M.now()

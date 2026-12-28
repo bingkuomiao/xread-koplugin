@@ -60,7 +60,7 @@ assert "SHARED.services.cache_ops._refreshShelvesAfterRemove(self, victim, remai
 assert "SHARED.services.cache_ops._confirmRemoveBook(self, book)" in co
 assert "SHARED.services.cache_ops._confirmRemoveBook(self, b)" in co
 assert "SHARED.services.cache_ops.doCacheBook(self, book)" in co
-assert "SHARED.services.cache_ops._refreshShelvesAfterRemove(self, book, fresh)" in rm
+assert "api._refreshShelvesAfterRemove(self, book, fresh)" in rm
 
 # 4) 服务总数为 19 且包含 cache_ops
 all_prod = list((plugin / "xread").rglob("*.lua")) + [__import__("xread_contract").resolve_path("main", plugin)]

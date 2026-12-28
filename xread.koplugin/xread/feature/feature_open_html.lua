@@ -13,14 +13,17 @@ local MessageBox = require("xread.panels.message_box")
 local Trace = require("xread.core.trace")
 local Timer = require("xread.core.timer")
 --- ctx 需要：Context / Perf / Repaint / SHARED / UIManager / Autotest /
----           autotest_now / wallClock / guard
+---           autotest_now / wallClock / guard / Lifecycle（组合根注入）
+--- Lifecycle 由 ctx 传入，避免新增 feature→core 依赖边。
 function M.open(ctx, self, path, after_open)
     local Context, Perf, Repaint = ctx.Context, ctx.Perf, ctx.Repaint
     local SHARED, UIManager, Autotest = ctx.SHARED, ctx.UIManager, ctx.Autotest
-    local autotest_now, wallClock, guard = ctx.autotest_now, ctx.wallClock, ctx.guard
+    local autotest_now, wallClock, guard, L = ctx.autotest_now, ctx.wallClock, ctx.guard, ctx.Lifecycle
     Perf.begin("reader_open")
     -- 连点跳章时后一次必须接管前一次。
-    local open_scope = Timer.app_scope()
+    local target_path = tostring(path or "")
+    self._open_target_path = target_path
+    local open_scope = L.open("open_html", "open_html")
     local open_gen = (self._open_gen or 0) + 1
     self._open_gen = open_gen
     self._open_retry = 0
@@ -32,6 +35,7 @@ function M.open(ctx, self, path, after_open)
     -- 所有权：只有确实由我们启动的冻结才由我们恢复，避免误解除 KOReader 内部的 suspend。
     local owned_freeze = false
     local freeze_gen = nil
+    local settle_painted = false
     SHARED.tasks:set("open_flow", "doc_switching", true)
     -- 格式不支持」两条路径上直接 return、永不触发 after_open_callback；没有兜底时
     -- 标志一旦置上就永久为真：进度不落盘、关书不清缓存、跳章守卫全卡死。
@@ -66,7 +70,30 @@ function M.open(ctx, self, path, after_open)
     local wrapped_after_open
     local function resumeAndThen()
         if open_gen ~= self._open_gen then return end
-        -- 而是先把本地章装好；这里在恢复重绘（真正上屏那一拍）前等云端结论落定：
+        if self._open_target_path ~= target_path then return end
+        if SHARED.session:get("txt_path") ~= target_path then return end
+        -- F5：先确认当前文档就是目标路径再放冻结恢复；不匹配时保持冻结并切换一次，避免先画旧帧再切换。
+        local inst = ReaderUI.instance
+        local cur_file = inst and inst.document and inst.document.file
+        if open_gen == self._open_gen and cur_file ~= path
+            and (self._open_retry or 0) < 2 then
+            self._open_retry = (self._open_retry or 0) + 1
+            Plog.dlogw("open_retry", "want=%s got=%s try=%d", tostring(path),
+                tostring(cur_file), self._open_retry)
+            Timer.fire("open_html", 0.5, function()
+                if open_gen ~= self._open_gen then return end
+                guard(function()
+                    local tf = io.open(path, "rb")
+                    if tf then tf:close() end
+                    local i2 = ReaderUI.instance
+                    if i2 and i2.document then
+                        i2:switchDocument(path, true, wrapped_after_open)
+                    end
+                end)
+            end, open_scope)
+            return
+        end
+        -- 先把本地章装好；这里在恢复重绘（真正上屏那一拍）前等云端结论落定：
         -- 未落定就每 50ms 探一次（最多到 CLOUD_WAIT_MS）；结论若为「云端更靠后」，
         -- 云端回调已抢先接管到云端章（本代次冻结随新开书代次作废，不会画本地章）。
         local gate = self._open_cloud_gate
@@ -91,6 +118,7 @@ function M.open(ctx, self, path, after_open)
             -- 否则量的还是「发起刷」，和 reader_open 是同一个盲区。
             guard(function()
                 Repaint.on_after_paint(function()
+                    settle_painted = true
                     local e2e = self._open_e2e
                     if not e2e then return end
                     self._open_e2e = nil
@@ -103,25 +131,17 @@ function M.open(ctx, self, path, after_open)
             end)
             if not resumed then
                 -- 冻结已被更新的一次换章接管：恢复与 settle 都交给它，这里不再补刷，
-                -- 否则连点换章会叠出多次整屏全刷（真机就是连闪几下黑屏）。
                 SHARED.tasks:set("open_flow", "doc_switching", nil)
                 if after_open then Safe.safe(after_open) end
                 return
             end
-            -- reader 刚进窗口栈时 crengine 正文尚未渲染完，恢复瞬间的第一刷只会
-            -- 画出半屏正文/底衬残影，随后靠正文自己的局部 dirty 慢慢补上——
-            -- 真机表现为「先看到残留，过一段时间才显示全」。
-            -- 在快设备上是纯浪费（实测三帧 MD5 完全一致，每换章多黑闪两次）。
-            -- 改成比对缓冲指纹：画面没变就不刷，慢设备上迟到的重绘仍会被清掉。
             Timer.next_tick(function()
-                -- 两拍 settle 共享同一检查点：0.35s 补刷后推进 base，1.1s 若画面
-                -- 没再变化就跳过（旧实现两拍各自对比初始帧，常连刷两次 full）。
-                local watch = { base = Repaint.screen_fingerprint(), skipped = 0, fired = 0 }
+                local watch = { base = Repaint.screen_fingerprint(), skipped = 0, fired = 0,
+                    skip = function() return settle_painted or open_gen ~= self._open_gen end }
                 Repaint.full_if_changed("reader.switch.settle1", 0.35, watch)
                 Repaint.full_if_changed("reader.switch.settle2", 1.1, watch)
             end, open_scope)
         end
-        -- 让「新页码」第一次出现在屏幕上时，一定与正文的整屏刷同一帧。
         Timer.fire("open_html", 1.15, function()
             if SHARED.tasks:get("footer_gate_gen") == gate_gen then
                 if SHARED.tasks:get("footer_gate") then
@@ -130,42 +150,12 @@ function M.open(ctx, self, path, after_open)
                 SHARED.tasks:set("open_flow", "footer_gate", nil)
             end
         end, open_scope)
-        -- 那帧是为「页脚文本更新了但像素没刷」打的补丁；现在落点重算会显式
-        -- setDirty(footer,"ui")，换文档也有 settle1/2 两帧整屏，这一帧纯多余，
-        -- 只会在换章后多闪一次。
-        -- 正在拆除 / 同路径重载被忽略），屏上还是上一份文档，而记账已经写成新章：
-        -- 页脚自此永久钉在落点章（真机日志：正文所在文档 11 章 66 页、记账 1 章）。
-        local inst = ReaderUI.instance
-        local cur_file = inst and inst.document and inst.document.file
-        if open_gen == self._open_gen and cur_file ~= path
-            and (self._open_retry or 0) < 2 then
-            self._open_retry = (self._open_retry or 0) + 1
-            Plog.dlogw("open_retry", "want=%s got=%s try=%d", tostring(path),
-                tostring(cur_file), self._open_retry)
-            Timer.fire("open_html", 0.5, function()
-                if open_gen ~= self._open_gen then return end
-                guard(function()
-                    local tf = io.open(path, "a")
-                    if tf then tf:close() end
-                    local i2 = ReaderUI.instance
-                    if i2 and i2.document then
-                        i2:switchDocument(path, true, wrapped_after_open)
-                    end
-                end)
-            end, open_scope)
-            return
-        end
-        -- 两者不一致 = 屏上是旧文档而记账已是新章，页脚从此会一直错章。
         Plog.dlogd("open_done", "want=%s got=%s retry=%s gate_gen=%s",
             tostring(path and path:match("[^/\\]+$")),
             tostring(cur_file and cur_file:match("[^/\\]+$")),
             tostring(self._open_retry or 0), tostring(gate_gen))
         SHARED.tasks:set("open_flow", "doc_switching", nil)
         if after_open then Safe.safe(after_open) end
-        -- ReaderToc 的 toc 是懒加载的（resetToc 只是置 nil，fillToc 到用时才建），
-        -- switchDocument 不会主动 reset，于是页脚拿旧文档的条目算新文档的章节：
-        -- 「正文第175章、页尾还是第174章」「跳章后 1/69」都是这么来的。
-        -- 新 ReaderUI 就绪后主动让它重建一次。inst 与 SHARED.runtime.ui 通常是同一个，
         Timer.next_tick(function()
             guard(function()
                 local ui = SHARED.runtime:get("ui") or ReaderUI.instance
@@ -175,12 +165,6 @@ function M.open(ctx, self, path, after_open)
             end)
         end, open_scope)
     end
-    -- 根因：after_open 在 ReaderUI:init 里触发（readerui.lua:526），早于 UIManager:show(reader)。
-    -- 旧代码固定 0.12s 后恢复重绘；KPW3 等慢设备上 crengine 渲染 + show 可能超过 0.12s，
-    -- 恢复瞬间新 reader 还没进窗口栈，setDirty(nil,"full") 画的是栈底衬（书架/首页）→ 残影，
-    -- 用户再点一下触发重绘才显示正文。
-    -- 正解：冻结期间 reader 仍会正常 show 进栈（只是 setDirty 被 NOP 不重绘），
-    -- 轮询窗口栈确认「新 reader 已 show 且是当前文档」后再恢复重绘并全刷，画的一定是正文。
     local resume_tries = 0
     local function waitReaderShown()
         if open_gen ~= self._open_gen then return end
@@ -195,9 +179,22 @@ function M.open(ctx, self, path, after_open)
             end
         end
         resume_tries = resume_tries + 1
-        if shown or resume_tries > 60 then
+        if shown then
             guard(function() SHARED.services.mem_guard.guard(self, "open") end)
             resumeAndThen()
+        elseif resume_tries > 60 then
+            Plog.dlogw("open_wait_timeout", "want=%s tries=%d", tostring(path), resume_tries)
+            if open_gen == self._open_gen then
+                self._open_gen = (self._open_gen or 0) + 1
+                SHARED.tasks:set("open_flow", "doc_switching", nil)
+                SHARED.tasks:set("open_flow", "footer_gate", nil)
+                if owned_freeze then
+                    owned_freeze = false
+                    guard(function() Repaint.resume_render(freeze_gen) end)
+                end
+                guard(function() MessageBox.toast(T(_("打开这一话失败，已停留在当前页")), 2.5) end)
+            end
+            return
         else
             Timer.fire("open_html", 0.05, waitReaderShown, open_scope)
         end
@@ -215,9 +212,9 @@ function M.open(ctx, self, path, after_open)
             tries = tries + 1
             local active = Context.reader() or (self.ui and self.ui.document and self.ui) or nil
             if active then
-                self._opening_book = false
+                self._opening_book, self._opening_book_key = false, nil
                 if active.document.file == path then
-                    local tf = io.open(path, "a")
+                    local tf = io.open(path, "rb")
                     if tf then tf:close() end
                 end
                 local ok_switch = Safe.safe(function()

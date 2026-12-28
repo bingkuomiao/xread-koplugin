@@ -37,9 +37,9 @@ local fixed_frame = Prims.frame
 local function background(width, height)
     return fixed_frame(width, height, {background = Blitbuffer.COLOR_WHITE})
 end
--- 卡片统一 0.2s 防抖：首页卡片是「点一下开书」，误触代价太大
-local function tappable(width, height, child, callback, hold_callback)
-    return Prims.tappable(width, height, child, callback, hold_callback, {debounce = .20})
+-- 仅高风险动作（开书/开文件夹）使用 0.2s 防抖；刷新/切换/按钮不共享锁
+local function tappable(width, height, child, callback, hold_callback, debounce)
+    return Prims.tappable(width, height, child, callback, hold_callback, {debounce = tonumber(debounce) or 0})
 end
 -- 0.6.279：封面图实现收敛到 Prims.cover（书架格子共用同一条）。
 local function image_widget(path, width, height, ink_boost)
@@ -217,7 +217,7 @@ local function shelf_folder_card(folder, width, height, callback)
     }
     return tappable(width, height, CenterContainer:new{dimen = Geom:new{w = width, h = height}, body}, function(anchor)
         if callback then callback(folder, anchor) end
-    end)
+    end, nil, .20)
 end
 local outlined_badge_text = Prims.outlined_badge
 local function shelf_cover_target_size(width, height, oversample)
@@ -368,7 +368,7 @@ local function action_button(entry, width, height)
         end
         cb(anchor, ges)
     end or nil
-    return tappable(width, height, child, enabled and wrapped or nil, enabled and entry.hold_callback or nil)
+    return tappable(width, height, child, enabled and wrapped or nil, enabled and entry.hold_callback or nil, .20)
 end
 local function action_bar(actions, width, height)
     actions = actions or {}

@@ -291,7 +291,7 @@ SHARED.session:set("_chrome_idx", idx); SHARED.session:set("_chrome_file", doc.f
         if SHARED.session:get("local_reading") then
             guard(function() SHARED.services.local_books._installLocalExitHome(self) end)
         end
-        _endChapterTurn()
+        -- 换章锁由落点状态机收口后释放，onReaderReady 不再提前解锁（F6）。
         -- 跳章（switchDocument）会先关旧文档：onCloseDocument 把 SHARED.session.txt_path 清成 nil，
         -- 新文档就绪时若 SHARED.session.book 仍在（说明是从阅读X打开的书），必须把 txt_path 指回当前文件。
         -- 否则 onReaderTapZone 的 doc.file == SHARED.session.txt_path 判定失败，点正文中央呼不出工具栏。
@@ -307,6 +307,7 @@ SHARED.session:set("txt_path", doc.file); SHARED.session:set("txt_size", fileSiz
             if f and (not SHARED.session:get("txt_path") or SHARED.session:get("txt_path") == f)
                 and isOurDoc(f) then
                 SHARED.services.font.applyFontSizePref(self)
+                SHARED.services.font.applyFontFacePref(self)
             end
         end)
         -- nil（同文件重开、换话窗口里旧文档先关，都会走到）， 后续翻页与章节号逻辑就退回「按文本算」——表现为页码/话数错乱、页尾每翻一页重算。 现在按「当前文档是不是

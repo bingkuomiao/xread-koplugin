@@ -38,6 +38,49 @@ function M.setup(env)
     --- onReaderReady 里立刻 setFontSize，若文档还在 reflow，这次设置会被随后的
     --- 首次排版覆盖（真机表现：偶尔某章字号没对齐，往前翻才恢复）。这里先等
     --- 页面数 > 0（reflow 有结果）再应用；最多重试 ~3s，避免死循环。
+    function api.fontFacePref(self)
+        local v = tostring(SHARED.services.settings_log.getSetting(self, "font_face", "") or "")
+        if v == "system" then v = "" end
+        return v
+    end
+    function api.defaultFontFace()
+        local ok, face = Safe.probe(function()
+            local cre = require("document/credocument"):engineInit()
+            return cre and cre.default_font
+        end)
+        if ok and type(face) == "string" and face ~= "" then return face end
+        return "Noto Serif"
+    end
+    function api.rememberFontFace(self, face)
+        face = tostring(face or "")
+        if face == "system" then face = "" end
+        if face == api.fontFacePref(self) then return end
+        SHARED.services.settings_log.saveSetting(self, "font_face", face)
+        Plog.dlog("font_pref", "set face=%s", face == "" and "system" or face)
+    end
+    function api.applyFontFacePref(self, override)
+        local ui = self and self.ui
+        if not (ui and ui.document and ui.font) then return false end
+        local want = override
+        if want == nil then want = api.fontFacePref(self) end
+        if want == "" or want == "system" then want = api.defaultFontFace() end
+        local cur = nil
+        Safe.safe(function() cur = ui.font.font_face end)
+        if cur == want then return false end
+        local ok = Safe.safe(function()
+            ui.font.font_face = want
+            ui.document:setFontFace(want)
+            Safe.safe(function()
+                if ui.doc_settings then ui.doc_settings:saveSetting("font_face", want) end
+            end)
+            Timer.fire("font", 0.15, function()
+                if self.ui ~= ui then return end
+                Safe.safe(function() ui:handleEvent(Event:new("UpdatePos")) end)
+            end, Timer.book_scope())
+        end)
+        Plog.dlog("font_pref", "apply face=%s cur=%s ok=%s", tostring(want), tostring(cur), tostring(ok))
+        return ok
+    end
     function api.applyFontSizePref(self)
         local ui = self.ui
         if not (ui and ui.document and ui.font) then return false end

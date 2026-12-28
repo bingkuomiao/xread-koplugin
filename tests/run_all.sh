@@ -97,6 +97,7 @@ for script in "${scripts[@]}"; do
         echo "---- $id ---- (resume: 已 PASS，跳过)"
         # 续跑的 SUMMARY 也保留已跳过用例，保证报告能反映全量 308 条而非只列本次重跑子集。
         printf '| %s | PASS | 续跑跳过（已 PASS） | - |\n' "$id" >> "$RUN_DIR/SUMMARY.md"
+        PASS=$((PASS+1))
         continue
     fi
     echo "---- $id ----"

@@ -22,7 +22,8 @@ function M.show(opts)
     opts = opts or {}
     local frame = opts.frame
     if not frame then return nil end
-    live = nil
+    local default_channel = not opts.channel or opts.channel == "modal"
+    if default_channel then live = nil end
     local sw, sh = Device.screen:getWidth(), Device.screen:getHeight()
     local dimen = Geom:new{ w = sw, h = sh }
     local on_close = opts.on_close
@@ -163,14 +164,14 @@ function M.show(opts)
         d._xread_panel_rect = Geom:new{ x = rx, y = ry, w = rw, h = rh }
         d.frame_dimen = d._xread_panel_rect
     end
-    live = d
+    if default_channel then live = d end
     d._request_close = request_close   -- autotest / 兜底外部关闭用
     -- 0.8.93：新模态出现时撤销 DialogTransition 的 trailing restore，
     -- 避免「旧工具栏恢复、新面板上屏、并集再恢复」连续多次物理刷新（更多按钮连续闪烁）。
     Safe.safe(function() require("xread.uikit.dialog_transition").cancel_pending() end)
     OverlayBase.show(d, {
-        channel = "modal",
-        replace = true,
+        channel = opts.channel or "modal",
+        replace = opts.replace ~= false,
         dismiss_cards = true,
         baseline = opts.full_baseline == true,
         commit = false,

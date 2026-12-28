@@ -46,7 +46,7 @@ hs = read("home/home_screen")
 su = read("host/shelf_ui")
 for token in (
     "Repaint.home_set_dirty(home, nil, Repaint.home_shelf_transition_mode())",
-    "纯返回只抬回既有首页并重绘",
+    "guard(function() raised = home:raise_window(true) end)",
 ):
     assert token in su, "书架返回首页缺少纯返回直接抬回契约: %s" % token
 assert "shelf.return_home" not in su, "书架返回首页仍保留延迟重建定时器（会二次闪屏）"

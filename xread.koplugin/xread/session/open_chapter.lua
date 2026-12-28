@@ -1,4 +1,3 @@
--- xread/session/open_chapter.lua
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_chapter")
@@ -16,13 +15,12 @@ function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
     SHARED.services.open_chapter = api
-    -- 后台静默缓存的启动实现在 bg_cache 里，经 bg_state 注册；这里只做转发，
-    -- 保持正文 startBg{...} 的写法不变（与 286-C 的 stop_impl 同一套路）。
     local function startBg(job)
         local fn = BG.start_impl
         if fn then return fn(job) end
     end
 api._beginChapterSwitch = function(self, book, chapters, index)
+    local open_key = self._open_chapter_inflight
     local scope = D.Lifecycle.current("chapter")
     local token = {}
     self._chapter_switch_token = token
@@ -39,8 +37,6 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     local toast_book_key = tostring((book and (book.bookUrl or book.name)) or "")
     local toast_state_key = toast_book_key .. "#" .. tostring(index)
     local toast_delay = is_comic and 1.2 or 0.15
-    -- 漫画标题本身就是「第9话」；再拼「第 9 章 · 」会变成「第9章 · 第9话」。
-    -- 标题已经以「第…话/章/回/节/卷」开头时也只保留标题，小说同名标题同样适用。
     local title_has_number = title_text:match("^第[0-9一二三四五六七八九十百千万零〇两]+[话章节回卷]") ~= nil
     local function switch_message()
         if is_comic then
@@ -61,7 +57,10 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     local function finish()
         if self._chapter_switch_token ~= token then return end
         self._chapter_switch_token = nil
+        Timer.cancel(Timer.key_for(self, "open_chapter.switch_toast"))
+        Timer.cancel(Timer.key_for(self, "open_chapter.switch_timeout"))
         ProgressToast.close_if(key)
+        if self._open_chapter_inflight == open_key then self._open_chapter_inflight = nil end
         if Autotest.enabled() then Autotest.log("chapter_switch_finish") end
     end
     Timer.after(Timer.key_for(self, "open_chapter.switch_toast"), toast_delay, function()
@@ -92,7 +91,6 @@ api._beginChapterSwitch = function(self, book, chapters, index)
             Autotest.log("chapter_switch_progress=1")
         end
     end, scope)
-    -- 兜底：新文档一直没就绪/异常路径没走到 after_open，也不能让卡片常驻。
     Timer.after(Timer.key_for(self, "open_chapter.switch_timeout"), 12, function()
         if self._chapter_switch_token == token then
             Plog.dlogw("chapter_switch", "progress timeout index=%s", tostring(index))
@@ -102,25 +100,29 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     return finish
 end
 api.openAtChapter = function(self, book, chapters, index, after_open, land)
-    -- 首页/书架双击、目录双击会重复走到这里，两次 switchDocument 会抢同一个 ReaderUI。
-    -- 这类合法快速操作一并吞掉（用户点了没反应）；0.6s 仍能拦住真实双击。
     local _open_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
-    local _open_now = wallClock()
-    if self._open_chapter_key == _open_key
-        and (_open_now - (self._open_chapter_at or 0)) < 0.6 then
+    if self._open_chapter_inflight == _open_key then
         Plog.dlog("open_book", "dedupe chapter key=%s", _open_key)
-        -- 双击时 open_book 的 begin 永远不闭合，诊断日志里只剩一次「超长开书」。
         Perf.finish("open_book", "reason=dedupe")
         Perf.finish("first_frame", "reason=dedupe")
         if self._open_e2e then self._open_e2e = nil end
-        return
+        return false
     end
-    self._open_chapter_key, self._open_chapter_at = _open_key, _open_now
+    self._open_chapter_inflight = _open_key
+    self._open_chapter_key, self._open_chapter_at = _open_key, wallClock()
+    if SHARED.services.comic_landing then SHARED.services.comic_landing._cancelLanding(self, "reopen", false) end
     local L = D.Lifecycle
     local book_scope = L.current("book") or L.acquire("book", "book")
     L.close_key("chapter", "open_chapter")
     local scope = L.open("chapter", "chapter", book_scope)
     local _finish_switch = api._beginChapterSwitch(self, book, chapters, index)
+    local function fail_switch(msg)
+        _finish_switch()
+        if SHARED.services.comic_landing then SHARED.services.comic_landing._cancelLanding(self, "open_fail", true) end
+        guard(function() ProgressToast.close() end)
+        SHARED.services.open_book._closeSwitchOverlay(self)
+        if msg then SHARED.services.feedback.showInfo(self, msg) end
+    end
     local _user_after_open = after_open
     self._page_prefetch_chapter, self._page_prefetch_last = nil, nil
     self._page_prefetch_next, self._page_prefetch_prev = false, false
@@ -136,30 +138,19 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
         after_open = function()
             if _base_after then Safe.safe(_base_after) end
             if not L.alive(scope) then return end
-            if isComic(book) and not book._xread_empty_catalog then
-                -- 漫画换章后连续点击/滑动还有残余翻页事件，单靠一次 GotoPage 会被推走。
-                SHARED.services.comic_landing._armComicLanding(self, index, land)
-            end
-            if land == "end" then
-                guard(function() SHARED.services.comic_landing._landingAtChapterEnd(self, index) end)
-            else
-                guard(function() SHARED.services.comic_landing._landingAtChapterStart(self, index, true) end)
-            end
+            guard(function() SHARED.services.comic_landing._armComicLanding(self, index, land) end)
         end
     end
     SHARED.hooks:call("traceStart", book, index, land or "open")
     Perf.begin("open_at_chapter")
     Perf.mark("at_begin")
     Perf.finish("open_book")
-    -- 继续跑只会和开书抢同一路网络；这里 terminate + waitpid 收掉。
     guard(function() SHARED.hooks:call("cancelBgDirPrefetch", "open_book") end)
-    -- SHARED.session.comic_layout 是全局单例，小说读完接着开小说时若不清，会拿漫画页表算错章。
     local same_book = SHARED.session:get("book") and book and
         tostring(SHARED.session:get("book").bookUrl or SHARED.session:get("book").name) == tostring(book.bookUrl or book.name)
     if not same_book then
 SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
-    -- 「标题占位不弹窗」根治；翻页桥/续章的跳过仍在 feature_quick_actions 保留，不影响章内/跨章翻页。
     if os.getenv("XREAD_DIAG") == "1" then
         local dch = type(chapters) == "table" and chapters[index] or nil
         print(string.format("[XREAD_DIAG] open_at index=%s total=%s title=%s has_url=%s cached=%s shared_path=%s",
@@ -171,13 +162,11 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             tostring(SHARED.session:get("txt_path"))))
     end
     local max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3
-    -- 这里统一夹到 1..200，和设置页「±」的上限一致；超界一次拼出超大 HTML 会卡死 UI。
     if max_chapters < 1 then max_chapters = 1 end
     if max_chapters > 200 then max_chapters = 200 end
     if tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) ~= max_chapters then
         SHARED.services.settings_log.saveSetting(self, "max_chapters", tostring(max_chapters))
     end
-    -- 默认 400KB（可配置 150–800KB）；最多放到 max_chapters×4 章，避免一次拼出超大 HTML。
     local target_kb = tonumber(SHARED.services.settings_log.getSetting(self, "batch_target_kb", "400")) or 400
     target_kb = math.max(150, math.min(800, target_kb))
     local target_bytes = target_kb * 1024
@@ -196,9 +185,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
     local count_last = math.min(index + max_chapters - 1, #chapters)
     local last = math.min(#chapters, math.max(count_last, byte_last))
-    -- 后台本地预加载范围 = 实际批次上界；目录缓存高亮同步跟随，与服务器缓存解耦。
     local bg_last = last
-    -- 先取第一章原始 HTML：既能判断漫画，也能复用成正文（不重复请求）
     local raw, raw_ok = nil, false
     local cur_ch = type(chapters) == "table" and chapters[index] or nil
     local ph_skip = book._xread_empty_catalog == true
@@ -208,7 +195,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
     local cached_first = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
-    -- 先判断是否漫画（本地包/运行期或落盘标记），直接走漫画通道；否则旧文本占位缓存会让漫画被当小说渲染且永不修复。
     do
         local cbz_local = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
         local has_cbz = lfs.attributes(cbz_local, "mode") == "file"
@@ -219,9 +205,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             return SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)
         end
     end
-    -- 就用 book 简介兜底，彻底避免目录点序章时 getBookContentRaw 取空 → 弹「没有获取到正文」。
-    -- 第二次同步调用仍会弹窗（真机表现为「正文已显示却又弹窗」）。
-    -- 判断口径：无 url 或标题为序章类；有 url 的正常第一章仍走网络，不受影响。
     local pre_intro_done = false
     if not book._xread_empty_catalog and (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
         local pch = chapters[index]
@@ -259,24 +242,9 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             local k = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
             defer_ok = SHARED.tasks:get("_prefetch_tasks") and SHARED.tasks:get("_prefetch_tasks")[k] ~= nil
         end)
-        if defer_ok then
-            ph_skip = true
-            Plog.dlogw("open_chapter", "defer_net index=%d reason=placeholder_first", index)
-        else
-            local ok, html = guard(function()
-                return self.client:getBookContentRaw(chapters[index], book, { retry = false, timeout = 10 })
-            end)
-            if ok and type(html) == "string" then
-                raw, raw_ok = html, true
-                content_src = "network"
-                -- 漫画判定：只数图片 URL（>=2 张），不按正文长度（漫画页 JS 文本很长）
-                local urls = self.client:extractImageUrls(html)
-                if looksLikeComic(html, urls) then
-                    writeComicMark(book, "images=" .. tostring(#urls))
-                    return SHARED.services.comic_open.downloadAndOpen(self, book, chapters, index, after_open)
-                end
-            end
-        end
+        ph_skip = true
+        Plog.dlogw("open_chapter", "defer_net index=%d reason=%s", index,
+            defer_ok and "placeholder_first" or "no_sync_fallback")
     end
     if not cached_first and raw_ok then
         cached_first = self.client:toText(raw)
@@ -284,7 +252,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             self.chapter_cache:put(book, index, cached_first, cur_ch and cur_ch.url)
         end
     end
--- 序章→第一章走 onEndOfBook 拿到的是有 url 的章；非标准章正文为空时用 book 简介兜底并写缓存，有 url 的正常章仍照旧报错。
     if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
         local ch = chapters[index]
         local title = tostring(ch.title or "")
@@ -305,10 +272,8 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             end
             if intro ~= "" then
                 cached_first = intro
-                -- 只有真实简介才落盘缓存；纯占位不缓存，避免网络抖动时把占位写死
                 self.chapter_cache:put(book, index, intro, cur_ch and cur_ch.url)
             elseif title ~= "" then
-                -- 简介为空时用标题做一屏占位，不写缓存；crengine 据此生成原生 TOC，正文不再重复标题。
                 cached_first = "　　（本章暂无内容）\n"
             end
             if Autotest.enabled() then
@@ -318,15 +283,12 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         end
     end
     if not cached_first or cached_first == "" then
--- 用户看到一屏占位标题（可翻页/再切章），远好过打断式弹窗；真实故障靠 dlog 落盘诊断（开关在「测试管理」）。
         local ch = type(chapters) == "table" and chapters[index] or nil
         local title = ch and tostring(ch.title or ch.name or "") or ""
         local has_url = ch and (
             (type(ch.url) == "string" and ch.url ~= "")
             or (type(ch.chapterUrl) == "string" and ch.chapterUrl ~= ""))
         local fallback_title = title ~= "" and title or tostring(book.name or _("序章"))
-        -- 标题由 chapterBlock 的 <h2> 负责，正文里再写一遍就是「双标题」（截图 3）。
-        -- 占位必须非空：否则 contig_end 不推进，读者会被赶回「正文获取失败」弹窗。
         cached_first = "　　（正文没取到，可能是书源失效；可在工具栏「切换」换源后点「刷新」重试）\n"
         content_src = "placeholder"
         if Autotest.enabled() then
@@ -340,14 +302,10 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             tostring(index), title, tostring(has_url), #cached_first)
     end
     Perf.mark("at_content")
-    -- 拼 HTML（h2 自动 TOC，无独立标题页）：把本地已有后续分片一并带上，第二次打开基本秒开。
     local parts = {
         chapterHtmlHead(book.name or ""),
     }
     local contig_end = index - 1
-    -- 网络取正文失败时 cached_first 是「简介/章节标题占位」，它**故意不写缓存**；
-    -- 原来循环第一轮 get 就是 nil → 立刻 break → 只写出 <head><body>，正文为空，
-    -- 打开后就是一屏黑/白。首章必须无条件落进 parts。
     local first_text = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url); batch_texts[index] = nil
     if not first_text or first_text == "" then first_text = cached_first end
     if first_text and first_text ~= "" then
@@ -364,42 +322,31 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             chapters[i] and chapters[i].title or ("第" .. i .. "章"), text)
         contig_end = i
     end
-    -- 一个字都没有时不要打开空白文档，直接提示（比黑屏可诊断）
     if contig_end < index then
-        SHARED.services.feedback.showInfo(self, _("正文获取失败，请稍后重试或切换书源"))
-        SHARED.services.open_book._closeSwitchOverlay(self)
+        fail_switch(_("正文获取失败，请稍后重试或切换书源"))
+        SHARED.services.open_book._finishOpenAttempt(self)
         return
     end
     local path = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. index .. ".html"
     local f = io.open(path, "w")
     if not f then
-        SHARED.services.feedback.showInfo(self, _("无法写入缓存文件"))
-        SHARED.services.open_book._closeSwitchOverlay(self)
+        fail_switch(_("无法写入缓存文件"))
+        SHARED.services.open_book._finishOpenAttempt(self)
         return
     end
     local wrote = f:write(table.concat(parts))
     f:close()
-    -- 写入失败（磁盘满/只读）时若不检查返回值，会留下 0 字节文件，
-    -- 随后"打开"就是一本空书，而且看起来一切正常。
     if not wrote then
         Safe.probe(os.remove, path)
-        SHARED.services.feedback.showInfo(self, _("写入缓存失败（可能磁盘已满）"))
-        SHARED.services.open_book._closeSwitchOverlay(self)
+        fail_switch(_("写入缓存失败（可能磁盘已满）"))
+        SHARED.services.open_book._finishOpenAttempt(self)
         return
     end
 SHARED.session:set("book", book); SHARED.session:set("chapters", chapters); SHARED.session:set("index", index)
-    -- doc_last 必须是「真正写进文件的最后一章」：原来填的是计划范围的上界 last，
-    -- 中途某章没缓存上时上界比实际大，TOC 条目数就和 doc_count 对不上，
-    -- 页码→章节换算会走进比例兜底，显示成完全不相干的章节。
 SHARED.session:set("doc_first", index); SHARED.session:set("doc_last", math.max(index, contig_end))
-    -- 「SHARED 的章范围是不是屏上这份文档的」，错位时不能再拿它钉章。
     SHARED.session:set("doc_path", path)
-    -- 之后后台补章会把文件追加变长，doc_first/doc_last 却要等 hotReload 才更新，
-    -- 页脚对不上时，拿这条和 footer_page 的 first/last 一比就能看出记账过期。
     Plog.dlog("open_range", "file=%s first=%d last=%d bytes=%s",
         tostring(path and path:match("[^/\\]+$")), index, contig_end, tostring(wrote))
-    -- 与 doc_last（当前已加载进阅读器的文档章数）分开：后台补章会把新章追加到文件，
-    -- 但没有 hotReload 之前阅读器里的文档还是旧的，二者不能混用。
     SHARED.session:set("file_last", math.max(index, contig_end))
 SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(path))
     Plog.tlog("open.written", "path=%s src=%s chapters=%d..%d bytes=%d first_len=%d cost_ms=%d",
@@ -411,9 +358,6 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
     if os.getenv("XREAD_AUTOTEST") == "opentime" then
         Autotest.log("opentime: html_written=" .. autotest_now())
     end
-    -- 进度上报异步化：不让它阻塞文档打开（失败也不影响阅读）
-    -- token 过期时还会先登录一次），跑在 UI 线程上，弱网/后端慢时就是开书后 0.5s
-    -- 突然卡一下。子进程失败静默，下次开书/退出会再报，语义不变。
     Timer.after(Timer.key_for(self, "open_chapter.sync_report"), 0.5, function()
         local book_url = book.bookUrl or book.name
         local zero = math.max(0, index - 1)
@@ -426,19 +370,15 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
             guard(function() if meta_cache:orderDirty() then meta_cache:notifyOrderDirty() end end)
         end)
         if not forked then
-            -- 没有 ffiutil 的老环境：只写本地书架，不在 UI 线程发请求
             Plog.dlogw("sync_open_report", "skip reason=no_fork chapter=%d", index)
             guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
         end
     end, scope)
-    -- 开发验收：XREAD_AUTOTEST_JUMP=<章号> 首份文档真正打开（after_open）后再跳章；
-    -- 旧写法固定 3s 后跳，首开慢时会和并发 switchDocument 撞车被吞掉。
     local jump_to
     if Autotest.enabled() and not SHARED.session:get("_autotest_jump_done") then
         jump_to = tonumber(os.getenv("XREAD_AUTOTEST_JUMP") or "")
         if jump_to and jump_to > 0 then SHARED.session:set("_autotest_jump_done", true)end
     end
-    -- 开书全程静默：不再弹「已就绪 X 章 / 正在打开」提示；剩余章节后台补，退出书籍即中断。
     local pending_bg_job
     if contig_end < bg_last then
         pending_bg_job = {
@@ -471,9 +411,6 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
             end
         end
     end
--- 首页/书架留在窗口栈当底衬：ReaderUI 是 covers_fullscreen 的，盖上去不会被画出来；先关掉会露一帧文件管理器
--- （真机表现为点书闪一下 xread_books 目录）；返回时直接复用，也不用重取书架。
--- 正文点「上一章」时缓存命中直接拼进文档秒开；失败静默，下次开书再补。
     SHARED.services.prefetch._precachePrevChapter(self, book, chapters, index)
     Timer.next_tick(function()
         local n, freed = cleanupOldBatches(book, index)
@@ -482,9 +419,8 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 math.max(1, index - 1), index + 1, n, math.floor(freed / 1024))
         end
     end, scope)
-    -- 取消还在排队的封面下载：让开书前的网络/事件循环不被封面任务占着
     self._cover_generation = (self._cover_generation or 0) + 1
--- 目录点第 300 章可能落在 300 文件的上次页码（实测 58/58），pageChapterIndex 再算出 304 章 —— 用户看到「跳章不准、错章」。
+    SHARED.services.open_book._finishOpenAttempt(self)
     SHARED.services.open_html.open(self, path, after_open)
     if ph_skip then
         Plog.dlogw("placeholder_open", "index=%d path=%s", index, tostring(path))

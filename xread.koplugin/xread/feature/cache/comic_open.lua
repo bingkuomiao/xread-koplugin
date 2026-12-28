@@ -1,4 +1,3 @@
--- xread.koplugin/xread/feature/cache/comic_open.lua
 local Plog = require("xread.core.plog")
 local Timer = require("xread.core.timer")
 local Idle = require("xread.core.idle")
@@ -119,7 +118,7 @@ local function trim_opts(self, SHARED)
     return {
         spill_keep = tonumber(SHARED.services.settings_log.getSetting(self, "comic_keep_issues", 3)) or 3,
         quota_mb = tonumber(SHARED.services.settings_log.getSetting(self, "comic_cache_mb", 128)) or 128,
-        ahead = math.max(0, tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2),
+        ahead = math.max(0, tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "1")) or 1),
     }
 end
 local function trim_comic_cache(P, C)
@@ -186,12 +185,19 @@ function M.setup(env)
         end
         return del, freed
     end
+    function api.scheduleTrim(self, book, around, force)
+        if type(book) ~= "table" then return end
+        Idle.schedule("cache.comic.trim", function() guard(function() api.trimCache(self, book, around, force) end) end, { quiet = 1, max_wait = 6 })
+    end
     function api.extendIfNeeded(self, book, chapters, index, attempt)
         attempt = tonumber(attempt) or 0
         if attempt > 5 then return end
         if type(book) ~= "table" or type(chapters) ~= "table" then return end
         local path = comicPathOf(book, index)
         if not ComicCache.packOk(path) then return end
+        local ch = chapters[index]
+        if not ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
+            ch and (ch.url or ch.chapterUrl) or "", index) then return end
         if ComicCache.hasDone(path) then return end
         local cur = tonumber(SHARED.session:get("index")) or tonumber(SHARED.session:get("doc_first")) or 0
         if cur == tonumber(index) then
@@ -231,8 +237,8 @@ function M.setup(env)
                 guard(function() ComicPlate.close("doc_ready") end)
             end
         end
-        local batch = tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2
-        if batch < 1 then batch = 1 end
+        local batch = tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "1")) or 1
+        if batch < 0 then batch = 0 end
         local budget = tonumber(SHARED.services.settings_log.getSetting(self, "comic_open_budget", "30")) or 30
         local pages_limit = tonumber(SHARED.services.settings_log.getSetting(self, "comic_pages_limit", "20")) or 20
         local path = comicPathOf(book, start_index)
@@ -261,9 +267,25 @@ function M.setup(env)
             Plog.dlog("comic_open", "stale_drop where=%s index=%d reason=%s",
                 tostring(where), start_index, tostring(why or "left"))
         end
+        local function identityGood(path)
+            return ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
+                _ch and (_ch.url or _ch.chapterUrl) or "", start_index)
+        end
         local function openIt()
             if not still_current() then
                 drop_stale("open", "left_before_open")
+                return
+            end
+            if not identityGood(path) then
+                Plog.dlogw("comic_open", "identity_bad_before_open index=%d", start_index)
+                guard(os.remove, path)
+                ComicCache.clearDone(path)
+                ComicCache.clearMan(path)
+                guard(function() ComicPlate.close("identity_bad") end)
+                guard(function() MessageBox.toast(T(_("这一话的文件不完整，已重新排队下载")), 2.5) end)
+                Timer.next_tick(function()
+                    api.downloadAndOpen(self, book, chapters, start_index, after_open)
+                end, open_ctx.scope)
                 return
             end
             local layout = buildLayout(path, start_index)
@@ -338,16 +360,13 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 guard(function() Footer.scheduleComicFooterPaint(self, "comic_open") end)
             end
         end
+        if ComicCache.packOk(path) and identityGood(path) then
+            Plog.dlog("comic_open", "hit=local skip_download id=ok")
+            openIt()
+            return
+        end
         if ComicCache.packOk(path) then
-            local cur_ch = chapters[start_index]
-            local ok_id, why = ComicCache.identityOk(path, book.bookUrl or book.name,
-                (cur_ch and (cur_ch.url or cur_ch.chapterUrl)) or "")
-            if ok_id then
-                Plog.dlog("comic_open", "hit=local skip_download id=%s", tostring(why))
-                openIt()
-                return
-            end
-            Plog.dlogw("comic_open", "identity_mismatch index=%d why=%s", start_index, tostring(why))
+            Plog.dlogw("comic_open", "identity_mismatch index=%d", start_index)
             guard(os.remove, path)
             ComicCache.clearDone(path)
             ComicCache.clearMan(path)
@@ -448,7 +467,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     drop_stale("poll_pack", "left_while_packing")
                     return false
                 end
-                if ComicCache.packOk(path) then
+                if ComicCache.packOk(path) and identityGood(path) then
                     Plog.dlog("comic_open", "async done index=%d bytes=%d wait=%ds quick=%s",
                         start_index, tonumber(lfs.attributes(path, "size")) or 0,
                         os.time() - started, tostring(fallback_quick and true or false))
@@ -457,6 +476,9 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     end
                     openIt()
                     return false
+                end
+                if ComicCache.packOk(path) then
+                    guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 end
                 local alive = not ffiutil.isSubProcessDone(pid, false)
                 if (not alive) or (os.time() - started > 90) then
@@ -486,11 +508,12 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
         end
         local pref_key = tostring(book.bookUrl or book.name or "")
         local cjob = SHARED.tasks:get("_comic_job")
-        if cjob and not cjob.cancelled and cjob.key == pref_key then
+        if cjob and not cjob.cancelled and cjob.key == pref_key
+            and cjob.sig == ComicCache.chapterFingerprint(chapters) then
             Plog.dlog("comic_open", "wait_prefetch index=%d pid=%s",
                 start_index, tostring(cjob.pid))
             api.prefetchChapters(self, book, chapters, start_index, 1)
-            local ahead = math.max(0, tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2)
+            local ahead = math.max(0, tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "1")) or 1)
             trim_queue(SHARED, cjob, ahead, start_index, { { start_index, start_index } })
             local visual = SHARED.session:get("comic_visual")
             local downloading_target = (cjob.pid ~= nil and visual ~= nil
@@ -510,11 +533,14 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     drop_stale("poll_prefetch", "left_while_waiting")
                     return false
                 end
-                if ComicCache.packOk(path) then
+                if ComicCache.packOk(path) and identityGood(path) then
                     Plog.dlog("comic_open", "prefetch_done index=%d wait=%ds",
                         start_index, os.time() - started)
                     openIt()
                     return false
+                end
+                if ComicCache.packOk(path) then
+                    guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 end
                 local job_alive = (SHARED.tasks:get("_comic_job") == cjob) and not cjob.cancelled
                 local waited = os.time() - started
@@ -544,11 +570,14 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                             drop_stale("poll_join", "left_while_joining")
                             return false
                         end
-                        if ComicCache.packOk(path) then
+                        if ComicCache.packOk(path) and identityGood(path) then
                             Plog.dlog("comic_open", "join_done index=%d wait=%ds",
                                 start_index, os.time() - join_started)
                             openIt()
                             return false
+                        end
+                        if ComicCache.packOk(path) then
+                            guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                         end
                         local still = true
                         guard(function() still = not ffiutil.isSubProcessDone(inflight.pid, false) end)

@@ -37,7 +37,7 @@ for p in prod:
     assert not pat.search(p.read_text(encoding="utf-8")), f"{p.name} 残留旧方法式调用"
 
 # 3) 调用方经 SHARED.services 显式取用，服务内互调改走 api
-assert "SHARED.services.catalog.showCatalog(self, book, chapters, dur_idx, target_page, cover_path)" in read("host/shelf_ui")
+assert "SHARED.services.catalog.showCatalog(self, book, list, dur_idx, target_page, cover_path)" in read("host/shelf_ui")
 assert "SHARED.services.catalog.showCatalog(self, book, chapters, start - 1, 1, nil, nil, {" in read("session/open_book")
 assert "SHARED.services.catalog.showReaderCatalog(self)" in read("reader/reader_toolbar_ui")
 assert "SHARED.services.catalog._notifyCatalogCache(self)" in read("main")

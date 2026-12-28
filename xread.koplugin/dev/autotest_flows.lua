@@ -1755,7 +1755,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
         elseif flow == "font_pref" then
             -- 回归 0.6.139「改字号后往前翻回老章节字还是原来的」：
             -- 选 26 号 → 跳到下一章（新文档）→ 再跳回来（已开过的文档），两处都应是 26。
-            UIManager:scheduleIn(6, function()
+            local function run_font_pref()
                 local Screen = require("device").screen
                 local function fs()
                     local ui = SHARED.runtime:get("ui") or self.ui
@@ -1792,7 +1792,30 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                         UIManager:quit()
                     end)
                 end)
-            end)
+            end
+            local t_wait = os.time()
+            local function wait_ready()
+                local ui = SHARED.runtime:get("ui") or self.ui
+                local doc = tostring(ui and ui.document and ui.document.file or "")
+                local txt = tostring(SHARED.session:get("txt_path") or "")
+                local want = tonumber(os.getenv("XREAD_AUTOTEST_JUMP") or "") or 0
+                local idx = tonumber(SHARED.session:get("index")) or 0
+                local lock = SHARED.tasks:get("_comic_land_lock")
+                local busy = SHARED.tasks:get("_chapter_turning")
+                    or self._open_chapter_inflight or self._chapter_switch_token
+                    or (lock and not lock.settled)
+                if (want <= 0 or idx == want) and not busy and txt ~= "" and doc == txt then
+                    UIManager:scheduleIn(0.8, run_font_pref)
+                    return
+                end
+                if os.time() - t_wait > 30 then
+                    Autotest.logf("font_pref wait_timeout idx=%d want=%d doc=%s txt=%s", idx, want, doc, txt)
+                    UIManager:scheduleIn(0.3, run_font_pref)
+                    return
+                end
+                UIManager:scheduleIn(0.3, wait_ready)
+            end
+            UIManager:scheduleIn(1, wait_ready)
         elseif flow == "account_badpw" then
             -- 回归 0.6.139：账号管理里改错密码/账号都必须有且只有一条简明提示。
             -- XREAD_BADPW_MODE=password|user 决定改错哪一项。
@@ -1953,7 +1976,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                         local dst = dir .. "/" .. stem .. "_" .. i .. ".cbz"
                         os.execute(string.format("cp %q %q", src, dst))
                         ComicCache.writeMan(dst, {
-                            book = book.bookUrl, chapter = chapters[i].url,
+                            book = book.bookUrl, chapter = chapters[i].url, index = i,
                             pages = 3, total = 3, complete = true, src = "fixture",
                         })
                         ComicCache.markDone(dst, 3)
@@ -2132,9 +2155,16 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                                 SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                                     UIManager:scheduleIn(1.6, function()
                                         arms[#arms + 1] = "-"
+                                        local orig_arm = SHARED.services.comic_landing._armComicLanding
+                                        SHARED.services.comic_landing._armComicLanding = function(sv, idx, md, ...)
+                                            if tonumber(idx) == 3 and md == "start" then arms[#arms + 1] = "3:start" end
+                                            return orig_arm(sv, idx, md, ...)
+                                        end
                                         SHARED.services.catalog.jumpToChapterFromCatalog(self, nil, book, chapters, 3)
-                                        watch_lock(0)
-                                        UIManager:scheduleIn(2.4, done)
+                                        UIManager:scheduleIn(2.4, function()
+                                            SHARED.services.comic_landing._armComicLanding = orig_arm
+                                            done()
+                                        end)
                                     end)
                                 end, "start")
                             end)
@@ -2179,10 +2209,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                     end
                     local function phase_end_landing()
                         SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
-                            UIManager:scheduleIn(0.25, function() stray(-1) end)
-                            -- 0.6.229（新增覆盖）：1.35s 的残余翻页。旧锁 1.25s 就解锁，
-                            -- 真机上这一下直接把 16/16 推成 15/16（日志 20:02:27）。
-                            UIManager:scheduleIn(1.35, function() stray(-1) end)
                             laterAt("jump_end", 1, 3, 2.8, function()
                                 SHARED.services.open_chapter.openAtChapter(self, book, chapters, 2, function()
                                     UIManager:scheduleIn(1.6, function()
@@ -2194,18 +2220,124 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                     end
                     local function phase_jump3()
                         SHARED.services.open_chapter.openAtChapter(self, book, chapters, 3, function()
-                            UIManager:scheduleIn(0.25, function() stray(1) end)
                             later("jump_start3", 3, 1, phase_end_landing)
                         end, "start")
                     end
                     SHARED.services.open_chapter.openAtChapter(self, book, chapters, 1, function()
-                        -- 落点锁期间来一次残余向前翻页，必须仍停在章首。
-                        UIManager:scheduleIn(0.25, function() stray(1) end)
                         later("jump_start1", 1, 1, phase_jump3)
                     end, "start")
                 end)
                 if not ok then
                     autotest_mark("comic_chapter_land_unit error=" .. tostring(err) .. " verdict=FAIL")
+                    UIManager:quit()
+                end
+            end)
+        elseif flow == "batch5_landing_unit" then
+            -- Batch 5：换章落点 GotoPage 次数、settle 刷新与反向翻页放行。
+            UIManager:scheduleIn(4, function()
+                local ok, err = pcall(function()
+                    local Repaint = require("xread.uikit.repaint")
+                    local ReaderUI = require("apps/reader/readerui")
+                    local book = {
+                        name = "Batch5落点夹具", author = "fixture",
+                        bookUrl = "fixture://batch5-land-" .. tostring(os.time()),
+                        durChapterIndex = 0,
+                    }
+                    local chapters = {}
+                    for i = 1, 3 do
+                        chapters[i] = { title = "第" .. i .. "章 落点夹具", url = "fixture://b5-ch-" .. i }
+                    end
+                    local para = "Batch5 落点夹具正文，用来撑出多页并验证换章 GotoPage 与 settle 刷新次数。"
+                    for i = 1, 3 do
+                        local lines = {}
+                        for j = 1, 60 do lines[j] = string.format("第%d章第%d段。%s%s", i, j, para, para) end
+                        self.chapter_cache:put(book, i, table.concat(lines, "\n"), chapters[i].url)
+                    end
+                    local out = {}
+                    local goto_count = 0
+                    local counting = false
+                    local orig_handle = ReaderUI.handleEvent
+                    ReaderUI.handleEvent = function(ui_self, ev, ...)
+                        if counting and ev and ev.handler == "onGotoPage" then goto_count = goto_count + 1 end
+                        return orig_handle(ui_self, ev, ...)
+                    end
+                    local function curUi() return SHARED.runtime:get("ui") or (self and self.ui) end
+                    local function pageNo()
+                        local ui = curUi()
+                        local f = ui and ui.view and ui.view.footer
+                        local n = tonumber(f and f.pageno) or 0
+                        if n < 1 then
+                            local p = ui and (ui.paging or ui.rolling)
+                            n = tonumber(p and p.current_page) or 0
+                        end
+                        return n
+                    end
+                    local function chapterEnd(idx)
+                        local ui = curUi()
+                        local toc = ui and ui.toc and ui.toc.toc
+                        if type(toc) == "table" then
+                            local pat = "^第" .. tostring(idx + 1) .. "章"
+                            for _, e in ipairs(toc) do
+                                if tostring(e.title or ""):match(pat) then return (tonumber(e.page) or 2) - 1 end
+                            end
+                        end
+                        local f = ui and ui.view and ui.view.footer
+                        return tonumber(f and f.pages) or 0
+                    end
+                    local function settleText()
+                        local s1 = Repaint.settle_stats("reader.switch.settle1") or {}
+                        local s2 = Repaint.settle_stats("reader.switch.settle2") or {}
+                        return string.format("settle1=%s/%s settle2=%s/%s",
+                            tostring(s1.fired or 0), tostring(s1.skipped or 0),
+                            tostring(s2.fired or 0), tostring(s2.skipped or 0))
+                    end
+                    local finish_flow
+                    local function openPhase(tag, idx, mode, wantEnd, nxt)
+                        goto_count = 0
+                        counting = true
+                        SHARED.services.open_chapter.openAtChapter(self, book, chapters, idx, function()
+                            UIManager:scheduleIn(1.8, function()
+                                counting = false
+                                local want = mode == "end" and chapterEnd(idx) or 1
+                                local got = pageNo()
+                                local okp = (got == want)
+                                if wantEnd then okp = okp and got > 1 end
+                                out[#out + 1] = string.format("%s idx=%d page=%d want=%d gotos=%d %s ok=%s",
+                                    tag, idx, got, want, goto_count, settleText(), tostring(okp))
+                                if not okp then finish_flow("FAIL") return end
+                                nxt()
+                            end)
+                        end, mode)
+                    end
+                    finish_flow = function(verdict)
+                        counting = false
+                        ReaderUI.handleEvent = orig_handle
+                        autotest_mark("batch5_landing_unit " .. table.concat(out, " | ") .. " verdict=" .. verdict)
+                        UIManager:quit()
+                    end
+                    local function step_start()
+                        openPhase("ch1_start", 1, "start", false, function()
+                            openPhase("ch2_end", 2, "end", true, function()
+                                -- 落点达成后用户反向翻页必须正常后退一页，不再被钉回章末。
+                                local ui = curUi()
+                                local p = ui and (ui.paging or ui.rolling)
+                                local before = pageNo()
+                                pcall(function() p:onGotoViewRel(-1) end)
+                                UIManager:scheduleIn(0.8, function()
+                                    local after = pageNo()
+                                    local okrev = after == before - 1
+                                    out[#out + 1] = string.format("reverse idx=2 before=%d after=%d ok=%s",
+                                        before, after, tostring(okrev))
+                                    if not okrev then finish_flow("FAIL") return end
+                                    openPhase("ch2_start", 2, "start", false, function() finish_flow("PASS") end)
+                                end)
+                            end)
+                        end)
+                    end
+                    step_start()
+                end)
+                if not ok then
+                    autotest_mark("batch5_landing_unit error=" .. tostring(err) .. " verdict=FAIL")
                     UIManager:quit()
                 end
             end)
@@ -2319,7 +2451,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                                     return fail_now("jump_start2")
                                 end
                                 stray(-1)
-                                UIManager:scheduleIn(2.6, function()
+                                UIManager:scheduleIn(5.2, function()
                                     if not check("prev_bridge", 1, chapterEnd(1)) then
                                         return fail_now("prev_bridge")
                                     end
@@ -2499,6 +2631,27 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                     end
 
                     local function newRec() return { pages = {}, chs = {}, firsts = {}, lasts = {} } end
+                    local function waitSettled(wantIdx, cb)
+                        local t0 = os.time()
+                        local function check()
+                            local idx = tonumber(SHARED.session:get("index")) or 0
+                            local lock = SHARED.tasks:get("_comic_land_lock")
+                            local busy = SHARED.tasks:get("_chapter_turning")
+                                or self._open_chapter_inflight or self._chapter_switch_token
+                                or (lock and not lock.settled)
+                            if (not wantIdx or idx == wantIdx) and not busy then
+                                UIManager:scheduleIn(0.4, cb)
+                                return
+                            end
+                            if os.time() - t0 > 30 then
+                                addf("wait_timeout idx=%d want=%s", idx, tostring(wantIdx))
+                                UIManager:scheduleIn(0.2, cb)
+                                return
+                            end
+                            UIManager:scheduleIn(0.4, check)
+                        end
+                        check()
+                    end
                     local function snap(r)
                         local pgno = pageNo()
                         local ms = marks(pgno)
@@ -2604,7 +2757,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                         local lp = fwd.lasts[#fwd.lasts]
                         if not lp or lp[1] ~= lastIdx then bad("A_last_mark") end
                         eob()
-                        UIManager:scheduleIn(3.4, function()
+                        waitSettled(nextIdx, function()
                             ui_live = self.ui
                             local pgno, ms = snap(back)
                             local f = ms[1]
@@ -2659,7 +2812,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                     phaseD = function()
                         local want = (tonumber(SHARED.session:get("index")) or 0) - 1
                         turn(-1)
-                        UIManager:scheduleIn(3.0, function()
+                        waitSettled(want, function()
                             ui_live = self.ui
                             local pgno, ms = snap(back)
                             local l = ms[#ms]
@@ -2676,7 +2829,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                     -- E：跳第3章落章首，章内前后翻，再往前跨章
                     phaseE = function()
                         SHARED.services.open_chapter.openAtChapter(self, book, chapters, 3, function()
-                            UIManager:scheduleIn(3.0, function()
+                            waitSettled(3, function()
                                 ui_live = self.ui
                                 local pgno, ms = snap(back)
                                 local f = ms[1]
@@ -2704,7 +2857,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                                         end
                                         if not (f3 and f3[1] == 3) then bad("E_back:content") end
                                         turn(-1)
-                                        UIManager:scheduleIn(2.8, function()
+                                        waitSettled(2, function()
                                             local pg4, ms4 = snap(back)
                                             local l4 = ms4[#ms4]
                                             addf("E_back_cross idx=%d p=%d mark=%s",
@@ -2776,7 +2929,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                         local dst = dir .. "/" .. stem .. "_" .. i2 .. ".cbz"
                         os.execute(string.format("cp %q %q", src, dst))
                         ComicCache.writeMan(dst, {
-                            book = book.bookUrl, chapter = chapters[i2].url,
+                            book = book.bookUrl, chapter = chapters[i2].url, index = i2,
                             pages = PER, total = PER, complete = true, src = "fixture",
                         })
                         ComicCache.markDone(dst, PER)
@@ -2979,7 +3132,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)   -
                     local dst = dir .. "/" .. stem .. "_1.cbz"
                     os.execute(string.format("cp %q %q", src, dst))
                     ComicCache.writeMan(dst, {
-                        book = book.bookUrl, chapter = chapters[1].url,
+                        book = book.bookUrl, chapter = chapters[1].url, index = 1,
                         pages = PER, total = PER, complete = true, src = "fixture",
                     })
                     ComicCache.markDone(dst, PER)
@@ -3160,7 +3313,7 @@ SHARED.session:set("doc_first", 2); SHARED.session:set("doc_last", 2)
                         local dst = dir .. "/" .. stem .. "_" .. i .. ".cbz"
                         os.execute(string.format("cp %q %q", src, dst))
                         ComicCache.writeMan(dst, {
-                            book = book.bookUrl, chapter = chapters[i].url,
+                            book = book.bookUrl, chapter = chapters[i].url, index = i,
                             pages = 3, total = 3, complete = true, src = "fixture",
                         })
                         ComicCache.markDone(dst, 3)

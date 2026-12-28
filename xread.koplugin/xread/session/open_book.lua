@@ -1,9 +1,8 @@
--- xread/session/open_book.lua
 local D = require("xread.session.deps")
 local Err = D.Err
 local Safe = Err.scope("session.open_book")
 local guard = Safe.safe
-local Autotest, Plog, Perf, _, T, ffiutil = D.Autotest, D.Plog, D.Perf, D._, D.T, D.ffiutil
+local Autotest, Plog, Perf, _, T, ffiutil, ProgressToast = D.Autotest, D.Plog, D.Perf, D._, D.T, D.ffiutil, D.ProgressToast
 local Paths, ComicPlate, Repaint, SHARED, isComic, autotest_now = D.Paths, D.ComicPlate, D.Repaint, D.SHARED, D.isComic, D.autotest_now
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
@@ -104,8 +103,6 @@ local function startCloudProgressFetch(plugin, scope)
         on_fail = function() cloudFinishPending(pending, nil) end,
     })
 end
--- 等云端进度：缓存命中直接给结论；在途则挂 waiter，由上面的轮询回调；
--- 超时/失败给 nil（按本地进度开书，不弹错）。返回本书 1 基章节号或 nil。
 local function awaitCloudChapterIndex(plugin, book, cb, wait_ms, scope)
     local url = tostring(book and book.bookUrl or "")
     if url == "" then cb(nil) return end
@@ -121,19 +118,7 @@ local function awaitCloudChapterIndex(plugin, book, cb, wait_ms, scope)
         }
         return
     end
-    -- 无 fork 的极老环境（或 fork 失败）：退回本线程同步拉一次，保持旧行为
-    local ok, shelf = guard(function() return plugin.client:getBookshelf(1, { timeout = 4 }) end)
-    if ok and type(shelf) == "table" then
-        local map = {}
-        for _i, b in ipairs(shelf) do
-            local u = tostring(b.bookUrl or "")
-            if u ~= "" then map[u] = tonumber(b.durChapterIndex) end
-        end
-        CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = os.time(), map
-        cb(cloudIndexFor(map, url))
-    else
-        cb(nil)
-    end
+    Timer.next_tick(function() cb(nil) end, scope or Timer.app_scope())
 end
 function M.setup(env)
     local XRead = env.XRead
@@ -141,7 +126,12 @@ function M.setup(env)
     SHARED.services.open_book = api
 api._cancelOpenBook = function(self)
     self._opening_book = false
+    self._opening_book_key = nil
     self._open_cloud_gate = nil
+    self._open_gen = (self._open_gen or 0) + 1; self._open_generation = (self._open_generation or 0) + 1
+    self._open_chapter_inflight = nil
+    self._prefetch_chapter_key, self._prefetch_chapter_at = nil, 0
+    guard(function() ProgressToast.close_if("open_book") end)
     guard(function() ComicPlate.close("cancel_open") end)
     local home = self._home_view
     if home and not home._miu_closed then
@@ -150,6 +140,15 @@ api._cancelOpenBook = function(self)
             guard(function() home:updateBook(tostring(b.bookUrl)) end)
         end)
     end
+end
+api._finishOpenAttempt = function(self)
+    self._opening_book, self._opening_book_key = false, nil
+    self._open_cloud_gate = nil
+    self._open_chapter_inflight = nil
+    self._open_chapter_key, self._open_chapter_at = nil, 0
+    self._prefetch_chapter_key, self._prefetch_chapter_at = nil, 0
+    guard(function() ProgressToast.close_if("open_book") end)
+    guard(function() ProgressToast.close_if("chapter_switch") end)
 end
 api._fetchChapterListAsync = function(self, book, cb)
     local L = D.Lifecycle
@@ -165,12 +164,7 @@ api._fetchChapterListAsync = function(self, book, cb)
         end
     end, false)
     if not (ok_fork and type(pid) == "number") then
-        local list
-        guard(function() list = client:getChapterList(book) end)
-        if type(list) == "table" and #list > 0 then
-            guard(function() cache:putChapters(book, list) end)
-        end
-        guard(cb, list)
+        Timer.next_tick(function() guard(cb, nil) end, scope or Timer.app_scope())
         return
     end
     local tries = 0
@@ -194,50 +188,81 @@ api._fetchChapterListAsync = function(self, book, cb)
         return true
     end, 0.2, scope)
 end
---- 开书。
---- @param book 书架记录（带 durChapterIndex 等）
---- @param opts 可选：opts.index = 明确要开的 1 基章节号（调用方已定章节时传）
+api._settlePreviousBook = function(self, book)
+    local old = SHARED.session:get("book")
+    if not old then return end
+    local old_key = tostring(old.bookUrl or old.name or "")
+    local new_key = tostring((book and (book.bookUrl or book.name)) or "")
+    if old_key == new_key then return end
+    local rc = SHARED.services.reader_close
+    self._old_reader_doc_path = tostring(SHARED.session:get("txt_path") or "")
+    if rc and rc._commitReadProgress then guard(function() rc._commitReadProgress(self) end) end
+    guard(function() SHARED.services.book_settings.uploadProgressOnExit(self) end)
+    if rc and rc.releaseReadingState then guard(function() rc.releaseReadingState(self, "switch_book", true) end) end
+end
 api.openBook = function(self, book, opts)
     local explicit = tonumber(opts and opts.index)
     if explicit and explicit < 1 then explicit = nil end
-    -- 探活、云同步和开章预取，和第一下抢同一路网络，真机表现为「点书后更久没反应」。
-    -- 8s 兜底复位已按代次隔离，这里只丢弃同一次开书窗口内的重复点击。
-    if self._opening_book then
+    local incoming_key = tostring((book and (book.bookUrl or book.name)) or "")
+    if self._opening_book and self._opening_book_key == incoming_key then
         Plog.dlog("open_book", "dedupe opening book=%s", tostring(book and book.name))
         return
     end
+    local L = D.Lifecycle
+    if self._opening_book then
+        L.close_key("book", "open_book_replace")
+        self._opening_book, self._open_cloud_gate = false, nil
+        guard(function() ProgressToast.close_if("open_book") end)
+    end
+    api._settlePreviousBook(self, book)
+    self._open_request_gen = (self._open_request_gen or 0) + 1
+    local attempt_gen = self._open_request_gen
+    self._open_attempt_gen = attempt_gen
+    self._opening_book_key = tostring((book and (book.bookUrl or book.name)) or "")
     Perf.begin("open_book")
     Perf.begin("first_frame")
     self._open_e2e = {}
     self._open_cloud_gate = nil
-    -- 开书优先：先把「抢网络/抢 UI 线程」的后台任务全部停掉，再走网络取章节。
-    -- 之前从书架点书慢，就是因为书架显示后还有一串目录预取、封面下载和
-    -- health 心跳排队（都是同步阻塞请求），和开书互相等。
     self._opening_book = true
     self._prefetch_generation = (self._prefetch_generation or 0) + 1
     self._cover_generation = (self._cover_generation or 0) + 1
     SHARED.services.home_ticker.stopHomeTicker(self)
     SHARED.services.cover._stopCoverRetryLoop(self)
-    -- 8s 兜底复位必须带代次：8s 内又点开第二本书时，
-    -- 第一本的定时器会把第二本的守卫提前解除，导致后台任务插队抢网络。
     self._open_generation = (self._open_generation or 0) + 1
     local open_gen = self._open_generation
-    local L = D.Lifecycle
     L.close_key("home", "open_book")
     local scope = L.open("book", "book")
     L.add_cleanup(scope, function()
         if self._open_generation ~= open_gen then return end
-        self._opening_book = false
+        self._opening_book, self._opening_book_key = false, nil
         self._open_cloud_gate = nil
+        guard(function() ProgressToast.close_if("open_book") end)
         guard(function() ComicPlate.close("lifecycle_closed") end)
     end)
-    -- （实测 10~36s），原来固定 8s 就放开，用户看不到反馈再点一次，就会起第二个
-    -- fork 写同一个 .part → rename 冲突 → 这一话整包白下（真机日志已复现）。
-    -- 这里每 2s 复查一次，最多 80s 硬上限，子进程一收就立刻放开。
+    self._last_open_book_url = tostring((book and book.bookUrl) or "")
+    if tostring(SHARED.services.settings_log.getSetting(self, "last_book_url") or "") ~= self._last_open_book_url then
+        SHARED.services.settings_log.saveSetting(self, "last_book_url", self._last_open_book_url)
+    end
+    local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
+    local chapters = self.meta_cache:getChapters(book, ttl)
+    local using_stale = false
+    if not chapters then
+        chapters = self.meta_cache:getChapters(book, nil)
+        using_stale = chapters ~= nil
+    end
+    local function clamp_chapter(i)
+        local v = tonumber(i) or 1
+        if v < 1 then v = 1 end
+        if type(chapters) == "table" and #chapters > 0 and v > #chapters then v = #chapters end
+        return v
+    end
+    local start = explicit or ((tonumber(book.durChapterIndex) or 0) + 1)
+    start = clamp_chapter(start)
+    local expected_pack = BOOK_DIR .. "/" .. D.bookCacheStem(book) .. "_" .. tostring(start) .. ".cbz"
     local function releaseOpenGuard(ticks)
         if self._open_generation ~= open_gen then return end
         local job = SHARED.tasks:get("_comic_open_fork")
-        if job and job.pid then
+        if job and job.pid and job.path == expected_pack then
             local alive = true
             guard(function() alive = not ffiutil.isSubProcessDone(job.pid, false) end)
             if alive and (ticks or 0) < 36 then
@@ -246,31 +271,13 @@ api.openBook = function(self, book, opts)
                 return
             end
         end
-        self._opening_book = false
+        if self._open_generation == open_gen then
+            self._opening_book, self._opening_book_key = false, nil
+        end
     end
     Timer.after(Timer.key_for(self, "open_book.comic_guard"), 8, function() releaseOpenGuard(0) end, scope)
-    -- 记住最后一次打开的书：首页「最近阅读」卡片实时指向它（写进设置，重启后仍生效）
-    self._last_open_book_url = tostring((book and book.bookUrl) or "")
-    if tostring(SHARED.services.settings_log.getSetting(self, "last_book_url") or "") ~= self._last_open_book_url then
-        SHARED.services.settings_log.saveSetting(self, "last_book_url", self._last_open_book_url)
-    end
-    -- 目录：优先本地缓存。**过期也先用**——点书时为了目录新章节再等后端
-    -- 重新抓一遍目录（几秒）是进书慢的主因；目录刷新改由后台静默补。
-    local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
-    local chapters = self.meta_cache:getChapters(book, ttl)
-    local using_stale = false
-    if not chapters then
-        chapters = self.meta_cache:getChapters(book, nil)
-        using_stale = chapters ~= nil
-    end
-    local start = explicit or ((tonumber(book.durChapterIndex) or 0) + 1)
-    if start < 1 then start = 1 end
-    if chapters and start > #chapters then start = #chapters end
-    -- 这一章正文是否已在本地：决定「点了就能开」还是「必须联网取」
-    -- 序号命中的可能是目录刷新前的旧章，那种「已缓存」会让开书直接开错章。
     local _first_ch = type(chapters) == "table" and chapters[start] or nil
     local cached_first = self.chapter_cache:get(book, start, _first_ch and _first_ch.url) ~= nil
-    -- 0.8.93：本地 CBZ 已就绪时走秒开，不显示全屏加载牌（夜间加载牌整屏刷新会闪白屏）。
     local function comicPackLocal(index)
         local ok_p, p = guard(function()
             return Paths.bookDir() .. "/" .. D.bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
@@ -294,6 +301,13 @@ api.openBook = function(self, book, opts)
             Autotest.logf("open_book comic_plate_tap index=%d", start)
         end
     end
+    if not cached_first then
+        guard(function()
+            ProgressToast.show(T(_("正在打开 %1"), tostring(book.name or "")), {
+                title = _("打开书籍"), activity = _("加载中"), ack = true, key = "open_book",
+            })
+        end)
+    end
     Plog.dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
         tostring(book and book.name), start, tostring(chapters and #chapters or 0),
         tostring(cached_first), tostring(using_stale))
@@ -301,7 +315,6 @@ api.openBook = function(self, book, opts)
         self._open_e2e.cached_first = cached_first and true or false
         self._open_e2e.comic = isComic(book) and true or false
     end
-    -- 等 openAtChapter 时缓存多半已命中，省掉同步 15s 等待。失败静默走原兜底。
     if not cached_first and chapters and not isComic(book) then
         if self._open_e2e then self._open_e2e.prefetch_ms = 0 end
         SHARED.services.prefetch._prefetchCurrentContent(self, book, chapters, start, true)
@@ -309,20 +322,18 @@ api.openBook = function(self, book, opts)
     if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit and book and book.bookUrl then
         startCloudProgressFetch(self, scope)
     end
-    -- 云同步结论落定后的开书主体（cloud 为 1 基章节号或 nil）
     local function continueOpen(cloud, apply_cloud)
+        if self._open_attempt_gen ~= attempt_gen then return end
         if not L.alive(scope) then return end
         if apply_cloud then
-            -- use=true 只表示「云端更靠后、要接管」，不再用 cloud ~= start 判断
             local newer = cloud ~= nil and cloud > start
             Plog.dlog("sync_open", "cloud=%s local=%d use=%s why=%s",
                 tostring(cloud), start, tostring(newer),
                 newer and "cloud_newer" or (cloud and "local_not_older" or "no_cloud"))
             if newer then
                 local _old_start = start
-                start = cloud
-                book.durChapterIndex = cloud - 1
-                if chapters and start > #chapters then start = #chapters end
+                start = clamp_chapter(cloud)
+                book.durChapterIndex = start - 1
                 if _old_start ~= start and not isComic(book) then
                     guard(function() SHARED.hooks:call("cancelPrefetchCurrent", book, _old_start, "cloud_newer") end)
                     if chapters then
@@ -339,7 +350,7 @@ api.openBook = function(self, book, opts)
                 end
                 guard(function()
                     self.meta_cache:updateShelfProgress(
-                        book.bookUrl or book.name, cloud - 1, os.time(), chapters)
+                        book.bookUrl or book.name, start - 1, os.time(), chapters)
                 end)
                 if Autotest.enabled() then
                     Autotest.log("sync_open chapter=" .. tostring(cloud))
@@ -348,23 +359,20 @@ api.openBook = function(self, book, opts)
         end
         local chs = chapters
         if using_stale and chs and #chs > 0 then
-            -- 用的旧目录：后台补一次新目录（refresh=1 让后端重抓），不挡这次开书
             SHARED.services.bg_cache._bgFetchChapters(self, book, 1, 1)
         end
         local function openWith(list)
+            if self._open_attempt_gen ~= attempt_gen then return end
             if not L.alive(scope) then return end
             if list and #list > 0 then book._xread_empty_catalog = nil else
                 book._xread_empty_catalog = true
                 list = { { title = tostring(book.name or _("正文")), url = "" } }
                 if Autotest.enabled() then Autotest.log("open_book empty_catalog placeholder=1") end
             end
-            local st = start
-            if st < 1 then st = 1 end
-            if st > #list then st = #list end
+            local st = clamp_chapter(start)
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
                 Autotest.log("opentime: chapters_ready=" .. autotest_now())
             end
-            -- openBook 开头已 fork 预取当前章；这里非阻塞等它落盘后再秒开。
             SHARED.services.prefetch._openChapterPrefetched(self, book, list, st)
         end
         if chs and #chs > 0 then
@@ -377,19 +385,20 @@ api.openBook = function(self, book, opts)
             SHARED.services.backend.runQuiet(self, function() openWith(list) end)
         end)
     end
+    local open_login_done = false
     local function proceed()
         if not L.alive(scope) then return end
-        -- 已缓存首章本地直开：登录可能阻塞 1~3s，云端进度由子进程独立鉴权；未缓存仍先登录。
-        if not cached_first then
-            local login_ok = false
-            SHARED.services.backend.runQuiet(self, function()
-                login_ok = SHARED.services.backend.ensureLogin(self)
-                if not login_ok then api._cancelOpenBook(self) end
-            end)
-            if not login_ok then return end
+        if not cached_first and not open_login_done then
+            guard(function() ProgressToast.show(_("正在登录…"), { title = _("登录"), activity = _("登录中") }) end)
+            SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
+                guard(function() ProgressToast.close() end)
+                if self._open_generation ~= open_gen or not L.alive(scope) then return end
+                if not ok_login then api._cancelOpenBook(self) return end
+                open_login_done = true
+                proceed()
+            end, { scope = scope, timeout = 15 })
+            return
         end
-        -- 进入同步：开书前主动拉一次云端进度，跟随其它设备读到的最新章。
-        -- 失败/未开启时保持本地缓存位置，不影响开书。
         if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit then
             local _cloud_t0 = Perf.now_ms()
             local gate = self._open_cloud_gate
@@ -420,7 +429,6 @@ api.openBook = function(self, book, opts)
                     end, nil, scope)
                 end
                 if gate.resolved then
-                    -- 云端结论同步就绪（TTL 命中/同拍返回）：直接按结论开章
                     self._open_cloud_gate = nil
                     gate.active = false
                     local cloud = gate.cloud
@@ -449,7 +457,6 @@ api.openBook = function(self, book, opts)
         SHARED.services.backend.runQuiet(self, function() continueOpen(nil, false) end)
     end
     if cached_first and chapters then
-        -- 本地齐活：不探活、不等网络，直接开
         if Autotest.enabled() then Autotest.log("openbook_quick cached_skip_login=1") end
         if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit and book and book.bookUrl then
             self._open_cloud_gate = {
@@ -461,7 +468,6 @@ api.openBook = function(self, book, opts)
         proceed()
         return
     end
-    -- 需要联网：先 2.5s 探活。地址不通时立刻提示，不再让点书毫无反应地卡半分钟。
     SHARED.services.backend.withBackend(self, proceed, {
         on_fail = function(reason)
             if not L.alive(scope) then return end
@@ -470,7 +476,6 @@ api.openBook = function(self, book, opts)
                 and not tostring(reason):match("^E[A-Z]%d%d%d%d$")
             if probe_failed and chapters and #chapters > 0 and not isComic(book) then
                 local ok_cat, err_cat = guard(function()
-                    -- 与阅读器内呼出的目录同款页面（左下「返回」，背后回书架），不另做一套
                     SHARED.services.catalog.showCatalog(self, book, chapters, start - 1, 1, nil, nil, {
                         back_label = _("返回"),
                     })
@@ -490,10 +495,8 @@ api._closeSwitchOverlay = function(self)
     local overlay = self._switch_overlay
     if overlay then
         self._switch_overlay = nil
-        -- 灰底残留要等下一次 full 才消失。统一走 Repaint.close（close 自带 full）。
         guard(function() Repaint.close(overlay) end)
     end
 end
--- ---------- 文档打开（无缝换章） → xread/feature/feature_open_html.lua ----------
 end
 return M

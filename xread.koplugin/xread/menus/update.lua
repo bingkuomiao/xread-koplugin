@@ -142,7 +142,7 @@ install_update_check = function(XRead, env)
         if os.getenv("XREAD_NO_UPDATER") == "1" then return end
         if self._update_check_started then return end
         self._update_check_started = true
-        Timer.after("menu.update.quiet_check", delay or 45, function() runUpdateCheck(self) end, Timer.app_scope())
+        Timer.after("menu.update.quiet_check", delay or 120, function() runUpdateCheck(self) end, Timer.app_scope())
     end
     local function handleUpdateResult(self, manifest, info)
         if Autotest.enabled() then

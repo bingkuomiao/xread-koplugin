@@ -36,12 +36,12 @@ function M.setup(env)
             return nil
         end
         arm = function(delay)
-            if live_home() ~= view or view._miu_closed then self._home_timer, self._home_timer_key = nil, nil; return end
+            if live_home() ~= view then self._home_timer, self._home_timer_key = nil, nil; return end
             self._home_timer = tick
             self._home_timer_key = Timer.after(Timer.key_for(self, "tick"), delay, tick, hscope)
         end
         tick = function()
-            if live_home() ~= view or view._miu_closed then self._home_timer, self._home_timer_key = nil, nil; return end
+            if live_home() ~= view then self._home_timer, self._home_timer_key = nil, nil; return end
             if SHARED.session:get("open_path") or self._opening_book then arm(next_tick_delay()); return end
             rounds = rounds + 1
             -- 只在「分钟真的变了」时重绘：e-ink 上每一帧都是可见的闪动 + 耗电，
@@ -108,7 +108,7 @@ function M.setup(env)
                             if not ok and not local_down then
                                 SHARED.services.backend.notifyBackendSoftDownOnce(self)
                             end
-                            if live_home() == view and not view._miu_closed then arm(ok and next_tick_delay() or fail_delay()) end
+                            if live_home() == view then arm(ok and next_tick_delay() or fail_delay()) end
                         end
                         if LC and LC.bind then on_probe = LC.bind(hscope, on_probe) end; BackendProbe.check(probe_addr, 2.5, on_probe, hscope)
                     end

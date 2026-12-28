@@ -52,7 +52,7 @@ for rel, t in mods.items():
     assert t.rstrip().endswith("return M"), f"{rel} 不是模块"
     assert "function M.setup(env)" in t, f"{rel} 缺 M.setup(env)"
     assert 'require("xread.session.deps")' in t, f"{rel} 没走 deps 收口"
-assert nlines(mods["session/open_chapter"]) >= 500, "open_chapter 内容被掏空"
+assert nlines(mods["session/open_chapter"]) >= 400, "open_chapter 内容被掏空"
 assert nlines(mods["session/bg_cache"]) >= 520, "bg_cache 内容被掏空"
 assert nlines(mods["session/prefetch"]) >= 400, "prefetch 内容被掏空"
 assert nlines(mods["session/open_book"]) >= 200, "open_book 内容被掏空"

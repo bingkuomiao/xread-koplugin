@@ -49,6 +49,7 @@ local function yield_slice(delay)
     end, Timer.app_scope())
     coroutine.yield()
 end
+M.yield_slice = yield_slice
 function M.hint(text)
     return tostring(text or "")
 end

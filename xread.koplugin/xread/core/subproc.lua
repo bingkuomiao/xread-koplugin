@@ -1,6 +1,3 @@
--- xread/core/subproc.lua — 子进程任务公共骨架：临时文件、结果读写、fork 与结果轮询。
--- 供更新检查/安装、诊断导出、后端探活、异步 HTTP、简介补全与云端进度等场景共用，
--- 避免每处重复实现 tmpPath / writeResult / isSubProcessDone / 超时清理。
 local Err = require("xread.core.err")
 local Poll = require("xread.core.poll")
 local logger = require("logger")
@@ -84,13 +81,11 @@ local function bind_cleanup(scope, pid, path)
     scope._cleanups[#scope._cleanups + 1] = entry
     return entry
 end
---- track(pid, path, scope)：把直接 fork 的子进程登记到生命周期 scope；关闭时终止/回收/清临时文件。
 function M.track(pid, path, scope)
     if type(pid) ~= "number" then return nil end
     scope = resolve(scope, "subproc.track")
     return bind_cleanup(scope, pid, path)
 end
--- 只等待 pid 退出的轻量轮询：供不写结果文件的后台任务复用；超时 kill 并回调 on_done。
 function M.watchPid(pid, opts)
     opts = opts or {}
     local scope = resolve(opts.scope, "subproc.watchPid")
@@ -115,6 +110,101 @@ function M.watchPid(pid, opts)
         end
         return true
     end, opts.first or interval, scope)
+end
+function M.client_task(plugin, tag, fn, on_done, opts)
+    opts = opts or {}
+    if type(fn) ~= "function" then return nil, "no task" end
+    if not M.available() then return nil, "unavailable" end
+    local Json = package.loaded["xread.core.json"] or require("xread.core." .. "json")
+    local path = opts.path or M.tmpPath("cjob", "json")
+    local prog_path = opts.progress_path or (path .. ".prog")
+    local scope = resolve(opts.scope, "subproc.client_task")
+    if LC and not scope then scope = LC.current("app") or LC.app() end
+    local cc, JsonRef, SubprocRef = plugin and plugin.client, Json, M
+    if type(cc) ~= "table" then return nil, "no client" end
+    local task = { cancelled = false, finished = false, path = path }
+    local child_clone = function(src)
+        local copy = {}
+        for k, v in pairs(src) do
+            if k ~= "auth_sink" and k ~= "on_progress_stale" and k ~= "_reauthorizing" then copy[k] = v end
+        end
+        if getmetatable(src) then setmetatable(copy, getmetatable(src)) end
+        return copy
+    end
+    local pid, ferr = M.start{
+        path = path, log_tag = tag, child = function()
+            local client = child_clone(cc)
+            local progress = function(done, total, label)
+                local text = JsonRef.encode({ done = tonumber(done) or 0,
+                    total = tonumber(total) or 0, label = tostring(label or "") })
+                local tmp = prog_path .. ".tmp"
+                local f = io.open(tmp, "w")
+                if f then f:write(text); f:close(); os.rename(tmp, prog_path) end
+            end
+            local ok, data, err = Err.safe_text("net", "cjob.fn", nil, fn, client, progress)
+            local payload
+            if ok then payload = { ok = data ~= nil, data = data,
+                err = (data == nil and err ~= nil) and tostring(err) or nil }
+            else payload = { ok = false, err = tostring(data) } end
+            local ok_enc, text = Err.safe_text("net", "cjob.enc", nil, JsonRef.encode, payload)
+            SubprocRef.writeAtomic(path, ok_enc and text or '{"ok":false,"err":"encode failed"}')
+        end,
+    }
+    if not pid then
+        M.writeAtomic(path, Json.encode({ ok = false, err = tostring(ferr or "fork failed") }))
+        return nil, ferr
+    end
+    task.pid = pid
+    local last_prog = ""
+    local function cleanup()
+        Err.probe("misc", "cjob.rm", os.remove, path)
+        Err.probe("misc", "cjob.rmp", os.remove, prog_path)
+    end
+    local function finish(ok, data, err)
+        if task.finished then return end
+        task.finished = true
+        cleanup()
+        if type(on_done) == "function" then Err.safe("net", "cjob.done", nil, on_done, ok, data, err) end
+    end
+    task.cancel = function()
+        if task.finished or task.cancelled then return end
+        task.cancelled = true
+        Err.probe("misc", "cjob.kill", ffiutil.terminateSubProcess, pid)
+        Err.probe("misc", "cjob.reap", function() ffiutil.isSubProcessDone(pid, false) end)
+        finish(false, nil, opts.cancel_reason or "已取消")
+    end
+    task.abort = task.cancel
+    M.watch(pid, {
+        scope = scope, path = path, timeout = opts.timeout or 30, interval = opts.interval or 0.15,
+        on_poll = function()
+            if task.cancelled or task.finished then return false end
+            local text = M.read(prog_path)
+            if text and text ~= last_prog then
+                last_prog = text
+                local okj, prog = Err.probe("net", "cjob.progress", Json.decode, text)
+                if okj and type(prog) == "table" and type(opts.on_progress) == "function" then
+                    Err.safe("net", "cjob.progress", nil, opts.on_progress,
+                        tonumber(prog.done) or 0, tonumber(prog.total) or 0,
+                        tostring(prog.label or ""))
+                end
+            end
+            return true
+        end,
+        on_result = function(text)
+            local okj, payload = Err.probe("net", "cjob.result", Json.decode, text)
+            if not okj or type(payload) ~= "table" then
+                finish(false, nil, "结果解析失败")
+            else
+                finish(payload.ok == true, payload.data, payload.err)
+            end
+        end,
+        on_fail = function(reason, kind)
+            if task.cancelled then finish(false, nil, "已取消")
+            elseif kind == "timeout" then finish(false, nil, opts.timeout_reason or "超时")
+            else finish(false, nil, reason or "子进程失败") end
+        end,
+    })
+    return task
 end
 function M.watch(pid, opts)
     opts = opts or {}
@@ -159,3 +249,8 @@ function M.watch(pid, opts)
     end, opts.first or interval, scope)
 end
 return M
+-- xread/core/subproc.lua — 子进程任务公共骨架：临时文件、结果读写、fork 与结果轮询。
+-- 供更新检查/安装、诊断导出、后端探活、异步 HTTP、简介补全与云端进度等场景共用，
+-- 避免每处重复实现 tmpPath / writeResult / isSubProcessDone / 超时清理。
+--- track(pid, path, scope)：把直接 fork 的子进程登记到生命周期 scope；关闭时终止/回收/清临时文件。
+-- 只等待 pid 退出的轻量轮询：供不写结果文件的后台任务复用；超时 kill 并回调 on_done。

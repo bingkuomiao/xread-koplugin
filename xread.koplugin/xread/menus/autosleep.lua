@@ -69,6 +69,7 @@ local function powerd()
     return nil
 end
 local hide_bar_last = 0
+local hide_bar_done = false
 local function is_kindle_device()
     if not Device then return false end
     -- KOReader 的 Device.isKindle 在真实设备上是方法（Device:isKindle()），
@@ -80,6 +81,7 @@ local function is_kindle_device()
 end
 function M.hide_kindle_statusbar(force)
     if not is_kindle_device() then return false end
+    if not force and hide_bar_done then return true end
     local now = os.time()
     if not force and hide_bar_last > 0 and now - hide_bar_last < 5 then return true end
     hide_bar_last = now
@@ -90,6 +92,7 @@ function M.hide_kindle_statusbar(force)
         "true",
     }, "; ")
     local ok = Safe.probe(function() os.execute(cmd) end)
+    if ok then hide_bar_done = true end
     Plog.dlog("autosleep", "kindle_bar_hide ok=%s", tostring(ok))
     return ok
 end
@@ -97,6 +100,7 @@ end
 function M.show_kindle_statusbar()
     if not is_kindle_device() then return false end
     hide_bar_last = 0
+    hide_bar_done = false
     local cmd = table.concat({
         "lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1",
         "if [ -f /etc/upstart/statusbar.conf ]; then start statusbar >/dev/null 2>&1; fi",
@@ -427,7 +431,7 @@ function M.onResume()
             shared.services.home_ticker.startHomeTicker(plugin, plugin._home_view)
         end
     end)
-    Safe.safe(function() M.hide_kindle_statusbar(true) end)
+    Safe.safe(function() M.hide_kindle_statusbar(false) end)
     Safe.safe(function()
         local pin = pinlock_module()
         if pin and type(pin.on_resume) == "function" then pin.on_resume() end

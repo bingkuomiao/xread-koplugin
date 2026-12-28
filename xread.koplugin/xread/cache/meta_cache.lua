@@ -88,6 +88,9 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     local changed = false
     local hit_pos = nil
     local zero = tonumber(dur_index)
+    if zero and type(chapters) == "table" and #chapters > 0 then
+        zero = math.max(0, math.min(zero, #chapters - 1))
+    end
     for _i, b in ipairs(d.books) do
         if tostring(b.bookUrl or "") == tostring(book_url or "") then
             b.durChapterIndex = zero or b.durChapterIndex

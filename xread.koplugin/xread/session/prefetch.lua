@@ -168,7 +168,7 @@ function api._maybePrefetchAdjacentByPage(self, ui, pageno, index)
                 self._page_prefetch_prev = true
                 ctarget = index - 1
             end
-            local c_batch = tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "2")) or 2
+            local c_batch = tonumber(SHARED.services.settings_log.getSetting(self, "comic_chapters", "1")) or 1
             local c_back = 1
             if ctarget then
                 if c_batch < 1 then
@@ -238,7 +238,6 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     local cur = tasks[key]
     if cur and not cur.done then return end
 -- openAtChapter 就认为「本章已有正文」→ 跳过数图片 → 漫画被当小说渲染成一屏 [图 N] 且清缓存前一直坏（真机「有时有图、有时一直没图」就是这竞态）。
--- 现在数到 ≥2 张图就只写漫画标记文件，绝不碰文本缓存。
     local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
         local ok, html = guard(function() return client:getBookContentRaw(ch, b) end)
         if not (ok and type(html) == "string" and html ~= "") then return end
@@ -256,7 +255,6 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
         logger.warn("xread current-content prefetch fork failed:", tostring(pid))
         return
     end
-    -- 记录任务：_openChapterPrefetched 据此非阻塞等待正文落盘，避免 UI 线程同步抓
     local task = { key = key, pid = pid, done = false, t = os.time() }
     task._life_cleanup = L.add_cleanup(book_scope, function()
         if task.done or SHARED.tasks:get("_prefetch_tasks")[key] ~= task then return end
@@ -265,7 +263,6 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
         guard(function() ffiutil.terminateSubProcess(pid) end)
         guard(function() ffiutil.isSubProcessDone(pid, false) end)
     end)
-    -- 小表上限 3：超出时把最旧的一条清掉并显式回收子进程
     local count, oldest_key, oldest = 0, nil, nil
     for k, v in pairs(tasks) do
         count = count + 1
@@ -301,18 +298,21 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
     local L = D.Lifecycle
     local scope = L.current("chapter") or L.current("book")
     if not scope or not scope.alive then return end
-    -- 防止目录双击、续章回调重复排队两个轮询/子进程。
     local _pf_key = tostring((book and (book.bookUrl or book.name)) or "") .. "#" .. tostring(index)
-    local _pf_now = wallClock()
-    if self._prefetch_chapter_key == _pf_key
-        and (_pf_now - (self._prefetch_chapter_at or 0)) < 2.0 then
-        Plog.dlog("open_chapter", "dedupe prefetch key=%s", _pf_key)
-        return
+    local _tasks = SHARED.tasks:get("_prefetch_tasks")
+    local _running = _tasks and _tasks[_pf_key]
+    if _running and not _running.done then
+        local _alive = true
+        if _running.pid then
+            guard(function() _alive = not ffiutil.isSubProcessDone(_running.pid, false) end)
+        end
+        if _alive then
+            Plog.dlog("open_chapter", "dedupe prefetch key=%s", _pf_key)
+            return
+        end
     end
-    self._prefetch_chapter_key, self._prefetch_chapter_at = _pf_key, _pf_now
-    -- 调用方 openBook 的 proceed 本身已在 runQuiet 里；异步 poll 回调执行时外层
-    -- Trapper 上下文已结束，再 wrap 一层会让 openAtChapter 静默失败（真机表现为
-    -- 「点一次书进不去，多点几次缓存命中走同步路径才行」）。这里用轻量 pcall 兜底即可。
+    if _tasks and _tasks[_pf_key] and (_tasks[_pf_key].done or true) then _tasks[_pf_key] = nil end
+    self._prefetch_chapter_key, self._prefetch_chapter_at = _pf_key, wallClock()
     local function doOpen()
         if not L.alive(scope) then return end
         local ok, err_id, err_text = guard(function()
@@ -332,16 +332,11 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         doOpen()
         return
     end
-    -- 继续走「子进程预取文本 + 轮询等缓存」只会白下一次 HTML 并多等几百毫秒，
-    -- 直接进 openAtChapter 的漫画快速通道（本地有包就秒开，没有就只下这一话）。
     if isComic(book) then
         Plog.dlogd("open_chapter", "index=%d hit=comic", index)
         doOpen()
         return
     end
-    -- 未缓存：启动/复用子进程预取
-    -- 之前这里在开启「开书云同步」时拿不到预取任务，直接落到 doOpen 里同步抓正文，
-    -- 于是每次跨批翻页 / 跳章都要卡一个 5~15s 的网络等待。
     api._prefetchCurrentContent(self, book, chapters, index, true)
     local key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(index)
     local tasks = SHARED.tasks:get("_prefetch_tasks")
@@ -359,8 +354,6 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
     local tries = 0
     local _hit_url = (_hit_ch and (_hit_ch.url or _hit_ch.chapterUrl)) or nil
     Poll.every(0.2, function()
-        -- 旧写法只看「同序号文件够大」，目录重排后旧分片会被当命中 → 提前 doOpen，
-        -- 进去 get() 又不认，退回同步抓取，跳章卡顿以更隐蔽的形式回来。
         if self.chapter_cache:has(book, index, _hit_url) then
             clearTask()
             Plog.dlogd("open_chapter", "index=%d hit=prefetch wait=%.1fs", index, tries * 0.2)
@@ -370,39 +363,29 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
             doOpen()
             return false
         end
-        -- 一看到标记就改走漫画通道（下载本话图片并打开 cbz）。
         if isComic(book) then
             clearTask()
             Plog.dlog("comic_open", "prefetch_mark index=%d wait=%.1fs", index, tries * 0.2)
             doOpen()
             return false
         end
-        -- 正文为空的序章会在 openAtChapter 里走简介兜底。
         local alive = task.pid and not ffiutil.isSubProcessDone(task.pid, false)
-        -- 本地分片正常 1~2s 内落盘；超过 6s 基本就是弱网/后端慢，
-        -- 再干等只会让「点书没反应」继续。到点先开占位页，正文落盘后自动补。
         if task.done or not alive or tries > 30 then   -- 6s 兜底
             local timed_out_alive = alive and (tries > 30)
             Plog.dlogw("open_chapter", "index=%d hit=none reason=%s wait=%.1fs", index,
                 task.done and "prefetch_empty" or (not alive and "proc_exit" or "timeout"), tries * 0.2)
             if timed_out_alive and task.pid then
-                -- terminate 掉再在 UI 线程同步重抓 —— 等于把已经下了一半的活扔掉、
-                -- 再冻一次 10~15s。现在改成：不杀，先开「标题占位页」让界面立刻回来，
-                -- 正文一落盘就自动重开本章（_watchPlaceholderFill）。
                 SHARED.tasks:set("prefetch", "_ph_skip_net", index)
                 Plog.dlogw("open_chapter", "timeout_placeholder pid=%s index=%d", tostring(task.pid), index)
                 doOpen()
                 return false
             end
             clearTask()
-            -- 子进程已结束/没产出：不再需要它。
             if alive and task.pid then
                 guard(function() ffiutil.terminateSubProcess(task.pid, false) end)
                 guard(function() reapSubProcessAsync(task.pid, 1) end)
                 Plog.dlogw("open_chapter", "timeout_kill pid=%s index=%d", tostring(task.pid), index)
             end
--- （15s + retry，最坏约 30s），子进程刚异常退出时再冻一次，真机就是「点书后彻底没反应」。
--- 现在与超时分支一致：先开标题占位页让界面可用，正文落盘后由 _watchPlaceholderFill 自动重开，并重启一次后台预取给失败路径补救。
             SHARED.tasks:set("prefetch", "_ph_skip_net", index)
             Plog.dlogw("open_chapter", "fallback_placeholder index=%d reason=%s",
                 index, task.done and "prefetch_empty" or "proc_exit")
@@ -414,7 +397,6 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         return true
     end, 0.2, scope)
 end
--- ---------- 后台静默缓存 ----------
 local bgStep; SHARED.services.prefetch = api
 end
 return M

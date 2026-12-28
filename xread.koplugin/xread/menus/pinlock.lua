@@ -241,8 +241,11 @@ local function close_screen(notify_cancel, mode)
             Safe.safe(function() Repaint.close(screen, mode or Repaint.panel_mode()) end)
         end
     end
-    if notify_cancel and flow and type(flow.on_done) == "function" then
-        Safe.safe(flow.on_done, false)
+    if notify_cancel then
+        release_bg()
+        if flow and type(flow.on_done) == "function" then
+            Safe.safe(flow.on_done, false)
+        end
     end
 end
 local function create_screen(flow)

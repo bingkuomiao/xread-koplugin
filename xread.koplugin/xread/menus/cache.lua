@@ -1,10 +1,12 @@
--- xread.koplugin/xread/menus/cache.lua
 local Safe = require("xread.core.err").scope("cache")
 local M, P = {}, require("xread.menus.prelude")
 local MessageBox = require("xread.panels.message_box")
 local ComicCache = require("xread.cache.comic_cache")
+local Timer = package.loaded["xread.core.timer"] or require("xread.core." .. "timer")
+local ProgressToast = package.loaded["xread.panels.progress_toast"] or require("xread.panels." .. "progress_toast")
 local Paths = require("xread.core.paths")
 local Err = require("xread.core.err")
+local Poll = package.loaded["xread.core.poll"] or require("xread.core." .. "poll")
 local Autotest, UIManager, Device, Screen = P.Autotest, P.UIManager, P.Device, P.Screen
 local _, T, Repaint, MenuBuilder = P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
@@ -197,9 +199,8 @@ function M.setup(env)
             end)
             return out
         end
-        local function usageNumbers()
-            local text_b, comic_b = 0, 0
-            local novel_cover_b, novel_meta_b, comic_cover_b, comic_meta_b = 0, 0, 0, 0
+        local function computeUsage()
+            local text_b, comic_b, novel_cover_b, novel_meta_b, comic_cover_b, comic_meta_b = 0, 0, 0, 0, 0, 0
             Safe.safe(function()
                 local st = self.chapter_cache and self.chapter_cache:stats()
                 text_b = (st and tonumber(st.bytes)) or 0
@@ -207,44 +208,36 @@ function M.setup(env)
             Safe.safe(function()
                 local base = cacheBaseDir()
                 if not base then return end
-                local ComicCache = require("xread.cache.comic_cache")
                 local st = ComicCache.stats(base)
                 comic_b = (st and tonumber(st.bytes)) or 0
                 local cover_map, meta_map = bookTypeMaps()
-                local function coverKind(name)
-                    local fp = name:match("^(%x+)%-")
-                    return fp and cover_map[fp] or nil
-                end
-                local function metaKind(name)
-                    local fp = name:match("chapters_(%x+)")
-                    return fp and meta_map[fp] or nil
-                end
+                local function coverKind(name) local fp = name:match("^(%x+)%-") return fp and cover_map[fp] or nil end
+                local function metaKind(name) local fp = name:match("chapters_(%x+)") return fp and meta_map[fp] or nil end
                 local cov = dirBytesByType(base .. "/covers", coverKind)
                 local met = dirBytesByType(base .. "/meta", metaKind)
                 novel_cover_b, comic_cover_b = cov.novel, cov.comic
                 novel_meta_b, comic_meta_b = met.novel, met.comic
             end)
-            return text_b, comic_b, novel_cover_b, novel_meta_b, comic_cover_b, comic_meta_b
+            return { text_b = text_b, comic_b = comic_b, novel_cover_b = novel_cover_b,
+                novel_meta_b = novel_meta_b, comic_cover_b = comic_cover_b, comic_meta_b = comic_meta_b }
         end
-        local function mbText(n)
-            return string.format("%.1f MB", (tonumber(n) or 0) / 1048576)
-        end
-        local function novelUsageTexts()
-            local text_b, _comic_b, cover_b, meta_b = usageNumbers()
+        local function mbText(n) return string.format("%.1f MB", (tonumber(n) or 0) / 1048576) end
+        local function novelUsageTexts(snap)
+            if not snap or snap.placeholder then return _("正在统计…"), _("读取缓存占用中") end
+            local text_b, cover_b, meta_b = snap.text_b or 0, snap.novel_cover_b or 0, snap.novel_meta_b or 0
             return T(_("共 %1"), mbText(text_b + cover_b + meta_b)),
-                T(_("章节 %1 · 封面 %2 · 目录 %3"),
-                    mbText(text_b), mbText(cover_b), mbText(meta_b))
+                T(_("章节 %1 · 封面 %2 · 目录 %3"), mbText(text_b), mbText(cover_b), mbText(meta_b))
         end
-        local function comicUsageTexts()
-            local _text_b, comic_b, _nc, _nm, cover_b, meta_b = usageNumbers()
+        local function comicUsageTexts(snap)
+            if not snap or snap.placeholder then return _("正在统计…"), _("读取缓存占用中") end
+            local comic_b, cover_b, meta_b = snap.comic_b or 0, snap.comic_cover_b or 0, snap.comic_meta_b or 0
             return T(_("共 %1"), mbText(comic_b + cover_b + meta_b)),
-                T(_("漫画 %1 · 封面 %2 · 目录 %3"),
-                    mbText(comic_b), mbText(cover_b), mbText(meta_b))
+                T(_("漫画 %1 · 封面 %2 · 目录 %3"), mbText(comic_b), mbText(cover_b), mbText(meta_b))
         end
-        local usage_updaters = {}
-        local usage_boxes = {}
+        local usage_snapshot = self._cache_usage_snapshot or { placeholder = true }
+        local usage_updaters, usage_boxes = {}, {}
         local function refreshUsage()
-            for _i, fn in ipairs(usage_updaters) do Safe.safe(fn) end
+            for _i, fn in ipairs(usage_updaters) do Safe.safe(fn, usage_snapshot) end
             local panel_mode = Repaint.panel_mode()
             if dialog then
                 Repaint.setDirty(dialog, panel_mode, Repaint.region_of(usage_boxes[1], usage_boxes[2]) or dialog._xread_panel_rect)
@@ -252,8 +245,25 @@ function M.setup(env)
                 Repaint.setDirty("all", panel_mode)
             end
         end
+        local function applyUsage(snap)
+            usage_snapshot = snap
+            self._cache_usage_snapshot = snap
+            refreshUsage()
+        end
+        local usage_seq = 0
+        local function refreshUsageAsync()
+            usage_seq = usage_seq + 1
+            local seq = usage_seq
+            local ok_task = SHARED.services.backend.clientTask(self, "cache.stats",
+                function() return computeUsage() end,
+                function(ok, data)
+                    if seq ~= usage_seq then return end
+                    if ok and type(data) == "table" then applyUsage(data) end
+                end, { timeout = 20, rollout = "cache", scope = Timer.app_scope() })
+            return ok_task
+        end
         local function usageBlock(texts_fn)
-            local total_s, detail_s = texts_fn()
+            local total_s, detail_s = texts_fn(usage_snapshot)
             local label_tw = TextWidget:new{
                 text = _("实际占用"), face = face_row, bold = true,
                 fgcolor = Blitbuffer.COLOR_BLACK,
@@ -271,28 +281,18 @@ function M.setup(env)
             local filler_w = content_w - ((ok_ls and ls.w) or 0) - ((ok_ts and ts.w) or 0)
             if filler_w < 0 then filler_w = 0 end
             local head = HorizontalGroup:new{ align = "center",
-                HorizontalSpan:new{ width = hpad },
-                label_tw,
-                HorizontalSpan:new{ width = filler_w },
-                total_tw,
-                HorizontalSpan:new{ width = hpad },
+                HorizontalSpan:new{ width = hpad }, label_tw, HorizontalSpan:new{ width = filler_w },
+                total_tw, HorizontalSpan:new{ width = hpad },
             }
             local detail = HorizontalGroup:new{ align = "top",
                 HorizontalSpan:new{ width = hpad },
-                VerticalGroup:new{ align = "left",
-                    detail_tw,
-                    VerticalSpan:new{ width = Screen:scaleBySize(8) },
-                },
+                VerticalGroup:new{ align = "left", detail_tw, VerticalSpan:new{ width = Screen:scaleBySize(8) } },
                 HorizontalSpan:new{ width = hpad },
             }
-            usage_updaters[#usage_updaters + 1] = function()
-                local total_s2, detail_s2 = texts_fn()
-                if total_tw.text ~= total_s2 then
-                    Safe.safe(function() total_tw:setText(total_s2) end)
-                end
-                if detail_tw.text ~= detail_s2 then
-                    Safe.safe(function() detail_tw:setText(detail_s2) end)
-                end
+            usage_updaters[#usage_updaters + 1] = function(snap)
+                local total_s2, detail_s2 = texts_fn(snap)
+                if total_tw.text ~= total_s2 then Safe.safe(function() total_tw:setText(total_s2) end) end
+                if detail_tw.text ~= detail_s2 then Safe.safe(function() detail_tw:setText(detail_s2) end) end
             end
             local vg = VerticalGroup:new{ align = "left", head, detail }
             local box
@@ -315,6 +315,30 @@ function M.setup(env)
         end)
         local quota_w = math.max(Screen:scaleBySize(52),
             math.floor((ctl_w - seg_gap * 3) / 4))
+        local runClear, requestClear, pending_clear_action
+        local function triggerQuotaTrim(setting_key, mb_v)
+            if setting_key == "chapter_cache_mb" then
+                if not (self.chapter_cache and self.chapter_cache.gcSoon) then return end
+                local ttl_days = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_ttl_days", 30)) or 30
+                self.chapter_cache:gcSoon(mb_v, nil, ttl_days > 0 and ttl_days * 86400 or 0)
+                MessageBox.toast(_("额度已调低，后台回收超额缓存"), 2)
+                Timer.fire("cache.quota_usage", 1.2, function() refreshUsageAsync() end, Timer.app_scope())
+                return
+            end
+            local book = SHARED.session:get("book")
+            local co = SHARED.services.comic_open
+            if book and co and co.scheduleTrim then
+                co.scheduleTrim(self, book, tonumber(SHARED.session:get("index")) or 1, true)
+                MessageBox.toast(_("额度已调低，后台回收超额缓存"), 2)
+                Timer.fire("cache.quota_usage", 1.2, function() refreshUsageAsync() end, Timer.app_scope())
+            elseif SHARED.services.backend.clientTask then
+                SHARED.services.backend.clientTask(self, "cache.trim", function()
+                    local del, freed = ComicCache.trimGlobal(Paths.bookDir(), mb_v, nil)
+                    return { del = del, freed = freed }
+                end, function() refreshUsageAsync() end, { timeout = 40, rollout = "cache", scope = Timer.app_scope() })
+                MessageBox.toast(_("额度已调低，后台回收超额缓存"), 2)
+            end
+        end
         local function quotaRow(label_text, setting_key, default_mb, clear_fn, clear_label, options)
             local now = tonumber(SHARED.services.settings_log.getSetting(self, setting_key, default_mb)) or default_mb
             local group = HorizontalGroup:new{ align = "center" }
@@ -331,8 +355,10 @@ function M.setup(env)
                     width = quota_w, height = seg_h,
                     active = (now == mb_v),
                     callback = function()
+                        local old = tonumber(SHARED.services.settings_log.getSetting(self, setting_key, default_mb)) or default_mb
                         SHARED.services.settings_log.saveSetting(self, setting_key, mb_v)
                         setQuotaActive(mb_v)
+                        if mb_v < old then Safe.safe(function() triggerQuotaTrim(setting_key, mb_v) end) end
                         refreshDialog(Repaint.region_of(opt_row and opt_row[3]))
                     end,
                 }
@@ -342,13 +368,7 @@ function M.setup(env)
             end
             local clear_btn = SegButton:new{
                 text = _("清除"), width = quota_w, height = seg_h, active = false,
-                callback = function()
-                    local freed = 0
-                    Safe.safe(function() freed = clear_fn() end)
-                    refreshUsage()
-                    MessageBox.toast(T(_("已清除%1：%2"), clear_label,
-                        string.format("%.1f MB", (tonumber(freed) or 0) / 1048576)), 3)
-                end,
+                callback = function() requestClear(clear_fn, clear_label) end,
             }
             group[#group + 1] = clear_btn
             opt_row = ctlRow(label_text, group)
@@ -366,6 +386,64 @@ function M.setup(env)
             if not ok then return 0 end
             return tonumber(freed) or 0
         end
+        runClear = function(clear_fn, clear_label)
+            local kind = (clear_label == _("漫画缓存")) and "comic" or "novel"
+            Safe.safe(function()
+                ProgressToast.show(T(_("正在清理%1…"), clear_label), { title = _("清理缓存"), activity = _("清理中"), buttons = true, only_cancel = true })
+            end)
+            local task, finished = nil, false
+            local function finish(ok, freed, err)
+                if finished then return end
+                finished = true
+                Safe.safe(function() ProgressToast.close() end)
+                if not ok then
+                    if err and err ~= "已取消" then MessageBox.toast(T(_("清理%1失败：%2"), clear_label, tostring(err)), 2.5) end
+                    refreshUsageAsync()
+                    return
+                end
+                freed = tonumber(freed) or 0
+                local snap = usage_snapshot
+                if snap and not snap.placeholder then
+                    local copy = {}
+                    for k, v in pairs(snap) do copy[k] = v end
+                    if kind == "comic" then copy.comic_b = math.max(0, (copy.comic_b or 0) - freed)
+                    else copy.text_b = math.max(0, (copy.text_b or 0) - freed) end
+                    applyUsage(copy)
+                end
+                MessageBox.toast(T(_("已清除%1：%2"), clear_label,
+                    string.format("%.1f MB", freed / 1048576)), 3)
+                refreshUsageAsync()
+            end
+            local ok_task, t = SHARED.services.backend.clientTask(self, "cache.clear",
+                function() return { freed = clear_fn() } end,
+                function(ok, data, err) finish(ok, data and data.freed, err) end,
+                { timeout = 60, rollout = "cache", scope = Timer.app_scope() })
+            task = t
+            if not ok_task then finish(false, 0, "后台任务不可用") return end
+            Poll.every(0.15, function()
+                if finished then return false end
+                if ProgressToast.aborted() then
+                    if task then task.cancel() end
+                    finish(false, 0, "已取消")
+                    return false
+                end
+                return true
+            end, nil, Timer.app_scope())
+        end
+        requestClear = function(clear_fn, clear_label)
+            pending_clear_action = function() runClear(clear_fn, clear_label) end
+            MessageBox.confirm{
+                title = _("确认清除"),
+                msg = T(_("将删除全部%1缓存，且无法恢复，确定继续？"), clear_label),
+                ok_text = _("清除"),
+                cancel_text = _("取消"),
+                callback = function(ok)
+                    local act = pending_clear_action
+                    pending_clear_action = nil
+                    if ok and act then Safe.safe(act) end
+                end,
+            }
+        end
         local quota_row, clear_chapter_btn = quotaRow(_("前端章节预缓存额度"), "chapter_cache_mb",
             default_quota_mb, clearChapterCache, _("章节缓存"))
         local comic_row = quotaRow(_("前端漫画预缓存额度"), "comic_cache_mb", 128,
@@ -376,12 +454,17 @@ function M.setup(env)
             self._cache_ui = {
                 usage_total = function() return usage_total_tw and usage_total_tw.text end,
                 usage_detail = function() return usage_detail_tw and usage_detail_tw.text end,
-                usage_now = novelUsageTexts,
+                usage_now = function() return novelUsageTexts(computeUsage()) end,
                 clear_chapter = clearChapterCache,
                 clear_comic = clearComicCache,
-                refresh_usage = refreshUsage,
+                refresh_usage = function() return refreshUsageAsync() end,
                 press_clear_chapter = function()
                     Safe.safe(function() clear_chapter_btn:onTap() end)
+                end,
+                confirm_clear_chapter = function()
+                    local act = pending_clear_action
+                    pending_clear_action = nil
+                    if act then Safe.safe(act) end
                 end,
             }
         end
@@ -456,7 +539,7 @@ function M.setup(env)
             seg_row = ctlRow(label_text, group)
             return seg_row
         end
-        local pref_row = stepperRow(_("前端缓存预加载话数"), "comic_chapters", 2, 1, 5, "")
+        local pref_row = stepperRow(_("前端缓存预加载话数"), "comic_chapters", 1, 0, 5, _("话"))
         local budget_row = segRow(_("首屏预缓存最长时间"), "comic_open_budget", "30", {
             { key = "15", label = _("15 秒") },
             { key = "30", label = _("30 秒") },
@@ -493,6 +576,7 @@ function M.setup(env)
             gap_bottom = 0,
             on_close = closeSelf,
         }
+        Timer.next_tick(function() refreshUsageAsync() end, Timer.app_scope())
     end
 end
 return M

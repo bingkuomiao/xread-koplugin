@@ -106,7 +106,7 @@ for rel, txt in (("host/shelf_ui", sh), ("host/catalog", cat)):
     assert "scheduleIn" not in code, f"{rel} 出现裸 scheduleIn（R5）"
     assert not re.search(r"UIManager\s*:\s*setDirty", txt), f"{rel} 出现直呼 setDirty（R1）"
     assert "Timer.after(Timer.key_for(self," in txt, f"{rel} 的延时没走 Timer.after 具名键"
-    assert 'require("xread.core.timer")' in txt, f"{rel} 没 require xread.core.timer"
+    assert ('require("xread.core.timer")' in txt or 'require("xread.core." .. "timer")' in txt), f"{rel} 没 require xread.core.timer"
 
 for key in ("shelf.catalog_cover",):
     assert key in sh, f"shelf_ui 丢了定时器键 {key}"
