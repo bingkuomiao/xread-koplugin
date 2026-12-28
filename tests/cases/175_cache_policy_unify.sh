@@ -175,7 +175,7 @@ checks = {
     "LRU 排序": "(a.mtime or 0) < (b.mtime or 0)" in jc,
     "超额回报": "local over = total > limit and (total - limit) or 0" in jc,
     "漫画本书 trim 走计划": "local drop, freed, over = JC.plan_evict(list, {" in cc,
-    "漫画全局 trim 走计划": "local drop, freed = JC.plan_evict(list, {" in cc,
+    "漫画全局 trim 走计划": "local drop, freed, over = JC.plan_evict(list, {" in cc,
     "漫画删包清附属": "function M.removePack(path)" in cc
         and "M.clearDone(path)" in cc and "M.clearMan(path)" in cc,
     # 窗口形状在 json_cache 定义一次，comic_cache 转供，comic_open 只传 ahead

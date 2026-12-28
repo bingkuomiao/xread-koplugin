@@ -204,16 +204,21 @@ function M.trimBook(dir, stem, around, keep, mb, extra_protect)
     end
     return n_rm, freed, over
 end
-function M.trimGlobal(dir, mb, protect)
-    local pinned = {}
-    if type(protect) == "table" then
-        for _i, p in ipairs(protect) do if p then pinned[p] = true end end
-    elseif protect then
-        pinned[protect] = true
+-- trimGlobal 优先保留全部 protect；仍超额度时只保 keep_protect（当前书窗口），其余受保护项按 LRU 淘汰。
+function M.trimGlobal(dir, mb, protect, keep_protect)
+    local function pin_set(t)
+        local s = {}
+        if type(t) == "table" then
+            for _i, p in ipairs(t) do if p then s[p] = true end end
+        elseif t then s[t] = true end
+        return s
     end
+    local keep_pin = keep_protect or (type(protect) == "table" and protect.keep) or nil
+    keep_pin = keep_pin and pin_set(keep_pin) or nil
+    local protect = pin_set(protect)
     local list = {}
     local ok, iter, obj = Safe.probe(lfs.dir, dir)
-    if not ok then return 0, 0 end
+    if not ok then return 0, 0, 0 end
     for name in iter, obj do
         name = tostring(name)
         if name:sub(-4) == ".cbz" then
@@ -222,13 +227,22 @@ function M.trimGlobal(dir, mb, protect)
                 mtime = lfs.attributes(path, "modification") or 0 }
         end
     end
-    local drop, freed = JC.plan_evict(list, {
-        protect = pinned, limit = JC.limit_bytes(mb, 64) })
+    local limit = JC.limit_bytes(mb, 64)
+    local drop, freed, over = JC.plan_evict(list, { protect = protect, limit = limit })
+    if (over or 0) > 0 and keep_pin then
+        local dropped = {}
+        for _i, it in ipairs(drop) do dropped[it.key] = true end
+        local rest = {}
+        for _i, it in ipairs(list) do if not dropped[it.key] then rest[#rest + 1] = it end end
+        local drop2, freed2, over2 = JC.plan_evict(rest, { protect = keep_pin, limit = limit })
+        for _i, it in ipairs(drop2) do drop[#drop + 1] = it end
+        freed = (freed or 0) + (freed2 or 0); over = over2
+    end
     local n_rm = 0
     for _i, it in ipairs(drop) do
         if M.removePack(it.path) then n_rm = n_rm + 1 end
     end
-    return n_rm, freed
+    return n_rm, freed or 0, over or 0
 end
 function M.clearAll(dir)
     local freed = 0

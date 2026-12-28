@@ -93,15 +93,16 @@ local function compute_trim(P, C)
     return d1 or 0, f1 or 0
 end
 local function compute_global_trim(P, C)
-    local protect = book_protect(P, {
-        book = C.book, around = C.around,
-        reading = tonumber(P.SHARED.session:get("index")), ahead = C.ahead,
-    })
+    local current = book_protect(P, { book = C.book, around = C.around,
+        reading = tonumber(P.SHARED.session:get("index")), ahead = C.ahead })
+    local protect = { keep = current }
+    for _i, p in ipairs(current) do protect[#protect + 1] = p end
     extend_global_protect(protect,
         function(s, idx) return P.BOOK_DIR .. "/" .. s .. "_" .. idx .. ".cbz" end,
         C.ahead, P.ReadIndex.indices(P.BOOK_DIR), P.ComicCache.recentIndexByStem(P.BOOK_DIR))
-    local d2, f2 = P.ComicCache.trimGlobal(P.BOOK_DIR, C.quota_mb, protect)
-    return d2 or 0, f2 or 0
+    local d2, f2, o2 = P.ComicCache.trimGlobal(P.BOOK_DIR, C.quota_mb, protect)
+    if (o2 or 0) > 0 then Plog.dlog("comic_trim", "global over=%d quota_mb=%d", o2, C.quota_mb or 0) end
+    return d2 or 0, f2 or 0, o2 or 0
 end
 local function schedule_global_trim(P, C, book, around)
     Idle.schedule("cache.comic.global", function()

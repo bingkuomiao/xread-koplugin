@@ -108,6 +108,15 @@ assert "local refresh_key = book_key .. \"#\" .. path" in ro, "E7 刷新仍按�
 assert "self._refresh_chapter_at" not in ro, "E7 仍残留 1.5s 去重时间窗"
 assert "if self._refresh_inflight_key == refresh_key then" in ro, "E7 未按当前刷新任务判重"
 
+# 0.8.120 反馈修复：本地书不走服务端缓存；开章合并上限回正；夜间文字清底覆盖无 region 整屏
+oc = read("session/open_chapter")
+assert "local span = math.max(4, max_chapters)" in oc, "开章合并未按 max_chapters 收敛"
+assert "index + max_chapters * 4 - 1" not in oc, "开章合并仍按 max_chapters*4 放大"
+co = read("feature/cache/cache_ops")
+assert 'LocalUtil.isLocalBook(book, SHARED.session:get("local_reading"))' in co, "本地书缓存未拦截"
+rp = read("uikit/repaint")
+assert 'night text full' in rp and 'region == nil and (mode == "full"' in rp, "夜间文字清底未覆盖整屏表面"
+assert "keep_protect" in read("cache/comic_cache"), "全局漫画回收未实现超额度让位"
 # 语法校验
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("cache/chapter_cache", "cache/comic_cache", "cache/meta_cache", "cache/chapter_state",

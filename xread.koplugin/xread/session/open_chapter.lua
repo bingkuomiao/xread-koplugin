@@ -170,7 +170,8 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     local target_kb = tonumber(SHARED.services.settings_log.getSetting(self, "batch_target_kb", "400")) or 400
     target_kb = math.max(150, math.min(800, target_kb))
     local target_bytes = target_kb * 1024
-    local hard_end = math.min(#chapters, index + max_chapters * 4 - 1)
+    local span = math.max(4, max_chapters)
+    local hard_end = math.min(#chapters, index + span - 1)
     local byte_last = index - 1
     local bytes = 0
     local batch_texts = {}
@@ -183,7 +184,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         byte_last = i
         if bytes >= target_bytes then break end
     end
-    local count_last = math.min(index + max_chapters - 1, #chapters)
+    local count_last = math.min(index + span - 1, #chapters)
     local last = math.min(#chapters, math.max(count_last, byte_last))
     local bg_last = last
     local raw, raw_ok = nil, false

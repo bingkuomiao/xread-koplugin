@@ -69,6 +69,17 @@ eq(exists(keepB), true, "bookB 窗口话 21 必须保留")
 eq(exists(oldA), false, "bookA 窗口外散落话 3 应被回收")
 eq(exists(oldB), false, "bookB 窗口外散落话 2 应被回收")
 
+-- ③ 保护窗口总和超额度时，只保当前书 keep_protect，其余受保护窗口按 LRU 让位
+for _, idx in ipairs({7, 8, 9, 10}) do mk("bookA", idx, base + 100 + idx) end
+for _, idx in ipairs({19, 20, 21, 22}) do mk("bookB", idx, base + 200 + idx) end
+local keepB = {}
+for _, idx in ipairs({19, 20, 21, 22}) do keepB[#keepB + 1] = dir .. "/bookB_" .. idx .. ".cbz" end
+local d3, f3, o3 = CC.trimGlobal(dir, 0.005, protect, keepB)
+eq(exists(dir .. "/bookA_9.cbz"), false, "超额度时非当前书受保护窗口应让位")
+eq(exists(dir .. "/bookB_21.cbz"), true, "当前书窗口必须保留")
+eq(o3, 0, "当前书窗口未超额度时 over 应归零")
+eq(d3, 4, "应回收 bookA 四个受保护窗口包")
+
 io.write("OK\n")
 LUA
 

@@ -499,6 +499,10 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
             { icon = "toc", label = _("目录"), direct = true, callback = function() SHARED.services.catalog.showReaderCatalog(self) end },
             { icon = "cache", label = _("缓存"), value = SHARED.services.bg_cache.cacheHintText(self, book, chapters, index),
                 callback = function()
+                    if is_local_book then
+                        SHARED.services.feedback.showInfo(self, _("本地书籍已保存在服务器，无需重复缓存"))
+                        return
+                    end
                     local count = SHARED.services.cache_admin.cacheDepthCount(self)
                     if count == nil then
                         MessageBox.show{

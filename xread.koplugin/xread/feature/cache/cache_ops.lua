@@ -13,6 +13,7 @@ local ffiutil = require("ffi/util")
 local ProgressToast = require("xread.panels.progress_toast")
 local MessageBox = require("xread.panels.message_box")
 local Paths = require("xread.core.paths")
+local LocalUtil = require("xread.core.local_util")
 local guard = require("xread.feature.cache.guard")
 local M = {}
 function M.setup(env)
@@ -94,6 +95,10 @@ function M.setup(env)
         end)
     end
     function api.doCacheBook(self, book, count)
+        if LocalUtil.isLocalBook(book, SHARED.session:get("local_reading")) then
+            SHARED.services.feedback.showInfo(self, _("本地书籍已保存在服务器，无需重复缓存"))
+            return
+        end
         -- 未设置缓存章节数（50/100/全部 全取消）= 不缓存，先提示去首页设置
         local wanted = tonumber(count)
         if wanted == nil then wanted = SHARED.services.cache_admin.cacheDepthCount(self) end

@@ -11,6 +11,7 @@ CASE_ID="119_novel_paging_sweep"
 source "$(dirname "$0")/../lib/common.sh"
 
 case_begin "TC-119 小说分页全量"
+novel_src_start 7791
 
 emu_start "open" "novel_paging_sweep_unit"
 emu_wait_mark "novel_paging_sweep_unit" 300 || true
@@ -52,3 +53,4 @@ fi
 
 case_finish
 emu_stop
+novel_src_stop

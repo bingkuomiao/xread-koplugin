@@ -576,6 +576,12 @@ function M.setup(env)
             gap_bottom = 0,
             on_close = closeSelf,
         }
+        local co_open = SHARED.services.comic_open
+        local cur_book = SHARED.session:get("book")
+        if co_open and co_open.scheduleTrim and cur_book then
+            co_open.scheduleTrim(self, cur_book, tonumber(SHARED.session:get("index")) or 1, true)
+            Timer.fire("cache.quota_usage", 2.5, function() refreshUsageAsync() end, Timer.app_scope())
+        end
         Timer.next_tick(function() refreshUsageAsync() end, Timer.app_scope())
     end
 end
