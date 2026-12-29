@@ -191,9 +191,16 @@ function M.setup(env)
                 -- 节流去重：只保留一个待执行刷新，60s 内不重复拉。
                 local last = self._home_refresh_at or 0
                 if not self._home_refresh_pending and os.time() - last >= 60 then
+                    local refresh_epoch = {}
+                    self._home_refresh_epoch = refresh_epoch
                     self._home_refresh_pending = true
+                    if lscope and LC and type(LC.add_cleanup) == "function" then
+                        LC.add_cleanup(lscope, function()
+                            if self._home_refresh_epoch == refresh_epoch then self._home_refresh_pending = false end
+                        end)
+                    end
                     Timer.after(Timer.key_for(self, "home.refresh"), 1, function()
-                        self._home_refresh_pending = false
+                        if self._home_refresh_epoch == refresh_epoch then self._home_refresh_pending = false end
                         self._home_refresh_at = os.time()
                         if not SHARED.services.backend.isAuthEpoch(self, show_epoch) then return end
                         -- 用户可能已经点书或进书架了：别和开书/书架上的点击抢网络

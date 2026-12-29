@@ -215,6 +215,7 @@ function M.setup(env)
         if start_index < 1 then start_index = 1 end
         if type(chapters) ~= "table" or #chapters == 0 then return end
         if start_index > #chapters then start_index = #chapters end
+        local retry_key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(start_index); local rs = self._comic_retry; local retry_count = (type(rs) == "table" and rs.key == retry_key and (os.time() - (tonumber(rs.at) or 0) <= 5)) and (tonumber(rs.n) or 0) or 0
         local _ch = chapters[start_index]
         local _ct = _ch and (_ch.title or _ch.name)
         local _ch_label = tostring((_ct ~= nil and _ct ~= "") and _ct or start_index)
@@ -268,6 +269,15 @@ function M.setup(env)
             Plog.dlog("comic_open", "stale_drop where=%s index=%d reason=%s",
                 tostring(where), start_index, tostring(why or "left"))
         end
+        local function finish_attempt()
+            if self._comic_open_ctx ~= open_ctx then return end
+            self._comic_open_ctx = nil
+            local book_key = tostring(book.bookUrl or book.name or ""); local ob = SHARED.services.open_book
+            local key = book_key .. "#" .. tostring(start_index)
+            local rs2 = self._comic_retry; if type(rs2) == "table" and rs2.key == key then self._comic_retry = nil end
+            if ob and type(ob._finishOpenAttempt) == "function" and (self._open_chapter_inflight == key
+                or (self._opening_book and tostring(self._opening_book_key or "") == book_key)) then ob._finishOpenAttempt(self) end
+        end
         local function identityGood(path)
             return ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
                 _ch and (_ch.url or _ch.chapterUrl) or "", start_index)
@@ -278,35 +288,38 @@ function M.setup(env)
                 return
             end
             if not identityGood(path) then
-                Plog.dlogw("comic_open", "identity_bad_before_open index=%d", start_index)
-                guard(os.remove, path)
-                ComicCache.clearDone(path)
-                ComicCache.clearMan(path)
+                Plog.dlogw("comic_open", "identity_bad_before_open index=%d retry=%d", start_index, retry_count)
+                guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 guard(function() ComicPlate.close("identity_bad") end)
-                guard(function() MessageBox.toast(T(_("这一话的文件不完整，已重新排队下载")), 2.5) end)
-                Timer.next_tick(function()
+                local retry = retry_count < 1; if not retry then finish_attempt() end
+                guard(function() MessageBox.toast(T(retry and _("这一话的文件不完整，已重新排队下载") or _("这一话的文件不完整，请重新打开本话")), 2.5) end)
+                if retry then self._comic_retry = { key = retry_key, n = retry_count + 1, at = os.time() }; Timer.next_tick(function()
                     api.downloadAndOpen(self, book, chapters, start_index, after_open)
-                end, open_ctx.scope)
+                end, open_ctx.scope) end
                 return
             end
             local layout = buildLayout(path, start_index)
-            if not layout then
-                Plog.dlogw("comic_open", "layout_failed path=%s", tostring(path))
-            end
+            if not layout then Plog.dlogw("comic_open", "layout_failed path=%s", tostring(path)) end
             do
-                local pland = self._comic_prime_land
-                self._comic_prime_land = nil
-                if pland and SHARED.hooks:has("primeComicSidecar") then
-                    guard(function() SHARED.hooks:call("primeComicSidecar", path, start_index, pland) end)
-                end
+                local pland = self._comic_prime_land; self._comic_prime_land = nil
+                if pland and SHARED.hooks:has("primeComicSidecar") then guard(function() SHARED.hooks:call("primeComicSidecar", path, start_index, pland) end) end
             end
-SHARED.session:set("book", book); SHARED.session:set("chapters", chapters); SHARED.session:set("index", start_index)
+if not ComicCache.packOk(path) then
+                Plog.dlogw("comic_open", "bad_pack index=%d retry=%d", start_index, retry_count)
+                guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
+                guard(function() ComicPlate.close("pack_failed") end)
+                local retry = retry_count < 1; if not retry then finish_attempt() end
+                guard(function() MessageBox.toast(T(retry and _("这一话的文件不完整，已重新排队下载") or _("这一话的文件不完整，请重新打开本话")), 2.5) end)
+                if retry then self._comic_retry = { key = retry_key, n = retry_count + 1, at = os.time() }; Timer.next_tick(function()
+                    api.downloadAndOpen(self, book, chapters, start_index, after_open)
+                end, open_ctx.scope) end
+                return
+            end
+            SHARED.session:set("book", book); SHARED.session:set("chapters", chapters); SHARED.session:set("index", start_index)
             SHARED.session:set("is_comic", true)
             SHARED.session:set("comic_layout", layout)
             markComicBook(book)
-            guard(function()
-                ComicReadIndex.set(Paths.bookDir(), bookCacheStem(book), start_index)
-            end)
+            guard(function() ComicReadIndex.set(Paths.bookDir(), bookCacheStem(book), start_index) end)
             local first_ch, last_ch = start_index, start_index
             if layout then
                 first_ch, last_ch = ComicLayout.chapterRange(layout)
@@ -316,8 +329,7 @@ SHARED.session:set("doc_first", start_index); SHARED.session:set("doc_last", sta
             end
 SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(path))
             SHARED.session:set("file_last", last_ch)
-            Plog.dlog("comic_open", "layout=%s bytes=%d doc=%d..%d",
-                ComicLayout.describe(layout), tonumber(SHARED.session:get("txt_size")) or 0, first_ch, last_ch)
+            Plog.dlog("comic_open", "layout=%s bytes=%d doc=%d..%d", ComicLayout.describe(layout), tonumber(SHARED.session:get("txt_size")) or 0, first_ch, last_ch)
             Timer.fire("cache.comic", 0.5, function()
                 local book_url = book.bookUrl or book.name
                 local zero = math.max(0, start_index - 1)
@@ -333,10 +345,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
             end, open_ctx.scope)
             api.prefetchChapters(self, book, chapters, last_ch + 1, batch)
             local prev_to = math.min(1, start_index - 1)
-            if prev_to >= 1 then
-                api.prefetchChapters(self, book, chapters,
-                    math.max(1, start_index - prev_to), prev_to)
-            end
+            if prev_to >= 1 then api.prefetchChapters(self, book, chapters, math.max(1, start_index - prev_to), prev_to) end
             do
                 local ranges = { { last_ch + 1, math.min(last_ch + batch, #chapters) } }
                 if prev_to >= 1 then
@@ -345,21 +354,9 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 trim_queue(SHARED, SHARED.tasks:get("_comic_job"), math.max(0, batch), start_index, ranges)
             end
             api.extendIfNeeded(self, book, chapters, start_index, 0)
-            if not ComicCache.packOk(path) then
-                Plog.dlogw("comic_open", "bad_pack index=%d", start_index)
-                guard(os.remove, path)
-                ComicCache.clearDone(path)
-                ComicCache.clearMan(path)
-                guard(function() ComicPlate.close("pack_failed") end)
-                guard(function()
-                    MessageBox.toast(T(_("这一话的文件不完整，已重新排队下载")), 2.5)
-                end)
-                return
-            end
             SHARED.services.open_html.open(self, path, after_open)
-            if type(Footer.scheduleComicFooterPaint) == "function" then
-                guard(function() Footer.scheduleComicFooterPaint(self, "comic_open") end)
-            end
+            finish_attempt()
+            if type(Footer.scheduleComicFooterPaint) == "function" then guard(function() Footer.scheduleComicFooterPaint(self, "comic_open") end) end
         end
         if ComicCache.packOk(path) and identityGood(path) then
             Plog.dlog("comic_open", "hit=local skip_download id=ok")
@@ -425,6 +422,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     body = _("当前话没有下载到图片")
                 end
                 guard(function() ComicPlate.close("pack_failed") end)
+                finish_attempt()
                 SHARED.services.feedback.showInfo(self, { title = _("漫画加载失败"), msg = body, note = hint })
                 return
             end

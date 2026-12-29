@@ -97,7 +97,7 @@ need("if api.backendAddress(self) ~= addr then return end" in bk, "refreshConnSt
 need("function api.pushConnStatus(self, ready, text)" in bk, "缺少 pushConnStatus 唯一写入口")
 
 fh = read("feature/feature_home") + read("feature/home_sync")
-need("local function loginAsync(plugin, address, username, password, cb)" in fh, "缺少子进程异步登录入口")
+need("local function loginAsync(plugin, address, username, password, cb, opts)" in fh, "缺少子进程异步登录入口")
 need('SHARED.hooks:register("loginAsync", "feature_home", loginAsync)' in fh, "异步登录未挂到 SHARED")
 need("local function fetchShelfAsync(plugin, cb)" in fh, "fetchShelfAsync 签名被破坏")
 need(fh.count("client:reorderBooks(urls)") == 1, "静默排序仍有 UI 线程同步兜底")

@@ -132,6 +132,8 @@ api._cancelOpenBook = function(self)
     self._open_gen = (self._open_gen or 0) + 1; self._open_generation = (self._open_generation or 0) + 1
     self._open_chapter_inflight = nil
     self._prefetch_chapter_key, self._prefetch_chapter_at = nil, 0
+    local L = D.Lifecycle
+    if L and type(L.close_key) == "function" then L.close_key("book", "cancel_open") end
     guard(function() ProgressToast.close_if("open_book") end)
     guard(function() ComicPlate.close("cancel_open") end)
     local home = self._home_view
@@ -212,6 +214,9 @@ api.openBook = function(self, book, opts)
     local L = D.Lifecycle
     if self._opening_book then
         L.close_key("book", "open_book_replace")
+        guard(function()
+            if SHARED.services.backend.cancelLogin then SHARED.services.backend.cancelLogin(self) end
+        end)
         self._opening_book, self._open_cloud_gate = false, nil
         guard(function() ProgressToast.close_if("open_book") end)
     end

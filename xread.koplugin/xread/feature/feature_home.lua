@@ -87,7 +87,7 @@ function M.setup(env)
         Repaint.cancel("home.rebuild")
         api.rebuildHomeNow(self)
     end
-    local function loginAsync(plugin, address, username, password, cb) return HomeSync.loginAsync(plugin, address, username, password, cb) end
+    local function loginAsync(plugin, address, username, password, cb, opts) return HomeSync.loginAsync(plugin, address, username, password, cb, opts) end
     SHARED.hooks:register("loginAsync", "feature_home", loginAsync)
     local function fetchShelfAsync(plugin, cb) return HomeSync.fetchShelfAsync(plugin, cb) end
     SHARED.hooks:register("fetchShelfAsync", "feature_home", fetchShelfAsync)
@@ -412,13 +412,15 @@ function M.setup(env)
                 self._home_update_pending = true
                 if Autotest.enabled() then Autotest.log("refresh_tap") end
                 Err.safe("misc", "home.activity.set", nil, function() ActivityStatus.set(_("更新中")) end)
-                local function done()
-                    self._home_update_pending = nil
-                    Err.safe("misc", "home.activity.clear", nil, function() ActivityStatus.clear() end)
-                end
+                local function done() self._home_update_pending = nil; Err.safe("misc", "home.activity.clear", nil, function() ActivityStatus.clear() end) end
+                local LC = SHARED.services.lifecycle
+                local lscope = LC and type(LC.current) == "function" and LC.current("home") or nil
+                if lscope and type(LC.add_cleanup) == "function" then LC.add_cleanup(lscope, function() if self._home_update_pending then done() end end) end
                 local started = SHARED.services.backend.withBackend(self, function()
+                    if lscope and LC and type(LC.alive) == "function" and not LC.alive(lscope) then done() return end
                     SHARED.services.backend.ensureLoginAsync(self, function(ok_login) if not ok_login then done() return end; fetchShelfAsync(self, function(ok, books)
                         Err.safe("misc", "home.update.cb", nil, function()
+                            if not ok and books == "left_scope" then return end
                             if ok and type(books) == "table" and #books > 0 then
                                 Safe.safe(function()
                                     local local_books = self.meta_cache:getShelf(nil)

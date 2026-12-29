@@ -21,10 +21,10 @@ home_sync = read("feature/home_sync")
 watches = re.findall(r"Subproc\.watch\(pid,\s*\{\s*scope\s*=\s*scope", home_sync)
 assert len(watches) == 4, f"home_sync 仍有未绑定 scope 的 watch: {len(watches)}"
 for token in ("local function home_scope()", "type(LC.add_cleanup) == \"function\"", "_silent_order_running = false",
-              "local done = false", "local scope = bind_home_cleanup(plugin, function() done = true end)",
+              "local done = false", "local scope, LC = task_scope(opts.scope)", "type(opts.on_scope_cancel) == \"function\"",
               "os.remove(ppath)", "_sync_home_pending = nil", "ProgressToast.close()"):
     assert token in home_sync, f"home_sync 缺少关闭清理标记: {token}"
-assert home_sync.count("bind_home_cleanup(") >= 3, "home_sync 清理绑定缺失"
+assert home_sync.count("bind_home_cleanup(") >= 2 and home_sync.count("task_scope(") >= 3, "home_sync 清理绑定缺失"
 
 book = read("session/open_book")
 for token in ("local function startCloudProgressFetch(plugin, scope)", "L.add_cleanup(scope, function()",
@@ -115,6 +115,9 @@ local HS = require("xread.feature.home_sync").setup{
 }
 SHARED.services.backend.withBackend = function(_, fn) fn(); return true end
 SHARED.services.backend.ensureLogin = function() return true end
+SHARED.services.backend.ensureLoginAsync = function(_, cb) cb(true) end
+SHARED.services.backend.currentAuthEpoch = function() return 1 end
+SHARED.services.backend.isAuthEpoch = function(_, ep) return ep == 1 end
 
 -- 1) 静默排序：关闭 home scope 后运行标记复位，子进程取消清理执行
 local scope = L.open("home", "home")

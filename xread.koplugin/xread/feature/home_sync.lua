@@ -10,24 +10,26 @@ end
 local function norm_time(v) v = tonumber(v) or 0; return (v > 0 and v < 1e12) and v * 1000 or v end
 local function now_ms() return os.time() * 1000 end
 local function home_scope()
-    local LC = SHARED and SHARED.services and SHARED.services.lifecycle
-    if not LC or type(LC.current) ~= "function" then return nil end
+    local LC = SHARED and SHARED.services and SHARED.services.lifecycle; if not LC or type(LC.current) ~= "function" then return nil end
     local scope = LC.current("home"); if scope and (type(LC.alive) ~= "function" or LC.alive(scope)) then return scope, LC end
 end
 local function bind_home_cleanup(_, fn)
     local scope, LC = home_scope(); if scope and type(LC.add_cleanup) == "function" then LC.add_cleanup(scope, fn) end; return scope
 end
+local function task_scope(preferred)
+    local LC = SHARED and SHARED.services and SHARED.services.lifecycle; if not LC then return nil, nil end
+    if preferred ~= nil then return type(LC.resolve) == "function" and LC.resolve(preferred) or nil, LC end
+    local s, lc = home_scope(); if s then return s, lc end
+    local app = type(LC.app) == "function" and LC.app() or nil
+    if app and (type(LC.alive) ~= "function" or LC.alive(app)) then return app, LC end
+    return nil, LC
+end
 local function cloneClientForChild(src)
     if type(src) ~= "table" then return nil end
     local c = {}
-    for k, v in pairs(src) do
-        if type(v) ~= "function" and k ~= "auth_sink" and k ~= "_reauthorizing" then
-            c[k] = v
-        end
-    end
+    for k, v in pairs(src) do if type(v) ~= "function" and k ~= "auth_sink" and k ~= "_reauthorizing" then c[k] = v end end
     c.auth_sink = nil
-    local mt = getmetatable(src)
-    if mt then setmetatable(c, mt) end
+    local mt = getmetatable(src); if mt then setmetatable(c, mt) end
     return c
 end
 local function orderUrls(books)
@@ -53,11 +55,15 @@ local function runSilentOrderSync(self)
     if not (client and client.accessToken) then return end
     local urls = orderUrls(meta:getShelf(nil))
     if #urls == 0 then meta:clearOrderDirty() return end
+    local scope, LC = task_scope()
+    if LC and not scope then return end
     self._silent_order_running = true
     self._silent_order_again = false
     logger.info("xread silent_order start n=" .. tostring(#urls))
     local path = Subproc.tmpPath("order", "json")
-    local scope = bind_home_cleanup(self, function() self._silent_order_running = false end)
+    if scope and LC and type(LC.add_cleanup) == "function" then
+        LC.add_cleanup(scope, function() self._silent_order_running = false end)
+    end
     local function finish(ok, data)
         self._scheduleIdle("home.silent_order_apply", function()
         self._silent_order_running = false
@@ -136,10 +142,7 @@ local function syncRemoteOrder(client, remote, local_books)
         end
     end
     if #local_order == 0 or #local_order ~= #remote_order then return false, nil end
-    local same = true
-    for i = 1, #remote_order do
-        if local_order[i] ~= remote_order[i] then same = false break end
-    end
+    local same = true; for i = 1, #remote_order do if local_order[i] ~= remote_order[i] then same = false break end end
     if same then return false, nil end
     local ok_ord, ord = Err.safe("misc", "home.sync.order", nil,
         function() return client:reorderBooks(local_order) end)
@@ -148,13 +151,20 @@ local function syncRemoteOrder(client, remote, local_books)
     end
     return false, nil
 end
-local function loginAsync(plugin, address, username, password, cb)
+local function loginAsync(plugin, address, username, password, cb, opts)
+    opts = opts or {}
     local done = false
-    local scope = bind_home_cleanup(plugin, function() done = true end)
+    local scope, LC = task_scope(opts.scope)
     local function finish(ok, data)
-        if done then return end
-        done = true
+        if done then return end; done = true
         Err.safe("misc", "home.login.cb", nil, function() cb(ok, data) end)
+    end
+    if LC and not scope then finish(false, "已取消登录") return end
+    if scope and LC and type(LC.add_cleanup) == "function" then
+        LC.add_cleanup(scope, function()
+            if done then return end; done = true
+            if type(opts.on_scope_cancel) == "function" then Err.safe("misc", "home.login.scope_cancel", nil, opts.on_scope_cancel, "scope_cancelled") end
+        end)
     end
     local path = Subproc.tmpPath("login", "json")
     local pid = Subproc.start{ path = path, log_tag = "home.login", child = function()
@@ -169,20 +179,20 @@ local function loginAsync(plugin, address, username, password, cb)
         end)
         local text
         if ok and type(res) == "table" then
-            local ok_enc, enc = Err.safe("misc", "home.login.enc", nil,
-                function() return Json.encode({ ok = true, token = res.token,
-                    secureKey = res.secureKey, userNS = res.userNS }) end)
+            local ok_enc, enc = Err.safe("misc", "home.login.enc", nil, function() return Json.encode({ ok = true, token = res.token, secureKey = res.secureKey, userNS = res.userNS }) end)
             text = ok_enc and enc or '{"ok":false,"err":"encode"}'
         else
             local why = tostring(err_text or res or "登录失败"):gsub("[\r\n]+", " ")
-            local ok_enc, enc = Err.safe("misc", "home.login.err", nil,
-                function() return Json.encode({ ok = false, err = why }) end)
+            local ok_enc, enc = Err.safe("misc", "home.login.err", nil, function() return Json.encode({ ok = false, err = why }) end)
             text = ok_enc and enc or '{"ok":false,"err":"login"}'
         end
         Subproc.writeAtomic(path, text)
     end }
     if not pid then
-        SHARED.services.lifecycle.next_tick(function() finish(false, "无法启动登录进程") end, lifecycle.app())
+        local lc = SHARED and SHARED.services and SHARED.services.lifecycle; local tick = lc and lc.next_tick
+        if type(tick) == "function" then
+            tick(function() finish(false, "无法启动登录进程") end, scope or (lc.app and lc.app()) or (lc.current and lc.current("app")))
+        else finish(false, "无法启动登录进程") end
         return
     end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 13,
@@ -200,11 +210,14 @@ local function loginAsync(plugin, address, username, password, cb)
 end
 local function fetchShelfAsync(plugin, cb)
     local client = plugin.client
-    local scope = home_scope()
+    local scope, LC = task_scope()
     local path = Subproc.tmpPath("shelf", "json")
+    local delivered = false
     local function deliver(ok, books)
+        if delivered then return end; delivered = true
         Err.safe("misc", "home.shelf.cb", nil, function() cb(ok, books) end)
     end
+    if LC and not scope then deliver(false, "无可用作用域") return end
     local pid = Subproc.start{ path = path, log_tag = "home.shelf", child = function()
         local ok, books = Err.safe("misc", "home.shelf.load", nil, function()
             local c = cloneClientForChild(client)
@@ -213,21 +226,22 @@ local function fetchShelfAsync(plugin, cb)
         end)
         local text = '{"ok":false}'
         if ok and type(books) == "table" then
-            local ok_enc, enc = Err.safe("misc", "home.shelf.enc", nil,
-                function() return Json.encode({ ok = true, books = books }) end)
+            local ok_enc, enc = Err.safe("misc", "home.shelf.enc", nil, function() return Json.encode({ ok = true, books = books }) end)
             if ok_enc then text = enc end
         end
         Subproc.writeAtomic(path, text)
     end }
     if not pid then
-        SHARED.services.lifecycle.next_tick(function() deliver(false, "无法启动请求进程") end, lifecycle.app())
+        local lc = LC or (SHARED and SHARED.services and SHARED.services.lifecycle); local tick = lc and lc.next_tick
+        if type(tick) == "function" then tick(function() deliver(false, "无法启动请求进程") end, scope or (lc.app and lc.app()) or (lc.current and lc.current("app")))
+        else deliver(false, "无法启动请求进程") end
         return
     end
+    if scope and LC and type(LC.add_cleanup) == "function" then LC.add_cleanup(scope, function() deliver(false, "left_scope") end) end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 15,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",
         on_result = function(text)
-            local okd, res = Err.safe("misc", "home.shelf.dec", nil,
-                function() return Json.decode(text) end)
+            local okd, res = Err.safe("misc", "home.shelf.dec", nil, function() return Json.decode(text) end)
             if okd and type(res) == "table" and res.ok then deliver(true, res.books)
             else deliver(false, type(res) == "table" and res.reason or "decode") end
         end,
@@ -335,14 +349,8 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
         end
         show(first); show(last)
     end
-    local function deliver(res)
-        Safe.safe(function() os.remove(ppath) end)
-        Err.safe("misc", "home.sync.cb", nil, function() cb(res) end)
-    end
-    if not pid then
-        deliver({ ok = false, why = "无法启动同步进程" })
-        return
-    end
+    local function deliver(res) Safe.safe(function() os.remove(ppath) end); Err.safe("misc", "home.sync.cb", nil, function() cb(res) end) end
+    if not pid then deliver({ ok = false, why = "无法启动同步进程" }) return end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 90,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",
         on_poll = function() flush_progress(); return true end,
@@ -355,22 +363,18 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
 end
 -- 首页「同步」：把插件本地记录的书籍进度推到后端。
 local function syncProgressFromHome(self, opts)
-    local api = SHARED.services.home
-    if self._sync_home_pending then return end
-    self._sync_home_pending = true
+    local api = SHARED.services.home; if self._sync_home_pending then return end; self._sync_home_pending = true
     local no_push = type(opts) == "table" and opts.no_push == true
     local function finish_sync() self._sync_home_pending = nil end
     local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
+    local LC = SHARED and SHARED.services and SHARED.services.lifecycle
     local scope = bind_home_cleanup(self, function() finish_sync(); Safe.safe(function() ProgressToast.close() end) end)
-    local accepted = SHARED.services.backend.withBackend(self, function()
-        if not SHARED.services.backend.ensureLogin(self) then finish_sync() return end
+    local function scope_alive() return not LC or (scope ~= nil and (type(LC.alive) ~= "function" or LC.alive(scope))) end
+    if not scope_alive() then finish_sync() return end
+    local function run_sync()
         local local_books = self.meta_cache:getShelf(nil) or {}
         local n_local = #local_books
-        if n_local > 0 then
-            Safe.safe(function()
-                ProgressToast.show(T(_("正在同步 %1/%2"), "0", tostring(n_local)), { ack = true })
-            end)
-        end
+        if n_local > 0 then Safe.safe(function() ProgressToast.show(T(_("正在同步 %1/%2"), "0", tostring(n_local)), { ack = true }) end) end
         syncProgressAsync(self, local_books, no_push, function(res)
             finish_sync()
             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then
@@ -381,38 +385,32 @@ local function syncProgressFromHome(self, opts)
                 Err.safe("misc", "home.toast.close", nil, function() ProgressToast.close() end)
                 if Autotest.enabled() then Autotest.log("sync_progress_closed=1") end
                 if type(res) ~= "table" or not res.ok then
-                    SHARED.services.backend.showBackendIssue(self, {
-                        title = _("同步失败"), msg = _("这次没同步成功"), note = _("缓存书架仍可阅读。"),
-                    })
+                    SHARED.services.backend.showBackendIssue(self, { title = _("同步失败"), msg = _("这次没同步成功"), note = _("缓存书架仍可阅读。") })
                     return
                 end
                 local remote = res.remote
                 local bumped = res.bumped or {}
-                for _, b in ipairs(local_books) do
-                    local nt = bumped[tostring(b.bookUrl or b.name or "")]
-                    if nt then b.durChapterTime = nt end
-                end
-                if type(remote) == "table" and #remote > 0 then
-                    Safe.safe(function()
-                        self.meta_cache:clearOrderDirty()
-                        local merged = self.meta_cache:mergeShelf(remote, local_books) or remote
-                        self.meta_cache:putShelf(merged)
-                    end)
-                end
+                for _, b in ipairs(local_books) do local nt = bumped[tostring(b.bookUrl or b.name or "")]; if nt then b.durChapterTime = nt end end
+                if type(remote) == "table" and #remote > 0 then Safe.safe(function()
+                    self.meta_cache:clearOrderDirty(); local merged = self.meta_cache:mergeShelf(remote, local_books) or remote; self.meta_cache:putShelf(merged)
+                end) end
                 local pushed, failed = tonumber(res.pushed) or 0, tonumber(res.failed) or 0
-                if failed > 0 then
-                    SHARED.services.feedback.showInfo(self, T(_("同步失败 %1 本"), tostring(failed)))
+                if failed > 0 then SHARED.services.feedback.showInfo(self, T(_("同步失败 %1 本"), tostring(failed)))
                 else
                     if pushed > 0 then logger.info("xread synced", pushed, "book progress entries") end
-                    if Autotest.enabled() then
-                        Autotest.logf("sync_home pushed=%d skipped_old=%d", pushed, tonumber(res.skipped_old) or 0)
-                    end
+                    if Autotest.enabled() then Autotest.logf("sync_home pushed=%d skipped_old=%d", pushed, tonumber(res.skipped_old) or 0) end
                     if pushed > 0 then MessageBox.toast(T(_("已同步 %1 本"), tostring(pushed)), 3) end
                 end
                 Repaint.debounce("home.sync.refresh", 0.01, function()
                     Err.safe("misc", "home.refresh2", nil, function() api.refreshHomeIfOpen(self) end) end)
             end)
         end, scope)
+    end
+    local accepted = SHARED.services.backend.withBackend(self, function()
+        if not scope_alive() then finish_sync() return end
+        SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
+            if not ok_login or not scope_alive() then finish_sync() return end; run_sync()
+        end)
     end, { on_fail = finish_sync })
     if not accepted then finish_sync() end
 end

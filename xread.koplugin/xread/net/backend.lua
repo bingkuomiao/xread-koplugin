@@ -533,13 +533,16 @@ function api.ensureLoginAsync(self, on_done, opts)
                 msg = msg, note = hint })
         end
     end
+    local function cancel_pending()
+        if self._login_seq ~= login_seq then return end; self._login_running = false; self._login_cancel = nil
+        local list = self._login_pending or {}; self._login_pending = {}
+        for _i, fn in ipairs(list) do Safe.safe(fn, false, "已取消登录") end
+    end
     local login_async = SHARED and SHARED.hooks and SHARED.hooks:get("loginAsync")
     if type(login_async) == "function" then
-        login_async(self, address, user, pass, function(ok, data_or_err)
-            finish(ok, data_or_err)
-        end)
-        self._login_cancel = opts.on_cancel
-        return true
+        login_async(self, address, user, pass, function(ok, data_or_err) finish(ok, data_or_err) end,
+            { scope = opts.scope, timeout = opts.timeout, on_scope_cancel = cancel_pending })
+        self._login_cancel = opts.on_cancel; return true
     end
     local task = api.clientTask(self, "backend.login", function(c)
         local r = c:login(user, pass)
@@ -588,8 +591,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
     api.clearBackendDown(self)
     api.pushConnStatus(self, nil)
     Safe.safe(function() api._clearAuthState(self) end)
-    local shelf_needs_clear = username ~= tostring(old_username or "")
-        or address ~= tostring(old_address or "")
+    local shelf_needs_clear = username ~= tostring(old_username or "") or address ~= tostring(old_address or "")
     local function still_current()
         if self._auth_seq ~= seq then return false end
         if tostring(self.client.address or "") ~= address then return false end
@@ -598,8 +600,10 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         if tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "") ~= password then return false end
         return true
     end
-    local function clearSwitching()
-        if self._auth_seq == seq then self._auth_switching = nil end
+    local function clearSwitching(cancelled)
+        if self._auth_seq ~= seq then return end
+        self._auth_switching = nil
+        if cancelled == "scope_cancelled" then self._auth_invalid = true; api.pushConnStatus(self, false, _("未登录")) end
     end
     local function doLogin()
         if not still_current() then return end
@@ -608,6 +612,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             if not still_current() then return end
             if not ok then
                 local err_s = tostring(data_or_err or "")
+                if err_s == "已取消登录" then clearSwitching("scope_cancelled") return end
                 local body, hint = readable_error_parts(err_s)
                 body = strip_error_prefix(body)
                 if login_error_is_auth_failure(err_s) then
@@ -639,9 +644,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             end
             local data = type(data_or_err) == "table" and data_or_err or {}
             self._auth_invalid = nil
-            self.client.accessToken = data.token or data.accessToken
-            self.client.secureKey = data.secureKey
-            self.client.userNS = data.userNS
+            self.client.accessToken = data.token or data.accessToken; self.client.secureKey = data.secureKey; self.client.userNS = data.userNS
             self._token_addr, self._token_user = address, username
             Safe.safe(function() api._persistAuthState(self) end)
             clearSwitching()
@@ -651,10 +654,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             if shelf_needs_clear then
                 reset_account_cache(self, SHARED)
                 local home = SHARED.services.home
-                if home and home.showEmptyHome and home.liveView and home.liveView(self)
-                    and not self._opening_book and not SHARED.session:get("open_path") then
-                    Safe.safe(function() home.showEmptyHome(self) end)
-                end
+                if home and home.showEmptyHome and home.liveView and home.liveView(self) and not self._opening_book and not SHARED.session:get("open_path") then Safe.safe(function() home.showEmptyHome(self) end) end
             end
             Timer.fire("net", 0.35, function()
                 if not still_current() then return end
@@ -680,8 +680,9 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             return
         end
         local LC = SHARED.services and SHARED.services.lifecycle; local hscope = LC and LC.current and LC.current("home")
-        if hscope and type(LC.add_cleanup) == "function" then LC.add_cleanup(hscope, clearSwitching) end
-        login_async(self, address, username, password, on_login)
+        local lscope = LC and ((type(LC.app) == "function" and LC.app()) or hscope) or nil
+        if hscope and type(LC.add_cleanup) == "function" and lscope == hscope then LC.add_cleanup(hscope, clearSwitching) end
+        login_async(self, address, username, password, on_login, { scope = lscope, on_scope_cancel = clearSwitching })
     end
     if defer_login then
         Timer.fire("net", 0.3, function() Safe.safe(doLogin) end, Timer.app_scope())
