@@ -138,7 +138,10 @@ check('if self._health_ok ~= true and not self._conn_pending then' in bk,
 
 acct = read('menus/account')
 check('Shared.services.backend.flushConnStatus(self, "account_page")' in acct, '账号页关闭未补推顶栏状态')
-check('api.refreshConnStatus(self, "login_fail")' in bk, '登录失败未区分「密码错」与「连不上」')
+check('self._auth_invalid = true' in bk and 'api.pushConnStatus(self, false, _("未登录"))' in bk,
+      '登录失败未标记认证失效并显示未登录')
+check('strip_error_prefix' in bk and 'local function strip_error_prefix' in bk,
+      '登录失败详情缺少前缀清洗函数定义')
 check(bk.index('api.pushConnStatus(self, true)') < bk.index('Timer.fire("net", 0.35'),
       '登录成功未立刻写「已连接」（要等书架回填才变）')
 

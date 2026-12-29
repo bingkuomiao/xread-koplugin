@@ -486,7 +486,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
             chapter_label = chapterLabel(),
             location_label = posLabel(chapters, index, total, SHARED.session:get("is_comic")),
             progress_label = tostring(percent) .. "%",
-            wifi_callback = function() WifiInfo.show() end,
+            wifi_callback = function() end,
             sync_label = health_text,
             sync_callback = function() SHARED.services.reading_ops.syncProgress(self) end,
             home_callback = go_home,

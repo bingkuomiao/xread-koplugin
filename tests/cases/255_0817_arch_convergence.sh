@@ -22,7 +22,8 @@ assert "MiuiHome" not in upd, "update 仍残留 MiuiHome 引用"
 
 home = read("home/home_screen")
 assert 'xread.panels.wifi_info' not in home, "home_screen 仍直接 require panels.wifi_info"
-assert "env.Ctx.WifiInfo.show()" in home, "home_screen 未经 Ctx 注入获取 WifiInfo"
+assert "env.Ctx.WifiInfo.show()" not in home, "0.8.128 起首页 Wi-Fi 图标不应再弹窗"
+assert "on_wifi = function() end" in home, "首页 Wi-Fi 图标点击应无动作"
 
 main = read("main")
 assert 'WifiInfo = require("xread.panels.wifi_info")' in main, "组合根 main 未注入 WifiInfo"

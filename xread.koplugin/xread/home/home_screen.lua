@@ -118,6 +118,32 @@ function M.setup(env)
         end
         return ok_section ~= false and ok_hero ~= false
     end
+    -- 首页/正文共用昵称口径：设置里的昵称优先，其次登录账号名，最后兜底「书友」。
+    api.accountDisplayName = function(self)
+        local username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
+        local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
+        if nickname == "" then nickname = username end
+        if nickname == "" then nickname = _("书友") end
+        return nickname
+    end
+    -- 0.8.128：账号管理/设置保存昵称或账号名后只原地改顶栏文字，不再依赖首页整页重建；
+    -- 弹层关闭瞬间重建可能被节流/刷新链路跳过，导致首页仍显示旧账号名。
+    api.refreshHomeAccountName = function(self)
+        local view = api.liveView(self) or self._home_view or SHARED.runtime:get("home_view")
+        if view and not view._miu_closed and type(view.updateHeader) == "function" then
+            local ok, done = Safe.safe(function()
+                return view:updateHeader({ account_name = api.accountDisplayName(self) })
+            end)
+            if ok and done == true then return true end
+        end
+        if type(MiuiHome.update_header) == "function" then
+            local ok, done = Safe.safe(function()
+                return MiuiHome.update_header({ account_name = api.accountDisplayName(self) })
+            end)
+            if ok and done == true then return true end
+        end
+        return false
+    end
     api.showHome = function(self, page, refresh_mode)
         local LC = SHARED.services.lifecycle
         local lscope = LC and LC.acquire("home", "home")
@@ -310,16 +336,12 @@ function M.setup(env)
         end
         week_stats = _week_stats_cache or {}
         seg("week_stats")
-        local username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
-        -- 首页显示昵称：设置里的昵称优先，其次登录账号名，最后兜底「书友」
-        local nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or "")
-        if nickname == "" then nickname = username end
-        if nickname == "" then nickname = _("书友") end
+        local nickname = api.accountDisplayName(self)
         -- 顶部连接状态：沿用已知状态；只有从未探测过才先显示「连接中」，随后由 health 检查纠正。
         local sync_ready = self._health_ok
-        local sync_text = ActivityStatus.statusText(sync_ready)
+        local sync_text = self._auth_invalid and _("未登录") or ActivityStatus.statusText(sync_ready)
         -- 同步状态通道的联通标志：此后若有后台操作，「已断开/连接中」会优先于「×中」显示。
-        Safe.safe(function() ActivityStatus.setQuiet(sync_text, sync_ready) end)
+        Safe.safe(function() ActivityStatus.setQuiet(sync_text, sync_ready and not self._auth_invalid) end)
         local now_time = os.date("%H:%M")
         local dev_status = ActivityStatus.device_status()
         local opts = {
@@ -368,9 +390,9 @@ function M.setup(env)
             on_menu = function() SHARED.services.menu_entries.showMorePanel(self) end,
             -- 点左上角「阅读X」标题呼出 KOReader 菜单（首页/书架/阅读记录…入口所在）
             on_header_title = function() SHARED.services.home.openReaderMenuFromHome(self) end,
-            -- 点昵称区域 → 账号管理；点 Wi-Fi 图标 → Wi-Fi 信息弹窗；点连接状态 → 地址管理
+            -- 点昵称区域 → 账号管理；点 Wi-Fi 图标不弹窗；点连接状态 → 地址管理
             on_account = function() SHARED.services.menu_entries.showAccountManage(self) end,
-            on_wifi = function() env.Ctx.WifiInfo.show() end,
+            on_wifi = function() end,
             on_sync = function() SHARED.services.server.showServerManage(self) end,
         }
         opts._lifecycle_scope = lscope

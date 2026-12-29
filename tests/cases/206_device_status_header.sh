@@ -40,14 +40,17 @@ assert "self.opts.wifi_text" not in layout, "首页 header 仍在顶栏渲染 SS
 home = read("home/home_screen")
 assert "wifi_text = dev_status.wifi_text" not in home, "首页初始 opts 仍带 wifi_text（SSID 不该进顶栏）"
 assert "battery_text = dev_status.battery_text" in home, "首页初始 opts 未带 battery_text"
-assert "on_wifi = function() env.Ctx.WifiInfo.show() end" in home, "首页 Wi-Fi 图标没有接到信息弹窗"
+assert "on_wifi = function() end" in home, "首页 Wi-Fi 图标仍可点击弹窗（0.8.128 起不弹窗）"
+assert "env.Ctx.WifiInfo.show()" not in home, "首页仍残留 Wi-Fi 信息弹窗入口"
 ticker = read("home/home_ticker")
 assert "ActivityStatus.device_status()" in ticker and "updateHeader(patch)" in ticker, "首页心跳未刷新电量"
 assert "patch.wifi_text" not in ticker, "首页心跳仍在按 SSID 重排顶栏"
 
 rt = read("reader/reader_toolbar_ui")
 assert "dev_status.battery_text" in rt, "正文顶栏未用真实电量"
-assert "wifi_callback = function() WifiInfo.show() end" in rt, "正文 Wi-Fi 图标没有接到信息弹窗"
+qp = read("reader/quick_panel")
+assert "wifi_callback = function() end" in qp, "正文 Wi-Fi 图标仍可点击弹窗（0.8.128 起不弹窗）"
+assert "WifiInfo.show()" not in qp, "正文仍残留 Wi-Fi 信息弹窗入口"
 assert "wifi_label" not in rt, "正文顶栏仍传 wifi_label（SSID 不该进顶栏）"
 toolbar = read("uikit/reader_toolbar") + read("uikit/reader_toolbar_content")
 assert 'label = header.wifi_label' not in toolbar, "正文顶栏仍在显示 Wi-Fi 名称"

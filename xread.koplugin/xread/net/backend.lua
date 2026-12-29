@@ -7,6 +7,11 @@ local UIManager = require("ui/uimanager")
 local Trapper = require("ui/trapper")
 local Autotest = require("xread.core.autotest")
 local M, Repaint, ProgressToast = {}
+-- 0.8.128：失败详情去掉客户端拼接的「登录失败:」前缀，避免错误卡正文重复。
+local function strip_error_prefix(text)
+    local s = tostring(text or "")
+    return (s:gsub("^%s*登录失败%s*[:：]%s*", ""))
+end
 function M.set_ui(d) Repaint, ProgressToast = (d and d.repaint) or Repaint, (d and d.progress_toast) or ProgressToast end
 function M.setup(env)
     local XRead = env.XRead; local api = {}
@@ -92,7 +97,11 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
         self._local_net_down = local_down
         if ok then
             api.clearBackendDown(self)
-            api.pushConnStatus(self, true)
+            if self._auth_invalid then
+                api.pushConnStatus(self, false, _("未登录"))
+            else
+                api.pushConnStatus(self, true)
+            end
         elseif not keep_connecting then
             if local_down then
                 api.pushConnStatus(self, false, local_off_text())
@@ -111,6 +120,10 @@ end
 function api.flushConnStatus(self, reason)
     if ActivityStatus and ActivityStatus.refresh then
         Safe.safe(ActivityStatus.refresh)
+    end
+    if self._auth_invalid then
+        api.pushConnStatus(self, false, _("未登录"))
+        return
     end
     if self._health_ok ~= true and not self._conn_pending then
         api.refreshConnStatus(self, reason or "page_close")
@@ -343,6 +356,7 @@ function api.ensureLogin(self)
     end
     self._token_addr = address
     self._token_user = tostring(user)
+    self._auth_invalid = nil
     return true
 end
 api.asyncStats = { n = 0, max_ms = 0, total_ms = 0 }
@@ -417,14 +431,20 @@ function api.ensureLoginAsync(self, on_done, opts)
             self.client.secureKey = data.secureKey
             self.client.userNS = data.userNS
             self._token_addr, self._token_user = address, user
+            self._auth_invalid = nil
             Safe.safe(function() api._persistAuthState(self) end)
             api.pushConnStatus(self, true)
             for _i, fn in ipairs(list) do Safe.safe(fn, true, data_or_err) end
         else
             local body, hint = readable_error_parts(tostring(data_or_err or ""))
             local msg = body ~= "" and body or _("登录失败，请检查用户名或密码")
+            local cancelled = tostring(data_or_err or "") == "已取消登录"
+            if not cancelled then self._auth_invalid = true end
             -- 先通知等待方收起登录等待卡，再弹失败提示，避免被 sticky 等待卡挡住。
             for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end
+            if not cancelled then
+                api.pushConnStatus(self, false, _("未登录"))
+            end
             SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
                 msg = msg, note = hint })
         end
@@ -509,15 +529,19 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             if not ok then
                 local body, hint = readable_error_parts(tostring(data_or_err or ""))
                 body = strip_error_prefix(body)
+                self._auth_invalid = true
+                -- 0.8.128：原这里调用了未定义的 strip_error_prefix 导致失败回调中断、静默无提示。
                 SHARED.services.feedback.showInfo(self, {
+                    title = _("登录失败"),
                     msg = _("账号已保存，登录失败，请检查用户名或密码"),
                     note = (body ~= "" and body) or hint or nil,
                 })
                 clearSwitching()
-                api.refreshConnStatus(self, "login_fail")
+                api.pushConnStatus(self, false, _("未登录"))
                 return
             end
             local data = type(data_or_err) == "table" and data_or_err or {}
+            self._auth_invalid = nil
             self.client.accessToken = data.token or data.accessToken
             self.client.secureKey = data.secureKey
             self.client.userNS = data.userNS

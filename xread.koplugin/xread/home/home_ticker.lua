@@ -3,6 +3,7 @@ local Safe = require("xread.core.err").scope("hometicker")
 local Timer = require("xread.core.timer")
 local ActivityStatus = require("xread.core.activity_status")
 local HomeDate = require("xread.home.home_date")
+local _ = require("gettext")
 local M = {}
 function M.setup(env)
     local SHARED = env.SHARED; local api = SHARED.services.home_ticker or {}; SHARED.services.home_ticker = api
@@ -103,7 +104,11 @@ function M.setup(env)
                             Safe.safe(function()
                                 local text = local_down and ActivityStatus.statusLocalOff
                                     and ActivityStatus.statusLocalOff() or ActivityStatus.statusText(self._health_ok)
-                                ActivityStatus.setBase(text, self._health_ok)
+                                local ready = self._health_ok
+                                if ok and self._auth_invalid then
+                                    text, ready = _("未登录"), false
+                                end
+                                ActivityStatus.setBase(text, ready)
                             end)
                             if not ok and not local_down then
                                 SHARED.services.backend.notifyBackendSoftDownOnce(self)

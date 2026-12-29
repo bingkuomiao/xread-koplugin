@@ -61,7 +61,11 @@ function M.setup(env)
             on_after_close = function(changed)
                 -- 0.7.48：内容没改就别重建首页；草稿无论如何在关页后清掉，
                 -- 避免未触发 on_save 时下次打开还拿着旧值。
-                if changed then Shared.services.home.refreshHomeIfOpen(self) end   -- 昵称改动实时反映到首页
+                if changed then
+                    local refreshed = Shared.services.home.refreshHomeAccountName
+                        and Shared.services.home.refreshHomeAccountName(self)
+                    if not refreshed then Shared.services.home.refreshHomeIfOpen(self) end
+                end   -- 昵称/账号名改动实时反映到首页顶栏
                 self._account_draft = nil
                 -- 0.7.14：账号/密码可能刚改过，关页时把连接状态补推一次顶栏
                 -- （重登结果是「已连接」的直接证据，不必等首页心跳或进书）。

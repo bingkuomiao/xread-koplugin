@@ -69,7 +69,7 @@ assert "M.setup(plugin, shared)" in sl and ".setup(self, SHARED)" in mn
 
 # 服务内部互调走 api，保留 self 形参
 for token in ("api.backendAddress(self)", "api.pushConnStatus(self, nil)",
-              "api.pushConnStatus(self, true)", "api.refreshConnStatus(self, \"login_fail\")",
+              "api.pushConnStatus(self, true)", "api.pushConnStatus(self, false, _(\"未登录\"))",
               "api._clearAuthState(self)", "api._persistAuthState(self)",
               "api.showBackendIssue(self, {"):
     assert token in t, "backend.lua 服务内部调用缺失: " + token
