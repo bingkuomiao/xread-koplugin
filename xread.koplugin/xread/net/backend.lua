@@ -6,11 +6,54 @@ local T = require("ffi/util").template
 local UIManager = require("ui/uimanager")
 local Trapper = require("ui/trapper")
 local Autotest = require("xread.core.autotest")
+local function current_auth_epoch(self)
+    return tonumber(self._auth_seq) or 0
+end
+local function auth_epoch_is(self, epoch)
+    return (tonumber(self._auth_seq) or 0) == (tonumber(epoch) or 0)
+end
+local function reset_account_cache(self, shared)
+    Safe.safe(function() self.meta_cache:clearShelf() end)
+    self._home_account_stale = true
+    self._home_shelf_page = 1
+    self._home_refresh_at = 0
+    self._home_refresh_pending = false
+    self._home_rebuild_at = 0
+    self._hero_refresh_pending = nil
+    self._shelf_books = nil
+    self._silent_order_running = false
+    self._silent_order_again = false
+    self._silent_order_fails = 0
+    local cover = shared and shared.services and shared.services.cover
+    if cover and cover._stopCoverRetryLoop then
+        Safe.safe(function() cover._stopCoverRetryLoop(self) end)
+    end
+end
 local M, Repaint, ProgressToast = {}
 -- 0.8.128：失败详情去掉客户端拼接的「登录失败:」前缀，避免错误卡正文重复。
 local function strip_error_prefix(text)
     local s = tostring(text or "")
     return (s:gsub("^%s*登录失败%s*[:：]%s*", ""))
+end
+-- 0.8.129：区分凭据错误与网络/后端不可用，避免断网/超时被误记为密码错误。
+local function login_error_is_auth_failure(err)
+    local s = tostring(err or "")
+    if s == "" then return false end
+    if s:find("网络错误", 1, true) or s:find("HTTP GET 失败", 1, true) or s:find("HTTP POST 失败", 1, true)
+        or s:find("连接超时", 1, true) or s:find("超时", 1, true) or s:find("连接被拒", 1, true)
+        or s:find("无法启动登录进程", 1, true) or s:find("登录任务启动失败", 1, true)
+        or s:find("请求进程无响应", 1, true) or s == "decode" then
+        return false
+    end
+    local code = s:match("后端返回%s*(%d%d%d)")
+    if code == "401" or code == "403" then return true end
+    if s:find("用户名或密码", 1, true) or s:find("密码错误", 1, true) or s:find("账号不存在", 1, true)
+        or s:find("用户不存在", 1, true) or s:find("认证失败", 1, true) or s:find("未授权", 1, true)
+        or s:find("Unauthorized", 1, true) or s:find("unauthorized", 1, true)
+        or s:find("Invalid credentials", 1, true) or s:find("invalid credentials", 1, true) then
+        return true
+    end
+    return false
 end
 function M.set_ui(d) Repaint, ProgressToast = (d and d.repaint) or Repaint, (d and d.progress_toast) or ProgressToast end
 function M.setup(env)
@@ -50,6 +93,8 @@ function api.clearBackendDown(self)
     self._backend_down = nil
     self._local_net_down = false
 end
+api.currentAuthEpoch = current_auth_epoch
+api.isAuthEpoch = auth_epoch_is
 function api.markBackendDown(self, reason)
     self._backend_down = { at = os.time(), reason = tostring(reason or "") }
 end
@@ -83,6 +128,11 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
     local addr = api.backendAddress(self)
     local seq = (self._conn_seq or 0) + 1
     self._conn_seq = seq
+    if self._auth_switching then
+        self._conn_pending = nil
+        api.pushConnStatus(self, nil)
+        return
+    end
     if addr == "" then
         self._conn_pending = nil
         return
@@ -91,6 +141,11 @@ function api.refreshConnStatus(self, reason, on_done, keep_connecting)
     api.pushConnStatus(self, nil)
     BackendProbe.check(addr, 2.5, function(ok, why)
         if self._conn_seq ~= seq then return end
+        if self._auth_switching then
+            self._conn_pending = nil
+            api.pushConnStatus(self, nil)
+            return
+        end
         self._conn_pending = nil
         if api.backendAddress(self) ~= addr then return end
         local local_down = (not ok) and is_local_network_down(why) or false
@@ -120,6 +175,10 @@ end
 function api.flushConnStatus(self, reason)
     if ActivityStatus and ActivityStatus.refresh then
         Safe.safe(ActivityStatus.refresh)
+    end
+    if self._auth_switching then
+        api.pushConnStatus(self, nil)
+        return
     end
     if self._auth_invalid then
         api.pushConnStatus(self, false, _("未登录"))
@@ -350,7 +409,14 @@ function api.ensureLogin(self)
     self.client.address = address
     local ok, err_id, err_text = Safe.safe(function() self.client:login(user, pass) end)
     if not ok then
-        local body, hint = readable_error_parts(tostring(err_text or err_id))
+        local err_s = tostring(err_text or err_id)
+        if login_error_is_auth_failure(err_s) then
+            self._auth_invalid = true
+            api.pushConnStatus(self, false, _("未登录"))
+        else
+            self._auth_invalid = nil
+        end
+        local body, hint = readable_error_parts(err_s)
         SHARED.services.feedback.showInfo(self, { title = _("登录失败"), msg = body, note = hint })
         return false
     end
@@ -386,6 +452,7 @@ end
 function api.ensureLoginAsync(self, on_done, opts)
     opts = opts or {}
     local cb = function(...) if type(on_done) == "function" then Safe.safe(on_done, ...) end end
+    local auth_seq = tonumber(self._auth_seq) or 0
     local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
     local pass = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
     local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
@@ -422,6 +489,13 @@ function api.ensureLoginAsync(self, on_done, opts)
     end
     local function finish(ok, data_or_err)
         if self._login_seq ~= login_seq then return end
+        if (tonumber(self._auth_seq) or 0) ~= auth_seq then
+            self._login_running = false
+            local stale_list = self._login_pending or {}
+            self._login_pending = {}
+            for _i, fn in ipairs(stale_list) do Safe.safe(fn, false, "登录已取消：凭据已变更") end
+            return
+        end
         self._login_running = false
         local list = self._login_pending or {}
         self._login_pending = {}
@@ -433,17 +507,27 @@ function api.ensureLoginAsync(self, on_done, opts)
             self._token_addr, self._token_user = address, user
             self._auth_invalid = nil
             Safe.safe(function() api._persistAuthState(self) end)
+            api.clearBackendDown(self)
             api.pushConnStatus(self, true)
             for _i, fn in ipairs(list) do Safe.safe(fn, true, data_or_err) end
         else
-            local body, hint = readable_error_parts(tostring(data_or_err or ""))
+            local err_s = tostring(data_or_err or "")
+            local body, hint = readable_error_parts(err_s)
             local msg = body ~= "" and body or _("登录失败，请检查用户名或密码")
-            local cancelled = tostring(data_or_err or "") == "已取消登录"
-            if not cancelled then self._auth_invalid = true end
+            local cancelled = err_s == "已取消登录"
+            if not cancelled then
+                self._auth_invalid = login_error_is_auth_failure(err_s) == true
+            end
             -- 先通知等待方收起登录等待卡，再弹失败提示，避免被 sticky 等待卡挡住。
             for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end
             if not cancelled then
-                api.pushConnStatus(self, false, _("未登录"))
+                if self._auth_invalid then
+                    api.pushConnStatus(self, false, _("未登录"))
+                elseif is_local_network_down(err_s) then
+                    api.pushConnStatus(self, false, local_off_text())
+                else
+                    api.pushConnStatus(self, false)
+                end
             end
             SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
                 msg = msg, note = hint })
@@ -493,23 +577,19 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         or password ~= tostring(old_password or "")
         or address ~= tostring(old_address or "")
     if not changed then return end
+    api.cancelLogin(self)
     local seq = (tonumber(self._auth_seq) or 0) + 1
     self._auth_seq = seq
-    self._conn_seq = (tonumber(self._conn_seq) or 0) + 1
-    self._conn_pending = nil
-    self._auth_switching = true
-    self.client.address = address
-    self.client.username = username
-    self.client.password = password
-    self.client.accessToken = nil
-    self.client.secureKey = nil
-    self.client.userNS = nil
-    self._token_addr = nil
-    self._token_user = nil
+    self._conn_seq, self._conn_pending = (tonumber(self._conn_seq) or 0) + 1, nil
+    self._auth_switching, self._auth_invalid = true, nil
+    self.client.address, self.client.username, self.client.password = address, username, password
+    self.client.accessToken, self.client.secureKey, self.client.userNS = nil, nil, nil
+    self._token_addr, self._token_user = nil, nil
+    api.clearBackendDown(self)
+    api.pushConnStatus(self, nil)
     Safe.safe(function() api._clearAuthState(self) end)
-    if username ~= tostring(old_username or "") or address ~= tostring(old_address or "") then
-        Safe.safe(function() self.meta_cache:clearShelf() end)
-    end
+    local shelf_needs_clear = username ~= tostring(old_username or "")
+        or address ~= tostring(old_address or "")
     local function still_current()
         if self._auth_seq ~= seq then return false end
         if tostring(self.client.address or "") ~= address then return false end
@@ -523,21 +603,38 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
     end
     local function doLogin()
         if not still_current() then return end
-        local login_async = SHARED and SHARED.hooks:get("loginAsync")
+        local login_async = SHARED and SHARED.hooks and SHARED.hooks:get("loginAsync")
         local function on_login(ok, data_or_err)
             if not still_current() then return end
             if not ok then
-                local body, hint = readable_error_parts(tostring(data_or_err or ""))
+                local err_s = tostring(data_or_err or "")
+                local body, hint = readable_error_parts(err_s)
                 body = strip_error_prefix(body)
-                self._auth_invalid = true
-                -- 0.8.128：原这里调用了未定义的 strip_error_prefix 导致失败回调中断、静默无提示。
-                SHARED.services.feedback.showInfo(self, {
-                    title = _("登录失败"),
-                    msg = _("账号已保存，登录失败，请检查用户名或密码"),
-                    note = (body ~= "" and body) or hint or nil,
-                })
-                clearSwitching()
-                api.pushConnStatus(self, false, _("未登录"))
+                if login_error_is_auth_failure(err_s) then
+                    self._auth_invalid = true
+                    clearSwitching()
+                    -- 0.8.128：原这里调用了未定义的 strip_error_prefix 导致失败回调中断、静默无提示。
+                    SHARED.services.feedback.showInfo(self, {
+                        title = _("登录失败"),
+                        msg = _("账号已保存，登录失败，请检查用户名或密码"),
+                        note = (body ~= "" and body) or hint or nil,
+                    })
+                    api.pushConnStatus(self, false, _("未登录"))
+                else
+                    self._auth_invalid = nil
+                    clearSwitching()
+                    local local_down = is_local_network_down(err_s) or is_local_network_down(body) or is_local_network_down(hint or "")
+                    SHARED.services.feedback.showInfo(self, {
+                        title = _("登录失败"),
+                        msg = _("无法连接后端，请检查网络或服务"),
+                        note = (body ~= "" and body) or hint or nil,
+                    })
+                    if local_down then
+                        api.pushConnStatus(self, false, local_off_text())
+                    else
+                        api.pushConnStatus(self, false)
+                    end
+                end
                 return
             end
             local data = type(data_or_err) == "table" and data_or_err or {}
@@ -545,23 +642,36 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             self.client.accessToken = data.token or data.accessToken
             self.client.secureKey = data.secureKey
             self.client.userNS = data.userNS
-            self._token_addr = address
-            self._token_user = username
+            self._token_addr, self._token_user = address, username
             Safe.safe(function() api._persistAuthState(self) end)
-            self._conn_seq = (tonumber(self._conn_seq) or 0) + 1
-            self._conn_pending = nil
+            clearSwitching()
+            self._conn_seq, self._conn_pending = (tonumber(self._conn_seq) or 0) + 1, nil
+            api.clearBackendDown(self)
             api.pushConnStatus(self, true)
+            if shelf_needs_clear then
+                reset_account_cache(self, SHARED)
+                local home = SHARED.services.home
+                if home and home.showEmptyHome and home.liveView and home.liveView(self)
+                    and not self._opening_book and not SHARED.session:get("open_path") then
+                    Safe.safe(function() home.showEmptyHome(self) end)
+                end
+            end
             Timer.fire("net", 0.35, function()
                 if not still_current() then return end
-                local fetch = SHARED and SHARED.hooks:get("fetchShelfAsync")
-                if type(fetch) ~= "function" then clearSwitching() return end
+                local fetch = SHARED and SHARED.hooks and SHARED.hooks:get("fetchShelfAsync")
+                if type(fetch) ~= "function" then return end
                 fetch(self, function(ok_shelf, books)
                     if not still_current() then return end
-                    if ok_shelf and type(books) == "table" and #books > 0 then
-                        self.meta_cache:putShelf(books)
+                    if ok_shelf and type(books) == "table" then
+                        if #books > 0 then
+                            self.meta_cache:putShelf(books)
+                        elseif shelf_needs_clear then
+                            Safe.safe(function() self.meta_cache:clearShelf() end)
+                        end
+                    end
+                    if SHARED.services.home and SHARED.services.home.refreshHomeIfOpen then
                         SHARED.services.home.refreshHomeIfOpen(self)
                     end
-                    clearSwitching()
                 end)
             end, Timer.app_scope())
         end

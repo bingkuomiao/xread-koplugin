@@ -98,7 +98,9 @@ function M.setup(env)
         if not MiuiHome.is_shown() or self._opening_book or SHARED.session:get("open_path") then return end
         if self._hero_refresh_pending then return end
         self._hero_refresh_pending = true
+        local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
         fetchShelfAsync(self, function(ok, books)
+            if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
             self._hero_refresh_pending = nil
             if not ok or type(books) ~= "table" then
                 Timer.next_tick(function()

@@ -47,6 +47,7 @@ local scheduleOrderIdle
 local function runSilentOrderSync(self)
     if Subproc.in_child or Autotest.enabled() then return end
     local meta, client = self.meta_cache, self.client
+    local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
     if not (meta and meta:orderDirty()) then self._silent_order_fails = 0 return end
     if self._silent_order_running then self._silent_order_again = true return end
     if not (client and client.accessToken) then return end
@@ -60,6 +61,10 @@ local function runSilentOrderSync(self)
     local function finish(ok, data)
         self._scheduleIdle("home.silent_order_apply", function()
         self._silent_order_running = false
+        if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then
+            self._silent_order_again = false
+            return
+        end
         if ok and type(data) == "table" and type(data.books) == "table" and #data.books > 0 then
             self._silent_order_fails = 0
             Safe.safe(function()
@@ -355,6 +360,7 @@ local function syncProgressFromHome(self, opts)
     self._sync_home_pending = true
     local no_push = type(opts) == "table" and opts.no_push == true
     local function finish_sync() self._sync_home_pending = nil end
+    local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
     local scope = bind_home_cleanup(self, function() finish_sync(); Safe.safe(function() ProgressToast.close() end) end)
     local accepted = SHARED.services.backend.withBackend(self, function()
         if not SHARED.services.backend.ensureLogin(self) then finish_sync() return end
@@ -367,6 +373,10 @@ local function syncProgressFromHome(self, opts)
         end
         syncProgressAsync(self, local_books, no_push, function(res)
             finish_sync()
+            if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then
+                Safe.safe(function() ProgressToast.close() end)
+                return
+            end
             Err.safe("misc", "home.sync.finish", nil, function()
                 Err.safe("misc", "home.toast.close", nil, function() ProgressToast.close() end)
                 if Autotest.enabled() then Autotest.log("sync_progress_closed=1") end

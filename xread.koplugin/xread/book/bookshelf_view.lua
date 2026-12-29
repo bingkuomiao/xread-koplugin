@@ -135,7 +135,9 @@ function M.setup(env)
     function api._refreshShelfInBackground(self)
         -- 错峰：书架刚显示时用户可能马上点书，刷新延后 2s；
         -- 超时由 xread/http_client 统一给（默认 12s），不再动全局 http.TIMEOUT
+        local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
         SHARED.services.feedback.scheduleNetJob(self, 2, function()
+            if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
             if not self.client.accessToken then return end
             -- 已经在开书就别抢网络：开书用的也是同步请求，会互相等
             if self._opening_book or SHARED.session:get("open_path") then return end
@@ -143,6 +145,7 @@ function M.setup(env)
             local fetch = SHARED.hooks:get("fetchShelfAsync")
             if not fetch then return end
             fetch(self, function(ok, books)
+                if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
                 if ok and type(books) == "table" and #books > 0 then
                     local local_books = self.meta_cache:getShelf(nil)
                     books = self.meta_cache:mergeShelf(books, local_books) or books

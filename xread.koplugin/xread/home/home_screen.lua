@@ -37,6 +37,7 @@ function M.setup(env)
     -- 判断旧首页快照是否落后于最新阅读/书架首位，供正文直返与书架返回首页共用。
     api.isHomeStale = function(self, view)
         if not view or view._miu_closed then return true end
+        if self._home_account_stale then return true end
         local opts0 = view.opts or {}
         local hero0 = opts0.hero
         local hero0_url = tostring(type(hero0) == "table" and (hero0.bookId or "") or "")
@@ -144,7 +145,7 @@ function M.setup(env)
         end
         return false
     end
-    api.showHome = function(self, page, refresh_mode)
+    api.showHome = function(self, page, refresh_mode, force_empty)
         local LC = SHARED.services.lifecycle
         local lscope = LC and LC.acquire("home", "home")
         if type(self.hideKindleStatusBar) == "function" then
@@ -180,7 +181,8 @@ function M.setup(env)
         local seg = Perf.seg("home_build")
         -- 单实例收尾放在数据就绪、马上建新首页处，避免中途取书架失败只剩空白。
         local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "shelf_cache_ttl", "300")) or 300
-        local books = self.meta_cache:getShelf(ttl)
+        local books = force_empty and {} or self.meta_cache:getShelf(ttl)
+        local show_epoch = SHARED.services.backend.currentAuthEpoch(self)
         seg("shelf_read")
         if not books then
             -- 缓存过期但旧缓存可用：先渲染旧数据，后台静默刷新，避免返回首页等网络。
@@ -193,6 +195,7 @@ function M.setup(env)
                     Timer.after(Timer.key_for(self, "home.refresh"), 1, function()
                         self._home_refresh_pending = false
                         self._home_refresh_at = os.time()
+                        if not SHARED.services.backend.isAuthEpoch(self, show_epoch) then return end
                         -- 用户可能已经点书或进书架了：别和开书/书架上的点击抢网络
                         if self._opening_book or SHARED.session:get("open_path") then return end
                         local shelf = SHARED.runtime:get("shelf_view")
@@ -202,6 +205,7 @@ function M.setup(env)
                         local client, meta = self.client, self.meta_cache
                         local forked = SHARED.services.feedback.spawnNetTask(self, function()
                             local ok2, fresh2 = Safe.safe(function() return client:getBookshelf() end)
+                            if not SHARED.services.backend.isAuthEpoch(self, show_epoch) then return end
                             if ok2 and fresh2 and #fresh2 > 0 then
                                 Safe.safe(function()
                                     local local_books = meta:getShelf(nil)
@@ -225,14 +229,21 @@ function M.setup(env)
             self._home_loading = true
             if lscope and LC and type(LC.add_cleanup) == "function" then LC.add_cleanup(lscope, function() self._home_loading = false end) end
             Perf.mark("boot_net", "cold=1")
+            local cold_epoch = SHARED.services.backend.currentAuthEpoch(self)
             local function done_cold(ok, res)
                 self._home_loading = false
+                if not SHARED.services.backend.isAuthEpoch(self, cold_epoch) then return end
                 Perf.mark("boot_net_done", "ok=" .. tostring(ok) .. ",n=" .. tostring(ok and type(res) == "table" and #res or 0))
                 local away = self._opening_book or SHARED.session:get("open_path")
                     or (self._shelf_view and not self._shelf_view._miu_closed)
-                if ok and type(res) == "table" and #res > 0 then
-                    self.meta_cache:putShelf(res)
-                    if not away then SHARED.services.home.showHome(self, page) end
+                if ok and type(res) == "table" then
+                    if #res > 0 then
+                        self.meta_cache:putShelf(res)
+                        if not away then SHARED.services.home.showHome(self, page) end
+                    elseif not away then
+                        self.meta_cache:clearShelf()
+                        SHARED.services.home.showEmptyHome(self, page)
+                    end
                 elseif not away then
                     SHARED.services.backend.showBackendIssue(self, {
                         title = _("首页加载失败"),
@@ -253,52 +264,54 @@ function M.setup(env)
             return
         end
         -- 只展示小说与漫画（过滤视频类条目）
-        books = BookFilter.filterReadable(books)
+        books = BookFilter.filterReadable(books) or {}
         seg("filtered")
-        if not books or #books == 0 then
-            SHARED.services.backend.showBackendIssue(self, {
-                title = _("首页加载失败"),
-                msg = _("书架暂时是空的"),
-                note = _("可能还没同步。"),
-            })
-            return
-        end
+        self._home_account_stale = false
+        local has_books = #books > 0
         self._shelf_books = books
         local shelf_cols = Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))
         local shelf_home_rows = (shelf_cols == 3) and 1 or 2
         local per_page = shelf_cols * shelf_home_rows
-        local total_pages = math.max(1, math.ceil(#books / per_page))
+        local total_pages = has_books and math.max(1, math.ceil(#books / per_page)) or 1
         page = tonumber(page) or self._home_shelf_page or 1
         if page < 1 then page = 1 end
         if page > total_pages then page = total_pages end
         self._home_shelf_page = page
         local page_books = {}
-        local start_i = (page - 1) * per_page + 1
-        for _pi = start_i, math.min(#books, start_i + per_page - 1) do
-            page_books[#page_books + 1] = books[_pi]
-        end
-        local layout = Layout.shelf(#page_books)
-        local show_n = #page_books
-        local defer_books, defer_page_books = books, page_books
-        seg("prefetch")
-        local cover_paths = SHARED.services.cover.prepareCovers(self, page_books, 1, show_n, layout, true)
-        seg("covers")
-        local miui_books = BookMap.toShelfBooks(page_books, cover_paths)
-        seg("data")
-        -- hero = 最近读的书：优先按最后阅读时间（durChapterTime），无时间信息才回退章节号。
-        local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
-        local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
-        -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
-        if cover_paths[hero_book] == nil then
-            local ok_hero_cover, hero_covers = Safe.safe(function()
-                return SHARED.services.cover.prepareCovers(self, { hero_book }, 1, 1, layout, true)
-            end)
-            if ok_hero_cover and type(hero_covers) == "table" then
-                for hb, hp in pairs(hero_covers) do cover_paths[hb] = hp end
+        local layout = nil
+        local show_n = 0
+        local defer_books, defer_page_books = {}, {}
+        local cover_paths = {}
+        local miui_books = {}
+        local hero_book, hero = nil, nil
+        if has_books then
+            local start_i = (page - 1) * per_page + 1
+            for _pi = start_i, math.min(#books, start_i + per_page - 1) do
+                page_books[#page_books + 1] = books[_pi]
             end
+            layout = Layout.shelf(#page_books)
+            show_n = #page_books
+            defer_books, defer_page_books = books, page_books
+            seg("prefetch")
+            cover_paths = SHARED.services.cover.prepareCovers(self, page_books, 1, show_n, layout, true)
+            seg("covers")
+            miui_books = BookMap.toShelfBooks(page_books, cover_paths)
+            seg("data")
+            -- hero = 最近读的书：优先按最后阅读时间（durChapterTime），无时间信息才回退章节号。
+            local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
+            hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
+            -- hero 不在当前书架页时单独备好封面，返回值必须合并回 cover_paths，否则 hero 封面空白。
+            if cover_paths[hero_book] == nil then
+                local ok_hero_cover, hero_covers = Safe.safe(function()
+                    return SHARED.services.cover.prepareCovers(self, { hero_book }, 1, 1, layout, true)
+                end)
+                if ok_hero_cover and type(hero_covers) == "table" then
+                    for hb, hp in pairs(hero_covers) do cover_paths[hb] = hp end
+                end
+            end
+            hero = SHARED.services.home.heroInfo(self, hero_book, cover_paths)
+            seg("hero")
         end
-        local hero = SHARED.services.home.heroInfo(self, hero_book, cover_paths)
-        seg("hero")
         self._hero_ref = hero   -- 自动验收用：hero_title flow 会换成长书名重排这张卡
         -- 右侧区域：上面时钟，下面本周阅读记录（每天打卡）
         local week_stats = {}
@@ -357,6 +370,9 @@ function M.setup(env)
             shelf_columns = shelf_cols,
             shelf_home_rows = shelf_home_rows,
             shelf_title = _("我的书架"),
+            empty_text = _("书架暂时是空的"),
+            on_empty_account = function() SHARED.services.menu_entries.showAccountManage(self) end,
+            on_shelf_all = function() SHARED.services.shelf.showBookshelf(self, 1, self._shelf_books) end,
             -- 标题「共 N 本」用真实总藏书数，不随首页预览分页变化（与书架页一致）
             shelf_total = #books,
             shelf_page = page,
@@ -412,35 +428,41 @@ function M.setup(env)
         Timer.after(Timer.key_for(self, "home.perf_mark"), 0, function()
             Perf.mark("home_painted")
         end, lscope)
-        Timer.after(Timer.key_for(self, "home.prefetch"), 0.05, function()
-            Safe.safe(function() SHARED.services.prefetch._prefetchRecentChapters(self, defer_books, defer_page_books) end)
-        end, lscope)
+        if has_books then
+            Timer.after(Timer.key_for(self, "home.prefetch"), 0.05, function()
+                Safe.safe(function() SHARED.services.prefetch._prefetchRecentChapters(self, defer_books, defer_page_books) end)
+            end, lscope)
+        end
         self._home_view = view
         SHARED.runtime:set("home_view", view)
         -- 首屏封面队列是否还在跑：更新提示要等它结束再弹（见 _notifyUpdateWhenHomeReady）
-        self._home_covers_busy = true
-        SHARED.services.cover._queueMissingCovers(self, page_books, 1, show_n, layout, miui_books, view,
-            function(i)
-                if miui_books[i] then view:updateBook(miui_books[i].bookId) end
-            end,
-            function() self._home_covers_busy = false end)
-        -- hero 封面异步补救：不在当前书架页/缓存未好时单独拉一张，只刷新最近阅读卡（不动整页）。
-        if hero and hero_book and not hero.cover_path
-            and self.cover_cache:sourceFor(hero_book) then
-            local on_hero_cover = function(p)
-                if not p or self._home_view ~= view then return end
-                hero.cover_path, hero.home_cover_path = p, p
-                Safe.safe(function() MiuiHome.update_hero(hero) end)
+        self._home_covers_busy = has_books
+        if has_books then
+            SHARED.services.cover._queueMissingCovers(self, page_books, 1, show_n, layout, miui_books, view,
+                function(i)
+                    if miui_books[i] then view:updateBook(miui_books[i].bookId) end
+                end,
+                function() self._home_covers_busy = false end)
+            -- hero 封面异步补救：不在当前书架页/缓存未好时单独拉一张，只刷新最近阅读卡（不动整页）。
+            if hero and hero_book and not hero.cover_path
+                and self.cover_cache:sourceFor(hero_book) then
+                local on_hero_cover = function(p)
+                    if not p or self._home_view ~= view then return end
+                    hero.cover_path, hero.home_cover_path = p, p
+                    Safe.safe(function() MiuiHome.update_hero(hero) end)
+                end
+                SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h,
+                    (LC and LC.bind and LC.bind(view._lifecycle_scope, on_hero_cover)) or on_hero_cover)
             end
-            SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h,
-                (LC and LC.bind and LC.bind(view._lifecycle_scope, on_hero_cover)) or on_hero_cover)
         end
         -- 首页定时器：时钟每 30s 走字；服务器连接状态每 60s 测一次（异常时明确显示）
         SHARED.services.home_ticker.startHomeTicker(self, view)
         -- 无封面书籍定时静默拉取：后端稍后生成封面后自动补上
-        SHARED.services.cover._startCoverRetryLoop(self, view, function(b)
-            Safe.safe(function() view:updateBook(tostring(b.bookUrl)) end)
-        end)
+        if has_books then
+            SHARED.services.cover._startCoverRetryLoop(self, view, function(b)
+                Safe.safe(function() view:updateBook(tostring(b.bookUrl)) end)
+            end)
+        end
         -- 自动检查更新：首页起来后错峰查一次，发现新版才提示（失败无声）
         SHARED.services.update.quietUpdateCheck(self, 45)
         -- 看书时攒下的「发现新版本」提示，回到首页再补一次
@@ -450,6 +472,9 @@ function M.setup(env)
                 if self._home_view == view then SHARED.services.update._notifyUpdateWhenHomeReady(self) end
             end, lscope)
         end
+    end
+    api.showEmptyHome = function(self, page, refresh_mode)
+        return api.showHome(self, page or 1, refresh_mode, true)
     end
 end
 return M

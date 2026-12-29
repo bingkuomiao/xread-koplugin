@@ -29,8 +29,10 @@ function M.setup(env)
         self._remove_confirm_box = box
     end
     function _doRemoveBook(self, book)
+        local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
         local function restore()
             guard(function()
+                if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
                 local books = self.meta_cache:getShelf(nil) or {}
                 local exists = false
                 for _, b in ipairs(books) do if tostring(b.bookUrl or "") == tostring(book.bookUrl or "") then exists = true break end end
@@ -43,6 +45,7 @@ function M.setup(env)
         guard(function() self.meta_cache:removeShelfBook(book) end)
         guard(function() api._refreshShelvesAfterRemove(self, book, nil) end)
         SHARED.services.backend.ensureLoginAsync(self, function(ok_login, err_login)
+            if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
             if not ok_login then restore(); SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err_login or _("登录失败") }); return end
             local ok_task = SHARED.services.backend.clientTask(self, "cache.remove", function(c)
                 local del_ok = c:deleteBook(book)
@@ -50,6 +53,7 @@ function M.setup(env)
                 local ok_shelf, shelf = guard(function() return c:getBookshelf() end)
                 return { del_ok = true, shelf = (ok_shelf and type(shelf) == "table") and shelf or nil }
             end, function(ok, data, err)
+                if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
                 if type(data) ~= "table" and not ok then
                     restore()
                     SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err or _("连接超时") })
@@ -62,6 +66,7 @@ function M.setup(env)
                 end
                 if not data.del_ok then restore(); SHARED.services.feedback.showInfo(self, _("移除失败")) return end
                 Idle.schedule("cache.remove_local", function()
+                    if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
                     guard(function()
                         self.chapter_cache:remove(book)
                         self.meta_cache:removeChapters(book)

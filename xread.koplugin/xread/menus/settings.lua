@@ -27,6 +27,7 @@ function M.setup(env)
                 username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or ""),
                 password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or ""),
                 nickname = tostring(SHARED.services.settings_log.getSetting(self, "nickname", "") or ""),
+                address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or ""),
                 max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3,
                 cache_depth = depth,
             }
@@ -50,7 +51,8 @@ function M.setup(env)
         local function saveDraft()
             local old_username = SHARED.services.settings_log.getSetting(self, "username", "")
             local old_password = SHARED.services.settings_log.getSetting(self, "password", "")
-            local old_address = SHARED.services.settings_log.getSetting(self, "address", "")
+            -- 地址修改在 applyServerAddress 中即时保存并已更新 draft.address，避免关闭时重复切号。
+            local old_address = draft.address or SHARED.services.settings_log.getSetting(self, "address", "")
             SHARED.services.settings_log.saveSetting(self, "nickname", draft.nickname)
             SHARED.services.settings_log.saveSetting(self, "username", draft.username)
             SHARED.services.settings_log.saveSetting(self, "password", draft.password)

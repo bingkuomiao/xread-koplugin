@@ -165,6 +165,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
     local ttl = ttl_min
     local generation = (self._cover_retry_generation or 0) + 1
     self._cover_retry_generation = generation
+    local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
     local rounds = 0
     local round
     local function next_round(delay)
@@ -214,6 +215,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
     local function fetchedShelf(ok, res)
         self._cover_retry_fetching = false
         if generation ~= self._cover_retry_generation then return end
+        if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
         local books, fetched = self._shelf_books, false
         if ok and type(res) == "table" and #res > 0 then
             fetched = true
@@ -229,6 +231,7 @@ function api._startCoverRetryLoop(self, view, on_cover)
     end
     round = function()
         if generation ~= self._cover_retry_generation then return end
+        if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
         if not SHARED.services.backend._backendUsable(self) then next_round() return end
         if SHARED.services.feedback.uiHasOverlay(self) then next_round(1.5) return end
         rounds = rounds + 1

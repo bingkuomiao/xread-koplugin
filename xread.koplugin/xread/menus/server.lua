@@ -506,32 +506,34 @@ function M.setup(env)
         local addr = scheme .. "://" .. host
         if p ~= "" then addr = addr .. ":" .. p end
         if path ~= "" then addr = addr .. "/" .. path end
+        local old_addr = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
         SHARED.services.settings_log.saveSetting(self, "address", addr)
+        if self._settings_draft then self._settings_draft.address = addr end
         local cur = tostring(self.client.address or ""):gsub("#.*$", ""):gsub("/+$", "")
-        local changed = addr ~= cur
+        local changed = addr ~= cur or addr ~= old_addr
         if changed then
-            self.client.address = addr
-            self.client.accessToken = nil   -- 换地址后需重登
-            Safe.safe(function() SHARED.services.backend._clearAuthState(self) end)
             if self.cover_cache then self.cover_cache.base_url = addr end
+            local username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
+            local password = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
+            -- 换地址按换账号同一事务处理：取消旧登录、递增代次、登录成功后再清旧书架并拉新书架。
+            SHARED.services.backend._syncCredentials(self, username, password, old_addr, true)
+            return true
         end
         SHARED.services.backend.clearBackendDown(self)
-        if changed then
-            SHARED.services.backend.refreshConnStatus(self, "server_save", function(ok, reason)
-                if ok then
-                    SHARED.services.feedback.showInfo(self, {
-                        msg = T(_("地址已保存：%1"), display_address(addr)),
-                        note = _("连接正常"),
-                    })
-                else
-                    SHARED.services.feedback.showInfo(self, {
-                        msg = T(_("地址已保存：%1"), display_address(addr)),
-                        note = T(_("但连接失败：%1\n\n请核对 IP、端口，以及后端服务是否已启动。"),
-                            readable_error(reason)),
-                    })
-                end
-            end)
-        end
+        SHARED.services.backend.refreshConnStatus(self, "server_save", function(ok, reason)
+            if ok then
+                SHARED.services.feedback.showInfo(self, {
+                    msg = T(_("地址已保存：%1"), display_address(addr)),
+                    note = _("连接正常"),
+                })
+            else
+                SHARED.services.feedback.showInfo(self, {
+                    msg = T(_("地址已保存：%1"), display_address(addr)),
+                    note = T(_("但连接失败：%1\n\n请核对 IP、端口，以及后端服务是否已启动。"),
+                        readable_error(reason)),
+                })
+            end
+        end)
         return true
     end
     SHARED.services.server = api
