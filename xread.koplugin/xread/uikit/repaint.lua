@@ -97,8 +97,7 @@ local _home_full_once = false
 local _night_full_depth = 0
 local _night_comic_file, _night_comic_page, _night_comic_turns
 local NIGHT_COMIC_FULL_TURNS = 4
-local _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
-local NIGHT_TEXT_CLEAR_EVERY = 6
+local _night_text_file, _night_text_page, _night_text_chapter = nil, nil, nil
 local HOME_SHELF_FULL_EVERY, _home_shelf_turns = 6, 0
 local _gc16_wrapped = false
 -- 0.8.130：书本地夜晚（全局未反色、正文源色为深色）与白天屏保/唤醒过渡
@@ -190,9 +189,9 @@ local function night_comic_target(self)
                     local l = f:lower()
                     local page = (type(doc.getCurrentPage) == "function") and doc:getCurrentPage() or nil
                     if l:sub(-4) == ".cbz" or l:sub(-4) == ".cbr" then
-                        return { file = f, page = page, comic = true }
+                        return { file = f, page = page, comic = true, ui = w }
                     end
-                    if page ~= nil then return { file = f, page = page, comic = false } end
+                    if page ~= nil then return { file = f, page = page, comic = false, ui = w } end
                     return nil
                 end
             end
@@ -201,12 +200,16 @@ local function night_comic_target(self)
     end)
     return ok and type(info) == "table" and info or nil
 end
-local function night_region_area(region)
-    if type(region) ~= "table" then return 0, 0 end
-    local rw, rh = tonumber(region.w) or 0, tonumber(region.h) or 0
-    local sw, sh = 0, 0
-    probe(function() local D = require("device"); sw = D.screen:getWidth() or 0; sh = D.screen:getHeight() or 0 end)
-    return rw * rh, sw * sh
+local _night_text_chapter_resolver = nil
+function M.set_night_text_chapter_resolver(fn)
+    _night_text_chapter_resolver = type(fn) == "function" and fn or nil
+end
+local function night_text_chapter(reader)
+    if type(_night_text_chapter_resolver) ~= "function" then return nil end
+    local ui = reader and reader.ui
+    if not (ui and ui.document and reader.page ~= nil) then return nil end
+    local ok, idx = guard(_night_text_chapter_resolver, ui, reader.page)
+    return ok and tonumber(idx) or nil
 end
 -- 所有进入原始 _refresh 的调用都走深度放行：_refresh 碰撞合并会递归 self:_refresh，避免合并出的 full 再被夜间策略降级。
 local function night_call_base(orig, self, mode, region, dither)
@@ -241,9 +244,9 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
         local reader = night_comic_target(self)
         if not reader then
             _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-            _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
+            _night_text_file, _night_text_page, _night_text_chapter = nil, nil, nil
         elseif reader.comic then
-            _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
+            _night_text_file, _night_text_page, _night_text_chapter = nil, nil, nil
             if (mode == "full" or mode == "partial") and region == nil and reader.page ~= nil and (_night_comic_file ~= reader.file or _night_comic_page ~= reader.page) then
                 local first = _night_comic_file ~= reader.file or _night_comic_page == nil; _night_comic_file, _night_comic_page = reader.file, reader.page; _night_comic_turns = first and 0 or (_night_comic_turns + 1)
                 if first or _night_comic_turns >= NIGHT_COMIC_FULL_TURNS then
@@ -254,40 +257,30 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
             end
         else
             _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-            if _night_text_file ~= reader.file then
-                _night_text_file, _night_text_page, _night_text_surfaces = reader.file, reader.page, 0
-            end
+            local prev_chapter = _night_text_chapter
+            local file_changed = _night_text_file ~= reader.file
             local page_changed = reader.page ~= nil and _night_text_page ~= nil and reader.page ~= _night_text_page
-            local large_surface = false
-            local area, screen_area = night_region_area(region)
-            -- 无 region 的整屏刷新（目录/更多面板/二级弹窗打开或关闭）同样计入清底预算
-            if region == nil and (mode == "full" or mode == "partial" or mode == "[partial]") then
-                large_surface = true
-            elseif screen_area > 0 and area >= screen_area * .22
-                and (mode == "full" or mode == "partial" or mode == "[partial]") then
-                large_surface = true
+            if file_changed then
+                _night_text_file, _night_text_page = reader.file, reader.page
+            end
+            local chapter = (file_changed or page_changed or prev_chapter == nil) and night_text_chapter(reader) or prev_chapter
+            local chapter_changed = chapter ~= nil and prev_chapter ~= nil and chapter ~= prev_chapter
+            if chapter ~= nil then _night_text_chapter = chapter end
+            if page_changed then _night_text_page = reader.page end
+            if chapter_changed then
+                probe(function() logger.info("[XRead][Repaint] night text gc16", "reason=", "chapter", "from=", tostring(prev_chapter), "to=", tostring(chapter), "page=", tostring(reader.page)) end)
+                -- 章节切换做非闪 GC16 整屏清底：region=nil 触发全屏，mode="ui" 经 install_night_gc16_ui 使用 waveform_full 且不走硬件闪白。
+                return night_call_base(orig, self, "ui", nil, dither)
             end
             if page_changed then
-                _night_text_page = reader.page
-                _night_text_surfaces = _night_text_surfaces + 1
-            elseif large_surface then
-                _night_text_surfaces = _night_text_surfaces + 1
-            end
-            if (page_changed or large_surface) and _night_text_surfaces >= NIGHT_TEXT_CLEAR_EVERY then
-                _night_text_surfaces = 0
-                local reason = page_changed and "page" or "surface"
-                probe(function() logger.info("[XRead][Repaint] night text full", "reason=", reason, "page=", tostring(reader.page)) end)
-                return night_call_full(orig, self, region, dither)
-            end
-            if page_changed then
-                probe(function() logger.info("[XRead][Repaint] night text ui", "page=", tostring(reader.page), "turns=", tostring(_night_text_surfaces), "/", tostring(NIGHT_TEXT_CLEAR_EVERY)) end)
+                probe(function() logger.info("[XRead][Repaint] night text ui", "page=", tostring(reader.page), "chapter=", tostring(chapter)) end)
             end
         end
         if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then mode = "ui" elseif mode == "[partial]" then mode = "[ui]" end
         return night_call_base(orig, self, mode, region, dither)
     end
     _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
-    _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
+    _night_text_file, _night_text_page, _night_text_chapter = nil, nil, nil
     if quiet_gc16_active() then
         if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then mode = "ui"
         elseif mode == "[partial]" then mode = "[ui]" end

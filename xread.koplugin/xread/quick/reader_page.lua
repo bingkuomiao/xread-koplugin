@@ -38,6 +38,10 @@ function M.setup(env)
     local chapterTitleAgrees = env.chapterTitleAgrees
     local fileSize = env.fileSize
     local disableEndPopup = env.disableEndPopup
+    Repaint.set_night_text_chapter_resolver(function(ui, pageno)
+        return pageChapterIndex(ui, pageno, SHARED.session:get("chapters"),
+            SHARED.session:get("doc_first"), SHARED.session:get("doc_last"))
+    end)
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
     local function _endChapterTurn() return Turn.finish(SHARED) end
     local function _ensureReaderPageWatcher(self)
