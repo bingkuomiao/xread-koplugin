@@ -20,12 +20,8 @@ def read(rel): return C.read_text(rel, plugin)
 cl = read("quick/close")
 home = cl[cl.index("api.closeBookToHome = function(self, direct)"):]
 assert "local reuse_home = direct == true and home_before_shown and true or false" in home, "首页直返缺少存活首页复用判定"
-assert "local reuse_refresh = false" in home, "复用路径未检测快照是否过期"
-assert 'SHARED.services.settings_log.getSetting(self, "last_book_url", "")' in home, "复用路径未读取 last_book_url"
-assert "hero0_url ~= tostring(last_url)" in home, "复用路径未比较 Hero 与最近阅读"
-assert "page_top_url ~= top_url" in home, "复用路径未比较书架首项与本地缓存首项"
+assert "local reuse_refresh = reuse_home" in home and "isHomeStale(self, home_before)" in home, "复用路径未检测快照是否过期"
 assert "SHARED.services.home.refreshHomeInPlace(self, view, self._home_shelf_page or 1)" in home, "复用路径未原位刷新 Hero/书架"
-assert home.index("local reuse_refresh = false") < home.index("if reuse_home then")
 
 # 2) 原位刷新：只更新 Hero 与书架区域，不关闭重建首页
 hs = read("home/home_screen")

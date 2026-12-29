@@ -34,6 +34,25 @@ function M.setup(env)
         if ok and shown(cur) then return cur end
         return nil
     end
+    -- 判断旧首页快照是否落后于最新阅读/书架首位，供正文直返与书架返回首页共用。
+    api.isHomeStale = function(self, view)
+        if not view or view._miu_closed then return true end
+        local opts0 = view.opts or {}
+        local hero0 = opts0.hero
+        local hero0_url = tostring(type(hero0) == "table" and (hero0.bookId or "") or "")
+        local last_url = self._last_open_book_url
+            or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
+        if last_url ~= "" and hero0_url ~= tostring(last_url) then return true end
+        local books = self.meta_cache and self.meta_cache:getShelf(nil) or nil
+        if books and #books > 0 and (tonumber(opts0.shelf_page) or 1) == 1 then
+            local top = books[1]
+            local top_url = tostring(type(top) == "table" and (top.bookUrl or top.name or "") or "")
+            local page_top = type(opts0.shelf_books) == "table" and opts0.shelf_books[1] or nil
+            local page_top_url = tostring(type(page_top) == "table" and (page_top.bookId or "") or "")
+            if top_url ~= "" and page_top_url ~= top_url then return true end
+        end
+        return false
+    end
     -- 返回首页复用旧 HomeWidget 时，只刷新 Hero 与书架区域，不整页关闭重建、不触发全屏重绘。
     -- 打开新书后 Hero 与书架首项必须同步到最近阅读，刷新按钮也复用同一条链路。
     api.refreshHomeInPlace = function(self, view, page)

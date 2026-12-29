@@ -56,6 +56,9 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                 end
                 local raised = false
                 guard(function() raised = home:raise_window(true) end)
+                if SHARED.services.home.isHomeStale and SHARED.services.home.isHomeStale(self, home) then
+                    guard(function() SHARED.services.home.refreshHomeInPlace(self, home, self._home_shelf_page or 1) end)
+                end
                 if not raised then
                     local FM
                     guard(function() FM = require("apps/filemanager/filemanager") end)

@@ -426,23 +426,8 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             _clearDocSwitching("home")
             api._commitReadProgress(self)
             local reuse_home = direct == true and home_before_shown and true or false
-            local reuse_refresh = false
-            if reuse_home then
-                local opts0 = home_before.opts or {}
-                local hero0 = opts0.hero
-                local hero0_url = tostring(type(hero0) == "table" and (hero0.bookId or "") or "")
-                local last_url = self._last_open_book_url
-                    or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
-                if last_url ~= "" and hero0_url ~= tostring(last_url) then reuse_refresh = true end
-                local local_books = self.meta_cache and self.meta_cache:getShelf(nil) or nil
-                if local_books and #local_books > 0 and (tonumber(opts0.shelf_page) or 1) == 1 then
-                    local top = local_books[1]
-                    local top_url = tostring(type(top) == "table" and (top.bookUrl or top.name or "") or "")
-                    local page_top = type(opts0.shelf_books) == "table" and opts0.shelf_books[1] or nil
-                    local page_top_url = tostring(type(page_top) == "table" and (page_top.bookId or "") or "")
-                    if top_url ~= "" and page_top_url ~= top_url then reuse_refresh = true end
-                end
-            end
+            local reuse_refresh = reuse_home and SHARED.services.home.isHomeStale
+                and SHARED.services.home.isHomeStale(self, home_before) or false
             local view, home_ready
             if reuse_home then
                 view = home_before
