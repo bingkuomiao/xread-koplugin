@@ -78,7 +78,7 @@ function M._build_header(self, children, m)
     local battery=tostring(self.opts.battery_text or "--%")
     local battery_icon_key=IconRegistry.batteryKey(battery)
     local sync=tostring(self.opts.sync_text or "连接中")
-    -- 0.8.127：昵称格宽度固定按「六个中文字符」的样本串量，不再随昵称长短伸缩；
+    -- 0.8.132：昵称格宽度固定按「三个中文字符」的样本串量，不再随昵称长短伸缩；
     -- 首页与正文顶栏量同一个样本串，两页昵称列宽与左右间距才完全一致。
     local account_natural=measured(U.NICKNAME_HEADER_SAMPLE,label_face,true)+inside*2
     local account_width=U.nickname_cell_width(account_natural,header_w)
@@ -127,9 +127,9 @@ function M._build_header(self, children, m)
     end,self.opts.on_header_title,0)
     local account_cell
     add("account",account_width,function(w)
-        -- 0.7.4：单行显示，与正文顶栏同一规则（见 U.nickname_cell_width）。
-        -- 原来用 TextBoxWidget，昵称一超过格子宽度就折成两行，两页长得不一样。
-        account_cell=Ui.text(account,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
+        -- 0.8.132：每行最多 3 个汉字宽，超出由 U.nickname_header_text 换行（最多两行）；
+        -- 用 TextBoxWidget 显式换行，与正文顶栏同一规则，外层 CenterContainer 保持垂直居中。
+        account_cell=Ui.textbox(account,w,m.header_h,label_face,{bold=true,alignment="center",halign="center"})
         return account_cell
     end,self.opts.on_account,4)
     -- 0.7.66：点 Wi-Fi 图标 → 弹窗看当前网络信息（不再在图标右边显示 SSID）。

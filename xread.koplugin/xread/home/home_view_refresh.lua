@@ -137,8 +137,8 @@ function M.updateHeader(self, fields)
         if fields[key]~=nil then
             local value=tostring(fields[key] or "")
             local display=value~="" and value or spec.default
-            -- 0.8.127：昵称格固定六个中文字符宽，增量改文字时也要先截断，
-            -- 否则 setText 会把长昵称画成「昵称…」，与整块重建的结果不一致。
+            -- 0.8.132：昵称格固定 3 个汉字宽，增量改文字时同样按每行 3 字折行；
+            -- TextBoxWidget.setText 会重算行高，与整块重建的结果保持一致。
             if spec.ref=="account" then display=U.nickname_header_text(display) end
             if tostring(self.opts[key] or "")~=value then
                 -- 0.7.83：电量跨档（33/66/100 三格）时图标要换 SVG，整条 header 局部重建。

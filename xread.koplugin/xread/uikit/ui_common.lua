@@ -13,6 +13,7 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local Widget = require("ui/widget/widget")
 local Screen = require("device").screen
 local M = {}
+local runtime = nil
 -- 全部弹窗统一用这一套尺寸：热区 36、字号 17、纯黑。
 -- 位置统一为「标题行最右侧」（closeButtonAtEdge），任何面板都不再自己算偏移。
 --
@@ -25,28 +26,65 @@ local CloseButton = InputContainer:extend{
     glyph = "✕", face_size = nil, glyph_size = nil,
 }
 function CloseButton:init()
-    -- 纯字形按钮：不画圆形底色/边框，只用 ✕ 本身（用户要求去掉圆形背景色）。
+    -- 0.8.132：常态纯字形无底色；点击时由 setPressed 切为黑底白色 ✕ 按压态。
     -- width 仍是热区宽度（可比字形宽，用来把按钮顶到弹窗边框）。
+    self._pressed = false
     local size = self.glyph_size or Screen:scaleBySize(CLOSE_SIZE)
     local w = self.width or size
     local h = self.height or size
     self.dimen = Geom:new{ w = w, h = h }
     local face = Font:getFace("cfont", self.face_size or Screen:scaleBySize(CLOSE_FACE))
-    local glyph = CenterContainer:new{
-        dimen = Geom:new{ w = size, h = size },
-        TextWidget:new{
-            text = self.glyph, face = face,
-            -- 纯黑：夜间模式是整屏反色，这里写黑，屏幕上自动得到白 ✕
-            fgcolor = Blitbuffer.COLOR_BLACK,
-        },
+    self._glyph_tw = TextWidget:new{
+        text = self.glyph, face = face,
+        -- 纯黑：夜间模式是整屏反色，这里写黑，屏幕上自动得到白 ✕
+        fgcolor = Blitbuffer.COLOR_BLACK,
+    }
+    self._glyph_box = FrameContainer:new{
+        bordersize = 0, padding = 0, margin = 0,
+        width = size, height = size, background = nil,
+        CenterContainer:new{ dimen = Geom:new{ w = size, h = size }, self._glyph_tw },
     }
     self[1] = RightContainer:new{
-        dimen = Geom:new{ w = w, h = h }, glyph,
+        dimen = Geom:new{ w = w, h = h }, self._glyph_box,
     }
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
 end
+function CloseButton:paintTo(bb, x, y)
+    self._abs_x, self._abs_y = x, y
+    InputContainer.paintTo(self, bb, x, y)
+end
+local function top_widget()
+    local um = runtime and runtime.UIManager
+    local stack = um and um._window_stack
+    if type(stack) == "table" and stack[#stack] then return stack[#stack].widget end
+end
+function CloseButton:setPressed(pressed)
+    pressed = pressed == true
+    if self._pressed == pressed then return end
+    self._pressed = pressed
+    if self._glyph_tw then
+        self._glyph_tw.fgcolor = pressed and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+    end
+    if self._glyph_box then
+        self._glyph_box.background = pressed and Blitbuffer.COLOR_BLACK or nil
+    end
+    if runtime and runtime.Repaint and self._abs_x and self._abs_y then
+        local rect = Geom:new{ x = self._abs_x, y = self._abs_y, w = self.dimen.w, h = self.dimen.h }
+        local host = top_widget()
+        runtime.Repaint.setDirty(host or "all", "ui", rect)
+        runtime.UIManager:forceRePaint()
+    end
+end
 function CloseButton:onTap()
+    if self._pressed then return true end
+    local host = top_widget()
+    local um = runtime and runtime.UIManager
+    self:setPressed(true)
     if self.callback then self.callback() end
+    -- 回调后宿主仍在栈顶（如校验未通过未关闭）：恢复正常态；宿主已关闭则保持按压态随弹窗消失。
+    if not host or (um and type(um.isWidgetShown) == "function" and um:isWidgetShown(host)) then
+        self:setPressed(false)
+    end
     return true
 end
 M.CloseButton = CloseButton
@@ -86,6 +124,7 @@ function M.dimBackdrop(bb, x, y, w, h, amount)
 end
 function M.setupCardParts(deps)
     local Repaint, UIManager = deps.Repaint, deps.UIManager
+    runtime = { Repaint = Repaint, UIManager = UIManager }
     local C_BG, C_FG, C_LINE_SUB, FACE_BTN = deps.C_BG, deps.C_FG, deps.C_LINE_SUB, deps.FACE_BTN
 local CardButton = InputContainer:extend{
     text = nil, width = nil, height = nil, bold = false, callback = nil, host = nil, immediate = false,

@@ -22,10 +22,11 @@ assert "NICKNAME_MAX_WIDTH = 12" in util, "缺少 12 单位（6 汉字）上限�
 assert "function U.display_width" in util, "缺少 display_width 宽度判据"
 assert "function U.nickname_width_ok" in util, "缺少 nickname_width_ok"
 assert "function U.nickname_limit_text" in util, "缺少 nickname_limit_text 提示文案"
-# 0.8.127：顶栏昵称固定六个中文字符（6 汉字 = 12 单位）
-assert "NICKNAME_HEADER_CHARS = 6" in util, "缺少顶栏昵称 6 字常量（0.8.127 放宽）"
-assert "function U.nickname_header_text" in util, "缺少顶栏昵称截断函数"
-assert 'U.NICKNAME_HEADER_SAMPLE = "阅阅阅阅阅阅"' in util, "顶栏昵称占位样本不是六个汉字"
+# 0.8.132：顶栏昵称每行最多占 3 个汉字宽，超出换行（最多两行）
+assert "NICKNAME_HEADER_CHARS = 3" in util, "缺少顶栏昵称每行 3 字宽常量（0.8.132）"
+assert "NICKNAME_HEADER_LINES = 2" in util, "缺少顶栏昵称最多两行常量（0.8.132）"
+assert "function U.nickname_header_text" in util, "缺少顶栏昵称折行函数"
+assert 'U.NICKNAME_HEADER_SAMPLE = "阅阅阅"' in util, "顶栏昵称占位样本不是三个汉字"
 
 form = read("panels/form_panel")
 assert "if opts.validate and not opts.validate(v) then" in form, \
@@ -50,21 +51,22 @@ ok_nick = toolbar.count('nickname = true, face_token = U.NICKNAME_HEADER_FACE')
 all_nick = toolbar.count('nickname_label or "", enabled = true')
 assert ok_nick == 2 and ok_nick == all_nick, \
     f"阅读工具栏昵称条目没有全部走共用规格（{ok_nick}/{all_nick}）"
-assert 'nickname_label or "", enabled = true, text_align = "center", bold = true, multiline = true' not in toolbar, \
-    "阅读工具栏昵称仍在用 multiline（3 个汉字的昵称也会被折成两行）"
+assert toolbar.count('nickname = true, face_token = U.NICKNAME_HEADER_FACE, multiline = true') == 2, \
+    "阅读工具栏昵称条目没有全部启用 multiline（每行 3 字超出需换行）"
 assert "status_intrinsic_width(entry, height, width)" in toolbar, \
     "状态行没有把整行宽传给宽度计算，昵称宽度上限无从判断"
 assert "if entry.nickname then" in toolbar, "状态行没有对昵称套用共用宽度口径"
 # 0.7.66：正文昵称与首页同一份截断与占位口径（固定三字宽）
 assert "U.NICKNAME_HEADER_SAMPLE" in toolbar, "正文昵称格宽没有按三字样本量"
-assert "U.nickname_header_text(raw)" in toolbar, "正文昵称没有按三字截断"
+assert "U.nickname_header_text(raw)" in toolbar, "正文昵称没有按每行三字折行"
 
 layout = read("home/layout")
 assert "U.nickname_cell_width(account_natural,header_w)" in layout, \
     "首页昵称宽度没有走共用口径 U.nickname_cell_width"
 assert "and .32 or .22" not in layout, "首页昵称宽度仍在用本地的 22%/32% 分档"
 assert "account_natural" in layout, "首页没有取昵称自然宽度"
-assert "Ui.text(account,w,m.header_h" in layout, "首页昵称不是单行 TextWidget（会折行）"
+assert "Ui.textbox(account,w,m.header_h" in layout, "首页昵称不是 TextBoxWidget（无法按三字折行）"
+assert "Ui.text(account,w,m.header_h" not in layout, "首页昵称仍是单行 TextWidget（长昵称无法换行）"
 # 0.7.66：首页昵称先按三个中文字符截断，格宽按三字样本量（不随昵称长短变化）
 assert "U.nickname_header_text(account)" in layout, "首页昵称没有按三字截断"
 assert "U.NICKNAME_HEADER_SAMPLE" in layout, "首页昵称格宽没有按三字样本量"
@@ -130,11 +132,12 @@ eq(U.nickname_width_ok("abcdefghijkl"), true, "12ascii_ok")
 eq(U.nickname_width_ok("abcdefghijklm"), false, "13ascii_reject")
 eq(U.nickname_width_ok("ab汉字测试"), true, "mixed_ok")
 eq(U.display_width("\239\191\189"), 2, "replacement_char_wide")
--- 0.8.127：顶栏昵称截断到六个中文字符（英文/数字按 12 个算），不补省略号
-eq(U.nickname_header_text("六个汉字测试"), "六个汉字测试", "nick_keep_6cjk")
-eq(U.nickname_header_text("七个汉字测试啊"), "七个汉字测试", "nick_trim_cjk")
-eq(U.nickname_header_text("abcdefghijklmn"), "abcdefghijkl", "nick_trim_ascii")
-eq(U.nickname_header_text("汉字abcdefghij"), "汉字abcdefgh", "nick_trim_mixed")
+-- 0.8.132：顶栏昵称每行最多占 3 个汉字宽（6 单位），超出换行，最多两行，不补省略号
+eq(U.nickname_header_text("六个汉字测试"), "六个汉\n字测试", "nick_wrap_6cjk")
+eq(U.nickname_header_text("七个汉字测试啊"), "七个汉\n字测试", "nick_trim_7cjk")
+eq(U.nickname_header_text("abcdefghijklmn"), "abcdef\nghijkl", "nick_wrap_ascii")
+eq(U.nickname_header_text("汉字abcdefghij"), "汉字ab\ncdefgh", "nick_wrap_mixed")
+eq(U.nickname_header_text("六个汉\n字测试"), "六个汉\n字测试", "nick_wrap_idempotent")
 eq(U.nickname_header_text("  "), "", "nick_blank_empty")
 -- 0.7.4：顶栏昵称格宽度 = min(自然宽, 内容区 32%)，短昵称不占满、超长才封顶
 eq(U.nickname_cell_width(100, 1000), 100, "nick_short_natural")

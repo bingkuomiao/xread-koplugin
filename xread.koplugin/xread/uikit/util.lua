@@ -134,11 +134,8 @@ end
 function U.nickname_limit_text()
     return _("昵称最多 6 个汉字（英文/数字最多 12 个字符）")
 end
--- 之前两边各写一套：首页单行、正文把昵称当「可以折两行」处理（multiline + 宽度按
--- 62% 折算），结果 3 个汉字的昵称在正文里也会折成两行，两行整体居中又与同一行的
--- 「首页」错开基线；同一个昵称在两个页面长得不一样。
--- 现在统一成：同一个字号（tip.label，与首页 header 其余格一致）、单行、最宽占内容区 32%
--- （10 个汉字在 1072 宽上正好单行），超出由 TextWidget 截断加省略号，不再折行。
+-- 0.8.132：顶栏昵称每行最多占 3 个汉字宽（6 单位），超出自动换行，最多两行
+-- （总宽仍不超过 6 汉字 / 12 英数输入上限）。首页与正文工具栏共用同一份折行与占位口径。
 U.NICKNAME_HEADER_FACE = "tip.label"
 U.NICKNAME_HEADER_RATIO = .32
 function U.nickname_cell_width(natural, area_width)
@@ -146,24 +143,32 @@ function U.nickname_cell_width(natural, area_width)
     area_width = math.max(1, math.floor(tonumber(area_width) or 1))
     return math.min(natural, math.max(1, math.floor(area_width * U.NICKNAME_HEADER_RATIO)))
 end
--- 首页与正文顶栏共用同一份截断与占位口径，避免昵称长短把左右间距挤得不一致。
-U.NICKNAME_HEADER_CHARS = 6
+-- 首页与正文顶栏共用同一份三字折行与占位口径，避免昵称长短把左右间距挤得不一致。
+U.NICKNAME_HEADER_CHARS = 3
 U.NICKNAME_HEADER_WIDTH = U.NICKNAME_HEADER_CHARS * 2
-U.NICKNAME_HEADER_SAMPLE = "阅阅阅阅阅阅"
+U.NICKNAME_HEADER_LINES = 2
+U.NICKNAME_HEADER_SAMPLE = "阅阅阅"
 function U.nickname_header_text(value)
-    value = tostring(value or ""):gsub("[\r\n]+", " "):match("^%s*(.-)%s*$")
-    local index, out, width = 1, {}, 0
-    while index <= #value do
+    value = tostring(value or ""):gsub("[\r\n]+", ""):match("^%s*(.-)%s*$")
+    local lines, line, line_w, total_w, index = {}, {}, 0, 0, 1
+    while index <= #value and #lines < U.NICKNAME_HEADER_LINES do
         local ending, valid = utf8_char_end(value, index)
         if not valid then break end
         local bytes = ending - index + 1
         local char_width = bytes >= 3 and 2 or 1
-        if width + char_width > U.NICKNAME_HEADER_WIDTH then break end
-        out[#out + 1] = value:sub(index, ending)
-        width = width + char_width
+        if total_w + char_width > U.NICKNAME_MAX_WIDTH then break end
+        if line_w + char_width > U.NICKNAME_HEADER_WIDTH then
+            lines[#lines + 1] = table.concat(line)
+            line, line_w = {}, 0
+            if #lines >= U.NICKNAME_HEADER_LINES then break end
+        end
+        line[#line + 1] = value:sub(index, ending)
+        line_w = line_w + char_width
+        total_w = total_w + char_width
         index = ending + 1
     end
-    return table.concat(out)
+    if #line > 0 then lines[#lines + 1] = table.concat(line) end
+    return table.concat(lines, "\n")
 end
 function U.replacement_char_count(value)
     local text=tostring(value or "")

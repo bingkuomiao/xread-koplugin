@@ -106,7 +106,7 @@ local function status_intrinsic_width(entry, height, area_width)
     if entry.min_width then cell = math.max(cell, entry.min_width) end
     -- 0.7.4：昵称跟首页顶栏同一口径（最宽占内容区 32%，单行），
     -- 不再按 62% 折算成「两行高度」——那样 3 个汉字也会被挤成两行。
-    -- 0.8.127：宽度改成固定量「六个中文字符」的样本串，昵称长短不再影响这一格，
+    -- 0.8.132：宽度改成固定量「三个中文字符」的样本串，昵称长短不再影响这一格，
     -- 两页昵称列宽与左右间距因此完全一致。
     if entry.nickname then
         local sample = text_pixel_width(U.NICKNAME_HEADER_SAMPLE, face, entry.bold ~= false or entry.alert == true)
@@ -127,13 +127,12 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
     local text_align = entry.text_align or (entry.icon and "left" or "center")
     local bold = entry.bold ~= false or entry.alert == true
     local label_face = entry_face(entry)
-    -- 一律单行：原来用 TextBoxWidget 自动折行，昵称一长就折成「首页 昵 / 称」，
-    -- 看着像「首页」和昵称挤在一起。这里先按可用宽度截断，再补省略号。
+    -- 0.8.132：昵称每行最多 3 汉字宽，超长由共用规则折行（最多两行）；
+    -- 其余单行条目仍按可用宽度截断并补省略号。
     local function format_label(value)
-        local raw = tostring(value or ""):gsub("[\r\n]+", " ")
-        -- 0.8.127：昵称格固定六个中文字符宽，文字先按六字截断再单行排，
-        -- 与首页 header 同一份截断规则（长昵称不会在正文里被画成「昵…」）。
-        if entry.nickname then raw = U.nickname_header_text(raw) end
+        local raw = tostring(value or "")
+        if entry.nickname then return U.nickname_header_text(raw) end
+        raw = raw:gsub("[\r\n]+", " ")
         if entry.multiline then return fit_two_lines(raw, text_w, label_face, bold) end
         return fit_line(raw, text_w, label_face, bold, true)
     end
@@ -150,8 +149,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
         }
         return tap
     end
-    -- multiline（Wi-Fi 这种要折成两行的）仍用 TextBoxWidget；其余一律 TextWidget
-    -- 单行显示：TextBoxWidget 会自己折行，昵称稍长就变成「首页 昵 / 称」。
+    -- 0.8.132：multiline（两行昵称/长条目）用 TextBoxWidget 显式换行；其余仍单行。
     local label_widget
     if entry.multiline then
         label_widget = TextBoxWidget:new{
@@ -249,7 +247,7 @@ function M._top_status_row(self, root, header, x, y, width, height)
     if has_bluetooth then
         entries = {
             {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
-            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
+            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, multiline = true, weight = 1.2},
             -- 0.7.66：Wi-Fi 只画图标（信息点开看弹窗），与首页 header 完全一致
             {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", weight = 1.1},
             {icon = "bluetooth", label = header.bluetooth_label or "蓝牙", enabled = type(header.bluetooth_callback) == "function", bold = true, weight = 1.0},
@@ -279,7 +277,7 @@ function M._top_status_row(self, root, header, x, y, width, height)
     else
         entries = {
             {icon = "home", label = header.home_label or "首页", enabled = type(header.home_callback) == "function", bold = true, weight = 1.0},
-            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, weight = 1.2},
+            {label = header.nickname_label or "", enabled = true, text_align = "center", bold = true, nickname = true, face_token = U.NICKNAME_HEADER_FACE, multiline = true, weight = 1.2},
             -- 0.7.66：Wi-Fi 只画图标（信息点开看弹窗），与首页 header 完全一致
             {icon = "wifi", icon_only = true, enabled = type(header.wifi_callback) == "function", weight = 1.1},
             {icon = "sync", label = header.sync_label or "同步", enabled = type(header.sync_callback) == "function", alert = header.sync_alert == true, bold = true, weight = 1.15},
