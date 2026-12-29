@@ -116,22 +116,16 @@ function M.setup(env)
                 books = self.meta_cache:mergeShelf(books, local_books) or books
                 self.meta_cache:putShelf(books)
             end)
-            local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
-            local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
-            local layout = Layout.shelf(1)
-            local cover_paths = SHARED.services.cover.prepareCovers(self, { hero_book }, 1, 1, layout, true)
-            local hero_src = self.cover_cache:sourceFor(hero_book)
-            if cover_paths[hero_book] == nil and hero_src then
-                SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h, function(p)
-                    if not p or not MiuiHome.is_shown() or self._opening_book then return end
-                    local hero2 = api.heroInfo(self, hero_book, { [hero_book] = p })
-                    hero2.cover_path, hero2.home_cover_path = p, p
-                    Err.safe("misc", "home.hero", nil, function() MiuiHome.update_hero(hero2) end)
-                end)
-            end
-            local hero = api.heroInfo(self, hero_book, cover_paths)
-            local updated = MiuiHome.update_hero(hero)
-            if not updated then
+            -- 刷新按钮同时刷新 Hero 与「我的书架」区域，避免只换 Hero、书架顺序保持旧缓存。
+            local refreshed = false
+            Safe.safe(function()
+                local hv = SHARED.services.home.liveView and SHARED.services.home.liveView(self)
+                    or self._home_view
+                if hv and type(SHARED.services.home.refreshHomeInPlace) == "function" then
+                    refreshed = SHARED.services.home.refreshHomeInPlace(self, hv, self._home_shelf_page or 1) == true
+                end
+            end)
+            if not refreshed then
                 Err.safe("misc", "home.refresh", nil, function() api.refreshHomeIfOpen(self) end)
             end
         end)

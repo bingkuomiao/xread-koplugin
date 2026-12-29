@@ -34,6 +34,71 @@ function M.setup(env)
         if ok and shown(cur) then return cur end
         return nil
     end
+    -- 返回首页复用旧 HomeWidget 时，只刷新 Hero 与书架区域，不整页关闭重建、不触发全屏重绘。
+    -- 打开新书后 Hero 与书架首项必须同步到最近阅读，刷新按钮也复用同一条链路。
+    api.refreshHomeInPlace = function(self, view, page)
+        view = view or self._home_view
+        if not view or view._miu_closed then return false end
+        local books = self.meta_cache:getShelf(nil)
+        if not books or #books == 0 then return false end
+        books = BookFilter.filterReadable(books)
+        if not books or #books == 0 then return false end
+        local shelf_cols = Layout.shelf_grid(SHARED.services.settings_log.shelfLayoutMode(self))
+        local shelf_home_rows = (shelf_cols == 3) and 1 or 2
+        local per_page = shelf_cols * shelf_home_rows
+        local total_pages = math.max(1, math.ceil(#books / per_page))
+        page = tonumber(page) or self._home_shelf_page or 1
+        if page < 1 then page = 1 end
+        if page > total_pages then page = total_pages end
+        self._home_shelf_page = page
+        local page_books = {}
+        local start_i = (page - 1) * per_page + 1
+        for _pi = start_i, math.min(#books, start_i + per_page - 1) do
+            page_books[#page_books + 1] = books[_pi]
+        end
+        local layout = Layout.shelf(#page_books)
+        local show_n = #page_books
+        local cover_paths = SHARED.services.cover.prepareCovers(self, page_books, 1, show_n, layout, true)
+        local miui_books = BookMap.toShelfBooks(page_books, cover_paths)
+        local last_url = self._last_open_book_url or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
+        local hero_book = self.meta_cache:pickRecent(books, last_url) or books[1]
+        if cover_paths[hero_book] == nil then
+            local ok_hero_cover, hero_covers = Safe.safe(function()
+                return SHARED.services.cover.prepareCovers(self, { hero_book }, 1, 1, layout, true)
+            end)
+            if ok_hero_cover and type(hero_covers) == "table" then
+                for hb, hp in pairs(hero_covers) do cover_paths[hb] = hp end
+            end
+        end
+        local hero = SHARED.services.home.heroInfo(self, hero_book, cover_paths)
+        self._shelf_books = books
+        self._hero_ref = hero
+        local ok_section = type(view.updateSection) == "function" and Safe.safe(function()
+            return view:updateSection({
+                shelf_books = miui_books,
+                shelf_columns = shelf_cols,
+                shelf_home_rows = shelf_home_rows,
+                shelf_page = page,
+                shelf_pages = total_pages,
+                shelf_total = #books,
+            })
+        end)
+        local ok_hero = type(view.updateHero) == "function" and Safe.safe(function()
+            return view:updateHero(hero)
+        end)
+        if hero and hero_book and not hero.cover_path and self.cover_cache:sourceFor(hero_book) then
+            local function on_hero_cover(p)
+                if not p or view._miu_closed or self._home_view ~= view then return end
+                hero.cover_path, hero.home_cover_path = p, p
+                Safe.safe(function() view:updateHero(hero) end)
+            end
+            local LC = SHARED.services.lifecycle
+            local cb = (LC and LC.bind and view._lifecycle_scope and LC.bind(view._lifecycle_scope, on_hero_cover))
+                or on_hero_cover
+            SHARED.services.cover._fetchCoverAsync(self, hero_book, layout.cover_w, layout.cover_h, cb)
+        end
+        return ok_section ~= false and ok_hero ~= false
+    end
     api.showHome = function(self, page, refresh_mode)
         local LC = SHARED.services.lifecycle
         local lscope = LC and LC.acquire("home", "home")

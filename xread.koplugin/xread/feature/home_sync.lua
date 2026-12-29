@@ -64,8 +64,10 @@ local function runSilentOrderSync(self)
             self._silent_order_fails = 0
             Safe.safe(function()
                 local current = meta:getShelf(nil) or {}
-                if sameUrls(orderUrls(current), urls) then meta:clearOrderDirty() end
+                -- 先合并（order_dirty 仍为 true，mergeShelf 以本地最近顺序为准），再清脏标记。
+                -- 原来先 clearOrderDirty 会让 mergeShelf 回退到服务端顺序，本地置顶立即丢失。
                 meta:putShelf(meta:mergeShelf(data.books, current) or data.books)
+                if sameUrls(orderUrls(current), urls) then meta:clearOrderDirty() end
             end)
             logger.info("xread silent_order ok dirty=" .. tostring(meta:orderDirty()))
             if meta:orderDirty() then self._silent_order_again = true end

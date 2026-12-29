@@ -344,3 +344,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 
 - 每次 `run_all.sh` 生成 `reports/<时间戳>/`，内含 `SUMMARY.md`（PASS/FAIL 表）、`*.emu.log`（KOReader 原始日志）、`*.case.log`（用例判定日志）、`*.png`（截图）。
 - 历史调试脚本保留在 `wsl-setup/`（22 个），**不再维护**；新增/修改用例一律改 `tests/cases/`。
+| 336_08125_hero_shelf_order | 0.8.125 首页 Hero/书架排序修复静态契约 | 静态 | 直返首页 stale 时原地刷新、Hero 刷新按钮同步书架、静默排序先合并再清 dirty | <5s |
