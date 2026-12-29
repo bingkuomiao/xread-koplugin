@@ -56,6 +56,13 @@ local function login_error_is_auth_failure(err)
     return false
 end
 function M.set_ui(d) Repaint, ProgressToast = (d and d.repaint) or Repaint, (d and d.progress_toast) or ProgressToast end
+local function detach_switching_cleanup(self, expected_seq, shared)
+    if expected_seq ~= nil and self._auth_switch_seq ~= expected_seq then return end
+    local entry = self._auth_switch_cleanup; if not entry then return end
+    self._auth_switch_cleanup, self._auth_switch_seq = nil, nil
+    local LC = shared and shared.services and shared.services.lifecycle
+    if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(entry) end
+end
 function M.setup(env)
     local XRead = env.XRead; local api = {}
     local BackendProbe = env.BackendProbe
@@ -580,7 +587,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         or password ~= tostring(old_password or "")
         or address ~= tostring(old_address or "")
     if not changed then return end
-    api.cancelLogin(self)
+    api.cancelLogin(self); detach_switching_cleanup(self, nil, SHARED)
     local seq = (tonumber(self._auth_seq) or 0) + 1
     self._auth_seq = seq
     self._conn_seq, self._conn_pending = (tonumber(self._conn_seq) or 0) + 1, nil
@@ -600,8 +607,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         if tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "") ~= password then return false end
         return true
     end
-    local function clearSwitching(cancelled)
-        if self._auth_seq ~= seq then return end
+    local function clearSwitching(cancelled) detach_switching_cleanup(self, seq, SHARED); if self._auth_seq ~= seq then return end
         self._auth_switching = nil
         if cancelled == "scope_cancelled" then self._auth_invalid = true; api.pushConnStatus(self, false, _("未登录")) end
     end
@@ -682,6 +688,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
         local LC = SHARED.services and SHARED.services.lifecycle; local hscope = LC and LC.current and LC.current("home")
         local lscope = LC and ((type(LC.app) == "function" and LC.app()) or hscope) or nil
         if hscope and type(LC.add_cleanup) == "function" and lscope == hscope then LC.add_cleanup(hscope, clearSwitching) end
+        if hscope and lscope == hscope and type(hscope._cleanups) == "table" then local t = hscope._cleanups[#hscope._cleanups]; if t and t.fn == clearSwitching then self._auth_switch_cleanup, self._auth_switch_seq = t, seq end end
         login_async(self, address, username, password, on_login, { scope = lscope, on_scope_cancel = clearSwitching })
     end
     if defer_login then

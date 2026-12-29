@@ -195,13 +195,22 @@ function M.setup(env)
                     local refresh_epoch = {}
                     self._home_refresh_epoch = refresh_epoch
                     self._home_refresh_pending = true
+                    local refresh_cleanup
                     if lscope and LC and type(LC.add_cleanup) == "function" then
-                        LC.add_cleanup(lscope, function()
+                        refresh_cleanup = LC.add_cleanup(lscope, function()
+                            refresh_cleanup = nil
                             if self._home_refresh_epoch == refresh_epoch then self._home_refresh_pending = false end
                         end)
                     end
-                    Timer.after(Timer.key_for(self, "home.refresh"), 1, function()
+                    local function clear_refresh_pending()
                         if self._home_refresh_epoch == refresh_epoch then self._home_refresh_pending = false end
+                        if refresh_cleanup then
+                            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(refresh_cleanup) end
+                            refresh_cleanup = nil
+                        end
+                    end
+                    Timer.after(Timer.key_for(self, "home.refresh"), 1, function()
+                        clear_refresh_pending()
                         self._home_refresh_at = os.time()
                         if not SHARED.services.backend.isAuthEpoch(self, show_epoch) then return end
                         -- 用户可能已经点书或进书架了：别和开书/书架上的点击抢网络
@@ -235,11 +244,19 @@ function M.setup(env)
             -- 冷启动无缓存：探活后异步拉书架，不阻塞主线程。
             if self._home_loading then return end
             self._home_loading = true
-            if lscope and LC and type(LC.add_cleanup) == "function" then LC.add_cleanup(lscope, function() self._home_loading = false end) end
+            local cold_cleanup
+            if lscope and LC and type(LC.add_cleanup) == "function" then cold_cleanup = LC.add_cleanup(lscope, function() self._home_loading = false end) end
+            local function clear_cold_loading()
+                self._home_loading = false
+                if cold_cleanup then
+                    if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cold_cleanup) end
+                    cold_cleanup = nil
+                end
+            end
             Perf.mark("boot_net", "cold=1")
             local cold_epoch = SHARED.services.backend.currentAuthEpoch(self)
             local function done_cold(ok, res)
-                self._home_loading = false
+                clear_cold_loading()
                 if not SHARED.services.backend.isAuthEpoch(self, cold_epoch) then return end
                 Perf.mark("boot_net_done", "ok=" .. tostring(ok) .. ",n=" .. tostring(ok and type(res) == "table" and #res or 0))
                 local away = self._opening_book or SHARED.session:get("open_path")
@@ -267,8 +284,8 @@ function M.setup(env)
                 else
                     done_cold(false, nil)
                 end
-            end, { on_fail = function() self._home_loading = false end })
-            if not accepted then self._home_loading = false end
+            end, { on_fail = clear_cold_loading })
+            if not accepted then clear_cold_loading() end
             return
         end
         -- 只展示小说与漫画（过滤视频类条目）

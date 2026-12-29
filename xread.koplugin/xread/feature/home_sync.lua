@@ -14,7 +14,9 @@ local function home_scope()
     local scope = LC.current("home"); if scope and (type(LC.alive) ~= "function" or LC.alive(scope)) then return scope, LC end
 end
 local function bind_home_cleanup(_, fn)
-    local scope, LC = home_scope(); if scope and type(LC.add_cleanup) == "function" then LC.add_cleanup(scope, fn) end; return scope
+    local scope, LC = home_scope(); local entry
+    if scope and type(LC.add_cleanup) == "function" then entry = LC.add_cleanup(scope, fn) end
+    return scope, entry
 end
 local function task_scope(preferred)
     local LC = SHARED and SHARED.services and SHARED.services.lifecycle; if not LC then return nil, nil end
@@ -399,10 +401,22 @@ end
 local function syncProgressFromHome(self, opts)
     local api = SHARED.services.home; if self._sync_home_pending then return end; self._sync_home_pending = true
     local no_push = type(opts) == "table" and opts.no_push == true
-    local function finish_sync() self._sync_home_pending = nil end
     local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
     local LC = SHARED and SHARED.services and SHARED.services.lifecycle
-    local scope = bind_home_cleanup(self, function() finish_sync(); Safe.safe(function() ProgressToast.close() end) end)
+    local sync_cleanup
+    local function finish_sync()
+        if sync_cleanup then
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(sync_cleanup) end
+            sync_cleanup = nil
+        end
+        self._sync_home_pending = nil
+    end
+    local scope
+    scope, sync_cleanup = bind_home_cleanup(self, function()
+        sync_cleanup = nil
+        finish_sync()
+        Safe.safe(function() ProgressToast.close() end)
+    end)
     local function scope_alive() return not LC or (scope ~= nil and (type(LC.alive) ~= "function" or LC.alive(scope))) end
     if not scope_alive() then finish_sync() return end
     local function run_sync()
