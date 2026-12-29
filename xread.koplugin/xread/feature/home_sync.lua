@@ -61,10 +61,15 @@ local function runSilentOrderSync(self)
     self._silent_order_again = false
     logger.info("xread silent_order start n=" .. tostring(#urls))
     local path = Subproc.tmpPath("order", "json")
+    local cleanup_entry
     if scope and LC and type(LC.add_cleanup) == "function" then
-        LC.add_cleanup(scope, function() self._silent_order_running = false end)
+        cleanup_entry = LC.add_cleanup(scope, function() self._silent_order_running = false end)
     end
     local function finish(ok, data)
+        if cleanup_entry then
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
+            cleanup_entry = nil
+        end
         self._scheduleIdle("home.silent_order_apply", function()
         self._silent_order_running = false
         if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then
@@ -155,13 +160,19 @@ local function loginAsync(plugin, address, username, password, cb, opts)
     opts = opts or {}
     local done = false
     local scope, LC = task_scope(opts.scope)
+    local cleanup_entry
     local function finish(ok, data)
         if done then return end; done = true
+        if cleanup_entry then
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
+            cleanup_entry = nil
+        end
         Err.safe("misc", "home.login.cb", nil, function() cb(ok, data) end)
     end
     if LC and not scope then finish(false, "已取消登录") return end
     if scope and LC and type(LC.add_cleanup) == "function" then
-        LC.add_cleanup(scope, function()
+        cleanup_entry = LC.add_cleanup(scope, function()
+            cleanup_entry = nil
             if done then return end; done = true
             if type(opts.on_scope_cancel) == "function" then Err.safe("misc", "home.login.scope_cancel", nil, opts.on_scope_cancel, "scope_cancelled") end
         end)
@@ -213,8 +224,13 @@ local function fetchShelfAsync(plugin, cb)
     local scope, LC = task_scope()
     local path = Subproc.tmpPath("shelf", "json")
     local delivered = false
+    local cleanup_entry
     local function deliver(ok, books)
         if delivered then return end; delivered = true
+        if cleanup_entry then
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
+            cleanup_entry = nil
+        end
         Err.safe("misc", "home.shelf.cb", nil, function() cb(ok, books) end)
     end
     if LC and not scope then deliver(false, "无可用作用域") return end
@@ -237,7 +253,9 @@ local function fetchShelfAsync(plugin, cb)
         else deliver(false, "无法启动请求进程") end
         return
     end
-    if scope and LC and type(LC.add_cleanup) == "function" then LC.add_cleanup(scope, function() deliver(false, "left_scope") end) end
+    if scope and LC and type(LC.add_cleanup) == "function" then
+        cleanup_entry = LC.add_cleanup(scope, function() deliver(false, "left_scope") end)
+    end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 15,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",
         on_result = function(text)
@@ -251,8 +269,16 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
     local client = plugin.client
     local path = Subproc.tmpPath("sync", "json")
     local ppath = Subproc.tmpPath("syncp", "txt")
-    scope = scope or home_scope(); if scope then local LC = SHARED and SHARED.services and SHARED.services.lifecycle
-        if LC and type(LC.add_cleanup) == "function" then LC.add_cleanup(scope, function() Safe.safe(function() os.remove(ppath) end) end) end end
+    scope = scope or home_scope(); local cleanup_entry
+    if scope then
+        local LC = SHARED and SHARED.services and SHARED.services.lifecycle
+        if LC and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(scope, function()
+                cleanup_entry = nil
+                Safe.safe(function() os.remove(ppath) end)
+            end)
+        end
+    end
     local function compute()
         local ok_remote, remote = Err.safe("misc", "home.shelf.remote", nil,
             function() return client:getBookshelf() end)
@@ -349,7 +375,15 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
         end
         show(first); show(last)
     end
-    local function deliver(res) Safe.safe(function() os.remove(ppath) end); Err.safe("misc", "home.sync.cb", nil, function() cb(res) end) end
+    local function deliver(res)
+        if cleanup_entry then
+            local LC = SHARED and SHARED.services and SHARED.services.lifecycle
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
+            cleanup_entry = nil
+        end
+        Safe.safe(function() os.remove(ppath) end)
+        Err.safe("misc", "home.sync.cb", nil, function() cb(res) end)
+    end
     if not pid then deliver({ ok = false, why = "无法启动同步进程" }) return end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 90,
         timeout_reason = "连接超时", exit_reason = "请求进程无响应",

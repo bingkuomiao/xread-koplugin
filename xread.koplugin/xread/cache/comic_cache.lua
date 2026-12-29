@@ -215,7 +215,7 @@ function M.trimGlobal(dir, mb, protect, keep_protect)
     end
     local keep_pin = keep_protect or (type(protect) == "table" and protect.keep) or nil
     keep_pin = keep_pin and pin_set(keep_pin) or nil
-    local protect = pin_set(protect)
+    local pinned = pin_set(protect)
     local list = {}
     local ok, iter, obj = Safe.probe(lfs.dir, dir)
     if not ok then return 0, 0, 0 end
@@ -228,7 +228,7 @@ function M.trimGlobal(dir, mb, protect, keep_protect)
         end
     end
     local limit = JC.limit_bytes(mb, 64)
-    local drop, freed, over = JC.plan_evict(list, { protect = protect, limit = limit })
+    local drop, freed, over = JC.plan_evict(list, { protect = pinned, limit = limit })
     if (over or 0) > 0 and keep_pin then
         local dropped = {}
         for _i, it in ipairs(drop) do dropped[it.key] = true end

@@ -110,8 +110,20 @@ function M.attach(XRead, env)
                     on_done = on_done,
                 })
             else
-                Subproc.track(pid, nil, scope)
-                reapSubProcessAsync(pid)
+                local track_entry = Subproc.track(pid, nil, scope)
+                Subproc.watchPid(pid, {
+                    scope = scope,
+                    interval = 0.5,
+                    first = 0.5,
+                    max_tries = 40,
+                    on_done = function()
+                        if track_entry then
+                            local LC = package.loaded["xread.core.lifecycle"]
+                            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(track_entry) end
+                            track_entry = nil
+                        end
+                    end,
+                })
             end
             return true, pid
         end

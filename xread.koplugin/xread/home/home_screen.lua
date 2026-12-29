@@ -59,6 +59,7 @@ function M.setup(env)
     api.refreshHomeInPlace = function(self, view, page)
         view = view or self._home_view
         if not view or view._miu_closed then return false end
+        if type(view.ensureLifecycleScope) == "function" then view:ensureLifecycleScope() end
         local books = self.meta_cache:getShelf(nil)
         if not books or #books == 0 then return false end
         books = BookFilter.filterReadable(books)

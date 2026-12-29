@@ -29,6 +29,11 @@ local function cloudFinishPending(pending, map)
     if map then
         CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = os.time(), map
     end
+    if pending.cleanup then
+        local L = D.Lifecycle
+        if L and type(L.remove_cleanup) == "function" then L.remove_cleanup(pending.cleanup) end
+        pending.cleanup = nil
+    end
     if CLOUD_PROGRESS.pending == pending then CLOUD_PROGRESS.pending = nil end
     cloudResolveWaiters(pending, map)
 end
@@ -88,8 +93,10 @@ local function startCloudProgressFetch(plugin, scope)
     CLOUD_PROGRESS.pending = pending
     local L = D.Lifecycle
     if scope and L and type(L.add_cleanup) == "function" then
-        L.add_cleanup(scope, function()
-            if CLOUD_PROGRESS.pending == pending then CLOUD_PROGRESS.pending = nil end; cloudResolveWaiters(pending, nil)
+        pending.cleanup = L.add_cleanup(scope, function()
+            pending.cleanup = nil
+            if CLOUD_PROGRESS.pending == pending then CLOUD_PROGRESS.pending = nil end
+            cloudResolveWaiters(pending, nil)
         end)
     end
     Subproc.watch(pid, {
@@ -173,10 +180,23 @@ api._fetchChapterListAsync = function(self, book, cb)
     local tries = 0
     local entry = L.add_cleanup(scope, function()
         Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
-        Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
+        Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
     end)
-    local function stop(result) if entry then entry.done = true end guard(cb, result) return false end
-    D.Poll.every(0.2, function()
+    local poll_stop
+    local function stop(result)
+        if entry then
+            local e = entry
+            entry = nil
+            if L and type(L.remove_cleanup) == "function" then L.remove_cleanup(e) end
+            e.done = true
+        end
+        if poll_stop then local s = poll_stop; poll_stop = nil; s() end
+        Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
+        Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
+        guard(cb, result)
+        return false
+    end
+    poll_stop = D.Poll.every(0.2, function()
         local got = cache:getChapters(book, nil)
         if type(got) == "table" and #got > 0 then return stop(got) end
         local alive = true

@@ -88,10 +88,10 @@ function api._bgFetchChapters(self, book, delay, refresh)
         SHARED.runtime:get("bg_dir_pids")[pid] = book and tostring(book.name or "") or "?"
         local entry
         if scope and scope.alive then
-            entry = { done = false, fn = function()
+            entry = { done = false, scope = scope, fn = function()
                 if SHARED.runtime:get("bg_dir_pids") then SHARED.runtime:get("bg_dir_pids")[pid] = nil end
                 Safe.safe(ffiutil.terminateSubProcess, pid)
-                Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
+                Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
             end }
             scope._cleanups = scope._cleanups or {}
             scope._cleanups[#scope._cleanups + 1] = entry
@@ -99,7 +99,13 @@ function api._bgFetchChapters(self, book, delay, refresh)
         Poll.every(0.3, function()
             Perf.phase("prefetch_poll")
             if not ffiutil.isSubProcessDone(pid, false) then return true end
-            if entry then entry.done = true end
+            if entry then
+                local e = entry
+                entry = nil
+                e.done = true
+                local LC = D.Lifecycle
+                if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(e) end
+            end
             if SHARED.runtime:get("bg_dir_pids") then SHARED.runtime:get("bg_dir_pids")[pid] = nil end
             if Autotest.enabled() then
                 Autotest.log("prefetch chapters done")
@@ -152,7 +158,12 @@ local function stopBg(reason)
     -- 只有真正退出书籍（onCloseDocument / closed book）才恢复。
     if not job then return end
     job.stopped = true
-    if job._life_cleanup then job._life_cleanup.done = true end
+    if job._life_cleanup then
+        local L = D.Lifecycle
+        if L and type(L.remove_cleanup) == "function" then L.remove_cleanup(job._life_cleanup) end
+        job._life_cleanup.done = true
+        job._life_cleanup = nil
+    end
     -- 收掉抓取子进程（若还在跑），并真正回收（waitpid）避免僵尸。
     -- 原来只调 terminateSubProcess 而不再 waitpid：SIGKILL 之后内核不会自动
     -- 回收，defunct 条目会一直挂到 KOReader 退出。

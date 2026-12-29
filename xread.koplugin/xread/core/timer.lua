@@ -10,20 +10,27 @@ local function resolve(scope, tag)
     if scope and scope.alive then return scope end
     if scope == nil then return nil end
 end
-local tasks, entries = {}, {}
+local tasks, entries, task_base = {}, {}, {}
 local function schedule_in(delay, task) UIManager:scheduleIn(delay, task) end
+local function drop_entry(entry)
+    if not entry then return end
+    entry.done = true
+    if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(entry) end
+    entry.fn = nil
+end
 function M.after(key, delay, fn, scope)
     local managed = LC ~= nil
     scope = resolve(scope, "timer.after")
     if managed and not scope then return end
     if scope and not scope.alive then return end
     if managed and type(fn) == "function" then fn = LC.bind(scope, fn) end
-    key = tostring(key)
-    if scope then key = tostring(scope.prefix or "") .. key end
+    local base_key = tostring(key)
+    key = base_key
+    if scope then key = tostring(scope.prefix or "") .. base_key end
     M.cancel(key)
     local entry
     if scope then
-        entry = { done = false, fn = function() M.cancel(key) end }
+        entry = { done = false, fn = function() M.cancel(key) end, scope = scope }
         scope._cleanups = scope._cleanups or {}
         scope._cleanups[#scope._cleanups + 1] = entry
         entries[key] = entry
@@ -32,11 +39,14 @@ function M.after(key, delay, fn, scope)
     task = function()
         if tasks[key] ~= task then return end
         tasks[key] = nil
-        if entry then entry.done = true; entries[key] = nil end
+        task_base[key] = nil
+        entries[key] = nil
+        drop_entry(entry)
         if scope and not scope.alive then return end
         Err.safe("timer", "task:" .. tostring(key), nil, fn)
     end
     tasks[key] = task
+    task_base[key] = base_key
     schedule_in(delay, task)
     return key
 end
@@ -48,9 +58,9 @@ function M.after_global(key, delay, fn)
     if type(fn) ~= "function" then return key end
     local task; task = function()
         if tasks[key] ~= task then return end
-        tasks[key] = nil; Err.safe("timer", "task:" .. tostring(key), nil, fn)
+        tasks[key] = nil; task_base[key] = nil; Err.safe("timer", "task:" .. tostring(key), nil, fn)
     end
-    tasks[key] = task; schedule_in(delay or 0, task)
+    tasks[key] = task; task_base[key] = key; schedule_in(delay or 0, task)
     return key
 end
 function M.fire(prefix, delay, fn, scope)
@@ -88,11 +98,25 @@ function M.key_for(obj, tag)
     return k
 end
 function M.cancel(key)
-    local task = tasks[key]
-    if entries[key] then entries[key].done = true; entries[key] = nil end
-    if not task then return end
-    tasks[key] = nil
-    Safe.safe(function() UIManager:unschedule(task) end)
+    key = tostring(key or "")
+    local function cancel_one(k)
+        local entry = entries[k]
+        if entry then entries[k] = nil; drop_entry(entry) end
+        task_base[k] = nil
+        local task = tasks[k]
+        if not task then return false end
+        tasks[k] = nil
+        Safe.safe(function() UIManager:unschedule(task) end)
+        return true
+    end
+    if tasks[key] or entries[key] or task_base[key] then cancel_one(key) end
+    -- 兼容历史调用 Timer.cancel("raw.key")：Timer.after 会把 key 加上 scope 前缀，
+    -- 这里按 base key 反查并撤销同一逻辑 key，避免旧回调取消不掉直到 scope 关闭。
+    local hit = {}
+    for full, base in pairs(task_base) do
+        if base == key and full ~= key then hit[#hit + 1] = full end
+    end
+    for i = 1, #hit do cancel_one(hit[i]) end
 end
 function M.cancel_prefix(prefix)
     prefix = tostring(prefix or "")

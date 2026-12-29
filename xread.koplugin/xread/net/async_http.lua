@@ -33,10 +33,24 @@ function Async.get(url, opts, callback)
     opts = opts or {}
     local timeout = tonumber(opts.timeout) or Async.DEFAULT_TIMEOUT
     local scope = LC and LC.require(opts.scope, "async_http.get") or opts.scope
-    local done, req, entry = false, {}, nil
+    local done, req, entry, watch_stop = false, {}, nil, nil
     if (LC and not scope) or (scope and not scope.alive) then
         req.cancelled, done = true, true
         return req
+    end
+    local function detach_lifecycle()
+        if entry then
+            local e = entry
+            entry = nil
+            e.done = true
+            e.fn = nil
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(e) end
+        end
+        if watch_stop then
+            local s = watch_stop
+            watch_stop = nil
+            s()
+        end
     end
     local function next_tick(fn)
         if LC and scope then return LC.next_tick(fn, scope) end
@@ -45,7 +59,7 @@ function Async.get(url, opts, callback)
     local function finish(err, code, body)
         if done then return end
         done = true
-        if entry then entry.done = true; entry.fn = nil end
+        detach_lifecycle()
         if Async._active == req then Async._active = nil end
         if req.cancelled or (scope and not scope.alive) then return end
         if not callback then return end
@@ -57,7 +71,7 @@ function Async.get(url, opts, callback)
         if done then return end
         req.cancelled = true
         done = true
-        if entry then entry.done = true; entry.fn = nil end
+        detach_lifecycle()
         if Async._active == req then Async._active = nil end
     end
     if type(url) ~= "string" or url == "" then
@@ -96,17 +110,18 @@ function Async.get(url, opts, callback)
         if done then return end
         req.cancelled = true
         done = true
-        if entry then entry.done = true; entry.fn = nil end
+        detach_lifecycle()
         if Async._active == req then Async._active = nil end
         Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
+        Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
         Safe.safe(function() os.remove(path) end)
     end
     if scope then
-        entry = { done = false, fn = function() Async.cancel(req) end }
+        entry = { done = false, scope = scope, fn = function() Async.cancel(req) end }
         scope._cleanups = scope._cleanups or {}
         scope._cleanups[#scope._cleanups + 1] = entry
     end
-    Subproc.watch(pid, {
+    watch_stop = Subproc.watch(pid, {
         path = path, interval = .15, first = .1, timeout = timeout + 2, scope = scope,
         exit_reason = "请求进程无响应", timeout_reason = "连接超时",
         on_result = function(text)

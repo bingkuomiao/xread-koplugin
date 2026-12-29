@@ -35,6 +35,13 @@ local function prune_comic_order(job, anchor, ahead, ranges)
     end
     return keep, dropped
 end
+local function detachTrackEntry(job)
+    if not job or not job._track_entry then return end
+    local LC = SHARED and SHARED.services and SHARED.services.lifecycle
+    if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(job._track_entry) end
+    job._track_entry.done = true
+    job._track_entry = nil
+end
 local function trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)
     local keep, dropped = prune_comic_order(job, anchor, ahead, ranges)
     if dropped <= 0 then return 0 end
@@ -42,6 +49,7 @@ local function trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)
     if job.pid and cur and cur.key == job.key and not keep[tonumber(cur.index)] then
         guard(ffiutil.terminateSubProcess, job.pid)
         guard(LocalUtil.reapSubProcessAsync, job.pid, 1)
+        detachTrackEntry(job)
         if job.part then
             guard(os.remove, job.part)
             guard(os.remove, job.part .. ".txt")
@@ -64,12 +72,27 @@ local function packGood(path, book_key, ch, target)
         and ComicCache.identityOk(path, book_key, ch and (ch.url or ch.chapterUrl) or "", target)
         and ComicCache.hasDone(path)
 end
+local function detachComicCleanup(job)
+    if not job then return end
+    if job._poll_stop then
+        local s = job._poll_stop
+        job._poll_stop = nil
+        s()
+    end
+    detachTrackEntry(job)
+    if job._life_cleanup then
+        local LC = SHARED and SHARED.services and SHARED.services.lifecycle
+        if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(job._life_cleanup) end
+        job._life_cleanup.done = true
+        job._life_cleanup = nil
+    end
+end
 local function cancelComicPrefetch(reason)
     local job = SHARED.tasks:get("_comic_job")
     if not job then return end
     SHARED.tasks:set("comic_prefetch", "_comic_job", nil)
     job.cancelled = true
-    if job._life_cleanup then job._life_cleanup.done = true end
+    detachComicCleanup(job)
     if job.pid then
         local pid = job.pid
         guard(ffiutil.terminateSubProcess, pid)
@@ -78,7 +101,11 @@ local function cancelComicPrefetch(reason)
             tries = tries + 1
             local ok, done = guard(ffiutil.isSubProcessDone, pid)
             if ok and done then return end
-            if tries > 10 then guard(ffiutil.terminateSubProcess, pid) return end
+            if tries > 10 then
+                guard(ffiutil.terminateSubProcess, pid)
+                guard(ffiutil.isSubProcessDone, pid)
+                return
+            end
             Timer.fire("cache.comic", 0.4, reap, Timer.book_scope())
         end
         reap()
@@ -134,6 +161,8 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
         from_index, last, tostring(book.name), #job.order)
     local function finish()
         job.worker_alive = false
+        job.pid = nil
+        detachComicCleanup(job)
         if SHARED.tasks:get("_comic_job") == job then
             local cur = SHARED.session:get("comic_visual")
             if cur and tostring(cur.key) == tostring(job.key) then SHARED.session:set("comic_visual", nil) end
@@ -220,10 +249,11 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             return
         end
         job.pid, job.part = pid, path .. ".part"
-        SHARED.services.subproc.track(pid, job.part, job.scope)
-        Poll.every(0.8, function()
+        job._track_entry = SHARED.services.subproc.track(pid, job.part, job.scope)
+        job._poll_stop = Poll.every(0.8, function()
             if job.cancelled or SHARED.tasks:get("_comic_job") ~= job then return false end
             if not ffiutil.isSubProcessDone(pid, false) then return true end
+            detachTrackEntry(job)
             job.pid = nil
             local tmp = path .. ".part"
             local okn, fail, expect = 0, 0, 0
@@ -264,6 +294,7 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
                 Plog.dlogw("comic_prefetch", "part_invalid i=%d", target)
             end
             job.part = nil
+            job._poll_stop = nil
             pump()
             return false
         end, 0.8, job.scope)

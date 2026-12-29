@@ -13,6 +13,7 @@ function M.setup(env)
         if not view then return end
         local LC = SHARED.services.lifecycle
         local hscope = LC and LC.acquire("home", "home")
+        if view and type(view.ensureLifecycleScope) == "function" then view:ensureLifecycleScope() end
         local rounds = 0
         local overlay_retry = 0   -- 被遮罩挡住的探活最多重试 6 次（约 30s），之后回正常节奏
         local last_minute, last_date

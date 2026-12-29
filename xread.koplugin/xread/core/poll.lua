@@ -17,11 +17,19 @@ function M.every(interval, step, first, scope)
     if scope == nil and (managed or explicit) then return end
     if managed and type(step) == "function" then step = LC.bind(scope, step) end
     local stopped, tick, entry = false, nil, nil
+    local function cancel_poll()
+        stopped = true
+        if tick then Err.probe("misc", "poll.cancel", function() UIManager:unschedule(tick) end) end
+        if entry then
+            local e = entry
+            entry = nil
+            e.done = true
+            e.fn = nil
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(e) end
+        end
+    end
     if scope then
-        entry = { done = false, fn = function()
-            stopped = true
-            Err.probe("misc", "poll.cancel", function() UIManager:unschedule(tick) end)
-        end }
+        entry = { done = false, scope = scope, fn = cancel_poll }
         scope._cleanups = scope._cleanups or {}
         scope._cleanups[#scope._cleanups + 1] = entry
     end
@@ -31,10 +39,11 @@ function M.every(interval, step, first, scope)
         if ok and cont then
             if not stopped then UIManager:scheduleIn(interval, tick) end
         else
-            if entry then entry.done = true; entry.fn = nil end
+            cancel_poll()
             return
         end
     end
     UIManager:scheduleIn(first or interval, tick)
+    return cancel_poll
 end
 return M

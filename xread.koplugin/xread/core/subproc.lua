@@ -63,18 +63,30 @@ function M.start(opts)
     end
     return pid
 end
+local function detach_entry(scope, entry)
+    if not entry then return end
+    entry.done = true
+    if LC and type(LC.remove_cleanup) == "function" then
+        LC.remove_cleanup(entry)
+    elseif scope and type(scope._cleanups) == "table" then
+        for i = #scope._cleanups, 1, -1 do
+            if scope._cleanups[i] == entry then table.remove(scope._cleanups, i) end
+        end
+        entry.scope = nil
+    end
+end
 local function bind_cleanup(scope, pid, path)
     scope = resolve(scope)
-    if LC and not scope then
+    if LC and (not scope or not scope.alive) then
         Err.probe("misc", "subproc.orphan_kill", ffiutil.terminateSubProcess, pid)
-        Err.probe("misc", "subproc.orphan_reap", function() ffiutil.isSubProcessDone(pid, false) end)
+        Err.probe("misc", "subproc.orphan_reap", function() ffiutil.isSubProcessDone(pid, true) end)
         if path then Err.probe("misc", "subproc.orphan_remove", os.remove, path) end
         return nil
     end
     if not scope or not scope.alive then return nil end
-    local entry = { done = false, fn = function()
+    local entry = { done = false, scope = scope, fn = function()
         Err.probe("misc", "subproc.scope_kill", ffiutil.terminateSubProcess, pid)
-        Err.probe("misc", "subproc.scope_reap", function() ffiutil.isSubProcessDone(pid, false) end)
+        Err.probe("misc", "subproc.scope_reap", function() ffiutil.isSubProcessDone(pid, true) end)
         if path then Err.probe("misc", "subproc.scope_remove", os.remove, path) end
     end }
     scope._cleanups = scope._cleanups or {}
@@ -89,27 +101,38 @@ end
 function M.watchPid(pid, opts)
     opts = opts or {}
     local scope = resolve(opts.scope, "subproc.watchPid")
-    if LC and not scope then
-        bind_cleanup(nil, pid, opts.path)
+    if (LC and not scope) or (scope and not scope.alive) then
+        bind_cleanup(scope, pid, opts.path)
         return
     end
-    if scope and not scope.alive then return end
-    local entry = bind_cleanup(scope, pid, nil)
+    local entry = bind_cleanup(scope, pid, opts.path)
     local on_done = bind_cb(scope, opts.on_done)
     local interval = tonumber(opts.interval) or 0.5
     local max_tries, tries = tonumber(opts.max_tries) or 20, 0
-    Poll.every(interval, function()
+    local stop_poll
+    local function finish()
+        detach_entry(scope, entry)
+        entry = nil
+        if stop_poll then local s = stop_poll; stop_poll = nil; s() end
+        return false
+    end
+    stop_poll = Poll.every(interval, function()
         tries = tries + 1
         local done = false
         Err.probe("net", "net.poll", function() done = ffiutil.isSubProcessDone(pid, false) end)
         if done or tries >= max_tries then
-            if entry then entry.done = true end
-            if not done then Err.probe("net", "net.kill", ffiutil.terminateSubProcess, pid) end
+            if done then Err.probe("net", "net.reap", function() ffiutil.isSubProcessDone(pid, true) end)
+            else
+                Err.probe("net", "net.kill", ffiutil.terminateSubProcess, pid)
+                Err.probe("net", "net.reap2", function() ffiutil.isSubProcessDone(pid, true) end)
+            end
+            finish()
             if type(on_done) == "function" then Err.safe("net", "net.done", nil, on_done) end
             return false
         end
         return true
     end, opts.first or interval, scope)
+    return finish
 end
 function M.client_task(plugin, tag, fn, on_done, opts)
     opts = opts or {}
@@ -209,11 +232,10 @@ end
 function M.watch(pid, opts)
     opts = opts or {}
     local scope = resolve(opts.scope, "subproc.watch")
-    if LC and not scope then
-        bind_cleanup(nil, pid, opts.path)
+    if (LC and not scope) or (scope and not scope.alive) then
+        bind_cleanup(scope, pid, opts.path)
         return
     end
-    if scope and not scope.alive then return end
     local entry = bind_cleanup(scope, pid, opts.path)
     local on_poll = bind_cb(scope, opts.on_poll)
     local on_result = bind_cb(scope, opts.on_result)
@@ -221,32 +243,52 @@ function M.watch(pid, opts)
     local interval = tonumber(opts.interval) or 0.15
     local timeout = tonumber(opts.timeout) or 25
     local t0 = nowSec()
-    local function finish_poll() if entry then entry.done = true end return false end
-    Poll.every(interval, function()
-        if on_poll and on_poll() == false then return finish_poll() end
+    local stop_poll
+    local function cancel_watch(need_reap)
+        detach_entry(scope, entry)
+        entry = nil
+        if stop_poll then local s = stop_poll; stop_poll = nil; s() end
+        if need_reap then
+            Err.probe("misc", "subproc.stop_kill", ffiutil.terminateSubProcess, pid)
+            Err.probe("misc", "subproc.stop_reap", function() ffiutil.isSubProcessDone(pid, true) end)
+            if opts.path then Err.probe("misc", "subproc.stop_remove", os.remove, opts.path) end
+        end
+        return false
+    end
+    local function finish_poll() return cancel_watch(false) end
+    stop_poll = Poll.every(interval, function()
+        if on_poll then
+            local okp, cont = Err.safe("misc", "subproc.on_poll", nil, on_poll)
+            if not okp or cont == false then return cancel_watch(true) end
+        end
         local text = M.read(opts.path)
         if text ~= nil then
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
             Err.probe("misc", "subproc.reap", function() ffiutil.isSubProcessDone(pid, true) end)
+            finish_poll()
             if on_result then on_result(text) end
-            return finish_poll()
+            return false
         end
         local alive = true
         Err.probe("misc", "subproc.alive", function() alive = not ffiutil.isSubProcessDone(pid, false) end)
         if not alive then
+            Err.probe("misc", "subproc.reap3", function() ffiutil.isSubProcessDone(pid, true) end)
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
+            finish_poll()
             if on_fail then on_fail(opts.exit_reason or "进程无响应", "exit") end
-            return finish_poll()
+            return false
         end
         if nowSec() - t0 > timeout then
             Err.probe("misc", "subproc.kill", ffiutil.terminateSubProcess, pid)
-            Err.probe("misc", "subproc.reap2", function() ffiutil.isSubProcessDone(pid, false) end)
+            Err.probe("misc", "subproc.reap2", function() ffiutil.isSubProcessDone(pid, true) end)
             Err.probe("misc", "subproc.remove", os.remove, opts.path)
+            finish_poll()
             if on_fail then on_fail(opts.timeout_reason or "连接超时", "timeout") end
-            return finish_poll()
+            return false
         end
         return true
     end, opts.first or interval, scope)
+    return cancel_watch
 end
 return M
 -- xread/core/subproc.lua — 子进程任务公共骨架：临时文件、结果读写、fork 与结果轮询。

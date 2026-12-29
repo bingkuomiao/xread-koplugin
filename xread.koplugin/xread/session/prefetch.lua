@@ -20,12 +20,19 @@ local function cancelPrefetchCurrent(book, index, reason)
     local task = tasks[key]
     if not task then return false end
     tasks[key] = nil
-    if task._life_cleanup then task._life_cleanup.done = true end
+    if task._life_cleanup then
+        local L = D.Lifecycle
+        if L and type(L.remove_cleanup) == "function" then L.remove_cleanup(task._life_cleanup) end
+        task._life_cleanup.done = true
+        task._life_cleanup = nil
+    end
+    if task._poll_stop then local s = task._poll_stop; task._poll_stop = nil; s() end
     if task.pid and not task.done then
         guard(function() ffiutil.terminateSubProcess(task.pid) end)
         if reapSubProcessAsync then guard(function() reapSubProcessAsync(task.pid, 1) end) end
         Plog.dlogd("prefetch_cur", "cancel index=%s reason=%s", tostring(index), tostring(reason))
     end
+    task.done = true
     return true
 end
 SHARED.hooks:register("cancelPrefetchCurrent", "prefetch", cancelPrefetchCurrent)
@@ -257,11 +264,12 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     end
     local task = { key = key, pid = pid, done = false, t = os.time() }
     task._life_cleanup = L.add_cleanup(book_scope, function()
-        if task.done or SHARED.tasks:get("_prefetch_tasks")[key] ~= task then return end
-        SHARED.tasks:get("_prefetch_tasks")[key] = nil
+        local ts = SHARED.tasks:get("_prefetch_tasks")
+        if task.done or not ts or ts[key] ~= task then return end
+        ts[key] = nil
         task.done = true
         guard(function() ffiutil.terminateSubProcess(pid) end)
-        guard(function() ffiutil.isSubProcessDone(pid, false) end)
+        guard(function() ffiutil.isSubProcessDone(pid, true) end)
     end)
     local count, oldest_key, oldest = 0, nil, nil
     for k, v in pairs(tasks) do
@@ -272,7 +280,20 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     end
     if count >= 3 and oldest_key and oldest_key ~= key then
         tasks[oldest_key] = nil
-        if oldest and oldest.pid then Safe.safe(reapSubProcessAsync, oldest.pid, 1) end
+        if oldest then
+            local was_done = oldest.done
+            if oldest._life_cleanup then
+                L.remove_cleanup(oldest._life_cleanup)
+                oldest._life_cleanup.done = true
+                oldest._life_cleanup = nil
+            end
+            if oldest._poll_stop then local s = oldest._poll_stop; oldest._poll_stop = nil; s() end
+            oldest.done = true
+            if oldest.pid and not was_done then
+                guard(function() ffiutil.terminateSubProcess(oldest.pid) end)
+                if reapSubProcessAsync then Safe.safe(reapSubProcessAsync, oldest.pid, 1) end
+            end
+        end
         Plog.dlogd("prefetch_cur", "evict key=%s pid=%s", tostring(oldest_key),
             tostring(oldest and oldest.pid))
     end
@@ -281,10 +302,15 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
         Autotest.logf("prefetch current content started index=%s", tostring(index))
     end
     Plog.dlogd("prefetch_cur", "begin index=%d pid=%s", index, tostring(pid))
-    Poll.every(0.2, function()
+    task._poll_stop = Poll.every(0.2, function()
         if not ffiutil.isSubProcessDone(pid, false) then return true end
         task.done = true
-        if task._life_cleanup then task._life_cleanup.done = true end
+        if task._life_cleanup then
+            L.remove_cleanup(task._life_cleanup)
+            task._life_cleanup.done = true
+            task._life_cleanup = nil
+        end
+        task._poll_stop = nil
         Safe.safe(function() SHARED.hooks:call("catalog_cache_notify") end)
         Plog.dlogd("prefetch_cur", "done index=%d hit=%s comic=%s", index,
             tostring(cache:has(book, index)), tostring(isComic(book)))

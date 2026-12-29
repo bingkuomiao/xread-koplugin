@@ -103,6 +103,21 @@ local Refresh = require("xread.home.home_view_refresh").setup{ UIManager = UIMan
     Layout = Layout, IconRegistry = IconRegistry, U = U, Screen = Screen,
     CLEAN_REFRESH_DELAY = CLEAN_REFRESH_DELAY, CLEAN_REFRESH_DELAY_LOW = CLEAN_REFRESH_DELAY_LOW }
 for name, fn in pairs(Refresh) do HomeWidget[name] = fn end
+function HomeWidget:ensureLifecycleScope()
+    local LC = package.loaded["xread.core.lifecycle"]
+    if not LC or self._miu_closed then return self._lifecycle_scope end
+    local cur = self._lifecycle_scope
+    if cur and LC.alive(cur) then return cur end
+    local home = LC.current("home") or (type(LC.acquire) == "function" and LC.acquire("home", "home")) or LC.app()
+    local base = home or LC.app()
+    if base and type(LC.task) == "function" then
+        self._lifecycle_scope = LC.task("home_view:" .. tostring(self), base)
+        if self.opts then self.opts._lifecycle_scope = base end
+    else
+        self._lifecycle_scope = base
+    end
+    return self._lifecycle_scope
+end
 function HomeWidget:init()
     local LC = package.loaded["xread.core.lifecycle"]
     local base_scope = (self.opts and self.opts._lifecycle_scope)
@@ -330,6 +345,7 @@ end
 function HomeView.unpark(skip_dirty,opts)
     if not HomeView.is_shown() then return false end
     opts=type(opts)=="table" and opts or {}
+    if type(live_widget.ensureLifecycleScope)=="function" then live_widget:ensureLifecycleScope() end
     live_widget._miu_device_suspended=false
     local rebuilt=live_widget:_commit_pending_dimensions(false)
     live_widget._miu_input_suspended=false
@@ -379,6 +395,7 @@ end
 function HomeView.resume(opts)
     if not HomeView.is_shown() then return false end
     opts=opts or {}
+    if type(live_widget.ensureLifecycleScope)=="function" then live_widget:ensureLifecycleScope() end
     live_widget._miu_device_suspended=false
     local rebuilt=live_widget:_commit_pending_dimensions(opts.rebuild_visual==true)
     live_widget._miu_input_suspended=false

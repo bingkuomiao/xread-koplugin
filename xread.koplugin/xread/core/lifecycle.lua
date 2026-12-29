@@ -2,33 +2,52 @@
 -- 必须显式传 scope；关闭/睡眠后撤销任务并丢弃迟到回调。不再按最大 id 猜测当前 scope。
 local M = {}
 local seq, gen = 0, 0
-local stats = { opened = 0, closed = 0, cleanups = 0, skipped = 0, missing_scope = 0, last_missing = "" }
+local stats = { opened = 0, closed = 0, cleanups = 0, skipped = 0, missing_scope = 0, last_missing = "", cleanup_errors = 0 }
 local active = {}
 M.suspended = false
 function M.epoch() return gen end
 function M.alive(scope)
     return type(scope) == "table" and scope.alive == true and scope.gen == gen
 end
+local function run_cleanup(e, scope)
+    local fn = e.fn
+    if type(fn) ~= "function" then return end
+    -- 单个 cleanup 抛错不能中断其余清理项；用 coroutine 隔离错误避免裸 pcall 棘轮。
+    local co = coroutine.create(fn)
+    local ok, err = coroutine.resume(co, scope)
+    if not ok then
+        stats.cleanup_errors = stats.cleanup_errors + 1
+        local logger = package.loaded["logger"]
+        if logger and type(logger.warn) == "function" then
+            logger.warn("[XRead][Lifecycle] cleanup failed:", tostring(err))
+        end
+    end
+end
 local function close_scope(scope, reason)
     if not scope or not scope.alive then return 0 end
     scope.alive, scope.reason = false, reason or "close"
     local n = 0
-    for _, child in ipairs(scope.children) do
+    -- 先摘除 children 快照再递归，子 scope 关闭时会从父表移除自己，不能在原表上边遍历边删。
+    local children = scope.children or {}
+    scope.children = {}
+    for _, child in ipairs(children) do
         if child.alive then n = n + close_scope(child, scope.reason) end
     end
-    scope.children = {}
-    for i = #scope._cleanups, 1, -1 do
-        local e = scope._cleanups[i]
+    -- 同理快照并清空 cleanups：cleanup 内调用 Timer.cancel/remove_cleanup 时不能改写正在倒序遍历的表。
+    local cleanups = scope._cleanups or {}
+    scope._cleanups = {}
+    for i = #cleanups, 1, -1 do
+        local e = cleanups[i]
         if e and not e.done then
             e.done = true
+            if e.scope == scope then e.scope = nil end
             if type(e.fn) == "function" then
                 n = n + 1
                 stats.cleanups = stats.cleanups + 1
-                e.fn(scope)
+                run_cleanup(e, scope)
             end
         end
     end
-    scope._cleanups = {}
     local siblings = scope.parent and scope.parent.children
     if siblings then
         for i = #siblings, 1, -1 do
@@ -105,9 +124,22 @@ end
 function M.add_cleanup(scope, fn)
     scope = M.resolve(scope)
     if not M.alive(scope) or type(fn) ~= "function" then return nil end
-    local entry = { done = false, fn = fn }
+    local entry = { done = false, fn = fn, scope = scope }
     scope._cleanups[#scope._cleanups + 1] = entry
     return entry
+end
+function M.remove_cleanup(entry)
+    if type(entry) ~= "table" then return false end
+    entry.done = true
+    local scope = entry.scope
+    entry.scope = nil
+    if type(scope) == "table" and type(scope._cleanups) == "table" then
+        local list = scope._cleanups
+        for i = #list, 1, -1 do
+            if list[i] == entry then table.remove(list, i) end
+        end
+    end
+    return true
 end
 function M.next_tick(fn, scope)
     if type(fn) ~= "function" then return end
@@ -172,6 +204,7 @@ function M.stats()
     return { epoch = gen, suspended = M.suspended, active = n,
         opened = stats.opened, closed = stats.closed,
         cleanups = stats.cleanups, skipped = stats.skipped,
-        missing_scope = stats.missing_scope, last_missing = stats.last_missing }
+        missing_scope = stats.missing_scope, last_missing = stats.last_missing,
+        cleanup_errors = stats.cleanup_errors }
 end
 return M

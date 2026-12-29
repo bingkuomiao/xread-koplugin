@@ -73,9 +73,14 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
     end
     self._cover_pids = self._cover_pids or {}
     self._cover_pids[pid] = true
-    SHARED.services.subproc.track(pid, res_path, Timer.app_scope())
+    local track_entry = SHARED.services.subproc.track(pid, res_path, Timer.app_scope())
     Poll.every(0.1, function()
         if not ffiutil.isSubProcessDone(pid, false) then return true end
+        if track_entry then
+            local LC = package.loaded["xread.core.lifecycle"]
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(track_entry) end
+            track_entry = nil
+        end
         self._cover_inflight[key] = nil
         if self._cover_pids then self._cover_pids[pid] = nil end
         local p = nil

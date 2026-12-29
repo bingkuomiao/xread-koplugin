@@ -455,21 +455,24 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 fallbackSync(fallback_quick)
                 return
             end
-            SHARED.services.subproc.track(pid, nil, open_ctx.scope)
-            Plog.dlog("comic_open", "async fork pid=%s index=%d quick=%s",
-                tostring(pid), start_index, tostring(fallback_quick and true or false))
+            local track = SHARED.services.subproc.track(pid, nil, open_ctx.scope)
+            local function detach_track()
+                if track then local LC = SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(track) end; track.done = true; track = nil end
+            end
+            Plog.dlog("comic_open", "async fork pid=%s index=%d quick=%s", tostring(pid), start_index, tostring(fallback_quick and true or false))
             waitToast()
             local started = os.time()
             SHARED.tasks:set("comic_prefetch", "_comic_open_fork", { path = path, pid = pid, started = started })
             Poll.every(0.4, function()
                 if not still_current() then
+                    guard(function() if not ffiutil.isSubProcessDone(pid, false) then ffiutil.terminateSubProcess(pid, false); LocalUtil.reapSubProcessAsync(pid, 1) end end)
+                    detach_track()
                     drop_stale("poll_pack", "left_while_packing")
                     return false
                 end
                 if ComicCache.packOk(path) and identityGood(path) then
-                    Plog.dlog("comic_open", "async done index=%d bytes=%d wait=%ds quick=%s",
-                        start_index, tonumber(lfs.attributes(path, "size")) or 0,
-                        os.time() - started, tostring(fallback_quick and true or false))
+                    detach_track()
+                    Plog.dlog("comic_open", "async done index=%d bytes=%d wait=%ds quick=%s", start_index, tonumber(lfs.attributes(path, "size")) or 0, os.time() - started, tostring(fallback_quick and true or false))
                     if SHARED.tasks:get("_comic_open_fork") and SHARED.tasks:get("_comic_open_fork").pid == pid then
                         SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil)
                     end
@@ -481,8 +484,8 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 end
                 local alive = not ffiutil.isSubProcessDone(pid, false)
                 if (not alive) or (os.time() - started > 90) then
-                    Plog.dlogw("comic_open", "async failed index=%d alive=%s wait=%ds",
-                        start_index, tostring(alive), os.time() - started)
+                    detach_track()
+                    Plog.dlogw("comic_open", "async failed index=%d alive=%s wait=%ds", start_index, tostring(alive), os.time() - started)
                     if SHARED.tasks:get("_comic_open_fork") and SHARED.tasks:get("_comic_open_fork").pid == pid then
                         SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil)
                     end
@@ -533,8 +536,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     return false
                 end
                 if ComicCache.packOk(path) and identityGood(path) then
-                    Plog.dlog("comic_open", "prefetch_done index=%d wait=%ds",
-                        start_index, os.time() - started)
+                    Plog.dlog("comic_open", "prefetch_done index=%d wait=%ds", start_index, os.time() - started)
                     openIt()
                     return false
                 end
@@ -544,8 +546,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 local job_alive = (SHARED.tasks:get("_comic_job") == cjob) and not cjob.cancelled
                 local waited = os.time() - started
                 if (not job_alive) or waited > wait_cap then
-                    Plog.dlogw("comic_open", "prefetch_cut index=%d wait=%ds alive=%s cap=%ds",
-                        start_index, waited, tostring(job_alive), wait_cap)
+                    Plog.dlogw("comic_open", "prefetch_cut index=%d wait=%ds alive=%s cap=%ds", start_index, waited, tostring(job_alive), wait_cap)
                     SHARED.hooks:call("cancelComicPrefetch", "open_priority")
                     startAsyncPack(quickPackOpts(), true)
                     return false

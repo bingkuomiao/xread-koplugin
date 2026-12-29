@@ -22,6 +22,7 @@ local M = {}
 local HOME_REBUILD_MIN_INTERVAL = 0.6
 function M.setup(env)
     local XRead = env.XRead; local _watchMenuCloseRepaint; local SHARED = env.SHARED; local api = SHARED.services.home or {}; SHARED.services.home = api
+    -- 近期书统一通过 meta_cache:pickRecent 选择，feature_home 不自行比较 durChapterTime。
     local HomeSync = require("xread.feature.home_sync").setup{
         SHARED = SHARED, Safe = Safe, Err = Err, Autotest = Autotest, Subproc = Subproc, Json = Json,
         ProgressToast = ProgressToast, MessageBox = MessageBox, Repaint = Repaint, WallClock = WallClock }
@@ -412,10 +413,18 @@ function M.setup(env)
                 self._home_update_pending = true
                 if Autotest.enabled() then Autotest.log("refresh_tap") end
                 Err.safe("misc", "home.activity.set", nil, function() ActivityStatus.set(_("更新中")) end)
-                local function done() self._home_update_pending = nil; Err.safe("misc", "home.activity.clear", nil, function() ActivityStatus.clear() end) end
                 local LC = SHARED.services.lifecycle
                 local lscope = LC and type(LC.current) == "function" and LC.current("home") or nil
-                if lscope and type(LC.add_cleanup) == "function" then LC.add_cleanup(lscope, function() if self._home_update_pending then done() end end) end
+                local cleanup_entry
+                local function done()
+                    if cleanup_entry then
+                        if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
+                        cleanup_entry = nil
+                    end
+                    self._home_update_pending = nil
+                    Err.safe("misc", "home.activity.clear", nil, function() ActivityStatus.clear() end)
+                end
+                if lscope and type(LC.add_cleanup) == "function" then cleanup_entry = LC.add_cleanup(lscope, function() if self._home_update_pending then done() end end) end
                 local started = SHARED.services.backend.withBackend(self, function()
                     if lscope and LC and type(LC.alive) == "function" and not LC.alive(lscope) then done() return end
                     SHARED.services.backend.ensureLoginAsync(self, function(ok_login) if not ok_login then done() return end; fetchShelfAsync(self, function(ok, books)

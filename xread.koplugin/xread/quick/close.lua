@@ -432,6 +432,9 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             if reuse_home then
                 view = home_before
                 home_ready = true
+                local LC = SHARED.services.lifecycle
+                if LC then LC.acquire("home", "home") end
+                if type(view.ensureLifecycleScope) == "function" then view:ensureLifecycleScope() end
                 self._home_view = view
                 SHARED.runtime:set("home_view", view)
             else
