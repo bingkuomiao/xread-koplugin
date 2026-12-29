@@ -21,9 +21,7 @@ local TRIM_GAP, TRIM_SLOW, TRIM_COOL = 1.5, 0.6, 30
 local trim_gate = { key = nil, at = 0, around = nil, pending = false, cool_until = 0 }
 local function now_s()
     local ok, sec, usec = guard(function() return ffiutil.gettime() end)
-    if ok and sec then
-        return (tonumber(sec) or 0) + (tonumber(usec) or 0) / 1000000
-    end
+    if ok and sec then return (tonumber(sec) or 0) + (tonumber(usec) or 0) / 1000000 end
     return os.time()
 end
 local function buildLayout(path, start_index)
@@ -43,17 +41,12 @@ local function reading_window(reading, ahead)
     return ComicCache.readingWindow(reading, ahead)
 end
 local function extend_global_protect(protect, path_of, ahead, read_idx, fallback_idx)
-    local function idx_of(v)
-        if type(v) == "table" then return tonumber(v.index) end
-        return tonumber(v)
-    end
+    local function idx_of(v) if type(v) == "table" then return tonumber(v.index) end; return tonumber(v) end
     local seen = {}
     for _i, p in ipairs(protect) do seen[p] = true end
     local stems = {}
     for stem in pairs(read_idx) do stems[#stems + 1] = stem end
-    for stem in pairs(fallback_idx) do
-        if not idx_of(read_idx[stem]) then stems[#stems + 1] = stem end
-    end
+    for stem in pairs(fallback_idx) do if not idx_of(read_idx[stem]) then stems[#stems + 1] = stem end end
     for _i, stem in ipairs(stems) do
         local idx = idx_of(read_idx[stem]) or idx_of(fallback_idx[stem])
         if idx then
@@ -126,9 +119,7 @@ local function trim_comic_cache(P, C)
     local book, around, force = C.book, C.around, C.force == true
     local reading = C.reading_fixed and tonumber(C.reading) or tonumber(P.SHARED.session:get("index"))
     local stem = P.stem_of(book)
-    if reading then
-        guard(function() P.ReadIndex.set(P.BOOK_DIR, stem, reading) end)
-    end
+    if reading then guard(function() P.ReadIndex.set(P.BOOK_DIR, stem, reading) end) end
     local now, gate = now_s(), P.gate
     local verdict = P.ComicCache.trimGate(gate, stem, now, force, TRIM_GAP)
     if verdict == "defer" then
@@ -458,20 +449,26 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
             local track = SHARED.services.subproc.track(pid, nil, open_ctx.scope)
             local function detach_track()
                 if track then local LC = SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(track) end; track.done = true; track = nil end
+                local f = SHARED.tasks:get("_comic_open_fork"); if f and f.pid == pid then f.track = nil end
             end
             Plog.dlog("comic_open", "async fork pid=%s index=%d quick=%s", tostring(pid), start_index, tostring(fallback_quick and true or false))
             waitToast()
             local started = os.time()
-            SHARED.tasks:set("comic_prefetch", "_comic_open_fork", { path = path, pid = pid, started = started })
+            SHARED.tasks:set("comic_prefetch", "_comic_open_fork", { path = path, pid = pid, started = started, track = track })
             Poll.every(0.4, function()
                 if not still_current() then
-                    guard(function() if not ffiutil.isSubProcessDone(pid, false) then ffiutil.terminateSubProcess(pid, false); LocalUtil.reapSubProcessAsync(pid, 1) end end)
-                    detach_track()
+                    local cur = self._comic_open_ctx
+                    local inf = SHARED.tasks:get("_comic_open_fork")
+                    local joining = cur and cur.path == path and cur.index == start_index and inf and inf.pid == pid
+                    if not joining then
+                        guard(function() if not ffiutil.isSubProcessDone(pid, false) then ffiutil.terminateSubProcess(pid, false) end; LocalUtil.reapSubProcessAsync(pid, 1) end)
+                        detach_track()
+                    end
                     drop_stale("poll_pack", "left_while_packing")
                     return false
                 end
                 if ComicCache.packOk(path) and identityGood(path) then
-                    detach_track()
+                    guard(function() LocalUtil.reapSubProcessAsync(pid, 1) end); detach_track()
                     Plog.dlog("comic_open", "async done index=%d bytes=%d wait=%ds quick=%s", start_index, tonumber(lfs.attributes(path, "size")) or 0, os.time() - started, tostring(fallback_quick and true or false))
                     if SHARED.tasks:get("_comic_open_fork") and SHARED.tasks:get("_comic_open_fork").pid == pid then
                         SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil)
@@ -484,7 +481,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 end
                 local alive = not ffiutil.isSubProcessDone(pid, false)
                 if (not alive) or (os.time() - started > 90) then
-                    detach_track()
+                    if not alive then guard(function() LocalUtil.reapSubProcessAsync(pid, 1) end) end; detach_track()
                     Plog.dlogw("comic_open", "async failed index=%d alive=%s wait=%ds", start_index, tostring(alive), os.time() - started)
                     if SHARED.tasks:get("_comic_open_fork") and SHARED.tasks:get("_comic_open_fork").pid == pid then
                         SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil)
@@ -571,8 +568,10 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                             return false
                         end
                         if ComicCache.packOk(path) and identityGood(path) then
-                            Plog.dlog("comic_open", "join_done index=%d wait=%ds",
-                                start_index, os.time() - join_started)
+                            Plog.dlog("comic_open", "join_done index=%d wait=%ds", start_index, os.time() - join_started)
+                            local ft = inflight.track; if ft then local LC = SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(ft) end; ft.done = true; inflight.track = nil end
+                            guard(function() LocalUtil.reapSubProcessAsync(inflight.pid, 1) end)
+                            if SHARED.tasks:get("_comic_open_fork") and SHARED.tasks:get("_comic_open_fork").pid == inflight.pid then SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil) end
                             openIt()
                             return false
                         end
@@ -582,8 +581,9 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                         local still = true
                         guard(function() still = not ffiutil.isSubProcessDone(inflight.pid, false) end)
                         if (not still) or (os.time() - join_started > 90) then
-                            Plog.dlogw("comic_open", "join_failed index=%d wait=%ds",
-                                start_index, os.time() - join_started)
+                            if not still then guard(function() LocalUtil.reapSubProcessAsync(inflight.pid, 1) end) end
+                            local ft = inflight.track; if ft then local LC = SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(ft) end; ft.done = true; inflight.track = nil end
+                            Plog.dlogw("comic_open", "join_failed index=%d wait=%ds", start_index, os.time() - join_started)
                             fallbackSync(true)
                             return false
                         end

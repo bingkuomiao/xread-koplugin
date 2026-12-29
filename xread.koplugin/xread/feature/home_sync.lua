@@ -1,11 +1,9 @@
 local logger = require("logger"); local _ = require("gettext"); local T = require("ffi/util").template
-local UIManager = require("ui/uimanager")
 local M = {}
 local Safe, Err, Autotest, Subproc, Json, ProgressToast, MessageBox, Repaint, WallClock, SHARED
 function M.setup(deps)
     deps = deps or {}; Safe, Err, Autotest, Subproc, Json = deps.Safe, deps.Err, deps.Autotest, deps.Subproc, deps.Json
-    ProgressToast, MessageBox, Repaint, WallClock, SHARED = deps.ProgressToast, deps.MessageBox, deps.Repaint, deps.WallClock, deps.SHARED
-    return M
+    ProgressToast, MessageBox, Repaint, WallClock, SHARED = deps.ProgressToast, deps.MessageBox, deps.Repaint, deps.WallClock, deps.SHARED; return M
 end
 local function norm_time(v) v = tonumber(v) or 0; return (v > 0 and v < 1e12) and v * 1000 or v end
 local function now_ms() return os.time() * 1000 end
@@ -30,16 +28,12 @@ local function cloneClientForChild(src)
     if type(src) ~= "table" then return nil end
     local c = {}
     for k, v in pairs(src) do if type(v) ~= "function" and k ~= "auth_sink" and k ~= "_reauthorizing" then c[k] = v end end
-    c.auth_sink = nil
-    local mt = getmetatable(src); if mt then setmetatable(c, mt) end
+    c.auth_sink = nil; local mt = getmetatable(src); if mt then setmetatable(c, mt) end
     return c
 end
 local function orderUrls(books)
     local out = {}
-    for _i, b in ipairs(books or {}) do
-        local u = tostring(type(b) == "table" and (b.bookUrl or "") or "")
-        if u ~= "" then out[#out + 1] = u end
-    end
+    for _i, b in ipairs(books or {}) do local u = tostring(type(b) == "table" and (b.bookUrl or "") or ""); if u ~= "" then out[#out + 1] = u end end
     return out
 end
 local function sameUrls(a, b)
@@ -50,8 +44,7 @@ end
 local scheduleOrderIdle
 local function runSilentOrderSync(self)
     if Subproc.in_child or Autotest.enabled() then return end
-    local meta, client = self.meta_cache, self.client
-    local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
+    local meta, client = self.meta_cache, self.client; local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
     if not (meta and meta:orderDirty()) then self._silent_order_fails = 0 return end
     if self._silent_order_running then self._silent_order_again = true return end
     if not (client and client.accessToken) then return end
@@ -68,16 +61,10 @@ local function runSilentOrderSync(self)
         cleanup_entry = LC.add_cleanup(scope, function() self._silent_order_running = false end)
     end
     local function finish(ok, data)
-        if cleanup_entry then
-            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
-            cleanup_entry = nil
-        end
+        if cleanup_entry then if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end; cleanup_entry = nil end
         self._scheduleIdle("home.silent_order_apply", function()
         self._silent_order_running = false
-        if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then
-            self._silent_order_again = false
-            return
-        end
+        if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then self._silent_order_again = false return end
         if ok and type(data) == "table" and type(data.books) == "table" and #data.books > 0 then
             self._silent_order_fails = 0
             Safe.safe(function()
@@ -89,20 +76,12 @@ local function runSilentOrderSync(self)
             end)
             logger.info("xread silent_order ok dirty=" .. tostring(meta:orderDirty()))
             if meta:orderDirty() then self._silent_order_again = true end
-            if self._silent_order_again then
-                self._silent_order_again = false
-                scheduleOrderIdle(self, 0.4)
-            end
+            if self._silent_order_again then self._silent_order_again = false; scheduleOrderIdle(self, 0.4) end
             return
         end
         self._silent_order_fails = (self._silent_order_fails or 0) + 1
         logger.warn("xread silent_order fail count=" .. tostring(self._silent_order_fails))
-        if self._silent_order_again then
-            self._silent_order_again = false
-            scheduleOrderIdle(self, 0.4)
-        elseif self._silent_order_fails <= 3 then
-            scheduleOrderIdle(self, 4 * (2 ^ (self._silent_order_fails - 1)))
-        end
+        if self._silent_order_again then self._silent_order_again = false; scheduleOrderIdle(self, 0.4) elseif self._silent_order_fails <= 3 then scheduleOrderIdle(self, 4 * (2 ^ (self._silent_order_fails - 1))) end
         end, { quiet = 1.5, max_wait = 10, step = 0.3, first = 0.1 })
     end
     local pid = Subproc.start{ path = path, log_tag = "home.order", child = function()
@@ -165,29 +144,21 @@ local function loginAsync(plugin, address, username, password, cb, opts)
     local cleanup_entry
     local function finish(ok, data)
         if done then return end; done = true
-        if cleanup_entry then
-            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
-            cleanup_entry = nil
-        end
+        if cleanup_entry then if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end; cleanup_entry = nil end
         Err.safe("misc", "home.login.cb", nil, function() cb(ok, data) end)
     end
     if LC and not scope then finish(false, "已取消登录") return end
     if scope and LC and type(LC.add_cleanup) == "function" then
-        cleanup_entry = LC.add_cleanup(scope, function()
-            cleanup_entry = nil
-            if done then return end; done = true
+        cleanup_entry = LC.add_cleanup(scope, function() cleanup_entry = nil; if done then return end; done = true
             if type(opts.on_scope_cancel) == "function" then Err.safe("misc", "home.login.scope_cancel", nil, opts.on_scope_cancel, "scope_cancelled") end
         end)
     end
     local path = Subproc.tmpPath("login", "json")
     local pid = Subproc.start{ path = path, log_tag = "home.login", child = function()
         local ok, res, err_text = Err.safe("misc", "home.login.run", nil, function()
-            local c = cloneClientForChild(plugin and plugin.client)
-            if not c then error("客户端未初始化", 0) end
-            c.address = tostring(address or "")
-            c.username, c.password = username, password
-            c.accessToken, c.secureKey, c.userNS = nil, nil, nil
-            c:login(username, password)
+            local c = cloneClientForChild(plugin and plugin.client); if not c then error("客户端未初始化", 0) end
+            c.address = tostring(address or ""); c.username, c.password = username, password
+            c.accessToken, c.secureKey, c.userNS = nil, nil, nil; c:login(username, password)
             return { token = c.accessToken, secureKey = c.secureKey, userNS = c.userNS }
         end)
         local text
@@ -196,16 +167,13 @@ local function loginAsync(plugin, address, username, password, cb, opts)
             text = ok_enc and enc or '{"ok":false,"err":"encode"}'
         else
             local why = tostring(err_text or res or "登录失败"):gsub("[\r\n]+", " ")
-            local ok_enc, enc = Err.safe("misc", "home.login.err", nil, function() return Json.encode({ ok = false, err = why }) end)
-            text = ok_enc and enc or '{"ok":false,"err":"login"}'
+            local ok_enc, enc = Err.safe("misc", "home.login.err", nil, function() return Json.encode({ ok = false, err = why }) end); text = ok_enc and enc or '{"ok":false,"err":"login"}'
         end
         Subproc.writeAtomic(path, text)
     end }
     if not pid then
         local lc = SHARED and SHARED.services and SHARED.services.lifecycle; local tick = lc and lc.next_tick
-        if type(tick) == "function" then
-            tick(function() finish(false, "无法启动登录进程") end, scope or (lc.app and lc.app()) or (lc.current and lc.current("app")))
-        else finish(false, "无法启动登录进程") end
+        if type(tick) == "function" then tick(function() finish(false, "无法启动登录进程") end, scope or (lc.app and lc.app()) or (lc.current and lc.current("app"))) else finish(false, "无法启动登录进程") end
         return
     end
     Subproc.watch(pid, { scope = scope, path = path, interval = 0.15, first = 0.05, timeout = 13,
@@ -229,10 +197,7 @@ local function fetchShelfAsync(plugin, cb)
     local cleanup_entry
     local function deliver(ok, books)
         if delivered then return end; delivered = true
-        if cleanup_entry then
-            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
-            cleanup_entry = nil
-        end
+        if cleanup_entry then if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end; cleanup_entry = nil end
         Err.safe("misc", "home.shelf.cb", nil, function() cb(ok, books) end)
     end
     if LC and not scope then deliver(false, "无可用作用域") return end
@@ -274,12 +239,7 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
     scope = scope or home_scope(); local cleanup_entry
     if scope then
         local LC = SHARED and SHARED.services and SHARED.services.lifecycle
-        if LC and type(LC.add_cleanup) == "function" then
-            cleanup_entry = LC.add_cleanup(scope, function()
-                cleanup_entry = nil
-                Safe.safe(function() os.remove(ppath) end)
-            end)
-        end
+        if LC and type(LC.add_cleanup) == "function" then cleanup_entry = LC.add_cleanup(scope, function() cleanup_entry = nil; Safe.safe(function() os.remove(ppath) end) end) end
     end
     local function compute()
         local ok_remote, remote = Err.safe("misc", "home.shelf.remote", nil,
@@ -306,13 +266,7 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
             local ri = r and r.index
             local rt = (r and r.time) or 0
             local newer = li ~= nil and (ri == nil or li > ri)
-            if li ~= nil and r then
-                if lt > 0 and rt > 0 then
-                    newer = (lt > rt) or (lt == rt and li > ri)
-                elseif lt > 0 then
-                    newer = true
-                end
-            end
+            if li ~= nil and r then if lt > 0 and rt > 0 then newer = (lt > rt) or (lt == rt and li > ri) elseif lt > 0 then newer = true end end
             if no_push then newer = false end
             if newer and lt > 0 and rt > 0 and lt < rt then
                 newer = false
@@ -378,11 +332,7 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
         show(first); show(last)
     end
     local function deliver(res)
-        if cleanup_entry then
-            local LC = SHARED and SHARED.services and SHARED.services.lifecycle
-            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
-            cleanup_entry = nil
-        end
+        if cleanup_entry then local LC = SHARED and SHARED.services and SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end; cleanup_entry = nil end
         Safe.safe(function() os.remove(ppath) end)
         Err.safe("misc", "home.sync.cb", nil, function() cb(res) end)
     end

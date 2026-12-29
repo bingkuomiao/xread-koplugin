@@ -235,7 +235,7 @@ function M.trimGlobal(dir, mb, protect, keep_protect)
         local rest = {}
         for _i, it in ipairs(list) do if not dropped[it.key] then rest[#rest + 1] = it end end
         local drop2, freed2, over2 = JC.plan_evict(rest, { protect = keep_pin, limit = limit })
-        for _i, it in ipairs(drop2) do drop[#drop + 1] = it end
+        for _i, it in ipairs(drop2) do table.insert(drop, it) end
         freed = (freed or 0) + (freed2 or 0); over = over2
     end
     local n_rm = 0

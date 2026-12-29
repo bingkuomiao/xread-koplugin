@@ -23,9 +23,7 @@ local HOME_REBUILD_MIN_INTERVAL = 0.6
 function M.setup(env)
     local XRead = env.XRead; local _watchMenuCloseRepaint; local SHARED = env.SHARED; local api = SHARED.services.home or {}; SHARED.services.home = api
     -- 近期书统一通过 meta_cache:pickRecent 选择，feature_home 不自行比较 durChapterTime。
-    local HomeSync = require("xread.feature.home_sync").setup{
-        SHARED = SHARED, Safe = Safe, Err = Err, Autotest = Autotest, Subproc = Subproc, Json = Json,
-        ProgressToast = ProgressToast, MessageBox = MessageBox, Repaint = Repaint, WallClock = WallClock }
+    local HomeSync = require("xread.feature.home_sync").setup{ SHARED = SHARED, Safe = Safe, Err = Err, Autotest = Autotest, Subproc = Subproc, Json = Json, ProgressToast = ProgressToast, MessageBox = MessageBox, Repaint = Repaint, WallClock = WallClock }
     -- 首页 Hero 封面异步补全由 home_screen 统一调用 SHARED.services.cover._fetchCoverAsync(self, ...) 触发。
     function api.heroInfo(self, hero_book, cover_paths) return HeroInfo.build(self, hero_book, cover_paths, SHARED) end
     SHARED.hooks:register("scheduleSilentOrderSync", "feature_home", function(plugin, delay) HomeSync.scheduleSilentOrderSync(plugin, delay) end)
@@ -39,18 +37,12 @@ function M.setup(env)
             SHARED.services.home.showHome(self)
             return
         end
-        SHARED.services.backend.withBackend(self, function()
-            SHARED.services.backend.ensureLoginAsync(self, function(ok) if ok then SHARED.services.home.showHome(self) end end)
-        end)
+        SHARED.services.backend.withBackend(self, function() SHARED.services.backend.ensureLoginAsync(self, function(ok) if ok then SHARED.services.home.showHome(self) end end) end)
     end
     local _auto_env = os.getenv("XREAD_AUTOTEST")
     local _flow_env = os.getenv("XREAD_AUTOTEST_FLOW")
     if (_auto_env and _auto_env ~= "") or (_flow_env and _flow_env ~= "") then
-        local ok_dev, dev_home = Err.safe("misc", "autotest.home.load", nil,
-            require, "dev.autotest_home_flow")
-        if ok_dev and dev_home and dev_home.install then
-            dev_home.install(env)
-        end
+        local ok_dev, dev_home = Err.safe("misc", "autotest.home.load", nil, require, "dev.autotest_home_flow"); if ok_dev and dev_home and dev_home.install then dev_home.install(env) end
     end
     local function precise_now()
         local ok, socket = Err.safe("misc", "home.socket", nil, require, "socket")
@@ -105,9 +97,7 @@ function M.setup(env)
             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
             self._hero_refresh_pending = nil
             if not ok or type(books) ~= "table" then
-                Timer.next_tick(function()
-                    MessageBox.toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5)
-                end, Timer.app_scope())
+                Timer.next_tick(function() MessageBox.toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5) end, Timer.app_scope())
                 return
             end
             if #books == 0 then
