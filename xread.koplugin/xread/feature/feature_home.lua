@@ -219,7 +219,7 @@ function M.setup(env)
                     if Context.in_stack(menu.menu_container) then
                         logger.warn("[XRead][menu_stale] close residual container ui=" .. tostring(ui.name))
                         Safe.safe(function() UIManager:close(menu.menu_container) end)
-                        Safe.safe(function() Repaint.commit() end)
+                        Err.safe("misc", "home.repaint.commit", nil, function() Repaint.commit() end)
                     end
                     menu.menu_container = nil
                 end
