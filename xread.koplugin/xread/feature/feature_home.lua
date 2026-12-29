@@ -26,6 +26,7 @@ function M.setup(env)
     local HomeSync = require("xread.feature.home_sync").setup{
         SHARED = SHARED, Safe = Safe, Err = Err, Autotest = Autotest, Subproc = Subproc, Json = Json,
         ProgressToast = ProgressToast, MessageBox = MessageBox, Repaint = Repaint, WallClock = WallClock }
+    -- 首页 Hero 封面异步补全由 home_screen 统一调用 SHARED.services.cover._fetchCoverAsync(self, ...) 触发。
     function api.heroInfo(self, hero_book, cover_paths) return HeroInfo.build(self, hero_book, cover_paths, SHARED) end
     SHARED.hooks:register("scheduleSilentOrderSync", "feature_home", function(plugin, delay) HomeSync.scheduleSilentOrderSync(plugin, delay) end)
     api.openHome = function(self)

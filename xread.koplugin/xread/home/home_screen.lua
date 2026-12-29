@@ -146,7 +146,9 @@ function M.setup(env)
         end
         return false
     end
-    api.showHome = function(self, page, refresh_mode, force_empty)
+    api.showHome = function(self, page, refresh_mode)
+        local force_empty = self._home_force_empty_once
+        self._home_force_empty_once = nil
         local LC = SHARED.services.lifecycle
         local lscope = LC and LC.acquire("home", "home")
         if type(self.hideKindleStatusBar) == "function" then
@@ -499,7 +501,10 @@ function M.setup(env)
         end
     end
     api.showEmptyHome = function(self, page, refresh_mode)
-        return api.showHome(self, page or 1, refresh_mode, true)
+        self._home_force_empty_once = true
+        local res = api.showHome(self, page or 1, refresh_mode)
+        self._home_force_empty_once = nil
+        return res
     end
 end
 return M
