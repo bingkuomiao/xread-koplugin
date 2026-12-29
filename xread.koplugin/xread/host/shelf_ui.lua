@@ -165,7 +165,9 @@ function api.showBookCatalog(self, book, cover_path, page)
     end
     if chapters and #chapters > 0 then present(chapters) return end
     guard(function()
-        ProgressToast.show(_("正在获取目录…"), { title = _("目录"), activity = _("加载中") })
+        ProgressToast.show(_("正在获取目录…"), {
+            title = _("操作提示"), activity = _("加载中"), ack = true,
+        })
     end)
     local attempt = 0
     local function load_catalog()

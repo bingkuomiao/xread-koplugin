@@ -106,7 +106,7 @@ local function status_intrinsic_width(entry, height, area_width)
     if entry.min_width then cell = math.max(cell, entry.min_width) end
     -- 0.7.4：昵称跟首页顶栏同一口径（最宽占内容区 32%，单行），
     -- 不再按 62% 折算成「两行高度」——那样 3 个汉字也会被挤成两行。
-    -- 0.7.66：宽度改成固定量「三个中文字符」的样本串，昵称长短不再影响这一格，
+    -- 0.8.127：宽度改成固定量「六个中文字符」的样本串，昵称长短不再影响这一格，
     -- 两页昵称列宽与左右间距因此完全一致。
     if entry.nickname then
         local sample = text_pixel_width(U.NICKNAME_HEADER_SAMPLE, face, entry.bold ~= false or entry.alert == true)
@@ -131,7 +131,7 @@ local function status_item(entry, width, height, callback, hold_callback, owner,
     -- 看着像「首页」和昵称挤在一起。这里先按可用宽度截断，再补省略号。
     local function format_label(value)
         local raw = tostring(value or ""):gsub("[\r\n]+", " ")
-        -- 0.7.66：昵称格固定三个中文字符宽，文字先按三字截断再单行排，
+        -- 0.8.127：昵称格固定六个中文字符宽，文字先按六字截断再单行排，
         -- 与首页 header 同一份截断规则（长昵称不会在正文里被画成「昵…」）。
         if entry.nickname then raw = U.nickname_header_text(raw) end
         if entry.multiline then return fit_two_lines(raw, text_w, label_face, bold) end

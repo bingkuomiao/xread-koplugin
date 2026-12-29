@@ -115,7 +115,7 @@ end
 function U.contains_replacement_char(value)
     return tostring(value or ""):find("\239\191\189",1,true)~=nil
 end
-U.NICKNAME_MAX_WIDTH = 6
+U.NICKNAME_MAX_WIDTH = 12
 function U.display_width(value)
     value = tostring(value or "")
     local index, width = 1, 0
@@ -132,7 +132,7 @@ function U.nickname_width_ok(value)
     return U.display_width(value) <= U.NICKNAME_MAX_WIDTH
 end
 function U.nickname_limit_text()
-    return _("昵称最多 3 个汉字（英文/数字最多 6 个字符）")
+    return _("昵称最多 6 个汉字（英文/数字最多 12 个字符）")
 end
 -- 之前两边各写一套：首页单行、正文把昵称当「可以折两行」处理（multiline + 宽度按
 -- 62% 折算），结果 3 个汉字的昵称在正文里也会折成两行，两行整体居中又与同一行的
@@ -147,9 +147,9 @@ function U.nickname_cell_width(natural, area_width)
     return math.min(natural, math.max(1, math.floor(area_width * U.NICKNAME_HEADER_RATIO)))
 end
 -- 首页与正文顶栏共用同一份截断与占位口径，避免昵称长短把左右间距挤得不一致。
-U.NICKNAME_HEADER_CHARS = 3
+U.NICKNAME_HEADER_CHARS = 6
 U.NICKNAME_HEADER_WIDTH = U.NICKNAME_HEADER_CHARS * 2
-U.NICKNAME_HEADER_SAMPLE = "阅阅阅"
+U.NICKNAME_HEADER_SAMPLE = "阅阅阅阅阅阅"
 function U.nickname_header_text(value)
     value = tostring(value or ""):gsub("[\r\n]+", " "):match("^%s*(.-)%s*$")
     local index, out, width = 1, {}, 0

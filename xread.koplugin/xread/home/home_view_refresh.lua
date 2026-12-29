@@ -137,7 +137,7 @@ function M.updateHeader(self, fields)
         if fields[key]~=nil then
             local value=tostring(fields[key] or "")
             local display=value~="" and value or spec.default
-            -- 0.7.66：昵称格固定三个中文字符宽，增量改文字时也要先截断，
+            -- 0.8.127：昵称格固定六个中文字符宽，增量改文字时也要先截断，
             -- 否则 setText 会把长昵称画成「昵称…」，与整块重建的结果不一致。
             if spec.ref=="account" then display=U.nickname_header_text(display) end
             if tostring(self.opts[key] or "")~=value then

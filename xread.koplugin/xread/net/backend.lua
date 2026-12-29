@@ -173,11 +173,20 @@ local function showConnectingToast(self, addr)
     if Autotest.enabled() then
         Autotest.log("connecting_toast addr=" .. display_address(addr))
     end
-    self._connecting_box = MessageBox.show{
+    local box
+    box = MessageBox.show{
+        title = _("操作提示"),
         msg = display_address(addr),
         status_line = _("连接中"),
         dismissable = false,
+        sticky = true,
+        timeout = 15,
+        buttons = { { text = _("知道了"), bold = true } },
+        on_close = function()
+            if self._connecting_box == box then self._connecting_box = nil end
+        end,
     }
+    if box then self._connecting_box = box end
 end
 local function hideConnectingToast(self)
     local box = self._connecting_box
@@ -376,8 +385,8 @@ function api.ensureLoginAsync(self, on_done, opts)
         Safe.safe(function() api._clearAuthState(self) end)
     end
     if user == "" or pass == "" then
-        SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
         cb(false, _("请先在菜单中填写后端地址与账号密码"))
+        SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
         return false
     end
     self.client.address = address
@@ -388,6 +397,8 @@ function api.ensureLoginAsync(self, on_done, opts)
         return true
     end
     self._login_running = true
+    self._login_seq = (tonumber(self._login_seq) or 0) + 1
+    local login_seq = self._login_seq
     if not api.asyncEnabled("login") then
         local ok2 = api.ensureLogin(self)
         self._login_running = false
@@ -396,6 +407,7 @@ function api.ensureLoginAsync(self, on_done, opts)
         return ok2
     end
     local function finish(ok, data_or_err)
+        if self._login_seq ~= login_seq then return end
         self._login_running = false
         local list = self._login_pending or {}
         self._login_pending = {}
@@ -407,12 +419,15 @@ function api.ensureLoginAsync(self, on_done, opts)
             self._token_addr, self._token_user = address, user
             Safe.safe(function() api._persistAuthState(self) end)
             api.pushConnStatus(self, true)
+            for _i, fn in ipairs(list) do Safe.safe(fn, true, data_or_err) end
         else
             local body, hint = readable_error_parts(tostring(data_or_err or ""))
+            local msg = body ~= "" and body or _("登录失败，请检查用户名或密码")
+            -- 先通知等待方收起登录等待卡，再弹失败提示，避免被 sticky 等待卡挡住。
+            for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end
             SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
-                msg = body ~= "" and body or _("登录失败，请检查用户名或密码"), note = hint })
+                msg = msg, note = hint })
         end
-        for _i, fn in ipairs(list) do Safe.safe(fn, ok, ok and data_or_err or data_or_err) end
     end
     local login_async = SHARED and SHARED.hooks and SHARED.hooks:get("loginAsync")
     if type(login_async) == "function" then
@@ -439,6 +454,16 @@ function api.ensureLoginAsync(self, on_done, opts)
     end
     self._login_cancel = task.cancel or opts.on_cancel
     return true
+end
+function api.cancelLogin(self)
+    self._login_seq = (tonumber(self._login_seq) or 0) + 1
+    self._login_running = false
+    local cancel = self._login_cancel
+    self._login_cancel = nil
+    if type(cancel) == "function" then Safe.safe(cancel) end
+    local list = self._login_pending or {}
+    self._login_pending = {}
+    for _i, fn in ipairs(list) do Safe.safe(fn, false, "已取消登录") end
 end
 function api._syncCredentials(self, old_username, old_password, old_address, defer_login)
     local username = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")

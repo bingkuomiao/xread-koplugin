@@ -6,6 +6,7 @@ local Autotest, Plog, Perf, _, T, ffiutil, ProgressToast = D.Autotest, D.Plog, D
 local Paths, ComicPlate, Repaint, SHARED, isComic, autotest_now = D.Paths, D.ComicPlate, D.Repaint, D.SHARED, D.isComic, D.autotest_now
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
+local MessageBox = require("xread.panels.message_box")
 local Subproc = require("xread.core.subproc")
 local M, api = { start = nil }, {}
 local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil }
@@ -389,9 +390,36 @@ api.openBook = function(self, book, opts)
     local function proceed()
         if not L.alive(scope) then return end
         if not cached_first and not open_login_done then
-            guard(function() ProgressToast.show(_("正在登录…"), { title = _("登录"), activity = _("登录中") }) end)
+            local login_cancelled = false
+            local login_timeout_key = Timer.key_for(self, "open_book.login")
+            local function cancelLoginOpen()
+                if login_cancelled then return end
+                login_cancelled = true
+                Timer.cancel(login_timeout_key)
+                guard(function() MessageBox.close() end)
+                guard(function()
+                    if SHARED.services.backend.cancelLogin then SHARED.services.backend.cancelLogin(self) end
+                end)
+                api._cancelOpenBook(self)
+            end
+            guard(function()
+                MessageBox.show{
+                    title = _("操作提示"),
+                    msg = _("正在登录…"),
+                    sticky = true,
+                    dismissable = false,
+                    buttons = { { text = _("知道了"), bold = true } },
+                    on_close = function() cancelLoginOpen() end,
+                }
+            end)
+            Timer.after(login_timeout_key, 15, function()
+                if not login_cancelled then cancelLoginOpen() end
+            end, scope)
             SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
-                guard(function() ProgressToast.close() end)
+                if login_cancelled then return end
+                login_cancelled = true
+                Timer.cancel(login_timeout_key)
+                guard(function() MessageBox.close() end)
                 if self._open_generation ~= open_gen or not L.alive(scope) then return end
                 if not ok_login then api._cancelOpenBook(self) return end
                 open_login_done = true

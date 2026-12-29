@@ -72,13 +72,13 @@ function M._build_header(self, children, m)
     local measured=HeaderSpec.measure
     local account=tostring(self.opts.account_name or "")
     if account=="" then account="未登录" end
-    -- 0.7.66：顶栏昵称最多 3 个中文字符（英文/数字按 6 个算），超出直接截断。
+    -- 0.8.127：顶栏昵称最多 6 个中文字符（英文/数字按 12 个算），超出直接截断。
     account=U.nickname_header_text(account)
     if account=="" then account="书友" end
     local battery=tostring(self.opts.battery_text or "--%")
     local battery_icon_key=IconRegistry.batteryKey(battery)
     local sync=tostring(self.opts.sync_text or "连接中")
-    -- 0.7.66：昵称格宽度固定按「三个中文字符」的样本串量，不再随昵称长短伸缩；
+    -- 0.8.127：昵称格宽度固定按「六个中文字符」的样本串量，不再随昵称长短伸缩；
     -- 首页与正文顶栏量同一个样本串，两页昵称列宽与左右间距才完全一致。
     local account_natural=measured(U.NICKNAME_HEADER_SAMPLE,label_face,true)+inside*2
     local account_width=U.nickname_cell_width(account_natural,header_w)

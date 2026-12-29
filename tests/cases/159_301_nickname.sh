@@ -1,5 +1,5 @@
 #!/bin/bash
-# TC-159 0.6.301：昵称支持超长（首页/阅读菜单折行）且设置处上限 10 汉字 / 20 英文字符
+# TC-159 0.6.301：昵称宽度上限与顶栏截断契约（0.8.127 放宽为 6 汉字 / 12 英数字符）
 CASE_ID="159_301_nickname"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -18,14 +18,14 @@ assert tuple(int(x) for x in ver.split(".")) >= (0, 6, 301), f"版本号低于 0
 
 util = read("uikit/util")
 assert 'require("gettext")' in util, "util.lua 没有引入 gettext，限制文案会取到 nil"
-assert "NICKNAME_MAX_WIDTH = 6" in util, "缺少 6 单位（3 汉字）上限常量"
+assert "NICKNAME_MAX_WIDTH = 12" in util, "缺少 12 单位（6 汉字）上限常量（0.8.127 放宽）"
 assert "function U.display_width" in util, "缺少 display_width 宽度判据"
 assert "function U.nickname_width_ok" in util, "缺少 nickname_width_ok"
 assert "function U.nickname_limit_text" in util, "缺少 nickname_limit_text 提示文案"
-# 0.7.66：顶栏昵称固定三个中文字符（3 汉字 = 6 单位）
-assert "NICKNAME_HEADER_CHARS = 3" in util, "缺少顶栏昵称 3 字常量"
+# 0.8.127：顶栏昵称固定六个中文字符（6 汉字 = 12 单位）
+assert "NICKNAME_HEADER_CHARS = 6" in util, "缺少顶栏昵称 6 字常量（0.8.127 放宽）"
 assert "function U.nickname_header_text" in util, "缺少顶栏昵称截断函数"
-assert 'U.NICKNAME_HEADER_SAMPLE = "阅阅阅"' in util, "顶栏昵称占位样本不是三个汉字"
+assert 'U.NICKNAME_HEADER_SAMPLE = "阅阅阅阅阅阅"' in util, "顶栏昵称占位样本不是六个汉字"
 
 form = read("panels/form_panel")
 assert "if opts.validate and not opts.validate(v) then" in form, \
@@ -96,7 +96,7 @@ print("contracts_301=1")
 PY
 [ "$?" -eq 0 ] || fail "0.6.301 昵称静态契约未通过"
 
-# 运行时：宽度判据边界（10 汉字=20 单位 OK，11 汉字不良；20 英文字符 OK，21 不良）
+# 运行时：宽度判据边界（6 汉字=12 单位 OK，7 汉字不良；12 英文字符 OK，13 不良）
 UNIT=/tmp/xread_nick_unit
 rm -rf "$UNIT"; mkdir -p "$UNIT/xread/core"
 cat > "$UNIT/gettext.lua" <<'EOF'
@@ -122,19 +122,19 @@ local function eq(got, want, name)
     if got ~= want then print("UNIT FAIL " .. name .. " got=" .. tostring(got) .. " want=" .. tostring(want)); os.exit(1) end
     print("UNIT OK " .. name)
 end
-eq(U.display_width("三个汉"), 6, "3cjk=6")
-eq(U.display_width("abcdef"), 6, "6ascii=6")
-eq(U.nickname_width_ok("三个汉"), true, "3cjk_ok")
-eq(U.nickname_width_ok("四个汉字"), false, "4cjk_reject")
-eq(U.nickname_width_ok("abcdef"), true, "6ascii_ok")
-eq(U.nickname_width_ok("abcdefg"), false, "7ascii_reject")
-eq(U.nickname_width_ok("ab汉字"), true, "mixed_ok")
+eq(U.display_width("六个汉字测试"), 12, "6cjk=12")
+eq(U.display_width("abcdefghijkl"), 12, "12ascii=12")
+eq(U.nickname_width_ok("六个汉字测试"), true, "6cjk_ok")
+eq(U.nickname_width_ok("七个汉字测试啊"), false, "7cjk_reject")
+eq(U.nickname_width_ok("abcdefghijkl"), true, "12ascii_ok")
+eq(U.nickname_width_ok("abcdefghijklm"), false, "13ascii_reject")
+eq(U.nickname_width_ok("ab汉字测试"), true, "mixed_ok")
 eq(U.display_width("\239\191\189"), 2, "replacement_char_wide")
--- 0.7.66：顶栏昵称截断到三个中文字符（英文/数字按 6 个算），不补省略号
-eq(U.nickname_header_text("三个汉"), "三个汉", "nick_keep_3cjk")
-eq(U.nickname_header_text("四个汉字"), "四个汉", "nick_trim_cjk")
-eq(U.nickname_header_text("abcdefgh"), "abcdef", "nick_trim_ascii")
-eq(U.nickname_header_text("ab汉字cd"), "ab汉字", "nick_trim_mixed")
+-- 0.8.127：顶栏昵称截断到六个中文字符（英文/数字按 12 个算），不补省略号
+eq(U.nickname_header_text("六个汉字测试"), "六个汉字测试", "nick_keep_6cjk")
+eq(U.nickname_header_text("七个汉字测试啊"), "七个汉字测试", "nick_trim_cjk")
+eq(U.nickname_header_text("abcdefghijklmn"), "abcdefghijkl", "nick_trim_ascii")
+eq(U.nickname_header_text("汉字abcdefghij"), "汉字abcdefgh", "nick_trim_mixed")
 eq(U.nickname_header_text("  "), "", "nick_blank_empty")
 -- 0.7.4：顶栏昵称格宽度 = min(自然宽, 内容区 32%)，短昵称不占满、超长才封顶
 eq(U.nickname_cell_width(100, 1000), 100, "nick_short_natural")
