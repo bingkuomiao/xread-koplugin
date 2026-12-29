@@ -33,7 +33,7 @@ assert rp.rindex("install_night_gc16_ui()") > rp.index("UIManager._refresh = fun
 assert 'if _home_full_once and mode == "full" then' in rp, "缺少 0.8.95 首页整屏 full 放行"
 assert rp.index('if _home_full_once and mode == "full" then') < rp.index('if mode == "full" or mode == "partial"'), \
     "首页 full 放行必须早于夜间降级"
-assert 'if not M.night_eink() then return orig_ui' in rp, "日间不应替换 ui 波形"
+assert 'if not M.night_eink() and not quiet_gc16_active() then return orig_ui' in rp, "日间非 quiet 不应替换 ui 波形"
 
 cp = read("reader/comic_plate")
 assert "local function night_ui()" in cp, "加载牌夜间判定函数缺失"

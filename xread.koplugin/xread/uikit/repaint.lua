@@ -101,6 +101,32 @@ local _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
 local NIGHT_TEXT_CLEAR_EVERY = 6
 local HOME_SHELF_FULL_EVERY, _home_shelf_turns = 6, 0
 local _gc16_wrapped = false
+-- 0.8.130：书本地夜晚（全局未反色、正文源色为深色）与白天屏保/唤醒过渡
+-- 同样需要「高保真 GC16 + 非闪」上屏，避免白天 full 波形先黑后白。
+local _book_night_dark = false
+local _quiet_gc16 = { active = false, until_ts = nil }
+local function quiet_now()
+    local ok, socket = probe(require, "socket")
+    if ok and socket and type(socket.gettime) == "function" then return socket.gettime() end
+    return os.time()
+end
+local function quiet_gc16_active()
+    if not _quiet_gc16.active then return false end
+    local until_ts = _quiet_gc16.until_ts
+    if until_ts and quiet_now() >= until_ts then
+        _quiet_gc16.active = false; _quiet_gc16.until_ts = nil
+        return false
+    end
+    return true
+end
+function M.set_book_night_dark(dark) _book_night_dark = dark == true end
+function M.begin_quiet_gc16() _quiet_gc16.active = true; _quiet_gc16.until_ts = nil end
+function M.end_quiet_gc16(window)
+    if not _quiet_gc16.active then return end
+    _quiet_gc16.until_ts = quiet_now() + (tonumber(window) or 2)
+end
+function M.clear_quiet_gc16() _quiet_gc16.active = false; _quiet_gc16.until_ts = nil end
+function M.quiet_gc16_active() return quiet_gc16_active() end
 local function install_night_gc16_ui()
     if _gc16_wrapped then return end
     local ok = guard(function()
@@ -111,7 +137,7 @@ local function install_night_gc16_ui()
         if screen._xread_night_gc16 then return true end
         local orig_ui = screen.refreshUIImp
         screen.refreshUIImp = function(self, x, y, w, h, dither)
-            if not M.night_eink() then return orig_ui(self, x, y, w, h, dither) end
+            if not M.night_eink() and not quiet_gc16_active() then return orig_ui(self, x, y, w, h, dither) end
             local saved = self.waveform_ui
             self.waveform_ui = self.waveform_full
             local ok_call, result = guard(orig_ui, self, x, y, w, h, dither)
@@ -131,7 +157,18 @@ function M.night_eink()
     local ok, eink_night = guard(function()
         local D = require("device")
         if not (D and D.hasEinkScreen and D:hasEinkScreen() == true) then return false end
-        return (D.screen and D.screen.night_mode) and true or false
+        if D.screen and D.screen.night_mode then return true end
+        if not _book_night_dark then return false end
+        -- 只有当前最上层可见阅读器才按夜间刷新处理；回到首页/书架即恢复日间策略。
+        local stack = (UIManager and UIManager._window_stack) or {}
+        for i = #stack, 1, -1 do
+            local w = stack[i] and stack[i].widget
+            if w then
+                if w.name == "xread_home" then return false end
+                if w.name == "ReaderUI" or (w.document and w.document.file) then return true end
+            end
+        end
+        return false
     end)
     return ok and eink_night == true
 end
@@ -196,6 +233,11 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
     if M.night_eink() then
         if _night_full_depth > 0 then return night_call_base(orig, self, mode, region, dither) end
         if _home_full_once and mode == "full" then _home_full_once = false; _home_shelf_turns = 0; return night_call_full(orig, self, region, dither) end
+        if quiet_gc16_active() then
+            if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then mode = "ui"
+            elseif mode == "[partial]" then mode = "[ui]" end
+            return night_call_base(orig, self, mode, region, dither)
+        end
         local reader = night_comic_target(self)
         if not reader then
             _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
@@ -246,6 +288,11 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
     end
     _night_comic_file, _night_comic_page, _night_comic_turns = nil, nil, 0
     _night_text_file, _night_text_page, _night_text_surfaces = nil, nil, 0
+    if quiet_gc16_active() then
+        if mode == "full" or mode == "partial" or mode == "flashui" or mode == "flashpartial" then mode = "ui"
+        elseif mode == "[partial]" then mode = "[ui]" end
+        return night_call_base(orig, self, mode, region, dither)
+    end
     if mode == "flashui" or mode == "flashpartial" then
         local home_active = false
         guard(function() for i = #(self._window_stack or {}), 1, -1 do local w = self._window_stack[i] and self._window_stack[i].widget; local name = w and w.name; if name == "xread_home" then home_active = true; break elseif name == "ReaderUI" or name == "FileManager" then home_active = false; break end end end)

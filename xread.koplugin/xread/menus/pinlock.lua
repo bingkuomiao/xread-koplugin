@@ -21,7 +21,8 @@ end
 runtime = {
     host = nil, loaded = false, enabled = false, hash = "", salt = "", locked = false, fail_count = 0, cooldown_until = 0,
     input = "", status = "", flow = nil, screen = nil, lock_shown = false, show_guard_installed = false, orig_show = nil,
-    saver_guard_installed = false, screensaver = nil, orig_saver_show = nil, orig_saver_close = nil, saver_held = false,
+    saver_guard_installed = false, screensaver = nil, orig_saver_show = nil, orig_saver_close = nil,
+    orig_saver_close_widget = nil, saver_held = false,
     bg_bb = nil, bg_from_saver = false, allow_saver_show = false,
 }
 local function settings_service() return shared_ref and shared_ref.services and shared_ref.services.settings_log or nil end
@@ -87,6 +88,17 @@ local function install_show_guard()
         return runtime.orig_show(self, widget, ...)
     end
 end
+local function quiet_begin()
+    if Repaint and type(Repaint.begin_quiet_gc16) == "function" then Safe.safe(function() Repaint.begin_quiet_gc16() end) end
+end
+local function quiet_end(window)
+    if Repaint and type(Repaint.end_quiet_gc16) == "function" then Safe.safe(function() Repaint.end_quiet_gc16(window or 2) end) end
+end
+local function is_kindle_image(saver)
+    local v = false
+    Safe.safe(function() local dev = require("device"); v = dev and dev.screen and type(dev.isKindle) == "function" and dev:isKindle() == true and type(saver.modeIsImage) == "function" and saver:modeIsImage() end)
+    return v == true
+end
 local function install_screensaver_guard()
     if runtime.saver_guard_installed then return end
     local ok, Screensaver = Safe.probe(require, "ui/screensaver")
@@ -99,6 +111,15 @@ local function install_screensaver_guard()
     runtime.screensaver = Screensaver
     runtime.orig_saver_show = Screensaver.show
     runtime.orig_saver_close = Screensaver.close
+    runtime.orig_saver_close_widget = Screensaver.close_widget
+    local orig_close_widget = runtime.orig_saver_close_widget
+    if type(orig_close_widget) == "function" then
+        Screensaver.close_widget = function(self, ...)
+            local ok_call, res = Safe.probe(orig_close_widget, self, ...)
+            if ok_call then quiet_end(5) end
+            return res
+        end
+    end
     local orig_close = runtime.orig_saver_close
     Screensaver.close = function(self, ...)
         if runtime.enabled and runtime.hash ~= "" and runtime.locked and runtime.loaded then
@@ -110,28 +131,35 @@ local function install_screensaver_guard()
                 return false
             end
         end
-        return orig_close(self, ...)
+        local kindle_image = is_kindle_image(self)
+        if kindle_image then quiet_begin() end
+        local ok_call, res = Safe.probe(orig_close, self, ...)
+        if kindle_image then local d = false; Safe.safe(function() d = self.delayed_close == true end); if not d then quiet_end(5) end end
+        if not ok_call then return nil end
+        return res
     end
     local orig_show = runtime.orig_saver_show
     Screensaver.show = function(self, ...)
         local pin_on = runtime.enabled and runtime.hash ~= "" and runtime.loaded
         -- 0.8.7：未开 PIN 也压制 Kindle 图片屏保绘制前的整屏刷白（与 PIN 守卫同源）。
         local suppress, screen = false
+        local kindle_image = is_kindle_image(self)
         Safe.safe(function()
-            local dev = require("device")
-            screen = dev and dev.screen
-            suppress = screen and type(screen.refreshFull) == "function"
-                and type(dev.isKindle) == "function" and dev:isKindle() == true
-                and type(self.modeIsImage) == "function" and self:modeIsImage()
-                and type(self.withBackground) == "function" and self:withBackground()
+            screen = require("device").screen
+            suppress = kindle_image and type(self.withBackground) == "function" and self:withBackground()
         end)
         local orig_refresh = suppress and screen.refreshFull or nil
         if suppress then screen.refreshFull = function() end end
+        -- 0.8.130：白天 Kindle 图片屏保绘制也走 GC16 非闪，避免整屏 full 先黑后白。
+        if kindle_image then quiet_begin() end
         -- 0.7.107：PIN 页已显示时按休眠键，屏保本身必须放行（show_guard 只拦业务弹窗）。
         if pin_on then runtime.allow_saver_show = true end
         local ok_show, res = Safe.probe(orig_show, self, ...)
         if pin_on then runtime.allow_saver_show = false end
         if suppress then screen.refreshFull = orig_refresh end
+        if kindle_image and not (ok_show and self.screensaver_widget and widget_shown(self.screensaver_widget)) then
+            quiet_end(0.5)
+        end
         if not ok_show then Plog.dlogw("pinlock", "saver show fail err=%s", tostring(res)) end
         watch_saver_paint(self); return res
     end
@@ -144,11 +172,13 @@ local function close_held_screensaver()
     -- 0.7.107：唤醒保持的屏保不依赖 screensaver_delay（gesture/延时等非 disable 模式也必须立即释放）。
     local lock = saver.screensaver_lock_widget
     local w = saver.screensaver_widget
+    quiet_begin()
     -- 0.8.90：原生 ScreenSaver(Lock)Widget:onCloseWidget 会整屏 full，昼夜模式表现为反相黑/白闪；临时吞掉 full，解锁后统一局部收口。
     local orig_dirty = UIManager.setDirty
     UIManager.setDirty = function(self, widget, mode, ...) if mode ~= "full" then return orig_dirty(self, widget, mode, ...) end end
     Safe.safe(function() if lock then UIManager:close(lock) end; if w then UIManager:close(w) end; if type(saver.cleanup) == "function" then saver:cleanup() end end)
     UIManager.setDirty = orig_dirty
+    quiet_end(5)
     return true
 end
 function M.reload(plugin)

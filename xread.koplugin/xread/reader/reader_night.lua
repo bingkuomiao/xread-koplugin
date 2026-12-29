@@ -160,9 +160,17 @@ function M.applyComicNightMode(self)
 end
 function M.applyBookNightCss(self)
     local ui = Context.current(self)
-    if not (ui and ui.document) then return end
+    if not (ui and ui.document) then
+        if Repaint and type(Repaint.set_book_night_dark) == "function" then
+            Repaint.set_book_night_dark(false)
+        end
+        return
+    end
     M.applyComicNightMode(self)
     local dark = M.bookNightSourceDark(self)
+    if Repaint and type(Repaint.set_book_night_dark) == "function" then
+        Repaint.set_book_night_dark(dark)
+    end
     guard(function()
         if ui.document.setBackgroundColor then
             -- 0.6.260：cre 的 setBackgroundColor 只吃 0xRRGGBB 数字，原来直接把
@@ -241,7 +249,14 @@ function M.toggleBookNightMode(self)
     end)
     mapSet(nightKey(self), on)
     M.applyBookNightCss(self)
+    -- 书级夜晚切换与全局夜晚一样走 GC16 非闪，不再用白天 full 先黑后白。
+    if Repaint and type(Repaint.begin_quiet_gc16) == "function" then
+        Repaint.begin_quiet_gc16()
+    end
     Repaint.commit()
+    if Repaint and type(Repaint.end_quiet_gc16) == "function" then
+        Repaint.end_quiet_gc16(2)
+    end
     if Autotest.enabled() then
         Autotest.log("book_night=" .. tostring(on)
             .. " global_night=" .. tostring(M.globalNightOn())

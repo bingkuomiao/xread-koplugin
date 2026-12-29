@@ -122,6 +122,7 @@ function Toolbar:_close(action, cancel_pending)
 end
 function Toolbar:_activate(action, label, direct)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
+    if label == "夜晚" then direct = true end
     self.action_locked = true
     if label == "目录" then self._xread_cover_action = true end
     logger.info("[XRead][ReaderToolbar] tapped", tostring(label or "unknown"))
@@ -133,7 +134,7 @@ function Toolbar:_activate(action, label, direct)
         if live_toolbar == self then live_toolbar = nil end
         local resume_mode = (direct == true and label == "首页")
             and Repaint.home_transition_mode() or nil
-        local freeze_gen = Repaint.suspend_render(3)
+        local freeze_gen = (label ~= "夜晚") and Repaint.suspend_render(3) or nil
         Overlay.close(self, { channel = "toolbar", repaint = false })
         local ok, err = Err.safe("ui", "reader_toolbar.home_direct",
             { label = tostring(label or "unknown") }, action)
@@ -141,7 +142,9 @@ function Toolbar:_activate(action, label, direct)
             logger.warn("[XRead][ReaderToolbar] direct action failed",
                 tostring(label or "unknown"), tostring(err))
         end
-        if freeze_gen then
+        if label == "夜晚" then
+            return true
+        elseif freeze_gen then
             Err.safe("ui", "reader_toolbar.resume_direct", nil,
                 function() Repaint.resume_render(freeze_gen, resume_mode) end)
         else
@@ -324,7 +327,13 @@ function Toolbar:onCloseWidget()
         self._xread_skip_transition = nil
         return
     end
-    DialogTransition.after_close(region, action, "ReaderToolbar", self._night_dark and Repaint.night_panel_mode() or nil, self._xread_cover_action == true)
+    -- 纯收起由 Overlay.close / UIManager.close 已经按同一区域重绘；再排一次
+    -- dialog.restore 会在 120ms 后重复刷新旧面板区，表现为连续闪烁。仅带动作时才需要过渡恢复。
+    if type(action) == "function" then
+        DialogTransition.after_close(region, action, "ReaderToolbar", self._night_dark and Repaint.night_panel_mode() or nil, self._xread_cover_action == true)
+    else
+        DialogTransition.cancel_pending()
+    end
 end
 local M = {}
 function M.close()
