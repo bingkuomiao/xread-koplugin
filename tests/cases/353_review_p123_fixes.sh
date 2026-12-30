@@ -47,4 +47,97 @@ assert "fallbackSync(true)" not in branch, "并流超时仍直接主线程同步
 print("review_p123_contracts=PASS")
 PY
 
+LTMP="$(mktemp /tmp/xread_review_p123.XXXXXX.lua)"
+trap 'rm -f "$LTMP"' EXIT
+cat >"$LTMP" <<'LUA'
+package.path = "./?.lua;" .. package.path
+local function noop() end
+local scope = { alive = true }
+local function safe_impl(fn, ...)
+    local ok, a, b = pcall(fn, ...)
+    if ok then return a, b end
+    return nil, a
+end
+package.loaded["xread.core.err"] = {
+    scope = function()
+        return {
+            safe = safe_impl,
+            probe = function(fn, ...)
+                local ok, a, b = pcall(fn, ...)
+                if ok then return true, a, b end
+                return false, nil, a
+            end,
+        }
+    end,
+}
+package.loaded["xread.core.timer"] = {
+    next_tick = function(fn) fn() end, after = noop, cancel = noop, fire = noop,
+    app_scope = function() return scope end,
+}
+package.loaded["xread.panels.message_box"] = { toast = noop, show = noop, close = noop }
+package.loaded["xread.core.subproc"] = { watch = noop }
+local close_keys, closed_toasts = {}, {}
+local function callable_table()
+    return setmetatable({}, { __index = function() return noop end })
+end
+local SHARED = {
+    services = {
+        home_ticker = { startHomeTicker = noop },
+        cover = { _startCoverRetryLoop = noop },
+    },
+    hooks = callable_table(),
+    tasks = { get = noop, set = noop },
+    session = { get = noop, set = noop },
+    runtime = { get = noop, set = noop },
+}
+local D = {
+    Err = { scope = function() return package.loaded["xread.core.err"].scope() end },
+    Autotest = { enabled = function() return false end, log = noop },
+    Plog = { dlog = noop, dlogw = noop, dlogd = noop, tlog = noop },
+    Perf = { now_ms = function() return 0 end },
+    _ = function(s) return s end,
+    T = function(s) return s end,
+    ffiutil = { runInSubProcess = noop },
+    ProgressToast = {
+        close_if = function(key) closed_toasts[#closed_toasts + 1] = key end,
+        close = noop,
+    },
+    Paths = { bookDir = function() return "." end },
+    ComicPlate = { close = noop },
+    Repaint = { close = noop },
+    SHARED = SHARED,
+    isComic = function() return false end,
+    autotest_now = function() return 0 end,
+    wallClock = function() return 0 end,
+    now_ms = function() return 0 end,
+    Lifecycle = {
+        close_key = function(key, why) close_keys[#close_keys + 1] = key .. ":" .. why end,
+        current = function() return scope end,
+        acquire = function() return scope end,
+        bind = function(_, fn) return fn end,
+    },
+}
+package.loaded["xread.session.deps"] = D
+local M = require("xread.session.open_book")
+M.setup({ XRead = {}, Paths = D.Paths, SHARED = SHARED, Lifecycle = D.Lifecycle })
+local api = SHARED.services.open_book
+assert(type(api) == "table" and type(api._abortOpenAttempt) == "function", "缺少 _abortOpenAttempt")
+-- 1) 首次开书途中失败：取消本次开书并恢复首页链路
+local plugin = { _opening_book = true, _home_view = { _miu_closed = true } }
+api._abortOpenAttempt(plugin)
+assert(plugin._opening_book == false, "开书失败后 _opening_book 未清")
+assert(#close_keys == 1 and close_keys[1] == "book:cancel_open",
+    "首次开书失败未取消 book scope 恢复首页链路")
+-- 2) 阅读中换章失败（_opening_book=false）：只收尾，不关 book scope
+local before = #closed_toasts
+local plugin2 = { _opening_book = false, _home_view = { _miu_closed = true } }
+api._abortOpenAttempt(plugin2)
+assert(#close_keys == 1, "阅读中换章失败不应关闭 book scope")
+assert(#closed_toasts == before + 2, "换章失败未收尾开书/换章提示")
+assert(closed_toasts[#closed_toasts - 1] == "open_book" and closed_toasts[#closed_toasts] == "chapter_switch",
+    "收尾关闭的提示 key 不正确")
+print("review_p123_abort_unit=PASS")
+LUA
+( cd "$PLUGIN_SRC" && /opt/koreader/lib/koreader/luajit "$LTMP" ) || fail "开书失败统一收尾单测未通过"
+
 case_finish
