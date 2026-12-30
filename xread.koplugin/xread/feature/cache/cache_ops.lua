@@ -21,6 +21,7 @@ function M.setup(env)
     local SHARED = env.SHARED; local api = SHARED.services.cache_ops or {}; SHARED.services.cache_ops = api
     local BOOK_DIR = Paths.bookDir()
     local bookCacheStem = env.bookCacheStem
+    local active_cache_books = {}
     local readable_error = env.readable_error
     local reapSubProcess = env.reapSubProcess
     local function fetchShelfAsync(self, auth_epoch, cb)
@@ -131,6 +132,11 @@ function M.setup(env)
             SHARED.services.feedback.showInfo(self, _("本地书籍已保存在服务器，无需重复缓存"))
             return
         end
+        local stem = bookCacheStem(book)
+        if active_cache_books[stem] then
+            SHARED.services.feedback.showInfo(self, _("这本书的缓存任务还在进行中"))
+            return
+        end
         -- 未设置缓存章节数（50/100/全部 全取消）= 不缓存，先提示去首页设置
         local wanted = tonumber(count)
         if wanted == nil then wanted = SHARED.services.cache_admin.cacheDepthCount(self) end
@@ -148,13 +154,14 @@ function M.setup(env)
         -- 这段时间界面完全无响应、无进度、不可取消，用户只能强杀 KOReader。
         -- 改成：子进程消费 SSE 并写进度文件，主进程轮询显示进度（网络不再占 UI 线程）。
         Plog.dlog("cache_book", "begin book=%s count=%d", tostring(book and book.name), wanted)
+        active_cache_books[stem] = true
+        local function release_book() active_cache_books[stem] = nil end
         Trapper:wrap(function()
             local opts = {
                 count = wanted,   -- 0 = 全部章节
                 concurrentCount = 8,
                 refresh = 0,
             }
-            local stem = bookCacheStem(book)
             local prog_file = BOOK_DIR .. "/" .. stem .. ".sseprog"
             local err_file = prog_file .. ".err"
             guard(os.remove, prog_file)
@@ -194,11 +201,13 @@ function M.setup(env)
             if not (ok_fork and pid) then
                 Trapper:clear()
                 guard(os.remove, prog_file)
+                release_book()
                 SHARED.services.feedback.showInfo(self, { title = _("缓存失败"), msg = _("当前环境不支持后台任务") })
                 return
             end
             local LC = SHARED.services.lifecycle
             local task_scope = LC and LC.task("cache_book:" .. tostring(stem), LC.app())
+            if task_scope and type(LC.add_cleanup) == "function" then LC.add_cleanup(task_scope, release_book) end
             local task_closed = false
             local function close_task()
                 if task_scope and not task_closed then task_closed = true; LC.close(task_scope, "done") end
@@ -213,36 +222,46 @@ function M.setup(env)
                 { buttons = true })
             local last_cached, last_t = -1, 0
             local user_aborted = false
-            while os.time() < deadline do
-                local text = ""
-                local pf = io.open(prog_file, "r")
-                if pf then
-                    text = pf:read("*a") or ""
-                    pf:close()
+            local progress_ok, progress_err = guard(function()
+                while os.time() < deadline do
+                    local text = ""
+                    local pf = io.open(prog_file, "r")
+                    if pf then
+                        text = pf:read("*a") or ""
+                        pf:close()
+                    end
+                    local state = text:match("state=(%w+)")
+                    local cached = tonumber(text:match("cached=(%d+)")) or 0
+                    if state == "end" then break end
+                    local now = os.time()
+                    local go_on
+                    if cached ~= last_cached and now - last_t >= 1 then
+                        last_cached, last_t = cached, now
+                        go_on = ProgressToast.update(ProgressToast.hint(T(_("正在缓存到服务器：已处理 %1 章"), tostring(cached))))
+                    else
+                        go_on = ProgressToast.update(nil)
+                    end
+                    -- 用户点了进度框：不再等（子进程自己会结束，不阻塞界面）
+                    if go_on == false then
+                        user_aborted = true
+                        break
+                    end
                 end
-                local state = text:match("state=(%w+)")
-                local cached = tonumber(text:match("cached=(%d+)")) or 0
-                if state == "end" then break end
-                local now = os.time()
-                local go_on
-                if cached ~= last_cached and now - last_t >= 1 then
-                    last_cached, last_t = cached, now
-                    go_on = ProgressToast.update(ProgressToast.hint(T(_("正在缓存到服务器：已处理 %1 章"), tostring(cached))))
-                else
-                    go_on = ProgressToast.update(nil)
-                end
-                -- 用户点了进度框：不再等（子进程自己会结束，不阻塞界面）
-                if go_on == false then
-                    user_aborted = true
-                    break
-                end
-            end
+            end)
             ProgressToast.close()
             Trapper:clear()
             -- 轮询已结束：回收子进程。中止或超时时先杀掉，否则它还会在后台
             -- 按 SSE 继续把整本缓存完（可达数小时），用户却以为已经取消了。
-            reapSubProcess(pid, user_aborted or os.time() >= deadline)
+            reapSubProcess(pid, user_aborted or os.time() >= deadline or not progress_ok)
             close_task()
+            release_book()
+            if not progress_ok then
+                guard(os.remove, prog_file)
+                guard(os.remove, err_file)
+                logger.warn("xread cache book progress error:", tostring(progress_err))
+                SHARED.services.feedback.showInfo(self, { title = _("缓存失败"), msg = _("缓存中断，进度窗口异常，已清理") })
+                return
+            end
             if user_aborted then
                 guard(os.remove, prog_file)
                 guard(os.remove, err_file)
@@ -268,7 +287,6 @@ function M.setup(env)
                     buttons = { { text = _("知道了") } },
                 }
             end
-            close_task()
         end)
     end
     -- ---------- 漫画：下载图片 -> 打包 CBZ -> 打开 ----------

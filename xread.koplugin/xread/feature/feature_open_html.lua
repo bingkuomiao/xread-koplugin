@@ -200,6 +200,10 @@ function M.open(ctx, self, path, after_open)
                 self._open_gen = (self._open_gen or 0) + 1
                 SHARED.tasks:set("open_flow", "doc_switching", nil)
                 SHARED.tasks:set("open_flow", "footer_gate", nil)
+                guard(function()
+                    local f = self._chapter_switch_finish
+                    if type(f) == "function" then f() end
+                end)
                 if owned_freeze then
                     owned_freeze = false
                     guard(function() Repaint.resume_render(freeze_gen) end)

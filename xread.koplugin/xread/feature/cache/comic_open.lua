@@ -458,6 +458,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     if not joining then
                         guard(function() if not ffiutil.isSubProcessDone(pid, false) then ffiutil.terminateSubProcess(pid, false) end; LocalUtil.reapSubProcessAsync(pid, 1) end)
                         detach_track()
+                        if inf and inf.pid == pid then SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil) end
                     end
                     drop_stale("poll_pack", "left_while_packing")
                     return false

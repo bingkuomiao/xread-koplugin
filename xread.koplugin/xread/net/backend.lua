@@ -535,9 +535,9 @@ function api.ensureLoginAsync(self, on_done, opts)
                 else
                     api.pushConnStatus(self, false)
                 end
+                SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
+                    msg = msg, note = hint })
             end
-            SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
-                msg = msg, note = hint })
         end
     end
     local function cancel_pending()

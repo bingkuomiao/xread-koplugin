@@ -45,8 +45,8 @@ assert "function api.downloadAndOpen(self, book, chapters, start_index, after_op
 i_pack = co.index('if not ComicCache.packOk(path) then\n                Plog.dlogw("comic_open", "bad_pack')
 i_sess = co.index('SHARED.session:set("book", book)')
 assert i_pack < i_sess, "漫画坏包校验仍在写 session 之后"
-assert "local function finish_attempt()" in co and "ob._finishOpenAttempt(self)" in co, "漫画打开缺少统一收口释放开篇锁"
-assert co.count("finish_attempt()") >= 4, "漫画成功/坏包/兜底失败路径未释放开篇锁"
+assert "local function finish_attempt(abort)" in co and "ob._finishOpenAttempt" in co and "ob._abortOpenAttempt" in co, "漫画打开缺少统一收口释放开篇锁"
+assert co.count("finish_attempt(") >= 4, "漫画成功/坏包/兜底失败路径未释放开篇锁"
 assert "self._comic_retry = { key = retry_key, n = retry_count + 1, at = os.time() }" in co, "坏包提示重排队但未实际重新下载"
 assert "api.downloadAndOpen(self, book, chapters, start_index, after_open)" in co, "坏包后未以原入口重排当前话"
 

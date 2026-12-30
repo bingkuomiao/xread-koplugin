@@ -29,6 +29,7 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     local scope = D.Lifecycle.current("chapter")
     local token = {}
     self._chapter_switch_token = token
+    self._chapter_switch_finish = nil
     local key = "chapter_switch"
     local title = type(chapters) == "table" and chapters[index] and chapters[index].title or nil
     local title_text = title and tostring(title) or ""
@@ -62,12 +63,14 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     local function finish()
         if self._chapter_switch_token ~= token then return end
         self._chapter_switch_token = nil
+        if self._chapter_switch_finish == finish then self._chapter_switch_finish = nil end
         Timer.cancel(Timer.key_for(self, "open_chapter.switch_toast"))
         Timer.cancel(Timer.key_for(self, "open_chapter.switch_timeout"))
         ProgressToast.close_if(key)
         if self._open_chapter_inflight == open_key then self._open_chapter_inflight = nil end
         if Autotest.enabled() then Autotest.log("chapter_switch_finish") end
     end
+    self._chapter_switch_finish = finish
     Timer.after(Timer.key_for(self, "open_chapter.switch_toast"), toast_delay, function()
         if self._chapter_switch_token ~= token then return end
         if ComicPlate.is_active() then return end   -- 0.6.233：加载牌在时不叠小卡

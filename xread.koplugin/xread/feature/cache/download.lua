@@ -270,6 +270,7 @@ function M.setup(env)
             Trapper:clear()
             release_export()
             if not progress_ok then
+                close_task()
                 Err.safe("cache", "export.reap", { book = book.name },
                     function() reapSubProcess(pid, true) end)
                 logger.warn("xread download progress error:", tostring(progress_err))
