@@ -18,7 +18,7 @@ def read(key): return C.read_text(key, plugin)
 
 main = read("main")
 m = re.search(r"local RUNTIME_FIELDS = \{(.*?)\}", main, re.S)
-assert m, "main.lua 缺少 RUNTIME_FIELDS"
+assert m, "main 缺少 RUNTIME_FIELDS"
 fields = m.group(1)
 assert "_shelf_page = true" in fields, "_shelf_page 未加入 RUNTIME_FIELDS，ReaderUI 实例读不到书架页码"
 assert "_home_shelf_page = true" in fields, "_home_shelf_page 未加入 RUNTIME_FIELDS，返回首页也会丢首页书架页码"

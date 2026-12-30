@@ -113,7 +113,6 @@ M.type = {
     ["clock.time"] = {"cfont", 25, 34, 21},
     ["clock.date"] = {"smallinfofont", 10.2, 14, nil},
     -- 提示块
-    ["tip.title"] = {"cfont", 18.4, 23, nil},
     ["tip.label"] = {"smallinfofont", 12.2, 16.8, nil},
     -- 分页占位
     ["pager.gap"] = {"smallinfofont", 9, 12, nil},

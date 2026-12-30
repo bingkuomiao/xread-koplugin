@@ -20,7 +20,6 @@ assert '{ icon = "toc", label = _("目录"), direct = true' in ui, "目录入口
 tokens = read("uikit/tokens")
 for needle in (
     '["catalog.pager"] = {"cfont", 14.2, 19.2, 11.4}',
-    '["tip.title"] = {"cfont", 18.4, 23, nil}',
     '["tip.label"] = {"smallinfofont", 12.2, 16.8, nil}',
     '["toolbar.tab"] = {"cfont", 12.2, 16.2, 10.4}',
     '["toolbar.section"] = {"cfont", 15.8, 20.5, 13}',

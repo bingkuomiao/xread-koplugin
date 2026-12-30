@@ -30,7 +30,7 @@ def bad(msg):
     print("FAIL " + msg)
     sys.exit(0)
 
-m = re.search(r"function HomeWidget:update\(opts, refresh_kind\)(.*?)\nend\n", hv, re.S)
+m = re.search(r"function HomeWidget:update\(opts, refresh_kind[^)]*\)(.*?)\nend\n", hv, re.S)
 if not m:
     bad("找不到 HomeWidget:update")
 body = m.group(1)

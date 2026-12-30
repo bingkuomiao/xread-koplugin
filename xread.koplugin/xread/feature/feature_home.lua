@@ -291,6 +291,48 @@ function M.setup(env)
         Repaint.debounce("home.menu_close_repaint", 0.4, tick)
     end
     api.syncProgressFromHome = function(self, opts) return HomeSync.syncProgressFromHome(self, opts) end
+    local function addSearchResultToShelf(self, r, home_scope, alive, LC)
+        ProgressToast.show(_("正在加入书架…"), { title = _("加入书架"), activity = _("保存中"), ack = true, key = "home_add" })
+        local task_add, add_finished, add_cleanup
+        local function remove_add_cleanup()
+            if add_cleanup and LC and type(LC.remove_cleanup) == "function" then
+                LC.remove_cleanup(add_cleanup)
+            end
+            add_cleanup = nil
+        end
+        local function finish_add(ok_save, _data, save_err)
+            if add_finished then return end
+            add_finished = true
+            remove_add_cleanup()
+            Safe.safe(function() ProgressToast.close_if("home_add") end)
+            if not alive() then return end
+            if not ok_save then return SHARED.services.feedback.showInfo(self, _("加入书架失败") .. (save_err and ("：" .. tostring(save_err)) or "")) end
+            Safe.safe(function() self.meta_cache:clearShelf() end)
+            fetchShelfAsync(self, function(ok_shelf, books)
+                if not alive() then return end
+                if ok_shelf and type(books) == "table" and #books > 0 then
+                    Safe.safe(function()
+                        self.meta_cache:putShelf(self.meta_cache:mergeShelf(books, self.meta_cache:getShelf(nil) or {}) or books)
+                        api.refreshHomeIfOpen(self)
+                    end)
+                end
+            end)
+        end
+        if home_scope and LC and type(LC.add_cleanup) == "function" then
+            add_cleanup = LC.add_cleanup(home_scope, function()
+                add_cleanup = nil
+                if add_finished then return end
+                add_finished = true
+                Safe.safe(function() if task_add then task_add.cancel() end end)
+                Safe.safe(function() ProgressToast.close_if("home_add") end)
+            end)
+        end
+        local new_task, add_err = SHARED.services.backend.clientTask(self, "home.add", function(c)
+            return c:batchBooks({ r }, "upsert")
+        end, finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })
+        task_add = new_task
+        if not task_add and add_err ~= "unavailable" then finish_add(false, nil, add_err or "无法启动后台任务") end
+    end
     api.searchAndAddBook = function(self)
         local prev = self._search_dialog
         if prev and UIManager:isWidgetShown(prev) then return end
@@ -396,48 +438,7 @@ function M.setup(env)
                                     for _ri, r in ipairs(found) do
                                         items[#items + 1] = {
                                             label = tostring(r.name or "?") .. "　" .. tostring(r.author or ""),
-                                            callback = function()
-                                                ProgressToast.show(_("正在加入书架…"), { title = _("加入书架"), activity = _("保存中"), ack = true, key = "home_add" })
-                                                local task_add, add_finished, add_cleanup
-                                                local function remove_add_cleanup()
-                                                    if add_cleanup and LC and type(LC.remove_cleanup) == "function" then
-                                                        LC.remove_cleanup(add_cleanup)
-                                                    end
-                                                    add_cleanup = nil
-                                                end
-                                                local function finish_add(ok_save, _data, save_err)
-                                                    if add_finished then return end
-                                                    add_finished = true
-                                                    remove_add_cleanup()
-                                                    Safe.safe(function() ProgressToast.close_if("home_add") end)
-                                                    if not alive() then return end
-                                                    if not ok_save then return SHARED.services.feedback.showInfo(self, _("加入书架失败") .. (save_err and ("：" .. tostring(save_err)) or "")) end
-                                                    Safe.safe(function() self.meta_cache:clearShelf() end)
-                                                    fetchShelfAsync(self, function(ok_shelf, books)
-                                                        if not alive() then return end
-                                                        if ok_shelf and type(books) == "table" and #books > 0 then
-                                                            Safe.safe(function()
-                                                                self.meta_cache:putShelf(self.meta_cache:mergeShelf(books, self.meta_cache:getShelf(nil) or {}) or books)
-                                                                api.refreshHomeIfOpen(self)
-                                                            end)
-                                                        end
-                                                    end)
-                                                end
-                                                if home_scope and LC and type(LC.add_cleanup) == "function" then
-                                                    add_cleanup = LC.add_cleanup(home_scope, function()
-                                                        add_cleanup = nil
-                                                        if add_finished then return end
-                                                        add_finished = true
-                                                        Safe.safe(function() if task_add then task_add.cancel() end end)
-                                                        Safe.safe(function() ProgressToast.close_if("home_add") end)
-                                                    end)
-                                                end
-                                                local new_task, add_err = SHARED.services.backend.clientTask(self, "home.add", function(c)
-                                                    return c:batchBooks({ r }, "upsert")
-                                                end, finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })
-                                                task_add = new_task
-                                                if not task_add and add_err ~= "unavailable" then finish_add(false, nil, add_err or "无法启动后台任务") end
-                                            end,
+                                            callback = function() addSearchResultToShelf(self, r, home_scope, alive, LC) end,
                                         }
                                     end
                                     SHARED.services.menu_entries.showMoreListPanel(self, _("搜索结果"), items,

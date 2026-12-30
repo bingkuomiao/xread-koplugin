@@ -28,7 +28,7 @@ assert "on_wifi = function() env.Ctx.WifiInfo.show() end" in home, "首页 Wi-Fi
 main = read("main")
 assert 'WifiInfo = require("xread.panels.wifi_info")' in main, "组合根 main 未注入 WifiInfo"
 host = read("core/plugin_host")
-assert 'deps = { "XRead", "SHARED", "BackendProbe", "Ctx" }' in host, "feature_home 依赖声明缺少 Ctx"
+assert 'deps = { "XRead", "SHARED", "BackendProbe", "Ctx", "LocalUtil" }' in host, "feature_home 依赖声明缺少 Ctx"
 
 t243 = (root.parent / "tests/cases/243_0800_architecture_bounds.sh").read_text(encoding="utf-8")
 assert '"home":    {"core", "data", "uikit", "book", "home"}' in t243, "243 的 home 层矩阵未移除 panels"

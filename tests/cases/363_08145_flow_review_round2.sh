@@ -29,10 +29,10 @@ assert "local found = type(data) == \"table\" and data.items or {}" in seg, "成
 # 2) 搜索结果「加入书架」：clientTask 启动失败（fork 失败/被禁用）要关闭进度卡并提示失败
 add_seg = fh[fh.index("local function finish_add(ok_save, _data, save_err)"):fh.index("SHARED.services.menu_entries.showMoreListPanel(self, _(\"搜索结果\")")]
 for token in (
-    "Safe.safe(function() ProgressToast.close() end)",
+    "Safe.safe(function() ProgressToast.close_if(\"home_add\") end)",
     "加入书架失败",
-    "local task_add, add_err = SHARED.services.backend.clientTask(self, \"home.add\"",
-    "end, finish_add, { timeout = 20 })",
+    "local new_task, add_err = SHARED.services.backend.clientTask(self, \"home.add\"",
+    "end, finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })",
     "if not task_add and add_err ~= \"unavailable\" then finish_add(false, nil, add_err or \"无法启动后台任务\") end",
 ):
     assert token in add_seg, "加入书架流程缺少: " + token

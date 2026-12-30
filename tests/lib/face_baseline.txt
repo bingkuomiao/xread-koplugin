@@ -45,7 +45,6 @@ stats.intro|1072x1448@300|compact|11
 stats.source|1072x1448@300|compact|10
 tab.label|1072x1448@300|compact|11
 tip.label|1072x1448@300|compact|13
-tip.title|1072x1448@300|compact|19
 toolbar.action|1072x1448@300|compact|13
 toolbar.action_compact|1072x1448@300|compact|12
 toolbar.chapter|1072x1448@300|compact|13
@@ -103,7 +102,6 @@ stats.intro|1072x1448@300|standard|14
 stats.source|1072x1448@300|standard|13
 tab.label|1072x1448@300|standard|14
 tip.label|1072x1448@300|standard|16
-tip.title|1072x1448@300|standard|24
 toolbar.action|1072x1448@300|standard|16
 toolbar.action_compact|1072x1448@300|standard|15
 toolbar.chapter|1072x1448@300|standard|16
@@ -161,7 +159,6 @@ stats.intro|1072x1448@300|large|15
 stats.source|1072x1448@300|large|14
 tab.label|1072x1448@300|large|16
 tip.label|1072x1448@300|large|18
-tip.title|1072x1448@300|large|27
 toolbar.action|1072x1448@300|large|18
 toolbar.action_compact|1072x1448@300|large|17
 toolbar.chapter|1072x1448@300|large|18
@@ -219,7 +216,6 @@ stats.intro|600x800@167|compact|11
 stats.source|600x800@167|compact|10
 tab.label|600x800@167|compact|11
 tip.label|600x800@167|compact|13
-tip.title|600x800@167|compact|19
 toolbar.action|600x800@167|compact|13
 toolbar.action_compact|600x800@167|compact|12
 toolbar.chapter|600x800@167|compact|13
@@ -277,7 +273,6 @@ stats.intro|600x800@167|standard|14
 stats.source|600x800@167|standard|13
 tab.label|600x800@167|standard|14
 tip.label|600x800@167|standard|16
-tip.title|600x800@167|standard|24
 toolbar.action|600x800@167|standard|16
 toolbar.action_compact|600x800@167|standard|15
 toolbar.chapter|600x800@167|standard|16
@@ -335,7 +330,6 @@ stats.intro|600x800@167|large|15
 stats.source|600x800@167|large|14
 tab.label|600x800@167|large|16
 tip.label|600x800@167|large|18
-tip.title|600x800@167|large|27
 toolbar.action|600x800@167|large|18
 toolbar.action_compact|600x800@167|large|17
 toolbar.chapter|600x800@167|large|18
@@ -393,7 +387,6 @@ stats.intro|1264x1680@300|compact|11
 stats.source|1264x1680@300|compact|10
 tab.label|1264x1680@300|compact|11
 tip.label|1264x1680@300|compact|13
-tip.title|1264x1680@300|compact|19
 toolbar.action|1264x1680@300|compact|13
 toolbar.action_compact|1264x1680@300|compact|12
 toolbar.chapter|1264x1680@300|compact|13
@@ -451,7 +444,6 @@ stats.intro|1264x1680@300|standard|14
 stats.source|1264x1680@300|standard|13
 tab.label|1264x1680@300|standard|14
 tip.label|1264x1680@300|standard|16
-tip.title|1264x1680@300|standard|24
 toolbar.action|1264x1680@300|standard|16
 toolbar.action_compact|1264x1680@300|standard|15
 toolbar.chapter|1264x1680@300|standard|16
@@ -509,7 +501,6 @@ stats.intro|1264x1680@300|large|15
 stats.source|1264x1680@300|large|14
 tab.label|1264x1680@300|large|16
 tip.label|1264x1680@300|large|18
-tip.title|1264x1680@300|large|27
 toolbar.action|1264x1680@300|large|18
 toolbar.action_compact|1264x1680@300|large|17
 toolbar.chapter|1264x1680@300|large|18

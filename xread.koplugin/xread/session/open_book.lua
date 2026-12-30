@@ -463,7 +463,7 @@ api.openBook = function(self, book, opts)
             local function closeLoginPrompt()
                 local b = login_prompt.box
                 login_prompt.box = nil
-                if b and not b._closed then guard(function() b:close() end) end
+                if b then guard(function() b:close() end) end
             end
             local function detachLoginWaiter()
                 Timer.cancel(login_timeout_key)
