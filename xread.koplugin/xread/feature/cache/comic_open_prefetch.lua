@@ -70,6 +70,7 @@ function methods.install(XReadArg, SHAREDArg, apiArg)
 local function packGood(path, book_key, ch, target)
     return ComicCache.packOk(path)
         and ComicCache.identityOk(path, book_key, ch and (ch.url or ch.chapterUrl) or "", target)
+        and (type(ComicCache.packHasData) ~= "function" or ComicCache.packHasData(path))
         and ComicCache.hasDone(path)
 end
 local function detachComicCleanup(job)
@@ -207,8 +208,16 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             if not arc:open(tmp, "zip") then return end
             arc:setZipCompression("store")
             local ok_html, html = guard(function() return self.client:getBookContentRaw(ch, book) end)
-            if not ok_html then return end
+            if not ok_html or type(html) ~= "string" or html == "" then
+                Plog.dlogw("comic_prefetch", "chapter_fail i=%d ok=%s err=%s",
+                    target, tostring(ok_html), tostring(html))
+                return
+            end
             local urls = self.client:extractImageUrls(html)
+            if #urls == 0 then
+                Plog.dlogw("comic_prefetch", "chapter_fail i=%d urls=0", target)
+                return
+            end
             local mtime = os.time()
             local okn, fail = 0, 0
             local par = type(Pack.parallelImages) == "function"

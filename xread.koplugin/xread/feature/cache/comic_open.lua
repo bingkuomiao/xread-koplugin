@@ -197,6 +197,7 @@ function M.setup(env)
         local ch = chapters[index]
         if not ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
             ch and (ch.url or ch.chapterUrl) or "", index) then return end
+        if type(ComicCache.packHasData) == "function" and not ComicCache.packHasData(path) then return end
         if ComicCache.hasDone(path) then return end
         local cur = tonumber(SHARED.session:get("index")) or tonumber(SHARED.session:get("doc_first")) or 0
         if cur == tonumber(index) then
@@ -282,9 +283,13 @@ function M.setup(env)
             local ok_id, id_why = ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
                 _ch and (_ch.url or _ch.chapterUrl) or "", start_index)
             if not ok_id then return false, id_why end
+            if type(ComicCache.packHasData) == "function" and not ComicCache.packHasData(path) then
+                return false, "empty_images"
+            end
             if type(ComicCache.hasDone) == "function" and ComicCache.hasDone(path) then return true, "done" end
             local okm, man = guard(function() return ComicCache.readMan(path) end)
             if okm and type(man) == "table" and tonumber(man.complete) == 1 then return true, "complete" end
+            if okm and type(man) == "table" and tonumber(man.partial_ok) == 1 then return true, "partial" end
             return false, okm and "incomplete" or "no_man"
         end
         local function openIt()

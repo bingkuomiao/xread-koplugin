@@ -21,20 +21,36 @@ local function sizeOf(path)
     if not attr or attr.mode ~= "file" then return nil end
     return attr.size or 0
 end
-local function eocd_entries(data)
+local function read_u16(s, p)
+    local a, b = s:byte(p, p + 1)
+    if not a or not b then return nil end
+    return a + b * 256
+end
+local function read_u32(s, p)
+    local a, b, c, d = s:byte(p, p + 3)
+    if not a or not b or not c or not d then return nil end
+    return a + b * 256 + c * 65536 + d * 16777216
+end
+local function eocd_info(data)
     local sig = string.char(80, 75, 5, 6)
     local pos = 1
     while true do
         local found = data:find(sig, pos, true)
         if not found then return nil end
-        local lo, hi = data:byte(found + 20), data:byte(found + 21)
-        local clen = (lo or 0) + (hi or 0) * 256
+        local clen = read_u16(data, found + 20) or 0
         if found + 22 + clen - 1 == #data then
-            local e1, e2 = data:byte(found + 10), data:byte(found + 11)
-            return (e1 or 0) + (e2 or 0) * 256
+            return {
+                entries = read_u16(data, found + 10) or 0,
+                cd_size = read_u32(data, found + 12) or 0,
+                cd_offset = read_u32(data, found + 16) or 0,
+            }
         end
         pos = found + 1
     end
+end
+local function eocd_entries(data)
+    local info = eocd_info(data)
+    return info and info.entries or nil
 end
 function M.packOk(path)
     local size = sizeOf(path)
@@ -47,6 +63,42 @@ function M.packOk(path)
     f:close()
     local entries = eocd_entries(data)
     return entries ~= nil and entries > 0
+end
+-- 校验包内条目确实带图片数据：os.tmpname 空文件误判/下载失败会生成只有文件名、
+-- 0 字节条目的“合法 ZIP”（EOCD 条目数正常，但每页都是空的，阅读器只显示白页）。
+function M.packHasData(path)
+    local size = sizeOf(path)
+    if not size or size < M.MIN_BYTES then return false end
+    local f = io.open(path, "rb")
+    if not f then return false end
+    local tail_len = math.min(size, 65536)
+    f:seek("set", size - tail_len)
+    local tail_data = f:read("*a") or ""
+    local info = eocd_info(tail_data)
+    if not info or info.entries <= 0 or info.cd_size <= 0
+        or info.cd_size > 4 * 1024 * 1024
+        or info.cd_offset + info.cd_size > size then
+        f:close()
+        return false
+    end
+    f:seek("set", info.cd_offset)
+    local cd = f:read(info.cd_size) or ""
+    f:close()
+    if #cd < info.cd_size then return false end
+    local pos, seen = 1, 0
+    while seen < info.entries do
+        if cd:sub(pos, pos + 3) ~= "PK\1\2" then return false end
+        local csize = read_u32(cd, pos + 20)
+        local usize = read_u32(cd, pos + 24)
+        local nlen = read_u16(cd, pos + 28)
+        local elen = read_u16(cd, pos + 30)
+        local clen = read_u16(cd, pos + 32)
+        if not csize or not usize or not nlen or not elen or not clen then return false end
+        if csize <= 0 or usize <= 0 then return false end
+        seen = seen + 1
+        pos = pos + 46 + nlen + elen + clen
+    end
+    return seen > 0
 end
 function M.zipPages(path)
     local size = sizeOf(path)
@@ -78,24 +130,25 @@ function M.writeMan(path, info)
     info = info or {}
     local function clean(s) return (tostring(s or ""):gsub("%s", "")) end
     local payload = string.format(
-        "v=1\nbook=%s\nchapter=%s\nindex=%d\npages=%d\ntotal=%d\nchs=%d\ncomplete=%d\nsrc=%s\nt=%d\n",
+        "v=1\nbook=%s\nchapter=%s\nindex=%d\npages=%d\ntotal=%d\nchs=%d\ncomplete=%d\npartial_ok=%d\nsrc=%s\nt=%d\n",
         clean(info.book), clean(info.chapter),
         tonumber(info.index) or 0,
         tonumber(info.pages) or 0, tonumber(info.total) or 0,
         tonumber(info.chs) or 0,
-        info.complete and 1 or 0, clean(info.src or "pack"), os.time())
+        info.complete and 1 or 0, info.partial_ok and 1 or 0, clean(info.src or "pack"), os.time())
     return JC.atomic_write(M.manPath(path), payload)
 end
 function M.readMan(path)
     local s = JC.read_text(M.manPath(path)) or ""
     local t = {}
-    for k, v in s:gmatch("(%a+)=([^%s]*)") do t[k] = v end
+    for k, v in s:gmatch("([%w_]+)=([^%s]*)") do t[k] = v end
     if not t.v then return nil end
     t.index = tonumber(t.index) or 0
     t.pages = tonumber(t.pages) or 0
     t.total = tonumber(t.total) or 0
     t.chs = tonumber(t.chs) or 0
     t.complete = tonumber(t.complete) or 0
+    t.partial_ok = tonumber(t.partial_ok) or 0
     return t
 end
 function M.clearMan(path)

@@ -193,6 +193,14 @@ local function extractImageUrls(html)
     return urls
 end
 local MAX_IMAGE_BYTES = 12 * 1024 * 1024
+local function imageMagicOk(data)
+    local head = tostring(data or ""):sub(1, 12)
+    return head:sub(1, 2) == "\255\216"
+        or head:sub(1, 8) == "\137PNG\r\n\26\n"
+        or head:sub(1, 6) == "GIF87a" or head:sub(1, 6) == "GIF89a"
+        or (head:sub(1, 4) == "RIFF" and head:sub(9, 12) == "WEBP")
+        or head:sub(1, 2) == "BM"
+end
 local function downloadImage(client, url, max_bytes, referer, timeout)
     if type(url) == "string" and url:sub(1, 2) == "//" then url = "https:" .. url end
     local limit = tonumber(max_bytes) or MAX_IMAGE_BYTES
@@ -225,6 +233,7 @@ local function downloadImage(client, url, max_bytes, referer, timeout)
     local data = table.concat(chunks)
     if #data < 100 then return nil, "图片过小" end
     if data:sub(1, 64):match("^%s*<") then return nil, "非图片内容" end
+    if not imageMagicOk(data) then return nil, "非图片内容" end
     return data
 end
 local function cacheBookSSE(client, book, opts, on_progress)

@@ -31,37 +31,45 @@ local function read_and_remove(path)
     local data = f:read("*a")
     f:close()
     guard(os.remove, path)
+    if type(data) ~= "string" or data == "" then return nil end
     return data
 end
 local function drop_job(job)
     if job.out then guard(os.remove, job.out) end
     if job.errp then guard(os.remove, job.errp) end
 end
+local function write_download_err(errp, err)
+    if not errp then return end
+    local ef = io.open(errp, "wb")
+    if ef then ef:write(tostring(err or "网络错误")); ef:close() end
+end
 local function launch_job(client, book, j, url, ffiutil)
     local out = os.tmpname()
+    -- os.tmpname 在 Linux/LuaJIT 上会先创建一个 0 字节文件；不先删掉，
+    -- 子进程失败时父进程会把空文件误读成“下载成功”，最终写入 0 字节图片。
+    if out then guard(os.remove, out) end
     local errp = out and (out .. ".err") or nil
+    if errp then guard(os.remove, errp) end
     local pid
     if out then
         local ok_fork, child = guard(ffiutil.runInSubProcess, function()
             local data, err = client:downloadImage(url, nil, book.origin, 10)
-            if data then
+            if type(data) == "string" and #data > 0 then
                 local f = io.open(out, "wb")
                 if f then f:write(data); f:close() end
             else
-                local ef = io.open(errp, "wb")
-                if ef then ef:write(tostring(err or "网络错误")); ef:close() end
+                write_download_err(errp, err)
             end
         end, false)
         if ok_fork and type(child) == "number" then pid = child end
     end
     if not pid then
         local data, err = client:downloadImage(url, nil, book.origin, 10)
-        if out and data then
+        if out and type(data) == "string" and #data > 0 then
             local f = io.open(out, "wb")
             if f then f:write(data); f:close() end
-        elseif errp and not data then
-            local ef = io.open(errp, "wb")
-            if ef then ef:write(tostring(err or "网络错误")); ef:close() end
+        else
+            write_download_err(errp, err)
         end
     end
     return { j = j, out = out, errp = errp, pid = pid, done = (pid == nil), t0 = os.time() }
@@ -106,8 +114,12 @@ local function fetch_image_batch(client, book, urls, from_j, count, ffiutil, opt
             pending_n = pending_n - 1
             local data = job.out and read_and_remove(job.out) or nil
             local err = nil
+            if data and #data < 100 then
+                err = "图片过小"
+                data = nil
+            end
             if not data and job.errp then
-                err = read_and_remove(job.errp)
+                err = read_and_remove(job.errp) or err
             elseif job.errp then
                 guard(os.remove, job.errp)
             end
@@ -210,6 +222,7 @@ local function packComicRange(self, book, chapters, opts)
     arc:setZipCompression("store")   -- 图片已压缩，无需再 deflate
     local ffiutil = get_ffiutil()
     local total_img, total_ch = 0, 0
+    local failed_total = 0
     local first_expect = 0
     local truncated = false
     local ok_loop, loop_err_id, loop_err_text = guard(function()
@@ -249,6 +262,7 @@ local function packComicRange(self, book, chapters, opts)
                             total_img = total_img + 1
                         else
                             failed = failed + 1
+                            failed_total = failed_total + 1
                             if failed <= 2 then
                                 Plog.dlogw("comic_img_fail", "url=%s err=%s",
                                     tostring(urls[j]), tostring(err or "网络错误"))
@@ -324,6 +338,7 @@ local function packComicRange(self, book, chapters, opts)
         total = first_expect,
         chs = total_ch,
         complete = (not truncated) and (total_img >= first_expect and first_expect > 0),
+        partial_ok = total_img > 0 and ((not truncated) or failed_total == 0),
     })
     guard(function() BC.SHARED.services.comic_open.scheduleTrim(self, book, opts.first, true) end)
     return total_img, total_ch, nil, not truncated
