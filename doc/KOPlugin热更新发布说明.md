@@ -1,11 +1,13 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-28（v0.8.119 Batch3–7 收尾发布；全量可续跑回归、构建归档）
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-30（v0.8.134 Lifecycle 释放链路收口发布；全量可续跑回归、构建归档）
 >
 
 
 
 
+
+> **v0.8.134（2026-12-30，Lifecycle 释放链路收口发布）**：完成 f588a73 异步任务/scope 释放收口（父 scope 级联关闭兄弟 child、cleanup 异常隔离、Timer/Poll 自然结束清理、Subproc watchPid/track 回收、AsyncHttp 取消，以及漫画/首页/后台缓存/开书预取/快捷关闭残留清理）、ae874f2 摘除长 scope 一次性 cleanup 防累积、b3d7c29/6ddd4f4 首页刷新契约与空书架入口及 Repaint.commit Err.safe 恢复、ae4f0db 漫画下载并发重入竞态修复。验证：lint PASS；新增 TC-347/348；全量回归 345/345 PASS（）；版本升级后定向 6/6 PASS。发布：（stamp ，REPRODUCIBLE），tar md5 、zip md5 、filelist md5 ；NAS 与飞书 koplugin 五件上传回拉一致。
 
 > **v0.8.119（2026-12-28，收尾发布）：在 v0.8.116 第1天基线上完成整改计划余下批次：Batch3 生命周期（A1–A9/E6/E7/E9：显式 scope 收口、关闭/挂起清理、suspend/resume 重建阅读期 scope）、Batch4 缓存身份（B1–B11：章节/元信息/漫画缓存身份与代次校验）、Batch5 翻页落点（F1–F11：换章 GotoPage 次数与 settle 全屏）、Batch6 卡顿异步化（D1–D10/B12/B13/G4：`Subproc.client_task` 后台任务、搜书/切源/删书/空目录/封面解码异步化、缓存面板占位先行、主线程 stall 观测），以及 Batch7 收尾：C6 书内设置/字体持久化（子列表保留父面板、系统默认字体、繁简与字体偏好落盘并在开书恢复）；C7 缓存额度调小即时后台回收、清空缓存二次确认；C9 PIN 取消配置释放背景缓存；C5 换源最多尝试可用源并回写游标；E8 换源锁按书籍 key 去重，失败可立即重试、不同书互不阻塞；G5 漫画预取默认 2→1 话且支持 0 话关闭、预取轮询 0.5→0.8s、低/正常并发 2/3→1/2；G6 静默检查更新 45→120s、状态栏隐藏结果复用不重复起 shell、`lifecycle.suspend/resume` 重建 scope；E10 首页 TapBox 防抖拆锁（刷新与开书独立 0.2s）；E11 输入帧计数随每次输入递增；E12 长按后 0.6s 内防误触并新增焦点丢失/瞬态复位。顺带将 `core/subproc.lua` 残留裸 `pcall` 改为 `Err.safe_text`/`Err.probe`（pcall 棘轮=0），并修复 `cover_pipeline` 异步生命周期契约（TC-299）。验证：生产 Lua 166 文件 / 40665 行；新增 TC-333/334/335；定向 12/12（报告 `tests/reports/20261228-150410`）与 4/4（含 `36_cache_usage`，报告 `tests/reports/20261228-151035`）PASS；最终验证：lint PASS；全量可续跑回归 332/332 PASS（`tests/.resume/full.tsv` 332 PASS / 0 FAIL，报告 `tests/reports/20261228-184534/SUMMARY.md`；93 轮询守卫 12 接入点自递归 0）；`10_package_consistency` 与 `41_build_reproducible` PASS；重建 `release/0.8.119/v1/`（stamp `20261228-1847`，`REPRODUCIBLE`）：`xread.koplugin_v0.8.119_20261228-1847.tar.gz` 549457 B md5 `7bb18bd3ec8a640da06bd0f4f4f876ab`、`.tar.gz.md5` 33 B md5 `090cd71799648c8ad87326c52bdf70c6`、`.zip` 676303 B md5 `66fb40c7d352405322ed5602b1a5e1b5`、`.zip.md5` 33 B md5 `9f464a3853c93fa42fa8c49c84c816ea`、`filelist.json` 294 B md5 `78e2dabb61e0476b04d975656d8444a9`；NAS `plugin/` 五件上传回拉 `NAS_MATCH`；飞书 `koplugin` 五件上传回拉 `DRIVE_MATCH`（tar `Sy9mbkUNEoK2oKxuK9hc0gUZ6Tf`、tar.md5 `QTpFbHoGpohIOpxSKOEcoYQb6Kh`、zip `AHVjbQAAzopBSTx5QO2cPGJ96dg`、zip.md5 `UkXSbT0pioA3GgxsL3ccZOoO64c`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；已推送 GitHub `main`。**
 
