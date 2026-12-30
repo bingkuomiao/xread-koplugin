@@ -176,6 +176,11 @@ function api.showMoreListPanel(self, title, items, opts)
             local region = type(Repaint.region_of) == "function" and Repaint.region_of(self) or nil
             Repaint.setDirty(dialog or "all", mode, region)
         end
+        -- 按下态必须立刻上屏：只 setDirty 时后续关闭/新面板刷新会在同一轮
+        -- 事件循环里合并覆盖，真机上几乎看不到整行黑底白字。
+        if pressed and type(UIManager.forceRePaint) == "function" then
+            Safe.safe(function() UIManager:forceRePaint() end)
+        end
     end
     function MoreRow:onTap()
         if not self.callback or self._pressed or press_lock then return true end

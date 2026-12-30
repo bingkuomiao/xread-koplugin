@@ -151,6 +151,14 @@ function MenuBuilder.new(spec)
         elseif Repaint and type(Repaint.setDirty) == "function" then
             Repaint.setDirty("all", Repaint.panel_mode(), Repaint.region_of(self))
         end
+        -- 同 MoreRow：按下瞬间强制把黑底白字刷上屏，避免延迟回调/新面板
+        -- 在同一次重绘里把它覆盖掉；松开时不强刷，交给后续正常重绘。
+        if pressed then
+            local um = package.loaded["ui/uimanager"]
+            if um and type(um.forceRePaint) == "function" then
+                Safe.safe(function() um:forceRePaint() end)
+            end
+        end
     end
     function ParamRow:onTap()
         if not self.callback or self._pressed then return true end
