@@ -334,10 +334,11 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         end
         if _alive then
             Plog.dlog("open_chapter", "dedupe prefetch key=%s", _pf_key)
-            return
+        else
+            _tasks[_pf_key] = nil
         end
     end
-    if _tasks and _tasks[_pf_key] and (_tasks[_pf_key].done or true) then _tasks[_pf_key] = nil end
+    if _tasks and _tasks[_pf_key] and _tasks[_pf_key].done then _tasks[_pf_key] = nil end
     self._prefetch_chapter_key, self._prefetch_chapter_at = _pf_key, wallClock()
     local function doOpen()
         if not L.alive(scope) then return end
