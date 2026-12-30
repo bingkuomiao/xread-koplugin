@@ -28,7 +28,7 @@ assert "Repaint.home_set_dirty(home, nil, Repaint.home_shelf_transition_mode())"
 bv = rd("book/bookshelf_view")
 assert 'SHARED.runtime:set("shelf_page"' not in bv and 'SHARED.runtime:get("shelf_page")' not in bv, "书架仍依赖已删除的共享页码镜像"
 assert "SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, cached)" in bv, "openShelf 缓存路径未恢复实例页码"
-assert "SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1)" in bv, "openShelf 网络路径未恢复实例页码"
+assert "SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, books_f, true)" in bv, "openShelf 网络路径未恢复实例页码"
 shared = rd("core/shared")
 assert '"shelf_page"' not in shared, "SHARED.runtime 仍登记已删除的 shelf_page 字段"
 hv = rd("home/home_view_refresh")

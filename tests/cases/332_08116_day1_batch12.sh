@@ -68,9 +68,9 @@ assert "_sync_home_at" not in hs, "E4 首页同步仍有 2 秒冷却"
 assert "syncProgressAsync(self, local_books, no_push, function(res)\n            finish_sync()" in hs, "E4 首页同步失败/完成未清 pending"
 bs = read("book/bookshelf_view")
 assert "_shelf_net_at" not in bs, "E4 书架冷缓存仍有 2 秒锁"
-assert "if self._shelf_net_pending then Plog.dlog" in bs and "local function finish_shelf() self._shelf_net_pending = nil end" in bs
-assert "end, { on_fail = finish_shelf })" in bs, "E4 书架锁未覆盖探活失败"
-assert "if not accepted then finish_shelf() end" in bs, "E4 书架锁未覆盖未受理"
+assert "if self._shelf_net_pending then Plog.dlog" in bs and "local function finish_shelf(ok_open)" in bs
+assert "on_fail = function() finish_shelf(false) end" in bs, "E4 书架锁未覆盖探活失败"
+assert "if not accepted then finish_shelf(false) end" in bs, "E4 书架锁未覆盖未受理"
 
 # G1 首页心跳：保存真实 timer key、stop 真取消、失败退避 + markBackendDown
 ht = read("home/home_ticker")

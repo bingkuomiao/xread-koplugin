@@ -26,8 +26,12 @@ grep -q 'progress_force=1' "$EMU_LOG" \
 # 0.7.45 同步契约：同步复用首份远端书架，不再阻塞拉第二次；关书自动上报进度
 grep -q 'home.shelf.fresh' "$(xread_src feature/feature_home)" \
     && fail "同步仍在拉第二次 getBookshelf（应复用同步前快照）"
-grep -q 'mergeShelf(remote, local_books)' "$(xread_src feature/home_sync)" \
+grep -q 'local current = self.meta_cache:getShelf(nil) or local_books' "$(xread_src feature/home_sync)" \
+    || fail "同步结束未重新读取当前本地书架合并写回"
+grep -q 'mergeShelf(remote, current)' "$(xread_src feature/home_sync)" \
     || fail "同步结束未用首份远端快照合并写回"
+grep -q 'sameUrls(orderUrls(current), sync_urls)' "$(xread_src feature/home_sync)" \
+    || fail "同步结束清理排序 dirty 未校验上传顺序与当前顺序一致"
 grep -q 'client:reorderBooks(local_order)' "$(xread_src feature/home_sync)" \
     || fail "同步未把本地书架顺序推送到后端（多前端顺序一致）"
 grep -q 'on_order_dirty' "$(xread_src main)" || fail "main 未挂载 order_dirty 通知钩子"

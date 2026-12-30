@@ -371,6 +371,7 @@ local function syncProgressFromHome(self, opts)
     if not scope_alive() then finish_sync() return end
     local function run_sync()
         local local_books = self.meta_cache:getShelf(nil) or {}
+        local sync_urls = orderUrls(local_books)
         local n_local = #local_books
         if n_local > 0 then Safe.safe(function() ProgressToast.show(T(_("正在同步 %1/%2"), "0", tostring(n_local)), { ack = true }) end) end
         syncProgressAsync(self, local_books, no_push, function(res)
@@ -390,7 +391,8 @@ local function syncProgressFromHome(self, opts)
                 local bumped = res.bumped or {}
                 for _, b in ipairs(local_books) do local nt = bumped[tostring(b.bookUrl or b.name or "")]; if nt then b.durChapterTime = nt end end
                 if type(remote) == "table" and #remote > 0 then Safe.safe(function()
-                    self.meta_cache:clearOrderDirty(); local merged = self.meta_cache:mergeShelf(remote, local_books) or remote; self.meta_cache:putShelf(merged)
+                    local current = self.meta_cache:getShelf(nil) or local_books; local merged = self.meta_cache:mergeShelf(remote, current) or remote; self.meta_cache:putShelf(merged)
+                    if res.ordered == true and sameUrls(orderUrls(current), sync_urls) then self.meta_cache:clearOrderDirty() end
                 end) end
                 local pushed, failed = tonumber(res.pushed) or 0, tonumber(res.failed) or 0
                 if failed > 0 then SHARED.services.feedback.showInfo(self, T(_("同步失败 %1 本"), tostring(failed)))

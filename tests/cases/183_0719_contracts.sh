@@ -110,7 +110,8 @@ pf = read("session/prefetch")
 need(pf, "local ok, err_id, err_text = guard(", "openChapterPrefetched 失败未取原文")
 su = read("host/shelf_ui")
 need(su, "local ok, err_id, err_text = guard(function() SHARED.services.home.showHome(", "返回首页失败未取原文")
-need(up + read("menus/update_about"), "local ok_login, login_err_id, login_err = guard(", "关于页补登录失败未取原文")
+need(up + read("menus/update_about"), "Backend.ensureLoginAsync(self, function(ok_login, login_err)", "关于页补登录未改异步")
+need(read("menus/update_about"), "finishFetch(nil, nil, nil, tostring(login_err or \"登录失败\"))", "关于页异步登录失败未回写失败原因")
 need(cl, "local ok, res, res_text = Safe.safe(", "getServerVersion 失败未取原文")
 pk = read("feature/cache/pack")
 need(pk, "local ok_loop, loop_err_id, loop_err_text = guard(", "漫画打包失败未取原文")
@@ -131,8 +132,11 @@ need(body, "SHARED.services.backend.withBackend(self, ", "移动分组未探活"
 co = read("feature/cache/cache_ops")
 i = co.index("function api.chooseBookToCache(self)")
 body = co[i:i + 2200]
-need(body, "SHARED.services.backend.withBackend(self, ", "选择缓存书籍未探活（裸同步 getBookshelf）")
-need(body, "guard(function() return self.client:getBookshelf() end)", "选择缓存书籍未加异常守卫")
+need(body, "Backend.withBackend(self, ", "选择缓存书籍未探活")
+need(body, "Backend.ensureLoginAsync(self, function(ok_login)", "选择缓存书籍未异步登录")
+need(body, "fetchShelfAsync(self, auth_epoch, function(ok, books)", "选择缓存书籍未异步取书架")
+assert "self.client:getBookshelf()" not in body, "选择缓存书籍残留主线程同步 getBookshelf"
+need(co, "guard(function() return c:getBookshelf() end)", "选择缓存书籍子进程未加异常守卫")
 
 # ---- 8 更新安装与开书云同步异步化（0.7.19 第三轮） ----
 need(jobs, "function api.childApplyUpdate(plugin, manifest, progress_path, result_path, Shared)",

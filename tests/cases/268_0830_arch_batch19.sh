@@ -53,7 +53,8 @@ assert "SHARED.services.backend.withBackend(self, function()" in fh
 assert "SHARED.services.backend.ensureLoginAsync(self, function(" in fh
 assert "SHARED.services.backend.showBackendIssue(self, {" in fh
 assert "SHARED.services.backend.clientTask(self, \"home.search\"" in fh
-assert "SHARED.services.backend.runQuiet(self, function()" in read("book/bookshelf_view")
+assert "Backend.ensureLoginAsync(self, function(ok_login)" in read("book/bookshelf_view")
+assert 'Backend.clientTask(self, "shelf.fetch"' in read("book/bookshelf_view")
 assert "SHARED.services.backend.withBackend(self, function()" in read("menus/server")
 assert "Shared.services.backend._syncCredentials(self, old_username, old_password, old_address, true)" in read("menus/account")
 assert "Shared.services.backend.flushConnStatus(self, \"account_page\")" in read("menus/account")

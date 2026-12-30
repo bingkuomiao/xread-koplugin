@@ -23,6 +23,25 @@ function M.setup(env)
     local bookCacheStem = env.bookCacheStem
     local readable_error = env.readable_error
     local reapSubProcess = env.reapSubProcess
+    local function fetchShelfAsync(self, auth_epoch, cb)
+        local Backend = SHARED.services.backend
+        local task, task_err = Backend.clientTask(self, "cache.shelf.list", function(c)
+            local ok_get, books, books_err = guard(function() return c:getBookshelf() end)
+            if ok_get and type(books) == "table" then return { ok = true, books = books } end
+            return { ok = false, err = tostring(books_err or books or "获取书架失败") }
+        end, function(ok_task, data, err)
+            if not Backend.isAuthEpoch(self, auth_epoch) then return end
+            if ok_task and type(data) == "table" and data.ok and type(data.books) == "table" then
+                cb(true, data.books)
+            else
+                local why = type(data) == "table" and data.err or err
+                cb(false, tostring(why or "获取书架失败"))
+            end
+        end, { timeout = 15 })
+        if not task and task_err ~= "unavailable" and Backend.isAuthEpoch(self, auth_epoch) then
+            cb(false, tostring(task_err or "无法启动后台任务"))
+        end
+    end
     function api.removeBookFlow(self, book)
         -- 防重入改看确认框是否开着（见 _confirmRemoveBook），框一关就恢复。
         if book then
@@ -34,63 +53,76 @@ function M.setup(env)
             SHARED.services.cache_ops._confirmRemoveBook(self, book)
             return
         end
-        local ok, books = guard(function() return self.client:getBookshelf() end)
-        if not ok or type(books) ~= "table" or #books == 0 then
-            SHARED.services.feedback.showInfo(self, _("书架为空或获取失败"))
-            return
-        end
-        local items = {}
-        for _i, b in ipairs(books) do
-            items[#items + 1] = {
-                text = (b.name or "?") .. "　" .. (b.author or ""),
-                callback = function() SHARED.services.cache_ops._confirmRemoveBook(self, b) end,
-            }
-        end
-        UIManager:show(Menu:new{
-            title = _("选择要移除的书"),
-            item_table = items,
-            width = Screen:getWidth(),
-            height = Screen:getHeight(),
-        })
+        local Backend = SHARED.services.backend
+        Backend.withBackend(self, function()
+            local auth_epoch = Backend.currentAuthEpoch(self)
+            Backend.ensureLoginAsync(self, function(ok_login)
+                if not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                fetchShelfAsync(self, auth_epoch, function(ok, books)
+                    if not ok or type(books) ~= "table" or #books == 0 then
+                        SHARED.services.feedback.showInfo(self, _("书架为空或获取失败"))
+                        return
+                    end
+                    local items = {}
+                    for _i, b in ipairs(books) do
+                        items[#items + 1] = {
+                            text = (b.name or "?") .. "　" .. (b.author or ""),
+                            callback = function() SHARED.services.cache_ops._confirmRemoveBook(self, b) end,
+                        }
+                    end
+                    UIManager:show(Menu:new{
+                        title = _("选择要移除的书"),
+                        item_table = items,
+                        width = Screen:getWidth(),
+                        height = Screen:getHeight(),
+                    })
+                end)
+            end)
+        end)
     end
     -- ---------- 整本预缓存（后端） ----------
     function api.chooseBookToCache(self)
-        -- 无网时冻到超时后抛错，连错误提示都没有。改成先探活再走后台协程，失败给原因。
-        SHARED.services.backend.withBackend(self, function()
-            SHARED.services.backend.runQuiet(self, function()
-                local ok, books, books_err = guard(function() return self.client:getBookshelf() end)
-                if not ok or type(books) ~= "table" then
-                    local why = readable_error(tostring(books_err or books or ""))
-                    SHARED.services.feedback.showInfo(self, { title = _("获取书架失败"), msg = why })
-                    return
-                end
-                if #books == 0 then SHARED.services.feedback.showInfo(self, _("书架为空")); return end
-                local items = {}
-                for _i, book in ipairs(books) do
-                    items[#items + 1] = {
-                        text = (book.name or "?") .. "　" .. (book.author or ""),
-                        callback = function()
-                            if Autotest.enabled() then
-                                Autotest.log("cache_confirm ok=缓存")
-                            end
-                            MessageBox.confirm{
-                                title = _("缓存书籍"),
-                                msg = T(_("让服务器缓存「%1」？"), book.name or ""),
-                                note = _("缓存后阅读秒开，失败会提示。"),
-                                ok_text = _("缓存"),
-                                callback = function(ok)
-                                    if ok then SHARED.services.cache_ops.doCacheBook(self, book) end
-                                end,
-                            }
-                        end,
-                    }
-                end
-                UIManager:show(Menu:new{
-                    title = _("选择要缓存的书"),
-                    item_table = items,
-                    width = Screen:getWidth(),
-                    height = Screen:getHeight(),
-                })
+        -- 无网时冻到超时后抛错，连错误提示都没有。改成先探活+异步登录+后台取书架，失败给原因。
+        local Backend = SHARED.services.backend
+        Backend.withBackend(self, function()
+            local auth_epoch = Backend.currentAuthEpoch(self)
+            Backend.ensureLoginAsync(self, function(ok_login)
+                if not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                fetchShelfAsync(self, auth_epoch, function(ok, books)
+                    if not Backend.isAuthEpoch(self, auth_epoch) then return end
+                    if not ok or type(books) ~= "table" then
+                        local why = readable_error(tostring(books or ""))
+                        SHARED.services.feedback.showInfo(self, { title = _("获取书架失败"), msg = why })
+                        return
+                    end
+                    if #books == 0 then SHARED.services.feedback.showInfo(self, _("书架为空")); return end
+                    local items = {}
+                    for _i, book in ipairs(books) do
+                        items[#items + 1] = {
+                            text = (book.name or "?") .. "　" .. (book.author or ""),
+                            callback = function()
+                                if Autotest.enabled() then
+                                    Autotest.log("cache_confirm ok=缓存")
+                                end
+                                MessageBox.confirm{
+                                    title = _("缓存书籍"),
+                                    msg = T(_("让服务器缓存「%1」？"), book.name or ""),
+                                    note = _("缓存后阅读秒开，失败会提示。"),
+                                    ok_text = _("缓存"),
+                                    callback = function(ok2)
+                                        if ok2 then SHARED.services.cache_ops.doCacheBook(self, book) end
+                                    end,
+                                }
+                            end,
+                        }
+                    end
+                    UIManager:show(Menu:new{
+                        title = _("选择要缓存的书"),
+                        item_table = items,
+                        width = Screen:getWidth(),
+                        height = Screen:getHeight(),
+                    })
+                end)
             end)
         end)
     end

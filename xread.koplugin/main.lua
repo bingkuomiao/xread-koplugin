@@ -285,6 +285,13 @@ function XRead:init()
         end
     end)
     guard(function() SHARED.services.backend._restoreAuthState(self) end)
+    -- 上次异常退出遗留的 _prev_end_action：仅在本进程尚未处于阅读禁用态时恢复，
+    -- 且必须在下面 reader document 初始化之前处理，避免先写入 "nothing" 后又被旧值覆盖。
+    local leftover = self.settings:readSetting("_prev_end_action")
+    if leftover and G_reader_settings and SHARED.runtime:get("prev_end_action") == nil then
+        SHARED.runtime:set("prev_end_action", leftover)
+        restoreEndPopup()
+    end
     self.ui.menu:registerToMainMenu(self)
     hookMenuOrder(self)
     Perf.mark("boot_menu")
@@ -307,11 +314,6 @@ function XRead:init()
                 } then return end
             end
         end
-    end
-    local leftover = self.settings:readSetting("_prev_end_action")
-    if leftover and G_reader_settings then
-        SHARED.runtime:set("prev_end_action", leftover)
-        restoreEndPopup()
     end
     SHARED.runtime:set("fm", self)
     guard(function() local PinLock = require("xread.menus.pinlock"); PinLock.set_ui{ timer = WallClock, err = Err, repaint = Repaint, screen_class = require("xread.panels.pinlock_screen"), shared = SHARED }; SHARED.services.pinlock = PinLock end)

@@ -12,46 +12,58 @@ local logger = require("logger")
 local M = {}
 function M.setup(env)
     local XRead = env.XRead; local api = SHARED.services.shelf or {}; SHARED.services.shelf = api
-    function api.showBookshelf(self, page, cached_books)
-        Perf.begin("shelf_build")
-        local want_last = (page == "last" or page == -1)
-        page = tonumber(page) or 1
-        local ok, books, books_err
-        -- 0.6.213：书架页与首页同一策略——有本地书架先渲染，再后台刷新。 旧实现每次进书架都同步 getBookshelf，后端 200–400ms 直接进入
-        -- shelf_build 中位；先读缓存可把首屏稳定压到目标内。
-        local src = cached_books and "cache" or "network"
-        if cached_books then
-            ok, books = true, cached_books
-        else
-            local cached = self.meta_cache:getShelf(nil)
-            if cached and #cached > 0 then
-                ok, books, src = true, cached, "cache"
+    local function restartHomeTicker(self)
+        local home = self._home_view
+        local ticker = SHARED.services.home_ticker
+        if home and not home._miu_closed and ticker and type(ticker.startHomeTicker) == "function" then
+            ticker.startHomeTicker(self, home)
+        end
+    end
+    local function reportShelfFailure(self, src, why)
+        why = tostring(why or "")
+        Plog.dlogw("shelf_refresh", "fail src=%s err=%s", tostring(src or ""), why)
+        SHARED.services.backend.showBackendIssue(self, {
+            title = _("获取书架失败"),
+            msg = _("书架暂时取不到"),
+            note = why,
+        })
+        restartHomeTicker(self)
+    end
+    local function fetchShelfTask(self, cb)
+        local Backend = SHARED.services.backend
+        if not Backend or type(Backend.clientTask) ~= "function" then
+            cb(false, nil, "当前环境不支持后台任务")
+            return false
+        end
+        local task, task_err = Backend.clientTask(self, "shelf.fetch", function(c)
+            local ok, books, books_err = Err.safe("net", "shelf.fetch", nil, function() return c:getBookshelf() end)
+            if ok and type(books) == "table" then return { ok = true, books = books } end
+            return { ok = false, err = tostring(books_err or books or "获取书架失败") }
+        end, function(ok_task, data, err)
+            if ok_task and type(data) == "table" and data.ok and type(data.books) == "table" then
+                cb(true, data.books)
             else
-                ok, books, books_err = Err.safe("net", "shelf.load", nil,
-                    function() return self.client:getBookshelf() end)
+                local why = type(data) == "table" and data.err or err
+                cb(false, nil, tostring(why or "获取书架失败"))
             end
-        end
-        if not ok then
-            -- 0.7.19：失败时第二个返回值是 E 号，原因取第三个（原文），否则卡片 note 只显示「EX0001」
-            local why = tostring(books_err or books or "")
-            Plog.dlogw("shelf_refresh", "fail src=%s err=%s", src, why)
-            SHARED.services.backend.showBackendIssue(self, {
-                title = _("获取书架失败"),
-                msg = _("书架暂时取不到"),
-                note = why,
-            })
-            -- 书架没开起来：恢复首页心跳（openShelf 开头为让路停掉了它）
-            local home = self._home_view
-            if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
-            return
-        end
-        Perf.mark("shelf_data", "src=" .. src)
+        end, { timeout = 15, scope = Timer.app_scope() })
+        if task then return true end
+        if task_err == "unavailable" then return false end
+        cb(false, nil, tostring(task_err or "无法启动后台任务"))
+        return false
+    end
+    local function renderBooks(self, page, want_last, books, src, merge_cache)
+        Perf.mark("shelf_data", "src=" .. tostring(src))
         books = books or {}
         -- 只展示小说与漫画（过滤视频类条目）
         books = BookFilter.filterReadable(books)
         Perf.mark("shelf_filtered")
-        if #books == 0 then SHARED.services.feedback.showInfo(self, _("书架中没有小说或漫画")); return end
-        if not cached_books then
+        if #books == 0 then
+            SHARED.services.feedback.showInfo(self, _("书架中没有小说或漫画"))
+            restartHomeTicker(self)
+            return
+        end
+        if merge_cache then
             -- 保住「刚读的书排第一」、保住本地比后端新的进度；后端已删的书才会掉。
             local local_books = self.meta_cache:getShelf(nil)
             books = self.meta_cache:mergeShelf(books, local_books) or books
@@ -89,6 +101,39 @@ function M.setup(env)
             Perf.phase("shelf_idle")
         end, Timer.app_scope())
     end
+    function api.showBookshelf(self, page, cached_books, from_network)
+        Perf.begin("shelf_build")
+        local want_last = (page == "last" or page == -1)
+        page = tonumber(page) or 1
+        -- 0.6.213：书架页与首页同一策略——有本地书架先渲染，再后台刷新。 旧实现每次进书架都同步 getBookshelf，后端 200–400ms 直接进入
+        -- shelf_build 中位；先读缓存可把首屏稳定压到目标内。
+        local src = from_network and "network" or (cached_books and "cache" or "network")
+        if cached_books then
+            renderBooks(self, page, want_last, cached_books, src, from_network == true)
+            return
+        end
+        local cached = self.meta_cache:getShelf(nil)
+        if cached and #cached > 0 then
+            renderBooks(self, page, want_last, cached, "cache", true)
+            return
+        end
+        local tok = (self._shelf_show_token or 0) + 1
+        self._shelf_show_token = tok
+        local Backend = SHARED.services.backend
+        local auth_epoch = Backend and type(Backend.currentAuthEpoch) == "function"
+            and Backend.currentAuthEpoch(self) or nil
+        fetchShelfTask(self, function(ok_f, books_f, err_f)
+            if self._shelf_show_token ~= tok then return end
+            if auth_epoch ~= nil and Backend and type(Backend.isAuthEpoch) == "function"
+                    and not Backend.isAuthEpoch(self, auth_epoch) then return end
+            if self._opening_book or SHARED.session:get("open_path") then return end
+            if ok_f and type(books_f) == "table" then
+                renderBooks(self, page, want_last, books_f, "network", true)
+            else
+                reportShelfFailure(self, "network", err_f or books_f or "")
+            end
+        end)
+    end
     function api.openShelf(self)
         if not (self.ui and self.ui.document) then
             Err.safe("misc", "shelf.release_state", nil, SHARED.services.reader_close.releaseReadingState, self, "open_shelf", true)
@@ -113,23 +158,35 @@ function M.setup(env)
         -- 本地没有可用书架缓存：这是唯一必须等网络的路径， 先探活（2.5s、不冻结 UI），地址不通时直接提示，不再卡到 socket 超时。
         if self._shelf_net_pending then Plog.dlog("open_shelf", "dedupe network"); return end
         self._shelf_net_pending = true
-        local function finish_shelf() self._shelf_net_pending = nil end
-        local accepted = SHARED.services.backend.withBackend(self, function()
-            SHARED.services.backend.runQuiet(self, function()
-                local ok_run, err_run, err_text = Err.safe("misc", "shelf.open_run", nil, function()
-                    if SHARED.services.backend.ensureLogin(self) then
-                        SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1)
+        local finished = false
+        local function finish_shelf(ok_open)
+            if finished then return end
+            finished = true
+            self._shelf_net_pending = nil
+            if not ok_open then restartHomeTicker(self) end
+        end
+        local Backend = SHARED.services.backend
+        local auth_epoch = Backend.currentAuthEpoch(self)
+        local accepted = Backend.withBackend(self, function()
+            if not Backend.isAuthEpoch(self, auth_epoch) then finish_shelf(false); return end
+            Backend.ensureLoginAsync(self, function(ok_login)
+                if not Backend.isAuthEpoch(self, auth_epoch) then finish_shelf(false); return end
+                if not ok_login then finish_shelf(false); return end
+                if self._opening_book or SHARED.session:get("open_path") then finish_shelf(true); return end
+                fetchShelfTask(self, function(ok_f, books_f, err_f)
+                    if not Backend.isAuthEpoch(self, auth_epoch) then finish_shelf(false); return end
+                    if self._opening_book or SHARED.session:get("open_path") then finish_shelf(true); return end
+                    if ok_f and type(books_f) == "table" then
+                        finish_shelf(true)
+                        SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, books_f, true)
                     else
-                        -- 书架没打开：把刚停掉的首页心跳放回去，别让首页时钟一直停着
-                        local home = self._home_view
-                        if home and not home._miu_closed then SHARED.services.home_ticker.startHomeTicker(self, home) end
+                        reportShelfFailure(self, "network", err_f or books_f or "")
+                        finish_shelf(true)
                     end
                 end)
-                finish_shelf()
-                if not ok_run then error(err_text or err_run) end
-            end)
-        end, { on_fail = finish_shelf })
-        if not accepted then finish_shelf() end
+            end, { scope = Timer.app_scope() })
+        end, { on_fail = function() finish_shelf(false) end })
+        if not accepted then finish_shelf(false) end
     end
     -- 后台静默刷新书架元数据：只写缓存，不重建当前界面（避免点书/翻页时被闪掉）
     function api._refreshShelfInBackground(self)

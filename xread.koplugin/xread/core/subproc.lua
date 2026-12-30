@@ -40,16 +40,20 @@ function M.read(path)
     return text
 end
 function M.write(path, text)
-    local f = io.open(path, "w")
+    seq = seq + 1
+    local tmp = string.format("%s.tmp.%d.%d", tostring(path), os.time(), seq)
+    local f = io.open(tmp, "w")
     if not f then return false end
-    f:write(tostring(text or ""))
+    local ok = f:write(tostring(text or ""))
     f:close()
+    if not ok or os.rename(tmp, path) == nil then
+        os.remove(tmp)
+        return false
+    end
     return true
 end
 function M.writeAtomic(path, text)
-    local tmp = path .. ".tmp"
-    if not M.write(tmp, text) then return false end
-    return os.rename(tmp, path) ~= nil
+    return M.write(path, text)
 end
 function M.start(opts)
     if not M.available() then return nil, "unavailable" end

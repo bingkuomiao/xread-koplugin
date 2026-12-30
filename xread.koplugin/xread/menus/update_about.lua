@@ -29,12 +29,12 @@ function methods.install(env, api)
     local fetchAboutServerVersion
     function api.showAboutPanel(self, edge_panel)
         if self._about_panel_loading then return end
-        UpdateJobs.cancelAboutFetch(self)
         if self._about_panel and self._about_panel.dialog
                 and not self._about_panel.dialog._miu_closed
                 and UIManager:isWidgetShown(self._about_panel.dialog) then
             return
         end
+        UpdateJobs.cancelAboutFetch(self)
         self._about_panel_loading = true
         self._about_panel_edge = edge_panel == true
         Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end, Timer.app_scope())
@@ -68,6 +68,7 @@ function methods.install(env, api)
     fetchAboutServerVersion = function(self)
         if not self._about_panel or self._about_server_fetching then return end
         self._about_server_fetching = true
+        local fetch_token = self._about_fetch_token
         local function setRowLabel(label)
             local panel = self._about_panel
             if not panel then return end
@@ -76,40 +77,30 @@ function methods.install(env, api)
                 guard(function() panel:repaint_row("server") end)
             end
         end
+        local function alive()
+            return self._about_panel ~= nil and self._about_fetch_token == fetch_token
+        end
         setRowLabel(_("检测中…"))
         local reason
         guard(function()
             local addr = SHARED.services.backend.backendAddress(self)
             if addr ~= "" then self.client.address = addr end
         end)
-        if self.client.accessToken == nil then
-            local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
-            local pass = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
-            if user ~= "" and pass ~= "" then
-                local ok_login, login_err_id, login_err = guard(function()
-                    self.client.address = SHARED.services.backend.backendAddress(self)
-                    self.client:login(user, pass)
-                    self._token_addr = SHARED.services.backend.backendAddress(self)
-                    self._token_user = user
-                end)
-                if not ok_login then reason = tostring(login_err or login_err_id) end
-            else
-                reason = _("未设置账号密码")
-            end
-        end
         local slow_hint = function()
             if self._about_server_fetching then
                 setRowLabel(_("检测中，约 15 秒"))
             end
         end
         Timer.after("menu.update.about_slow_hint", 4, slow_hint, Timer.app_scope())
-        local url = self.client:apiUrl("getVersionUpdate")
-        local req; req = AsyncHttp.get(url, { timeout = 22, scope = Timer.app_scope() }, function(err, code, body)
-            if self._about_fetch_req == req then self._about_fetch_req = nil end
+        local finishFetch
+        finishFetch = function(err, code, body, why_override)
+            if not alive() then return end
             Timer.cancel("menu.update.about_slow_hint")
             self._about_server_fetching = nil
             local v, why
-            if err then
+            if why_override ~= nil and tostring(why_override) ~= "" then
+                why = tostring(why_override)
+            elseif err then
                 why = err
             else
                 local decoded
@@ -161,8 +152,38 @@ function methods.install(env, api)
                 logger.warn("xread backend version unavailable:", tostring(why or reason))
                 if Autotest.enabled() then Autotest.log("about_server_version nil") end
             end
-        end)
-        self._about_fetch_req = req
+        end
+        local function startFetch()
+            if not alive() then return end
+            local url = self.client:apiUrl("getVersionUpdate")
+            local req
+            req = AsyncHttp.get(url, { timeout = 22, scope = Timer.app_scope() }, function(err, code, body)
+                if self._about_fetch_req == req then self._about_fetch_req = nil end
+                finishFetch(err, code, body)
+            end)
+            self._about_fetch_req = req
+        end
+        if self.client.accessToken == nil then
+            local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
+            local pass = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
+            if user ~= "" and pass ~= "" then
+                local Backend = SHARED.services.backend
+                if Backend and type(Backend.ensureLoginAsync) == "function" then
+                    Backend.ensureLoginAsync(self, function(ok_login, login_err)
+                        if not alive() then return end
+                        if not ok_login then
+                            finishFetch(nil, nil, nil, tostring(login_err or "登录失败"))
+                            return
+                        end
+                        startFetch()
+                    end, { scope = Timer.app_scope() })
+                    return
+                end
+            else
+                reason = _("未设置账号密码")
+            end
+        end
+        startFetch()
     end
     function api._showAboutPanel(self)
         local info = self._about_info or {}

@@ -342,13 +342,13 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         if not need_upload or self._progress_uploaded_sig == sig then return idx end
         local commit_seq = self._progress_commit_seq
         if url ~= "" and self.client and self.client.accessToken then
-            self._progress_uploaded_sig = sig
             local client, zero, mark = self.client, idx - 1, url .. "#" .. tostring(idx)
             local forked = SHARED.services.feedback.spawnNetTask(self, function()
                 if self._progress_commit_seq ~= commit_seq then return end
                 guard(function() client:saveBookProgress(bk, zero) end)
             end)
             if forked then
+                self._progress_uploaded_sig = sig
                 self._auto_synced_mark = mark
                 if Autotest.enabled() then Autotest.log("auto_sync close idx=" .. tostring(idx)) end
             end
