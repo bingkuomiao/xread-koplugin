@@ -232,6 +232,7 @@ function XRead:init()
     Perf.mark("boot_settings")
     local U = require("xread.menus.updater")
     U.setup{ paths = Paths }
+    guard(function() U:new{}:recoverInterruptedInstall() end)
     local local_v = U:new{}:getLocalVersion()
     if local_v and U.channelOf(local_v) == "beta" then
         U.defaultChannel = "beta"

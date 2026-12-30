@@ -260,7 +260,7 @@
 
 ## 五、发布前审查执行顺序
 
-1. `python3 tools/lint_xread.py` 通过，`tests/baseline.json` 无未解释的超限（含单函数行数 < 700）。
+1. `cd xread.koplugin && python3 tools/lint_xread.py` 通过，`tests/baseline.json` 无未解释的超限（含单函数行数 < 700）。
 2. Lua 语法检查全部通过；依赖边/环检查通过。
 3. 按 A→B→C→D→E→F 逐子域对照清单，填写 PASS/FAIL/N/A 与证据。
 4. 涉及纯逻辑的修复补纯 Lua 单测；涉及 UI/刷新/生命周期的补静态契约或模拟器用例。

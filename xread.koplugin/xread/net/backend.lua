@@ -32,6 +32,20 @@ local function reset_account_cache(self, shared)
     if ob and type(ob.clearCloudProgress) == "function" then
         Safe.safe(function() ob.clearCloudProgress(self, "account_reset") end)
     end
+    local ro = shared and shared.services and shared.services.reader_close
+    if ro and type(ro._clearProgressUpload) == "function" then
+        Safe.safe(function() ro._clearProgressUpload(self) end)
+    end
+    if self.chapter_cache and type(self.chapter_cache.clearAll) == "function" then
+        Safe.safe(function() self.chapter_cache:clearAll() end)
+    end
+    local co = shared and shared.services and shared.services.comic_open
+    if co and type(co.clearAllCache) == "function" then
+        Safe.safe(function() co.clearAllCache() end)
+    end
+    if shared and shared.hooks and type(shared.hooks.call) == "function" then
+        Safe.safe(function() shared.hooks:call("cancelComicPrefetch", "account_reset") end)
+    end
 end
 local function clear_old_shelf_on_fail(self, shelf_needs_clear, shared)
     if not shelf_needs_clear then return end
@@ -117,6 +131,8 @@ local function ensure_login_async(api, ctx, self, on_done, opts)
         return false
     end
     local waiter = { cancelled = false, on_cancel = opts.on_cancel }
+    local cancel_handle = type(opts.cancel_handle) == "table" and opts.cancel_handle or nil
+    if cancel_handle then cancel_handle.cancel = function() end end
     local cb = function(...) if waiter.cancelled then return end; if type(on_done) == "function" then Safe.safe(on_done, ...) end end
     local auth_seq = tonumber(self._auth_seq) or 0
     local user = tostring(ctx.SHARED.services.settings_log.getSetting(self, "username", "") or "")
@@ -149,6 +165,19 @@ local function ensure_login_async(api, ctx, self, on_done, opts)
             for i = #list, 1, -1 do if list[i] == cb then table.remove(list, i) end end
             if type(waiter.on_cancel) == "function" then Safe.safe(waiter.on_cancel, "scope_cancelled") end
         end)
+    end
+    if cancel_handle then
+        cancel_handle.cancel = function()
+            if waiter.cancelled then return end
+            waiter.cancelled = true
+            if waiter.cleanup and LC and type(LC.remove_cleanup) == "function" then
+                Safe.safe(LC.remove_cleanup, waiter.cleanup)
+            end
+            waiter.cleanup = nil
+            if self._login_waiter_meta then self._login_waiter_meta[cb] = nil end
+            local list = self._login_pending or {}
+            for i = #list, 1, -1 do if list[i] == cb then table.remove(list, i) end end
+        end
     end
     self._login_pending[#self._login_pending + 1] = cb
     if self._login_running then return true end
@@ -228,8 +257,10 @@ local function ensure_login_async(api, ctx, self, on_done, opts)
                 else
                     api.pushConnStatus(self, false)
                 end
-                ctx.SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
-                    msg = msg, note = hint })
+                if #list > 0 then
+                    ctx.SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
+                        msg = msg, note = hint })
+                end
             end
         end
         close_login_scope()

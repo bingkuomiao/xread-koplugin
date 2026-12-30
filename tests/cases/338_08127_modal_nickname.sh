@@ -22,19 +22,22 @@ assert tuple(int(x) for x in version.split(".")) >= (0, 8, 127), f"版本号低�
 # 1) 开书等待登录：三段式「操作提示 / 正在登录… / 知道了」，点击/超时主动取消
 ob = read("session/open_book")
 assert 'require("xread.panels.message_box")' in ob, "open_book 未引入 MessageBox"
-seg = ob[ob.index("local login_cancelled = false"):]
+seg = ob[ob.index("local login_prompt = { box = nil, cancelled = false, handle = {} }"):]
 seg = seg[:seg.index("if SHARED.services.book_settings.syncOnOpenEnabled")]
 for token in (
     'title = _("操作提示")',
     'msg = _("正在登录…")',
     'buttons = { { text = _("知道了"), bold = true } }',
-    "on_close = function() cancelLoginOpen() end",
+    "if not login_prompt.cancelled then cancelLoginOpen(true) end",
     "Timer.after(login_timeout_key, 15",
-    "SHARED.services.backend.cancelLogin(self)",
+    'type(login_prompt.handle.cancel) == "function"',
+    "cancel_handle = login_prompt.handle",
     "api._cancelOpenBook(self)",
     "Timer.cancel(login_timeout_key)",
 ):
     assert token in seg, "登录等待三段式/取消链路缺关键步骤: " + token
+assert "MessageBox.close" not in seg, "登录等待仍在全局关闭弹窗"
+assert "SHARED.services.backend.cancelLogin(self)" not in seg, "登录等待仍在全局取消登录"
 assert "ProgressToast.show(_(\"正在登录…\")" not in seg, "登录等待仍在用旧两段式 ProgressToast"
 
 # 2) 后端登录取消：代次号屏蔽迟到回调；失败先通知等待方收卡再弹失败提示
@@ -45,7 +48,7 @@ assert 'for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end' in 
     "登录失败未先回调等待方收起等待卡"
 fi = bk[bk.index("local function finish(ok, data_or_err)"):bk.index("local login_async =")]
 assert fi.index("for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end") \
-    < fi.index("SHARED.services.feedback.showInfo(self, { title = _(\"登录失败\")"), \
+    < fi.index('ctx.SHARED.services.feedback.showInfo(self, { title = _("登录失败")'), \
     "登录失败卡会先于等待卡关闭而弹不出去"
 
 # 3) 连接等待卡与目录进度卡补齐第三段

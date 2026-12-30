@@ -31,6 +31,7 @@ function M.setup(env)
     local disableEndPopup = env.disableEndPopup
     local restoreEndPopup = env.restoreEndPopup
     local hotReload = env.hotReload
+    local LocalUtil = env.LocalUtil
     local ReadingStats = env.Ctx and env.Ctx.ReadingStats
     local END_TURN_DEDUPE_SEC = Turn.DEDUPE_SEC
     local function _beginChapterTurn(reason) return Turn.begin(SHARED, reason) end
@@ -47,6 +48,68 @@ function M.setup(env)
             SHARED.tasks:set("chapter_turn", k, nil)
         end
         Plog.dlog("chapter_turn", "clear reason=%s", tostring(reason))
+    end
+    local function progress_auth_epoch(self)
+        local B = SHARED.services.backend
+        return B and type(B.currentAuthEpoch) == "function" and B.currentAuthEpoch(self) or 0
+    end
+    local function progress_same_auth(self, epoch)
+        return (tonumber(progress_auth_epoch(self)) or 0) == (tonumber(epoch) or -1)
+    end
+    local function stopActiveProgressUpload(self)
+        local active = self._progress_upload_active
+        self._progress_upload_active = nil
+        if active and active.pid and LocalUtil and type(LocalUtil.reapSubProcessAsync) == "function" then
+            guard(function() LocalUtil.reapSubProcessAsync(active.pid, 0, true) end)
+        end
+    end
+    local startProgressUpload
+    startProgressUpload = function(self)
+        local pending = self._progress_upload_pending
+        if not pending then return false end
+        self._progress_upload_pending = nil
+        if not progress_same_auth(self, pending.auth_epoch) then return false end
+        local active = { pid = nil, seq = pending.seq, auth_epoch = pending.auth_epoch,
+            after_upload = pending.after_upload }
+        self._progress_upload_active = active
+        local function done()
+            if self._progress_upload_active ~= active then return end
+            self._progress_upload_active = nil
+            if type(active.after_upload) == "function" then guard(active.after_upload) end
+            local nxt = self._progress_upload_pending
+            if not nxt then return end
+            if (tonumber(nxt.seq) or 0) >= (tonumber(active.seq) or 0) then
+                startProgressUpload(self)
+            else
+                self._progress_upload_pending = nil
+            end
+        end
+        local forked, pid = SHARED.services.feedback.spawnNetTask(self, function()
+            guard(function() pending.client:saveBookProgress(pending.book, pending.zero) end)
+        end, done, Timer.app_scope())
+        if not forked then
+            self._progress_upload_active = nil
+            return false
+        end
+        active.pid = pid
+        return true
+    end
+    api._queueProgressUpload = function(self, payload)
+        if type(payload) ~= "table" then return false end
+        if self._progress_upload_active
+            and not progress_same_auth(self, self._progress_upload_active.auth_epoch) then
+            stopActiveProgressUpload(self)
+        end
+        local cur = self._progress_upload_pending
+        if cur and (tonumber(payload.seq) or 0) < (tonumber(cur.seq) or 0) then return true end
+        if cur and type(cur.after_upload) == "function" then guard(cur.after_upload) end
+        self._progress_upload_pending = payload
+        if self._progress_upload_active then return true end
+        return startProgressUpload(self)
+    end
+    api._clearProgressUpload = function(self)
+        self._progress_upload_pending = nil
+        stopActiveProgressUpload(self)
     end
     api.releaseReadingState = function(self, reason, force)
         if not force and (SHARED.session:get("open_path") or (Context.current(self) and Context.current(self).document)) then return false end
@@ -308,6 +371,8 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
     api._commitReadProgress = function(self, opts)
         if not SHARED.session:get("book") or SHARED.tasks:get("doc_switching") then return nil end
+        local cur_book = SHARED.session:get("book")
+        if type(cur_book) == "table" and cur_book._xread_empty_catalog then return nil end
         local idx = tonumber(SHARED.session:get("index")) or 1
         local ui = Context.current(self)
         local doc_path = SHARED.session:get("txt_path")
@@ -345,11 +410,12 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         local commit_seq = self._progress_commit_seq
         if url ~= "" and self.client and self.client.accessToken then
             local client, zero, mark = self.client, idx - 1, url .. "#" .. tostring(idx)
-            local forked = SHARED.services.feedback.spawnNetTask(self, function()
-                if self._progress_commit_seq ~= commit_seq then return end
-                guard(function() client:saveBookProgress(bk, zero) end)
-            end)
-            if forked then
+            local after_upload = opts and opts.after_upload
+            local queued = api._queueProgressUpload(self, {
+                client = client, book = bk, zero = zero, sig = sig, seq = commit_seq,
+                auth_epoch = progress_auth_epoch(self), after_upload = after_upload,
+            })
+            if queued then
                 self._progress_uploaded_sig = sig
                 self._auto_synced_mark = mark
                 if Autotest.enabled() then Autotest.log("auto_sync close idx=" .. tostring(idx)) end

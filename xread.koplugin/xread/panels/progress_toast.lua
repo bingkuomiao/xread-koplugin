@@ -65,7 +65,7 @@ function M.show(text, opts)
     local only_cancel = opts.only_cancel == true
     last_aborted, last_confirmed = false, false
     local toast = { aborted = false, confirmed = false, waiting = false,
-        has_buttons = with_buttons, first_text = true, key = opts.key }
+        has_buttons = with_buttons, first_text = true, key = opts.key, on_close = opts.on_close }
     local card_ok, card = Safe.safe(function()
         local buttons
         if ack_only then
@@ -173,10 +173,18 @@ function M.close()
     if toast.activity then ActivityStatus.clear() end
     local card = toast.card
     if card then Safe.safe(function() card:close() end) end
+    if type(toast.on_close) == "function" then Safe.safe(toast.on_close, "toast_close") end
 end
 function M.close_if(key)
     if key and live and live.key == key then
         M.close()
     end
+end
+function M.owned_by(key)
+    return live ~= nil and live.key == key
+end
+function M.aborted_for(key)
+    if key ~= nil and not M.owned_by(key) then return false end
+    return M.aborted()
 end
 return M

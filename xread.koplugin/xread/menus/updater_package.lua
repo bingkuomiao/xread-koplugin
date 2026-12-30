@@ -7,6 +7,7 @@ local function safeRelPath(path)
     if path:sub(1, 1) == "/" or path:find("\\", 1, true) then return nil end
     if path:find("%.%.") then return nil end     -- 禁 .. 任意段
     if path:sub(1, 1) == "." then return nil end -- 禁隐藏文件
+    if path:find("[%z\1-\31]") then return nil end
     return path
 end
 local function ensureDir(path)
@@ -151,6 +152,76 @@ local function atomicReplace(tmp, target)
     os.remove(tmp)
     return false, "替换失败"
 end
+function Updater:recoverInterruptedInstall()
+    local root = updatePkgRoot()
+    local ok, iter, obj = probe(lfs.dir, root)
+    if not ok then return 0 end
+    local names = {}
+    for name in iter, obj do
+        if tostring(name):match("%.journal$") then names[#names + 1] = tostring(name) end
+    end
+    local recovered = 0
+    for _, name in ipairs(names) do
+        local jpath = root .. "/" .. name
+        local f = io.open(jpath, "r")
+        if f then
+            local target_root, backup_dir, entries = nil, nil, {}
+            for line in f:lines() do
+                local cr = line:match("^plugin_root=(.+)$")
+                local bd = line:match("^backup_dir=(.+)$")
+                local kind, rel = line:match("^(%a+)\t(.+)$")
+                if cr then target_root = cr
+                elseif bd then backup_dir = bd
+                elseif kind and rel and safeRelPath(rel) then
+                    entries[#entries + 1] = { kind = kind, rel = rel }
+                end
+            end
+            f:close()
+            local recover_failed = false
+            if target_root and target_root ~= "" and backup_dir then
+                for i = #entries, 1, -1 do
+                    local e = entries[i]
+                    local target = target_root .. e.rel
+                    if e.kind == "old" then
+                        local bak = backup_dir .. "/" .. e.rel
+                        if lfs.attributes(bak, "mode") == "file" then
+                            local rb = target .. ".xup_rb"
+                            if copyFile(bak, rb) then
+                                local ok_rep = atomicReplace(rb, target)
+                                if not ok_rep then
+                                    recover_failed = true
+                                    probe(os.remove, rb)
+                                end
+                            else
+                                recover_failed = true
+                            end
+                        else
+                            recover_failed = true
+                        end
+                    elseif e.kind == "new" then
+                        if lfs.attributes(target, "mode") ~= nil then
+                            local ok_rm = probe(os.remove, target)
+                            if not ok_rm and lfs.attributes(target, "mode") ~= nil then
+                                recover_failed = true
+                            end
+                        end
+                    end
+                end
+            end
+            if recover_failed then
+                logger.warn("xread updater: keep interrupted install journal for retry", name)
+            else
+                probe(os.remove, jpath)
+                local base = name:gsub("%.journal$", "")
+                removeTree(root .. "/" .. base)
+                removeTree(root .. "/" .. base .. ".bak")
+                recovered = recovered + 1
+                logger.info("xread updater: recovered interrupted install", name)
+            end
+        end
+    end
+    return recovered
+end
 function Updater:installArchive(archive_path, expected_name_version, on_progress)
     local local_version = self:getLocalVersion()
     local base = packageBaseName(archive_path)
@@ -162,24 +233,31 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
     ensureDir(root)
     local extract_dir = root .. "/" .. base     -- 与压缩包同名（去扩展名）、同级
     local backup_dir = root .. "/" .. base .. ".bak"   -- 被替换文件的原始副本，失败回滚用
+    local journal_path = root .. "/" .. base .. ".journal"
     self._last_package_file = archive_path
     self._last_package_dir = extract_dir
     local arc                     -- 提到 pcall 外，保证任何分支都能 close
     local applied = {}            -- { { target=, bak=路径|"absent" }, ... } 按替换顺序
+    local journal_entries = {}
     local okall, changed, skipped = guardText(function()
         removeTree(extract_dir)
         ensureDir(extract_dir)
         removeTree(backup_dir)
         ensureDir(backup_dir)
+        probe(os.remove, journal_path)
         local okreq, Archiver = probe(require, "ffi/archiver")
         if not okreq then error("当前固件不支持压缩包解压：" .. tostring(Archiver), 0) end
         arc = Archiver.Reader:new()
         if not arc:open(archive_path) then error("无法打开更新包", 0) end
-        local entries = {}
+        local entries, seen = {}, {}
         for e in arc:iterate() do
             if e.mode == "file" then
                 local rel = packageRelPath(e.path)
-                if rel then entries[#entries + 1] = { key = e.path, rel = rel } end
+                if rel then
+                    if seen[rel] then error("更新包存在重复路径：" .. tostring(rel), 0) end
+                    seen[rel] = true
+                    entries[#entries + 1] = { key = e.path, rel = rel }
+                end
             end
         end
         local has_meta = false
@@ -187,19 +265,12 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
             if e.rel == "_meta.lua" then has_meta = true end
         end
         if not has_meta then error("更新包缺少 _meta.lua", 0) end
-        local function backupOnce(rel)
-            local target = self.plugin_root .. rel
-            if not lfs.attributes(target, "mode") then return "absent" end
-            local bak = backup_dir .. "/" .. rel
-            if copyFile(target, bak) then return bak end
-            return nil
-        end
-        local changed_n, skipped_n, failed = 0, 0, nil
+        -- 阶段一：全部解压到暂存目录并校验，期间不触碰正在运行的插件文件。
+        local failed = {}
         for i, e in ipairs(entries) do
             if on_progress then probe(on_progress, i, #entries, e.rel, 0) end
             local content = arc:extractToMemory(e.key)
             if not content then
-                failed = failed or {}
                 failed[#failed + 1] = e.rel .. "（解压失败）"
             else
                 if e.rel == "_meta.lua" then
@@ -218,62 +289,71 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
                 local edir = epath:match("^(.*)/[^/]+$")
                 if edir then ensureDir(edir) end
                 local ef = io.open(epath, "wb")
-                if ef then
-                    ef:write(content)
-                    ef:close()
-                end
-                local target = self.plugin_root .. e.rel
-                local dir = target:match("^(.*)/[^/]+$")
-                local dir_ok = true
-                if dir then dir_ok = ensureDir(dir) end
-                if not dir_ok then
-                    failed = failed or {}
-                    failed[#failed + 1] = e.rel .. "（无法创建目录：" .. tostring(dir) .. "）"
-                end
-                local tmp = target .. ".xup_tmp"
-                local tf = dir_ok and io.open(tmp, "wb") or nil
-                if dir_ok and not tf then
-                    failed = failed or {}
-                    failed[#failed + 1] = e.rel .. "（无法写入）"
-                elseif tf then
-                    local wrote = tf:write(content)
-                    tf:close()
-                    if not wrote then
-                        os.remove(tmp)
-                        failed = failed or {}
-                        failed[#failed + 1] = e.rel .. "（写入不完整，可能是磁盘已满）"
-                    elseif e.rel:match("%.lua$") and not probe(loadfile, tmp) then
-                        os.remove(tmp)
-                        failed = failed or {}
-                        failed[#failed + 1] = e.rel .. "（语法校验失败，已跳过）"
-                    else
-                        local new_md5, old_md5 = localMd5(tmp), localMd5(target)
-                        if new_md5 and old_md5 and new_md5 == old_md5 then
-                            os.remove(tmp)
-                            skipped_n = skipped_n + 1
-                        else
-                            local bak = backupOnce(e.rel)
-                            if not bak then
-                                os.remove(tmp)
-                                failed = failed or {}
-                                failed[#failed + 1] = e.rel .. "（无法备份原文件，已跳过）"
-                            else
-                                local ok_rep, rep_err = atomicReplace(tmp, target)
-                                if ok_rep then
-                                    applied[#applied + 1] = { target = target, bak = bak }
-                                    changed_n = changed_n + 1
-                                else
-                                    failed = failed or {}
-                                    failed[#failed + 1] = e.rel .. "（" .. tostring(rep_err) .. "）"
-                                end
-                            end
-                        end
-                    end
+                local wrote_staged = false
+                if ef then wrote_staged = ef:write(content); ef:close() end
+                if not wrote_staged then
+                    failed[#failed + 1] = e.rel .. "（暂存写入失败，可能是磁盘已满）"
+                elseif e.rel:match("%.lua$") and not probe(loadfile, epath) then
+                    failed[#failed + 1] = e.rel .. "（语法校验失败，已跳过）"
                 end
             end
         end
-        if failed and #failed > 0 then
+        if #failed > 0 then
             error("以下文件更新失败：\n" .. table.concat(failed, "\n"), 0)
+        end
+        -- 阶段二：备份所有将被替换的旧文件，并落盘恢复日志。
+        for _, e in ipairs(entries) do
+            local target = self.plugin_root .. e.rel
+            local had_old = lfs.attributes(target, "mode") ~= nil
+            if had_old then
+                local bak = backup_dir .. "/" .. e.rel
+                if not copyFile(target, bak) then
+                    error("无法备份原文件：" .. tostring(e.rel), 0)
+                end
+            end
+            journal_entries[#journal_entries + 1] = { rel = e.rel, had_old = had_old, target = target }
+        end
+        local jlines = { "plugin_root=" .. tostring(self.plugin_root), "backup_dir=" .. backup_dir }
+        for _, e in ipairs(journal_entries) do
+            jlines[#jlines + 1] = (e.had_old and "old\t" or "new\t") .. e.rel
+        end
+        local jtmp = journal_path .. ".tmp"
+        local jf = io.open(jtmp, "w")
+        local jw = jf and jf:write(table.concat(jlines, "\n") .. "\n")
+        if jf then jf:close() end
+        if not jw or not os.rename(jtmp, journal_path) then
+            probe(os.remove, jtmp)
+            error("无法写入更新恢复日志，已中止安装", 0)
+        end
+        -- 阶段三：提交。每文件先写临时文件再原子替换；中途失败/断电由恢复日志回滚。
+        local changed_n, skipped_n = 0, 0
+        local had_old_map = {}
+        for _, je in ipairs(journal_entries) do had_old_map[je.rel] = je.had_old end
+        for _, e in ipairs(entries) do
+            local epath = extract_dir .. "/" .. e.rel
+            local target = self.plugin_root .. e.rel
+            local dir = target:match("^(.*)/[^/]+$")
+            local dir_ok = true
+            if dir then dir_ok = ensureDir(dir) end
+            local tmp = target .. ".xup_tmp"
+            if not dir_ok or not copyFile(epath, tmp) then
+                probe(os.remove, tmp)
+                error("无法写入目标文件：" .. tostring(e.rel), 0)
+            end
+            local new_md5, old_md5 = localMd5(tmp), localMd5(target)
+            if new_md5 and old_md5 and new_md5 == old_md5 then
+                probe(os.remove, tmp)
+                skipped_n = skipped_n + 1
+            else
+                local ok_rep, rep_err = atomicReplace(tmp, target)
+                if not ok_rep then
+                    probe(os.remove, tmp)
+                    error("无法替换文件：" .. tostring(e.rel) .. "（" .. tostring(rep_err) .. "）", 0)
+                end
+                local bak = had_old_map[e.rel] and (backup_dir .. "/" .. e.rel) or "absent"
+                applied[#applied + 1] = { target = target, bak = bak }
+                changed_n = changed_n + 1
+            end
         end
         return changed_n, skipped_n
     end)
@@ -288,10 +368,12 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
                 if copyFile(rec.bak, rb) then atomicReplace(rb, rec.target) end
             end
         end
+        probe(os.remove, journal_path)
         probe(removeTree, extract_dir)
         removeTree(backup_dir)
         error(changed, 0)
     end
+    probe(os.remove, journal_path)
     removeTree(backup_dir)       -- 成功：不再需要回滚副本
     noteAppliedPackage(root, base, KEEP_PACKAGES)
     logger.info("xread updater: applied package", tostring(expected_name_version),
@@ -323,6 +405,10 @@ function Updater:applyPackage(manifest, on_progress)
         end)
         if ok_side and side then want_md5 = side end
     end
+    if type(want_md5) ~= "string" or want_md5 == "" then
+        error("更新包缺少 MD5 校验值，已拒绝安装", 0)
+    end
+    want_md5 = want_md5:lower()
     local f = io.open(archive_path, "wb")
     if not f then error("无法写入更新包：" .. archive_path, 0) end
     local wrote = f:write(body)
@@ -335,7 +421,7 @@ function Updater:applyPackage(manifest, on_progress)
         if manifest.package_size and #body ~= tonumber(manifest.package_size) then
             error("更新包大小不符", 0)
         end
-        if want_md5 and localMd5(archive_path) ~= want_md5 then
+        if want_md5 and tostring(localMd5(archive_path) or ""):lower() ~= want_md5 then
             error("更新包校验不符", 0)
         end
         return self:installArchive(archive_path, manifest.version, on_progress)

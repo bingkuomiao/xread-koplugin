@@ -36,7 +36,7 @@ function M.uniq_suffix()
     _uniq_seq = (_uniq_seq or 0) + 1
     return _uniq_base .. "-" .. tostring(_uniq_seq)
 end
---- 先写本进程独占的 .tmp，再 rename 覆盖；rename 失败退化为直接写。
+--- 先写本进程独占的 .tmp，再 rename 覆盖；rename 失败直接返回，绝不截断旧文件。
 function M.atomic_write(path, payload)
     if not path or type(payload) ~= "string" then return nil end
     local tmp = path .. "." .. M.uniq_suffix() .. ".tmp"
@@ -50,11 +50,7 @@ function M.atomic_write(path, payload)
     end
     if os.rename(tmp, path) then return path end
     probe(os.remove, tmp)
-    local f2 = io.open(path, "w")
-    if not f2 then return nil end
-    local ok2 = f2:write(payload)
-    f2:close()
-    return ok2 and path or nil
+    return nil
 end
 function M.read_text(path)
     local f = io.open(path, "r")

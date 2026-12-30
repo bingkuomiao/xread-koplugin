@@ -51,7 +51,7 @@ assert "function M.setup(deps)" in hvr and 'require("xread' not in hvr, "home_vi
 assert 'require("xread.home.home_view_refresh").setup{' in hv, "home_view 未装配 home_view_refresh"
 assert "function HomeWidget:updateHeader(" not in hv and "function HomeWidget:updateBook(" not in hv, "home_view 仍残留刷新实现"
 assert "function M.updateHeader(self," in hvr and "function M.updateBook(self," in hvr, "home_view_refresh 缺少刷新方法"
-assert "function HomeWidget:update(opts, refresh_kind)" in hv, "home_view 未保留 update 兼容门面"
+assert "function HomeWidget:update(opts, refresh_kind, skip_section_clean)" in hv, "home_view 未保留 update 兼容门面"
 
 # 3) 网络客户端分层拆分
 cl = read("net/client")

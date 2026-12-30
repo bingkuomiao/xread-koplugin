@@ -308,21 +308,50 @@ function M.setup(env)
                     if self._search_dialog == d then self._search_dialog = nil end
                     Repaint.close(d)
                     if not kw or kw == "" then return end
+                    local LC = SHARED.services.lifecycle
+                    local home_scope = LC and type(LC.current) == "function" and LC.current("home")
+                        or Timer.home_scope() or Timer.app_scope()
+                    local function alive()
+                        return not home_scope or not LC or type(LC.alive) ~= "function" or LC.alive(home_scope)
+                    end
                     SHARED.services.backend.withBackend(self, function()
+                        if not alive() then return end
                         SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
-                            if not ok_login then return end
-                            ProgressToast.show(_("正在搜索书源…"), { title = _("搜索书籍"), activity = _("搜索中"), buttons = true, only_cancel = true })
-                            local task, finished = nil, false
+                            if not ok_login or not alive() then return end
+                            local task, finished, cleanup_entry
                             local function finish_search(msg)
                                 if finished then return end
-                                finished = true; Safe.safe(function() ProgressToast.close() end)
+                                finished = true
+                                if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
+                                    LC.remove_cleanup(cleanup_entry)
+                                end
+                                cleanup_entry = nil
+                                Safe.safe(function() ProgressToast.close_if("home_search") end)
+                                if not alive() then return end
                                 if msg then SHARED.services.feedback.showInfo(self, msg) end
+                            end
+                            ProgressToast.show(_("正在搜索书源…"), { title = _("搜索书籍"), activity = _("搜索中"),
+                                buttons = true, only_cancel = true, key = "home_search",
+                                on_close = function()
+                                    if finished then return end
+                                    finished = true
+                                    Safe.safe(function() if task then task.cancel() end end)
+                                end })
+                            if home_scope and LC and type(LC.add_cleanup) == "function" then
+                                cleanup_entry = LC.add_cleanup(home_scope, function()
+                                    cleanup_entry = nil
+                                    if finished then return end
+                                    finished = true
+                                    Safe.safe(function() if task then task.cancel() end end)
+                                    Safe.safe(function() ProgressToast.close_if("home_search") end)
+                                end)
                             end
                             Poll.every(0.15, function()
                                 if finished then return false end
-                                if ProgressToast.aborted() then if task then task.cancel() end; finish_search() return false end
+                                if not alive() then if task then task.cancel() end; finish_search() return false end
+                                if ProgressToast.aborted_for("home_search") then if task then task.cancel() end; finish_search() return false end
                                 return true
-                            end, nil, Timer.app_scope())
+                            end, nil, home_scope or Timer.app_scope())
                             task = SHARED.services.backend.clientTask(self, "home.search", function(c, report)
                                 local sources = c:getBookSources() or {}
                                 local list = {}
@@ -342,6 +371,7 @@ function M.setup(env)
                                 return { items = out, total = #list }
                             end, function(ok_s, data, err)
                                 if finished then return end
+                                if not alive() then finish_search() return end
                                 if not ok_s then
                                     if err == "已取消" then finish_search() else finish_search(T(_("搜索失败：%1"), tostring(err or _("请稍后重试")))) end
                                     return
@@ -349,6 +379,7 @@ function M.setup(env)
                                 finish_search()
                                 local found = type(data) == "table" and data.items or {}
                                 Timer.next_tick(function()
+                                    if not alive() then return end
                                     if #found == 0 then
                                         local ok_e, Empty = Err.safe("misc", "home.empty.load", nil, require, "xread.uikit.empty_state")
                                         if ok_e and Empty then
@@ -366,12 +397,24 @@ function M.setup(env)
                                         items[#items + 1] = {
                                             label = tostring(r.name or "?") .. "　" .. tostring(r.author or ""),
                                             callback = function()
-                                                ProgressToast.show(_("正在加入书架…"), { title = _("加入书架"), activity = _("保存中"), ack = true })
+                                                ProgressToast.show(_("正在加入书架…"), { title = _("加入书架"), activity = _("保存中"), ack = true, key = "home_add" })
+                                                local task_add, add_finished, add_cleanup
+                                                local function remove_add_cleanup()
+                                                    if add_cleanup and LC and type(LC.remove_cleanup) == "function" then
+                                                        LC.remove_cleanup(add_cleanup)
+                                                    end
+                                                    add_cleanup = nil
+                                                end
                                                 local function finish_add(ok_save, _data, save_err)
-                                                    Safe.safe(function() ProgressToast.close() end)
+                                                    if add_finished then return end
+                                                    add_finished = true
+                                                    remove_add_cleanup()
+                                                    Safe.safe(function() ProgressToast.close_if("home_add") end)
+                                                    if not alive() then return end
                                                     if not ok_save then return SHARED.services.feedback.showInfo(self, _("加入书架失败") .. (save_err and ("：" .. tostring(save_err)) or "")) end
                                                     Safe.safe(function() self.meta_cache:clearShelf() end)
                                                     fetchShelfAsync(self, function(ok_shelf, books)
+                                                        if not alive() then return end
                                                         if ok_shelf and type(books) == "table" and #books > 0 then
                                                             Safe.safe(function()
                                                                 self.meta_cache:putShelf(self.meta_cache:mergeShelf(books, self.meta_cache:getShelf(nil) or {}) or books)
@@ -380,21 +423,31 @@ function M.setup(env)
                                                         end
                                                     end)
                                                 end
-                                                local task_add, add_err = SHARED.services.backend.clientTask(self, "home.add", function(c)
+                                                if home_scope and LC and type(LC.add_cleanup) == "function" then
+                                                    add_cleanup = LC.add_cleanup(home_scope, function()
+                                                        add_cleanup = nil
+                                                        if add_finished then return end
+                                                        add_finished = true
+                                                        Safe.safe(function() if task_add then task_add.cancel() end end)
+                                                        Safe.safe(function() ProgressToast.close_if("home_add") end)
+                                                    end)
+                                                end
+                                                local new_task, add_err = SHARED.services.backend.clientTask(self, "home.add", function(c)
                                                     return c:batchBooks({ r }, "upsert")
-                                                end, finish_add, { timeout = 20 })
+                                                end, finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })
+                                                task_add = new_task
                                                 if not task_add and add_err ~= "unavailable" then finish_add(false, nil, add_err or "无法启动后台任务") end
                                             end,
                                         }
                                     end
                                     SHARED.services.menu_entries.showMoreListPanel(self, _("搜索结果"), items,
                                         { hint = _("点击条目加入书架；点右上角 ✕ 或弹窗外区域返回。") })
-                                end, Timer.app_scope())
-                            end, { timeout = 90, rollout = "search", scope = Timer.app_scope(), on_progress = function(done, total, label)
-                                if not finished then Safe.safe(function() ProgressToast.update(T(_("正在搜索书源 %1/%2"), tostring(done), tostring(total))) end) end
+                                end, home_scope or Timer.app_scope())
+                            end, { timeout = 90, rollout = "search", scope = home_scope or Timer.app_scope(), on_progress = function(done, total, label)
+                                if not finished and ProgressToast.owned_by("home_search") then Safe.safe(function() ProgressToast.update(T(_("正在搜索书源 %1/%2"), tostring(done), tostring(total))) end) end
                             end })
                             if not task then finish_search(_("搜索暂时不可用")) end
-                        end)
+                        end, { scope = home_scope, on_cancel = function() end })
                     end)
                 end },
             }},

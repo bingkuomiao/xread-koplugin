@@ -127,13 +127,17 @@ local function trim_comic_cache(P, C)
         if not gate.pending then
             gate.pending = true
             local reading_at = reading
-            Timer.fire("cache.comic", TRIM_GAP, function()
+            local scope = Timer.app_scope() or Timer.book_scope()
+            local timer_key = Timer.fire("cache.comic", TRIM_GAP, function()
                 local a = gate.around
                 gate.pending, gate.key = false, nil
+                local cur_book = P.SHARED.session:get("book")
+                if cur_book and P.stem_of(cur_book) ~= stem then return end
                 guard(function() trim_comic_cache(P, { book = book, around = a,
-                    reading = reading_at, reading_fixed = true,
-                    spill_keep = C.spill_keep, quota_mb = C.quota_mb, ahead = C.ahead }) end)
-            end, Timer.book_scope())
+                    reading = reading_at, reading_fixed = true, spill_keep = C.spill_keep,
+                    quota_mb = C.quota_mb, ahead = C.ahead }) end)
+            end, scope)
+            if not timer_key then gate.pending = false end
         end
         return 0, 0
     end
@@ -180,6 +184,9 @@ function M.setup(env)
     function api.scheduleTrim(self, book, around, force)
         if type(book) ~= "table" then return end
         Idle.schedule("cache.comic.trim", function() guard(function() api.trimCache(self, book, around, force) end) end, { quiet = 1, max_wait = 6 })
+    end
+    function api.clearAllCache()
+        return ComicCache.clearAll(Paths.bookDir())
     end
     function api.extendIfNeeded(self, book, chapters, index, attempt)
         attempt = tonumber(attempt) or 0
@@ -272,8 +279,13 @@ function M.setup(env)
                 or (self._opening_book and tostring(self._opening_book_key or "") == book_key)) then done(self) end
         end
         local function identityGood(path)
-            return ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
+            local ok_id, id_why = ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
                 _ch and (_ch.url or _ch.chapterUrl) or "", start_index)
+            if not ok_id then return false, id_why end
+            if type(ComicCache.hasDone) == "function" and ComicCache.hasDone(path) then return true, "done" end
+            local okm, man = guard(function() return ComicCache.readMan(path) end)
+            if okm and type(man) == "table" and tonumber(man.complete) == 1 then return true, "complete" end
+            return false, okm and "incomplete" or "no_man"
         end
         local function openIt()
             if not still_current() then

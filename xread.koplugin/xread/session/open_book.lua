@@ -430,12 +430,14 @@ api.openBook = function(self, book, opts)
         local function openWith(list)
             if self._open_attempt_gen ~= attempt_gen then return end
             if not L.alive(scope) then return end
-            if list and #list > 0 then book._xread_empty_catalog = nil else
+            local placeholder_only = not (list and #list > 0)
+            if not placeholder_only then book._xread_empty_catalog = nil else
                 book._xread_empty_catalog = true
                 list = { { title = tostring(book.name or _("正文")), url = "" } }
+                start = 1
                 if Autotest.enabled() then Autotest.log("open_book empty_catalog placeholder=1") end
             end
-            local st = clamp_chapter(start)
+            local st = placeholder_only and 1 or clamp_chapter(start)
             if os.getenv("XREAD_AUTOTEST") == "opentime" then
                 Autotest.log("opentime: chapters_ready=" .. autotest_now())
             end
@@ -455,41 +457,65 @@ api.openBook = function(self, book, opts)
     local function proceed()
         if not L.alive(scope) then return end
         if not cached_first and not open_login_done then
-            local login_cancelled = false
+            local login_prompt = { box = nil, cancelled = false, handle = {} }
             local login_timeout_key = Timer.key_for(self, "open_book.login")
-            local function cancelLoginOpen()
-                if login_cancelled then return end
-                login_cancelled = true
-                Timer.cancel(login_timeout_key)
-                guard(function() MessageBox.close() end)
-                guard(function()
-                    if SHARED.services.backend.cancelLogin then SHARED.services.backend.cancelLogin(self) end
-                end)
-                api._cancelOpenBook(self)
+            local cleanup_entry
+            local function closeLoginPrompt()
+                local b = login_prompt.box
+                login_prompt.box = nil
+                if b and not b._closed then guard(function() b:close() end) end
             end
+            local function detachLoginWaiter()
+                Timer.cancel(login_timeout_key)
+                if type(login_prompt.handle.cancel) == "function" then
+                    guard(function() login_prompt.handle.cancel() end)
+                end
+                if cleanup_entry and type(L.remove_cleanup) == "function" then
+                    L.remove_cleanup(cleanup_entry)
+                end
+                cleanup_entry = nil
+            end
+            local function cancelLoginOpen(abort_book)
+                if login_prompt.cancelled then return end
+                login_prompt.cancelled = true
+                detachLoginWaiter()
+                closeLoginPrompt()
+                if abort_book ~= false and self._open_generation == open_gen and L.alive(scope) then
+                    api._cancelOpenBook(self)
+                end
+            end
+            cleanup_entry = L.add_cleanup(scope, function()
+                cleanup_entry = nil
+                if login_prompt.cancelled then return end
+                login_prompt.cancelled = true
+                detachLoginWaiter()
+                closeLoginPrompt()
+            end)
             guard(function()
-                MessageBox.show{
+                login_prompt.box = MessageBox.show{
                     title = _("操作提示"),
                     msg = _("正在登录…"),
                     sticky = true,
                     dismissable = false,
                     buttons = { { text = _("知道了"), bold = true } },
-                    on_close = function() cancelLoginOpen() end,
+                    on_close = function()
+                        if not login_prompt.cancelled then cancelLoginOpen(true) end
+                    end,
                 }
             end)
             Timer.after(login_timeout_key, 15, function()
-                if not login_cancelled then cancelLoginOpen() end
+                if not login_prompt.cancelled then cancelLoginOpen(true) end
             end, scope)
             SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
-                if login_cancelled then return end
-                login_cancelled = true
-                Timer.cancel(login_timeout_key)
-                guard(function() MessageBox.close() end)
+                if login_prompt.cancelled then return end
+                login_prompt.cancelled = true
+                detachLoginWaiter()
+                closeLoginPrompt()
                 if self._open_generation ~= open_gen or not L.alive(scope) then return end
                 if not ok_login then api._cancelOpenBook(self) return end
                 open_login_done = true
                 proceed()
-            end, { scope = scope, timeout = 15 })
+            end, { scope = scope, timeout = 15, cancel_handle = login_prompt.handle })
             return
         end
         if SHARED.services.book_settings.syncOnOpenEnabled(self) and not explicit then

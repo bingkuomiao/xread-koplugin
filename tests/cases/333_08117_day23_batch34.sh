@@ -79,7 +79,7 @@ oc = read("session/open_chapter")
 assert "if self._open_chapter_inflight == _open_key then" in oc, "A3/E9 仍按 0.6s 时间去重"
 assert "self._open_chapter_at or 0" not in oc, "A3/E9 仍残留 0.6s 固定去重"
 assert "local function fail_switch(msg)" in oc and "fail_switch(_(\"正文获取失败" in oc, "A4 失败路径未统一收口"
-assert oc.count("SHARED.services.open_book._abortOpenAttempt(self)") >= 3 and oc.count("SHARED.services.open_book._finishOpenAttempt(self)") >= 1 and "api._finishOpenAttempt(self)" not in oc, "A4 失败/成功路径未释放开书使能锁"
+assert oc.count("SHARED.services.open_book._abortOpenAttempt(self)") >= 2 and oc.count("SHARED.services.open_book._finishOpenAttempt(self)") >= 1 and "api._finishOpenAttempt(self)" not in oc, "A4 失败/成功路径未释放开书使能锁"
 assert "self._open_chapter_inflight = nil" in oc, "A3 完成/失败未清进行中状态"
 
 # A7 本地书退出统一清单次流程
@@ -93,10 +93,12 @@ assert "local function clearChapterTurn(reason)" in cl, "A8 缺少换章状态�
 assert '"_end_turn_path"' in cl and 'SHARED.tasks:set("chapter_turn", k, nil)' in cl, "A8 未清 _end_turn_path"
 assert 'api.releaseReadingState(self, "close_book_nopath", true)' in cl, "A8 路径缺失直接 return 漏释放"
 
-# A9 进度单次快照/序号代次提交
+# A9 进度单次快照/序号代次提交（上传单飞队列，按 auth epoch 隔离）
 assert "local commit_seq = (self._progress_commit_seq or 0) + 1" in cl, "A9 进度提交无序号"
 assert "self._progress_commit_seq = commit_seq" in cl, "A9 未记录提交序号"
-assert "if self._progress_commit_seq ~= commit_seq then return end" in cl, "A9 异步旧进度未按序号丢弃"
+assert "local startProgressUpload" in cl and "if self._progress_upload_active then return true end" in cl, "A9 进度上传未串行化"
+assert "api._queueProgressUpload = function(self, payload)" in cl and "local cur = self._progress_upload_pending" in cl and "self._progress_upload_pending = payload" in cl, "A9 进度上传未合并 pending 最新一条"
+assert "local queued = api._queueProgressUpload(self, {" in cl and 'if queued then\n                self._progress_uploaded_sig = sig' in cl, "A9 入队成功未标记上传签名"
 
 # E6 等待开书期间加载状态与取消/替换旧尝试
 assert "self._open_request_gen = (self._open_request_gen or 0) + 1" in ob, "E6 开书请求未按代次管理"

@@ -50,19 +50,19 @@ assert "guard(function() return c:getBookshelf() end)" in co, "cache_ops 未在�
 
 # 4) 手动同步：先按 dirty 合并，确认 ordered 且本地顺序仍一致后才清理 dirty
 hs = rd("feature/home_sync")
-body = hs[hs.index("function api.syncProgressFromHome"):]
-body = body[:body.index("function api.", 10)]
+body = hs[hs.index("local function syncProgressFromHome(self, opts)"):hs.index("M.loginAsync = loginAsync")]
 assert "local sync_urls = orderUrls(local_books)" in body, "手动同步未记录上传前本地顺序"
 assert "local current = self.meta_cache:getShelf(nil) or local_books" in body, "手动同步未取当前本地书架合并"
 assert body.index("self.meta_cache:mergeShelf(remote, current)") < body.index("clearOrderDirty()"), "手动同步仍先清 dirty 再合并"
 assert "if res.ordered == true and sameUrls(orderUrls(current), sync_urls) then self.meta_cache:clearOrderDirty() end" in body, "手动同步清理 dirty 未校验 ordered/顺序一致"
 
-# 5) 关书进度上传：只有 fork 成功才标记已上传
+# 5) 关书进度上传：单飞队列串行上传，入队成功才标记签名
 cl = rd("quick/close")
-i_spawn = cl.index("local forked = SHARED.services.feedback.spawnNetTask")
+i_spawn = cl.index("local startProgressUpload")
 i_mark = cl.index("self._progress_uploaded_sig = sig")
-assert i_spawn < i_mark, "进度上传签名仍在 spawn 前标记"
-assert re.search(r"if forked then\s+self\._progress_uploaded_sig = sig", cl), "进度上传签名未放入 fork 成功分支"
+assert i_spawn < i_mark, "进度上传签名仍在入队前标记"
+assert "if self._progress_upload_active then return true end" in cl, "进度上传未串行化"
+assert re.search(r"if queued then\s+self\._progress_uploaded_sig = sig", cl), "进度上传签名未放入入队成功分支"
 
 # 6) _prev_end_action 启动恢复必须在阅读初始化写入 "nothing" 之前
 main = rd("main")
@@ -72,6 +72,7 @@ assert i_left < i_doc, "_prev_end_action 启动恢复仍在 reader document 初�
 assert 'SHARED.runtime:get("prev_end_action") == nil' in main, "启动恢复未避开当前进程已有阅读禁用态"
 print("review_p1_remaining_contracts=1")
 PY
+[ "$?" -eq 0 ] || fail "0.8.134 审查优先项契约未通过"
 
 LTMP="$(mktemp /tmp/xread_review_p1_remaining.XXXXXX.lua)"
 trap 'rm -f "$LTMP"' EXIT

@@ -200,7 +200,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     local count_last = math.min(index + span - 1, #chapters)
     local last = math.min(#chapters, math.max(count_last, byte_last))
     local bg_last = last
-    local raw, raw_ok = nil, false
     local cur_ch = type(chapters) == "table" and chapters[index] or nil
     local ph_skip = book._xread_empty_catalog == true
     if SHARED.tasks:get("_ph_skip_net") == index then
@@ -259,12 +258,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         ph_skip = true
         Plog.dlogw("open_chapter", "defer_net index=%d reason=%s", index,
             defer_ok and "placeholder_first" or "no_sync_fallback")
-    end
-    if not cached_first and raw_ok then
-        cached_first = self.client:toText(raw)
-        if cached_first and cached_first ~= "" then
-            self.chapter_cache:put(book, index, cached_first, XUtil.chapterUrl(cur_ch))
-        end
     end
     if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
         local ch = chapters[index]
@@ -340,17 +333,11 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
     local path = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. index .. ".html"
     if self._open_session_snapshot then self._open_session_snapshot.target = path end
-    local f = io.open(path, "w")
-    if not f then
-        fail_switch(_("无法写入缓存文件"))
-        SHARED.services.open_book._abortOpenAttempt(self)
-        return
-    end
-    local wrote = f:write(table.concat(parts))
-    f:close()
+    local html = table.concat(parts)
+    local wrote = false
+    guard(function() wrote = D.LocalUtil.writeAtomicFile(path, html) end)
     if not wrote then
-        Safe.probe(os.remove, path)
-        fail_switch(_("写入缓存失败（可能磁盘已满）"))
+        fail_switch(_("写入缓存文件失败（可能磁盘已满）"))
         SHARED.services.open_book._abortOpenAttempt(self)
         return
     end
@@ -358,7 +345,7 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chapters); SHAR
 SHARED.session:set("doc_first", index); SHARED.session:set("doc_last", math.max(index, contig_end))
     SHARED.session:set("doc_path", path)
     Plog.dlog("open_range", "file=%s first=%d last=%d bytes=%s",
-        tostring(path and path:match("[^/\\]+$")), index, contig_end, tostring(wrote))
+        tostring(path and path:match("[^/\\]+$")), index, contig_end, tostring(#html))
     SHARED.session:set("file_last", math.max(index, contig_end))
 SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(path))
     Plog.tlog("open.written", "path=%s src=%s chapters=%d..%d bytes=%d first_len=%d cost_ms=%d",
@@ -370,22 +357,24 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
     if os.getenv("XREAD_AUTOTEST") == "opentime" then
         Autotest.log("opentime: html_written=" .. autotest_now())
     end
-    Timer.after(Timer.key_for(self, "open_chapter.sync_report"), 0.5, function()
-        local book_url = book.bookUrl or book.name
-        local zero = math.max(0, index - 1)
-        Plog.tlogd("sync.submit", "zero=%d via=open", zero)
-        local client, meta_cache = self.client, self.meta_cache
-        local forked = SHARED.services.feedback.spawnNetTask(self, function()
-            guard(function() client:saveBookProgress(book, zero) end)
-            guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
-        end, function()
-            guard(function() if meta_cache:orderDirty() then meta_cache:notifyOrderDirty() end end)
-        end)
-        if not forked then
-            Plog.dlogw("sync_open_report", "skip reason=no_fork chapter=%d", index)
-            guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
-        end
-    end, scope)
+    if not book._xread_empty_catalog then
+        Timer.after(Timer.key_for(self, "open_chapter.sync_report"), 0.5, function()
+            local book_url = book.bookUrl or book.name
+            local zero = math.max(0, index - 1)
+            Plog.tlogd("sync.submit", "zero=%d via=open", zero)
+            local meta_cache = self.meta_cache
+            local function notify_order()
+                guard(function() if meta_cache:orderDirty() then meta_cache:notifyOrderDirty() end end)
+            end
+            local rc = SHARED.services.reader_close
+            if rc and type(rc._commitReadProgress) == "function" then
+                rc._commitReadProgress(self, { upload = true, reason = "open_chapter", after_upload = notify_order })
+            else
+                Plog.dlogw("sync_open_report", "skip reason=no_commit chapter=%d", index)
+                guard(function() meta_cache:updateShelfProgress(book_url, zero, os.time(), chapters) end)
+            end
+        end, scope)
+    end
     local jump_to
     if Autotest.enabled() and not SHARED.session:get("_autotest_jump_done") then
         jump_to = tonumber(os.getenv("XREAD_AUTOTEST_JUMP") or "")

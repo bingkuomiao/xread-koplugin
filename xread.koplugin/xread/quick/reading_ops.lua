@@ -148,9 +148,26 @@ function M.setup(env)
             SHARED.services.feedback.showInfo(self, { title = _("同步失败"), msg = _("当前环境不支持后台同步") })
             return
         end
-        self._reading_sync_pending = true
+        local LC = SHARED.services.lifecycle
+        local book_scope = LC and type(LC.current) == "function" and LC.current("book") or WallClock.book_scope()
+        local open_gen = self._open_gen or 0
+        local task, finished, cleanup_entry
+        local function alive()
+            if book_scope and LC and type(LC.alive) == "function" and not LC.alive(book_scope) then return false end
+            return (self._open_gen or 0) == open_gen
+        end
+        local function detach_cleanup()
+            if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
+                LC.remove_cleanup(cleanup_entry)
+            end
+            cleanup_entry = nil
+        end
         local function finish(ok, why)
+            if finished then return end
+            finished = true
+            detach_cleanup()
             self._reading_sync_pending = nil
+            if not alive() then return end
             if ok then
                 Plog.dlog("sync_manual", "ok chapter=%d", zero)
                 MessageBox.toast(_("进度已同步"), 2)
@@ -164,7 +181,18 @@ function M.setup(env)
                 note = note ~= "" and note or nil,
             })
         end
-        local task, task_err = Backend.clientTask(self, "reading.sync", function(c)
+        if book_scope and LC and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(book_scope, function()
+                cleanup_entry = nil
+                if finished then return end
+                finished = true
+                self._reading_sync_pending = nil
+                if task then guard(function() task.cancel() end) end
+            end)
+        end
+        self._reading_sync_pending = true
+        local task_err
+        task, task_err = Backend.clientTask(self, "reading.sync", function(c)
             local ok, err = Err.safe("net", "reading.sync", nil, function() return c:saveBookProgress(book, zero) end)
             if ok then return { ok = true } end
             return { ok = false, err = tostring(err or "同步失败") }
@@ -173,7 +201,7 @@ function M.setup(env)
                 local why = type(data) == "table" and data.err or err
                 finish(false, tostring(why or "同步失败"))
             end
-        end, { timeout = 15, scope = WallClock.app_scope() })
+        end, { timeout = 15, scope = book_scope or WallClock.app_scope() })
         if not task then
             finish(false, task_err == "unavailable" and _("当前环境不支持后台同步") or tostring(task_err or _("无法启动后台任务")))
             return
@@ -232,29 +260,82 @@ function M.setup(env)
             Plog.dlog("switch_source", "dedupe inflight")
             return
         end
-        self._switch_inflight_key = switch_key
+        local LC = SHARED.services.lifecycle
+        local book_scope = LC and type(LC.current) == "function" and LC.current("book") or WallClock.book_scope()
+        local open_gen = self._open_gen or 0
+        local switch_task, finished, cleanup_entry, watch_key = nil, false, nil, nil
         local function release_switch()
             if self._switch_inflight_key == switch_key then self._switch_inflight_key = nil end
         end
+        local function still_current()
+            if finished then return false end
+            if book_scope and LC and type(LC.alive) == "function" and not LC.alive(book_scope) then return false end
+            if (self._open_gen or 0) ~= open_gen then return false end
+            local cur = SHARED.session:get("book")
+            return type(cur) == "table" and tostring(cur.bookUrl or cur.name or "") == switch_key
+        end
+        local function stop_switch(cancel_task)
+            if finished then return end
+            finished = true
+            if watch_key then WallClock.cancel(watch_key); watch_key = nil end
+            if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
+                LC.remove_cleanup(cleanup_entry)
+            end
+            cleanup_entry = nil
+            if cancel_task and switch_task then guard(function() switch_task.cancel() end) end
+            switch_task = nil
+            release_switch()
+            guard(function() ProgressToast.close_if("switch_source") end)
+        end
+        if book_scope and LC and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(book_scope, function()
+                cleanup_entry = nil
+                if finished then return end
+                finished = true
+                if watch_key then WallClock.cancel(watch_key); watch_key = nil end
+                if switch_task then guard(function() switch_task.cancel() end) end
+                switch_task = nil
+                release_switch()
+                guard(function() ProgressToast.close_if("switch_source") end)
+            end)
+        end
+        self._switch_inflight_key = switch_key
         local cur_title = chapters[index] and (chapters[index].title or chapters[index].name) or nil
-        local function finish_progress() guard(function() ProgressToast.close() end) end
+        local function finish_progress() guard(function() ProgressToast.close_if("switch_source") end) end
         SHARED.services.backend.runQuiet(self, function()
             local function run_search(ok_login)
-                if not ok_login then finish_progress(); release_switch() return end
+                if finished or not still_current() then stop_switch(true) return end
+                if not ok_login then stop_switch(false) return end
                 guard(function()
-                    ProgressToast.show(_("正在切换书源 1/5"), { title = _("切换书源"), activity = _("切换中"), buttons = true, only_cancel = true, ack = true })
+                    ProgressToast.show(_("正在切换书源 1/5"), { title = _("切换书源"), activity = _("切换中"),
+                        buttons = true, only_cancel = true, ack = true, key = "switch_source",
+                        on_close = function()
+                            if not finished then
+                                if switch_task then guard(function() switch_task.cancel() end) end
+                                stop_switch(false)
+                            end
+                        end })
                 end)
-                local task, finished = nil, false
-                local function done_toast() if finished then return end finished = true; finish_progress(); release_switch() end
+                local function done_toast() stop_switch(false) end
                 local function watch_cancel()
+                    watch_key = nil
                     if finished then return end
-                    if ProgressToast.aborted() then if task then task.cancel() end; done_toast() return end
-                    WallClock.fire("switch", 0.15, watch_cancel, WallClock.app_scope())
+                    if not still_current() or not ProgressToast.owned_by("switch_source") then
+                        stop_switch(true)
+                        return
+                    end
+                    if ProgressToast.aborted_for("switch_source") then
+                        stop_switch(true)
+                        return
+                    end
+                    watch_key = WallClock.after(WallClock.key_for(self, "switch_source.cancel_watch"), 0.15,
+                        watch_cancel, WallClock.app_scope())
                 end
                 watch_cancel()
+                if finished then return end
                 local cursor = SHARED.session:get("source_cursor") and SHARED.session:get("source_cursor")[book.bookUrl]
                 local book_name, book_url, cur_origin = tostring(book.name or ""), tostring(book.bookUrl or ""), tostring(book.origin or "")
-                task = SHARED.services.backend.clientTask(self, "quick.switch", function(c, report)
+                switch_task = SHARED.services.backend.clientTask(self, "quick.switch", function(c, report)
                     local sources = c:getBookSources()
                     if type(sources) ~= "table" then return nil, "获取书源失败" end
                     local list = {}
@@ -303,7 +384,9 @@ function M.setup(env)
                     return { found = true, pos = pos, tried = tried, found_book = found_book, found_source = found_source,
                         new_chapters = new_chapters, new_index = new_index, ok_save = ok_save, replaced = replaced }
                 end, function(ok_s, data, err)
+                    switch_task = nil
                     if finished then return end
+                    if not still_current() then stop_switch(false) return end
                     done_toast()
                     if not ok_s then
                         if err ~= "已取消" then SHARED.services.feedback.showInfo(self, tostring(err or _("获取书源失败"))) end
@@ -338,15 +421,20 @@ function M.setup(env)
                             tostring(data.found_source and data.found_source.bookSourceUrl or ""))
                     end
                     SHARED.services.open_chapter.openAtChapter(self, found_book, new_chapters, new_index)
-                end, { timeout = 70, rollout = "switch", scope = WallClock.app_scope(), on_progress = function(done, total, _label)
-                    if not finished then guard(function()
+                end, { timeout = 70, rollout = "switch", scope = book_scope or WallClock.app_scope(), on_progress = function(done, total, _label)
+                    if not finished and ProgressToast.owned_by("switch_source") then guard(function()
                         ProgressToast.update(T(_("正在切换书源 %1/%2"), tostring(done), tostring(total)))
                     end) end
                 end })
-                if not task then finish_progress(); release_switch(); SHARED.services.feedback.showInfo(self, _("获取书源失败")) end
+                if not switch_task then
+                    stop_switch(false)
+                    SHARED.services.feedback.showInfo(self, _("获取书源失败"))
+                end
             end
             if SHARED.services.backend.ensureLoginAsync then
-                SHARED.services.backend.ensureLoginAsync(self, run_search)
+                SHARED.services.backend.ensureLoginAsync(self, run_search, {
+                    scope = book_scope, on_cancel = function() stop_switch(false) end,
+                })
             else
                 run_search(SHARED.services.backend.ensureLogin(self))
             end

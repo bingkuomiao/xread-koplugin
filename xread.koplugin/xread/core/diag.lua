@@ -187,18 +187,31 @@ function Diag.copyCrashLog(plugin)
     fin:close()
     return dst, total
 end
-local SECRET_PATTERNS = {
-    { '(%["?token"?%]%s*=%s*")[^"]*"', '%1***"' },
-    { '(%["?password"?%]%s*=%s*")[^"]*"', '%1***"' },
-    { '(%["?access_token"?%]%s*=%s*")[^"]*"', '%1***"' },
+local SECRET_KEYS = {
+    password = true, passwd = true, token = true, accesstoken = true, refreshtoken = true,
+    securekey = true, userns = true, diaguploadauth = true, authorization = true,
+    cookie = true, cookies = true, secret = true, address = true, backendaddress = true,
+    diaguploadurl = true,
 }
+local function is_secret_key(key)
+    local k = tostring(key or ""):lower():gsub("[^%w]", "")
+    if SECRET_KEYS[k] then return true end
+    return k:find("token", 1, true) ~= nil or k:find("password", 1, true) ~= nil
+        or k:find("securekey", 1, true) ~= nil or k:find("authorization", 1, true) ~= nil
+        or k:find("cookie", 1, true) ~= nil or k:find("uploadauth", 1, true) ~= nil
+end
 local function maskSettings(text)
     if type(text) ~= "string" then return "" end
-    for _, p in ipairs(SECRET_PATTERNS) do
-        text = text:gsub(p[1], p[2])
+    local function mask_pair(prefix, key, value)
+        if is_secret_key(key) then return prefix .. '***"' end
+        return prefix .. value .. '"'
     end
+    text = text:gsub('(%[%s*"([^"]+)"%s*%]%s*=%s*")([^"]*)"', mask_pair)
+    text = text:gsub('(%[%s*([%a_][%w_]*)%s*%]%s*=%s*")([^"]*)"', mask_pair)
+    text = text:gsub('(%f[%w_]([%a_][%w_]*)%s*=%s*")([^"]*)"', mask_pair)
     return text
 end
+Diag._maskSettings = maskSettings
 local function settingsText()
     local dir = dep("datastorage"):getSettingsDir()
     local p = dir .. "/xread.lua"
