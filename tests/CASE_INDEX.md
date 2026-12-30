@@ -355,3 +355,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 360_08142_comic_fast_open | 0.8.142 漫画快速打开成功不被取消/封面管线 guard/图片HTML拦截 | 静态+luajit | 成功收口走 _finishOpenAttempt、失败走 _abortOpenAttempt；MIN_BYTES 256 与 identityOk 空白归一；cover_pipeline 用 Safe.safe；图片下载拒绝 HTML | <5s |
 | 361_08143_row_press_force_repaint | 0.8.143 更多设置行/关于本机检查更新按压黑底白字立即上屏 | 静态+luajit | MoreRow/ParamRow 按下瞬间 forceRePaint 防止被后续关闭或弹窗刷新吞掉；五个更多入口齐全 | <5s |
 | 362_08144_flow_review_fixes | 0.8.144 代码流程审查修复契约 | 静态+luajit | 取消登录不弹失败卡；章节打开超时立即收口进度卡与在途键；整本缓存防重入并保证异常回收；导出异常关 task；封面轮询 20s 超时；漫画放弃旧进程清在途记录 | <5s |
+| 363_08145_flow_review_round2 | 0.8.145 流程复查修复契约 | 静态+luajit | 搜索失败提前 return 不叠「没有找到」空态弹窗；加入书架 clientTask 启动失败关闭进度卡并提示失败；成功后合并本地书架缓存 | <5s |

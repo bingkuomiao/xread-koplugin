@@ -342,8 +342,12 @@ function M.setup(env)
                                 return { items = out, total = #list }
                             end, function(ok_s, data, err)
                                 if finished then return end
-                                if not ok_s and err == "已取消" then finish_search() return end; finish_search(not ok_s and (T(_("搜索失败：%1"), tostring(err or _("请稍后重试")))) or nil)
-                                local found = ok_s and type(data) == "table" and data.items or {}
+                                if not ok_s then
+                                    if err == "已取消" then finish_search() else finish_search(T(_("搜索失败：%1"), tostring(err or _("请稍后重试")))) end
+                                    return
+                                end
+                                finish_search()
+                                local found = type(data) == "table" and data.items or {}
                                 Timer.next_tick(function()
                                     if #found == 0 then
                                         local ok_e, Empty = Err.safe("misc", "home.empty.load", nil, require, "xread.uikit.empty_state")
@@ -363,24 +367,23 @@ function M.setup(env)
                                             label = tostring(r.name or "?") .. "　" .. tostring(r.author or ""),
                                             callback = function()
                                                 ProgressToast.show(_("正在加入书架…"), { title = _("加入书架"), activity = _("保存中"), ack = true })
-                                                SHARED.services.backend.clientTask(self, "home.add", function(c)
-                                                    return c:batchBooks({ r }, "upsert")
-                                                end, function(ok_save, _data, save_err)
-                                                    Safe.safe(function() ProgressToast.close() end); if not ok_save then
-                                                        SHARED.services.feedback.showInfo(self, _("加入书架失败") .. (save_err and ("：" .. tostring(save_err)) or ""))
-                                                        return
-                                                    end
+                                                local function finish_add(ok_save, _data, save_err)
+                                                    Safe.safe(function() ProgressToast.close() end)
+                                                    if not ok_save then return SHARED.services.feedback.showInfo(self, _("加入书架失败") .. (save_err and ("：" .. tostring(save_err)) or "")) end
                                                     Safe.safe(function() self.meta_cache:clearShelf() end)
                                                     fetchShelfAsync(self, function(ok_shelf, books)
                                                         if ok_shelf and type(books) == "table" and #books > 0 then
                                                             Safe.safe(function()
-                                                                local local_books = self.meta_cache:getShelf(nil) or {}
-                                                                self.meta_cache:putShelf(self.meta_cache:mergeShelf(books, local_books) or books)
+                                                                self.meta_cache:putShelf(self.meta_cache:mergeShelf(books, self.meta_cache:getShelf(nil) or {}) or books)
                                                                 api.refreshHomeIfOpen(self)
                                                             end)
                                                         end
                                                     end)
-                                                end, { timeout = 20 })
+                                                end
+                                                local task_add, add_err = SHARED.services.backend.clientTask(self, "home.add", function(c)
+                                                    return c:batchBooks({ r }, "upsert")
+                                                end, finish_add, { timeout = 20 })
+                                                if not task_add and add_err ~= "unavailable" then finish_add(false, nil, add_err or "无法启动后台任务") end
                                             end,
                                         }
                                     end
