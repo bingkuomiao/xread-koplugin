@@ -272,10 +272,8 @@ api.openBook = function(self, book, opts)
     end
     local L = D.Lifecycle
     if self._opening_book then
+        -- 关闭旧 book scope 只移除旧开书登录等待方，不取消共享登录任务；新请求可复用同一登录。
         L.close_key("book", "open_book_replace")
-        guard(function()
-            if SHARED.services.backend.cancelLogin then SHARED.services.backend.cancelLogin(self) end
-        end)
         self._opening_book, self._open_cloud_gate = false, nil
         guard(function() ProgressToast.close_if("open_book") end)
     end

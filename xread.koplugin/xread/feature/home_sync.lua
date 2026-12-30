@@ -1,12 +1,12 @@
 local logger = require("logger"); local _ = require("gettext"); local T = require("ffi/util").template
 local M = {}
-local Safe, Err, Autotest, Subproc, Json, ProgressToast, MessageBox, Repaint, WallClock, SHARED
+local Safe, Err, Autotest, Subproc, Json, ProgressToast, MessageBox, Repaint, WallClock, SHARED, LocalUtil
 function M.setup(deps)
     deps = deps or {}; Safe, Err, Autotest, Subproc, Json = deps.Safe, deps.Err, deps.Autotest, deps.Subproc, deps.Json
-    ProgressToast, MessageBox, Repaint, WallClock, SHARED = deps.ProgressToast, deps.MessageBox, deps.Repaint, deps.WallClock, deps.SHARED; return M
+    ProgressToast, MessageBox, Repaint, WallClock, SHARED, LocalUtil = deps.ProgressToast, deps.MessageBox, deps.Repaint, deps.WallClock, deps.SHARED, deps.LocalUtil; return M
 end
-local function norm_time(v) v = tonumber(v) or 0; return (v > 0 and v < 1e12) and v * 1000 or v end
-local function now_ms() return os.time() * 1000 end
+local function norm_time(v) return LocalUtil.toMillis(v) end
+local function now_ms() return LocalUtil.nowMs() end
 local function home_scope()
     local LC = SHARED and SHARED.services and SHARED.services.lifecycle; if not LC or type(LC.current) ~= "function" then return nil end
     local scope = LC.current("home"); if scope and (type(LC.alive) ~= "function" or LC.alive(scope)) then return scope, LC end

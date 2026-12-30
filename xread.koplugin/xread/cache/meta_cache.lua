@@ -144,6 +144,29 @@ function MetaCache:applyServerProgress(book_url, p)
             if tonumber(p.durChapterTime) then b.durChapterTime = XUtil.normTime(p.durChapterTime) end
             if p.durChapterTitle then b.durChapterTitle = p.durChapterTitle end
             if p.progressClientId then b.progressClientId = p.progressClientId end
+            local dur = tonumber(b.durChapterIndex)
+            if dur then
+                local chapters = nil
+                Safe.safe(function() chapters = self:getChapters(b) end)
+                if type(chapters) == "table" and #chapters > 0 then
+                    local zero = math.max(0, math.min(dur, #chapters - 1))
+                    local no, tot = ChapterNo.posFromDur(chapters, zero,
+                        tonumber(p.chapterTotalNo) or tonumber(p.totalChapterNum)
+                        or tonumber(b.chapterTotalNo) or tonumber(b.totalChapterNum) or 0)
+                    if no and no > 0 then b.durChapterNo, b.durChapterNoAt = no, zero end
+                    if tot and tot > 0 then b.chapterTotalNo = tot end
+                else
+                    if tonumber(p.durChapterNo) and tonumber(p.durChapterNo) > 0 then
+                        b.durChapterNo = tonumber(p.durChapterNo)
+                        b.durChapterNoAt = tonumber(p.durChapterNoAt) or dur
+                    else
+                        b.durChapterNo, b.durChapterNoAt = nil, nil
+                    end
+                    local total_no = tonumber(p.chapterTotalNo) or tonumber(p.totalChapterNum)
+                    if total_no and total_no > 0 then b.chapterTotalNo = total_no end
+                end
+                if tonumber(p.totalChapterNum) then b.totalChapterNum = tonumber(p.totalChapterNum) end
+            end
             local moved = i > 1
             if moved then
                 table.insert(d.books, 1, table.remove(d.books, i))

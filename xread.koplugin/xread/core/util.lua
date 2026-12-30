@@ -139,10 +139,29 @@ function M.resolveReadableIndex(chapters, index, dir)
     end
     return nil
 end
-function M.normTime(v)
+--- 统一秒/毫秒时间戳口径：<1e12 视为秒并转毫秒；<=0 保持 0。
+function M.toMillis(v)
     v = tonumber(v) or 0
     if v > 0 and v < 1e12 then v = v * 1000 end
     return v
+end
+function M.toSeconds(v)
+    local ms = M.toMillis(v)
+    return ms > 0 and math.floor(ms / 1000) or 0
+end
+function M.normTime(v)
+    return M.toMillis(v)
+end
+--- 阅读时间统一格式化；today_prefix 由调用方传入 gettext 文案。
+function M.formatReadingTime(v, now_sec, today_prefix)
+    local sec = M.toSeconds(v)
+    if sec <= 0 then return "" end
+    local now = tonumber(now_sec) or os.time()
+    local hour = os.date("%H:%M", sec)
+    if os.date("%Y%m%d", sec) == os.date("%Y%m%d", now) then
+        return tostring(today_prefix or "今天 ") .. hour
+    end
+    return os.date("%m月%d日 ", sec) .. hour
 end
 function M.nowMs()
     return os.time() * 1000

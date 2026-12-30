@@ -56,12 +56,23 @@ function api._bgFetchChapters(self, book, delay, refresh)
         local backoff_key = tostring((book and (book.bookUrl or book.name)) or "")
         local backoff = SHARED.runtime:get("bg_dir_fail") or {}
         SHARED.runtime:set("bg_dir_fail", backoff)
+        -- fork 子进程修改的 Lua 表不会回写父进程；用元数据目录里的失败标记
+        -- 把退避截止时间带回父进程，避免封面/目录失败后本会话反复重 fork。
+        local fail_marker = BOOK_DIR .. "/meta/.bgdir_fail_" .. D.XUtil.hash64(backoff_key)
+        local mf = io.open(fail_marker, "r")
+        if mf then
+            local until_ts = tonumber((mf:read("*a") or ""):match("%d+")) or 0
+            mf:close()
+            if until_ts > os.time() then backoff[backoff_key] = until_ts
+            else Safe.probe(os.remove, fail_marker) end
+        end
         if (backoff[backoff_key] or 0) > os.time() then
             Plog.dlogd("prefetch_dir", "skip book=%s reason=backoff", tostring(book and book.name))
             return
         end
         local client, cache = self.client, self.meta_cache
         local b = book
+        Safe.probe(os.remove, fail_marker)
         Perf.begin("prefetch_fork")
         local ok_fork, pid = Safe.safe(ffiutil.runInSubProcess, function()
             -- 后台预取是「错峰补数据」，失败属正常（后端抖动/换源挂掉），
@@ -69,10 +80,21 @@ function api._bgFetchChapters(self, book, delay, refresh)
             local ok, chapters = Err.probe("misc", "prefetch_dir.get", function()
                 return client:getChapterList(b, { refresh = refresh })
             end)
-            if ok and type(chapters) == "table" and #chapters > 0 then
-                guard(function() cache:putChapters(b, chapters) end)
-            else
-                backoff[backoff_key] = os.time() + 300
+            local saved = ok and type(chapters) == "table" and #chapters > 0
+            if saved then
+                local ok_put = Err.probe("misc", "prefetch_dir.put", function()
+                    cache:putChapters(b, chapters)
+                end)
+                saved = ok_put == true
+            end
+            if not saved then
+                local until_ts = os.time() + 300
+                if LocalUtil.writeAtomicFile then
+                    LocalUtil.writeAtomicFile(fail_marker, tostring(until_ts))
+                else
+                    local f = io.open(fail_marker, "w")
+                    if f then f:write(tostring(until_ts)); f:close() end
+                end
                 Plog.dlogw("prefetch_dir", "fail book=%s backoff=300s",
                     tostring(b and b.name))
             end
@@ -99,6 +121,12 @@ function api._bgFetchChapters(self, book, delay, refresh)
         Poll.every(0.3, function()
             Perf.phase("prefetch_poll")
             if not ffiutil.isSubProcessDone(pid, false) then return true end
+            local mf = io.open(fail_marker, "r")
+            if mf then
+                local until_ts = tonumber((mf:read("*a") or ""):match("%d+")) or 0
+                mf:close()
+                if until_ts > os.time() then backoff[backoff_key] = until_ts end
+            end
             if entry then
                 local e = entry
                 entry = nil

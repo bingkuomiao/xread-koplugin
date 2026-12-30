@@ -100,6 +100,7 @@ local HS = require("xread.feature.home_sync").setup{
     Safe=Safe, Err=Err, Autotest={ enabled=function() return false end, log=function() end },
     Subproc=Subproc, Json={ encode=function() return "{}" end, decode=function() return {} end },
     ProgressToast=ProgressToast, MessageBox={}, Repaint={}, WallClock={ now=function() return os.time() end }, SHARED=SHARED,
+    LocalUtil=require("xread.core.util"),
 }
 SHARED.services.backend.currentAuthEpoch = function() return 1 end
 SHARED.services.backend.isAuthEpoch = function(_, ep) return ep == 1 end

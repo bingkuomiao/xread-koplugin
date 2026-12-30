@@ -29,7 +29,7 @@ assert "local scope, LC = task_scope()" in hs, "静默排序未使用统一 scop
 assert "if LC and not scope then return end" in hs, "无可用 scope 时静默排序仍置运行标记"
 assert "tick(function() finish(false, \"无法启动登录进程\")" in hs and "lifecycle.app()" not in hs, "登录 fork 失败分支仍引用未定义 lifecycle"
 
-ela = bk[bk.index("function api.ensureLoginAsync"):bk.index("function api.cancelLogin")]
+ela = bk[bk.index("local function ensure_login_async"):bk.index("function api.cancelLogin")]
 assert "login_async(self, address, user, pass," in ela and "on_scope_cancel = cancel_pending" in ela, \
     "异步登录未把 scope 与取消通知传给登录子进程"
 assert "local function cancel_pending()" in ela and 'Safe.safe(fn, false, "已取消登录")' in ela, \
@@ -88,6 +88,7 @@ local HS = require("xread.feature.home_sync").setup{
     Subproc=Subproc, Json={ encode=function() return "{}" end, decode=function() return {} end },
     ProgressToast={ show=function() end, update=function() end, close=function() end },
     MessageBox={}, Repaint={}, WallClock={ now=function() return os.time() end }, SHARED=SHARED,
+    LocalUtil=require("xread.core.util"),
 }
 SHARED.services.backend.currentAuthEpoch = function() return 1 end
 SHARED.services.backend.isAuthEpoch = function(_, ep) return ep == 1 end

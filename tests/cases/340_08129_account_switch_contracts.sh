@@ -31,7 +31,7 @@ assert "self._auth_invalid = true" in sync and "self._auth_invalid = nil" in syn
 assert "api.clearBackendDown(self)" in sync and sync.index("api.clearBackendDown(self)") < sync.index("api.pushConnStatus(self, true)"), "登录成功未清后端冷却"
 assert "api.pushConnStatus(self, nil)" in sync and "self._auth_switching" in sync, "切号开始未保持连接中状态"
 
-ela = bk[bk.index("function api.ensureLoginAsync"):bk.index("function api.cancelLogin")]
+ela = bk[bk.index("local function ensure_login_async"):bk.index("function api.cancelLogin")]
 assert "local auth_seq = tonumber(self._auth_seq) or 0" in ela, "异步登录未捕获凭据代次"
 assert "(tonumber(self._auth_seq) or 0) ~= auth_seq" in ela, "旧异步登录完成未校验代次"
 

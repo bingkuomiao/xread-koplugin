@@ -131,7 +131,7 @@ end
 -- 避免 feature 拿到 nil 之后在运行期才崩（少注入依赖是最隐蔽的装配事故）。
 local FEATURE_SPECS = {
     { name = "feature_home", module = "xread.feature.feature_home",
-      deps = { "XRead", "SHARED", "BackendProbe", "Ctx" } },
+      deps = { "XRead", "SHARED", "BackendProbe", "Ctx", "LocalUtil" } },
     { name = "feature_font", module = "xread.feature.feature_font",
       deps = { "XRead", "SHARED" } },
     { name = "feature_quick_actions", module = "xread.feature.feature_quick_actions",

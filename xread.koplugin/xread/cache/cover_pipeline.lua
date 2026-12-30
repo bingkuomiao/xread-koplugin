@@ -271,14 +271,10 @@ end
 function api._stopCoverRetryLoop(self)
     self._cover_retry_generation = (self._cover_retry_generation or 0) + 1
     self._cover_retry_fetching = false
-    Safe.safe(function() Timer.cancel_contains("cover.") end)
-    if type(self._cover_pids) == "table" then
-        for pid in pairs(self._cover_pids) do
-            Safe.safe(function() ffiutil.terminateSubProcess(pid) end)
-            Safe.safe(function() ffiutil.isSubProcessDone(pid, false) end)
-        end
-        self._cover_pids = {}
-    end
+    -- 只停本轮重试定时器；不能 cancel_contains("cover.")/杀掉 _cover_pids：
+    -- 那会误杀封面队列与正在下载的封面，超时回调还会 markFailed 写 3 分钟冷却。
+    Safe.safe(function() Timer.cancel(Timer.key_for(self, "cover.round")) end)
+    Safe.safe(function() Timer.cancel(Timer.key_for(self, "cover.next")) end)
     self._cover_retry_task = nil
 end
 end

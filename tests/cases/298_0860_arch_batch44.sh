@@ -112,6 +112,7 @@ local HS = require("xread.feature.home_sync").setup{
     Subproc = Subproc, Json = { encode=function() return "{}" end, decode=function() return {} end },
     ProgressToast = ProgressToast, MessageBox = {}, Repaint = {}, WallClock = { now=function() return os.time() end },
     SHARED = SHARED,
+    LocalUtil = require("xread.core.util"),
 }
 SHARED.services.backend.withBackend = function(_, fn) fn(); return true end
 SHARED.services.backend.ensureLogin = function() return true end

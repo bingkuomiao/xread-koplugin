@@ -23,7 +23,7 @@ local HOME_REBUILD_MIN_INTERVAL = 0.6
 function M.setup(env)
     local XRead = env.XRead; local _watchMenuCloseRepaint; local SHARED = env.SHARED; local api = SHARED.services.home or {}; SHARED.services.home = api
     -- 近期书统一通过 meta_cache:pickRecent 选择，feature_home 不自行比较 durChapterTime。
-    local HomeSync = require("xread.feature.home_sync").setup{ SHARED = SHARED, Safe = Safe, Err = Err, Autotest = Autotest, Subproc = Subproc, Json = Json, ProgressToast = ProgressToast, MessageBox = MessageBox, Repaint = Repaint, WallClock = WallClock }
+    local HomeSync = require("xread.feature.home_sync").setup{ SHARED = SHARED, Safe = Safe, Err = Err, Autotest = Autotest, Subproc = Subproc, Json = Json, ProgressToast = ProgressToast, MessageBox = MessageBox, Repaint = Repaint, WallClock = WallClock, LocalUtil = env.LocalUtil }
     -- 首页 Hero 封面异步补全由 home_screen 统一调用 SHARED.services.cover._fetchCoverAsync(self, ...) 触发。
     function api.heroInfo(self, hero_book, cover_paths) return HeroInfo.build(self, hero_book, cover_paths, SHARED) end
     SHARED.hooks:register("scheduleSilentOrderSync", "feature_home", function(plugin, delay) HomeSync.scheduleSilentOrderSync(plugin, delay) end)

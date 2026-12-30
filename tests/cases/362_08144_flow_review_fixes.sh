@@ -20,8 +20,9 @@ assert fin.count('SHARED.services.feedback.showInfo(self, { title = _("登录失
 assert '\n            SHARED.services.feedback.showInfo(self, { title = _("登录失败")' not in fin, \
     "取消登录仍会弹登录失败提示"
 show_i = fin.index('SHARED.services.feedback.showInfo(self, { title = _("登录失败")')
-if_end = fin.index("        end\n    end", show_i)
-assert show_i < if_end, "登录失败提示未收进 if not cancelled 分支"
+if_pos = fin.rfind("if not cancelled then", 0, show_i)
+assert if_pos >= 0 and "\n            end" not in fin[if_pos:show_i] and "\n        end" not in fin[if_pos:show_i], \
+    "登录失败提示未收进 if not cancelled 分支"
 assert fin.index("for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end") < show_i, \
     "登录失败卡会先于等待卡关闭"
 

@@ -635,5 +635,9 @@ M.restoreEndPopup = restoreEndPopup
 M.hotReload = hotReload
 M.autotest_now = autotest_now
 M.now_ms = now_ms
+M.toMillis = XUtil.toMillis
+M.toSeconds = XUtil.toSeconds
+M.nowMs = XUtil.nowMs
+M.formatReadingTime = XUtil.formatReadingTime
 M.zhText = zhText
 return M

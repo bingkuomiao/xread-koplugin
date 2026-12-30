@@ -1,7 +1,7 @@
 #!/bin/bash
 # TC-346 0.8.133：P1 #8 开书 scope 收口
 # ① _cancelOpenBook 关闭 book scope，登录失败/探活失败/取消开书不再遗留旧 scope；
-# ② 切换另一本书关闭旧 book scope 时先取消旧登录，避免 _login_running/pending 阻塞新开书。
+# ② 切换另一本书关闭旧 book scope 时只移除旧登录等待方，不取消共享登录任务（0.8.148 起）
 CASE_ID="346_08133_review_p1_open_scope"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -22,9 +22,8 @@ assert cancel.index("self._opening_book_key = nil") < cancel.index('L.close_key(
     "取消开书标志清理顺序被破坏"
 branch = ob[ob.index("if self._opening_book then"):ob.index("api._settlePreviousBook(self, book)")]
 assert 'L.close_key("book", "open_book_replace")' in branch, "切换书未关闭旧 book scope"
-assert "SHARED.services.backend.cancelLogin(self)" in branch, "切换书未取消旧登录"
-assert branch.index('L.close_key("book", "open_book_replace")') < branch.index("SHARED.services.backend.cancelLogin(self)"), \
-    "切换书应先关旧 scope 再取消旧登录"
+assert "SHARED.services.backend.cancelLogin(self)" not in branch, \
+    "切换书不应全局取消共享登录，只应关闭旧等待方 scope"
 assert "api._cancelOpenBook = function(self)\n    self._opening_book = false\n    self._opening_book_key = nil" in ob, \
     "既有取消开书契约被破坏"
 

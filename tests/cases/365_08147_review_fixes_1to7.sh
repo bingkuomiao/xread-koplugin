@@ -62,16 +62,13 @@ for token in ("local done_seen = false", "local child_exited = false",
     assert token in dseg, "整书下载轮询缺少子进程退出检测: " + token
 assert "reapSubProcess(pid, user_aborted or timed_out)" in dl, "整书下载未按超时/异常收口子进程"
 
-# 4) Hero 阅读时间毫秒归一化后再传 os.date
+# 4) Hero 阅读时间统一走 LocalUtil.formatReadingTime（秒/毫秒归一化在 util 内）
 hi = read("home/hero_info")
 assert "local read_time = tonumber(hero_book.durChapterTime) or 0" in hi
-assert "local read_sec = read_time > 0 and math.floor(read_time / (read_time >= 1e12 and 1000 or 1)) or 0" in hi, \
-    "Hero 缺少毫秒/秒归一化"
-for line in ('if read_sec > 0 then', 'local hour = os.date("%H:%M", read_sec)',
-             'os.date("%Y%m%d", read_sec) == today', 'os.date("%m月%d日 ", read_sec)'):
-    assert line in hi, "Hero os.date 仍使用未归一化时间: " + line
-assert 'os.date("%H:%M", read_time)' not in hi and 'os.date("%Y%m%d", read_time)' not in hi, \
-    "Hero 仍有把毫秒直接传给 os.date 的路径"
+assert "local when_text = LocalUtil.formatReadingTime(read_time, os.time(), _(\"今天 \"))" in hi, \
+    "Hero 未走统一阅读时间格式化入口"
+assert 'os.date(' not in hi, "Hero 仍直接调用 os.date，时间单位口径未统一"
+assert "if when_text ~= \"\" then" in hi and "hero.when_text = when_text" in hi
 
 # 5) 云进度缓存按账号/代次/地址隔离，失效时终止并清理 pending
 ob = read("session/open_book")

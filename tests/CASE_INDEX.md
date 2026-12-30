@@ -358,3 +358,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 363_08145_flow_review_round2 | 0.8.145 流程复查修复契约 | 静态+luajit | 搜索失败提前 return 不叠「没有找到」空态弹窗；加入书架 clientTask 启动失败关闭进度卡并提示失败；成功后合并本地书架缓存 | <5s |
 | 364_08146_home_return_no_flash | 0.8.146 日间返回首页 5 秒书架闪刷修复 | 静态+luajit | refreshHomeInPlace 传 skip_section_clean；skip 分支取消 home.clean 延迟任务且只 ui 局部刷新；普通页签切换仍保留延迟 full 补刷 | <5s |
 | 365_08147_review_fixes_1to7 | 0.8.147 审查问题 1-7 修复契约 | 静态+luajit | 首页同首书按进度签名判 stale；简繁重写原子写并按章内相对页恢复且同步 doc_first/doc_last；整本缓存/整书下载检测子进程退出并收口；Hero 毫秒归一；云进度按账号代次隔离；切号失败清旧书架；本地无时间戳不覆盖云端较新进度 | <5s |
+| 366_08148_review_fixes_8to15 | 0.8.148 审查问题 8-15 修复契约 | 静态+luajit | 并发登录等待方独立 scope/取消回调与独立登录任务 scope；目录预取 fork 失败标记回写父进程退避；withBackend 探活校验地址/连接代次与提示框归属；停止封面重试不误杀普通封面任务；applyServerProgress 同步派生章号；时间工具统一到 XUtil 并移除 Hero 直调 os.date | <5s |

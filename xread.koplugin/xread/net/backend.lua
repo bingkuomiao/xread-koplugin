@@ -76,6 +76,198 @@ local function detach_switching_cleanup(self, expected_seq, shared)
     local LC = shared and shared.services and shared.services.lifecycle
     if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(entry) end
 end
+local function login_lifecycle(shared)
+    local LC = shared and shared.services and shared.services.lifecycle
+    if not LC then LC = package.loaded["xread.core.lifecycle"] end
+    return LC
+end
+local function cleanup_login_waiters(shared, self, list, cancelled, call_on_cancel, reason)
+    local metas = self._login_waiter_meta
+    for _i, fn in ipairs(list or {}) do
+        local meta = metas and metas[fn]
+        if meta then
+            if meta.cleanup then
+                local LC = login_lifecycle(shared)
+                if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(meta.cleanup) end
+                meta.cleanup = nil
+            end
+            if cancelled then meta.cancelled = true end
+            if call_on_cancel and type(meta.on_cancel) == "function" then
+                Safe.safe(meta.on_cancel, reason or "cancelled")
+            end
+            if metas then metas[fn] = nil end
+        end
+    end
+end
+local function ensure_login_async(api, ctx, self, on_done, opts)
+    opts = opts or {}
+    local LC = login_lifecycle(ctx.SHARED)
+    local caller_scope, scope_explicit
+    if LC and type(LC.resolve) == "function" then
+        if opts.scope ~= nil then
+            caller_scope, scope_explicit = LC.resolve(opts.scope), true
+        else
+            local current = type(LC.current) == "function"
+                and (LC.current("home") or LC.current("book")) or nil
+            caller_scope = current or (type(LC.app) == "function" and LC.app()) or nil
+        end
+    end
+    if scope_explicit and not caller_scope then
+        if type(on_done) == "function" then Safe.safe(on_done, false, "已取消登录") end
+        return false
+    end
+    local waiter = { cancelled = false, on_cancel = opts.on_cancel }
+    local cb = function(...) if waiter.cancelled then return end; if type(on_done) == "function" then Safe.safe(on_done, ...) end end
+    local auth_seq = tonumber(self._auth_seq) or 0
+    local user = tostring(ctx.SHARED.services.settings_log.getSetting(self, "username", "") or "")
+    local pass = tostring(ctx.SHARED.services.settings_log.getSetting(self, "password", "") or "")
+    local address = tostring(ctx.SHARED.services.settings_log.getSetting(self, "address", "") or "")
+    local token_valid = self.client.accessToken ~= nil
+        and self._token_addr == address and self._token_user == user
+    self.client.username = user
+    self.client.password = pass
+    if token_valid then cb(true) return true end
+    if self.client.accessToken ~= nil then
+        self.client.accessToken, self.client.secureKey, self.client.userNS = nil, nil, nil
+        Safe.safe(function() api._clearAuthState(self) end)
+    end
+    if user == "" or pass == "" then
+        cb(false, _("请先在菜单中填写后端地址与账号密码"))
+        ctx.SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
+        return false
+    end
+    self.client.address = address
+    self._login_pending = self._login_pending or {}
+    self._login_waiter_meta = self._login_waiter_meta or {}
+    self._login_waiter_meta[cb] = waiter
+    if caller_scope and LC and type(LC.add_cleanup) == "function" then
+        waiter.cleanup = LC.add_cleanup(caller_scope, function()
+            waiter.cleanup = nil
+            waiter.cancelled = true
+            if self._login_waiter_meta then self._login_waiter_meta[cb] = nil end
+            local list = self._login_pending or {}
+            for i = #list, 1, -1 do if list[i] == cb then table.remove(list, i) end end
+            if type(waiter.on_cancel) == "function" then Safe.safe(waiter.on_cancel, "scope_cancelled") end
+        end)
+    end
+    self._login_pending[#self._login_pending + 1] = cb
+    if self._login_running then return true end
+    self._login_running = true
+    self._login_seq = (tonumber(self._login_seq) or 0) + 1
+    local login_seq = self._login_seq
+    if not api.asyncEnabled("login") then
+        local list = self._login_pending or {}
+        self._login_pending = {}
+        local ok2 = api.ensureLogin(self)
+        self._login_running = false
+        cleanup_login_waiters(ctx.SHARED, self, list, false, false)
+        for _i, fn in ipairs(list) do Safe.safe(fn, ok2) end
+        return ok2
+    end
+    local app_scope = LC and ((type(LC.app) == "function" and LC.app())
+        or (type(LC.current) == "function" and LC.current("app"))) or nil
+    local login_scope
+    if LC and app_scope and type(LC.task) == "function" then
+        login_scope = LC.task("backend.login." .. tostring(login_seq), app_scope)
+    end
+    if not login_scope then login_scope = app_scope or opts.scope end
+    local login_scope_closed = false
+    local function close_login_scope()
+        if login_scope_closed then return end
+        login_scope_closed = true
+        local s = login_scope
+        login_scope = nil
+        if LC and s and type(LC.close) == "function"
+            and (type(LC.alive) ~= "function" or LC.alive(s)) then
+            LC.close(s, "login_done")
+        end
+    end
+    local function finish(ok, data_or_err)
+        if self._login_seq ~= login_seq then return end
+        if (tonumber(self._auth_seq) or 0) ~= auth_seq then
+            self._login_running = false
+            self._login_cancel = nil
+            local stale_list = self._login_pending or {}
+            self._login_pending = {}
+            cleanup_login_waiters(ctx.SHARED, self, stale_list, false, false)
+            for _i, fn in ipairs(stale_list) do Safe.safe(fn, false, "登录已取消：凭据已变更") end
+            close_login_scope()
+            return
+        end
+        self._login_running = false
+        self._login_cancel = nil
+        local list = self._login_pending or {}
+        self._login_pending = {}
+        cleanup_login_waiters(ctx.SHARED, self, list, false, false)
+        if ok then
+            local data = type(data_or_err) == "table" and data_or_err or {}
+            self.client.accessToken = data.token or data.accessToken
+            self.client.secureKey = data.secureKey
+            self.client.userNS = data.userNS
+            self._token_addr, self._token_user = address, user
+            self._auth_invalid = nil
+            Safe.safe(function() api._persistAuthState(self) end)
+            api.clearBackendDown(self)
+            api.pushConnStatus(self, true)
+            for _i, fn in ipairs(list) do Safe.safe(fn, true, data_or_err) end
+        else
+            local err_s = tostring(data_or_err or "")
+            local body, hint = ctx.readable_error_parts(err_s)
+            local msg = body ~= "" and body or _("登录失败，请检查用户名或密码")
+            local cancelled = err_s == "已取消登录"
+            if not cancelled then
+                self._auth_invalid = login_error_is_auth_failure(err_s) == true
+            end
+            -- 先通知等待方收起登录等待卡，再弹失败提示，避免被 sticky 等待卡挡住。
+            for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end
+            if not cancelled then
+                if self._auth_invalid then
+                    api.pushConnStatus(self, false, _("未登录"))
+                elseif ctx.local_network_down(err_s) then
+                    api.pushConnStatus(self, false, ctx.local_off_text())
+                else
+                    api.pushConnStatus(self, false)
+                end
+                ctx.SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
+                    msg = msg, note = hint })
+            end
+        end
+        close_login_scope()
+    end
+    local function cancel_pending()
+        if self._login_seq ~= login_seq then return end; self._login_running = false; self._login_cancel = nil
+        local list = self._login_pending or {}; self._login_pending = {}
+        cleanup_login_waiters(ctx.SHARED, self, list, false, true, "cancelled")
+        for _i, fn in ipairs(list) do Safe.safe(fn, false, "已取消登录") end
+        close_login_scope()
+    end
+    local login_async = ctx.SHARED and ctx.SHARED.hooks and ctx.SHARED.hooks:get("loginAsync")
+    if type(login_async) == "function" then
+        self._login_cancel = close_login_scope
+        login_async(self, address, user, pass, function(ok, data_or_err) finish(ok, data_or_err) end,
+            { scope = login_scope, timeout = opts.timeout, on_scope_cancel = cancel_pending })
+        return true
+    end
+    local task = api.clientTask(self, "backend.login", function(c)
+        local r = c:login(user, pass)
+        local d = type(r) == "table" and (r.data or r) or nil
+        if type(d) == "table" and (d.accessToken or d.token) then
+            return { token = d.accessToken or d.token, secureKey = d.secureKey or c.secureKey, userNS = d.userNS or c.userNS }
+        end
+        return nil, (type(r) == "table" and (r.errorMsg or r.message)) or "登录失败"
+    end, function(ok, data, err)
+        finish(ok, ok and data or err)
+    end, { timeout = opts.timeout or 15, scope = login_scope })
+    if type(task) ~= "table" then
+        finish(false, tostring(task or "登录任务启动失败"))
+        return false
+    end
+    self._login_cancel = function()
+        if type(task.cancel) == "function" then Safe.safe(task.cancel) end
+        close_login_scope()
+    end
+    return true
+end
 function M.setup(env)
     local XRead = env.XRead; local api = {}
     local BackendProbe = env.BackendProbe
@@ -265,6 +457,8 @@ local function showConnectingToast(self, addr)
     if Autotest.enabled() then
         Autotest.log("connecting_toast addr=" .. display_address(addr))
     end
+    local prev = self._connecting_box
+    if prev then Safe.safe(function() prev:close() end) end
     local box
     box = MessageBox.show{
         title = _("操作提示"),
@@ -279,9 +473,11 @@ local function showConnectingToast(self, addr)
         end,
     }
     if box then self._connecting_box = box end
+    return box
 end
-local function hideConnectingToast(self)
+local function hideConnectingToast(self, expect)
     local box = self._connecting_box
+    if expect ~= nil and box ~= expect then return end
     self._connecting_box = nil
     if not box then return end
     Safe.safe(function() box:close() end)
@@ -315,9 +511,16 @@ function api.withBackend(self, fn, opts)
         notifyBackendDown(self, cooling)
         if type(opts.on_fail) == "function" then Safe.safe(opts.on_fail, cooling) end; return false
     end
-    if opts.connecting then showConnectingToast(self, addr) end
+    local seq = tonumber(self._conn_seq) or 0
+    local connecting_box
+    if opts.connecting then connecting_box = showConnectingToast(self, addr) end
     BackendProbe.check(addr, opts.timeout, function(ok, reason)
-        hideConnectingToast(self)
+        if api.backendAddress(self) ~= addr or (tonumber(self._conn_seq) or 0) ~= seq then
+            if connecting_box then hideConnectingToast(self, connecting_box) end
+            if type(opts.on_fail) == "function" then Safe.safe(opts.on_fail, "地址或连接已变更") end
+            return
+        end
+        if connecting_box then hideConnectingToast(self, connecting_box) end
         if not ok then
             if is_local_network_down(reason) then
                 if not opts.quiet then
@@ -469,119 +672,11 @@ function api.clientTask(self, tag, fn, on_done, opts)
     end
     return sub.client_task(self, tag, fn, wrapped, opts)
 end
-function api.ensureLoginAsync(self, on_done, opts)
-    opts = opts or {}
-    local cb = function(...) if type(on_done) == "function" then Safe.safe(on_done, ...) end end
-    local auth_seq = tonumber(self._auth_seq) or 0
-    local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
-    local pass = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
-    local address = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
-    local token_valid = self.client.accessToken ~= nil
-        and self._token_addr == address and self._token_user == user
-    self.client.username = user
-    self.client.password = pass
-    if token_valid then cb(true) return true end
-    if self.client.accessToken ~= nil then
-        self.client.accessToken, self.client.secureKey, self.client.userNS = nil, nil, nil
-        Safe.safe(function() api._clearAuthState(self) end)
+    local login_ctx = { SHARED = SHARED, readable_error_parts = readable_error_parts,
+        local_network_down = is_local_network_down, local_off_text = local_off_text }
+    function api.ensureLoginAsync(self, on_done, opts)
+        return ensure_login_async(api, login_ctx, self, on_done, opts)
     end
-    if user == "" or pass == "" then
-        cb(false, _("请先在菜单中填写后端地址与账号密码"))
-        SHARED.services.feedback.showInfo(self, _("请先在菜单中填写后端地址与账号密码"))
-        return false
-    end
-    self.client.address = address
-    self._login_pending = self._login_pending or {}
-    self._login_pending[#self._login_pending + 1] = cb
-    if self._login_running then
-        if opts.on_cancel then self._login_cancel = opts.on_cancel end
-        return true
-    end
-    self._login_running = true
-    self._login_seq = (tonumber(self._login_seq) or 0) + 1
-    local login_seq = self._login_seq
-    if not api.asyncEnabled("login") then
-        local ok2 = api.ensureLogin(self)
-        self._login_running = false
-        for _i, fn in ipairs(self._login_pending or {}) do Safe.safe(fn, ok2) end
-        self._login_pending = {}
-        return ok2
-    end
-    local function finish(ok, data_or_err)
-        if self._login_seq ~= login_seq then return end
-        if (tonumber(self._auth_seq) or 0) ~= auth_seq then
-            self._login_running = false
-            local stale_list = self._login_pending or {}
-            self._login_pending = {}
-            for _i, fn in ipairs(stale_list) do Safe.safe(fn, false, "登录已取消：凭据已变更") end
-            return
-        end
-        self._login_running = false
-        local list = self._login_pending or {}
-        self._login_pending = {}
-        if ok then
-            local data = type(data_or_err) == "table" and data_or_err or {}
-            self.client.accessToken = data.token or data.accessToken
-            self.client.secureKey = data.secureKey
-            self.client.userNS = data.userNS
-            self._token_addr, self._token_user = address, user
-            self._auth_invalid = nil
-            Safe.safe(function() api._persistAuthState(self) end)
-            api.clearBackendDown(self)
-            api.pushConnStatus(self, true)
-            for _i, fn in ipairs(list) do Safe.safe(fn, true, data_or_err) end
-        else
-            local err_s = tostring(data_or_err or "")
-            local body, hint = readable_error_parts(err_s)
-            local msg = body ~= "" and body or _("登录失败，请检查用户名或密码")
-            local cancelled = err_s == "已取消登录"
-            if not cancelled then
-                self._auth_invalid = login_error_is_auth_failure(err_s) == true
-            end
-            -- 先通知等待方收起登录等待卡，再弹失败提示，避免被 sticky 等待卡挡住。
-            for _i, fn in ipairs(list) do Safe.safe(fn, false, data_or_err) end
-            if not cancelled then
-                if self._auth_invalid then
-                    api.pushConnStatus(self, false, _("未登录"))
-                elseif is_local_network_down(err_s) then
-                    api.pushConnStatus(self, false, local_off_text())
-                else
-                    api.pushConnStatus(self, false)
-                end
-                SHARED.services.feedback.showInfo(self, { title = _("登录失败"),
-                    msg = msg, note = hint })
-            end
-        end
-    end
-    local function cancel_pending()
-        if self._login_seq ~= login_seq then return end; self._login_running = false; self._login_cancel = nil
-        local list = self._login_pending or {}; self._login_pending = {}
-        for _i, fn in ipairs(list) do Safe.safe(fn, false, "已取消登录") end
-    end
-    local login_async = SHARED and SHARED.hooks and SHARED.hooks:get("loginAsync")
-    if type(login_async) == "function" then
-        login_async(self, address, user, pass, function(ok, data_or_err) finish(ok, data_or_err) end,
-            { scope = opts.scope, timeout = opts.timeout, on_scope_cancel = cancel_pending })
-        self._login_cancel = opts.on_cancel; return true
-    end
-    local task = api.clientTask(self, "backend.login", function(c)
-        local r = c:login(user, pass)
-        local d = type(r) == "table" and (r.data or r) or nil
-        if type(d) == "table" and (d.accessToken or d.token) then
-            return { token = d.accessToken or d.token, secureKey = d.secureKey or c.secureKey, userNS = d.userNS or c.userNS }
-        end
-        return nil, (type(r) == "table" and (r.errorMsg or r.message)) or "登录失败"
-    end, function(ok, data, err)
-        finish(ok, ok and data or err)
-    end, { timeout = opts.timeout or 15, scope = opts.scope })
-    if type(task) ~= "table" then
-        self._login_cancel = opts.on_cancel
-        finish(false, tostring(task or "登录任务启动失败"))
-        return false
-    end
-    self._login_cancel = task.cancel or opts.on_cancel
-    return true
-end
 function api.cancelLogin(self)
     self._login_seq = (tonumber(self._login_seq) or 0) + 1
     self._login_running = false
@@ -590,6 +685,7 @@ function api.cancelLogin(self)
     if type(cancel) == "function" then Safe.safe(cancel) end
     local list = self._login_pending or {}
     self._login_pending = {}
+    cleanup_login_waiters(SHARED, self, list, false, true, "cancelled")
     for _i, fn in ipairs(list) do Safe.safe(fn, false, "已取消登录") end
 end
 function api._syncCredentials(self, old_username, old_password, old_address, defer_login)
