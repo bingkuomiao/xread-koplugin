@@ -77,7 +77,12 @@ local D = {
         terminateSubProcess = function() end,
         runInSubProcess = function() next_pid = next_pid + 1; return next_pid end,
     },
-    XUtil = {}, Paths = { bookDir = function() return "/tmp" end },
+    XUtil = { chapterUrl = function(c)
+        if type(c) ~= "table" then return nil end
+        local u = c.url
+        if type(u) ~= "string" or u == "" then u = c.chapterUrl end
+        return type(u) == "string" and u ~= "" and u or nil
+    end }, Paths = { bookDir = function() return "/tmp" end },
     MetaCache = {}, ComicLayout = {}, ProgressToast = { close = function() end },
     SHARED = SHARED,
     xreadTocEntries = function() return {} end,

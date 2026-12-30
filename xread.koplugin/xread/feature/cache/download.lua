@@ -144,11 +144,11 @@ function M.setup(env)
             writeProg(0, "run")
             local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
                 local function getContent(i, ch)
-                    local cached = cache:get(book, i, ch and ch.url)
+                    local cached = cache:get(book, i, XUtil.chapterUrl(ch))
                     if cached and cached ~= "" then return cached end
                     local ok, text = guard(function() return client:getBookContent(ch, book) end)
                     if ok and type(text) == "string" and text ~= "" then
-                        guard(function() cache:put(book, i, text, ch and ch.url) end)
+                        guard(function() cache:put(book, i, text, XUtil.chapterUrl(ch)) end)
                         return text
                     end
                     return nil       -- nil = 该章失败，由 book_export 统计并计入门槛

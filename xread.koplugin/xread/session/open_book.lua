@@ -306,7 +306,7 @@ api.openBook = function(self, book, opts)
     end
     Timer.after(Timer.key_for(self, "open_book.comic_guard"), 8, function() releaseOpenGuard(0) end, scope)
     local _first_ch = type(chapters) == "table" and chapters[start] or nil
-    local cached_first = self.chapter_cache:get(book, start, _first_ch and _first_ch.url) ~= nil
+    local cached_first = self.chapter_cache:get(book, start, D.XUtil.chapterUrl(_first_ch)) ~= nil
     local function comicPackLocal(index)
         local ok_p, p = guard(function()
             return Paths.bookDir() .. "/" .. D.bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"

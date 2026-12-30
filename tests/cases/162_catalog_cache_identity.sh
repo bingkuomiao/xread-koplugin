@@ -28,15 +28,15 @@ assert 'first:sub(#HEAD + 1) ~= tostring(hash(tostring(url)))' in body, "身份�
 
 # 写入口：后台 worker 必须带 ch.url（0.6.295 修的那处，不许回退）
 bg = __import__("xread_contract").resolve_path("session/bg_cache", root).read_text(encoding="utf-8")
-assert "job.cache.put, job.cache, job.book, i, content, ch and ch.url" in bg, \
-    "bg_cache worker 写分片又漏传 ch.url"
-assert "job.cache:put(job.book, i, content, ch and ch.url)" in bg, \
-    "bg_cache 主进程路径没有带 ch.url"
+assert "job.cache.put, job.cache, job.book, i, content, D.XUtil.chapterUrl(ch))" in bg, \
+    "bg_cache worker 写分片未统一解析章节 url"
+assert "job.cache:put(job.book, i, content, D.XUtil.chapterUrl(ch))" in bg, \
+    "bg_cache 主进程路径未统一解析章节 url"
 assert "has(book, i, url)" in bg, "countCachedAhead 没带 url 调 has()"
 
 # 开书/预取路径也要带 url，否则收敛不了
 oc = __import__("xread_contract").resolve_path("session/open_chapter", root).read_text(encoding="utf-8")
-assert oc.count("cur_ch and cur_ch.url") >= 3, "open_chapter 的 put 调用点少于 3 处带 url"
+assert oc.count("XUtil.chapterUrl(cur_ch)") >= 3, "open_chapter 的 put 调用点少于 3 处统一解析章节 url"
 PY
 
 if [ $? -ne 0 ]; then fail "身份判定契约不满足"; fi

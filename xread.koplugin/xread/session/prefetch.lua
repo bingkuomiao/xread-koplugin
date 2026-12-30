@@ -67,7 +67,7 @@ function api._precachePrevChapter(self, book, chapters, index)
     if not cache then return end
     local ch = chapters[prev]
     local ok_has, cached = Err.safe("cache", "precache_prev.has", nil, function()
-        return cache:has(book, prev, ch and (ch.url or ch.chapterUrl))
+        return cache:has(book, prev, XUtil.chapterUrl(ch))
     end)
     if ok_has and cached then
         Plog.dlogd("precache_prev", "skip index=%d reason=cached", prev)
@@ -90,7 +90,7 @@ function api._precachePrevChapter(self, book, chapters, index)
             return false
         end
         local ok_late, cached_late = Err.safe("cache", "precache_prev.has_late", nil, function()
-            return cache:has(book, prev, ch and (ch.url or ch.chapterUrl))
+            return cache:has(book, prev, XUtil.chapterUrl(ch))
         end)
         if ok_late and cached_late then
             Plog.dlogd("precache_prev", "skip index=%d reason=cached_late", prev)
@@ -112,7 +112,7 @@ function api._prefetchAdjacentChapter(self, book, chapters, index, target, reaso
     if target < 1 or target > #chapters then return false end
     local ch = chapters[target]
     if not ch then return false end
-    if self.chapter_cache:has(book, target, ch.url or ch.chapterUrl) then return false end
+    if self.chapter_cache:has(book, target, XUtil.chapterUrl(ch)) then return false end
     Plog.dlogd("prefetch_adj", "begin index=%d target=%d reason=%s",
         tonumber(index) or 0, target, tostring(reason or "page"))
     if Autotest.enabled() then
@@ -230,7 +230,7 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
     local cache, client = self.chapter_cache, self.client
     if not cache or not client then return end
     -- 已缓存就不用预取
-    if cache:has(book, index, chapters[index] and chapters[index].url) then
+    if cache:has(book, index, XUtil.chapterUrl(chapters[index])) then
         Plog.dlogd("prefetch_cur", "skip index=%d reason=cached", index)
         return
     end
@@ -255,7 +255,7 @@ function api._prefetchCurrentContent(self, book, chapters, index, force)
         end
         local content = client:toText(html)
         if content and content ~= "" then
-            guard(function() cache:put(b, index, content, ch and ch.url) end)
+            guard(function() cache:put(b, index, content, XUtil.chapterUrl(ch)) end)
         end
     end, false)
     if not (ok_fork and type(pid) == "number") then
@@ -354,7 +354,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
     end
     local _hit_ch = chapters and chapters[index]
     if book and book._xread_empty_catalog then doOpen(); return end
-    if self.chapter_cache:has(book, index, _hit_ch and _hit_ch.url) then
+    if self.chapter_cache:has(book, index, XUtil.chapterUrl(_hit_ch)) then
         Plog.dlogd("open_chapter", "index=%d hit=cache", index)
         doOpen()
         return
@@ -379,7 +379,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         end
     end
     local tries = 0
-    local _hit_url = (_hit_ch and (_hit_ch.url or _hit_ch.chapterUrl)) or nil
+    local _hit_url = XUtil.chapterUrl(_hit_ch)
     Poll.every(0.2, function()
         if self.chapter_cache:has(book, index, _hit_url) then
             clearTask()

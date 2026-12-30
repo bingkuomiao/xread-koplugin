@@ -160,8 +160,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         print(string.format("[XREAD_DIAG] open_at index=%s total=%s title=%s has_url=%s cached=%s shared_path=%s",
             tostring(index), tostring(chapters and #chapters),
             tostring(dch and (dch.title or dch.name)),
-            tostring(dch and ((type(dch.url) == "string" and dch.url ~= "")
-                or (type(dch.chapterUrl) == "string" and dch.chapterUrl ~= ""))),
+            tostring(dch and (XUtil.chapterUrl(dch) ~= nil)),
             tostring(type(chapters) == "table" and self.chapter_cache:get(book, index) ~= nil),
             tostring(SHARED.session:get("txt_path"))))
     end
@@ -181,7 +180,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     local batch_texts = {}
     for i = index, hard_end do
         local ch_i = chapters[i]
-        local text = self.chapter_cache:get(book, i, ch_i and ch_i.url)
+        local text = self.chapter_cache:get(book, i, XUtil.chapterUrl(ch_i))
         if not text then break end
         batch_texts[i] = text
         bytes = bytes + #text + 64
@@ -198,7 +197,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         ph_skip = true
         SHARED.tasks:set("prefetch", "_ph_skip_net", nil)
     end
-    local cached_first = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url)
+    local cached_first = batch_texts[index] or self.chapter_cache:get(book, index, XUtil.chapterUrl(cur_ch))
     local content_src = (cached_first and cached_first ~= "") and "cache" or nil
     do
         local cbz_local = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
@@ -214,8 +213,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     if not book._xread_empty_catalog and (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
         local pch = chapters[index]
         local ptitle = tostring(pch.title or "")
-        local phas_url = (type(pch.url) == "string" and pch.url ~= "")
-            or (type(pch.chapterUrl) == "string" and pch.chapterUrl ~= "")
+        local phas_url = XUtil.chapterUrl(pch) ~= nil
         local pre_intro_node = (not phas_url) or ptitle:find("序章", 1, true)
             or ptitle:find("楔子", 1, true) or ptitle:find("简介", 1, true)
             or ptitle:find("作品相关", 1, true)
@@ -231,7 +229,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             end
             if pintro ~= "" then
                 cached_first = pintro
-                self.chapter_cache:put(book, index, pintro, cur_ch and cur_ch.url)
+                self.chapter_cache:put(book, index, pintro, XUtil.chapterUrl(cur_ch))
                 pre_intro_done = true
                 content_src = "intro"
                 if Autotest.enabled() then
@@ -254,14 +252,13 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     if not cached_first and raw_ok then
         cached_first = self.client:toText(raw)
         if cached_first and cached_first ~= "" then
-            self.chapter_cache:put(book, index, cached_first, cur_ch and cur_ch.url)
+            self.chapter_cache:put(book, index, cached_first, XUtil.chapterUrl(cur_ch))
         end
     end
     if (not cached_first or cached_first == "") and type(chapters) == "table" and chapters[index] then
         local ch = chapters[index]
         local title = tostring(ch.title or "")
-        local has_url = (type(ch.url) == "string" and ch.url ~= "")
-            or (type(ch.chapterUrl) == "string" and ch.chapterUrl ~= "")
+        local has_url = XUtil.chapterUrl(ch) ~= nil
         local is_intro_node = (not book._xread_empty_catalog) and ((not has_url) or index == 1
             or title:find("序章", 1, true) or title:find("楔子", 1, true)
             or title:find("简介", 1, true) or title:find("作品相关", 1, true))
@@ -277,7 +274,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             end
             if intro ~= "" then
                 cached_first = intro
-                self.chapter_cache:put(book, index, intro, cur_ch and cur_ch.url)
+                self.chapter_cache:put(book, index, intro, XUtil.chapterUrl(cur_ch))
             elseif title ~= "" then
                 cached_first = "　　（本章暂无内容）\n"
             end
@@ -290,9 +287,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     if not cached_first or cached_first == "" then
         local ch = type(chapters) == "table" and chapters[index] or nil
         local title = ch and tostring(ch.title or ch.name or "") or ""
-        local has_url = ch and (
-            (type(ch.url) == "string" and ch.url ~= "")
-            or (type(ch.chapterUrl) == "string" and ch.chapterUrl ~= ""))
+        local has_url = XUtil.chapterUrl(ch) ~= nil
         local fallback_title = title ~= "" and title or tostring(book.name or _("序章"))
         cached_first = "　　（正文没取到，可能是书源失效；可在工具栏「切换」换源后点「刷新」重试）\n"
         content_src = "placeholder"
@@ -311,7 +306,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         chapterHtmlHead(book.name or ""),
     }
     local contig_end = index - 1
-    local first_text = batch_texts[index] or self.chapter_cache:get(book, index, cur_ch and cur_ch.url); batch_texts[index] = nil
+    local first_text = batch_texts[index] or self.chapter_cache:get(book, index, XUtil.chapterUrl(cur_ch)); batch_texts[index] = nil
     if not first_text or first_text == "" then first_text = cached_first end
     if first_text and first_text ~= "" then
         parts[#parts + 1] = chapterBlock(
@@ -321,7 +316,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
     for i = index + 1, last do
         local ch_i = chapters[i]
-        local text = batch_texts[i] or self.chapter_cache:get(book, i, ch_i and ch_i.url); batch_texts[i] = nil
+        local text = batch_texts[i] or self.chapter_cache:get(book, i, XUtil.chapterUrl(ch_i)); batch_texts[i] = nil
         if not text then break end
         parts[#parts + 1] = chapterBlock(
             chapters[i] and chapters[i].title or ("第" .. i .. "章"), text)
@@ -449,7 +444,7 @@ api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
         return
     end
     local ch = chapters and chapters[index]
-    local filled = self.chapter_cache:has(book, index, ch and (ch.url or ch.chapterUrl))
+    local filled = self.chapter_cache:has(book, index, XUtil.chapterUrl(ch))
     local comic = (not filled) and isComic(book) and not book._xread_empty_catalog
     local waited = math.max(0, wallClock() - (self._placeholder_watch_at or wallClock()))
     if filled then Plog.dlog("placeholder_fill", "ok index=%d tries=%d wait=%.1fs", index, tries, waited)

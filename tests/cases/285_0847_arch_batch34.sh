@@ -27,7 +27,10 @@ be = read("net/backend")
 assert "local Plog = require(\"xread.core.plog\")" in be
 assert "local now_ms = env.now_ms" in be
 assert "function api.testConnection(self, opts)" in be
-assert "local ok, res, res_text = Safe.safe(function() return self.client:health({ timeout = 3 }) end)" in be
+assert 'api.clientTask(self, "backend.health", function(c)' in be
+assert 'local r = c:health({ timeout = 3 })' in be
+assert "self.client:health(" not in be, "测试连接仍在主线程同步 health"
+assert "quiet = true" in be, "测试连接未避免 withBackend 重复弹窗"
 assert "pushConnStatus(self, false)" in be
 
 mt = read("menus/test")

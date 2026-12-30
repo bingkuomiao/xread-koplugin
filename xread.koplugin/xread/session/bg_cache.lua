@@ -206,7 +206,7 @@ local function spawnWorker(job)
             local ch = job.chapters[i]
             local okc, content = Safe.safe(job.client.getBookContent, job.client, ch, job.book)
             if okc and type(content) == "string" and content ~= "" then
-                Safe.safe(job.cache.put, job.cache, job.book, i, content, ch and ch.url)
+                Safe.safe(job.cache.put, job.cache, job.book, i, content, D.XUtil.chapterUrl(ch))
                 local f = io.open(job.path, "a")
                 if f then
                     f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
@@ -264,7 +264,7 @@ bgStep = function()
         })
         local ok, content = guard(function() return job.client:getBookContent(ch, job.book) end)
         if ok and content and content ~= "" then
-            job.cache:put(job.book, i, content, ch and ch.url)
+            job.cache:put(job.book, i, content, D.XUtil.chapterUrl(ch))
             local f = io.open(job.path, "a")
             if f then
                 f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
@@ -506,7 +506,7 @@ function api.countCachedAhead(self, book, chapters, index)
             local good
             if okcc and ComicCache then
                 local ch = chapters and chapters[i]
-                local url = ch and (ch.url or ch.chapterUrl) or ""
+                local url = D.XUtil.chapterUrl(ch) or ""
                 good = ComicCache.packOk(p)
                     and ComicCache.identityOk(p, tostring(book.bookUrl or book.name or ""), url, i)
                     and (ComicCache.hasDone(p) or ComicCache.readMan(p) ~= nil)
@@ -520,7 +520,7 @@ function api.countCachedAhead(self, book, chapters, index)
     if not self.chapter_cache then return 0 end
     for i = index, last do
         local ch = chapters and chapters[i]
-        local url = ch and (ch.url or ch.chapterUrl) or nil
+        local url = D.XUtil.chapterUrl(ch)
         if self.chapter_cache:has(book, i, url) then n = n + 1 else break end
     end
     return n

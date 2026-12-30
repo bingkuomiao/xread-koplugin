@@ -93,14 +93,20 @@ end
 -- @param index    起始下标（1 基）
 -- @param dir      +1 往后 / -1 往前；0 或 nil 表示「就地」（index 本身可读就返回它）
 -- @return 可读章节下标；越界返回 nil
+--- 统一读取章节正文 URL（后端字段兼容 url / chapterUrl，空串视为无）。
+function M.chapterUrl(c)
+    if type(c) ~= "table" then return nil end
+    local u = c.url
+    if type(u) ~= "string" or u == "" then u = c.chapterUrl end
+    return (type(u) == "string" and u ~= "") and u or nil
+end
 --- 判断一个目录节点是否为「卷标题」（无正文，需跳过）。
 -- isChapter=false，有的只给 type="volume"；目录里「第一卷 紫霄宫」「卷二」这类
 -- 被当正文打开就会取空。只要命中任一卷标记且自身无正文 URL，即认定为卷节点。
 function M.isVolumeNode(c)
     if type(c) ~= "table" then return false end
     -- 有正文 URL 的一律是可读章节，不被任何卷标记误伤
-    local has_url = (type(c.url) == "string" and c.url ~= "")
-        or (type(c.chapterUrl) == "string" and c.chapterUrl ~= "")
+    local has_url = M.chapterUrl(c) ~= nil
     if has_url then return false end
     -- 0.6.260：既没有 url、又连标题都没有的节点，不管后端给没给卷标记都不可读。
     -- 实测目录里夹着这种空节点（第 477 项就是），跳过去只能永远停在占位正文，

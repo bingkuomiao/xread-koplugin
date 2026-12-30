@@ -708,14 +708,18 @@ function api.testConnection(self, opts)
             Safe.safe(on_result, ok, short, full, note)
         end
         if quiet then return end
-        if note then
-            SHARED.services.feedback.showInfo(self, { msg = full, note = note })
-        else
-            SHARED.services.feedback.showInfo(self, full)
-        end
+        SHARED.services.feedback.showInfo(self, note and { msg = full, note = note } or full)
     end
-    local started = api.withBackend(self, function()
-        local ok, res, res_text = Safe.safe(function() return self.client:health({ timeout = 3 }) end)
+    self._test_conn_seq = (tonumber(self._test_conn_seq) or 0) + 1
+    local seq = self._test_conn_seq
+    local done = false
+    local prev = self._test_conn_task
+    if type(prev) == "table" and type(prev.cancel) == "function" then prev.cancel() end
+    self._test_conn_task = nil
+    local function finish_health(ok, res, res_text)
+        if done or self._test_conn_seq ~= seq then return end
+        done = true
+        self._test_conn_task = nil
         local ms = math.floor(now_ms() - t0 + 0.5)
         local good = ok and type(res) == "table" and res.isSuccess ~= false
         if good then
@@ -724,20 +728,13 @@ function api.testConnection(self, opts)
             self._health_ok = true
             api.clearBackendDown(self)
             Safe.safe(function() ActivityStatus.setBase(ActivityStatus.statusText(true), true) end)
-            report(true,
-                T(_("已连接 · %1 ms"), tostring(ms)),
+            report(true, T(_("已连接 · %1 ms"), tostring(ms)),
                 T(_("已连接：%1（%2 ms）"), addr, tostring(ms)))
             if Autotest.enabled() then Autotest.log("health_ok") end
             return
         end
-        local reason
-        if not ok then
-            reason = tostring(res_text or res)
-        elseif type(res) == "table" then
-            reason = tostring(res.errorMsg or "")
-        else
-            reason = ""
-        end
+        local reason = not ok and tostring(res_text or res or "")
+            or (type(res) == "table" and tostring(res.errorMsg or "")) or ""
         if reason == "" then reason = _("后端无响应") end
         reason = readable_error(reason)
         logger.warn("xread health failed:", reason)
@@ -747,75 +744,21 @@ function api.testConnection(self, opts)
         report(false,
             T(_("连接失败：%1"), reason),
             T(_("连接失败：%1"), addr), reason)
-    end, { force = true, timeout = 2.5, connecting = not quiet, quiet = quiet,
+    end
+    local started = api.withBackend(self, function()
+        if done or self._test_conn_seq ~= seq then return end
+        local task, ferr = api.clientTask(self, "backend.health", function(c)
+            local r = c:health({ timeout = 3 })
+            if type(r) == "table" then return { isSuccess = r.isSuccess, errorMsg = r.errorMsg } end; return nil
+        end, finish_health, { timeout = 4.5, interval = 0.12, timeout_reason = "后端无响应" })
+        if type(task) == "table" then self._test_conn_task = task
+        elseif not done then finish_health(false, nil, tostring(ferr or "启动检测失败")) end
+    end, { force = true, timeout = 2.5, connecting = not quiet, quiet = true,
            on_fail = function(reason)
                local why = readable_error(tostring(reason))
-               report(false,
-                   T(_("连接失败：%1"), why),
-                   T(_("连接失败：%1"), addr), why)
+               report(false, T(_("连接失败：%1"), why), T(_("连接失败：%1"), addr), why)
            end })
-    if started == false then
-        report(false, T(_("连接失败：%1"), _("未设置后端地址")),
-            _("还没有设置后端地址"))
-    end
+    if started == false then report(false, T(_("连接失败：%1"), _("未设置后端地址")), _("还没有设置后端地址")) end
 end
 end
 return M
--- ---------- 后端可用性守卫 ---------- 背景：地址填错 / 后端没起时，插件里所有 HTTP 都是 UI 线程上的同步调用。
--- 以前点「我的首页 / 我的书架 / 测试连接 / 更新」会整机冻结十几秒到半分钟， 画面停在原处、点击毫无反应，也**不报任何错**——用户只能以为插件坏了。 
--- 现在：真要发网络请求之前，先用子进程做一次 2.5s 的 TCP 探活（UI 不冻结）， 失败立刻弹一条「连不上哪台机器 + 去地址管理改」的提示，并在 25s 内不再重试，
--- 避免用户每点一次都白等一次超时。探活通过后才在主线程发正式请求。
--- 后端不可达后的冷却窗口（秒）
---- 当前配置的后端地址（空串表示还没填）
---- 设置里可能残留 http://host:7777/#/ 这种 Web UI 链接（用户直接粘贴的），
---- 拼 "/reader3/..." 之前不清理，# 之后整段都会被 HTTP 当成 fragment 丢掉。
---- 把 http://1.2.3.4:7777/ 缩成 1.2.3.4:7777，提示里更短更好认
---- 冷却期内返回上次失败原因，否则 nil
---- 地址改动 / 手动重试后解除冷却
---- 记录一次后端不可达（后台任务用：静默记录，不弹窗）
---- 顶部「已连接 / 已断开」此前只有三处改：首页心跳（4 分钟才探一次）、正文工具栏
---- （呼出时补一次 health）、测试连接。于是「后端已经恢复，顶部还挂着已断开，
---- 进书才变」——真机反馈就是这条。统一成 pushConnStatus 后，任何一次已知结论
---- （探活通过/失败、地址保存）都会立刻纠正顶部，并且顺手同步首页重建用的 _health_ok，
---- 回首页重建时不会再从旧值画一遍。
---- @param ready boolean|nil true=已连接，false=已断开，nil=连接中（结论未知）
---- @param text string|nil 可选覆盖文案（本机未联网时用「未联网」代替「已断开」）
---- 链路类失败（主机/网络不可达）：Kindle 唤醒后 Wi-Fi 未就绪、空闲断网时
---- 常见 EHOSTUNREACH。不能按「后端服务异常」冷却 25s 或弹改地址提示。
---- 用在「用户刚改完地址/端口/账号，页面正在关掉」这种时刻：不等首页心跳那一拍，
---- 也不等进书时正文工具栏那次 health。同刻只认最后一次探活（seq 丢弃过期回调），
---- 连改两次地址时，旧地址的失败结论不会盖住新地址的成功结论。
---- @param reason string 诊断日志用的触发来源（server_page / account_page / login_fail …）
---- @param on_done function|nil 可选回调 (ok, why)：需要就地回执的调用方（地址保存）用
-    -- 先亮「连接中」：旧地址时期的「已断开」不能留在顶栏上继续误导。
-        -- 有更新的探活发出：这次结论对现在已经没意义，直接丢弃。
-        -- 当前代次已结束，无论地址是否变化都要清 pending；否则 flushConnStatus 会永久跳过重探。
---- 场景：探活结论在设置页/地址页还开着时就到了，控件当时被弹层压着；
---- 页面关掉时补推一次，保证回到首页看到的就是最新结论，而不是等下一拍心跳。
---- 顶栏还没确认「已连接」且没有探活在飞：顺手真探一次——这正是用户说的
---- 「关掉地址页就把顶栏刷新掉，别等定时检测」。
---- 后端类问题的统一弹窗：居中等宽卡片，一句话说明现状，
---- 底部「忽略」在左继续用缓存、「修改」在右直达地址管理；右上角另有 ✕。
---- 文案按 Dialog Kit 三槽位分层：msg 主信息浓墨加粗、note 说明弱化。
---- 兼容老的 title+text 调用：text 按换行拆段，单行整段作主信息。
-    -- note 兜底洗白：有调用点直接把底层异常 tostring 塞进 note，
-    -- 会把 client.lua:317: HTTP GET 失败: 400 这类源码位置/路径露给用户。
-        -- 的卡片都叫服务异常；具体动作失败如「获取书架失败」仍保留各自标题）
---- 本机网络/链路不可达：不写后端冷却、不提示改地址，明确告诉用户后端可能正常。
---- 统一的后端不可达提示：说清楚「连的是哪台、为什么」，并给可操作的按钮
---- 探活期间的等待提示。
--- 失败由失败卡接替），所以它不算「会自己消失的通知」——它是过程态。 文案按 Dialog Kit 分层：横线上方是主信息（服务器 IP:port），下方横线分隔出
--- 状态行「连接中」——即「正在跟谁连 / 现在什么状态」一眼分清。
---- 收起探活等待卡（探活结束、无论成败都调）
-    -- 连接卡是探活过程卡：收起后紧接着业务 UI（同步进度卡 / 失败卡 / 内容页） 就会画上来。Box:close 默认走 120ms 延迟合并的局部刷新，残影还没清掉，
-    -- 新卡已经叠上去（真机表现为「正在同步」和「正在连接」两张卡上下叠着）。 这里立即整屏刷新一次，保证过程卡先彻底消失。
---- 首页秒开后的「软失败」提示：与 notifyBackendDown 的模态卡片同一套样式，
---- 一句话说现状 + 给出路，本次启动只提示一次（手动关闭后才算看完）。
--- 只对「本地有缓存、之前连通过」的首页生效：无缓存时 withBackend 已经弹过模态引导。
-    -- 不依赖 openHome 是否走过（从书里返回首页走 showHome），直接看本地缓存：
-    -- 有缓存 = 之前连通过，这次连不上才提示；无缓存时 withBackend 会弹窗。
-    -- 与「移除书籍」确认框同一张居中卡片：一句话说现状 + 给出路，
-    -- 点「修改」直达地址管理，点「忽略」或 ✕ 则继续看缓存书架。
---- 网络入口统一守卫：先探活，再执行 fn。
--- @param opts   { force=忽略冷却, timeout=探活秒数, connecting=显示「正在连接…」 }
--- 连不上时仍然照旧弹失败卡片（那才是需要用户处理的信息）。 @return boolean 是否已受理（false = 直接失败并已提示）

@@ -199,7 +199,7 @@ function Client:getBookContent(chapter, book)
     if type(chapter) ~= "table" then return nil end
     Perf.begin("net_content")
     local res = self:httpPost(self:apiUrl("getBookContent"), {
-        chapterUrl = chapter.url or chapter.chapterUrl,
+        chapterUrl = XUtil.chapterUrl(chapter),
         bookUrl = book and book.bookUrl or nil,
         bookSourceUrl = book and book.origin or nil,
         refresh = 0,
@@ -212,7 +212,7 @@ function Client:getBookContentRaw(chapter, book, opts)
     if type(chapter) ~= "table" then return nil end
     opts = opts or {}
     local res = self:httpPost(self:apiUrl("getBookContent"), {
-        chapterUrl = chapter.url or chapter.chapterUrl,
+        chapterUrl = XUtil.chapterUrl(chapter),
         bookUrl = book and book.bookUrl or nil,
         bookSourceUrl = book and book.origin or nil,
         refresh = 0,

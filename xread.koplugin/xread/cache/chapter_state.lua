@@ -6,6 +6,11 @@ local lfs = require("libs/libkoreader-lfs")
 -- 0.6.254：两个依赖都改成静态 require —— 目录页逐行判定时不再每次进动态 require 兜底
 local ComicCache = require("xread.cache.comic_cache")
 local Paths = require("xread.core.paths")
+local function chapterUrl(c)
+    local u = type(c) == "table" and c.url or nil
+    if type(u) ~= "string" or u == "" then u = type(c) == "table" and c.chapterUrl or nil end
+    return type(u) == "string" and u ~= "" and u or nil
+end
 function M.state(self, ctx, book, i, chapters, is_comic)
     local guard, SHARED = ctx.guard, ctx.SHARED
     local bookCacheStem, isComic = ctx.bookCacheStem, ctx.isComic
@@ -29,7 +34,7 @@ function M.state(self, ctx, book, i, chapters, is_comic)
         if cvis and cvis.key == bkey and i == cvis.index then return "active" end
         local p = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(i) .. ".cbz"
         local ch = chapters and chapters[i]
-        local url = ch and (ch.url or ch.chapterUrl) or ""
+        local url = chapterUrl(ch) or ""
         local good = ComicCache.packOk(p)
             and (not ComicCache.identityOk or ComicCache.identityOk(p, bkey, url, i))
             and ComicCache.hasDone(p)
@@ -41,7 +46,7 @@ function M.state(self, ctx, book, i, chapters, is_comic)
     -- 3000 章的长篇在 KPW3 上会把目录打开拖成秒级，所以只在「章数可控」时校身份；
     -- 超长目录退回只判体积（老行为），灰底仍是参考色，不影响点开的正确性。
     local ch = chapters and chapters[i]
-    local url = ch and (ch.url or ch.chapterUrl) or nil
+    local url = chapterUrl(ch)
     if chapters and #chapters > 800 then url = nil end
     if self.chapter_cache and self.chapter_cache:has(book, i, url) then return "cached" end
     return nil

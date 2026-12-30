@@ -13,6 +13,11 @@ local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local _ = require("gettext")
 local Night = require("xread.reader.reader_night")
+local function chapterUrl(c)
+    local u = type(c) == "table" and c.url or nil
+    if type(u) ~= "string" or u == "" then u = type(c) == "table" and c.chapterUrl or nil end
+    return type(u) == "string" and u ~= "" and u or nil
+end
 local M = {}
 function M.setup(env)
     local XRead = env.XRead
@@ -126,7 +131,7 @@ function M.setup(env)
             local n = 0
             for i = index, last do
                 local ch = chapters[i]
-                local text = self.chapter_cache:get(book, i, ch and ch.url)
+                local text = self.chapter_cache:get(book, i, chapterUrl(ch))
                 if not text then break end
                 parts[#parts + 1] = chapterBlock(ch and ch.title or ("第" .. i .. "章"), text)
                 n = n + 1

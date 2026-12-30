@@ -28,7 +28,7 @@ assert "dir < 0 and pageno <= mid" in main, "向上翻页未在半程内预取�
 assert "self._page_prefetch_next = true" in main and "self._page_prefetch_prev = true" in main, "每章每方向未去重"
 for guard in ("self._chapter_switch_token", "self._opening_book", 'SHARED.tasks:get("doc_switching")'):
     assert guard in main, f"预取缺少互斥校验: {guard}"
-assert "self.chapter_cache:has(book, target, ch.url or ch.chapterUrl)" in main, "已缓存章节未跳过"
+assert "self.chapter_cache:has(book, target, XUtil.chapterUrl(ch))" in main, "已缓存章节未跳过"
 assert "api._prefetchCurrentContent(self, book, chapters, target, true)" in main, "相邻章未复用正文预取链路"
 # 0.6.217：开章 2.5s 的上一章预热不再独立 fork，而是并入相邻预取队列。
 # 0.7.19：不再走 _scheduleNetJob —— 它的「有弹层让路」在阅读器里恒真，实测让路
