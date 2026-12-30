@@ -270,6 +270,9 @@ api.openBook = function(self, book, opts)
         SHARED.services.settings_log.saveSetting(self, "last_book_url", self._last_open_book_url)
     end
     local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
+    if self.meta_cache.dropStaleMismatchedChapters and self.meta_cache:dropStaleMismatchedChapters(book, ttl) then
+        Plog.dlog("open_book", "drop_stale_mismatch name=%s", tostring(book and book.name))
+    end
     local chapters = self.meta_cache:getChapters(book, ttl)
     local using_stale = false
     if not chapters then

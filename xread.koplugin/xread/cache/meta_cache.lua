@@ -385,6 +385,47 @@ function MetaCache:removeChapters(book)
     if self._chapters_memo_total then self._chapters_memo_total[path] = nil end
     if self._chapters_memo_meta then self._chapters_memo_meta[path] = nil end
 end
+local function cachedContentCount(chapters)
+    local n = 0
+    if type(chapters) ~= "table" then return n end
+    for i = 1, #chapters do
+        local ch = chapters[i]
+        if type(ch) ~= "table" or ch.isVolume ~= true then n = n + 1 end
+    end
+    return n
+end
+function MetaCache:chaptersMismatch(book, chapters, cached_total)
+    if type(book) ~= "table" or type(chapters) ~= "table" or #chapters == 0 then return false end
+    local total = tonumber(book.totalChapterNum) or 0
+    if total > 0 then
+        local ct = tonumber(cached_total) or 0
+        if ct > 0 and ct ~= total then return true end
+        local n = cachedContentCount(chapters)
+        if n > 0 and n ~= total then return true end
+    end
+    local title_total = tonumber(book.chapterTotalNo) or 0
+    if title_total > 0 then
+        local got = tonumber(ChapterNo.total(chapters, 0)) or 0
+        if got > 0 and got ~= title_total then return true end
+    end
+    return false
+end
+function MetaCache:dropStaleMismatchedChapters(book, max_age)
+    if type(book) ~= "table" or max_age == nil then return false end
+    local path = self:chaptersPath(book)
+    if not fileFp(path) then return false end
+    local hdr = readHdr(path)
+    if hdr and tonumber(hdr.time) and os.time() - tonumber(hdr.time) <= max_age then return false end
+    local d = readJson(path)
+    if type(d) ~= "table" or type(d.chapters) ~= "table" or #d.chapters == 0 then return false end
+    local t = (hdr and tonumber(hdr.time)) or tonumber(d.time)
+    if not t or os.time() - t <= max_age then return false end
+    local cached_total = tonumber(d.total) or 0
+    if cached_total <= 0 and hdr then cached_total = tonumber(hdr.total) or 0 end
+    if not self:chaptersMismatch(book, d.chapters, cached_total) then return false end
+    self:removeChapters(book)
+    return true
+end
 function MetaCache:putChapters(book, chapters)
     if type(chapters) ~= "table" or #chapters == 0 then return nil end
     local path = self:chaptersPath(book)
