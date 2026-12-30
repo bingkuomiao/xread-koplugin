@@ -6,7 +6,7 @@ local guard = Safe.safe
 local Autotest, Plog, Perf, Poll, UIManager, logger = D.Autotest, D.Plog, D.Perf, D.Poll, D.UIManager, D.logger
 local _, T, ffiutil, lfs, LocalUtil, Paths = D._, D.T, D.ffiutil, D.lfs, D.LocalUtil, D.Paths
 local ComicLayout, ActivityStatus, SHARED, BG, pageChapterIndex, chapterTitleAgrees = D.ComicLayout, D.ActivityStatus, D.SHARED, D.BG, D.pageChapterIndex, D.chapterTitleAgrees
-local chapterBlock, bookCacheStem, comicMarkPath, writeComicMark, isComic, fileSize, hotReload = D.chapterBlock, D.bookCacheStem, D.comicMarkPath, D.writeComicMark, D.isComic, D.fileSize, D.hotReload
+local chapterBlock, bookCacheStem, writeComicMark, isComic, fileSize, hotReload = D.chapterBlock, D.bookCacheStem, D.writeComicMark, D.isComic, D.fileSize, D.hotReload
 local disableEndPopup, reapSubProcess, reapSubProcessAsync = D.disableEndPopup, D.reapSubProcess, D.reapSubProcessAsync
 local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
@@ -533,12 +533,23 @@ function api.setComicMode(self, book, on)
     if on then
         guard(function() writeComicMark(book, "manual") end)
     else
-        Safe.probe(os.remove, comicMarkPath(book))
+        guard(function() writeComicMark(book, "manual_novel") end)
+        guard(function() SHARED.hooks:call("cancelComicPrefetch", "mode_switch") end)
+        guard(function()
+            local okcc, ComicCache = Safe.probe(require, "xread.cache.comic_cache")
+            if okcc and ComicCache then
+                local stem = tostring(bookCacheStem(book) or "")
+                for _i, it in ipairs(ComicCache.issueFiles(BOOK_DIR, stem) or {}) do
+                    ComicCache.removePack(it.path)
+                end
+                ComicCache.cleanParts(BOOK_DIR, stem)
+            end
+        end)
     end
     if SHARED.session:get("book") then
         local a = tostring(SHARED.session:get("book").bookUrl or SHARED.session:get("book").name)
         local b = tostring(book.bookUrl or book.name)
-        if a == b then SHARED.session:set("is_comic", on == true) end
+        if a == b then SHARED.session:set("is_comic", on == true); SHARED.session:set("comic_layout", nil) end
     end
     guard(function() self.chapter_cache:remove(book) end)
     guard(function() Plog.dlog("comic_mark", "%s book=%s", on and "marked" or "cleared", tostring(book.name)) end)

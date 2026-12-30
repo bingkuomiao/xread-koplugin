@@ -298,7 +298,6 @@ function Card:_makeActions(action_h)
                 if btn.callback then Safe.safe(btn.callback) end
                 if btn.close_on_tap ~= false then
                     self:close()
-                    if btn.immediate then UIManager:forceRePaint() end
                 end
             end,
         }

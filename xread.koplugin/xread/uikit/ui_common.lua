@@ -123,7 +123,7 @@ function M.dimBackdrop(bb, x, y, w, h, amount)
     -- 极老的 BlitBuffer 没有 darkenRect：宁可不画遮罩，也不要盖掉背景内容
 end
 function M.setupCardParts(deps)
-    local Repaint, UIManager = deps.Repaint, deps.UIManager
+    local Repaint, UIManager, Timer = deps.Repaint, deps.UIManager, deps.Timer
     runtime = { Repaint = Repaint, UIManager = UIManager }
     local C_BG, C_FG, C_LINE_SUB, FACE_BTN = deps.C_BG, deps.C_FG, deps.C_LINE_SUB, deps.FACE_BTN
 local CardButton = InputContainer:extend{
@@ -182,7 +182,6 @@ function CardButton:setPressed(pressed)
             and Geom:new{ x = self._abs_x, y = self._abs_y, w = self.width, h = self.height }
             or nil
         Repaint.setDirty(host, "ui", rect)
-        UIManager:forceRePaint()
     end
 end
 function CardButton:onTap()
@@ -192,8 +191,17 @@ function CardButton:onTap()
     self:setPressed(true)
     local cb = self.callback
     if cb then Safe.safe(cb) end
-    if host then host._button_pressed = false end
-    if not (host and host._xread_card_closed) then self:setPressed(false) end
+    if host and host._xread_card_closed then host._button_pressed = false return true end
+    -- 0.8.139：按压态只标脏不抢刷；异步/未关闭按钮保留 0.3s 防连点，之后恢复可点。
+    local function release()
+        if host and host._button_pressed then host._button_pressed = false end
+        if not (host and host._xread_card_closed) then self:setPressed(false) end
+    end
+    if Timer and type(Timer.after) == "function" then
+        Timer.after("cardbtn.release." .. tostring(self), 0.3, release, Timer.app_scope())
+    else
+        release()
+    end
     return true
 end
 local Divider = Widget:extend{ width = nil, height = nil, dimen = nil, color = nil,

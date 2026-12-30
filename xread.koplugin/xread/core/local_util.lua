@@ -354,16 +354,21 @@ local function writeComicMark(book, hint)
         util.makePath(BOOK_DIR)
         local path = comicMarkPath(book)
         local hash = tostring(XUtil.hash(tostring(book.bookUrl or book.name or "")))
+        local h = tostring(hint or "unknown")
         local old_f = io.open(path, "r")
         if old_f then
             local old = old_f:read("*a") or ""
             old_f:close()
-            if old:match("book=([%w]+)") == hash then return end
+            local old_src = old:match("src=([^%s]+)")
+            if old:match("book=([%w]+)") == hash then
+                if old_src == "manual_novel" and h == "open_cbz" then return end
+                if old_src == h then return end
+            end
         end
         local f = io.open(path, "w")
         if f then
             f:write(string.format("book=%s\nsrc=%s\nt=%d\n",
-                hash, tostring(hint or "unknown"), os.time()))
+                hash, h, os.time()))
             f:close()
         end
     end)
@@ -389,7 +394,16 @@ local function isComicBook(book)
     if mark and mark ~= tostring(XUtil.hash(tostring(book.bookUrl or book.name or ""))) then
         return false        -- 旧书/同名书留下的标记，不算
     end
+    if content:match("src=([^%s]+)") == "manual_novel" then return false end
     return true
+end
+local function isNovelMode(book)
+    if type(book) ~= "table" then return false end
+    local path = comicMarkPath(book)
+    if lfs.attributes(path, "mode") ~= "file" then return false end
+    local content = readWhole(path) or ""
+    local hash = tostring(XUtil.hash(tostring(book.bookUrl or book.name or "")))
+    return content:match("book=([%w]+)") == hash and content:match("src=([^%s]+)") == "manual_novel"
 end
 local function isComic(book)
     local ok, v = Err.safe("misc", "main.comic.detect", nil,
@@ -553,6 +567,7 @@ M.bookCacheStem = bookCacheStem
 M.cleanupOldBatches = cleanupOldBatches
 M.removeBookCacheFiles = removeBookCacheFiles
 M.comicMarkPath = comicMarkPath
+M.isNovelMode = isNovelMode
 M.writeComicMark = writeComicMark
 M.isComicBook = isComicBook
 M.isComic = isComic

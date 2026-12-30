@@ -29,7 +29,10 @@ assert "tonumber(self._open_generation) or 0) == open_ctx.gen" in seg, "校验�
 for where in ("open", "fallback", "poll_prefetch", "poll_join", "poll_pack"):
     assert 'drop_stale("%s"' % where in seg, f"{where} 缺少 stale 分支"
 assert seg.find("if not still_current() then") < seg.find("local layout = buildLayout(path, start_index)"), "openIt 未在任何打开动作前校验"
-assert seg.find("if not still_current() then") < seg.find("local images, chs, err = packComicRange"), "fallbackSync 未在兜底下载前校验"
+fb = seg[seg.find("local function fallbackSync"):seg.find("quickPackOpts = function")]
+assert "if not still_current() then" in fb and "Timer.next_tick(function()" in fb and "startAsyncPack(qo, true)" in fb, "fallbackSync 未先校验再异步重试"
+assert "packComicRange" not in fb, "fallbackSync 仍可能主线程同步打包"
+assert seg.find("if not still_current() then") < seg.find("packComicRange(self, book, chapters"), "异步打包前未校验仍在原书"
 assert "if not still_current() then\n                    drop_stale" in seg, "同步兜底结果未二次校验"
 assert '_("漫画加载失败")' in seg, "文案未改为漫画加载失败"
 assert '_("漫画下载失败")' not in seg, "旧文案漫画下载失败仍在使用"

@@ -92,10 +92,15 @@ function M.setup(env)
         if not MiuiHome.is_shown() or self._opening_book or SHARED.session:get("open_path") then return end
         if self._hero_refresh_pending then return end
         self._hero_refresh_pending = true
+        local refresh_token = {}
+        self._hero_refresh_token = refresh_token
         local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
         fetchShelfAsync(self, function(ok, books)
+            if self._hero_refresh_token == refresh_token then
+                self._hero_refresh_token = nil
+                self._hero_refresh_pending = nil
+            end
             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
-            self._hero_refresh_pending = nil
             if not ok or type(books) ~= "table" then
                 Timer.next_tick(function() MessageBox.toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5) end, Timer.app_scope())
                 return
@@ -418,8 +423,12 @@ function M.setup(env)
                 if lscope and type(LC.add_cleanup) == "function" then cleanup_entry = LC.add_cleanup(lscope, function() if self._home_update_pending then done() end end) end
                 local started = SHARED.services.backend.withBackend(self, function()
                     if lscope and LC and type(LC.alive) == "function" and not LC.alive(lscope) then done() return end
-                    SHARED.services.backend.ensureLoginAsync(self, function(ok_login) if not ok_login then done() return end; fetchShelfAsync(self, function(ok, books)
+                    local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
+                    SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
+                        if not ok_login or not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then done() return end
+                        fetchShelfAsync(self, function(ok, books)
                         Err.safe("misc", "home.update.cb", nil, function()
+                            if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then done() return end
                             if not ok and books == "left_scope" then return end
                             if ok and type(books) == "table" and #books > 0 then
                                 Safe.safe(function()

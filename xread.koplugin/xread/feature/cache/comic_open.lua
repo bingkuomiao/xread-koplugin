@@ -249,6 +249,7 @@ function M.setup(env)
             scope = scope,
         }
         self._comic_open_ctx = open_ctx
+        self._comic_async_retry = nil
         local function still_current()
             return self._comic_open_ctx == open_ctx
                 and (tonumber(self._open_generation) or 0) == open_ctx.gen
@@ -266,8 +267,9 @@ function M.setup(env)
             local book_key = tostring(book.bookUrl or book.name or ""); local ob = SHARED.services.open_book
             local key = book_key .. "#" .. tostring(start_index)
             local rs2 = self._comic_retry; if type(rs2) == "table" and rs2.key == key then self._comic_retry = nil end
-            if ob and type(ob._finishOpenAttempt) == "function" and (self._open_chapter_inflight == key
-                or (self._opening_book and tostring(self._opening_book_key or "") == book_key)) then ob._finishOpenAttempt(self) end
+            local done = ob and (type(ob._abortOpenAttempt) == "function" and ob._abortOpenAttempt or ob._finishOpenAttempt)
+            if type(done) == "function" and (self._open_chapter_inflight == key
+                or (self._opening_book and tostring(self._opening_book_key or "") == book_key)) then done(self) end
         end
         local function identityGood(path)
             return ComicCache.identityOk(path, tostring(book.bookUrl or book.name or ""),
@@ -388,52 +390,45 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
         end
         local opts = { path = path, first = start_index, last = start_index,
             budget = budget, pages_limit = pages_limit }
+        local function failPackAsync(msg)
+            if not still_current() then
+                drop_stale("fallback_error", "left_during_fallback")
+                return
+            end
+            guard(function() ComicPlate.close("pack_failed") end)
+            finish_attempt()
+            SHARED.services.feedback.showInfo(self, { title = _("漫画加载失败"), msg = msg, note = _("稍后可重新打开本话重试") })
+        end
+        local startAsyncPack, quickPackOpts
         local function fallbackSync(quick)
             if not still_current() then
                 drop_stale("fallback", "left_before_fallback")
                 return
             end
-            local o = opts
-            if quick then
-                o = {
-                    path = path, first = start_index, last = start_index,
-                    budget = math.min(budget or 12, 12),
-                    pages_limit = ((pages_limit or 0) > 0) and pages_limit or 6,
-                }
+            if self._comic_async_retry then
+                Plog.dlogw("comic_open", "fallback_give_up index=%d quick=%s", start_index, tostring(quick))
+                failPackAsync(_("漫画后台任务超时或不可用，请稍后重试"))
+                return
             end
-            local images, chs, err = packComicRange(self, book, chapters, o)
-            if not images or images == 0 then
-                local body, hint = readable_error_parts(tostring(err or ""))
-                Plog.dlogw("comic_open", "fail index=%d err=%s", start_index, tostring(err))
+            self._comic_async_retry = true
+            Plog.dlog("comic_open", "fallback_async_retry index=%d quick=%s", start_index, tostring(quick))
+            local qo = quickPackOpts()
+            Timer.next_tick(function()
                 if not still_current() then
-                    drop_stale("fallback_error", "left_during_fallback")
+                    drop_stale("fallback_async", "left_before_retry")
                     return
                 end
-                if body == _("没有下载到任何图片") or body == "" then
-                    body = _("当前话没有下载到图片")
-                end
-                guard(function() ComicPlate.close("pack_failed") end)
-                finish_attempt()
-                SHARED.services.feedback.showInfo(self, { title = _("漫画加载失败"), msg = body, note = hint })
-                return
-            end
-            if not still_current() then
-                drop_stale("fallback_open", "left_after_fallback")
-                return
-            end
-            Plog.dlog("comic_open", "%s index=%d images=%d chapters=%d bytes=%d",
-                quick and "emergency_open" or "downloaded",
-                start_index, images, chs, tonumber(lfs.attributes(path, "size")) or 0)
-            openIt()
+                startAsyncPack(qo, true)
+            end, open_ctx.scope)
         end
-        local function quickPackOpts()
+        quickPackOpts = function()
             return {
                 path = path, first = start_index, last = start_index,
                 budget = math.min(budget or 12, 12),
                 pages_limit = ((pages_limit or 0) > 0) and pages_limit or 6,
             }
         end
-        local function startAsyncPack(pack_opts, fallback_quick)
+        startAsyncPack = function(pack_opts, fallback_quick)
             if not still_current() then
                 drop_stale("async_start", "left_before_pack")
                 return

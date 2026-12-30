@@ -109,7 +109,7 @@ function M.setup(env)
         if not ui or not ui.document then return end
         local path = ui.document.file
         SHARED.session:set("txt_size", fileSize(path))
-        WallClock.next_tick(function() hotReload(ui, path) end)
+        WallClock.next_tick(function() hotReload(ui, path) end, WallClock.app_scope())
     end
     function api.refreshCurrentChapter(self)
         local path = tostring((Context.current(self) and Context.current(self).document and Context.current(self).document.file) or "")

@@ -127,6 +127,11 @@ function M.setup(env)
         end)
     end
     function api._showShelfManageDialog(self, books, selected, page)
+        if self._shelf_manage_dialog then
+            Safe.safe(function() Repaint.close(self._shelf_manage_dialog) end)
+            self._shelf_manage_dialog = nil
+        end
+        local owner = self
         local VerticalGroup = require("ui/widget/verticalgroup")
         local HorizontalGroup = require("ui/widget/horizontalgroup")
         local HorizontalSpan = require("ui/widget/horizontalspan")
@@ -294,6 +299,7 @@ function M.setup(env)
                             end)
                         end
                         self._home_refresh_at = 0
+                        if dialog then Safe.safe(function() Repaint.close(dialog) end); self._shelf_manage_dialog = nil; dialog = nil end
                         api.showShelfManage(self)
                     end
                     Backend.ensureLoginAsync(self, function(ok_login)
@@ -429,6 +435,7 @@ function M.setup(env)
             text_font_size = 15, bordersize = 1, radius = 6,
             callback = function()
                 if dialog then Repaint.close(dialog) end
+                if owner._shelf_manage_dialog == dialog then owner._shelf_manage_dialog = nil end
             end,
         }
         local frame = FrameContainer:new{
@@ -486,6 +493,7 @@ function M.setup(env)
         end
         function DialogClass:onClose()
             Repaint.close(self)   -- 0.6.132：close 自带 full
+            if owner._shelf_manage_dialog == self then owner._shelf_manage_dialog = nil end
             return true
         end
         function DialogClass:onGesture(ges)
@@ -500,9 +508,11 @@ function M.setup(env)
                 return true
             end
             Repaint.close(self)   -- 0.6.132：close 自带 full
+            if owner._shelf_manage_dialog == self then owner._shelf_manage_dialog = nil end
             return true
         end
         dialog = DialogClass:new{}
+        self._shelf_manage_dialog = dialog
         UIManager:show(dialog)
         Repaint.setDirty(dialog, "full")
     end

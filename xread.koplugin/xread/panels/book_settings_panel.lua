@@ -242,6 +242,12 @@ function M.show(self)
                 Safe.safe(function() SHARED.services.bg_cache.setComicMode(self, SHARED.session:get("book"), on) end)
                 is_comic = on
                 if setActive then setActive(key) end
+                Safe.safe(function()
+                    local okmb, MBtoast = Safe.probe(require, "xread.panels.message_box")
+                    if okmb and MBtoast and type(MBtoast.toast) == "function" then
+                        MBtoast.toast(_("已切换页面类型，重新打开本书生效"), 2.5)
+                    end
+                end)
             end, true))
         local enter_sync_row = toggleRow(_("进入拉取进度"), SHARED.services.book_settings.syncOnOpenEnabled(self), function()
             local on = SHARED.services.book_settings.syncOnOpenEnabled(self)

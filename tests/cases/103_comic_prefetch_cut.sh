@@ -25,7 +25,7 @@ assert "prefetch_skip_wait index=" in seg, "缺少 P0-c 立即跳过空等的 pr
 assert 'SHARED.hooks:call("cancelComicPrefetch", "open_priority")' in seg, "超时未取消后台预取 worker"
 assert "startAsyncPack(quickPackOpts(), true)" in seg, "超时后没有 quick 异步包兜底"
 assert "prefetch_timeout" not in seg, "旧的 90s 干等分支仍在"
-assert "local function startAsyncPack(pack_opts, fallback_quick)" in seg, "缺少统一异步下包入口"
+assert "startAsyncPack = function(pack_opts, fallback_quick)" in seg, "缺少统一异步下包入口"
 assert "startAsyncPack(opts, false)" in seg, "冷开路径没有复用统一异步入口"
 assert "fallbackSync(fallback_quick)" in seg, "fork 失败兜底未按 quick/normal 分流"
 # P0-c：skip_wait 分支必须紧跟「正在下别的话」判定，且用 cancel + quick，而不是复用 8s 空等

@@ -66,6 +66,16 @@ function M.open(ctx, self, path, after_open)
         end
     end, open_scope)
     local ReaderUI = require("apps/reader/readerui")
+    local function rollback_doc_switch()
+        local snap = self._open_session_snapshot
+        if not snap or snap.target ~= path then return end
+        self._open_session_snapshot = nil
+        for k, v in pairs(snap.values or {}) do SHARED.session:set(k, v) end
+        if not snap.had_book and SHARED.services.open_book
+            and type(SHARED.services.open_book._cancelOpenBook) == "function" then
+            SHARED.services.open_book._cancelOpenBook(self)
+        end
+    end
     -- 前向声明：resumeAndThen 的重试分支要用到它（真正赋值在下面 show 之前）
     local wrapped_after_open
     local function resumeAndThen()
@@ -108,6 +118,8 @@ function M.open(ctx, self, path, after_open)
                 Plog.dlogw("sync_open", "prepaint_wait_timeout local=%d", gate.start)
             end
         end
+        local cur_snap = self._open_session_snapshot
+        if cur_snap and cur_snap.target == path then self._open_session_snapshot = nil end
         if owned_freeze then
             owned_freeze = false
             -- 已换成 Repaint.suspend_render/resume_render 的自带实现。
@@ -192,6 +204,7 @@ function M.open(ctx, self, path, after_open)
                     owned_freeze = false
                     guard(function() Repaint.resume_render(freeze_gen) end)
                 end
+                guard(rollback_doc_switch)
                 guard(function() MessageBox.toast(T(_("打开这一话失败，已停留在当前页")), 2.5) end)
             end
             return
@@ -225,6 +238,7 @@ function M.open(ctx, self, path, after_open)
                     SHARED.tasks:set("open_flow", "doc_switching", nil)
                     SHARED.tasks:set("open_flow", "footer_gate", nil)
                     if freeze_gen then guard(function() Repaint.resume_render(freeze_gen) end) end
+                    guard(rollback_doc_switch)
                     guard(function()
                         MessageBox.toast(T(_("打开这一话失败，已停留在当前页")), 2.5)
                     end)

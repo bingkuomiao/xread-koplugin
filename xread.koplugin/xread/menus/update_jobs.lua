@@ -71,18 +71,9 @@ function M.setup(deps)
                 return true
             end
         end
-        local ok, manifest, info = D.guard(function()
-            local updater = D.makeUpdater(plugin.client, D.Net)
-            plugin.client:syncSettings(function(k, d) return Shared.services.settings_log.getSetting(plugin, k, d) end)
-            return checkBest(updater)
-        end)
-        if ok and manifest and info then
-            finish(true, manifest, info)
-        elseif ok then
-            finish(false, nil, nil, "本地和远端均没有检查可用的最新版本")
-        else
-            finish(false, nil, nil, tostring(info or manifest or ""))
-        end
+        D.Timer.next_tick(function()
+            finish(false, nil, nil, "当前环境不支持后台任务")
+        end, scope)
         return true
     end
     function api.failureText(reason)

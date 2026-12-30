@@ -165,33 +165,8 @@ install_update_check = function(XRead, env)
         end
     end
     local function runUpdateCheckSyncLegacy(self)
-        Trapper:wrap(function()
-            local ok, updater = guard(function()
-                return require("xread.menus.updater"):new{ client = self.client, net = Net }
-            end)
-            if not ok then Trapper:clear() return end
-            if not self.client.accessToken then
-                local u = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
-                local p = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
-                local addr = tostring(SHARED.services.settings_log.getSetting(self, "address", "") or "")
-                if u ~= "" and p ~= "" then
-                    guard(function()
-                        self.client.address = addr
-                        self.client:login(u, p)
-                        self._token_addr = addr
-                        self._token_user = u
-                    end)
-                end
-            end
-            local ok_check, manifest, info = guard(function() return checkUpdateBest(updater) end)
-            Perf.finish("update_check", "newer=" .. tostring(info and info.newer) .. ",sync")
-            Trapper:clear()
-            if not ok_check or not manifest or not info then
-                logger.warn("xread quiet update check failed:", tostring(ok_check and "no manifest" or manifest))
-                return
-            end
-            handleUpdateResult(self, manifest, info)
-        end)
+        Perf.finish("update_check", "skip_no_subproc")
+        logger.warn("xread quiet update check skipped: subprocess unavailable")
     end
     runUpdateCheck = function(self)
         Perf.begin("update_check")

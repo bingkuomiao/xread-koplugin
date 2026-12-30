@@ -349,3 +349,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 338_08127_modal_nickname | 0.8.127 登录等待三段式弹窗与昵称放宽 | 静态 | 登录卡操作提示/正在登录/知道了+15s超时取消；昵称 6 汉字/12 英数；全仓无两段式等待弹窗 | <5s |
 | 339_08128_account_wifi_contracts | 0.8.128 账号昵称即时刷新/登录失败提示；0.8.138 首页 Wi-Fi 恢复弹窗/正文无动作 | 静态 | 首页顶栏原地更新昵称；strip_error_prefix 有定义且失败卡显示；认证失效显示未登录；首页 Wi-Fi 走 Ctx.WifiInfo.show() 弹窗，正文顶栏无动作 | <5s |
 | 356_home_wifi_brand_chapter_full | 0.8.138 首页 Wi-Fi 弹窗/品牌按钮缩小/夜间章节硬件 FULL 全刷 | 静态 | 首页 on_wifi 弹窗且正文无动作；首页品牌文字与 logo 统一 tip.label 并同步正文首格宽度；章节切换 night_call_full 整屏 full 硬件全刷、同章局部 ui | <5s |
+| 357_08139_review_fixes | 0.8.139 审查九项修复回归契约 | 静态+luajit | 小说/漫画切换可逆且清旧 cbz；刷新章节带 scope；漫画失败回滚；书架管理弹窗不叠栈；最近阅读/首页更新代次与 pending；切文档失败恢复会话；CardButton 冷却合并重绘；异常路径不主线程同步联网 | <5s |

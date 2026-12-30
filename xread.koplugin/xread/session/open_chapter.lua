@@ -115,6 +115,12 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     end
     self._open_chapter_inflight = _open_key
     self._open_chapter_key, self._open_chapter_at = _open_key, wallClock()
+    local snap_keys = { "book", "chapters", "index", "doc_first", "doc_last", "doc_path",
+        "file_last", "txt_path", "txt_size", "open_path", "is_comic", "comic_layout" }
+    local snap_values = {}
+    for _i, k in ipairs(snap_keys) do snap_values[k] = SHARED.session:get(k) end
+    self._open_session_snapshot = { values = snap_values, target = nil,
+        had_book = snap_values.open_path ~= nil and snap_values.txt_path ~= nil }
     if SHARED.services.comic_landing then SHARED.services.comic_landing._cancelLanding(self, "reopen", false) end
     local L = D.Lifecycle
     local book_scope = L.current("book") or L.acquire("book", "book")
@@ -122,6 +128,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     local scope = L.open("chapter", "chapter", book_scope)
     local _finish_switch = api._beginChapterSwitch(self, book, chapters, index)
     local function fail_switch(msg)
+        if self._open_session_snapshot and not self._open_session_snapshot.target then self._open_session_snapshot = nil end
         _finish_switch()
         if SHARED.services.comic_landing then SHARED.services.comic_landing._cancelLanding(self, "open_fail", true) end
         guard(function() ProgressToast.close() end)
@@ -202,7 +209,8 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     do
         local cbz_local = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. tostring(index) .. ".cbz"
         local has_cbz = lfs.attributes(cbz_local, "mode") == "file"
-        if has_cbz or (isComic(book) and not book._xread_empty_catalog) then
+        local novel_forced = D.LocalUtil.isNovelMode and D.LocalUtil.isNovelMode(book)
+        if (has_cbz and not novel_forced) or (isComic(book) and not book._xread_empty_catalog) then
             Plog.dlog("comic_open", "fast_path index=%d reason=%s bytes=%d", index,
                 has_cbz and "local_cbz" or "known_comic", fileSize(cbz_local))
             self._comic_prime_land = land
@@ -328,6 +336,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         return
     end
     local path = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. index .. ".html"
+    if self._open_session_snapshot then self._open_session_snapshot.target = path end
     local f = io.open(path, "w")
     if not f then
         fail_switch(_("无法写入缓存文件"))

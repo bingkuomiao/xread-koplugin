@@ -38,9 +38,9 @@ assert '{ text = _("知道了"), bold = true, immediate = true }' in pt, "知道
 dc = read("uikit/dialog_card")
 assert "immediate = false," in dc and "immediate = btn.immediate == true" in dc, "CardButton 缺少即时回调字段"
 assert "immediate = btn.immediate == true" in dc, "按钮 immediate 未传入 CardButton"
-assert "if btn.immediate then UIManager:forceRePaint() end" in dc, "即时关闭后未强制上屏"
+assert "if btn.immediate then UIManager:forceRePaint() end" not in dc, "即时关闭不应额外强制重绘，避免一次点击多次刷新"
 tap = dc[dc.index("function CardButton:onTap()"):dc.index("local Divider = Widget:extend")]
-assert "if btn.immediate then UIManager:forceRePaint() end" in dc, "即时关闭后未强制上屏"
+assert "if btn.immediate then UIManager:forceRePaint() end" not in dc, "即时关闭不应额外强制重绘，避免一次点击多次刷新"
 assert "BTN_PRESS_FEEDBACK_DELAY" not in tap and "Timer.fire(" not in tap, "弹窗按钮仍有固定延迟"
 assert tap.index("setPressed(true)") < tap.index("Safe.safe(cb)") < tap.index("host._button_pressed = false"), \
     "按钮按下反馈/同步回调/解锁顺序异常"
