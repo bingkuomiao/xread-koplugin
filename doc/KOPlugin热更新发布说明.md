@@ -1,11 +1,13 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-30（v0.8.134 Lifecycle 释放链路收口发布；全量可续跑回归、构建归档）
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2026-12-30（v0.8.135 代码审查剩余项修复发布；定向回归、构建归档）
 >
 
 
 
 
+
+> **v0.8.135（2026-12-30，代码审查剩余项修复发布）**：前四项（7ac1c25）完成 `core/subproc.lua` 原子写入与完成判定、关于页/书架/缓存异步登录与拉书架、手动同步排序 dirty 清理时机与 `res.ordered` 校验、关书进度签名与 `_prev_end_action` 启动恢复；本轮补齐：`menus/update_about.lua` auth 代次守卫与旧请求 owner 防覆盖；`session/open_chapter.lua` 占位页/after_open 按 `bookUrl/name` 判断同一本书；`quick/reading_ops.lua` 手动同步改进度后台任务、移除无 fork 同步回退并增加成功/失败反馈；`data/json_cache.lua` + `cache/meta_cache.lua` 书架/目录 memo 改文件指纹（mtime+size+ino+change），并补 `markOrderDirty`/显式 `order_dirty` 排序通知；`core/local_util.lua` `reapSubProcess` 改杀进程后异步回收，移除最长 2 秒主线程等待；`quick/close.lua` 关书日志改用清空前保存的阅读时长。验证：lint PASS；生产 Lua 166 文件 / 41768 行（baseline 同步 41768）；新增 TC-349/350；受影响契约与回归共 58 个 PASS（含版本升级后 `09/10/41/78/125/290/291` 与 TC-349/350）；未执行整轮全量回归。发布：`release/0.8.135/v1/`（stamp `20261230-1034`，`REPRODUCIBLE`），tar 561550 B md5 `aecf2931d6a02568789b52c41c2ef676`、tar.md5 33 B md5 `708577f61ab034c03b6ca7057e9af2d4`、zip 689199 B md5 `b10a346bbed5bd242a43890157c730c4`、zip.md5 33 B md5 `50ede2876f010e88a12dc78b35e117a0`、filelist 294 B md5 `3f8922b7d2b1a1aae4eb447c7e840ad4`；NAS `plugin/` 五件回拉一致；飞书 `koplugin` 五件上传回拉 MD5 一致（tar `XzsEbYajsoYeUMxYXqEcJZ0x6pc`、tar.md5 `AGv5bLHZPoSznDx1YzxcAPej65r`、zip `XoIVb7meroIYgyxSBtPcmS3d6Lf`、zip.md5 `FYcvbEjQWo36fBxBTpOcoVFf6af`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；默认不推送 GitHub。
 
 > **v0.8.134（2026-12-30，Lifecycle 释放链路收口发布）**：完成 f588a73 异步任务/scope 释放收口（父 scope 级联关闭兄弟 child、cleanup 异常隔离、Timer/Poll 自然结束清理、Subproc watchPid/track 回收、AsyncHttp 取消，以及漫画/首页/后台缓存/开书预取/快捷关闭残留清理）、ae874f2 摘除长 scope 一次性 cleanup 防累积、b3d7c29/6ddd4f4 首页刷新契约与空书架入口及 Repaint.commit Err.safe 恢复、ae4f0db 漫画下载并发重入竞态修复。验证：lint PASS；新增 TC-347/348；全量回归 345/345 PASS（）；版本升级后定向 6/6 PASS。发布：（stamp ，REPRODUCIBLE），tar md5 、zip md5 、filelist md5 ；NAS 与飞书 koplugin 五件上传回拉一致。
 
