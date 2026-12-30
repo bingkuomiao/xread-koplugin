@@ -19,7 +19,8 @@ assert 'HorizontalGroup:new{ align = "center", sleep_btn,' in t, "休眠按钮�
 assert 'math.floor((ctl_w - seg_gap * 2) / 3)' in t, "三个设备按钮未按日志级别三段式等宽"
 assert 'UIManager:suspend()' in t, "休眠按钮未调用 UIManager:suspend"
 assert 'UIManager:restartKOReader()' in t, "重启按钮未调用 restartKOReader"
-assert 'UIManager:quit()' in t, "退出按钮未调用 quit"
+assert 'UIManager:broadcastEvent(Event:new("Exit"))' in t, "退出按钮未走原生 Exit 事件链"
+assert 'local Event = require("ui/event")' in t, "退出按钮缺少 Event 依赖"
 assert 'sleep_btn = sleep_btn, restart_btn = restart_btn, exit_btn = exit_btn' in t, "验收未暴露休眠/重启/退出按钮"
 assert 'groupTitle(_("设备"))' in t and 'groupTitle(_("日志"))' in t, "测试管理未分成设备/日志两区"
 assert 'local device_card = card{ wall_row, open_row, power_row }' in t and 'card{ test_row, level_row, diag_row }' in t, "两分区行归属错误"
@@ -36,7 +37,7 @@ if [ "${XREAD_STATIC_ONLY:-0}" != "1" ]; then
     assert_no_fatal
     line=$(grep -h 'tm_power ' "$EMU_LOG_DIR/304_0866_test_manage_power.emu.log" 2>/dev/null | tail -1)
     log "  $line"
-    echo "$line" | grep -q 'has_ui=true s=1 r=1 q=1' || fail "休眠/重启/退出回调计数不符（$line）"
+    echo "$line" | grep -q 'has_ui=true s=1 r=1 e=1 q=0' || fail "休眠/重启/退出回调计数不符（$line）"
     emu_stop
 fi
 

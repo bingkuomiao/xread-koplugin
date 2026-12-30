@@ -1,6 +1,7 @@
 local Safe = require("xread.core.err").scope("test")
 local M, P = {}, require("xread.menus.prelude")
 local Paths = require("xread.core.paths")
+local Event = require("ui/event")
 local Autotest, UIManager, Screen = P.Autotest, P.UIManager, P.Screen
 local logger, _, T, Repaint, MenuBuilder = P.logger, P._, P.T, P.Repaint, P.MenuBuilder
 function M.setup(env)
@@ -390,8 +391,9 @@ function M.setup(env)
             callback = function() Safe.safe(function() UIManager:suspend() end) end }
         local restart_btn = SegButton:new{ text = _("重启"), width = power_w, height = seg_h, active = false,
             callback = function() Safe.safe(function() UIManager:restartKOReader() end) end }
+        -- 0.8.140：走 KOReader 原生 Exit 事件链（DeviceListener/FileManager 收尾 + XRead:onExit 恢复 Kindle 状态栏）
         local exit_btn = SegButton:new{ text = _("退出"), width = power_w, height = seg_h, active = false,
-            callback = function() Safe.safe(function() UIManager:quit() end) end }
+            callback = function() Safe.safe(function() UIManager:broadcastEvent(Event:new("Exit")) end) end }
         local power_group = HorizontalGroup:new{ align = "center", sleep_btn,
             HorizontalSpan:new{ width = seg_gap }, restart_btn,
             HorizontalSpan:new{ width = seg_gap }, exit_btn }

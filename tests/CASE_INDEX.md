@@ -350,3 +350,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 339_08128_account_wifi_contracts | 0.8.128 账号昵称即时刷新/登录失败提示；0.8.138 首页 Wi-Fi 恢复弹窗/正文无动作 | 静态 | 首页顶栏原地更新昵称；strip_error_prefix 有定义且失败卡显示；认证失效显示未登录；首页 Wi-Fi 走 Ctx.WifiInfo.show() 弹窗，正文顶栏无动作 | <5s |
 | 356_home_wifi_brand_chapter_full | 0.8.138 首页 Wi-Fi 弹窗/品牌按钮缩小/夜间章节硬件 FULL 全刷 | 静态 | 首页 on_wifi 弹窗且正文无动作；首页品牌文字与 logo 统一 tip.label 并同步正文首格宽度；章节切换 night_call_full 整屏 full 硬件全刷、同章局部 ui | <5s |
 | 357_08139_review_fixes | 0.8.139 审查九项修复回归契约 | 静态+luajit | 小说/漫画切换可逆且清旧 cbz；刷新章节带 scope；漫画失败回滚；书架管理弹窗不叠栈；最近阅读/首页更新代次与 pending；切文档失败恢复会话；CardButton 冷却合并重绘；异常路径不主线程同步联网 | <5s |
+| 358_08140_exit_native_event | 0.8.140 维护管理退出走原生 Exit 事件链 | 静态 | 退出按钮 broadcastEvent(Exit) 不直调 UIManager:quit；XRead:onExit 收口生命周期并恢复 Kindle 状态栏 | <5s |

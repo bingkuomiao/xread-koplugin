@@ -2003,19 +2003,22 @@ SHARED.tasks:set("chapter_turn", "_chapter_turning", saved.turning); SHARED.task
                 SHARED.services.menu_entries.showTestManage(self)
                 UIManager:scheduleIn(1, function()
                     local ui = self._test_manage_ui
-                    local n_s, n_r, n_q = 0, 0, 0
-                    local orig_s, orig_r, orig_q = UIManager.suspend, UIManager.restartKOReader, UIManager.quit
+                    local n_s, n_r, n_e, n_q = 0, 0, 0, 0
+                    local orig_s, orig_r, orig_b, orig_q = UIManager.suspend, UIManager.restartKOReader, UIManager.broadcastEvent, UIManager.quit
                     UIManager.suspend = function() n_s = n_s + 1 end
                     UIManager.restartKOReader = function() n_r = n_r + 1 end
+                    UIManager.broadcastEvent = function(_, ev)
+                        if ev and ev.handler == "onExit" then n_e = n_e + 1 end
+                    end
                     UIManager.quit = function() n_q = n_q + 1 end
                     if ui and ui.sleep_btn and ui.restart_btn and ui.exit_btn then
                         ui.sleep_btn.callback()
                         ui.restart_btn.callback()
                         ui.exit_btn.callback()
                     end
-                    UIManager.suspend, UIManager.restartKOReader, UIManager.quit = orig_s, orig_r, orig_q
-                    mark(string.format("tm_power has_ui=%s s=%d r=%d q=%d",
-                        tostring(ui ~= nil and ui.sleep_btn ~= nil and ui.restart_btn ~= nil and ui.exit_btn ~= nil), n_s, n_r, n_q))
+                    UIManager.suspend, UIManager.restartKOReader, UIManager.broadcastEvent, UIManager.quit = orig_s, orig_r, orig_b, orig_q
+                    mark(string.format("tm_power has_ui=%s s=%d r=%d e=%d q=%d",
+                        tostring(ui ~= nil and ui.sleep_btn ~= nil and ui.restart_btn ~= nil and ui.exit_btn ~= nil), n_s, n_r, n_e, n_q))
                     mark("flow=test_manage_power done")
                     UIManager:quit()
                 end)
