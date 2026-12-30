@@ -79,7 +79,7 @@ oc = read("session/open_chapter")
 assert "if self._open_chapter_inflight == _open_key then" in oc, "A3/E9 仍按 0.6s 时间去重"
 assert "self._open_chapter_at or 0" not in oc, "A3/E9 仍残留 0.6s 固定去重"
 assert "local function fail_switch(msg)" in oc and "fail_switch(_(\"正文获取失败" in oc, "A4 失败路径未统一收口"
-assert oc.count("SHARED.services.open_book._finishOpenAttempt(self)") >= 4 and "api._finishOpenAttempt(self)" not in oc, "A4 失败/成功路径未释放开书使能锁"
+assert oc.count("SHARED.services.open_book._abortOpenAttempt(self)") >= 3 and oc.count("SHARED.services.open_book._finishOpenAttempt(self)") >= 1 and "api._finishOpenAttempt(self)" not in oc, "A4 失败/成功路径未释放开书使能锁"
 assert "self._open_chapter_inflight = nil" in oc, "A3 完成/失败未清进行中状态"
 
 # A7 本地书退出统一清单次流程

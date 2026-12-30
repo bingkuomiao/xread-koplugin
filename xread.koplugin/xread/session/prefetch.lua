@@ -347,7 +347,7 @@ function api._openChapterPrefetched(self, book, chapters, index, after_open, lan
         end)
         if not ok then
             logger.warn("xread openChapterPrefetched failed:", tostring(err_id), tostring(err_text))
-            guard(function() ProgressToast.close() end)
+            guard(function() ProgressToast.close() end); guard(function() local ob = SHARED.services.open_book; if ob and type(ob._abortOpenAttempt) == "function" then ob._abortOpenAttempt(self) elseif ob and type(ob._finishOpenAttempt) == "function" then ob._finishOpenAttempt(self) end end)
             local body, hint = readable_error_parts(tostring(err_text or err_id))
             SHARED.services.feedback.showInfo(self, { title = _("失败"), msg = body, note = hint })
         end

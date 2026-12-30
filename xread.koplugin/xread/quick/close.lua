@@ -137,7 +137,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                 local cc = self.chapter_cache
                 local idx = tonumber(SHARED.session:get("index")) or tonumber(SHARED.session:get("doc_first"))
                 local trim_book = SHARED.session:get("book")
-                local trim_comic = SHARED.session:get("is_comic") and true or false
+                local trim_comic = closing_comic
                 if cc and trim_book then
                     local max_ch = math.max(20, tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3)
                     local ttl_days = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_ttl_days", 30)) or 30

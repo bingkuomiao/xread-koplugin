@@ -329,14 +329,14 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
     if contig_end < index then
         fail_switch(_("正文获取失败，请稍后重试或切换书源"))
-        SHARED.services.open_book._finishOpenAttempt(self)
+        SHARED.services.open_book._abortOpenAttempt(self)
         return
     end
     local path = BOOK_DIR .. "/" .. bookCacheStem(book) .. "_" .. index .. ".html"
     local f = io.open(path, "w")
     if not f then
         fail_switch(_("无法写入缓存文件"))
-        SHARED.services.open_book._finishOpenAttempt(self)
+        SHARED.services.open_book._abortOpenAttempt(self)
         return
     end
     local wrote = f:write(table.concat(parts))
@@ -344,7 +344,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     if not wrote then
         Safe.probe(os.remove, path)
         fail_switch(_("写入缓存失败（可能磁盘已满）"))
-        SHARED.services.open_book._finishOpenAttempt(self)
+        SHARED.services.open_book._abortOpenAttempt(self)
         return
     end
 SHARED.session:set("book", book); SHARED.session:set("chapters", chapters); SHARED.session:set("index", index)

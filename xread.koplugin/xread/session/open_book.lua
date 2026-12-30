@@ -159,7 +159,7 @@ api._finishOpenAttempt = function(self)
     self._prefetch_chapter_key, self._prefetch_chapter_at = nil, 0
     guard(function() ProgressToast.close_if("open_book") end)
     guard(function() ProgressToast.close_if("chapter_switch") end)
-end
+end; api._abortOpenAttempt = function(self) if self._opening_book then api._cancelOpenBook(self) else api._finishOpenAttempt(self) end end
 api._fetchChapterListAsync = function(self, book, cb)
     local L = D.Lifecycle
     local scope = L.current("book") or L.acquire("book", "book")
