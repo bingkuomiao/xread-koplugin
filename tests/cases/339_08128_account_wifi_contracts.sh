@@ -50,9 +50,9 @@ assert 'api.refreshConnStatus(self, "login_fail")' not in bk, "登录失败仍�
 assert "if self._auth_invalid then" in bk, "认证失效后顶栏未阻止探活覆盖为已连接"
 assert 'text, ready = _("未登录"), false' in read("home/home_ticker"), "首页心跳探活会覆盖未登录状态"
 
-# 3) Wi-Fi 图标点击不弹窗（首页 + 正文顶栏）
-assert "on_wifi = function() end" in home and "env.Ctx.WifiInfo.show()" not in home, \
-    "首页 Wi-Fi 仍会弹 Wi-Fi 信息窗"
+# 3) Wi-Fi 图标点击：首页恢复弹窗，正文顶栏保持无动作
+assert "on_wifi = function() env.Ctx.WifiInfo.show() end" in home, \
+    "首页 Wi-Fi 未恢复网络信息弹窗"
 qp = read("reader/quick_panel")
 assert "wifi_callback = function() end" in qp and "WifiInfo.show()" not in qp, \
     "正文 Wi-Fi 仍会弹 Wi-Fi 信息窗"

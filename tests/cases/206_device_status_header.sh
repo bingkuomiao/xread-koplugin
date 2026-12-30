@@ -40,8 +40,8 @@ assert "self.opts.wifi_text" not in layout, "首页 header 仍在顶栏渲染 SS
 home = read("home/home_screen")
 assert "wifi_text = dev_status.wifi_text" not in home, "首页初始 opts 仍带 wifi_text（SSID 不该进顶栏）"
 assert "battery_text = dev_status.battery_text" in home, "首页初始 opts 未带 battery_text"
-assert "on_wifi = function() end" in home, "首页 Wi-Fi 图标仍可点击弹窗（0.8.128 起不弹窗）"
-assert "env.Ctx.WifiInfo.show()" not in home, "首页仍残留 Wi-Fi 信息弹窗入口"
+assert "on_wifi = function() env.Ctx.WifiInfo.show() end" in home, "首页 Wi-Fi 图标未恢复网络信息弹窗"
+assert "on_wifi = function() end" not in home, "首页 Wi-Fi 图标仍为无动作"
 ticker = read("home/home_ticker")
 assert "ActivityStatus.device_status()" in ticker and "updateHeader(patch)" in ticker, "首页心跳未刷新电量"
 assert "patch.wifi_text" not in ticker, "首页心跳仍在按 SSID 重排顶栏"

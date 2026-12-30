@@ -268,9 +268,9 @@ function M._night_refresh_dispatch(self, orig, mode, region, dither)
             if chapter ~= nil then _night_text_chapter = chapter end
             if page_changed then _night_text_page = reader.page end
             if chapter_changed then
-                probe(function() logger.info("[XRead][Repaint] night text gc16", "reason=", "chapter", "from=", tostring(prev_chapter), "to=", tostring(chapter), "page=", tostring(reader.page)) end)
-                -- 章节切换做非闪 GC16 整屏清底：region=nil 触发全屏，mode="ui" 经 install_night_gc16_ui 使用 waveform_full 且不走硬件闪白。
-                return night_call_base(orig, self, "ui", nil, dither)
+                probe(function() logger.info("[XRead][Repaint] night text full", "reason=", "chapter", "from=", tostring(prev_chapter), "to=", tostring(chapter), "page=", tostring(reader.page)) end)
+                -- 章节切换/跳转走 UPDATE_MODE_FULL 硬件全刷（region=nil 整屏 + mode="full"）；同章翻页仍走局部非闪 GC16。
+                return night_call_full(orig, self, nil, dither)
             end
             if page_changed then
                 probe(function() logger.info("[XRead][Repaint] night text ui", "page=", tostring(reader.page), "chapter=", tostring(chapter)) end)

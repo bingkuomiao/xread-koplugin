@@ -433,9 +433,9 @@ function M.setup(env)
             on_menu = function() SHARED.services.menu_entries.showMorePanel(self) end,
             -- 点左上角「阅读X」标题呼出 KOReader 菜单（首页/书架/阅读记录…入口所在）
             on_header_title = function() SHARED.services.home.openReaderMenuFromHome(self) end,
-            -- 点昵称区域 → 账号管理；点 Wi-Fi 图标不弹窗；点连接状态 → 地址管理
+            -- 点昵称区域 → 账号管理；点 Wi-Fi 图标 → 网络信息弹窗；点连接状态 → 地址管理
             on_account = function() SHARED.services.menu_entries.showAccountManage(self) end,
-            on_wifi = function() end,
+            on_wifi = function() env.Ctx.WifiInfo.show() end,
             on_sync = function() SHARED.services.server.showServerManage(self) end,
         }
         opts._lifecycle_scope = lscope

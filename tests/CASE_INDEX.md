@@ -347,4 +347,5 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 336_08125_hero_shelf_order | 0.8.125 首页 Hero/书架排序修复静态契约 | 静态 | 直返首页 stale 时原地刷新、Hero 刷新按钮同步书架、静默排序先合并再清 dirty | <5s |
 | 337_08126_shelf_home_sync | 0.8.126 从我的书架返回首页 Hero/书架排序同步 | 静态 | shelf_ui returnToHome 检测 isHomeStale 并 refreshHomeInPlace，直返复用共用判定 | <5s |
 | 338_08127_modal_nickname | 0.8.127 登录等待三段式弹窗与昵称放宽 | 静态 | 登录卡操作提示/正在登录/知道了+15s超时取消；昵称 6 汉字/12 英数；全仓无两段式等待弹窗 | <5s |
-| 339_08128_account_wifi_contracts | 0.8.128 账号昵称即时刷新/登录失败提示/Wi-Fi不弹窗 | 静态 | 首页顶栏原地更新昵称；strip_error_prefix 有定义且失败卡显示；认证失效显示未登录；Wi-Fi 点击无动作 | <5s |
+| 339_08128_account_wifi_contracts | 0.8.128 账号昵称即时刷新/登录失败提示；0.8.138 首页 Wi-Fi 恢复弹窗/正文无动作 | 静态 | 首页顶栏原地更新昵称；strip_error_prefix 有定义且失败卡显示；认证失效显示未登录；首页 Wi-Fi 走 Ctx.WifiInfo.show() 弹窗，正文顶栏无动作 | <5s |
+| 356_home_wifi_brand_chapter_full | 0.8.138 首页 Wi-Fi 弹窗/品牌按钮缩小/夜间章节硬件 FULL 全刷 | 静态 | 首页 on_wifi 弹窗且正文无动作；首页品牌文字与 logo 统一 tip.label 并同步正文首格宽度；章节切换 night_call_full 整屏 full 硬件全刷、同章局部 ui | <5s |
