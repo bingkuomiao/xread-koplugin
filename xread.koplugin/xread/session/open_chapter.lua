@@ -11,6 +11,11 @@ local wallClock = D.wallClock
 local Timer = require("xread.core.timer")
 local Trace = require("xread.core.trace")
 local M, api = { start = nil }, {}
+local function sameBook(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    local ka = tostring(a.bookUrl or a.name or "")
+    return ka ~= "" and ka == tostring(b.bookUrl or b.name or "")
+end
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
@@ -146,8 +151,7 @@ api.openAtChapter = function(self, book, chapters, index, after_open, land)
     Perf.mark("at_begin")
     Perf.finish("open_book")
     guard(function() SHARED.hooks:call("cancelBgDirPrefetch", "open_book") end)
-    local same_book = SHARED.session:get("book") and book and
-        tostring(SHARED.session:get("book").bookUrl or SHARED.session:get("book").name) == tostring(book.bookUrl or book.name)
+    local same_book = sameBook(SHARED.session:get("book"), book)
     if not same_book then
 SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
     end
@@ -402,7 +406,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
             if not L.alive(scope) then return end
             local job = pending_bg_job
             pending_bg_job = nil
-            if SHARED.session:get("txt_path") ~= path or SHARED.session:get("book") ~= book then return end
+            if SHARED.session:get("txt_path") ~= path or not sameBook(SHARED.session:get("book"), book) then return end
             if job then guard(function() startBg(job) end) end
             if jump_to then
                 Timer.after(Timer.key_for(self, "open_chapter.autotest_jump"), 0.8, function()
@@ -439,7 +443,7 @@ api._watchPlaceholderFill = function(self, book, chapters, index, path, tries)
         guard(function() ProgressToast.close() end)
     end
     if tries > 16 then stop_watch("give_up"); return end
-    if SHARED.session:get("book") ~= book or SHARED.session:get("index") ~= index or SHARED.session:get("txt_path") ~= path then
+    if not sameBook(SHARED.session:get("book"), book) or SHARED.session:get("index") ~= index or SHARED.session:get("txt_path") ~= path then
         Plog.dlogd("placeholder_fill", "abandon index=%s user_left=1", tostring(index))
         self._placeholder_watch_at = nil
         return

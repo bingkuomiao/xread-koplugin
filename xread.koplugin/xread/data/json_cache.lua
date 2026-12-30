@@ -80,6 +80,17 @@ function M.mtime(path)
     local a = lfs.attributes(path, "modification")
     return a and tonumber(a) or nil
 end
+--- 轻量文件指纹：mtime 只有秒级精度，同秒内同长度改写或替换无法靠 mtime 区分；
+--- 合并 size/ino/change 变化，供父进程 memo 判断子进程/原子替换后的缓存是否更新。
+function M.fingerprint(path)
+    local attr = lfs.attributes(path)
+    if type(attr) ~= "table" then return nil end
+    return string.format("%d:%d:%d:%d",
+        tonumber(attr.modification) or 0,
+        tonumber(attr.size) or 0,
+        tonumber(attr.ino) or 0,
+        tonumber(attr.change) or 0)
+end
 function M.hdr_path(path) return path .. ".hdr" end
 function M.read_hdr(path)
     local s = M.read_text(M.hdr_path(path))

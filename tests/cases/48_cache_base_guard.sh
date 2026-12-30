@@ -33,8 +33,9 @@ grep -q 'local function purgeDirDeep' "$(xread_src cache/chapter_cache)" && fail
 # 0.7.58：目录内存快照增加 mtime/TTL/total 元数据，重复 getChapters 命中内存时不再读 hdr/JSON。
 grep -q 'memo_meta = memo and (self._chapters_memo_meta or {})\[path\]' "$(xread_src cache/meta_cache)" \
     || fail "meta_cache 缺少目录 memo 元数据快路径"
-grep -q 'mt == memo_mt' "$(xread_src cache/meta_cache)" \
-    || fail "meta_cache 目录 memo 未校验文件 mtime"
+# 0.8.135：目录 memo 改为文件指纹（mtime+size+ino+change），覆盖同秒写入与子进程原子替换。
+grep -q 'fp == memo_fp' "$(xread_src cache/meta_cache)" \
+    || fail "meta_cache 目录 memo 未校验文件指纹"
 grep -q 'self._chapters_memo_meta\[path\] = { time =' "$(xread_src cache/meta_cache)" \
     || fail "meta_cache 目录 memo 未保存 time/mtime"
 grep -q 'if self._chapters_memo_meta then self._chapters_memo_meta\[path\] = nil end' "$(xread_src cache/meta_cache)" \

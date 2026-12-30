@@ -69,6 +69,8 @@ function methods.install(env, api)
         if not self._about_panel or self._about_server_fetching then return end
         self._about_server_fetching = true
         local fetch_token = self._about_fetch_token
+        local fetch_id = {}
+        self._about_server_fetch_owner = fetch_id
         local function setRowLabel(label)
             local panel = self._about_panel
             if not panel then return end
@@ -79,6 +81,23 @@ function methods.install(env, api)
         end
         local function alive()
             return self._about_panel ~= nil and self._about_fetch_token == fetch_token
+        end
+        local Backend = SHARED.services.backend
+        local auth_epoch = Backend and type(Backend.currentAuthEpoch) == "function"
+            and Backend.currentAuthEpoch(self) or nil
+        local function epoch_ok()
+            if not (Backend and type(Backend.isAuthEpoch) == "function") then return true end
+            return Backend.isAuthEpoch(self, auth_epoch)
+        end
+        local function retry_if_stale()
+            if self._about_server_fetch_owner ~= fetch_id then return end
+            self._about_server_fetch_owner = nil
+            self._about_server_fetching = nil
+            Timer.cancel("menu.update.about_slow_hint")
+            if not alive() then return end
+            Timer.after("menu.update.about_auth_retry", 0.1, function()
+                if alive() then fetchAboutServerVersion(self) end
+            end, Timer.app_scope())
         end
         setRowLabel(_("检测中…"))
         local reason
@@ -95,6 +114,7 @@ function methods.install(env, api)
         local finishFetch
         finishFetch = function(err, code, body, why_override)
             if not alive() then return end
+            if not epoch_ok() then retry_if_stale() return end
             Timer.cancel("menu.update.about_slow_hint")
             self._about_server_fetching = nil
             local v, why
@@ -155,6 +175,7 @@ function methods.install(env, api)
         end
         local function startFetch()
             if not alive() then return end
+            if not epoch_ok() then retry_if_stale() return end
             local url = self.client:apiUrl("getVersionUpdate")
             local req
             req = AsyncHttp.get(url, { timeout = 22, scope = Timer.app_scope() }, function(err, code, body)
@@ -167,10 +188,10 @@ function methods.install(env, api)
             local user = tostring(SHARED.services.settings_log.getSetting(self, "username", "") or "")
             local pass = tostring(SHARED.services.settings_log.getSetting(self, "password", "") or "")
             if user ~= "" and pass ~= "" then
-                local Backend = SHARED.services.backend
                 if Backend and type(Backend.ensureLoginAsync) == "function" then
                     Backend.ensureLoginAsync(self, function(ok_login, login_err)
                         if not alive() then return end
+                        if not epoch_ok() then retry_if_stale() return end
                         if not ok_login then
                             finishFetch(nil, nil, nil, tostring(login_err or "登录失败"))
                             return

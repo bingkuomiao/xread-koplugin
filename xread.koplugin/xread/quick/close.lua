@@ -78,8 +78,10 @@ function M.setup(env)
     function XRead:onCloseDocument()
         if SHARED.session:get("reloading") then return end
         Timer.cancel("quick.footer_guard")
+        local read_elapsed = 0
         if SHARED.session:get("read_start") and SHARED.session:get("book") then
             local elapsed = os.time() - SHARED.session:get("read_start")
+            read_elapsed = math.max(0, elapsed)
             SHARED.session:set("read_start", nil)
             if elapsed > 0 and elapsed < 12 * 3600 then
                 local stat_name = SHARED.session:get("book").title or SHARED.session:get("book").name
@@ -120,7 +122,7 @@ function M.setup(env)
                 tostring(path:match("[^/\\]+$") or path), tostring(SHARED.session:get("index")),
                 tostring(SHARED.session:get("chapters") and #SHARED.session:get("chapters")),
                 tostring(SHARED.tasks:get("doc_switching") or false),
-                tostring(SHARED.session:get("read_start") and (os.time() - SHARED.session:get("read_start")) or 0))
+                tostring(read_elapsed))
             SHARED.services.book_settings.uploadProgressOnExit(self)
             if not SHARED.tasks:get("doc_switching") then api._commitReadProgress(self) end
             SHARED.session:set("txt_path", nil)

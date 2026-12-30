@@ -21,26 +21,26 @@ local Paths = require("xread.core.paths")
 local M = {}
 local SHARED, BOOK_DIR
 local zhText
-local function reapSubProcess(pid, kill_first)
-    if not pid then return end
-    if kill_first then Err.safe("misc", "main.subproc.kill", nil, ffiutil.terminateSubProcess, pid) end
-    for _ = 1, 40 do
-        if ffiutil.isSubProcessDone(pid) then return end
-        ffiutil.sleep(0.05)
-    end
-    Err.safe("misc", "main.subproc.kill2", nil, ffiutil.terminateSubProcess, pid)
-    ffiutil.isSubProcessDone(pid)
-end
-local function reapSubProcessAsync(pid, tries)
+local function reapSubProcessAsync(pid, tries, kill_first)
     if not (pid and ffiutil and ffiutil.isSubProcessDone) then return end
+    if kill_first and (tries or 0) == 0 then
+        Err.safe("misc", "main.subproc.kill", nil, ffiutil.terminateSubProcess, pid)
+    end
     tries = (tries or 0) + 1
     local ok, done = Err.safe("misc", "main.subproc.done", nil, ffiutil.isSubProcessDone, pid)
     if ok and done then return end
     if tries > 20 then
         Err.safe("misc", "main.subproc.kill3", nil, ffiutil.terminateSubProcess, pid)
+        Timer.fire("reap", 0.5, function()
+            Err.safe("misc", "main.subproc.reap_final", nil, ffiutil.isSubProcessDone, pid)
+        end, Timer.app_scope())
         return
     end
-    Timer.fire("reap", 0.5, function() reapSubProcessAsync(pid, tries) end, Timer.app_scope())
+    Timer.fire("reap", 0.5, function() reapSubProcessAsync(pid, tries, kill_first) end, Timer.app_scope())
+end
+local function reapSubProcess(pid, kill_first)
+    if not pid then return end
+    reapSubProcessAsync(pid, 0, kill_first and true or nil) -- 主线程不 sleep；杀进程后异步回收
 end
 local function display_address(addr)
     -- core 层保持纯归一化，不反向 require net/backend。

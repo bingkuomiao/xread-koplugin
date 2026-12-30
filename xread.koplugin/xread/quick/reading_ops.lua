@@ -142,16 +142,41 @@ function M.setup(env)
         if not book or not self.client then return end
         Plog.dlog("sync_manual", "chapter=%d book=%s", tonumber(index) or 0, tostring(book.name))
         local zero = math.max(0, (index or 1) - 1)
-        local client = self.client
         guard(function() self.meta_cache:updateShelfProgress(book.bookUrl or book.name, zero, os.time(), SHARED.session:get("chapters")) end)
+        local Backend = SHARED.services.backend
+        if not (Backend and type(Backend.clientTask) == "function") then
+            SHARED.services.feedback.showInfo(self, { title = _("同步失败"), msg = _("当前环境不支持后台同步") })
+            return
+        end
         self._reading_sync_pending = true
-        local forked = SHARED.services.feedback.spawnNetTask(self, function()
-            guard(function() client:saveBookProgress(book, zero) end)
-        end, function() self._reading_sync_pending = nil end)
-        if not forked then
+        local function finish(ok, why)
             self._reading_sync_pending = nil
-            local ok = guard(function() client:saveBookProgress(book, zero) end)
-            if not ok then SHARED.services.feedback.showInfo(self, _("同步失败")) return end
+            if ok then
+                Plog.dlog("sync_manual", "ok chapter=%d", zero)
+                MessageBox.toast(_("进度已同步"), 2)
+                return
+            end
+            local note = tostring(why or "")
+            Plog.dlogw("sync_manual", "fail chapter=%d why=%s", zero, note)
+            SHARED.services.feedback.showInfo(self, {
+                title = _("同步失败"),
+                msg = _("进度同步失败"),
+                note = note ~= "" and note or nil,
+            })
+        end
+        local task, task_err = Backend.clientTask(self, "reading.sync", function(c)
+            local ok, err = Err.safe("net", "reading.sync", nil, function() return c:saveBookProgress(book, zero) end)
+            if ok then return { ok = true } end
+            return { ok = false, err = tostring(err or "同步失败") }
+        end, function(ok_task, data, err)
+            if ok_task and type(data) == "table" and data.ok then finish(true) else
+                local why = type(data) == "table" and data.err or err
+                finish(false, tostring(why or "同步失败"))
+            end
+        end, { timeout = 15, scope = WallClock.app_scope() })
+        if not task then
+            finish(false, task_err == "unavailable" and _("当前环境不支持后台同步") or tostring(task_err or _("无法启动后台任务")))
+            return
         end
         MessageBox.toast(_("正在后台同步进度"), 2)
     end
