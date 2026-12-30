@@ -224,6 +224,7 @@ local function downloadImage(client, url, max_bytes, referer, timeout)
     if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end
     local data = table.concat(chunks)
     if #data < 100 then return nil, "图片过小" end
+    if data:sub(1, 64):match("^%s*<") then return nil, "非图片内容" end
     return data
 end
 local function cacheBookSSE(client, book, opts, on_progress)

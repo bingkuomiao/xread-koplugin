@@ -36,8 +36,8 @@ assert "WallClock.next_tick(function() hotReload(ui, path) end, WallClock.app_sc
 
 # 3) 漫画打开失败走统一 _abortOpenAttempt 回滚
 co = read("feature/cache/comic_open")
-fa = co[co.index("local function finish_attempt()"):co.index("local function identityGood")]
-assert "local done = ob and (type(ob._abortOpenAttempt) == \"function\" and ob._abortOpenAttempt or ob._finishOpenAttempt)" in fa, "finish_attempt 未优先走 _abortOpenAttempt"
+fa = co[co.index("local function finish_attempt(abort)"):co.index("local function identityGood")]
+assert "abort and type(ob._abortOpenAttempt) == \"function\"" in fa and "ob._finishOpenAttempt" in fa, "finish_attempt 未按 abort 选择 _abortOpenAttempt/_finishOpenAttempt"
 assert 'self._open_chapter_inflight == key' in fa and 'self._opening_book and tostring(self._opening_book_key or "") == book_key' in fa
 
 # 4) 书架管理删除后先关旧弹窗再刷新，避免叠栈

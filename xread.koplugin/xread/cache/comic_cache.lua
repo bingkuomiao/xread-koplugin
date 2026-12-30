@@ -2,7 +2,7 @@ local Safe = require("xread.core.err").scope("comiccache")
 local JC = require("xread.data.json_cache")
 local lfs = require("libs/libkoreader-lfs")
 local M = {}
-M.MIN_BYTES = 1024
+M.MIN_BYTES = 256
 function M.chapterFingerprint(chapters)
     local h, n = 5381, 0
     for i, ch in ipairs(type(chapters) == "table" and chapters or {}) do
@@ -105,11 +105,12 @@ function M.identityOk(path, book_url, chapter_url, want_index)
     local man = M.readMan(path)
     if not man then return false, "no_man" end
     if man.pages <= 0 then return false, "no_pages" end
-    local want_book = tostring(book_url or "")
+    local function norm(x) return (tostring(x or ""):gsub("%s", "")) end
+    local want_book = norm(book_url)
     if want_book ~= "" and (not man.book or man.book == "" or man.book ~= want_book) then
         return false, "book_mismatch"
     end
-    local want_ch = tostring(chapter_url or "")
+    local want_ch = norm(chapter_url)
     if want_ch ~= "" and (not man.chapter or man.chapter == "" or man.chapter ~= want_ch) then
         return false, "chapter_mismatch"
     end

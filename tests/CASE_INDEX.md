@@ -352,3 +352,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 357_08139_review_fixes | 0.8.139 审查九项修复回归契约 | 静态+luajit | 小说/漫画切换可逆且清旧 cbz；刷新章节带 scope；漫画失败回滚；书架管理弹窗不叠栈；最近阅读/首页更新代次与 pending；切文档失败恢复会话；CardButton 冷却合并重绘；异常路径不主线程同步联网 | <5s |
 | 358_08140_exit_native_event | 0.8.140 维护管理退出走原生 Exit 事件链 | 静态 | 退出按钮 broadcastEvent(Exit) 不直调 UIManager:quit；XRead:onExit 收口生命周期并恢复 Kindle 状态栏 | <5s |
 | 359_08141_row_press_feedback | 0.8.141 更多设置整行与关于本机检查更新按压黑底白字 | 静态+luajit | MoreRow 整行/图标/箭头按压反色并局部刷新；ParamRow（含检查更新）黑底白字 0.12s 按压反馈与延迟回调；InfoPanel 行绑定面板局部刷新 | <5s |
+| 360_08142_comic_fast_open | 0.8.142 漫画快速打开成功不被取消/封面管线 guard/图片HTML拦截 | 静态+luajit | 成功收口走 _finishOpenAttempt、失败走 _abortOpenAttempt；MIN_BYTES 256 与 identityOk 空白归一；cover_pipeline 用 Safe.safe；图片下载拒绝 HTML | <5s |

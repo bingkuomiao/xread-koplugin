@@ -261,13 +261,13 @@ function M.setup(env)
             Plog.dlog("comic_open", "stale_drop where=%s index=%d reason=%s",
                 tostring(where), start_index, tostring(why or "left"))
         end
-        local function finish_attempt()
+        local function finish_attempt(abort)
             if self._comic_open_ctx ~= open_ctx then return end
             self._comic_open_ctx = nil
             local book_key = tostring(book.bookUrl or book.name or ""); local ob = SHARED.services.open_book
             local key = book_key .. "#" .. tostring(start_index)
             local rs2 = self._comic_retry; if type(rs2) == "table" and rs2.key == key then self._comic_retry = nil end
-            local done = ob and (type(ob._abortOpenAttempt) == "function" and ob._abortOpenAttempt or ob._finishOpenAttempt)
+            local done = ob and ((abort and type(ob._abortOpenAttempt) == "function") and ob._abortOpenAttempt or ob._finishOpenAttempt)
             if type(done) == "function" and (self._open_chapter_inflight == key
                 or (self._opening_book and tostring(self._opening_book_key or "") == book_key)) then done(self) end
         end
@@ -284,7 +284,7 @@ function M.setup(env)
                 Plog.dlogw("comic_open", "identity_bad_before_open index=%d retry=%d", start_index, retry_count)
                 guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 guard(function() ComicPlate.close("identity_bad") end)
-                local retry = retry_count < 1; if not retry then finish_attempt() end
+                local retry = retry_count < 1; if not retry then finish_attempt(true) end
                 guard(function() MessageBox.toast(T(retry and _("这一话的文件不完整，已重新排队下载") or _("这一话的文件不完整，请重新打开本话")), 2.5) end)
                 if retry then self._comic_retry = { key = retry_key, n = retry_count + 1, at = os.time() }; Timer.next_tick(function()
                     api.downloadAndOpen(self, book, chapters, start_index, after_open)
@@ -301,7 +301,7 @@ if not ComicCache.packOk(path) then
                 Plog.dlogw("comic_open", "bad_pack index=%d retry=%d", start_index, retry_count)
                 guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 guard(function() ComicPlate.close("pack_failed") end)
-                local retry = retry_count < 1; if not retry then finish_attempt() end
+                local retry = retry_count < 1; if not retry then finish_attempt(true) end
                 guard(function() MessageBox.toast(T(retry and _("这一话的文件不完整，已重新排队下载") or _("这一话的文件不完整，请重新打开本话")), 2.5) end)
                 if retry then self._comic_retry = { key = retry_key, n = retry_count + 1, at = os.time() }; Timer.next_tick(function()
                     api.downloadAndOpen(self, book, chapters, start_index, after_open)
@@ -396,7 +396,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 return
             end
             guard(function() ComicPlate.close("pack_failed") end)
-            finish_attempt()
+            finish_attempt(true)
             SHARED.services.feedback.showInfo(self, { title = _("漫画加载失败"), msg = msg, note = _("稍后可重新打开本话重试") })
         end
         local startAsyncPack, quickPackOpts
@@ -477,7 +477,9 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                 local alive = not ffiutil.isSubProcessDone(pid, false)
                 if (not alive) or (os.time() - started > 90) then
                     if not alive then guard(function() LocalUtil.reapSubProcessAsync(pid, 1) end) end; detach_track()
-                    Plog.dlogw("comic_open", "async failed index=%d alive=%s wait=%ds", start_index, tostring(alive), os.time() - started)
+                    local pk = ComicCache.packOk(path)
+                    local iok, why = identityGood(path)
+                    Plog.dlogw("comic_open", "async failed index=%d alive=%s wait=%ds pack_ok=%s id_ok=%s id_why=%s size=%s", start_index, tostring(alive), os.time() - started, tostring(pk), tostring(iok), tostring(why), tostring(lfs.attributes(path, "size")))
                     if SHARED.tasks:get("_comic_open_fork") and SHARED.tasks:get("_comic_open_fork").pid == pid then
                         SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil)
                     end

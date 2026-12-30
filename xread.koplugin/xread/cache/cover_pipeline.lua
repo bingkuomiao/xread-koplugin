@@ -85,7 +85,7 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
         if self._cover_pids then self._cover_pids[pid] = nil end
         local p = nil
         local rf = io.open(res_path, "r")
-        if rf then p = rf:read("*a"); rf:close() guard(os.remove, res_path) end
+        if rf then p = rf:read("*a"); rf:close(); Safe.safe(os.remove, res_path) end
         if p and p ~= "" then
             Safe.safe(function() cc.cover_index:invalidate() end)
             if callback then callback(p) end
