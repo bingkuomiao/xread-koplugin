@@ -97,9 +97,21 @@ function MenuBuilder.new(spec)
     local ParamRow = InputContainer:extend{
         label = nil, value = nil, height = nil,
         callback = nil, arrow = nil, value_face = nil,
-        value_bold = nil, selected = false,
+        value_bold = nil, selected = false, on_dirty = nil,
     }
+    local function style_param_row(row)
+        local pressed = row._pressed == true
+        local fg = pressed and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+        if row.label_widget then row.label_widget.fgcolor = fg end
+        if row.value_widget then row.value_widget.fgcolor = fg end
+        local frame = row[1]
+        if frame then
+            frame.background = pressed and Blitbuffer.COLOR_BLACK
+                or (row.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE)
+        end
+    end
     function ParamRow:init()
+        self._pressed = false
         local label_tw = TextWidget:new{
             text = tostring(self.label or ""), face = faces.row, bold = true,
             max_width = label_w, fgcolor = Blitbuffer.COLOR_BLACK,
@@ -129,8 +141,30 @@ function MenuBuilder.new(spec)
         self.dimen = Geom:new{ w = inner_w, h = self.height }
         self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
     end
+    function ParamRow:setPressed(pressed)
+        pressed = pressed == true
+        if self._pressed == pressed then return end
+        self._pressed = pressed
+        style_param_row(self)
+        if self.on_dirty then
+            self.on_dirty(self)
+        elseif Repaint and type(Repaint.setDirty) == "function" then
+            Repaint.setDirty("all", Repaint.panel_mode(), Repaint.region_of(self))
+        end
+    end
     function ParamRow:onTap()
-        if self.callback then self.callback() end
+        if not self.callback or self._pressed then return true end
+        self:setPressed(true)
+        local callback = self.callback
+        local function finish()
+            self:setPressed(false)
+            callback()
+        end
+        if Repaint and type(Repaint.debounce) == "function" then
+            Repaint.debounce("param_row_press." .. tostring(self), 0.12, finish)
+        else
+            finish()
+        end
         return true
     end
     function ParamRow:setValue(value)
@@ -144,8 +178,7 @@ function MenuBuilder.new(spec)
     end
     function ParamRow:setSelected(selected)
         self.selected = selected == true
-        local frame = self[1]
-        if frame then frame.background = self.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE end
+        style_param_row(self)
     end
     function ParamRow:paintTo(bb, x, y)
         if not self._pos_logged then
@@ -170,7 +203,7 @@ function MenuBuilder.new(spec)
             label = label, value = value, height = row_h,
             callback = on_tap, arrow = opts.arrow,
             value_face = opts.value_face, value_bold = opts.value_bold,
-            selected = opts.selected,
+            selected = opts.selected, on_dirty = opts.on_dirty,
         }
     end
     function B.ctl_row(label_text, ctl)

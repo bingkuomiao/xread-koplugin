@@ -87,6 +87,7 @@ function api.showMoreListPanel(self, title, items, opts)
     local face_row_small = Font:getFace("cfont", 15)
     local face_hint = Font:getFace("smallinfofont", 14)
     local dialog  -- forward
+    local press_lock = false
     -- 统一关闭路径（✕ / 点空白 / 返回键 / 行点击）：清引用 + full 刷。
     -- 收敛到一处，既避免 four-copy 漂移，也保证 autotest 的 more_panel_reuse 语义。
     local function dismiss(defer)
@@ -104,6 +105,7 @@ function api.showMoreListPanel(self, title, items, opts)
         icon = nil, chevron = false, inset_style = false,
     }
     function MoreRow:init()
+        self._pressed = false
         local hpad = Screen:scaleBySize(14)
         local icon_size = Screen:scaleBySize(24)
         local icon_w = self.icon and Screen:scaleBySize(30) or 0
@@ -123,6 +125,7 @@ function api.showMoreListPanel(self, title, items, opts)
         local parts = HorizontalGroup:new{ align = "center" }
         if self.icon then
             local icon_widget = IconRegistry.widget(self.icon, icon_size)
+            self.icon_widget = icon_widget
             parts[#parts + 1] = CenterContainer:new{
                 dimen = Geom:new{ w = icon_w, h = self.height }, icon_widget,
             }
@@ -133,9 +136,11 @@ function api.showMoreListPanel(self, title, items, opts)
         }
         if self.chevron then
             parts[#parts + 1] = HorizontalSpan:new{ width = chevron_gap }
+            local chevron_widget = IconRegistry.widget("chevron-right", chevron_size)
+            self.chevron_widget = chevron_widget
             parts[#parts + 1] = CenterContainer:new{
                 dimen = Geom:new{ w = chevron_w, h = self.height },
-                IconRegistry.widget("chevron-right", chevron_size),
+                chevron_widget,
             }
         end
         self.frame = FrameContainer:new{
@@ -151,14 +156,49 @@ function api.showMoreListPanel(self, title, items, opts)
         self.dimen = Geom:new{ w = self.width, h = self.height }
         self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
     end
+    function MoreRow:setPressed(pressed)
+        pressed = pressed == true
+        if self._pressed == pressed then return end
+        self._pressed = pressed
+        local fg = pressed and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+        if self.text_widget then self.text_widget.fgcolor = fg end
+        for _, w in ipairs({ self.icon_widget, self.chevron_widget }) do
+            if w then
+                if w.fgcolor ~= nil then w.fgcolor = fg end
+                if w.invert ~= nil or w.file ~= nil or w._bb ~= nil then w.invert = pressed end
+            end
+        end
+        if self.frame then
+            self.frame.background = pressed and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
+        end
+        if Repaint and type(Repaint.setDirty) == "function" then
+            local mode = type(Repaint.panel_mode) == "function" and Repaint.panel_mode() or "ui"
+            local region = type(Repaint.region_of) == "function" and Repaint.region_of(self) or nil
+            Repaint.setDirty(dialog or "all", mode, region)
+        end
+    end
     function MoreRow:onTap()
-        if self.callback then self.callback() end
+        if not self.callback or self._pressed or press_lock then return true end
+        press_lock = true
+        self:setPressed(true)
+        local callback = self.callback
+        local function finish()
+            if dialog and not panel_alive(dialog) then return end
+            callback()
+        end
+        if Repaint and type(Repaint.debounce) == "function" then
+            Repaint.debounce("more_row_press." .. tostring(self), 0.12, finish)
+        else
+            finish()
+        end
         return true
     end
     -- 自动验收：打印每行的屏幕中心坐标，用例按「文字 → 坐标」点击。
     -- 原来 15c/29 是硬编码 y（495/596/…/1000），一加菜单项就全部点偏，
     -- 只能靠人去数行数改坐标。这里让面板自己报位置，增删条目不用再动用例。
     function MoreRow:paintTo(bb, x, y)
+        self._screen_rect = Geom:new{ x = math.floor(x), y = math.floor(y),
+            w = self.width, h = self.height }
         if not self._pos_logged and Autotest.enabled() then
             self._pos_logged = true
             Autotest.logf("more_row text=%s x=%d y=%d w=%d h=%d",

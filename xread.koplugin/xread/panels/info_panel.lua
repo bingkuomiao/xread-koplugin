@@ -63,6 +63,7 @@ function InfoPanel:show()
         title = { color = Blitbuffer.COLOR_GRAY_5, gap_top = Screen:scaleBySize(14) },
     }
     local rows = VerticalGroup:new{ align = "left" }
+    local dialog -- forward：行按压反馈需要按所在面板区域局部刷新
     local row_count = 0
     for _i, group in ipairs(spec.groups or {}) do
         if group.title and group.title ~= "" then
@@ -75,6 +76,9 @@ function InfoPanel:show()
         for _j, r in ipairs(group.rows or {}) do
             local w = MB.row(r.label, r.value, r.on_tap, {
                 arrow = r.arrow, value_face = r.value_face, value_bold = r.value_bold,
+                on_dirty = function(row)
+                    if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), Repaint.region_of(row)) end
+                end,
             })
             if r.key then self.rows[r.key] = w end
             card_rows[#card_rows + 1] = w
@@ -100,7 +104,6 @@ function InfoPanel:show()
     -- 三条关闭路径都保留：点 ✕ 走 CloseButton 的 callback（即本回调）；点空白/返回键
     -- 走 Modal 的 request_close（其内部有 still_shown 兜底）；两条路径都经过业务
     -- on_close 自关。caller 必须传 on_close（「关于本机」「我的网络」都在 spec 里传）。
-    local dialog
     dialog = MB.card_panel{
         title = spec.title, rows = rows,
         inner_w = PM.inner_w, pad = PM.pad, sh = sh, W = W,
