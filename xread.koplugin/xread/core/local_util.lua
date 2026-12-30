@@ -459,14 +459,57 @@ local function drop_pending_repaint()
         UIManager._refresh_func_stack = {}
     end)
 end
-local function hotReload(ui, path, on_ok)
+local write_seq = 0
+local function writeAtomicFile(path, text)
+    if not path or path == "" then return false end
+    write_seq = write_seq + 1
+    local tmp = string.format("%s.tmp.%d.%d", tostring(path), os.time(), write_seq)
+    local f = io.open(tmp, "w")
+    if not f then return false end
+    local ok = f:write(tostring(text or ""))
+    f:close()
+    if not ok or os.rename(tmp, path) == nil then
+        os.remove(tmp)
+        return false
+    end
+    return true
+end
+local function chapterStartPage(ui, chapters, index)
+    if not (ui and ui.toc and type(chapters) == "table") then return nil end
+    local idx = tonumber(index)
+    if not idx then return nil end
+    local toc = xreadTocEntries(ui)
+    if type(toc) ~= "table" or #toc == 0 then return nil end
+    local first = docFirstFromToc(ui, chapters)
+    if first and idx >= first and idx <= first + #toc - 1 then
+        local p = tonumber(toc[idx - first + 1] and toc[idx - first + 1].page)
+        if p and p >= 1 then return p end
+    end
+    local ch = chapters[idx]
+    local want = normTitle(type(ch) == "table" and (ch.title or ch.name) or "")
+    if want ~= "" then
+        for _i, e in ipairs(toc) do
+            local p = tonumber(e and e.page)
+            if p and p >= 1 and titleEq(e.title, want) then return p end
+        end
+    end
+    return nil
+end
+local function hotReload(ui, path, on_ok, opts)
+    opts = type(opts) == "table" and opts or {}
     if not ui or not ui.document or ui.document.file ~= path then return false end
     SHARED.session:set("reloading", true)
     local resume_page = 1
-    local ok_page, page_val = Err.safe("misc", "main.reload.page", nil, function()
-        return tonumber(ui.document:getCurrentPage()) or 1
-    end)
-    if ok_page then resume_page = tonumber(page_val) or 1 end
+    if tonumber(opts.resume_page) then
+        resume_page = math.max(1, tonumber(opts.resume_page))
+    else
+        local ok_page, page_val = Err.safe("misc", "main.reload.page", nil, function()
+            return tonumber(ui.document:getCurrentPage()) or 1
+        end)
+        if ok_page then resume_page = tonumber(page_val) or 1 end
+    end
+    local resume_rel = tonumber(opts.resume_rel)
+    if resume_rel and resume_rel < 1 then resume_rel = 1 end
     if Device.input and Device.input.inhibitInputUntil then
         Device.input:inhibitInputUntil(0.4)
     end
@@ -477,13 +520,25 @@ local function hotReload(ui, path, on_ok)
                 -- reloadDocument 会重建 ReaderUI 并释放旧实例的 document；优先用新注册的 ui。
                 local current_ui = SHARED and SHARED.runtime and SHARED.runtime:get("ui") or nil
                 if not (current_ui and current_ui.document) then current_ui = ui end
-                if resume_page > 1 and current_ui and current_ui.document then
+                local target_page = resume_page
+                if resume_rel and current_ui and current_ui.document then
+                    -- 重写文档只保留当前章起的若干章：新文档第一章起点可能不是第 1 页，
+                    -- 以新 TOC 首项页为基准恢复章内相对页，避免沿用旧文档绝对页码跳页。
+                    local new_start = 1
+                    Err.safe("misc", "main.reload.new_toc", nil, function()
+                        local toc = xreadTocEntries(current_ui)
+                        local p = type(toc) == "table" and toc[1] and tonumber(toc[1].page)
+                        if p and p >= 1 then new_start = p end
+                    end)
+                    target_page = new_start + resume_rel - 1
+                end
+                if current_ui and current_ui.document and (resume_rel or target_page > 1) then
                     local cur_page = nil
                     Err.safe("misc", "main.reload.cur_page", nil, function()
                         cur_page = tonumber(current_ui.document:getCurrentPage())
                     end)
-                    if cur_page ~= resume_page then
-                        Err.safe("misc", "main.reload.goto_page", nil, current_ui.handleEvent, current_ui, Event:new("GotoPage", resume_page))
+                    if cur_page ~= target_page then
+                        Err.safe("misc", "main.reload.goto_page", nil, current_ui.handleEvent, current_ui, Event:new("GotoPage", target_page))
                     end
                 end
                 Err.safe("misc", "main.reload.footer", nil, function()
@@ -554,6 +609,8 @@ local function docSpanFromToc(ui, chapters)
     return first, last
 end
 M.reapSubProcess = reapSubProcess
+M.writeAtomicFile = writeAtomicFile
+M.chapterStartPage = chapterStartPage
 M.docSpanFromToc = docSpanFromToc
 M.reapSubProcessAsync = reapSubProcessAsync
 M.display_address = display_address

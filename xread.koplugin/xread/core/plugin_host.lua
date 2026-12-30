@@ -144,7 +144,7 @@ local FEATURE_SPECS = {
                "display_address", "Net", "AsyncHttp" } },
     { name = "feature_book_settings", module = "xread.feature.feature_book_settings",
       deps = { "XRead", "SHARED", "chapterHtmlHead", "chapterBlock", "fileSize",
-               "hotReload", "isComicBook" } },
+               "hotReload", "isComicBook", "LocalUtil" } },
     -- 0.6.286（286-D）：书架/目录 UI 壳从 main 搬到 xread/host/，只依赖宿主类。
     { name = "shelf_ui", module = "xread.host.shelf_ui", deps = { "XRead" } },
     -- 0.6.288：catalog 接住 Ctx（章节缓存状态 / 目录灰底两个委托下沉进来了）

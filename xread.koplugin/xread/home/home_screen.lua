@@ -34,6 +34,21 @@ function M.setup(env)
         if ok and shown(cur) then return cur end
         return nil
     end
+    -- 进度签名：首页快照要能感知同一本书的章节/时间/章号变化，不能只比 URL。
+    local function _progress_sig(b)
+        if type(b) ~= "table" then return "" end
+        return table.concat({
+            tostring(tonumber(b.durChapterIndex) or 0),
+            tostring(tonumber(b.durChapterTime) or 0),
+            tostring(tonumber(b.durChapterNo) or 0),
+            tostring(tonumber(b.durChapterNoAt) or -1),
+            tostring(tonumber(b.totalChapterNum) or 0),
+        }, "|")
+    end
+    local function _raw_book(entry)
+        if type(entry) ~= "table" then return nil end
+        return type(entry._xread_book) == "table" and entry._xread_book or entry
+    end
     -- 判断旧首页快照是否落后于最新阅读/书架首位，供正文直返与书架返回首页共用。
     api.isHomeStale = function(self, view)
         if not view or view._miu_closed then return true end
@@ -45,12 +60,44 @@ function M.setup(env)
             or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
         if last_url ~= "" and hero0_url ~= tostring(last_url) then return true end
         local books = self.meta_cache and self.meta_cache:getShelf(nil) or nil
-        if books and #books > 0 and (tonumber(opts0.shelf_page) or 1) == 1 then
-            local top = books[1]
-            local top_url = tostring(type(top) == "table" and (top.bookUrl or top.name or "") or "")
-            local page_top = type(opts0.shelf_books) == "table" and opts0.shelf_books[1] or nil
-            local page_top_url = tostring(type(page_top) == "table" and (page_top.bookId or "") or "")
-            if top_url ~= "" and page_top_url ~= top_url then return true end
+        if type(books) == "table" and #books > 0 then
+            books = BookFilter.filterReadable(books) or books
+        end
+        if type(books) ~= "table" or #books == 0 then return false end
+        local cur_by_url = {}
+        for _i, b in ipairs(books) do
+            local u = tostring(type(b) == "table" and (b.bookUrl or b.name or "") or "")
+            if u ~= "" then cur_by_url[u] = b end
+        end
+        -- 1) Hero 进度：同一本书留在首项时，章节/时间变化也必须刷新。
+        if hero0_url ~= "" then
+            local cur_hero = cur_by_url[hero0_url]
+            local snap_hero = _raw_book(hero0)
+            if cur_hero and snap_hero and _progress_sig(cur_hero) ~= _progress_sig(snap_hero) then
+                return true
+            end
+        end
+        -- 2) 当前首页页书架：URL 顺序 + 每本书进度都要与快照一致。
+        local snaps = type(opts0.shelf_books) == "table" and opts0.shelf_books or {}
+        if #snaps > 0 then
+            local page = tonumber(opts0.shelf_page) or 1
+            local cols = tonumber(opts0.shelf_columns) or 0
+            local rows = tonumber(opts0.shelf_home_rows) or 0
+            local per_page = (cols > 0 and rows > 0) and math.max(1, cols * rows) or #snaps
+            local start_i = (page - 1) * per_page + 1
+            local count = math.max(0, math.min(#books, start_i + per_page - 1) - start_i + 1)
+            if count ~= #snaps then return true end
+            for j = 1, #snaps do
+                local cur = books[start_i + j - 1]
+                local snap = snaps[j]
+                local cu = tostring(type(cur) == "table" and (cur.bookUrl or cur.name or "") or "")
+                local su = tostring(type(snap) == "table" and (snap.bookId or "") or "")
+                if cu ~= su then return true end
+                local snap_raw = _raw_book(snap)
+                if type(snap_raw) == "table" and _progress_sig(cur) ~= _progress_sig(snap_raw) then
+                    return true
+                end
+            end
         end
         return false
     end

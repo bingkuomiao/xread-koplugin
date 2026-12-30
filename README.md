@@ -2,7 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.146**。
+当前版本：**v0.8.147**。
+
+v0.8.147（2026-12-30，审查问题 1-7 修复 + 代码流程审查清单 v3）：① 首页同首书进度刷新：`home/home_screen.lua` 新增进度签名（`durChapterIndex/durChapterTime/durChapterNo/durChapterNoAt/totalChapterNum`）并在 `isHomeStale` 同时比对 Hero 与当前页书架切片，同一本书留在首项时进度变化也能触发刷新；② 简繁切换重写正文：`core/local_util.lua` 新增 `chapterStartPage` 与 `writeAtomicFile`，`feature/feature_book_settings.lua` 经 `env.LocalUtil` 注入在重写前记录当前章内相对页、原子写入成功后才更新 `doc_first/doc_last/txt_size`，`hotReload` 支持 `opts.resume_rel` 按新 TOC 首项页 + 章内相对页恢复，不再沿用旧绝对页码；③ 整本缓存/整书下载：`feature/cache/cache_ops.lua`、`feature/cache/download.lua` 轮询中调用 `ffiutil.isSubProcessDone(pid,false)` 检测子进程异常退出并提前收口，区分异常退出/超时提示，避免空等 deadline；④ Hero 阅读时间：`home/hero_info.lua` 对毫秒时间戳归一化后再传 `os.date`；⑤ 云进度缓存隔离：`session/open_book.lua` 的 `CLOUD_PROGRESS` 增加账号/地址/代次 `tag`，新增 `clearCloudProgress` 并在 `net/backend.lua` 的 `reset_account_cache` 清理缓存/终止子进程/唤醒等待者，完成回调校验 `tag`；⑥ 切号/改地址登录失败清旧书架：`net/backend.lua` 在失败分支调用 `clear_old_shelf_on_fail`，执行 `reset_account_cache` 并在首页存活且未开书时回空首页；⑦ 同步进度冲突：`feature/home_sync.lua` 本地无时间戳而云端有时间戳时不再用更大章号覆盖云端，计入 `skipped_old`。同时新增 `doc/xread-koplugin-代码流程审查清单.md`（v3，由 11 个流程域扩展为 26 个流程域，覆盖生命周期并发、子进程、存储安全、缓存隔离、网络安全、数据一致性、解析渲染、图片资源、更新发布、配置迁移、诊断日志、宿主兼容、安全隐私、测试契约、代码边界）并在根 README 文档结构/常用入口登记；新增 TC-365 静态契约+纯 Lua 单测，更新 TC-322/327/362 旧断言；生产 Lua 166 文件 / 42163 行（baseline/ceiling 42163，local_util 639 行、home_sync 432 行上限同步）。验证：lint PASS；定向 37 项 PASS（含 TC-365/09/10/58/78/91/292/298/301/302/322/327/336/337/340/344/345/346/349/350/351/352/353/354/355/356/357/359/361/362/363/364/365、10_package_consistency 等；按约定未跑全量回归）。发布：`release/0.8.147/v1/`（stamp `20261230-2051`，REPRODUCIBLE），tar `564482` B md5 `195a39c5cf26c7fd294817a9b4d5af2e`、`.tar.gz.md5` 33 B md5 `7e03e7e1d134efb510d4a0597f1cbe90`、zip `692070` B md5 `d04ba2abb69081abf8d385104dd05e2d`、`.zip.md5` 33 B md5 `8d722add22fdc607e6c6fc6de95c2a07`、`filelist.json` 294 B md5 `a6a290a9d908f39ac999a5aca0d67fa9`；NAS `plugin/` 五件回拉 MD5 一致；飞书 `koplugin` 五件上传回拉 MD5 一致（tar `MHKDbIOefoTbIwxM6aHcrv1z6ab`、tar.md5 `GZW2bCNt3oibItxxTJcc5DoV6vb`、zip `FcgBb1YwvohtoUxwBGmcg7z46Re`、zip.md5 `EVxGbpavFo7DrSxS0zUcq9lu6Fe`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；默认不推送 GitHub。
 
 v0.8.146（2026-12-30，日间正文返回首页约 5 秒书架区域闪一下）：根因为返回首页复用旧 Home 时 `refreshHomeInPlace` 调 `updateSection`，`_mark_dirty("section")` 在首次 `ui` 局部刷新后又排了延迟 `Repaint.full_mode()` 清残影；KPW3 属低内存档 `CLEAN_REFRESH_DELAY_LOW=5.0`，5 秒后书架区域整块全刷闪一次（夜间模式走 full 换帧路径故无此现象）。现 `home/home_screen.lua` 的原位刷新显式传 `skip_section_clean = true`，`home/home_view_refresh.lua` 的 `_mark_dirty` 在该分支取消已有 `home.clean.*` 延迟任务且只做一次 `ui` 局部刷新，`updateSection`（含缓存缺失回退 `update`）与 `home/home_view.lua` 的 `HomeWidget:update` 透传该参数；普通用户切换首页页签仍保留延迟 full 补刷清残影。同步新增 TC-364 静态+纯 Lua 单测契约，生产 Lua 166 文件 / 41957 行（baseline/ceiling 同步 41957）。验证：lint PASS；定向 TC-364/245/336/337/294/298/09/10/41/58/78/301/302/357/359/361/362 共 17 项 PASS。发布：`release/0.8.146/v1/`（stamp `20261230-1954`，REPRODUCIBLE），tar `561978` B md5 `be15fe313f83b0d251ab3c453f83bba3`、`.tar.gz.md5` 33 B md5 `20b27bcdf218ff405df166a7b8d6b494`、zip `689581` B md5 `21104bff00caf9c8c1b5a1f0ebeb6540`、`.zip.md5` 33 B md5 `23178ee3deee6357ec2d8c04495eaa8c`、`filelist.json` 294 B md5 `5a2e619c68d2fec5bbfdde649373ba6d`；NAS `plugin/` 五件回拉 MD5 一致；飞书 `koplugin` 五件上传回拉 MD5 一致（tar `P10bbAN0IorB3hx3Lg1cO6fD6Ab`、tar.md5 `CRlebWoJwo7Rt6xPKgTc1Vnp6ic`、zip `NmglbWThaoTYR3xyQWMcWBdH6dh`、zip.md5 `DWABbLLKwoD5E3xnih6cOQZX6of`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；默认不推送 GitHub。
 
@@ -121,6 +123,7 @@ xread-koplugin/
 ├── doc/                文档（全部在这里）
 │   ├── README.md                 安装、开发、回归、出包（主文档）
 │   ├── KOPlugin热更新发布说明.md 热更新机制、包格式、发布记录
+│   ├── xread-koplugin-代码流程审查清单.md 代码流程审查清单（v3，26 个流程域）
 │   ├── WSL1模拟测试指南.md       WSL1（无 VT-x）环境搭建与常见坑
 │   └── WSL2模拟测试指南.md       WSL2 环境搭建与常用命令
 ├── tests/              全量回归（163 个 case，155 例进全量；run_all.sh --resume 可续跑）
@@ -133,6 +136,7 @@ xread-koplugin/
 - 出包（发布版 tar.gz + 测试版 zip）→ [`doc/README.md`](doc/README.md) 的「发布」一节
 - WSL1 环境 → [`doc/WSL1模拟测试指南.md`](doc/WSL1模拟测试指南.md)
 - 热更新机制 → [`doc/KOPlugin热更新发布说明.md`](doc/KOPlugin热更新发布说明.md)
+- 代码流程审查清单（v3）→ [`doc/xread-koplugin-代码流程审查清单.md`](doc/xread-koplugin-代码流程审查清单.md)
 - 性能优化总结 → [`doc/性能优化总结.md`](doc/性能优化总结.md)
 - 跑回归 → `cd tests && bash run_all.sh --resume`
 - 静态检查 → `bash xread.koplugin/tools/lint.sh`

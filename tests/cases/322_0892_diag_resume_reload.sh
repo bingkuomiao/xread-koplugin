@@ -24,8 +24,8 @@ assert "shared.session.open_path" not in sleep_lua, "autosleep 仍直读 shared.
 util_lua = read("core/local_util")
 assert 'SHARED.runtime:get("ui")' in util_lua, "hotReload 未在回调时解析新注册的 ReaderUI"
 assert 'if not (current_ui and current_ui.document) then current_ui = ui end' in util_lua, "hotReload 缺少旧 ui 兜底"
-assert 'if resume_page > 1 and current_ui and current_ui.document then' in util_lua, "hotReload 未校验新 ui.document"
-assert 'current_ui.handleEvent, current_ui, Event:new("GotoPage", resume_page)' in util_lua, "GotoPage 未使用新 ui"
+assert 'if current_ui and current_ui.document and (resume_rel or target_page > 1) then' in util_lua, "hotReload 未校验新 ui.document"
+assert 'current_ui.handleEvent, current_ui, Event:new("GotoPage", target_page)' in util_lua, "GotoPage 未使用新 ui"
 assert 'ui.handleEvent, ui' not in util_lua, "hotReload 仍用旧 ui 发 GotoPage"
 assert 'local footer = current_ui and current_ui.view and current_ui.view.footer' in util_lua, "footer 未使用新 ui"
 

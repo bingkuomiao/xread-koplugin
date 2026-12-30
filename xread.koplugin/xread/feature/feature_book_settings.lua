@@ -26,6 +26,7 @@ function M.setup(env)
     local chapterBlock = env.chapterBlock
     local fileSize = env.fileSize
     local hotReload = env.hotReload
+    local LocalUtil = env.LocalUtil
     local function fontBoldEnabled(p)
         return tostring(SHARED.services.settings_log.getSetting(p, "font_bold", "0") or "0") == "1"
     end
@@ -119,11 +120,20 @@ function M.setup(env)
         local ui = Context.current(self)
         local book, chapters, index = SHARED.session:get("book"), SHARED.session:get("chapters"), SHARED.session:get("index")
         if not (ui and ui.document and book and chapters and index) then return end
-        if SHARED.session:get("txt_path") ~= ui.document.file then return end   -- 不是从阅读X打开的书
-        if tostring(SHARED.session:get("txt_path") or ""):sub(-4) == ".cbz" then
+        local txt_path = SHARED.session:get("txt_path")
+        if txt_path ~= ui.document.file then return end   -- 不是从阅读X打开的书
+        if tostring(txt_path or ""):sub(-4) == ".cbz" then
             SHARED.services.feedback.showInfo(self, _("漫画不支持简繁转换"))
             return
         end
+        -- 先记录当前章内的相对页码；重写后新文档从 index 开始，不能沿用旧文档绝对页码。
+        local resume_rel = 1
+        Safe.safe(function()
+            local cur_page = tonumber(ui.document:getCurrentPage()) or 1
+            local start_page = LocalUtil.chapterStartPage(ui, chapters, index)
+            if start_page then resume_rel = math.max(1, cur_page - start_page + 1) end
+        end)
+        local new_last
         local ok = Safe.safe(function()
             local max_chapters = tonumber(SHARED.services.settings_log.getSetting(self, "max_chapters", "3")) or 3
             local last = math.min(index + max_chapters - 1, #chapters)
@@ -137,19 +147,22 @@ function M.setup(env)
                 n = n + 1
             end
             if n == 0 then error("no cached text") end
-            SHARED.session:set("doc_last", index + n - 1)
-            local f = io.open(SHARED.session:get("txt_path"), "w")
-            if not f then error("open failed") end
-            f:write(table.concat(parts))
-            f:close()
-            SHARED.session:set("txt_size", fileSize(SHARED.session:get("txt_path")))
+            -- 写临时文件再原子替换，失败/磁盘满不能截断当前正文文件。
+            if not LocalUtil.writeAtomicFile(txt_path, table.concat(parts)) then error("write failed") end
+            new_last = index + n - 1
         end)
         if not ok then
             logger.warn("xread zh convert rewrite failed")
             SHARED.services.feedback.showInfo(self, _("简繁切换失败，重新打开本章后生效"))
             return
         end
-        SHARED.services.lifecycle.next_tick(function() hotReload(ui, SHARED.session:get("txt_path")) end, SHARED.services.lifecycle.app())
+        -- 成功后再更新文档跨度：新文件从 index 开始，doc_first 必须同步归位。
+        SHARED.session:set("doc_first", index)
+        SHARED.session:set("doc_last", new_last)
+        SHARED.session:set("txt_size", fileSize(txt_path))
+        SHARED.services.lifecycle.next_tick(function()
+            hotReload(ui, txt_path, nil, { resume_rel = resume_rel })
+        end, SHARED.services.lifecycle.app())
     end
     -- ---------- 正文里的「设置」：页面管理 / 字体管理 / 同步管理（卡片分组） ----------
     require("xread.panels.book_settings_panel").setup(env)

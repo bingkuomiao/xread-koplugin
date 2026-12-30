@@ -45,7 +45,7 @@ for token in (
     "local active_cache_books = {}",
     "if active_cache_books[stem] then",
     "local progress_ok, progress_err = guard(function()",
-    "reapSubProcess(pid, user_aborted or os.time() >= deadline or not progress_ok)",
+    "reapSubProcess(pid, user_aborted or timed_out or not progress_ok)",
     "if not progress_ok then",
     "close_task()",
     "release_book()",

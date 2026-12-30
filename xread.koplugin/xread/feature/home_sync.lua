@@ -266,9 +266,21 @@ local function syncProgressAsync(plugin, local_books, no_push, cb, scope)
             local ri = r and r.index
             local rt = (r and r.time) or 0
             local newer = li ~= nil and (ri == nil or li > ri)
-            if li ~= nil and r then if lt > 0 and rt > 0 then newer = (lt > rt) or (lt == rt and li > ri) elseif lt > 0 then newer = true end end
+            if li ~= nil and r then
+                if lt > 0 and rt > 0 then
+                    newer = (lt > rt) or (lt == rt and li > ri)
+                elseif lt > 0 then
+                    newer = true
+                elseif rt > 0 then
+                    -- 云端有时间戳而本地无时间戳：不能凭本地章号更大覆盖云端较新进度。
+                    newer = false
+                    skipped_old = skipped_old + 1
+                else
+                    newer = li > ri
+                end
+            end
             if no_push then newer = false end
-            if newer and lt > 0 and rt > 0 and lt < rt then
+            if newer and rt > 0 and (lt <= 0 or lt < rt) then
                 newer = false
                 skipped_old = skipped_old + 1
             end

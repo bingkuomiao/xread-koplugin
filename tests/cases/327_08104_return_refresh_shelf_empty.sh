@@ -45,7 +45,7 @@ assert "_openChapterPrefetched(self, book, list, st)" in ob, "空目录占位未
 oc = rd("session/open_chapter")
 for token in ("local is_comic = isComic(book) and not book._xread_empty_catalog",
               "guard(function() SHARED.services.comic_landing._armComicLanding(self, index, land) end)",
-              "if has_cbz or (isComic(book) and not book._xread_empty_catalog) then",
+              "if (has_cbz and not novel_forced) or (isComic(book) and not book._xread_empty_catalog) then",
               "local ph_skip = book._xread_empty_catalog == true",
               "local is_intro_node = (not book._xread_empty_catalog)",
               "local comic = (not filled) and isComic(book) and not book._xread_empty_catalog"):

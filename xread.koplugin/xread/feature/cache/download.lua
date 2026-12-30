@@ -196,6 +196,8 @@ function M.setup(env)
             local last_done, last_t = init_done, 0
             local user_aborted = false
             local ui_dead = false
+            local done_seen = false
+            local child_exited = false
             while os.time() < deadline do
                 local text = ""
                 local pf = io.open(prog_file, "r")
@@ -205,7 +207,11 @@ function M.setup(env)
                 end
                 local state = text:match("state=(%w+)")
                 local done = tonumber(text:match("done=(%d+)")) or 0
-                if state == "end" then break end
+                if state == "end" then done_seen = true; break end
+                -- 子进程异常退出时不能继续空等到章节数 * 30 秒。
+                local alive = true
+                guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+                if not alive then child_exited = true; break end
                 if not ui_dead then
                     local ui_res = { Err.safe("cache", "export.update",
                         { book = book.name }, function()
@@ -231,7 +237,8 @@ function M.setup(env)
                     ProgressToast.yield_slice(0.2)
                 end
             end
-            reapSubProcess(pid, user_aborted or os.time() >= deadline)
+            local timed_out = (not done_seen) and (not child_exited) and (not user_aborted) and os.time() >= deadline
+            reapSubProcess(pid, user_aborted or timed_out)
             close_task()
             if user_aborted then
                 guard(os.remove, prog_file)

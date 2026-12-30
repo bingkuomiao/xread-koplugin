@@ -28,6 +28,19 @@ local function reset_account_cache(self, shared)
     if cover and cover._stopCoverRetryLoop then
         Safe.safe(function() cover._stopCoverRetryLoop(self) end)
     end
+    local ob = shared and shared.services and shared.services.open_book
+    if ob and type(ob.clearCloudProgress) == "function" then
+        Safe.safe(function() ob.clearCloudProgress(self, "account_reset") end)
+    end
+end
+local function clear_old_shelf_on_fail(self, shelf_needs_clear, shared)
+    if not shelf_needs_clear then return end
+    reset_account_cache(self, shared)
+    local home = shared and shared.services and shared.services.home
+    if home and home.showEmptyHome and home.liveView and home.liveView(self)
+        and not self._opening_book and not shared.session:get("open_path") then
+        Safe.safe(function() home.showEmptyHome(self) end)
+    end
 end
 local M, Repaint, ProgressToast = {}
 -- 0.8.128：失败详情去掉客户端拼接的「登录失败:」前缀，避免错误卡正文重复。
@@ -619,6 +632,7 @@ function api._syncCredentials(self, old_username, old_password, old_address, def
             if not ok then
                 local err_s = tostring(data_or_err or "")
                 if err_s == "已取消登录" then clearSwitching("scope_cancelled") return end
+                clear_old_shelf_on_fail(self, shelf_needs_clear, SHARED)
                 local body, hint = readable_error_parts(err_s)
                 body = strip_error_prefix(body)
                 if login_error_is_auth_failure(err_s) then

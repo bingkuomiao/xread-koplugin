@@ -222,6 +222,8 @@ function M.setup(env)
                 { buttons = true })
             local last_cached, last_t = -1, 0
             local user_aborted = false
+            local done_seen = false
+            local child_exited = false
             local progress_ok, progress_err = guard(function()
                 while os.time() < deadline do
                     local text = ""
@@ -232,7 +234,11 @@ function M.setup(env)
                     end
                     local state = text:match("state=(%w+)")
                     local cached = tonumber(text:match("cached=(%d+)")) or 0
-                    if state == "end" then break end
+                    if state == "end" then done_seen = true; break end
+                    -- 子进程崩溃/OOM 时不会再写 state=end，不能空等 3 小时。
+                    local alive = true
+                    guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
+                    if not alive then child_exited = true; break end
                     local now = os.time()
                     local go_on
                     if cached ~= last_cached and now - last_t >= 1 then
@@ -248,11 +254,12 @@ function M.setup(env)
                     end
                 end
             end)
+            local timed_out = (not done_seen) and (not child_exited) and (not user_aborted) and os.time() >= deadline
             ProgressToast.close()
             Trapper:clear()
             -- 轮询已结束：回收子进程。中止或超时时先杀掉，否则它还会在后台
             -- 按 SSE 继续把整本缓存完（可达数小时），用户却以为已经取消了。
-            reapSubProcess(pid, user_aborted or os.time() >= deadline or not progress_ok)
+            reapSubProcess(pid, user_aborted or timed_out or not progress_ok)
             close_task()
             release_book()
             if not progress_ok then
@@ -282,6 +289,14 @@ function M.setup(env)
                 MessageBox.show{
                     msg = _("缓存失败"),
                     note = readable_error(err_text),
+                    sticky = true,
+                    dismissable = false,
+                    buttons = { { text = _("知道了") } },
+                }
+            elseif not done_seen then
+                MessageBox.show{
+                    msg = _("缓存失败"),
+                    note = child_exited and _("缓存进程异常退出，请重试") or _("缓存超时，请重试"),
                     sticky = true,
                     dismissable = false,
                     buttons = { { text = _("知道了") } },

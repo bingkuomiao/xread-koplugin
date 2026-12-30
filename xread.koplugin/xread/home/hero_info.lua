@@ -24,6 +24,8 @@ function M.build(self, hero_book, cover_paths, SHARED)
     -- 0.6.276：漫画的单位是「话」，首页卡片与目录页头统一走同一个口径。
     local hero_comic = LocalUtil.isComic(hero_book)
     local read_time = tonumber(hero_book.durChapterTime) or 0
+    -- 书架时间可能是毫秒（本地/云端归一化）或秒；os.date 只接受秒。
+    local read_sec = read_time > 0 and math.floor(read_time / (read_time >= 1e12 and 1000 or 1)) or 0
     -- 章节规模与「上次读到」合并成一行：原来 source_line 是「阅读X · 共 N 章」，
     -- last_read_text 又是「上次读到第 X 章 · 共 N 章」，「共 N 章」出现两遍。
     -- 现在信息行只有三行（作者/阅读至/章节），一眼看完不重复。
@@ -138,11 +140,11 @@ function M.build(self, hero_book, cover_paths, SHARED)
     -- 阅读进度行（用户指定）：从「阅读至 N% · 今天 22:37」改成
     -- 「已读 · 第 107 章 · 今天 22:37」——章节号比百分比更有信息量，
     -- 百分比仍由卡片底部进度条表达。
-    if read_time > 0 then
-        local hour = os.date("%H:%M", read_time)
+    if read_sec > 0 then
+        local hour = os.date("%H:%M", read_sec)
         local today = os.date("%Y%m%d")
-        hero.when_text = os.date("%Y%m%d", read_time) == today
-            and _("今天 ") .. hour or os.date("%m月%d日 ", read_time) .. hour
+        hero.when_text = os.date("%Y%m%d", read_sec) == today
+            and _("今天 ") .. hour or os.date("%m月%d日 ", read_sec) .. hour
         local bits = { _("已读") }
         if dur > 0 then
             local chap_no = landed_no or CatalogView.chapterPos(hero_chapters, dur + 1, total)

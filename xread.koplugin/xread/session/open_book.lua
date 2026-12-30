@@ -9,10 +9,17 @@ local Timer = require("xread.core.timer")
 local MessageBox = require("xread.panels.message_box")
 local Subproc = require("xread.core.subproc")
 local M, api = { start = nil }, {}
-local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil }
+local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil, tag = nil }
 local CLOUD_TTL_S = 60
 local CLOUD_WAIT_MS = 1500
 local now_ms = D.now_ms
+local function cloud_auth_tag(plugin)
+    local B = SHARED.services.backend
+    local epoch = B and type(B.currentAuthEpoch) == "function" and B.currentAuthEpoch(plugin) or 0
+    local c = plugin and plugin.client
+    return tostring(epoch or 0) .. "|" .. tostring(c and c.address or "")
+        .. "|" .. tostring(c and c.username or "")
+end
 local function cloudIndexFor(map, url)
     local idx = map and map[url]
     if idx and idx >= 0 then return idx + 1 end
@@ -25,9 +32,30 @@ local function cloudResolveWaiters(pending, map)
         guard(w.cb, cloudIndexFor(map, w.url))
     end
 end
-local function cloudFinishPending(pending, map)
-    if map then
-        CLOUD_PROGRESS.at, CLOUD_PROGRESS.map = os.time(), map
+local function clearCloudProgress(plugin, reason)
+    local pend = CLOUD_PROGRESS.pending
+    CLOUD_PROGRESS.at, CLOUD_PROGRESS.map, CLOUD_PROGRESS.tag = 0, nil, nil
+    if not pend then return end
+    CLOUD_PROGRESS.pending = nil
+    if pend.cleanup then
+        local L = D.Lifecycle
+        if L and type(L.remove_cleanup) == "function" then L.remove_cleanup(pend.cleanup) end
+        pend.cleanup = nil
+    end
+    if pend.pid then
+        guard(ffiutil.terminateSubProcess, pend.pid)
+        guard(function() ffiutil.isSubProcessDone(pend.pid, true) end)
+    end
+    cloudResolveWaiters(pend, nil)
+    if plugin and reason then Plog.dlog("sync_open", "cloud_cache_clear why=%s", tostring(reason)) end
+end
+local function cloudFinishPending(plugin, pending, map)
+    if CLOUD_PROGRESS.pending ~= pending then return end
+    local same_auth = pending.tag ~= nil and pending.tag == cloud_auth_tag(plugin)
+    if same_auth and map then
+        CLOUD_PROGRESS.at, CLOUD_PROGRESS.map, CLOUD_PROGRESS.tag = os.time(), map, pending.tag
+    elseif not same_auth then
+        CLOUD_PROGRESS.at, CLOUD_PROGRESS.map, CLOUD_PROGRESS.tag = 0, nil, nil
     end
     if pending.cleanup then
         local L = D.Lifecycle
@@ -35,7 +63,7 @@ local function cloudFinishPending(pending, map)
         pending.cleanup = nil
     end
     if CLOUD_PROGRESS.pending == pending then CLOUD_PROGRESS.pending = nil end
-    cloudResolveWaiters(pending, map)
+    cloudResolveWaiters(pending, same_auth and map or nil)
 end
 local function cloudExpireWaiters(pending)
     local now = now_ms()
@@ -80,8 +108,16 @@ local function childCloudProgress(plugin, path)
     Subproc.writeAtomic(path, table.concat(lines, "\n"))
 end
 local function startCloudProgressFetch(plugin, scope)
-    if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then return end
-    if CLOUD_PROGRESS.pending then return end
+    local tag = cloud_auth_tag(plugin)
+    if CLOUD_PROGRESS.map and CLOUD_PROGRESS.tag == tag
+        and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then return end
+    if CLOUD_PROGRESS.pending then
+        if CLOUD_PROGRESS.pending.tag == tag then return end
+        clearCloudProgress(plugin, "auth_changed")
+    end
+    if CLOUD_PROGRESS.tag ~= tag then
+        CLOUD_PROGRESS.at, CLOUD_PROGRESS.map, CLOUD_PROGRESS.tag = 0, nil, nil
+    end
     if not Subproc.available() then return end
     local path = Subproc.tmpPath("cloud_progress")
     local pid = Subproc.start{
@@ -89,7 +125,7 @@ local function startCloudProgressFetch(plugin, scope)
         child = function() childCloudProgress(plugin, path) end,
     }
     if not pid then return end
-    local pending = { pid = pid, path = path, t0 = os.time(), waiters = {} }
+    local pending = { pid = pid, path = path, t0 = os.time(), waiters = {}, tag = tag }
     CLOUD_PROGRESS.pending = pending
     local L = D.Lifecycle
     if scope and L and type(L.add_cleanup) == "function" then
@@ -107,20 +143,22 @@ local function startCloudProgressFetch(plugin, scope)
             cloudExpireWaiters(pending)
             return true
         end,
-        on_result = function(text) cloudFinishPending(pending, parseCloudMap(text)) end,
-        on_fail = function() cloudFinishPending(pending, nil) end,
+        on_result = function(text) cloudFinishPending(plugin, pending, parseCloudMap(text)) end,
+        on_fail = function() cloudFinishPending(plugin, pending, nil) end,
     })
 end
 local function awaitCloudChapterIndex(plugin, book, cb, wait_ms, scope)
     local url = tostring(book and book.bookUrl or "")
     if url == "" then cb(nil) return end
-    if CLOUD_PROGRESS.map and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then
+    local tag = cloud_auth_tag(plugin)
+    if CLOUD_PROGRESS.map and CLOUD_PROGRESS.tag == tag
+        and (os.time() - CLOUD_PROGRESS.at) < CLOUD_TTL_S then
         cb(cloudIndexFor(CLOUD_PROGRESS.map, url))
         return
     end
     startCloudProgressFetch(plugin, scope)
     local pending = CLOUD_PROGRESS.pending
-    if pending then
+    if pending and pending.tag == tag then
         pending.waiters[#pending.waiters + 1] = {
             url = url, cb = cb, deadline = now_ms() + (wait_ms or CLOUD_WAIT_MS),
         }
@@ -128,6 +166,7 @@ local function awaitCloudChapterIndex(plugin, book, cb, wait_ms, scope)
     end
     Timer.next_tick(function() cb(nil) end, scope or Timer.app_scope())
 end
+api.clearCloudProgress = function(self, reason) clearCloudProgress(self, reason) end
 function M.setup(env)
     local XRead = env.XRead
     local BOOK_DIR = Paths.bookDir()
