@@ -29,7 +29,7 @@ local function set_region_dirty(self, region)
     Repaint.setDirty(self, "ui", region)
     return true
 end
-function M._mark_dirty(self, kind, previous_region)
+function M._mark_dirty(self, kind, previous_region, skip_section_clean)
     if foreground_over_home(self) then
         -- Keep just one coalesced retry. The live Home layer may continue
         -- updating data in the meantime; repaint only after dialogs close.
@@ -70,7 +70,13 @@ function M._mark_dirty(self, kind, previous_region)
         local right=math.min(Screen:getWidth(),(region.x or 0)+(region.w or 1)+safety)
         local bottom=math.min(Screen:getHeight(),(region.y or 0)+(region.h or 1)+safety)
         region=Geom:new{x=x,y=y,w=math.max(1,right-x),h=math.max(1,bottom-y)}
-        if kind=="section" then
+        if kind=="section" and skip_section_clean then
+            -- 返回首页的原位刷新只做当前界面局部刷新：不再排延迟 full 补刷，
+            -- 否则日间 KPW3 等低内存设备约 5 秒后会在书架区域整块闪一次。
+            self._section_clean_refresh_task=nil
+            Repaint.cancel("home.clean." .. tostring(self))
+            Repaint.setDirty(self,"ui",region)
+        elseif kind=="section" then
             -- First surface uses the normal UI waveform so tab/source/page
             -- switching is responsive. A coalesced full cleanup runs only after
             -- the user stops switching, preserving final e-ink quality.
@@ -275,9 +281,10 @@ function M.updateSection(self, opts)
     local m = self._metrics_cache
     local root = self[1]
     local sw, sh = Screen:getWidth(), Screen:getHeight()
+    local skip_section_clean = opts.skip_section_clean == true
     if not m or not root or sw ~= self._last_screen_w or sh ~= self._last_screen_h
         or not self._section_layer_index then
-        return self:update(self.opts, "section")
+        return self:update(self.opts, "section", skip_section_clean)
     end
     local previous_region = self.section_dimen and self.section_dimen:copy() or nil
     local cache_id=self:_section_cache_id(self.opts)
@@ -307,13 +314,14 @@ function M.updateSection(self, opts)
     self._section_book_slots=section_slots
     -- Old layers stay alive in the bounded cache. They are freed on eviction,
     -- full rebuild or home close, so switching back does not recreate covers.
-    self:_mark_dirty("section", previous_region)
+    self:_mark_dirty("section", previous_region, skip_section_clean)
     logger.info("[XRead][HomeSwitch] layer",
         "key=",tostring(cache_id or "none"),"cache_hit=",tostring(cache_hit),
         "ms=",tostring(math.floor((os.clock()-started)*1000+.5)))
     logger.info("[XRead][HomeSwitchPerf] section patched",
         "cache_hit=",tostring(cache_hit),"cards=",tostring(#(self.opts.shelf_books or {})),
-        "cpu_ms=",tostring(math.floor((os.clock()-started)*1000+.5)),"refresh=ui_then_full")
+        "cpu_ms=",tostring(math.floor((os.clock()-started)*1000+.5)),
+        "refresh=",skip_section_clean and "ui" or "ui_then_full")
     return self
 end
 function M.updateHero(self, hero)

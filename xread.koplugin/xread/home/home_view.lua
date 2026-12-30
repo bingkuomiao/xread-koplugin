@@ -73,7 +73,7 @@ function HomeWidget:_rebuild()
     self[1] = children
     if previous and previous ~= children and previous.free then Cards.guard(previous.free, previous) end
 end
-function HomeWidget:update(opts, refresh_kind)
+function HomeWidget:update(opts, refresh_kind, skip_section_clean)
     local previous_region
     if refresh_kind == "section" and self.section_dimen then previous_region = self.section_dimen:copy()
     elseif refresh_kind == "header" and self.header_dimen then previous_region = self.header_dimen:copy()
@@ -96,7 +96,7 @@ function HomeWidget:update(opts, refresh_kind)
         self._miu_resume_interaction_callback=self.opts.on_interaction
     end
     self:_rebuild()
-    self:_mark_dirty(refresh_kind or "full", previous_region)
+    self:_mark_dirty(refresh_kind or "full", previous_region, skip_section_clean)
     return self
 end
 local Refresh = require("xread.home.home_view_refresh").setup{ UIManager = UIManager, Timer = Timer, UiScale = UiScale, Memory = Memory, Repaint = Repaint, Cards = Cards,

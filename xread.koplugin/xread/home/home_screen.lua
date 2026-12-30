@@ -102,6 +102,8 @@ function M.setup(env)
                 shelf_page = page,
                 shelf_pages = total_pages,
                 shelf_total = #books,
+                -- 返回首页/手动刷新走原位局部刷新；延迟 full 补刷会把书架区域再整块闪一次。
+                skip_section_clean = true,
             })
         end)
         local ok_hero = type(view.updateHero) == "function" and Safe.safe(function()
