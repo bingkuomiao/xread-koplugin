@@ -50,10 +50,19 @@ function api.saveSetting(self, key, value)
             if shared and shared.data then shared.data[key] = value end
         end
         local SECRET_KEYS = { password = true, passwd = true, token = true, auth = true,
-            pinlock_hash = true, pinlock_salt = true }
+            pinlock_hash = true, pinlock_salt = true, address = true, username = true,
+            secureKey = true, userNS = true, backendAddress = true, diag_upload_auth = true }
+        local low_key = tostring(key or ""):lower()
+        local is_secret = SECRET_KEYS[key] == true
+            or low_key:find("token", 1, true) ~= nil
+            or low_key:find("password", 1, true) ~= nil
+            or low_key:find("auth", 1, true) ~= nil
+            or low_key:find("securekey", 1, true) ~= nil
+            or low_key:find("pinlock_hash", 1, true) ~= nil
+            or low_key:find("pinlock_salt", 1, true) ~= nil
         local new_s = tostring(value)
         local old_s = tostring(old)
-        if SECRET_KEYS[key] then
+        if is_secret then
             new_s = new_s ~= "" and "***" or ""
             old_s = old_s ~= "" and "***" or ""
         end

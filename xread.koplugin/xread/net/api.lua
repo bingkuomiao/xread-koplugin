@@ -14,6 +14,18 @@
 local ltn12 = require("ltn12")
 local Api = {}
 Api.DEFAULT_TIMEOUT = 12
+local MAX_RESP_BYTES = 16 * 1024 * 1024
+local function capped_sink(chunks)
+    local total, overflow = 0, false
+    local function sink(chunk)
+        if not chunk then return 1 end
+        total = total + #chunk
+        if total > MAX_RESP_BYTES then overflow = true; return nil, "response too large" end
+        chunks[#chunks + 1] = chunk
+        return 1
+    end
+    return sink, function() return overflow end
+end
 local function http_client()
     -- 动态取，保证测试替换 package.loaded["xread.net.http_client"] 后立即生效。
     return require("xread.net.http_client")
@@ -29,13 +41,15 @@ end
 function Api.get(url, opts)
     opts = opts or {}
     local chunks = {}
+    local sink, over = capped_sink(chunks)
     local ok, code, headers, err = Api.request({
         url = url,
         method = "GET",
         headers = opts.headers,
-        sink = ltn12.sink.table(chunks),
+        sink = sink,
     }, opts.timeout or Api.DEFAULT_TIMEOUT)
     local body = table.concat(chunks)
+    if over() then return false, nil, body, "响应超过上限" end
     if not ok then return false, nil, body, tostring(err or body or "网络错误") end
     return true, tonumber(code) or 0, body, headers
 end
@@ -45,14 +59,16 @@ function Api.post(url, body, opts)
     opts = opts or {}
     body = tostring(body or "")
     local chunks = {}
+    local sink, over = capped_sink(chunks)
     local ok, code, headers, err = Api.request({
         url = url,
         method = "POST",
         source = ltn12.source.string(body),
         headers = opts.headers,
-        sink = ltn12.sink.table(chunks),
+        sink = sink,
     }, opts.timeout or Api.DEFAULT_TIMEOUT)
     local out = table.concat(chunks)
+    if over() then return false, nil, out, "响应超过上限" end
     if not ok then return false, nil, out, tostring(err or out or "网络错误") end
     return true, tonumber(code) or 0, out, headers
 end
@@ -277,8 +293,8 @@ local function downloadImage(client, url, max_bytes, referer, timeout)
         sink = sink,
         headers = headers,
     }, tonumber(timeout) or 12)
-    if not ok then return nil, "网络错误" end
     if overflow then return nil, "图片超过 " .. tostring(math.floor(limit / 1024)) .. "KB 上限" end
+    if not ok then return nil, "网络错误" end
     if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end
     local data = table.concat(chunks)
     if #data < 100 then return nil, "图片过小" end
@@ -297,12 +313,22 @@ local function cacheBookSSE(client, book, opts, on_progress)
     }
     local url = client:apiUrl("cacheBookSSE", params)
     local buffer = ""
+    local total, overflow = 0, false
     local chunk_sink = function(chunk, err)
         if not chunk then
             if buffer ~= "" then client:_parseSSEChunk(buffer, on_progress) end
             return true
         end
+        total = total + #chunk
+        if total > 32 * 1024 * 1024 then
+            overflow = true
+            return nil, "response too large"
+        end
         buffer = buffer .. chunk
+        if #buffer > 1024 * 1024 and not buffer:find("\r?\n\r?\n") then
+            overflow = true
+            return nil, "event too large"
+        end
         while true do
             local s, e = buffer:find("\r?\n\r?\n")
             if not s then break end
@@ -317,6 +343,9 @@ local function cacheBookSSE(client, book, opts, on_progress)
         sink = chunk_sink,
         headers = { ["Accept"] = "text/event-stream", ["Connection"] = "keep-alive" },
     }, opts.timeout)
+    if overflow then
+        error("预缓存响应超过上限", 0)
+    end
     if not ok then
         error("预缓存请求网络错误", 0)
     end

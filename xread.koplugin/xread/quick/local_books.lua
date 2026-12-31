@@ -139,11 +139,15 @@ function M.setup(env)
             local data = fin:read("*a")
             fin:close()
             if not data or #data < 100 then return done(nil) end
-            local fout = io.open(dest .. ".tmp", "wb")
+            local tmp = dest .. ".tmp." .. tostring({}):match("0x%x+")
+            local fout = io.open(tmp, "wb")
             if not fout then return done(nil) end
-            fout:write(data)
-            fout:close()
-            Err.safe("misc", "quick.rename.tmp", nil, os.rename, dest .. ".tmp", dest)
+            local wrote = fout:write(data)
+            local closed = fout:close()
+            if not wrote or not closed or not os.rename(tmp, dest) then
+                Err.safe("misc", "quick.rm.tmp", nil, os.remove, tmp)
+                return done(nil)
+            end
             done(localCoverOf(epub_path))
         end
         local cached

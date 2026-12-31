@@ -3,19 +3,35 @@ local Safe = require("xread.core.err").scope("asynchttp")
 local logger = require("logger")
 local UIManager = require("ui/uimanager")
 local Subproc = require("xread.core.subproc")
-local ltn12 = require("ltn12")
 local Async = {}
 Async.DEFAULT_TIMEOUT = 20
+local MAX_RESP_BYTES = 16 * 1024 * 1024
+local function capped_sink(chunks)
+    local total, overflow = 0, false
+    local function sink(chunk)
+        if not chunk then return 1 end
+        total = total + #chunk
+        if total > MAX_RESP_BYTES then overflow = true; return nil, "response too large" end
+        chunks[#chunks + 1] = chunk
+        return 1
+    end
+    return sink, function() return overflow end
+end
 local LC
 function Async.set_lifecycle(lc) LC = lc end
 local function childFetch(path, url, tt)
     local ok, err_id, err_text = Safe.safe(function()
         local Net = require("xread.net.api")
         local chunks = {}
+        local sink, over = capped_sink(chunks)
         local ok_req, code, _, req_err = Net.request({
             url = url, method = "GET", headers = { ["Accept"] = "application/json" },
-            sink = ltn12.sink.table(chunks),
+            sink = sink,
         }, tt)
+        if over() then
+            Subproc.write(path, "ERR 响应超过上限")
+            return
+        end
         if not ok_req then
             Subproc.write(path, "ERR " .. tostring(req_err or "网络错误"):gsub("[\r\n]+", " "))
             return
@@ -85,11 +101,13 @@ function Async.get(url, opts, callback)
         Safe.safe(function()
             local Net = require("xread.net.api")
             local chunks = {}
+            local sink, over = capped_sink(chunks)
             local okr, code, _, req_err = Net.request({
                 url = url, method = "GET", headers = { ["Accept"] = "application/json" },
-                sink = ltn12.sink.table(chunks),
+                sink = sink,
             }, t)
-            if okr then ok_req, code_or_err, body = true, code, table.concat(chunks)
+            if over() then ok_req, code_or_err = false, "响应超过上限"
+            elseif okr then ok_req, code_or_err, body = true, code, table.concat(chunks)
             else ok_req, code_or_err = false, tostring(req_err or "网络错误") end
         end)
         if ok_req then next_tick(function() finish(nil, code_or_err, body or "") end)

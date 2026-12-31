@@ -1,7 +1,6 @@
 -- xread.koplugin/xread/cache/cover_cache.lua 封面缓存：经后端统一接口取图 -> 指定尺寸缩略图 PNG，落到本地缓存目录。 统一接口（本地/网络书通用）：GET /reader3/cover?path=<原值>&accessToken=<token>&secureKey=<key> path 直接放 customCoverUrl || coverUrl 原值，无需区分本地/网络书： · 网络书：http(s) 封面 URL（后端不读鉴权参数，未登录也能取） · 本地 EPUB 内嵌封面：/reader3/localEpubAsset?bookUrl=<编码>&path=<编码>（需有效 token） 缓存 key 带尺寸，界面改版后不会误用旧的小图。
 local Safe = require("xread.core.err").scope("covercache")
 local ffi = require("ffi")
-local ltn12 = require("ltn12")
 local md5 = require("ffi/sha2").md5
 local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
@@ -181,14 +180,25 @@ function CoverCache:removeBook(book)
     if #targets > 0 then self.cover_index:invalidate() end
     return #targets
 end
+local MAX_COVER_BYTES = 12 * 1024 * 1024
 local function fetch(url, request)
     if not request then return nil, "no request" end
-    local chunks = {}
+    local chunks, total, overflow = {}, 0, false
+    local sink = function(chunk)
+        if not chunk then return 1 end
+        total = total + #chunk
+        if total > MAX_COVER_BYTES then
+            overflow = true
+            return nil, "cover too large"
+        end
+        chunks[#chunks + 1] = chunk
+        return 1
+    end
     -- 封面走懒加载队列，一张卡太久会拖累翻页交互：单张 8s；超时由 http_client 统一管理（结束后必定恢复全局值，原来手写 saved/restore 抛错会永久改 TIMEOUT）。 带 Referer 绕过部分站点的防盗链
     local referer = url:match("^(%w+://[^/]+)")
     local ok, code = request({
         url = url,
-        sink = ltn12.sink.table(chunks),
+        sink = sink,
         headers = {
             ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             -- 后端已在 get_cover 命中/下载后把 AVIF/HEIC 转成 JPEG 并回写缓存； 这里只声明 KOReader 真正能解的格式，不再主动索要 AVIF。
@@ -196,6 +206,7 @@ local function fetch(url, request)
             ["Referer"] = referer,   -- 必须是 key-value，否则 luasocket 不会发送该头
         },
     }, 8)
+    if overflow then return nil, "image too large" end
     if not ok then return nil, "network error" end
     if tonumber(code) ~= 200 then
         -- 把响应体一并带回：后端鉴权失败返回的是 400 + {"errorMsg":"NEED_LOGIN"}， 光看状态码没法区分「token 过期」和「本地 EPUB 地址本来就无效」。
@@ -353,14 +364,6 @@ end
 function CoverCache:rawTempPath(book, max_w, max_h)
     return self.dir .. "/.raw_" .. self:keyFor(book, max_w, max_h)
 end
--- - 把抓到的原始字节写到临时文件（在 fork 子进程里调用）
-function CoverCache:writeRawFile(book, data, max_w, max_h)
-    local path = self:rawTempPath(book, max_w, max_h)
-    local f = io.open(path, "wb")
-    if not f then return nil end
-    f:write(data); f:close()
-    return path
-end
 -- - 子进程抓取失败时把原因写在旁边：主线程只看到「没文件」的话， - 就没法区分「AVIF 永远解不了」还是「这次网络抖了一下」。
 function CoverCache:rawErrPath(book, max_w, max_h)
     return self.dir .. "/.rawerr_" .. self:keyFor(book, max_w, max_h)
@@ -378,19 +381,6 @@ function CoverCache:readRawError(book, max_w, max_h)
     Safe.probe(os.remove, p)
     return s
 end
--- - 读原始字节文件并解码成缩略图 PNG（必须在主线程跑：RenderImage/Blitbuffer）
-function CoverCache:storeFromRawFile(book, max_w, max_h)
-    local path = self:rawTempPath(book, max_w, max_h)
-    local f = io.open(path, "rb")
-    if not f then
-        return nil, self:readRawError(book, max_w, max_h) or "no raw file"
-    end
-    local data = f:read("*a")
-    f:close()
-    Safe.probe(os.remove, path)
-    if not data or #data < 100 then return nil, "raw too small" end
-    return self:storeFromData(book, data, max_w, max_h)
-end
 -- 失败负缓存：后端对部分书源原样透传 AVIF（KOReader 没有 libavif，永远解不了）、 或书源本身 404。这类书此前每 2 分钟重试一次，一本 170KB 的图反复拉， 低端机上是纯浪费。按失败原因分两档：确定性失败（格式不支持 / 404）30 分钟 不再试；临时失败（超时、断网）3 分钟后重试。
 local FAIL_TTL_HARD = 30 * 60
 local FAIL_TTL_SOFT = 3 * 60
@@ -400,6 +390,7 @@ local function isHardFail(err)
     local s = tostring(err or "")
     return s:find("unsupported image format", 1, true) ~= nil
         or s:find("not an image", 1, true) ~= nil
+        or s:find("image too large", 1, true) ~= nil
         or s:find("HTTP 404", 1, true) ~= nil
         or (s:find("HTTP 400", 1, true) ~= nil and s:find("NEED_LOGIN", 1, true) == nil)
         or s:find("no url", 1, true) ~= nil

@@ -112,10 +112,7 @@ function M.zipPages(path)
     return eocd_entries(data) or 0
 end
 function M.markDone(path, images)
-    local f = io.open(path .. ".done", "w")
-    if not f then return end
-    f:write(tostring(tonumber(images) or 0))
-    f:close()
+    JC.atomic_write(path .. ".done", tostring(tonumber(images) or 0))
 end
 function M.clearDone(path)
     Safe.probe(os.remove, path .. ".done")

@@ -141,7 +141,7 @@ local function fetch_image_batch(client, book, urls, from_j, count, ffiutil, opt
             local ok_done, done = guard(ffiutil.isSubProcessDone, job.pid, false)
             if not (ok_done and done) and os.time() - (job.t0 or 0) > 15 then
                 guard(ffiutil.terminateSubProcess, job.pid)
-                guard(ffiutil.isSubProcessDone, job.pid, false)
+                guard(ffiutil.isSubProcessDone, job.pid, true)
                 job.timed_out, done = true, true
             end
             if done then
@@ -160,7 +160,7 @@ local function fetch_image_batch(client, book, urls, from_j, count, ffiutil, opt
         for _, job in ipairs(active) do
             if not job.done and job.pid then
                 guard(ffiutil.terminateSubProcess, job.pid)
-                guard(ffiutil.isSubProcessDone, job.pid, false)
+                guard(ffiutil.isSubProcessDone, job.pid, true)
             end
             drop_job(job)
         end
@@ -318,9 +318,7 @@ local function packComicRange(self, book, chapters, opts)
         return 0, 0, "没有下载到任何图片"
     end
     if opts.last > #chapters then truncated = true end
-    if lfs.attributes(path, "mode") == "file" then guard(os.remove, path) end
-    local renamed = os.rename(tmp, path)
-    if not renamed then
+    if not os.rename(tmp, path) then
         guard(os.remove, tmp)
         return 0, 0, "无法写入漫画文件"
     end

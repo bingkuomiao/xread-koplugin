@@ -12,7 +12,6 @@
 --       旧图片/文件/子目录一律删除，保持本机与后端 WebDAV /wallpaper 完全一致。
 -- raw 模式（本地测试）：XREAD_WALLPAPER_URL 指向列表根，列目录读 <root>wallpaper_list.json，
 --       下载 <root><文件名>；未设置走 webdav。
-local ltn12 = require("ltn12")
 local json = require("xread.core.json")
 local md5lib = require("ffi/MD5")
 local lfs = require("libs/libkoreader-lfs")
@@ -24,6 +23,9 @@ local guard = Err.scope("wallpaper", "wallpaper.guard").safe
 local probe = Err.probe
 local M = {}
 local IMAGE_EXT = { png = true, jpg = true, jpeg = true, gif = true, bmp = true, webp = true }
+local MAX_LIST_BYTES = 4 * 1024 * 1024
+local MAX_IMAGE_BYTES = 32 * 1024 * 1024
+local MAX_MD5_BYTES = 4096
 --- 是否图片文件（按扩展名，忽略大小写）
 function M.isImage(name)
     local ext = tostring(name or ""):lower():match("%.([%w]+)$")
@@ -68,13 +70,22 @@ local function removePath(p)
     return os.remove(p) and true or (lfs.attributes(p, "mode") == nil)
 end
 --- 下载到二进制字符串（不抛错，返回 nil, err）
-local function httpGetRaw(net, url, timeout)
+local function httpGetRaw(net, url, timeout, max_bytes)
     if type(net) ~= "table" or type(net.request) ~= "function" then return nil, "网络错误" end
-    local chunks = {}
+    local limit = tonumber(max_bytes) or MAX_IMAGE_BYTES
+    local chunks, total, overflow = {}, 0, false
+    local sink = function(chunk)
+        if not chunk then return 1 end
+        total = total + #chunk
+        if total > limit then overflow = true; return nil, "response too large" end
+        chunks[#chunks + 1] = chunk
+        return 1
+    end
     local ok, code, _, err = net.request({
         url = url, method = "GET",
-        sink = ltn12.sink.table(chunks),
+        sink = sink,
     }, timeout or 30)
+    if overflow then return nil, "响应超过上限" end
     if not ok then return nil, "网络错误：" .. tostring(err or "") end
     if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end
     return table.concat(chunks)
@@ -119,14 +130,14 @@ function M:fileUrl(name, cache_bust)
         .. "&accessToken=" .. tostring(token) .. "&v=" .. tostring(cache_bust)
 end
 --- 带重登的 GET：builder 每次现取 URL（webdav token 重登后会变）
-function M:fetchVia(builder, timeout)
-    local body, err = httpGetRaw(self.net, builder(), timeout)
+function M:fetchVia(builder, timeout, max_bytes)
+    local body, err = httpGetRaw(self.net, builder(), timeout, max_bytes)
     if not body and (err == "HTTP 401" or err == "HTTP 403") and self.client
             and self.client.username then
         local ok = guard(function()
             self.client:login(self.client.username, self.client.password)
         end)
-        if ok then return httpGetRaw(self.net, builder(), timeout) end
+        if ok then return httpGetRaw(self.net, builder(), timeout, max_bytes) end
     end
     return body, err
 end
@@ -170,7 +181,7 @@ function M:sync(opts)
     local result = { ok = false, downloaded = 0, skipped = 0, failed = 0,
         removed = 0, names = {}, removed_names = {} }
     local ok_list, body, err = guard(function()
-        return self:fetchVia(function() return self:listUrl(os.time()) end, 6)
+        return self:fetchVia(function() return self:listUrl(os.time()) end, 6, MAX_LIST_BYTES)
     end)
     if not ok_list then
         result.err = "读取壁纸目录失败：" .. tostring(err or "未知错误")
@@ -194,7 +205,7 @@ function M:sync(opts)
     for i, item in ipairs(list) do
         local name = item.name
         local target = dir .. "/" .. name
-        local tmp = target .. ".xwp_tmp"
+        local tmp = target .. ".xwp_tmp." .. tostring({}):match("0x%x+") .. "." .. tostring(os.time())
         local skip = false
         -- 增量：本地同名 + 同大小 + md5 一致（或无 md5）则跳过
         local local_size = lfs.attributes(target, "size")
@@ -211,7 +222,7 @@ function M:sync(opts)
         else
             local got, gerr = self:fetchVia(function()
                 return self:fileUrl(name, os.time())
-            end, timeout)
+            end, timeout, MAX_IMAGE_BYTES)
             if not got then
                 result.failed = result.failed + 1
                 logger.warn("[XRead][wallpaper] download failed", name, tostring(gerr))
@@ -238,7 +249,7 @@ function M:sync(opts)
                                 local ok_side, side = guard(function()
                                     local b = self:fetchVia(function()
                                         return self:fileUrl(name .. ".md5", os.time())
-                                    end, 8)
+                                    end, 8, MAX_MD5_BYTES)
                                     return type(b) == "string" and b:match("^%s*(%x+)%s*$") or nil
                                 end)
                                 if ok_side and side then want = side end
@@ -253,8 +264,7 @@ function M:sync(opts)
                                 result.failed = result.failed + 1
                                 logger.warn("[XRead][wallpaper] md5 mismatch", name)
                             else
-                                -- 原子替换
-                                probe("wallpaper", "wallpaper.rmold", os.remove, target)
+                                -- 原子替换：直接 rename 覆盖，失败时保留旧壁纸并清理临时文件
                                 if os.rename(tmp, target) then
                                     result.downloaded = result.downloaded + 1
                                     result.names[#result.names + 1] = name

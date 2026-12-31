@@ -68,12 +68,13 @@ local function zipStore(path, entries)
     local cd = {}
     local offset = 0
     local tm, dt = dosTime()
+    local okw = true
     for _, e in ipairs(entries) do
         local name, data = e[1], e[2] or ""
         local crc = crc32(data)
         local hdr = "PK\3\4" .. u16(20) .. u16(0) .. u16(0) .. u16(tm) .. u16(dt)
             .. u32(crc) .. u32(#data) .. u32(#data) .. u16(#name) .. u16(0) .. name
-        f:write(hdr, data)
+        if not f:write(hdr, data) then okw = false break end
         cd[#cd + 1] = "PK\1\2" .. u16(20) .. u16(20) .. u16(0) .. u16(0)
             .. u16(tm) .. u16(dt) .. u32(crc) .. u32(#data) .. u32(#data)
             .. u16(#name) .. u16(0) .. u16(0) .. u16(0) .. u16(0)
@@ -82,12 +83,22 @@ local function zipStore(path, entries)
     end
     local cd_start = offset
     for _, c in ipairs(cd) do
-        f:write(c)
-        offset = offset + #c
+        if okw then
+            if not f:write(c) then okw = false break end
+            offset = offset + #c
+        end
     end
-    f:write("PK\5\6" .. u16(0) .. u16(0) .. u16(#cd) .. u16(#cd)
-        .. u32(offset - cd_start) .. u32(cd_start) .. u16(0))
-    f:close()
+    if okw then
+        if not f:write("PK\5\6" .. u16(0) .. u16(0) .. u16(#cd) .. u16(#cd)
+            .. u32(offset - cd_start) .. u32(cd_start) .. u16(0)) then
+            okw = false
+        end
+    end
+    local closed = f:close()
+    if not okw or not closed then
+        Safe.probe(os.remove, path)
+        return nil, "无法写入 " .. path
+    end
     return true
 end
 local function readHead(path, max)
@@ -174,24 +185,29 @@ function Diag.copyCrashLog(plugin)
     local fin = io.open(src, "rb")
     if not fin then return nil, "open source failed" end
     if size > MAX_CRASH then fin:seek("set", size - MAX_CRASH) end
-    local fout = io.open(dst, "wb")
+    local tmp = dst .. "." .. tostring({}):match("0x%x+") .. ".tmp"
+    local fout = io.open(tmp, "wb")
     if not fout then fin:close(); return nil, "open dest failed" end
-    local total = 0
+    local total, okw = 0, true
     while true do
         local chunk = fin:read(64 * 1024)
         if not chunk or chunk == "" then break end
-        fout:write(chunk)
+        if not fout:write(chunk) then okw = false break end
         total = total + #chunk
     end
-    fout:close()
+    local closed = fout:close()
     fin:close()
+    if not okw or not closed or not os.rename(tmp, dst) then
+        Safe.probe(os.remove, tmp)
+        return nil, "write dest failed"
+    end
     return dst, total
 end
 local SECRET_KEYS = {
     password = true, passwd = true, token = true, accesstoken = true, refreshtoken = true,
     securekey = true, userns = true, diaguploadauth = true, authorization = true,
     cookie = true, cookies = true, secret = true, address = true, backendaddress = true,
-    diaguploadurl = true,
+    diaguploadurl = true, pinlockhash = true, pinlocksalt = true,
 }
 local function is_secret_key(key)
     local k = tostring(key or ""):lower():gsub("[^%w]", "")
@@ -283,7 +299,16 @@ function Diag.export(plugin)
         logger.info("xread diag crash.log " .. (crash_copy or "not found") ..
             (crash_size and (" size=" .. tostring(crash_size)) or ""))
     end)
-    local ok, err = zipStore(out, entries)
+    local tmp = out .. "." .. tostring({}):match("0x%x+") .. ".tmp"
+    local ok, err = zipStore(tmp, entries)
+    if ok then
+        if not os.rename(tmp, out) then
+            ok, err = nil, "无法写入 " .. out
+            Safe.probe(os.remove, tmp)
+        end
+    else
+        Safe.probe(os.remove, tmp)
+    end
     if not ok then return nil, err end
     Safe.safe(function() logger.info("xread diag export " .. out) end)
     Safe.safe(function() Diag.cleanup() end)
@@ -310,7 +335,18 @@ end
 function Diag.cleanup(keep)
     keep = tonumber(keep) or KEEP_ZIPS
     if keep < 1 then keep = 1 end
-    local all = listDiagZips(Paths.diagDir())
+    local dir = Paths.diagDir()
+    local all = listDiagZips(dir)
+    local ok_lfs, lfs = Safe.probe(require, "libs/libkoreader-lfs")
+    if ok_lfs and type(lfs) == "table" and type(lfs.dir) == "function" then
+        Safe.probe(function()
+            for name in lfs.dir(dir) do
+                if type(name) == "string" and name:match("^xread%-diag%-[%d%-]+%.zip%.") and name:sub(-4) == ".tmp" then
+                    Safe.probe(os.remove, dir .. "/" .. name)
+                end
+            end
+        end)
+    end
     table.sort(all, function(a, b) return a.name > b.name end)
     local removed = 0
     for i = keep + 1, #all do

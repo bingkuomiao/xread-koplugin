@@ -4,6 +4,18 @@ local ltn12 = require("ltn12"); local logger = require("logger")
 local M = {}; function M.setup(deps)
     local Safe, Perf, XUtil, json, Net = deps.Safe, deps.Perf, deps.XUtil, deps.json, deps.Net
     local methods = {}
+local MAX_RESP_BYTES = 16 * 1024 * 1024
+local function capped_sink(chunks)
+    local total, overflow = 0, false
+    local function sink(chunk)
+        if not chunk then return 1 end
+        total = total + #chunk
+        if total > MAX_RESP_BYTES then overflow = true; return nil, "response too large" end
+        chunks[#chunks + 1] = chunk
+        return 1
+    end
+    return sink, function() return overflow end
+end
 local function urlencode(str)
     if not str then return "" end
     str = tostring(str):gsub("\r\n", "\n"):gsub("\n", "\r\n")
@@ -125,11 +137,13 @@ local function isAuthFailure(code, data)
 end
 function methods._rawGet(self, url, timeout, extra_headers)
     local chunks = {}
+    local sink, over = capped_sink(chunks)
     local ok, code, headers, err = Net.request({
-        url = url, sink = ltn12.sink.table(chunks),
+        url = url, sink = sink,
         headers = self:_authHeaders(extra_headers),
     }, timeout)
     local body = table.concat(chunks)
+    if over() then return false, nil, nil, "响应超过上限" end
     if not ok then return false, nil, nil, (err and tostring(err) or body) end
     local data, dec_err
     if body and body ~= "" then
@@ -152,13 +166,15 @@ function methods._rawPost(self, url, obj, timeout, extra_headers)
     if type(extra_headers) == "table" then
         for k, v in pairs(extra_headers) do headers[k] = v end
     end
+    local sink, over = capped_sink(chunks)
     local ok, code, resp_headers, err = Net.request({
         url = url, method = "POST",
         source = ltn12.source.string(payload),
         headers = headers,
-        sink = ltn12.sink.table(chunks),
+        sink = sink,
     }, timeout)
     local body = table.concat(chunks)
+    if over() then return false, nil, nil, "响应超过上限" end
     if not ok then return false, nil, nil, (err and tostring(err) or body) end
     local data
     if body and body ~= "" then

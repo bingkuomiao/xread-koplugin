@@ -96,9 +96,8 @@ function M.read_hdr(path)
     return { time = tonumber(t) or 0, total = tonumber(total) or 0, n = tonumber(n) or 0 }
 end
 function M.write_hdr(path, time, total, n)
-    M.atomic_write(M.hdr_path(path),
-        string.format("%d\t%d\t%d\n", tonumber(time) or 0, tonumber(total) or 0, tonumber(n) or 0))
-    return true
+    return M.atomic_write(M.hdr_path(path),
+        string.format("%d\t%d\t%d\n", tonumber(time) or 0, tonumber(total) or 0, tonumber(n) or 0)) ~= nil
 end
 --- 遍历 root 下的一级子目录（跳过 "." / ".."）；单层缓存目录的公共入口。
 function M.each_dir(root, fn)
