@@ -62,6 +62,11 @@ function M.setup(XRead, env, deps)
                 LC.close(task_scope, "done")
             end
         end
+        if LC and not task_scope then
+            self._wallpaper_syncing = false
+            SHARED.services.feedback.showInfo(self, { title = _("同步失败"), msg = _("当前环境不支持后台任务") })
+            return
+        end
         ProgressToast.show(_("正在同步屏保壁纸…"), {
             title = _("屏保壁纸"), activity = _("同步中"), ack = true,
         })
@@ -98,7 +103,14 @@ function M.setup(XRead, env, deps)
                     guard(os.remove, result_path .. ".tmp")
                 end
                 if task_scope and LC then
-                    LC.add_cleanup(task_scope, cleanTemp)
+                    LC.add_cleanup(task_scope, function()
+                        cleanTemp()
+                        if self._wallpaper_syncing then
+                            self._wallpaper_syncing = false
+                            guard(function() ProgressToast.close() end)
+                            guard(function() Trapper:clear() end)
+                        end
+                    end)
                 end
                 Subproc.watch(pid, {
                     scope = task_scope,

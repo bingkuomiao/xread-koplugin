@@ -374,3 +374,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 379_08159_review_fixes_round7 | 0.8.159 审查建议修复第七轮 | 静态 | 更新包 .part 写入/close 双校验且先校验大小/MD5 再替换旧包；json_cache/chapter_cache/local_util/subproc/封面/壁纸/后台章节追加写 close 校验；漫画预取统一 stopPartWorker 阻塞/异步回收与 .part/.part.txt 退出后清理且异步用 app scope | <5s |
 | 380_08158_dark_row_toolbar_refresh | 0.8.158 选中行黑底白字与工具栏/更多面板非闪刷新 | 静态+luajit | 目录管理/翻页管理选中项改黑底白字（含初始态与按压态）；工具栏取消 fast(DU) 首帧与 0.45s 二次精修，改单次非闪 [ui] 区域上屏；点击更多冻结切页一次区域刷新打开半屏面板，半屏更多面板走非闪 [ui] | <5s |
 | 381_08160_review_fixes_round8 | 0.8.160 审查建议修复第八轮 | 静态 | 更新安装兜底同步分支异常走 finish_fail 恢复更新安装状态；简介补全子进程 fork 失败回滚 TRIED；开机界面管理弹窗关闭后不再刷新旧弹窗 | <5s |
+| 382_08161_review_fixes_round9 | 0.8.161 审查建议修复第九轮 | 静态 | 异步 HTTP cleanup 正确注册与摘除；壁纸同步/更新安装 scope 关闭时复位进行中状态并收口提示；首页原始封面 .bb8 原子写；util close 校验与 move_file_safe 校验失败恢复源文件；漫画预取统计 .part.txt 原子写及 .tmp 清理 | <5s |

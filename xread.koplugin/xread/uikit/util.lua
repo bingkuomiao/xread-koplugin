@@ -265,7 +265,8 @@ local function recover_previous_file(p)
                 if not output:write(chunk) then copied=false end
             end
             if copied and output:flush()==nil then copied=false end
-            output:close(); input:close()
+            local closed=output:close(); input:close()
+            if not closed then copied=false end
             local source_size=raw_file_exists(best) and lfs.attributes(best,"size") or nil
             local target_size=raw_file_exists(p) and lfs.attributes(p,"size") or nil
             restored=copied and source_size~=nil and target_size==source_size
@@ -314,8 +315,8 @@ function U.atomic_write(p,d,b)
     local f,e=io.open(t,b and "wb" or "w"); if not f then return nil,e end
     local ok,er=f:write(payload)
     local flushed,flush_error=f:flush()
-    f:close()
-    if not ok or flushed==nil then os.remove(t); return nil,er or flush_error end
+    local closed,close_error=f:close()
+    if not ok or flushed==nil or not closed then os.remove(t); return nil,er or flush_error or close_error end
     if U.file_size(t)~=#payload then os.remove(t); return nil,"temporary file size mismatch" end
     -- POSIX rename replaces the old file atomically. Some platforms refuse to
     -- replace an existing target, so keep a recoverable previous generation for
@@ -383,7 +384,9 @@ function U.copy_file_stream(a,b,chunk_size)
         local flushed,flush_error=output:flush()
         if flushed==nil then ok=false; err=flush_error end
     end
-    input:close(); output:close()
+    input:close()
+    local closed,close_error=output:close()
+    if ok and not closed then ok=false; err=close_error end
     if not ok then os.remove(b); return nil,err or "copy failed" end
     local source_size,target_size=U.file_size(a),U.file_size(b)
     if source_size and target_size~=source_size then
@@ -439,8 +442,18 @@ function U.move_file_safe(source,target,validator)
     if validator then
         local called,valid,validation_error=Safe.safe(validator,target)
         if not called or valid~=true then
-            os.remove(target)
-            if target_exists then os.rename(old_backup,target) end
+            local restored_source=os.rename(target,source)
+            if not restored_source then
+                local copied_source=U.copy_file_stream(target,source)
+                if not copied_source then
+                    return nil,"installed file validation failed and source restore failed: "
+                        ..tostring(called and validation_error or valid)
+                end
+            end
+            if target_exists then
+                os.remove(target)
+                os.rename(old_backup,target)
+            end
             return nil,"installed file validation failed: "..tostring(called and validation_error or valid)
         end
     end

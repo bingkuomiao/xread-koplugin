@@ -44,7 +44,11 @@ local function detachTrackEntry(job)
 end
 local function stopPartWorker(pid, part, block)
     local function clean()
-        if part then guard(os.remove, part); guard(os.remove, part .. ".txt") end
+        if part then
+            guard(os.remove, part)
+            guard(os.remove, part .. ".txt")
+            guard(os.remove, part .. ".txt.tmp")
+        end
     end
     if not pid then clean(); return end
     guard(ffiutil.terminateSubProcess, pid)
@@ -243,10 +247,14 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
                 end
             end
             arc:close()
-            local f = io.open(path .. ".part.txt", "w")
+            local part_txt = path .. ".part.txt"
+            local f = io.open(part_txt .. ".tmp", "w")
             if f then
-                f:write(string.format("ok=%d fail=%d expect=%d", okn, fail, #urls))
-                f:close()
+                local okw = f:write(string.format("ok=%d fail=%d expect=%d", okn, fail, #urls))
+                local okc = f:close()
+                if not (okw and okc and os.rename(part_txt .. ".tmp", part_txt)) then
+                    os.remove(part_txt .. ".tmp")
+                end
             end
         end, false)
         if not (ok_fork and type(pid) == "number") then
@@ -267,6 +275,7 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
                 local tmp0 = job.part or (path .. ".part")
                 guard(os.remove, tmp0)
                 guard(os.remove, tmp0 .. ".txt")
+                guard(os.remove, tmp0 .. ".txt.tmp")
                 job.pid, job.part, job._poll_stop = nil, nil, nil
                 Plog.dlogw("comic_prefetch", "timeout i=%d wait=%ds", target, os.time() - started)
                 pump()
@@ -286,6 +295,7 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
                 expect = tonumber(s:match("expect=(%d+)") or 0) or 0
             end
             guard(os.remove, path .. ".part.txt")
+            guard(os.remove, path .. ".part.txt.tmp")
             if ComicCache.packOk(tmp) then
                 if os.rename(tmp, path) then
                     local full = expect > 0 and okn >= expect and fail == 0

@@ -424,12 +424,32 @@ install_apply = function(XRead, env, api)
             return
         end
         self._update_installing = true
+        local scope = Timer.app_scope()
+        local LC = SHARED.services.lifecycle
+        local cleanup_entry
+        local function detach_cleanup()
+            if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
+                LC.remove_cleanup(cleanup_entry)
+            end
+            cleanup_entry = nil
+        end
+        if LC and scope and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(scope, function()
+                cleanup_entry = nil
+                if self._update_installing then
+                    self._update_installing = false
+                    guard(function() ProgressToast.close() end)
+                    guard(function() Trapper:clear() end)
+                end
+            end)
+        end
         ProgressToast.show(manifest.local_file and _("正在安装本地更新包…") or _("正在下载更新包…"), {
             title = _("更新软件"),
             activity = _("更新中"),
             ack = true,
         })
         local function finish_ok(changed, skipped)
+            detach_cleanup()
             self._update_installing = false
             ProgressToast.close()
             Trapper:clear()
@@ -450,6 +470,7 @@ install_apply = function(XRead, env, api)
             end, Timer.app_scope())
         end
         local function finish_fail(reason)
+            detach_cleanup()
             self._update_installing = false
             ProgressToast.close()
             Trapper:clear()
@@ -466,7 +487,7 @@ install_apply = function(XRead, env, api)
         local started = UpdateJobs.runUpdateInstallAsync(self, manifest, on_progress,
             function(ok, changed, skipped, err)
                 if ok then finish_ok(changed, skipped) else finish_fail(err) end
-            end, 600, SHARED, Timer.app_scope())
+            end, 600, SHARED, scope)
         if started then return end
         SHARED.services.backend.runQuiet(self, function()
             local ok_run, run_id, run_text = Err.safe("update", "update.apply.fallback", nil, function()

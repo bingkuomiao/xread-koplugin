@@ -203,8 +203,14 @@ local function cover_raw_load(path, width, height, mtime)
 end
 local function cover_raw_save(path, width, height, bb)
     if not bb or bb:getWidth() ~= width or bb:getHeight() ~= height or bb:getType() ~= Blitbuffer.TYPE_BB8 or bb.stride ~= width then return end
-    local f = io.open(cover_raw_path(path, width, height), "wb"); if not f then return end
-    f:write(ffi.string(bb.data, width * height)); f:close()
+    local rp = cover_raw_path(path, width, height)
+    local tmp = rp .. ".tmp"
+    local f = io.open(tmp, "wb")
+    if not f then return end
+    local okw = f:write(ffi.string(bb.data, width * height))
+    local okc = f:close()
+    if okw and okc and os.rename(tmp, rp) then return end
+    Safe.probe(os.remove, tmp)
 end
 local png_mod
 local function cover_gray_bb(path, width, height)

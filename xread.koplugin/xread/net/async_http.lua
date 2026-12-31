@@ -135,9 +135,13 @@ function Async.get(url, opts, callback)
         Safe.safe(function() os.remove(path) end)
     end
     if scope then
-        entry = { done = false, scope = scope, fn = function() Async.cancel(req) end }
-        scope._cleanups = scope._cleanups or {}
-        scope._cleanups[#scope._cleanups + 1] = entry
+        if LC and type(LC.add_cleanup) == "function" then
+            entry = LC.add_cleanup(scope, function() Async.cancel(req) end)
+        else
+            entry = { done = false, scope = scope, fn = function() Async.cancel(req) end }
+            scope._cleanups = scope._cleanups or {}
+            scope._cleanups[#scope._cleanups + 1] = entry
+        end
     end
     watch_stop = Subproc.watch(pid, {
         path = path, interval = .15, first = .1, timeout = timeout + 2, scope = scope,
