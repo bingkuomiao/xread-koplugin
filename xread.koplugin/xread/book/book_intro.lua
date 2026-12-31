@@ -113,6 +113,10 @@ function M.ensure(x, book, on_done, scope)
     if not Subproc.available() then return false end
     local chapters = safe(function() return x.meta_cache:getChapters(book) end)
     local chapter = M.pickChapter(chapters)
+    local LC = package.loaded["xread.core.lifecycle"]
+        or (package.loaded["xread.core.shared"] and package.loaded["xread.core.shared"].services
+            and package.loaded["xread.core.shared"].services.lifecycle)
+    if not scope and LC and type(LC.app) == "function" then scope = LC.app() end
     TRIED[key] = true
     local path = Subproc.tmpPath("intro")
     local pid = Subproc.start{
@@ -123,16 +127,36 @@ function M.ensure(x, book, on_done, scope)
         TRIED[key] = nil
         return false
     end
+    local settled, cleanup_entry = false, nil
+    local function detach_cleanup()
+        if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(cleanup_entry) end
+        cleanup_entry = nil
+    end
+    if scope and LC and type(LC.add_cleanup) == "function" then
+        cleanup_entry = LC.add_cleanup(scope, function()
+            cleanup_entry = nil
+            if not settled then TRIED[key] = nil end
+        end)
+    end
     Subproc.watch(pid, {
         scope = scope,
         path = path, interval = .35, timeout = 20,
         on_result = function(raw)
+            if settled then return end
+            settled = true
+            detach_cleanup()
             local cleaned = M.clean(raw)
             if cleaned == "" then return end
             book.intro = cleaned
             safe(function() x.meta_cache:updateShelfIntro(key, cleaned) end)
             logger.info("xread book_intro filled", tostring(book.name))
             if type(on_done) == "function" then safe(on_done, cleaned) end
+        end,
+        on_fail = function()
+            if settled then return end
+            settled = true
+            detach_cleanup()
+            TRIED[key] = nil
         end,
     })
     return true

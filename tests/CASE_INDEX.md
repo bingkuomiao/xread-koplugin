@@ -377,3 +377,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 382_08161_review_fixes_round9 | 0.8.161 审查建议修复第九轮 | 静态 | 异步 HTTP cleanup 正确注册与摘除；壁纸同步/更新安装 scope 关闭时复位进行中状态并收口提示；首页原始封面 .bb8 原子写；util close 校验与 move_file_safe 校验失败恢复源文件；漫画预取统计 .part.txt 原子写及 .tmp 清理 | <5s |
 | 383_08162_review_fixes_round10 | 0.8.162 审查建议修复第十轮 | 静态 | 检查更新 app scope 关闭时复位 _update_checking/锁并关闭检查弹窗；关于本机面板 loading/fetch/弹窗与 cleanup 摘除；缓存清理 app scope 关闭时取消任务并关闭进度提示 | <5s |
 | 384_08163_review_fixes_round11 | 0.8.163 审查建议修复第十一轮 | 静态 | 目录加载 app scope 关闭时关闭 sticky 进度提示并作废旧回调/重试；书架无缓存打开 scope 关闭时复位 _shelf_net_pending；移除书籍作用域关闭/异步失败恢复本地书架缓存 | <5s |
+| 385_08164_review_fixes_round12 | 0.8.164 审查建议修复第十二轮 | 静态 | 首页骨架 home scope 关闭时复位 pending 并关闭骨架；简介补全离开首页/子进程失败释放 TRIED 允许返回首页重试；连通测试弹窗关闭作废在飞回调 | <5s |

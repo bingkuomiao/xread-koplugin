@@ -34,6 +34,13 @@ function M.setup(env)
         local level = LogApi.debugLogLevel()   -- "debug"|"normal"|"warn"|nil
         local test_running = false
         local test_gen = 0
+        if LC and dialog_scope and type(LC.add_cleanup) == "function" then
+            LC.add_cleanup(dialog_scope, function()
+                -- 关窗即作废在飞的连通测试回调，避免迟到结果写已关闭控件。
+                test_gen = test_gen + 1
+                test_running = false
+            end)
+        end
         local SettingRows = require("xread.panels.setting_rows")
         local test_btn
         local status_tw    -- 连通性结论

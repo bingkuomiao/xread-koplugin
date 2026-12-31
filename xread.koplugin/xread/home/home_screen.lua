@@ -212,8 +212,23 @@ function M.setup(env)
             if Skeleton then
                 local skel = Skeleton.show()
                 self._home_skeleton_pending = true
+                local skel_cleanup
+                local function clear_skeleton_pending()
+                    if self._home_skeleton_pending then self._home_skeleton_pending = false end
+                    if skel_cleanup then
+                        if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(skel_cleanup) end
+                        skel_cleanup = nil
+                    end
+                end
+                if lscope and LC and type(LC.add_cleanup) == "function" then
+                    skel_cleanup = LC.add_cleanup(lscope, function()
+                        skel_cleanup = nil
+                        self._home_skeleton_pending = false
+                        Safe.safe(function() skel:close() end)
+                    end)
+                end
                 Timer.after(Timer.key_for(self, "skeleton"), 0.15, function()
-                    self._home_skeleton_pending = false
+                    clear_skeleton_pending()
                     skel:close()
                     self._home_skip_skeleton = true
                     local ok_build, err_build, err_build_text = Err.safe("main", "home.skeleton_build", nil,
