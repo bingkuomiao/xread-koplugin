@@ -42,18 +42,35 @@ local function detachTrackEntry(job)
     job._track_entry.done = true
     job._track_entry = nil
 end
+local function stopPartWorker(pid, part, block)
+    local function clean()
+        if part then guard(os.remove, part); guard(os.remove, part .. ".txt") end
+    end
+    if not pid then clean(); return end
+    guard(ffiutil.terminateSubProcess, pid)
+    if block then guard(ffiutil.isSubProcessDone, pid, true); clean(); return end
+    local tries = 0
+    local function reap()
+        tries = tries + 1
+        local ok, done = guard(ffiutil.isSubProcessDone, pid, false)
+        if ok and done then clean(); return end
+        if tries > 10 then
+            guard(ffiutil.terminateSubProcess, pid)
+            guard(ffiutil.isSubProcessDone, pid, true)
+            clean()
+            return
+        end
+        Timer.fire("cache.comic", 0.4, reap, Timer.app_scope())
+    end
+    reap()
+end
 local function trim_comic_prefetch(SHARED, job, ahead, anchor, ranges)
     local keep, dropped = prune_comic_order(job, anchor, ahead, ranges)
     if dropped <= 0 then return 0 end
     local cur = SHARED.session:get("comic_visual")
     if job.pid and cur and cur.key == job.key and not keep[tonumber(cur.index)] then
-        guard(ffiutil.terminateSubProcess, job.pid)
-        guard(LocalUtil.reapSubProcessAsync, job.pid, 1)
         detachTrackEntry(job)
-        if job.part then
-            guard(os.remove, job.part)
-            guard(os.remove, job.part .. ".txt")
-        end
+        stopPartWorker(job.pid, job.part)
         job.pid, job.part = nil, nil
         SHARED.session:set("comic_visual", nil)
     end
@@ -94,27 +111,7 @@ local function cancelComicPrefetch(reason)
     SHARED.tasks:set("comic_prefetch", "_comic_job", nil)
     job.cancelled = true
     detachComicCleanup(job)
-    if job.pid then
-        local pid = job.pid
-        guard(ffiutil.terminateSubProcess, pid)
-        local tries = 0
-        local function reap()
-            tries = tries + 1
-            local ok, done = guard(ffiutil.isSubProcessDone, pid, false)
-            if ok and done then return end
-            if tries > 10 then
-                guard(ffiutil.terminateSubProcess, pid)
-                guard(ffiutil.isSubProcessDone, pid, true)
-                return
-            end
-            Timer.fire("cache.comic", 0.4, reap, Timer.book_scope())
-        end
-        reap()
-    end
-    if job.part then
-        guard(os.remove, job.part)
-        guard(os.remove, job.part .. ".txt")
-    end
+    stopPartWorker(job.pid, job.part, reason == "lifecycle_close")
     Plog.dlog("comic_prefetch", "cancel reason=%s", tostring(reason))
 end
 SHARED.hooks:register("cancelComicPrefetch", "comic_open_prefetch", cancelComicPrefetch)

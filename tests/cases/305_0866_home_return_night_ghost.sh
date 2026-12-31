@@ -22,15 +22,16 @@ assert "if dark == true or (screen and screen.night_mode) then return M.night_pa
 
 rtui = read("reader/reader_toolbar_ui")
 assert "opts.night_dark = Night.visualNightOn(self) == true" in rtui, "工具栏未传递夜间暗色标记"
-assert "panel.closed or panel._night_dark then return end" in rtui, "夜间工具栏仍会叠加 0.45s ui 精修"
+assert 'Timer.fire("toolbar_ui", 0.45' not in rtui, "工具栏仍叠加 0.45s 二次 ui 精修"
 
 rt = read("uikit/reader_toolbar")
 for token in (
     "local night_dark = (opts and opts.night_dark == true) or false",
     "toolbar._night_dark = night_dark",
-    "local rt = night_dark and Repaint.night_panel_mode() or tostring((opts or {}).refresh or \"fast\")",
-    "repaint_mode = night_dark and rt or nil,",
+    "local rt = night_dark and Repaint.night_panel_mode() or Repaint.soft_panel_mode()",
+    "repaint_mode = rt,",
     "self._night_dark and Repaint.night_panel_mode() or nil",
+    "if label == \"夜晚\" or label == \"更多\" then direct = true end",
 ):
     assert token in rt, "工具栏夜间非闪清残影契约缺失: %s" % token
 assert "night_dark and Repaint.full_mode()" not in rt and "Repaint.panel_mode()" not in rt, "夜间工具栏不得再用 full/普通 [partial]"

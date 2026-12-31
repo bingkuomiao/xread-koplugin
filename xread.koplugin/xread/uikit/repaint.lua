@@ -87,6 +87,16 @@ function M.panel_mode()
     if ok and eink then return "[partial]" end
     return "ui"
 end
+function M.soft_panel_mode()
+    local forced = os.getenv("XREAD_REPAINT_MODE")
+    if forced == "ui" or forced == "full" then return forced end
+    local ok, eink = guard(function()
+        local D = require("device")
+        return D and D.hasEinkScreen and D:hasEinkScreen() == true
+    end)
+    if ok and eink then return "[ui]" end
+    return "ui"
+end
 function M.night_panel_mode()
     local ok, eink = guard(function() local D = require("device"); return D and D.hasEinkScreen and D:hasEinkScreen() == true end)
     local forced = os.getenv("XREAD_REPAINT_MODE")
@@ -581,7 +591,7 @@ function M.suspend_render(timeout)
     perf("suspend_render gen=%d", gen)
     return gen
 end
-function M.resume_render(gen, mode_override)
+function M.resume_render(gen, mode_override, region)
     if not _freeze.active then return false end
     if gen and _freeze.gen ~= gen then return false end
     _freeze.active = false
@@ -593,7 +603,7 @@ function M.resume_render(gen, mode_override)
     guard(function() UIManager._refresh_stack = {} end)
     local mode = mode_override or M.transition_mode(); if full_pending then mode=M.full_mode() end
     M.arm_home_full(mode)
-    M.setDirty("all", mode)
+    M.setDirty("all", mode, region)
     M.cancel_home_full()
     perf("resume_render gen=%s mode=%s", tostring(gen), tostring(mode))
     return true

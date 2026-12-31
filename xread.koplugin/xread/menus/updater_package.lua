@@ -114,8 +114,8 @@ local function noteAppliedPackage(root, base, keep)
     local tmp = root .. "/packages.txt.tmp"
     local w = io.open(tmp, "w")
     local okw = w and w:write(table.concat(kept, "\n") .. "\n")
-    if w then w:close() end
-    if not (okw and os.rename(tmp, root .. "/packages.txt")) then probe(os.remove, tmp) end
+    local okc = w and w:close()
+    if not (okw and okc and os.rename(tmp, root .. "/packages.txt")) then probe(os.remove, tmp) end
 end
 local function packageRelPath(path)
     local p = tostring(path or ""):gsub("\\", "/")
@@ -325,8 +325,9 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
                 local edir = epath:match("^(.*)/[^/]+$")
                 if edir then ensureDir(edir) end
                 local ef = io.open(epath, "wb")
-                local wrote_staged = false
-                if ef then wrote_staged = ef:write(content); ef:close() end
+                local wok = ef and ef:write(content)
+                local cok = ef and ef:close()
+                local wrote_staged = wok and cok
                 if not wrote_staged then
                     failed[#failed + 1] = e.rel .. "（暂存写入失败，可能是磁盘已满）"
                 elseif e.rel:match("%.lua$") and not probe(loadfile, epath) then
@@ -356,8 +357,8 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
         local jtmp = journal_path .. ".tmp"
         local jf = io.open(jtmp, "w")
         local jw = jf and jf:write(table.concat(jlines, "\n") .. "\n")
-        if jf then jf:close() end
-        if not jw or not os.rename(jtmp, journal_path) then
+        local jc = jf and jf:close()
+        if not (jw and jc and os.rename(jtmp, journal_path)) then
             probe(os.remove, jtmp)
             error("无法写入更新恢复日志，已中止安装", 0)
         end
@@ -451,19 +452,13 @@ function Updater:applyPackage(manifest, on_progress)
     probe(os.remove, archive_tmp)
     local f = io.open(archive_tmp, "wb")
     if not f then error("无法写入更新包：" .. archive_path, 0) end
-    local wrote = f:write(body)
-    f:close()
-    if not wrote or not os.rename(archive_tmp, archive_path) then
-        probe(os.remove, archive_tmp)
-        error("写入更新包失败（可能磁盘已满）：" .. archive_path, 0)
-    end
+    local wrote = f:write(body); local closed = f:close()
+    local function drop_tmp(err) probe(os.remove, archive_tmp); error(err, 0) end
+    if not wrote or not closed then drop_tmp("写入更新包失败（可能磁盘已满）：" .. archive_path) end
+    if manifest.package_size and #body ~= tonumber(manifest.package_size) then drop_tmp("更新包大小不符") end
+    if want_md5 and tostring(localMd5(archive_tmp) or ""):lower() ~= want_md5 then drop_tmp("更新包校验不符") end
+    if not os.rename(archive_tmp, archive_path) then drop_tmp("写入更新包失败（可能磁盘已满）：" .. archive_path) end
     local okall, changed, skipped = guardText(function()
-        if manifest.package_size and #body ~= tonumber(manifest.package_size) then
-            error("更新包大小不符", 0)
-        end
-        if want_md5 and tostring(localMd5(archive_path) or ""):lower() ~= want_md5 then
-            error("更新包校验不符", 0)
-        end
         return self:installArchive(archive_path, manifest.version, on_progress)
     end)
     if not okall then error(changed, 0) end

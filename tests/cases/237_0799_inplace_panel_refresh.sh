@@ -75,8 +75,9 @@ assert "refreshDialog" not in bset, "书内设置仍残留关闭重开刷新函�
 mb = read("panels/menu_builder")
 for token in ("self.label_widget = label_tw", "function ParamRow:setLabel(label)",
               "function ParamRow:setSelected(selected)",
-              "frame.background = pressed and Blitbuffer.COLOR_BLACK",
-              "or (row.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE)"):
+              "local active = row._pressed == true or row.selected == true",
+              "frame.background = active and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE",
+              "local fgcolor = selected and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK"):
     assert token in mb, "ParamRow 缺少原地更新标签/选中态能力: %s" % token
 
 lj = "/opt/koreader/lib/koreader/luajit"

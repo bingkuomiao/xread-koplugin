@@ -236,7 +236,8 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
     local bb8_rel = "." .. tostring(max_w) .. "x" .. tostring(max_h) .. ".bb8"
     local f = io.open(tmp, "wb")
     if not f then return nil, "cannot write temp" end
-    f:write(data); f:close()
+    local wok = f:write(data); local cok = f:close()
+    if not (wok and cok) then os.remove(tmp); return nil, "cannot write temp" end
     local ok, result, result_text = Safe.safe(function()
         local source = RenderImage:renderImageFile(tmp, false)
         assert(source, "decode failed")
@@ -263,8 +264,9 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
         local bb8_ok = false
         local rf = io.open(bb8_tmp, "wb")
         if rf then
-            bb8_ok = rf:write(ffi.string(out.data, max_w * max_h)) ~= nil
-            rf:close()
+            local wok = rf:write(ffi.string(out.data, max_w * max_h))
+            local cok = rf:close()
+            bb8_ok = wok ~= nil and cok
         end
         if os.rename(png_tmp, dst) == nil then
             os.remove(png_tmp)

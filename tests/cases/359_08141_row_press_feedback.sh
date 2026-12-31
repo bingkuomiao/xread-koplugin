@@ -31,8 +31,9 @@ assert "on_dirty = function(row)" in ip and "Repaint.setDirty(dialog, Repaint.pa
 mb = read("panels/menu_builder")
 for token in (
     "function ParamRow:setPressed(pressed)",
-    "local fg = pressed and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK",
-    "frame.background = pressed and Blitbuffer.COLOR_BLACK",
+    "local active = row._pressed == true or row.selected == true",
+    "local fg = active and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK",
+    "frame.background = active and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE",
     "function ParamRow:onTap()",
     'Repaint.debounce("param_row_press." .. tostring(self), 0.12, finish)',
     "selected = opts.selected, on_dirty = opts.on_dirty,",

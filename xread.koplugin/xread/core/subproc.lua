@@ -45,8 +45,8 @@ function M.write(path, text)
     local f = io.open(tmp, "w")
     if not f then return false end
     local ok = f:write(tostring(text or ""))
-    f:close()
-    if not ok or os.rename(tmp, path) == nil then
+    local okc = f:close()
+    if not ok or not okc or os.rename(tmp, path) == nil then
         os.remove(tmp)
         return false
     end

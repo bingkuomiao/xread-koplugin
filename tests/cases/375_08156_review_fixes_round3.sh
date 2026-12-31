@@ -51,7 +51,7 @@ for token in (
     "if copyFile(src, tmp) and atomicReplace(tmp, dst) then",
     'logger.warn("xread updater: keep local package at", tostring(src))',
     'local tmp = root .. "/packages.txt.tmp"',
-    'if not (okw and os.rename(tmp, root .. "/packages.txt")) then probe(os.remove, tmp) end',
+    'if not (okw and okc and os.rename(tmp, root .. "/packages.txt")) then probe(os.remove, tmp) end',
     'not n:match("^%.+$")',
 ):
     assert token in up, "更新包边界修复缺少: " + token

@@ -241,12 +241,15 @@ local function spawnWorker(job)
             if okc and type(content) == "string" and content ~= "" then
                 Safe.safe(job.cache.put, job.cache, job.book, i, content, D.XUtil.chapterUrl(ch))
                 local f = io.open(job.path, "a")
-                if f then
-                    f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
-                    f:close()
+                local wok, cok = false, false
+                if f then wok = f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content)); cok = f:close() end
+                if wok and cok then
+                    n_ok = n_ok + 1
+                    end_i = i
+                else
+                    n_fail = n_fail + 1
+                    logger.warn("xread bg worker chapter append failed:", i)
                 end
-                n_ok = n_ok + 1
-                end_i = i
             else
                 n_fail = n_fail + 1
                 logger.warn("xread bg worker chapter failed:", i, tostring(content))
@@ -299,17 +302,20 @@ bgStep = function()
         if ok and content and content ~= "" then
             job.cache:put(job.book, i, content, D.XUtil.chapterUrl(ch))
             local f = io.open(job.path, "a")
-            if f then
-                f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content))
-                f:close()
+            local wok, cok = false, false
+            if f then wok = f:write(chapterBlock(ch.title or ("第" .. i .. "章"), content)); cok = f:close() end
+            if not (wok and cok) then
+                job.failed = (job.failed or 0) + 1
+                logger.warn("xread bg cache chapter append failed:", i)
+            else
+                job.end_index = i
+                -- 不要把计划内的后续章继续追加进同一个 HTML；直接结束本批，下一批重新开文件。
+                if job.target_bytes and fileSize(job.path) >= job.target_bytes then
+                    job.last = math.min(job.last, job.end_index)
+                end
+                SHARED.session:set("file_last", math.max(SHARED.session:get("file_last") or 0, job.end_index))
+                job.ok = (job.ok or 0) + 1
             end
-            job.end_index = i
-            -- 不要把计划内的后续章继续追加进同一个 HTML；直接结束本批，下一批重新开文件。
-            if job.target_bytes and fileSize(job.path) >= job.target_bytes then
-                job.last = math.min(job.last, job.end_index)
-            end
-            SHARED.session:set("file_last", math.max(SHARED.session:get("file_last") or 0, job.end_index))
-            job.ok = (job.ok or 0) + 1
         else
             job.failed = (job.failed or 0) + 1
             logger.warn("xread bg cache chapter failed:", i, tostring(content))

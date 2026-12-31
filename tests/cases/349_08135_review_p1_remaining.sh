@@ -19,7 +19,7 @@ def rd(key):
 # 1) Subproc.write 原子发布（临时文件 + rename），writeAtomic 复用同一实现
 sp = rd("core/subproc")
 assert 'string.format("%s.tmp.%d.%d", tostring(path), os.time(), seq)' in sp, "Subproc.write 未使用唯一临时文件"
-assert "if not ok or os.rename(tmp, path) == nil then" in sp, "Subproc.write 未原子 rename"
+assert "if not ok or not okc or os.rename(tmp, path) == nil then" in sp, "Subproc.write 未原子 rename（或未校验 close）"
 assert re.search(r"function M\.writeAtomic\(path, text\)\s+return M\.write\(path, text\)\s+end", sp), "writeAtomic 未复用原子写入"
 
 # 2) 关于页：重复打开不再取消在途请求；补登录改异步且回调带代次守卫

@@ -238,8 +238,8 @@ function M:sync(opts)
                         result.failed = result.failed + 1
                     else
                         local wrote = f:write(got)
-                        f:close()
-                        if not wrote then
+                        local closed = f:close()
+                        if not wrote or not closed then
                             probe("wallpaper", "wallpaper.rmtmp", os.remove, tmp)
                             result.failed = result.failed + 1
                         else

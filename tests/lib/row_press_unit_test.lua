@@ -105,14 +105,14 @@ assert(calls == 1 and row._pressed == false, "按压缩回后未回调或未恢�
 assert(force_repaints == 1, "松开恢复正常态不应再次强制重绘")
 assert(row[1].background == WHITE and row.label_widget.fgcolor == BLACK and row.value_widget.fgcolor == BLACK,
     "释放后未恢复白底黑字")
--- 选中态（翻页管理等）按压后应回到灰底黑字而不是白底
+-- 选中态（翻页管理等）与按下态一致：黑底白字
 local selected_row = MB.row("上下分区", "", function() end, { selected = true })
-assert(selected_row[1].background == GRAY_D, "选中行初始应为灰底")
+assert(selected_row[1].background == BLACK and selected_row.label_widget.fgcolor == WHITE and selected_row.value_widget.fgcolor == WHITE, "选中行初始应为黑底白字")
 selected_row:onTap()
 assert(force_repaints == 2, "选中行按下未强制重绘黑底白字")
 assert(selected_row[1].background == BLACK and selected_row.label_widget.fgcolor == WHITE, "选中行按压应为黑底白字")
 fire_debounced()
-assert(selected_row[1].background == GRAY_D and selected_row.label_widget.fgcolor == BLACK, "选中行释放后应恢复灰底黑字")
+assert(selected_row[1].background == BLACK and selected_row.label_widget.fgcolor == WHITE and selected_row.value_widget.fgcolor == WHITE, "选中行释放后应保持黑底白字")
 -- 纯展示行没有回调，不应进入按压态或产生刷新
 local info_dirty = 0
 local info_row = MB.row("插件版本", "0.8.140", nil, {})

@@ -346,6 +346,7 @@ function api.showMoreListPanel(self, title, items, opts)
     local align = flush and "top" or (opts and opts.align or nil)
     dialog = Modal.show{
         frame = frame,
+        show_mode = flush and Repaint.soft_panel_mode and Repaint.soft_panel_mode() or nil,
         on_close = dismiss,
         align = align,
         margin = edge_margin,

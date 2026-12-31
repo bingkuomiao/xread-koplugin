@@ -122,7 +122,7 @@ function Toolbar:_close(action, cancel_pending)
 end
 function Toolbar:_activate(action, label, direct)
     if self.closed or self.action_locked or self._controls_ready~=true then return true end
-    if label == "夜晚" then direct = true end
+    if label == "夜晚" or label == "更多" then direct = true end
     self.action_locked = true
     if label == "目录" then self._xread_cover_action = true end
     logger.info("[XRead][ReaderToolbar] tapped", tostring(label or "unknown"))
@@ -130,6 +130,7 @@ function Toolbar:_activate(action, label, direct)
         self.pending_action = nil
         self.closed = true
         self._xread_skip_transition = true
+        local old_region = self.panel_dimen and Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) or nil
         DialogTransition.cancel_pending(); Repaint.cancel_paint("dialog.restore")
         if live_toolbar == self then live_toolbar = nil end
         local resume_mode = (direct == true and label == "首页")
@@ -145,8 +146,25 @@ function Toolbar:_activate(action, label, direct)
         if label == "夜晚" then
             return true
         elseif freeze_gen then
+            local resume_region
+            if label == "更多" then
+                resume_mode = Repaint.soft_panel_mode()
+                local r2, stack = nil, UIManager._window_stack or {}
+                for i = #stack, 1, -1 do
+                    local w = stack[i] and stack[i].widget
+                    if w and w ~= self and w._xread_modal_surface == true and w._xread_refresh_region then r2 = w._xread_refresh_region; break end
+                end
+                resume_region = old_region
+                if r2 and resume_region then
+                    local x, y = math.min(resume_region.x, r2.x), math.min(resume_region.y, r2.y)
+                    resume_region = Geom:new{ x = x, y = y, w = math.max(resume_region.x + resume_region.w, r2.x + r2.w) - x,
+                        h = math.max(resume_region.y + resume_region.h, r2.y + r2.h) - y }
+                elseif r2 then
+                    resume_region = r2
+                end
+            end
             Err.safe("ui", "reader_toolbar.resume_direct", nil,
-                function() Repaint.resume_render(freeze_gen, resume_mode) end)
+                function() Repaint.resume_render(freeze_gen, resume_mode, resume_region) end)
         else
             Err.safe("ui", "reader_toolbar.commit_direct", nil,
                 function() Repaint.commit() end)
@@ -315,7 +333,6 @@ function Toolbar:onShow()
     Timer.next_tick(function()
         if not self.closed and live_toolbar==self then self._controls_ready=true end
     end, Timer.book_scope())
-    Repaint.setDirty(self, function() return "ui", Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) end)
 end
 function Toolbar:onCloseWidget()
     local region = self.panel_dimen and Skin.expand_region(self.panel_dimen, Skin.dp(2, 2, 3)) or nil
@@ -385,13 +402,14 @@ function M.show(opts,key)
     live_toolbar=toolbar
     local night_dark = (opts and opts.night_dark == true) or false
     toolbar._night_dark = night_dark
-    local rt = night_dark and Repaint.night_panel_mode() or tostring((opts or {}).refresh or "fast")
+    local rt = night_dark and Repaint.night_panel_mode() or Repaint.soft_panel_mode()
+    local show_region = toolbar.panel_dimen and Skin.expand_region(toolbar.panel_dimen, Skin.dp(2, 2, 3)) or nil
     local shown,show_err=Safe.safe(Overlay.show, toolbar, {
         channel = "toolbar",
         commit = false,
         show_mode = rt,
-        repaint_mode = night_dark and rt or nil,
-        show_dimen = toolbar.panel_dimen,
+        repaint_mode = rt,
+        show_dimen = show_region,
     })
     if not shown then
         live_toolbar=nil

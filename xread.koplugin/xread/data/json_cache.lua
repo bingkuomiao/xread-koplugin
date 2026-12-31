@@ -43,8 +43,8 @@ function M.atomic_write(path, payload)
     local f = io.open(tmp, "w")
     if not f then return nil end
     local okw = f:write(payload)
-    f:close()
-    if not okw then
+    local okc = f:close()
+    if not (okw and okc) then
         probe(os.remove, tmp)
         return nil
     end

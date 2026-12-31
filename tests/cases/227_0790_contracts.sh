@@ -24,7 +24,7 @@ for token in (
     "function M.transition_mode()",
     'if ok and eink then return "[partial]" end',
     'return "ui"',
-    'M.setDirty("all", mode)',
+    'M.setDirty("all", mode, region)',
     'M.setDirty("all", M.transition_mode())',
     'perf("resume_render gen=%s mode=%s"',
 ):

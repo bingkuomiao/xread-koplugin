@@ -100,21 +100,22 @@ function MenuBuilder.new(spec)
         value_bold = nil, selected = false, on_dirty = nil,
     }
     local function style_param_row(row)
-        local pressed = row._pressed == true
-        local fg = pressed and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
+        local active = row._pressed == true or row.selected == true
+        local fg = active and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
         if row.label_widget then row.label_widget.fgcolor = fg end
         if row.value_widget then row.value_widget.fgcolor = fg end
         local frame = row[1]
         if frame then
-            frame.background = pressed and Blitbuffer.COLOR_BLACK
-                or (row.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE)
+            frame.background = active and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
         end
     end
     function ParamRow:init()
         self._pressed = false
+        local selected = self.selected == true
+        local fgcolor = selected and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
         local label_tw = TextWidget:new{
             text = tostring(self.label or ""), face = faces.row, bold = true,
-            max_width = label_w, fgcolor = Blitbuffer.COLOR_BLACK,
+            max_width = label_w, fgcolor = fgcolor,
         }
         local value_text = tostring(self.value or "")
         if self.arrow then value_text = value_text .. "   ›" end
@@ -123,11 +124,11 @@ function MenuBuilder.new(spec)
             text = value_text, face = self.value_face or faces.value,
             bold = bold,
             max_width = ctl_w,
-            fgcolor = Blitbuffer.COLOR_BLACK,
+            fgcolor = fgcolor,
         }
         self[1] = FrameContainer:new{
             bordersize = 0, padding = 0, margin = 0,
-            background = self.selected and Blitbuffer.COLOR_GRAY_D or Blitbuffer.COLOR_WHITE,
+            background = selected and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE,
             width = inner_w, height = self.height,
             HorizontalGroup:new{ align = "center",
                 HorizontalSpan:new{ width = hpad },
