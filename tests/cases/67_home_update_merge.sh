@@ -47,22 +47,22 @@ if BANNED_TITLE in ly:
 if 'self.opts.title or "阅读X"' not in ly:
     bad("layout.lua 标题兜底不是「阅读X」")
 
-# 0.7.43：周统计回填必须走 updateDashboard 单卡原位替换，不能 hv:update 重建整页。
-if 'hv:updateDashboard({ local_stats = stats })' not in hs:
-    bad("home_screen 周统计回填未走 updateDashboard（会重建整页）")
-if hs.find('hv:updateDashboard({ local_stats = stats })') > hs.find('hv:update({ local_stats = stats }, "content")'):
-    bad("home_screen 周统计回填仍优先走整页重建")
-
-# 0.7.59：周统计整库扫描必须走空闲调度，不能再固定上屏后 0.15s 压主线程；静默排序重排收口到同一入口。
-fh = io.open(str(__import__("xread_contract").resolve_path("feature/home_sync", root)), encoding="utf-8").read()
-if 'self._scheduleIdle("home.week_stats"' not in hs:
-    bad("home_screen 周统计扫描未走空闲调度（会压在首页点击窗口上）")
+# 0.8.155：本周阅读统计随首页首帧同步构建，不能再走空闲任务二次补刷导致卡片滞后一拍。
+if 'ReadingStats.getHomeStats()' not in hs:
+    bad("home_screen 周统计未在首屏前同步计算")
+if 'self._scheduleIdle("home.week_stats"' in hs:
+    bad("home_screen 周统计仍走空闲调度（本周阅读区域会比页面其他区域滞后）")
+if 'hv:updateDashboard({ local_stats = stats })' in hs:
+    bad("home_screen 周统计仍在首屏后二次补刷统计卡")
+if 'local_stats = week_stats' not in hs:
+    bad("home_screen 首帧 opts 未带本周阅读统计")
 if 'Timer.after(Timer.key_for(self, "home.week_stats")' in hs:
     bad("home_screen 周统计扫描仍用固定 Timer.after")
+fh = io.open(str(__import__("xread_contract").resolve_path("feature/home_sync", root)), encoding="utf-8").read()
 if 'scheduleOrderIdle' not in fh or 'max_wait = 30' not in fh:
     bad("feature_home 静默排序重排未收口到 scheduleOrderIdle")
 
-print("OK update 浅合并、统计卡原位刷新、标题兜底为阅读X、周统计空闲调度")
+print("OK update 浅合并、统计卡首帧同步、标题兜底为阅读X、静默排序空闲调度")
 PY
 )
 

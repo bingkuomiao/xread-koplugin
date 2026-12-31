@@ -390,38 +390,17 @@ function M.setup(env)
         end
         self._hero_ref = hero   -- 自动验收用：hero_title flow 会换成长书名重排这张卡
         -- 右侧区域：上面时钟，下面本周阅读记录（每天打卡）
+        -- 修复：本周统计随首页首帧同步构建，不再上屏后用空闲任务二次补刷，
+        -- 避免「本周阅读」卡片比其他区域晚一拍出现。周统计查询已按时间范围在
+        -- SQLite 内过滤，只返回少量行，同步开销可控。
         local week_stats = {}
         seg("hero_stats")
         local now_s = os.time()
         local fresh = _week_stats_cache and _week_stats_at and (now_s - _week_stats_at <= 60)
         if not fresh then
-            _week_stats_at = now_s   -- 先盖时间戳，避免同一轮多次重建重复排队
-            do
-                local stats_self = self
-                local stats_scope = self._home_view and self._home_view._lifecycle_scope or lscope
-                self._scheduleIdle("home.week_stats", function()
-                    Safe.safe(function()
-                        _week_stats_cache = ReadingStats.getHomeStats()
-                        -- 算完只原位替换「本地阅读」卡片，不重建整页
-                        Safe.safe(function()
-                            local hv = stats_self._home_view
-                            if not hv then return end
-                            local stats = _week_stats_cache or {}
-                            local patch_started = os.clock()
-                            local method = "full"
-                            if hv and type(hv.updateDashboard) == "function" then
-                                method = "dashboard"
-                                hv:updateDashboard({ local_stats = stats })
-                            elseif hv and type(hv.update) == "function" then
-                                hv:update({ local_stats = stats }, "content")
-                            end
-                            logger.info("[XRead][HomeStats] patched",
-                                "method=", method, "ms=",
-                                tostring(math.floor((os.clock() - patch_started) * 1000 + .5)))
-                        end)
-                    end)
-                end, { quiet = 0.8, max_wait = 5, step = 0.25, first = 0.15, scope = stats_scope })
-            end
+            _week_stats_at = now_s
+            local ok_stats, stats = Safe.safe(function() return ReadingStats.getHomeStats() end)
+            if ok_stats and type(stats) == "table" then _week_stats_cache = stats end
         end
         week_stats = _week_stats_cache or {}
         seg("week_stats")
