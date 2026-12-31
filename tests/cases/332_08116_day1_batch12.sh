@@ -30,7 +30,7 @@ assert 'on_save = function(d) if api.applyServerAddress(self, d.ip, d.port) == f
 # C4/E5 检查更新取消/关闭立即释放 40s 锁，旧回调按 attempt 作废
 up = read("menus/update")
 assert 'self._update_check_attempt = (self._update_check_attempt or 0) + 1' in up
-assert 'local attempt, lock_key = self._update_check_attempt' in up
+assert 'local attempt, lock_key, cleanup_entry = self._update_check_attempt, nil, nil' in up
 assert 'lock_key = Timer.after("menu.update.interactive_lock", 40, done, Timer.app_scope())' in up
 assert 'if lock_key then Timer.cancel(lock_key); lock_key = nil end' in up, "C4/E5 未取消真实 lock key"
 assert 'Timer.cancel("menu.update.interactive_lock")' not in up, "C4/E5 仍按裸 key 取消"

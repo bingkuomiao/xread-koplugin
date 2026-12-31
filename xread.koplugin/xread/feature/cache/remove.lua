@@ -42,20 +42,45 @@ function M.setup(env)
                 api._refreshShelvesAfterRemove(self, nil, books)
             end)
         end
+        local LC = SHARED.services.lifecycle
+        local app_scope = require("xread.core.timer").app_scope()
+        local settled, cleanup_entry = false, nil
+        local function detach_cleanup()
+            if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
+                guard(function() LC.remove_cleanup(cleanup_entry) end)
+            end
+            cleanup_entry = nil
+        end
+        local function restore_once()
+            if settled then return end
+            settled = true
+            detach_cleanup()
+            restore()
+        end
         guard(function() self.meta_cache:removeShelfBook(book) end)
         guard(function() api._refreshShelvesAfterRemove(self, book, nil) end)
+        if LC and app_scope and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(app_scope, function()
+                cleanup_entry = nil
+                if settled then return end
+                settled = true
+                restore()
+            end)
+        end
         SHARED.services.backend.ensureLoginAsync(self, function(ok_login, err_login)
-            if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
-            if not ok_login then restore(); SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err_login or _("登录失败") }); return end
+            if settled then return end
+            if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then settled = true; detach_cleanup(); return end
+            if not ok_login then restore_once(); SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err_login or _("登录失败") }); return end
             local ok_task = SHARED.services.backend.clientTask(self, "cache.remove", function(c)
                 local del_ok = c:deleteBook(book)
                 if not del_ok then return { del_ok = false } end
                 local ok_shelf, shelf = guard(function() return c:getBookshelf() end)
                 return { del_ok = true, shelf = (ok_shelf and type(shelf) == "table") and shelf or nil }
             end, function(ok, data, err)
-                if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
+                if settled then return end
+                if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then settled = true; detach_cleanup(); return end
                 if type(data) ~= "table" and not ok then
-                    restore()
+                    restore_once()
                     SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err or _("连接超时") })
                     return
                 end
@@ -64,7 +89,9 @@ function M.setup(env)
                     Autotest.logf("shelf_book_removed name=%s ok=%s", tostring(book.name or ""), tostring(data.del_ok == true))
                     Autotest.flush()
                 end
-                if not data.del_ok then restore(); SHARED.services.feedback.showInfo(self, _("移除失败")) return end
+                if not data.del_ok then restore_once(); SHARED.services.feedback.showInfo(self, _("移除失败")) return end
+                settled = true
+                detach_cleanup()
                 Idle.schedule("cache.remove_local", function()
                     if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
                     guard(function()
@@ -83,8 +110,8 @@ function M.setup(env)
                     end
                     guard(function() api._refreshShelvesAfterRemove(self, book, fresh) end)
                 end, { quiet = 1, max_wait = 6 })
-            end, { timeout = 20, rollout = "remove", scope = require("xread.core.timer").app_scope() })
-            if not ok_task then restore(); SHARED.services.feedback.showInfo(self, _("移除失败")) end
+            end, { timeout = 20, rollout = "remove", scope = app_scope or require("xread.core.timer").app_scope() })
+            if not ok_task then restore_once(); SHARED.services.feedback.showInfo(self, _("移除失败")) end
         end)
     end; XRead._doRemoveBook = _doRemoveBook
     function api._refreshShelvesAfterRemove(self, book, fresh_books)

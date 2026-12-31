@@ -169,33 +169,57 @@ function api.showBookCatalog(self, book, cover_path, page)
             title = _("操作提示"), activity = _("加载中"), ack = true,
         })
     end)
-    local attempt = 0
+    local LC = SHARED.services.lifecycle
+    local app_scope = Timer.app_scope()
+    local attempt, cancelled, cleanup_entry = 0, false, nil
+    local function detach_cleanup()
+        if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
+            guard(function() LC.remove_cleanup(cleanup_entry) end)
+        end
+        cleanup_entry = nil
+    end
+    local function close_catalog_toast()
+        guard(function() ProgressToast.close() end)
+        detach_cleanup()
+    end
+    if LC and app_scope and type(LC.add_cleanup) == "function" then
+        cleanup_entry = LC.add_cleanup(app_scope, function()
+            cleanup_entry = nil
+            cancelled = true
+            attempt = attempt + 1
+            guard(function() ProgressToast.close() end)
+        end)
+    end
     local function load_catalog()
         SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
+            if cancelled then return end
             if not ok_login then
-                guard(function() ProgressToast.close() end)
+                close_catalog_toast()
                 SHARED.services.feedback.showInfo(self, _("目录为空"))
                 return
             end
             local ok_task, task = SHARED.services.backend.clientTask(self, "shelf.catalog",
                 function(c) return c:getChapterList(book) end,
                 function(ok, list, err)
-                    guard(function() ProgressToast.close() end)
+                    if cancelled then return end
+                    close_catalog_toast()
                     if ok and type(list) == "table" and #list > 0 then
                         guard(function() self.meta_cache:putChapters(book, list) end)
                         present(list)
                     elseif attempt < 1 then
                         attempt = attempt + 1
-                        Timer.after(Timer.key_for(self, "shelf.catalog_retry"), 0.8, load_catalog, Timer.app_scope())
+                        Timer.after(Timer.key_for(self, "shelf.catalog_retry"), 0.8, function()
+                            if not cancelled then load_catalog() end
+                        end, app_scope or Timer.app_scope())
                     else
                         SHARED.services.feedback.showInfo(self, _("目录为空") .. (err and ("：" .. tostring(err)) or ""))
                     end
-                end, { timeout = 15, rollout = "catalog", scope = Timer.app_scope() })
+                end, { timeout = 15, rollout = "catalog", scope = app_scope or Timer.app_scope() })
             if not ok_task then
-                guard(function() ProgressToast.close() end)
+                close_catalog_toast()
                 SHARED.services.feedback.showInfo(self, _("目录为空"))
             end
-        end)
+        end, { scope = app_scope or Timer.app_scope() })
     end
     load_catalog()
 end

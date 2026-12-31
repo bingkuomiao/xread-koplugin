@@ -29,7 +29,7 @@ function M.setup(env)
         })
         restartHomeTicker(self)
     end
-    local function fetchShelfTask(self, cb)
+    local function fetchShelfTask(self, cb, scope)
         local Backend = SHARED.services.backend
         if not Backend or type(Backend.clientTask) ~= "function" then
             cb(false, nil, "当前环境不支持后台任务")
@@ -46,7 +46,7 @@ function M.setup(env)
                 local why = type(data) == "table" and data.err or err
                 cb(false, nil, tostring(why or "获取书架失败"))
             end
-        end, { timeout = 15, scope = Timer.app_scope() })
+        end, { timeout = 15, scope = scope or Timer.app_scope() })
         if task then return true end
         if task_err == "unavailable" then return false end
         cb(false, nil, tostring(task_err or "无法启动后台任务"))
@@ -158,22 +158,41 @@ function M.setup(env)
         -- 本地没有可用书架缓存：这是唯一必须等网络的路径， 先探活（2.5s、不冻结 UI），地址不通时直接提示，不再卡到 socket 超时。
         if self._shelf_net_pending then Plog.dlog("open_shelf", "dedupe network"); return end
         self._shelf_net_pending = true
-        local finished = false
+        local LC = SHARED.services.lifecycle
+        local app_scope = Timer.app_scope()
+        local finished, cleanup_entry = false, nil
+        local function detach_shelf_cleanup()
+            if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
+                LC.remove_cleanup(cleanup_entry)
+            end
+            cleanup_entry = nil
+        end
         local function finish_shelf(ok_open)
             if finished then return end
             finished = true
+            detach_shelf_cleanup()
             self._shelf_net_pending = nil
             if not ok_open then restartHomeTicker(self) end
+        end
+        if LC and app_scope and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(app_scope, function()
+                cleanup_entry = nil
+                finished = true
+                self._shelf_net_pending = nil
+                restartHomeTicker(self)
+            end)
         end
         local Backend = SHARED.services.backend
         local auth_epoch = Backend.currentAuthEpoch(self)
         local accepted = Backend.withBackend(self, function()
-            if not Backend.isAuthEpoch(self, auth_epoch) then finish_shelf(false); return end
+            if finished or not Backend.isAuthEpoch(self, auth_epoch) then finish_shelf(false); return end
             Backend.ensureLoginAsync(self, function(ok_login)
+                if finished then return end
                 if not Backend.isAuthEpoch(self, auth_epoch) then finish_shelf(false); return end
                 if not ok_login then finish_shelf(false); return end
                 if self._opening_book or SHARED.session:get("open_path") then finish_shelf(true); return end
                 fetchShelfTask(self, function(ok_f, books_f, err_f)
+                    if finished then return end
                     if not Backend.isAuthEpoch(self, auth_epoch) then finish_shelf(false); return end
                     if self._opening_book or SHARED.session:get("open_path") then finish_shelf(true); return end
                     if ok_f and type(books_f) == "table" then
@@ -183,8 +202,8 @@ function M.setup(env)
                         reportShelfFailure(self, "network", err_f or books_f or "")
                         finish_shelf(true)
                     end
-                end)
-            end, { scope = Timer.app_scope() })
+                end, app_scope)
+            end, { scope = app_scope or Timer.app_scope() })
         end, { on_fail = function() finish_shelf(false) end })
         if not accepted then finish_shelf(false) end
     end
