@@ -21,7 +21,8 @@ assert "local function drop_tmp(err) probe(os.remove, archive_tmp); error(err, 0
 assert "if manifest.package_size and #body ~= tonumber(manifest.package_size) then drop_tmp(\"更新包大小不符\") end" in up
 assert "if want_md5 and tostring(localMd5(archive_tmp) or \"\"):lower() ~= want_md5 then drop_tmp(\"更新包校验不符\") end" in up
 assert "localMd5(archive_path)" not in up, "更新包仍在替换旧包后才做 MD5 校验"
-seg = up[up.index("local archive_tmp = archive_path"):up.index("local okall, changed, skipped = guardText")]
+seg_start = up.index("local archive_tmp = archive_path")
+seg = up[seg_start:up.index("local okall, changed, skipped = guardText", seg_start)]
 assert seg.index("localMd5(archive_tmp)") < seg.index("os.rename(archive_tmp, archive_path)"), \
     "更新包未在替换 archive_path 之前校验 .part"
 assert "local okc = w and w:close()" in up and "if not (okw and okc and os.rename(tmp, root .. \"/packages.txt\")) then" in up
@@ -57,7 +58,7 @@ assert "local closed = f:close()" in wp and "if not wrote or not closed then" in
 bg = read("session/bg_cache")
 assert bg.count("local wok, cok = false, false") >= 2
 assert bg.count("if f then wok = f:write(chapterBlock(ch.title or (\"第\" .. i .. \"章\"), content)); cok = f:close() end") >= 2
-assert bg.count("if not (wok and cok) then") >= 2
+assert bg.count("if not (wok and cok) then") >= 1 and bg.count("if wok and cok then") >= 1
 assert "xread bg worker chapter append failed" in bg and "xread bg cache chapter append failed" in bg
 
 # 6) 漫画预取：子进程回收与 .part/.part.txt 清理统一收口；生命周期关闭阻塞回收；async 回收用 app scope 且退出后再删文件

@@ -40,8 +40,11 @@ function M.show(self)
     local section_gap = Screen:scaleBySize(14)
     local hint_gap = Screen:scaleBySize(4)
     local close_self = function() Repaint.close(dialog) end
+    local function dialogAlive()
+        return dialog and not dialog._miu_closed and UIManager:isWidgetShown(dialog)
+    end
     local function refreshBootManage(region)
-        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect) end
+        if dialogAlive() then Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect) end
     end
     local rows = VerticalGroup:new{ align = "left" }
     rows[#rows + 1] = MB.group_title(_("开机界面"))
@@ -159,7 +162,7 @@ function M.show(self)
     local function syncPinRows()
         local st = SHARED.services.pinlock.ui_state()
         if pin_row then pin_row:setValue(st.lock_value) end; if pin_change_row then pin_change_row:setValue(st.change_value) end
-        if dialog then Repaint.setDirty(dialog, Repaint.panel_mode(), Repaint.region_of(pin_row, pin_change_row) or dialog._xread_panel_rect) end
+        if dialogAlive() then Repaint.setDirty(dialog, Repaint.panel_mode(), Repaint.region_of(pin_row, pin_change_row) or dialog._xread_panel_rect) end
     end
     local function after_pin_change(ok) if ok then syncPinRows() end end
     local pin_state = SHARED.services.pinlock.ui_state(); pin_row = MB.row(_("密码锁屏"), pin_state.lock_value, function()

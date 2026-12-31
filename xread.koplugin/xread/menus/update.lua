@@ -469,29 +469,35 @@ install_apply = function(XRead, env, api)
             end, 600, SHARED, Timer.app_scope())
         if started then return end
         SHARED.services.backend.runQuiet(self, function()
-            local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }
-            local last_t = 0
-            local last_text
-            local function on_progress_sync(done, total, path)
-                local d, cnt = tonumber(done) or 0, tonumber(total) or 0
-                local t = now_ms()
-                if t - last_t < UPDATE_PROGRESS_INTERVAL_MS then return end
-                local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
-                local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
-                local text = T(_("正在更新 %1%（%2/%3） %4"),
-                    tostring(pct), tostring(d), tostring(cnt), name)
-                if text == last_text then return end
-                last_t = t
-                last_text = text
-                ProgressToast.update(text)
+            local ok_run, run_id, run_text = Err.safe("update", "update.apply.fallback", nil, function()
+                local updater = require("xread.menus.updater"):new{ client = self.client, net = Net }
+                local last_t = 0
+                local last_text
+                local function on_progress_sync(done, total, path)
+                    local d, cnt = tonumber(done) or 0, tonumber(total) or 0
+                    local t = now_ms()
+                    if t - last_t < UPDATE_PROGRESS_INTERVAL_MS then return end
+                    local pct = cnt > 0 and math.floor(d * 100 / cnt) or 0
+                    local name = tostring(path or ""):match("[^/]+$") or tostring(path or "")
+                    local text = T(_("正在更新 %1%（%2/%3） %4"),
+                        tostring(pct), tostring(d), tostring(cnt), name)
+                    if text == last_text then return end
+                    last_t = t
+                    last_text = text
+                    ProgressToast.update(text)
+                end
+                local changed, skipped
+                if manifest.local_file then
+                    changed, skipped = updater:applyLocalPackage(manifest, on_progress_sync)
+                else
+                    changed, skipped = updater:apply(manifest, on_progress_sync)
+                end
+                finish_ok(changed, skipped)
+            end)
+            if not ok_run then
+                local reason = run_text or run_id
+                Timer.next_tick(function() finish_fail(reason) end, Timer.app_scope())
             end
-            local changed, skipped
-            if manifest.local_file then
-                changed, skipped = updater:applyLocalPackage(manifest, on_progress_sync)
-            else
-                changed, skipped = updater:apply(manifest, on_progress_sync)
-            end
-            finish_ok(changed, skipped)
         end)
     end
 end

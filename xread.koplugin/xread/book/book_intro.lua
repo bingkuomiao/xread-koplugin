@@ -119,7 +119,10 @@ function M.ensure(x, book, on_done, scope)
         path = path, log_tag = "book_intro",
         child = function() childFetch(client, book, chapter, path) end,
     }
-    if not pid then return false end
+    if not pid then
+        TRIED[key] = nil
+        return false
+    end
     Subproc.watch(pid, {
         scope = scope,
         path = path, interval = .35, timeout = 20,
