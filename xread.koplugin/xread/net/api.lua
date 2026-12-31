@@ -193,6 +193,51 @@ local function extractImageUrls(html)
     return urls
 end
 local MAX_IMAGE_BYTES = 12 * 1024 * 1024
+local function image_url_encode(s)
+    return (tostring(s or ""):gsub("([^%w%-_%.~])", function(c)
+        return string.format("%%%02X", string.byte(c))
+    end))
+end
+local function backend_base(client)
+    if type(client) ~= "table" then return "" end
+    return (tostring(client.address or ""):gsub("/+$", ""))
+end
+local function resolve_image_url(client, url)
+    if type(url) ~= "string" then return url, false end
+    url = url:gsub("^%s+", ""):gsub("%s+$", "")
+    if url:sub(1, 2) == "//" then return "https:" .. url, false end
+    local lower = url:lower()
+    local base = backend_base(client)
+    if lower:sub(1, 7) == "http://" or lower:sub(1, 8) == "https://" then
+        if base ~= "" then
+            local bl = base:lower()
+            if lower == bl or lower:sub(1, #bl + 1) == bl .. "/" then
+                return url, true
+            end
+        end
+        return url, false
+    end
+    if base == "" then return url, false end
+    if url:sub(1, 1) == "/" then return base .. url, true end
+    return base .. "/" .. url, true
+end
+local function auth_image_request(client, headers, url)
+    if type(client) ~= "table" then return headers, url end
+    if type(client.accessToken) == "string" and client.accessToken ~= "" then
+        headers["Authorization"] = client.accessToken
+        if not url:find("accessToken=", 1, true) then
+            local sep = url:find("?", 1, true) and "&" or "?"
+            url = url .. sep .. "accessToken=" .. image_url_encode(client.accessToken)
+        end
+    end
+    if type(client.secureKey) == "string" and client.secureKey ~= "" then
+        headers["X-Secure-Key"] = client.secureKey
+    end
+    if type(client.userNS) == "string" and client.userNS ~= "" then
+        headers["X-User-NS"] = client.userNS
+    end
+    return headers, url
+end
 local function imageMagicOk(data)
     local head = tostring(data or ""):sub(1, 12)
     return head:sub(1, 2) == "\255\216"
@@ -202,7 +247,8 @@ local function imageMagicOk(data)
         or head:sub(1, 2) == "BM"
 end
 local function downloadImage(client, url, max_bytes, referer, timeout)
-    if type(url) == "string" and url:sub(1, 2) == "//" then url = "https:" .. url end
+    local target, backend = resolve_image_url(client, url)
+    url = target
     local limit = tonumber(max_bytes) or MAX_IMAGE_BYTES
     local chunks, total, overflow = {}, 0, false
     local sink = function(chunk, err)
@@ -219,13 +265,17 @@ local function downloadImage(client, url, max_bytes, referer, timeout)
     if not ref and type(url) == "string" then
         ref = url:match("^(https?://[^/]+)")
     end
+    local headers = {
+        ["User-Agent"] = "Mozilla/5.0",
+        ["Referer"] = ref or "",
+    }
+    if backend then
+        headers, url = auth_image_request(client, headers, url)
+    end
     local ok, code = Net.request({
         url = url,
         sink = sink,
-        headers = {
-            ["User-Agent"] = "Mozilla/5.0",
-            ["Referer"] = ref or "",
-        },
+        headers = headers,
     }, tonumber(timeout) or 12)
     if not ok then return nil, "网络错误" end
     if overflow then return nil, "图片超过 " .. tostring(math.floor(limit / 1024)) .. "KB 上限" end
