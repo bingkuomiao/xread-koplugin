@@ -366,3 +366,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 371_08153_comic_part_active_guard | 0.8.153 漫画预取 `.part` 活跃保护 | 静态+luajit | `activeParts` 收集 `_comic_job.part`/`_comic_open_fork.path..".part"`；trim `cleanParts` 跳过活跃包、仅清理超过 300s 的陈旧 `.part`；并发预取连续 trim 不删正在写入的包，任务清空后可回收陈旧 part | <5s |
 | 372_08153_home_return_click_guard | 0.8.153 返回首页点击异常退出防护 | 静态+luajit | `installWidgetInvertGuard` 对 widget/`dimen` nil 或宽高不足安全跳过并保留显式 w/h；`protectFmBase` 禁用 FileManager 标题栏 IconButton `allow_flash`；`reassertHomeAboveFm` 在 `home_return` 及下一 tick 纠正首页/FM 层级 | <5s |
 | 373_08153_open_feedback_deferred | 0.8.153 开书等待反馈延迟与开书弹窗收敛 | 静态+luajit | 小说/漫画正常开书不立即弹加载牌/ProgressToast/登录等待框/「正在取」toast；超过 2s 仍在加载才显示；完成/取消清理定时器且 stale 不补弹；加载牌存在时不叠 toast；切章等待卡延迟 2s | <5s |
+| 374_08154_review_fixes_round2 | 0.8.154 审查建议修复轮 | 静态+luajit | 漫画打开 stale 清理/坏包清理/在途包误删保护；开书慢反馈与登录等待去重；章节进度与本地较新进度合并；关书与保存进度同步；封面鉴权失败 NEED_LOGIN 清理；更新回滚保留 journal；静默探活；零额度 LRU 回收 | <5s |

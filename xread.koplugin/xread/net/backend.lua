@@ -24,7 +24,7 @@ local function reset_account_cache(self, shared)
     self._silent_order_running = false
     self._silent_order_again = false
     self._silent_order_fails = 0
-    local cover = shared and shared.services and shared.services.cover
+    local cover = shared and shared.services and shared.services.cover; if self.cover_cache and type(self.cover_cache.clearAllFailed) == "function" then Safe.safe(function() self.cover_cache:clearAllFailed() end) end
     if cover and cover._stopCoverRetryLoop then
         Safe.safe(function() cover._stopCoverRetryLoop(self) end)
     end
@@ -237,7 +237,7 @@ local function ensure_login_async(api, ctx, self, on_done, opts)
             self._auth_invalid = nil
             Safe.safe(function() api._persistAuthState(self) end)
             api.clearBackendDown(self)
-            api.pushConnStatus(self, true)
+            api.pushConnStatus(self, true); if self.cover_cache and type(self.cover_cache.clearAllFailed) == "function" then Safe.safe(function() self.cover_cache:clearAllFailed() end) end
             for _i, fn in ipairs(list) do Safe.safe(fn, true, data_or_err) end
         else
             local err_s = tostring(data_or_err or "")
@@ -539,7 +539,7 @@ function api.withBackend(self, fn, opts)
     end
     local cooling = backendDownReason(self)
     if cooling and not opts.force then
-        notifyBackendDown(self, cooling)
+        notifyBackendDown(self, cooling, opts.quiet == true)
         if type(opts.on_fail) == "function" then Safe.safe(opts.on_fail, cooling) end; return false
     end
     local seq = tonumber(self._conn_seq) or 0

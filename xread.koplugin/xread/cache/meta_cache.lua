@@ -97,9 +97,10 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     end
     for _i, b in ipairs(d.books) do
         if tostring(b.bookUrl or "") == tostring(book_url or "") then
-            b.durChapterIndex = zero or b.durChapterIndex
+            local prev_idx = tonumber(b.durChapterIndex); b.durChapterIndex = zero or b.durChapterIndex; if zero and zero ~= prev_idx then b.durChapterPos = 0 end
             b.durChapterTime = XUtil.normTime(when_ts or XUtil.nowMs())
             if zero and type(chapters) == "table" and #chapters > 0 then
+                local ch = chapters[zero + 1]; local title = type(ch) == "table" and (ch.title or ch.name) or nil; if title and tostring(title) ~= "" then b.durChapterTitle = tostring(title) end
                 local no, tot = ChapterNo.posFromDur(chapters, zero,
                     tonumber(b.totalChapterNum) or 0)
                 if no and no > 0 then
@@ -282,7 +283,7 @@ function MetaCache:mergeShelf(remote_books, local_books)
             remote_b.progressClientId = local_b.progressClientId or remote_b.progressClientId
             remote_b.durChapterNo = local_b.durChapterNo
             remote_b.durChapterNoAt = local_b.durChapterNoAt
-            remote_b.chapterTotalNo = local_b.chapterTotalNo
+            remote_b.chapterTotalNo = local_b.chapterTotalNo; if li ~= ri then remote_b.durChapterPos = tonumber(local_b.durChapterPos) or 0 elseif local_b.durChapterPos ~= nil then remote_b.durChapterPos = tonumber(local_b.durChapterPos) or 0 end; if local_b.durChapterTitle ~= nil and tostring(local_b.durChapterTitle) ~= "" then remote_b.durChapterTitle = local_b.durChapterTitle end
         end
         return remote_b
     end

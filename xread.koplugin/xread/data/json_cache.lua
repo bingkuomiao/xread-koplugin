@@ -300,7 +300,6 @@ end
 --- dir_bytes(dir) 由业务提供（chapter 只算 xx.txt，cover 可算全部文件）。
 function M.gc_lru(root, limit_mb, keep_dir, dir_bytes)
     local limit = M.limit_bytes(limit_mb, 32)
-    if limit <= 0 then return 0 end
     keep_dir = keep_dir and tostring(keep_dir) or nil
     local list, total = {}, 0
     M.each_dir(root, function(dir)

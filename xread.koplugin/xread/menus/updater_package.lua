@@ -359,18 +359,16 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
     end)
     if arc then probe(arc.close, arc) end
     if not okall then
+        local failed_rb = {}
         for i = #applied, 1, -1 do
-            local rec = applied[i]
-            if rec.bak == "absent" then
-                os.remove(rec.target)
-            else
-                local rb = rec.target .. ".xup_rb"
-                if copyFile(rec.bak, rb) then atomicReplace(rb, rec.target) end
-            end
+            local rec = applied[i]; local restored = false; local rb = rec.target .. ".xup_rb"
+            if rec.bak == "absent" then os.remove(rec.target); restored = lfs.attributes(rec.target, "mode") == nil
+            else restored = copyFile(rec.bak, rb) and atomicReplace(rb, rec.target) and true or false; if not restored then probe(os.remove, rb) end end
+            if not restored then failed_rb[#failed_rb + 1] = rec.target end
         end
-        probe(os.remove, journal_path)
         probe(removeTree, extract_dir)
-        removeTree(backup_dir)
+        if #failed_rb == 0 then probe(os.remove, journal_path); removeTree(backup_dir)
+        else logger.warn("xread updater: rollback incomplete, keep journal", table.concat(failed_rb, ",")) end
         error(changed, 0)
     end
     probe(os.remove, journal_path)

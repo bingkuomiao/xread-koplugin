@@ -263,11 +263,10 @@ function M.setup(env)
             guard(function() Timer.cancel(Timer.key_for(self, "comic_open.slow_plate")); Timer.cancel(Timer.key_for(self, "comic_open.wait_toast")) end)
         end
         local function drop_stale(where, why)
-            cancelSlowFeedbacks(self)
-            guard(function() ComicPlate.close("stale") end)
-            if self._comic_open_ctx == open_ctx then self._comic_open_ctx = nil end
-            Plog.dlog("comic_open", "stale_drop where=%s index=%d reason=%s",
-                tostring(where), start_index, tostring(why or "left"))
+            local tag = self._comic_open_ctx == open_ctx and "stale_drop" or "stale_ignore"
+            Plog.dlog("comic_open", tag .. " where=%s index=%d reason=%s", tostring(where), start_index, tostring(why or "left"))
+            if self._comic_open_ctx ~= open_ctx then return end
+            cancelSlowFeedbacks(self); guard(function() ComicPlate.close("stale") end); self._comic_open_ctx = nil
         end
         local function finish_attempt(abort)
             if self._comic_open_ctx ~= open_ctx then return end
@@ -402,7 +401,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
         end
         if lfs.attributes(path, "mode") == "file" then
             guard(os.remove, path)
-            ComicCache.clearDone(path)
+            ComicCache.clearDone(path); ComicCache.clearMan(path)
             Plog.dlogw("comic_open", "drop_broken_pack path=%s", tostring(path))
         end
         local opts = { path = path, first = start_index, last = start_index,
@@ -489,10 +488,10 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     openIt()
                     return false
                 end
-                if ComicCache.packOk(path) then
+                local alive = not ffiutil.isSubProcessDone(pid, false)
+                if ComicCache.packOk(path) and not alive then
                     guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 end
-                local alive = not ffiutil.isSubProcessDone(pid, false)
                 if (not alive) or (os.time() - started > 90) then
                     if not alive then guard(function() LocalUtil.reapSubProcessAsync(pid, 1) end) end; detach_track()
                     local pk = ComicCache.packOk(path)
@@ -547,16 +546,16 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     drop_stale("poll_prefetch", "left_while_waiting")
                     return false
                 end
+                local job_alive = (SHARED.tasks:get("_comic_job") == cjob) and not cjob.cancelled
+                local waited = os.time() - started
                 if ComicCache.packOk(path) and identityGood(path) then
                     Plog.dlog("comic_open", "prefetch_done index=%d wait=%ds", start_index, os.time() - started)
                     openIt()
                     return false
                 end
-                if ComicCache.packOk(path) then
+                if ComicCache.packOk(path) and not job_alive then
                     guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 end
-                local job_alive = (SHARED.tasks:get("_comic_job") == cjob) and not cjob.cancelled
-                local waited = os.time() - started
                 if (not job_alive) or waited > wait_cap then
                     Plog.dlogw("comic_open", "prefetch_cut index=%d wait=%ds alive=%s cap=%ds", start_index, waited, tostring(job_alive), wait_cap)
                     SHARED.hooks:call("cancelComicPrefetch", "open_priority")
@@ -582,6 +581,8 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                             drop_stale("poll_join", "left_while_joining")
                             return false
                         end
+                        local still = true
+                        guard(function() still = not ffiutil.isSubProcessDone(inflight.pid, false) end)
                         if ComicCache.packOk(path) and identityGood(path) then
                             Plog.dlog("comic_open", "join_done index=%d wait=%ds", start_index, os.time() - join_started)
                             local ft = inflight.track; if ft then local LC = SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(ft) end; ft.done = true; inflight.track = nil end
@@ -590,11 +591,9 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                             openIt()
                             return false
                         end
-                        if ComicCache.packOk(path) then
+                        if ComicCache.packOk(path) and not still then
                             guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                         end
-                        local still = true
-                        guard(function() still = not ffiutil.isSubProcessDone(inflight.pid, false) end)
                         if (not still) or (os.time() - join_started > 90) then
                             if still then guard(function() ffiutil.terminateSubProcess(inflight.pid, false) end) end; guard(function() LocalUtil.reapSubProcessAsync(inflight.pid, 1) end)
                             local ft = inflight.track; if ft then local LC = SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(ft) end; ft.done = true; inflight.track = nil end

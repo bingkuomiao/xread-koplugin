@@ -229,14 +229,14 @@ function Client:saveBookProgress(book, index, opts)
     event_at = XUtil.normTime(event_at)
     if event_at <= 0 then event_at = XUtil.nowMs() end
     local cid = opts.clientId or self:getClientId()
-    local position = opts.position or (type(book) == "table" and book.durChapterPos) or nil
+    local position = opts.position or (type(book) == "table" and (tonumber(book.durChapterIndex) == nil or tonumber(book.durChapterIndex) == tonumber(index)) and book.durChapterPos) or nil
     local payload = {
         bookUrl = book.bookUrl, index = index,
         clientUpdatedAt = event_at,
         clientId = cid, source = opts.source or "reader",
     }
     if position ~= nil then payload.position = tonumber(position) or 0 end
-    if book.durChapterTitle then payload.durChapterTitle = book.durChapterTitle end
+    if book.durChapterTitle and (tonumber(book.durChapterIndex) == nil or tonumber(book.durChapterIndex) == tonumber(index)) then payload.durChapterTitle = book.durChapterTitle end
     local ok, code, res, raw, headers = self:_writeJson("saveBookProgress", payload, { timeout = 5 })
     if not ok then
         error("网络错误：" .. tostring(raw or "无返回（超时或连接被拒）") .. " @/reader3/saveBookProgress", 0)

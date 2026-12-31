@@ -19,7 +19,7 @@ meta = read("_meta")
 version = meta.split('version = "')[1].split('"')[0]
 assert tuple(int(x) for x in version.split(".")) >= (0, 8, 127), f"版本号低于 0.8.127：{version}"
 
-# 1) 开书等待登录：三段式「操作提示 / 正在登录… / 知道了」，点击/超时主动取消
+# 1) 开书等待登录：三段式「操作提示 / 正在登录… / 知道了」，知道了仅收起提示，超时主动取消
 ob = read("session/open_book")
 assert 'require("xread.panels.message_box")' in ob, "open_book 未引入 MessageBox"
 seg = ob[ob.index("local login_prompt = { box = nil, cancelled = false, handle = {} }"):]
@@ -28,7 +28,7 @@ for token in (
     'title = _("操作提示")',
     'msg = _("正在登录…")',
     'buttons = { { text = _("知道了"), bold = true } }',
-    "if not login_prompt.cancelled then cancelLoginOpen(true) end",
+    "on_close = function() if login_prompt.box then login_prompt.box = nil end end",
     "Timer.after(login_timeout_key, 15",
     'type(login_prompt.handle.cancel) == "function"',
     "cancel_handle = login_prompt.handle",

@@ -366,7 +366,7 @@ api.openBook = function(self, book, opts)
     end
     local plate_wanted = isComic(book) and not cached_first and not comicPackLocal(start)
     local plate_shown = false
-    if plate_wanted then
+    local scheduleSlowFeedback = function() if plate_wanted then
         Timer.after(Timer.key_for(self, "open_book.slow_plate"), OPEN_FEEDBACK_DELAY, function()
             if self._open_generation ~= open_gen or not L.alive(scope) then return end
             if not self._opening_book or self._opening_book_key ~= incoming_key then return end
@@ -399,7 +399,7 @@ api.openBook = function(self, book, opts)
                 })
             end)
         end, scope)
-    end
+    end end; scheduleSlowFeedback()
     Plog.dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
         tostring(book and book.name), start, tostring(chapters and #chapters or 0),
         tostring(cached_first), tostring(using_stale))
@@ -484,6 +484,7 @@ api.openBook = function(self, book, opts)
         if not L.alive(scope) then return end
         if not cached_first and not open_login_done then
             local login_prompt = { box = nil, cancelled = false, handle = {} }
+            cancelSlowFeedback(self); ProgressToast.close_if("open_book"); if plate_shown then guard(function() ComicPlate.close("login") end); plate_shown = false end
             local login_timeout_key = Timer.key_for(self, "open_book.login")
             local login_slow_key = Timer.key_for(self, "open_book.slow_login")
             local cleanup_entry
@@ -532,9 +533,7 @@ api.openBook = function(self, book, opts)
                         sticky = true,
                         dismissable = false,
                         buttons = { { text = _("知道了"), bold = true } },
-                        on_close = function()
-                            if not login_prompt.cancelled then cancelLoginOpen(true) end
-                        end,
+                        on_close = function() if login_prompt.box then login_prompt.box = nil end end,
                     }
                 end)
             end, scope)
@@ -545,7 +544,7 @@ api.openBook = function(self, book, opts)
                 closeLoginPrompt()
                 if self._open_generation ~= open_gen or not L.alive(scope) then return end
                 if not ok_login then api._cancelOpenBook(self) return end
-                open_login_done = true
+                open_login_done = true; scheduleSlowFeedback()
                 proceed()
             end, { scope = scope, timeout = 15, cancel_handle = login_prompt.handle })
             return

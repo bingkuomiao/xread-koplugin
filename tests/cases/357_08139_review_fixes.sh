@@ -22,7 +22,7 @@ bg = read("session/bg_cache")
 mode = bg[bg.index("function api.setComicMode"):bg.index("if SHARED.session:get(\"book\") then", bg.index("function api.setComicMode"))]
 assert 'writeComicMark(book, "manual_novel")' in mode, "切回小说未写 manual_novel"
 assert 'SHARED.hooks:call("cancelComicPrefetch", "mode_switch")' in mode, "切回小说未取消预取"
-assert "ComicCache.issueFiles(BOOK_DIR, stem)" in mode and "ComicCache.removePack(it.path)" in mode and "ComicCache.cleanParts(BOOK_DIR, stem)" in mode, "切回小说未清理旧漫画包"
+assert "ComicCache.issueFiles(BOOK_DIR, stem)" in mode and "ComicCache.removePack(it.path)" in mode and "ComicCache.cleanParts(BOOK_DIR, stem, SHARED)" in mode, "切回小说未清理旧漫画包"
 oc = read("session/open_chapter")
 assert "local novel_forced = D.LocalUtil.isNovelMode and D.LocalUtil.isNovelMode(book)" in oc
 assert "if (has_cbz and not novel_forced) or (isComic(book) and not book._xread_empty_catalog) then" in oc, "手动小说模式仍走旧 cbz 漫画快速路径"

@@ -391,7 +391,9 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         end
         if idx < 1 then idx = 1 end
         SHARED.session:set("index", idx)
-        local bk = SHARED.session:get("book")
+        local bk = SHARED.session:get("book"); local chapters = SHARED.session:get("chapters")
+        local prev_dur = tonumber(bk.durChapterIndex); if idx - 1 ~= prev_dur then bk.durChapterPos = 0 end; bk.durChapterIndex = idx - 1
+        local ch_now = type(chapters) == "table" and chapters[idx] or nil; if type(ch_now) == "table" and (ch_now.title or ch_now.name) then bk.durChapterTitle = tostring(ch_now.title or ch_now.name) end
         local url = tostring(bk.bookUrl or bk.name or "")
         local sig = url .. "#" .. tostring(idx) .. "#" .. tostring(open_gen)
         local need_upload = opts and opts.upload == true
@@ -400,7 +402,6 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             self._progress_commit_seq = commit_seq
             self._progress_commit_sig, self._progress_uploaded_sig = sig, nil
             if url ~= "" and self.meta_cache then
-                local chapters = SHARED.session:get("chapters")
                 guard(function()
                     self.meta_cache:updateShelfProgress(url, idx - 1, os.time(), chapters)
                 end)

@@ -287,12 +287,12 @@ function CoverCache:fetchViaProxy(url, _retried)
     local data, ferr, body = fetch(api_url, self.request)
     local needs_login = ferr == "HTTP 401" or ferr == "HTTP 403"
         or (ferr == "HTTP 400" and tostring(body or ""):find("NEED_LOGIN", 1, true) ~= nil)
-    if not data and needs_login and not _retried then
-        local client = self.client_getter and self.client_getter()
-        if client and client.username and client.password then
-            local ok = Safe.safe(function() client:login(client.username, client.password) end)
-            if ok then return self:fetchViaProxy(url, true) end
+    if not data and needs_login then
+        if not _retried then
+            local client = self.client_getter and self.client_getter(); local ok_login = client and client.username and client.password and Safe.safe(function() return client:login(client.username, client.password) end)
+            if ok_login then return self:fetchViaProxy(url, true) end
         end
+        return nil, "NEED_LOGIN"
     end
     return data, ferr
 end
@@ -371,12 +371,13 @@ end
 local FAIL_TTL_HARD = 30 * 60
 local FAIL_TTL_SOFT = 3 * 60
 local failed_until = {}
+function CoverCache:clearAllFailed() failed_until = {} end
 local function isHardFail(err)
     local s = tostring(err or "")
     return s:find("unsupported image format", 1, true) ~= nil
         or s:find("not an image", 1, true) ~= nil
         or s:find("HTTP 404", 1, true) ~= nil
-        or s:find("HTTP 400", 1, true) ~= nil
+        or (s:find("HTTP 400", 1, true) ~= nil and s:find("NEED_LOGIN", 1, true) == nil)
         or s:find("no url", 1, true) ~= nil
 end
 function CoverCache:recentlyFailed(book, max_w, max_h)
