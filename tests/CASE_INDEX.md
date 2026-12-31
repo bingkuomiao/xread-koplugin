@@ -367,3 +367,5 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 372_08153_home_return_click_guard | 0.8.153 返回首页点击异常退出防护 | 静态+luajit | `installWidgetInvertGuard` 对 widget/`dimen` nil 或宽高不足安全跳过并保留显式 w/h；`protectFmBase` 禁用 FileManager 标题栏 IconButton `allow_flash`；`reassertHomeAboveFm` 在 `home_return` 及下一 tick 纠正首页/FM 层级 | <5s |
 | 373_08153_open_feedback_deferred | 0.8.153 开书等待反馈延迟与开书弹窗收敛 | 静态+luajit | 小说/漫画正常开书不立即弹加载牌/ProgressToast/登录等待框/「正在取」toast；超过 2s 仍在加载才显示；完成/取消清理定时器且 stale 不补弹；加载牌存在时不叠 toast；切章等待卡延迟 2s | <5s |
 | 374_08154_review_fixes_round2 | 0.8.154 审查建议修复轮 | 静态+luajit | 漫画打开 stale 清理/坏包清理/在途包误删保护；开书慢反馈与登录等待去重；章节进度与本地较新进度合并；关书与保存进度同步；封面鉴权失败 NEED_LOGIN 清理；更新回滚保留 journal；静默探活；零额度 LRU 回收 | <5s |
+| 375_08156_review_fixes_round3 | 0.8.156 审查建议修复第三轮 | 静态+luajit | 章节缓存 has/get 口径统一与坏片删除自愈；子进程 scope 清理进度/结果临时文件；更新包解压数量/单文件/总量上限与原子写入；书架管理绑定 home scope 且移动分组成功刷新缓存；缓存面板关闭后异步统计不再刷新旧弹窗 | <5s |
+| 376_08156_review_fixes_round4 | 0.8.156 审查建议修复第四轮 | 静态+luajit | 封面 PNG/bb8 与漫画标记原子写；更新下载流式大小上限与整包/md5 分段限额；中断安装 journal 校验 plugin_root/backup_dir；缓存面板关闭后 applyUsage 不再写状态 | <5s |

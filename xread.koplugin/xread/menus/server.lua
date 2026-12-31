@@ -30,6 +30,18 @@ local function split_address(addr)
     return host, tostring(port or ""), path
 end
 M.split_address = split_address
+local function home_scope_alive()
+    local LC = package.loaded["xread.core.lifecycle"]
+    if LC and type(LC.current) == "function" then
+        local sc = LC.current("home")
+        if sc then
+            return sc, function()
+                return type(LC.alive) ~= "function" or LC.alive(sc)
+            end
+        end
+    end
+    return nil, function() return true end
+end
 function M.setup(env)
     local XRead = env.XRead
     local readable_error = env.readable_error
@@ -97,12 +109,14 @@ function M.setup(env)
     end
     function api.showShelfManage(self)
         local Backend = SHARED.services.backend
+        local sc, alive = home_scope_alive()
         SHARED.services.backend.withBackend(self, function()
+            if not alive() then return end
             local auth_epoch = Backend.currentAuthEpoch(self)
             Backend.ensureLoginAsync(self, function(ok_login)
-                if not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                if not alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
                 local function on_done(ok, data, err)
-                    if not Backend.isAuthEpoch(self, auth_epoch) then return end
+                    if not alive() or not Backend.isAuthEpoch(self, auth_epoch) then return end
                     local books = type(data) == "table" and data.books or nil
                     local books_err = type(data) == "table" and data.err or (not ok and err or nil)
                     if not ok or type(books) ~= "table" then
@@ -121,9 +135,9 @@ function M.setup(env)
                     return { ok = ok_get and type(books) == "table",
                         books = ok_get and type(books) == "table" and books or nil,
                         err = ok_get and nil or tostring(books or "") }
-                end, on_done, { timeout = 20 })
+                end, on_done, { timeout = 20, scope = sc })
                 if not task and task_err ~= "unavailable" then on_done(false, nil, task_err or "无法启动后台任务") end
-            end)
+            end, { scope = sc })
         end)
     end
     function api._showShelfManageDialog(self, books, selected, page)
@@ -132,6 +146,7 @@ function M.setup(env)
             self._shelf_manage_dialog = nil
         end
         local owner = self
+        local home_sc, home_alive = home_scope_alive()
         local VerticalGroup = require("ui/widget/verticalgroup")
         local HorizontalGroup = require("ui/widget/horizontalgroup")
         local HorizontalSpan = require("ui/widget/horizontalspan")
@@ -278,17 +293,17 @@ function M.setup(env)
                 note = _("服务器上的书、缓存和进度都会移除，无法撤销。"),
                 ok_text = _("删除"),
                 callback = function(ok)
-                    if not ok then return end
+                    if not ok or not home_alive() then return end
                     local Backend = SHARED.services.backend
                     local auth_epoch = Backend.currentAuthEpoch(self)
                     local function on_done(task_ok, data, err)
                         if not Backend.isAuthEpoch(self, auth_epoch) then return end
                         if type(data) ~= "table" then
-                            SHARED.services.feedback.showInfo(self, { title = _("删除失败"), msg = readable_error(tostring(err or "")) })
+                            if home_alive() then SHARED.services.feedback.showInfo(self, { title = _("删除失败"), msg = readable_error(tostring(err or "")) }) end
                             return
                         end
                         local fail_n = tonumber(data.fail_n) or 0
-                        if fail_n > 0 then SHARED.services.feedback.showInfo(self, T(_("删除失败 %1 本"), fail_n)) end
+                        if fail_n > 0 and home_alive() then SHARED.services.feedback.showInfo(self, T(_("删除失败 %1 本"), fail_n)) end
                         local local_before = nil
                         Safe.safe(function() local_before = self.meta_cache:getShelf(nil) end)
                         Safe.safe(function() self.meta_cache:clearShelf() end)
@@ -299,11 +314,12 @@ function M.setup(env)
                             end)
                         end
                         self._home_refresh_at = 0
+                        if not home_alive() then return end
                         if dialog then Safe.safe(function() Repaint.close(dialog) end); self._shelf_manage_dialog = nil; dialog = nil end
                         api.showShelfManage(self)
                     end
                     Backend.ensureLoginAsync(self, function(ok_login)
-                        if not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                        if not home_alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
                         local batch_del = {}
                         for _ui, url in ipairs(urls) do batch_del[#batch_del + 1] = by_url[url] end
                         local task, task_err = Backend.clientTask(self, "shelf.manage.delete", function(c)
@@ -323,9 +339,9 @@ function M.setup(env)
                             local ok_f, fresh = Safe.safe(function() return c:getBookshelf() end)
                             return { ok_n = ok_n, fail_n = fail_n,
                                 shelf = (ok_f and type(fresh) == "table") and fresh or nil }
-                        end, on_done, { timeout = 30 })
+                        end, on_done, { timeout = 30, scope = home_sc })
                         if not task and task_err ~= "unavailable" then on_done(false, nil, task_err or "无法启动后台任务") end
-                    end)
+                    end, { scope = home_sc })
                 end,
             }
         end
@@ -339,12 +355,13 @@ function M.setup(env)
             end
             if #targets == 0 then SHARED.services.feedback.showInfo(self, _("先勾选要移动的书")); return end
             SHARED.services.backend.withBackend(self, function()
+                if not home_alive() then return end
                 local Backend = SHARED.services.backend
                 local auth_epoch = Backend.currentAuthEpoch(self)
                 Backend.ensureLoginAsync(self, function(ok_login)
-                    if not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                    if not home_alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
                     local function on_done(task_ok, data, err)
-                        if not Backend.isAuthEpoch(self, auth_epoch) then return end
+                        if not home_alive() or not Backend.isAuthEpoch(self, auth_epoch) then return end
                         local groups = type(data) == "table" and data.groups or nil
                         local groups_err = type(data) == "table" and data.err or (not task_ok and err or nil)
                         if not task_ok or type(groups) ~= "table" then
@@ -364,6 +381,7 @@ function M.setup(env)
                         for _it, it in ipairs(items) do
                             local gid = it.group_id
                             it.callback = function()
+                                if not home_alive() then return end
                                 local MoveBackend = SHARED.services.backend
                                 local move_epoch = MoveBackend.currentAuthEpoch(self)
                                 local batch = {}
@@ -373,17 +391,29 @@ function M.setup(env)
                                     batch[#batch + 1] = nb
                                 end
                                 MoveBackend.ensureLoginAsync(self, function(ok_move_login)
-                                    if not MoveBackend.isAuthEpoch(self, move_epoch) or not ok_move_login then return end
+                                    if not home_alive() or not MoveBackend.isAuthEpoch(self, move_epoch) or not ok_move_login then return end
                                     local task, task_err = MoveBackend.clientTask(self, "shelf.manage.move", function(c)
                                         local ok_m = Safe.safe(function() return c:batchBooks(batch, "upsert") end)
-                                        return { okm = ok_m and true or false }
+                                        if not ok_m then return { okm = false } end
+                                        local ok_f, fresh = Safe.safe(function() return c:getBookshelf() end)
+                                        return { okm = true,
+                                            shelf = (ok_f and type(fresh) == "table") and fresh or nil }
                                     end, function(ok_task, data_m, err_m)
-                                        if not MoveBackend.isAuthEpoch(self, move_epoch) then return end
+                                        if not home_alive() or not MoveBackend.isAuthEpoch(self, move_epoch) then return end
                                         local okm = type(data_m) == "table" and data_m.okm == true
-                                        if not okm then SHARED.services.feedback.showInfo(self, T(_("移动失败 %1 本"), #batch)) end
-                                    end, { timeout = 30 })
+                                        if not okm then SHARED.services.feedback.showInfo(self, T(_("移动失败 %1 本"), #batch)) return end
+                                        if type(data_m.shelf) == "table" then
+                                            Safe.safe(function()
+                                                local before = self.meta_cache:getShelf(nil)
+                                                local fresh = self.meta_cache:mergeShelf(data_m.shelf, before) or data_m.shelf
+                                                self.meta_cache:putShelf(fresh)
+                                            end)
+                                            self._home_refresh_at = 0
+                                        end
+                                        Safe.safe(MessageBox.toast, T(_("已移动 %1 本"), #batch), 2)
+                                    end, { timeout = 30, scope = home_sc })
                                     if not task and task_err ~= "unavailable" then SHARED.services.feedback.showInfo(self, T(_("移动失败 %1 本"), #batch)) end
-                                end)
+                                end, { scope = home_sc })
                             end
                         end
                         UIManager:show(Menu:new{
@@ -398,9 +428,9 @@ function M.setup(env)
                         return { ok = okg and type(groups) == "table",
                             groups = okg and type(groups) == "table" and groups or nil,
                             err = okg and nil or tostring(groups or "") }
-                    end, on_done, { timeout = 20 })
+                    end, on_done, { timeout = 20, scope = home_sc })
                     if not task then on_done(false, nil, "无法启动后台任务") end
-                end)
+                end, { scope = home_sc })
             end)
         end
         local del_btn = Button:new{

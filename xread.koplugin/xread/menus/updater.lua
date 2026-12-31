@@ -1,4 +1,3 @@
-local ltn12 = require("ltn12")
 local json = require("xread.core.json")   -- 0.6.259：统一出口（内置 json 缺 decode 时回退 dkjson）
 local md5lib = require("ffi/MD5")     -- md5.sumFile(filename) -> hex string
 local lfs = require("libs/libkoreader-lfs")
@@ -87,13 +86,26 @@ function Updater:new(opts)
     setmetatable(o, { __index = Updater })
     return o
 end
-local function httpGetRaw(net, url, timeout)
+local DEFAULT_HTTP_MAX_BYTES = 8 * 1024 * 1024
+local function httpGetRaw(net, url, timeout, max_bytes)
     if type(net) ~= "table" or type(net.request) ~= "function" then return nil, "网络错误" end
-    local chunks = {}
+    local limit = tonumber(max_bytes) or DEFAULT_HTTP_MAX_BYTES
+    local chunks, total, overflow = {}, 0, false
+    local sink = function(chunk, err)
+        if not chunk then return 1 end
+        total = total + #chunk
+        if total > limit then
+            overflow = true
+            return nil, "response too large"
+        end
+        chunks[#chunks + 1] = chunk
+        return 1
+    end
     local ok, code = net.request({
         url = url,
-        sink = ltn12.sink.table(chunks),
+        sink = sink,
     }, timeout or 30)
+    if overflow then return nil, "响应超过 " .. tostring(math.floor(limit / 1024)) .. "KB 上限" end
     if not ok then return nil, "网络错误" end
     if tonumber(code) ~= 200 then return nil, "HTTP " .. tostring(code) end
     return table.concat(chunks)
@@ -131,23 +143,23 @@ function Updater:fetchUrl(rel, cache_bust)
         .. "&accessToken=" .. tostring(token)
         .. "&v=" .. tostring(cache_bust)
 end
-function Updater:httpFetchVia(builder, timeout)
-    local body, err = httpGetRaw(self.net, builder(), timeout)
+function Updater:httpFetchVia(builder, timeout, max_bytes)
+    local body, err = httpGetRaw(self.net, builder(), timeout, max_bytes)
     if not body and (err == "HTTP 401" or err == "HTTP 403") and self.client
             and self.client.username then
         local ok = guard(function()
             self.client:login(self.client.username, self.client.password)
         end)
         if ok then
-            return httpGetRaw(self.net, builder(), timeout)
+            return httpGetRaw(self.net, builder(), timeout, max_bytes)
         end
     end
     return body, err
 end
-function Updater:httpFetch(rel, timeout)
+function Updater:httpFetch(rel, timeout, max_bytes)
     return self:httpFetchVia(function()
         return self:fetchUrl(rel, os.time())
-    end, timeout)
+    end, timeout, max_bytes)
 end
 function Updater:fetchListUrl(cache_bust)
     local root = self:getRawUrlRoot()

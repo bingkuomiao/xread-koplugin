@@ -28,7 +28,7 @@ assert "self.lifecycle.bind(self.lifecycle_scope, tick)" in pages, "目录缓存
 assert "Timer.after(self._cache_tick_key, interval_this, tick, self.lifecycle_scope)" in pages, "目录缓存 Timer 未绑定 catalog scope"
 
 comic = read("feature/cache/comic_open")
-for token in ("LC.acquire(\"book\", \"book\")", "scope = scope,",
+for token in ("LC.acquire(\"book\", \"book\")", "scope = scope }",
               "and (not scope or LC.alive(scope))", "open_ctx.scope",
               "SHARED.services.subproc.track(pid, nil, open_ctx.scope)"):
     assert token in comic, f"漫画开书 scope 标记缺失: {token}"

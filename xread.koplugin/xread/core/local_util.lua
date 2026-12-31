@@ -349,6 +349,7 @@ end
 local function comicMarkPath(book)
     return BOOK_DIR .. "/" .. bookCacheStem(book) .. "_.comic"
 end
+local writeAtomicFile
 local function writeComicMark(book, hint)
     Err.safe("misc", "main.comic.mark.write", nil, function()
         util.makePath(BOOK_DIR)
@@ -365,12 +366,8 @@ local function writeComicMark(book, hint)
                 if old_src == h then return end
             end
         end
-        local f = io.open(path, "w")
-        if f then
-            f:write(string.format("book=%s\nsrc=%s\nt=%d\n",
-                hash, h, os.time()))
-            f:close()
-        end
+        writeAtomicFile(path, string.format("book=%s\nsrc=%s\nt=%d\n",
+            hash, h, os.time()))
     end)
 end
 local function readWhole(path)
@@ -460,7 +457,7 @@ local function drop_pending_repaint()
     end)
 end
 local write_seq = 0
-local function writeAtomicFile(path, text)
+writeAtomicFile = function(path, text)
     if not path or path == "" then return false end
     write_seq = write_seq + 1
     local tmp = string.format("%s.tmp.%d.%d", tostring(path), os.time(), write_seq)

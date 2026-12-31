@@ -207,7 +207,13 @@ function M.setup(env)
             end
             local LC = SHARED.services.lifecycle
             local task_scope = LC and LC.task("cache_book:" .. tostring(stem), LC.app())
-            if task_scope and type(LC.add_cleanup) == "function" then LC.add_cleanup(task_scope, release_book) end
+            if task_scope and type(LC.add_cleanup) == "function" then
+                LC.add_cleanup(task_scope, function()
+                    release_book()
+                    guard(os.remove, err_file)
+                    guard(os.remove, prog_file .. ".tmp")
+                end)
+            end
             local task_closed = false
             local function close_task()
                 if task_scope and not task_closed then task_closed = true; LC.close(task_scope, "done") end

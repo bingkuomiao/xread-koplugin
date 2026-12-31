@@ -221,6 +221,8 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
     local Blitbuffer = require("ffi/blitbuffer")
     local key = self:keyFor(book, max_w, max_h)
     local tmp = self.dir .. "/.src_" .. key
+    local dst = self.dir .. "/" .. self:fileNameFor(book, max_w, max_h)
+    local bb8_rel = "." .. tostring(max_w) .. "x" .. tostring(max_h) .. ".bb8"
     local f = io.open(tmp, "wb")
     if not f then return nil, "cannot write temp" end
     f:write(data); f:close()
@@ -238,13 +240,35 @@ function CoverCache:storeFromData(book, data, max_w, max_h)
         local oy = math.floor((ch - max_h) / 2)
         out:blitFrom(filled, 0, 0, ox, oy, max_w, max_h)
         -- 必须和 pathFor() 用同一套命名，否则写进去的文件永远查不到。
-        local path = self.dir .. "/" .. self:fileNameFor(book, max_w, max_h)
-        out:writePNG(path)
-        local rf = io.open(path .. "." .. tostring(max_w) .. "x" .. tostring(max_h) .. ".bb8", "wb")
-        if rf then rf:write(ffi.string(out.data, max_w * max_h)); rf:close() end
+        -- 先写同目录临时文件再原子替换，避免写一半破坏已有封面。
+        local png_tmp = dst .. ".tmp"
+        local bb8_path = dst .. bb8_rel
+        local bb8_tmp = bb8_path .. ".tmp"
+        Safe.probe(os.remove, png_tmp)
+        Safe.probe(os.remove, bb8_tmp)
+        out:writePNG(png_tmp)
+        local ok_sz, png_size = Safe.probe(lfs.attributes, png_tmp, "size")
+        assert(ok_sz and tonumber(png_size) and tonumber(png_size) > 0, "png write failed")
+        local bb8_ok = false
+        local rf = io.open(bb8_tmp, "wb")
+        if rf then
+            bb8_ok = rf:write(ffi.string(out.data, max_w * max_h)) ~= nil
+            rf:close()
+        end
+        if os.rename(png_tmp, dst) == nil then
+            os.remove(png_tmp)
+            os.remove(bb8_tmp)
+            error("rename png failed")
+        end
+        if not (bb8_ok and os.rename(bb8_tmp, bb8_path)) then
+            os.remove(bb8_tmp)
+            os.remove(bb8_path)
+        end
         filled:free(); out:free(); source:free()
-        return path
+        return dst
     end)
+    Safe.probe(os.remove, dst .. ".tmp")
+    Safe.probe(os.remove, dst .. bb8_rel .. ".tmp")
     if ok and result then self.cover_index:invalidate() end
     os.remove(tmp)
     if ok and result then return result end

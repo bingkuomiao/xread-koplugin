@@ -179,6 +179,13 @@ function M.setup(env)
                 if task_scope and not task_closed then task_closed = true; LC.close(task_scope, "done") end
             end
             SHARED.services.subproc.track(pid, prog_file, task_scope)
+            if task_scope and LC and type(LC.add_cleanup) == "function" then
+                LC.add_cleanup(task_scope, function()
+                    guard(os.remove, res_file)
+                    guard(os.remove, res_file .. ".tmp")
+                    guard(os.remove, prog_file .. ".tmp")
+                end)
+            end
             Trapper:clear()
             local init_done = readProgressFile(prog_file)
             if init_done > total then init_done = total end

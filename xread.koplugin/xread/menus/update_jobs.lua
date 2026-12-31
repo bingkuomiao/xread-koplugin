@@ -136,7 +136,8 @@ function M.setup(deps)
         local last_sig
         D.Subproc.watch(pid, {
             scope = scope,
-            path = path, interval = .15, first = .1, timeout = timeout_s or 600,
+            path = path, extra_paths = { progress_path },
+            interval = .15, first = .1, timeout = timeout_s or 600,
             exit_reason = "更新进程异常退出", timeout_reason = "更新超时",
             on_poll = function()
                 local text = D.Subproc.read(progress_path)

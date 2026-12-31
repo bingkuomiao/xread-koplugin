@@ -18,8 +18,9 @@ cc = read("cache/chapter_cache")
 has_src = cc[cc.index("function ChapterCache:has"):cc.index("function ChapterCache:get")]
 assert "local f = io.open(path, \"r\")" in has_src, "B3 has 未读取身份头"
 assert has_src.index("if not f then return false end") < has_src.index("local first = f:read(\"*l\")"), "B3 未按打开失败返回 false"
-assert "if data:sub(1, #HEAD) ~= HEAD then return nil end" in cc, "B1 get 仍放行无头分片"
-assert "if not body or #body < MIN_BYTES then return nil end" in cc, "B2 剥头后正文未复核 MIN_BYTES"
+assert "if data:sub(1, #HEAD) ~= HEAD then\n            Safe.probe(os.remove, path)\n            return nil" in cc, "B1 get 仍放行无头分片"
+assert "if not body or #body < MIN_BYTES then\n        Safe.probe(os.remove, path)\n        return nil" in cc, "B2 剥头后正文未复核 MIN_BYTES 并清理短片"
+assert "(tonumber(attr.size) or 0) - #first - 1 < MIN_BYTES" in cc, "B2 has 未按剥头后正文字节数与 get 对齐"
 
 # B4 关书裁剪窗口不得小于 max_chapters
 cl = read("quick/close")

@@ -79,19 +79,27 @@ local function detach_entry(scope, entry)
         entry.scope = nil
     end
 end
-local function bind_cleanup(scope, pid, path)
+local function remove_paths(path, extra_paths)
+    if path then Err.probe("misc", "subproc.remove_path", os.remove, path) end
+    if type(extra_paths) == "table" then
+        for _i, p in ipairs(extra_paths) do
+            if p then Err.probe("misc", "subproc.remove_extra", os.remove, p) end
+        end
+    end
+end
+local function bind_cleanup(scope, pid, path, extra_paths)
     scope = resolve(scope)
     if LC and (not scope or not scope.alive) then
         Err.probe("misc", "subproc.orphan_kill", ffiutil.terminateSubProcess, pid)
         Err.probe("misc", "subproc.orphan_reap", function() ffiutil.isSubProcessDone(pid, true) end)
-        if path then Err.probe("misc", "subproc.orphan_remove", os.remove, path) end
+        remove_paths(path, extra_paths)
         return nil
     end
     if not scope or not scope.alive then return nil end
     local entry = { done = false, scope = scope, fn = function()
         Err.probe("misc", "subproc.scope_kill", ffiutil.terminateSubProcess, pid)
         Err.probe("misc", "subproc.scope_reap", function() ffiutil.isSubProcessDone(pid, true) end)
-        if path then Err.probe("misc", "subproc.scope_remove", os.remove, path) end
+        remove_paths(path, extra_paths)
     end }
     scope._cleanups = scope._cleanups or {}
     scope._cleanups[#scope._cleanups + 1] = entry
@@ -106,10 +114,10 @@ function M.watchPid(pid, opts)
     opts = opts or {}
     local scope = resolve(opts.scope, "subproc.watchPid")
     if (LC and not scope) or (scope and not scope.alive) then
-        bind_cleanup(scope, pid, opts.path)
+        bind_cleanup(scope, pid, opts.path, opts.extra_paths)
         return
     end
-    local entry = bind_cleanup(scope, pid, opts.path)
+    local entry = bind_cleanup(scope, pid, opts.path, opts.extra_paths)
     local on_done = bind_cb(scope, opts.on_done)
     local interval = tonumber(opts.interval) or 0.5
     local max_tries, tries = tonumber(opts.max_tries) or 20, 0
@@ -186,6 +194,7 @@ function M.client_task(plugin, tag, fn, on_done, opts)
     local function cleanup()
         Err.probe("misc", "cjob.rm", os.remove, path)
         Err.probe("misc", "cjob.rmp", os.remove, prog_path)
+        Err.probe("misc", "cjob.rmpt", os.remove, prog_path .. ".tmp")
     end
     local function finish(ok, data, err)
         if task.finished then return end
@@ -202,7 +211,8 @@ function M.client_task(plugin, tag, fn, on_done, opts)
     end
     task.abort = task.cancel
     M.watch(pid, {
-        scope = scope, path = path, timeout = opts.timeout or 30, interval = opts.interval or 0.15,
+        scope = scope, path = path, extra_paths = { prog_path, prog_path .. ".tmp" },
+        timeout = opts.timeout or 30, interval = opts.interval or 0.15,
         on_poll = function()
             if task.cancelled or task.finished then return false end
             local text = M.read(prog_path)
@@ -237,10 +247,10 @@ function M.watch(pid, opts)
     opts = opts or {}
     local scope = resolve(opts.scope, "subproc.watch")
     if (LC and not scope) or (scope and not scope.alive) then
-        bind_cleanup(scope, pid, opts.path)
+        bind_cleanup(scope, pid, opts.path, opts.extra_paths)
         return
     end
-    local entry = bind_cleanup(scope, pid, opts.path)
+    local entry = bind_cleanup(scope, pid, opts.path, opts.extra_paths)
     local on_poll = bind_cb(scope, opts.on_poll)
     local on_result = bind_cb(scope, opts.on_result)
     local on_fail = bind_cb(scope, opts.on_fail)

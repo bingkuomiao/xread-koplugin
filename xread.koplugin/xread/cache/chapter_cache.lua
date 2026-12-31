@@ -83,6 +83,9 @@ function ChapterCache:has(book, index, url)
         if first:sub(#HEAD + 1) ~= tostring(hash(tostring(url))) then
             return false
         end
+        if (tonumber(attr.size) or 0) - #first - 1 < MIN_BYTES then
+            return false
+        end
     end
     return true
 end
@@ -99,18 +102,25 @@ function ChapterCache:get(book, index, url)
     end
     local body = data
     if url and tostring(url) ~= "" then
-        if data:sub(1, #HEAD) ~= HEAD then return nil end
+        if data:sub(1, #HEAD) ~= HEAD then
+            Safe.probe(os.remove, path)
+            return nil
+        end
     end
     if data:sub(1, #HEAD) == HEAD then
         local nl = data:find("\n", 1, true)
         local head = nl and data:sub(#HEAD + 1, nl - 1) or data:sub(#HEAD + 1)
         local expect = (url and tostring(url) ~= "") and tostring(hash(tostring(url))) or nil
         if expect and head ~= expect then
+            Safe.probe(os.remove, path)
             return nil
         end
         body = nl and data:sub(nl + 1) or ""
     end
-    if not body or #body < MIN_BYTES then return nil end
+    if not body or #body < MIN_BYTES then
+        Safe.probe(os.remove, path)
+        return nil
+    end
     if XUtil.is_comic_placeholder(body) then
         Safe.probe(os.remove, path)
         return nil
@@ -142,14 +152,11 @@ function ChapterCache:put(book, index, text, url)
         if _onPut then Safe.safe(_onPut, book, index) end
         return path
     end
-    -- rename 不可用时（个别文件系统）退化为直接覆盖写
-    os.remove(tmp)
-    local f2 = io.open(path, "w")
-    if not f2 then return nil end
-    local okw2 = f2:write(payload)
-    f2:close()
-    if not okw2 then
-        os.remove(path)
+    -- rename 覆盖个别文件系统会失败：先删旧片再把已完整写好的 tmp 原子改名，
+    -- 绝不直接截断目标文件写半截缓存（半截一旦被 has 当成有效会一直读坏片）。
+    Safe.probe(os.remove, path)
+    if not os.rename(tmp, path) then
+        os.remove(tmp)
         return nil
     end
     if _onPut then Safe.safe(_onPut, book, index) end

@@ -45,10 +45,15 @@ function M.setup(env)
         local seg_h = row_h - Screen:scaleBySize(14)
         local seg_gap = Screen:scaleBySize(8)
         local dialog  -- forward
+        local panel_closed = false
         local function closeSelf()
-            Repaint.close(dialog)
+            if panel_closed then return end
+            panel_closed = true
+            local d = dialog
+            if d then Repaint.close(d) end
         end
         local function refreshDialog(region)
+            if panel_closed then return end
             if dialog then
                 Repaint.setDirty(dialog, Repaint.panel_mode(), region or dialog._xread_panel_rect)
             else
@@ -237,6 +242,7 @@ function M.setup(env)
         local usage_snapshot = self._cache_usage_snapshot or { placeholder = true }
         local usage_updaters, usage_boxes = {}, {}
         local function refreshUsage()
+            if panel_closed then return end
             for _i, fn in ipairs(usage_updaters) do Safe.safe(fn, usage_snapshot) end
             local panel_mode = Repaint.panel_mode()
             if dialog then
@@ -246,6 +252,7 @@ function M.setup(env)
             end
         end
         local function applyUsage(snap)
+            if panel_closed then return end
             usage_snapshot = snap
             self._cache_usage_snapshot = snap
             refreshUsage()

@@ -85,13 +85,18 @@ function Updater:cleanBetaLeftovers(plugin_root)
     end
     return removed
 end
+local MAX_ARCHIVE_ENTRIES = 5000
+local MAX_ARCHIVE_ENTRY_BYTES = 4 * 1024 * 1024
+local MAX_ARCHIVE_TOTAL_BYTES = 64 * 1024 * 1024
 local function noteAppliedPackage(root, base, keep)
     local names = {}
     local f = io.open(root .. "/packages.txt", "r")
     if f then
         for line in f:lines() do
             local n = line:match("^%s*(.-)%s*$")
-            if n ~= "" and n ~= base then names[#names + 1] = n end
+            if n ~= "" and n ~= base and n:match("^[%w%._%-]+$") and not n:match("^%.+$") then
+                names[#names + 1] = n
+            end
         end
         f:close()
     end
@@ -106,11 +111,11 @@ local function noteAppliedPackage(root, base, keep)
     end
     local kept = {}
     for i = math.max(1, over + 1), #names do kept[#kept + 1] = names[i] end
-    local w = io.open(root .. "/packages.txt", "w")
-    if w then
-        w:write(table.concat(kept, "\n") .. "\n")
-        w:close()
-    end
+    local tmp = root .. "/packages.txt.tmp"
+    local w = io.open(tmp, "w")
+    local okw = w and w:write(table.concat(kept, "\n") .. "\n")
+    if w then w:close() end
+    if not (okw and os.rename(tmp, root .. "/packages.txt")) then probe(os.remove, tmp) end
 end
 local function packageRelPath(path)
     local p = tostring(path or ""):gsub("\\", "/")
@@ -161,7 +166,10 @@ function Updater:recoverInterruptedInstall()
         if tostring(name):match("%.journal$") then names[#names + 1] = tostring(name) end
     end
     local recovered = 0
+    local expected_root = tostring(self.plugin_root or ""):gsub("/+$", "")
     for _, name in ipairs(names) do
+        local base = name:gsub("%.journal$", "")
+        local safe_base = base:match("^[%w%._%-]+$") ~= nil and not base:match("^%.+$")
         local jpath = root .. "/" .. name
         local f = io.open(jpath, "r")
         if f then
@@ -178,12 +186,21 @@ function Updater:recoverInterruptedInstall()
             end
             f:close()
             local recover_failed = false
-            if target_root and target_root ~= "" and backup_dir then
+            local invalid_journal = false
+            local journal_root = tostring(target_root or ""):gsub("/+$", "")
+            local journal_backup = tostring(backup_dir or ""):gsub("/+$", "")
+            local expected_backup = root .. "/" .. base .. ".bak"
+            if not safe_base or expected_root == "" or journal_root ~= expected_root
+                    or journal_backup ~= expected_backup then
+                invalid_journal = true
+                logger.warn("xread updater: drop invalid interrupted install journal", name)
+            end
+            if not invalid_journal then
                 for i = #entries, 1, -1 do
                     local e = entries[i]
-                    local target = target_root .. e.rel
+                    local target = journal_root .. e.rel
                     if e.kind == "old" then
-                        local bak = backup_dir .. "/" .. e.rel
+                        local bak = journal_backup .. "/" .. e.rel
                         if lfs.attributes(bak, "mode") == "file" then
                             local rb = target .. ".xup_rb"
                             if copyFile(bak, rb) then
@@ -208,11 +225,12 @@ function Updater:recoverInterruptedInstall()
                     end
                 end
             end
-            if recover_failed then
+            if invalid_journal then
+                probe(os.remove, jpath)
+            elseif recover_failed then
                 logger.warn("xread updater: keep interrupted install journal for retry", name)
             else
                 probe(os.remove, jpath)
-                local base = name:gsub("%.journal$", "")
                 removeTree(root .. "/" .. base)
                 removeTree(root .. "/" .. base .. ".bak")
                 recovered = recovered + 1
@@ -250,11 +268,21 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
         arc = Archiver.Reader:new()
         if not arc:open(archive_path) then error("无法打开更新包", 0) end
         local entries, seen = {}, {}
+        local declared_total = 0
         for e in arc:iterate() do
             if e.mode == "file" then
                 local rel = packageRelPath(e.path)
                 if rel then
+                    if #entries >= MAX_ARCHIVE_ENTRIES then error("更新包文件数量过多，已拒绝安装", 0) end
                     if seen[rel] then error("更新包存在重复路径：" .. tostring(rel), 0) end
+                    local esz = tonumber(e.size) or 0
+                    if esz > MAX_ARCHIVE_ENTRY_BYTES then
+                        error("更新包内文件过大：" .. tostring(rel), 0)
+                    end
+                    declared_total = declared_total + esz
+                    if declared_total > MAX_ARCHIVE_TOTAL_BYTES then
+                        error("更新包解压体积过大，已拒绝安装", 0)
+                    end
                     seen[rel] = true
                     entries[#entries + 1] = { key = e.path, rel = rel }
                 end
@@ -267,12 +295,20 @@ function Updater:installArchive(archive_path, expected_name_version, on_progress
         if not has_meta then error("更新包缺少 _meta.lua", 0) end
         -- 阶段一：全部解压到暂存目录并校验，期间不触碰正在运行的插件文件。
         local failed = {}
+        local staged_total = 0
         for i, e in ipairs(entries) do
             if on_progress then probe(on_progress, i, #entries, e.rel, 0) end
             local content = arc:extractToMemory(e.key)
             if not content then
                 failed[#failed + 1] = e.rel .. "（解压失败）"
             else
+                if #content > MAX_ARCHIVE_ENTRY_BYTES then
+                    error("更新包内文件过大：" .. tostring(e.rel), 0)
+                end
+                staged_total = staged_total + #content
+                if staged_total > MAX_ARCHIVE_TOTAL_BYTES then
+                    error("更新包解压体积过大，已拒绝安装", 0)
+                end
                 if e.rel == "_meta.lua" then
                     local pv = pvf(content)
                     if not pv then error("更新包缺少版本号", 0) end
@@ -393,12 +429,16 @@ function Updater:applyPackage(manifest, on_progress)
     local root = updatePkgRoot()
     ensureDir(root)
     local archive_path = root .. "/" .. base .. ext
-    local body, err = self:httpFetch(zip_name)
+    local MAX_PKG_BYTES = 64 * 1024 * 1024
+    local size_hint = tonumber(manifest.package_size)
+    local max_bytes = (size_hint and size_hint > 0) and size_hint or MAX_PKG_BYTES
+    if max_bytes > MAX_PKG_BYTES then max_bytes = MAX_PKG_BYTES end
+    local body, err = self:httpFetch(zip_name, nil, max_bytes)
     if not body then error("下载更新包失败：" .. tostring(err), 0) end
     local want_md5 = manifest.package_md5
     if not want_md5 then
         local ok_side, side = guard(function()
-            local b = self:httpFetch(zip_name .. ".md5")
+            local b = self:httpFetch(zip_name .. ".md5", nil, 4096)
             return type(b) == "string" and b:match("^%s*(%x+)%s*$") or nil
         end)
         if ok_side and side then want_md5 = side end
@@ -407,12 +447,14 @@ function Updater:applyPackage(manifest, on_progress)
         error("更新包缺少 MD5 校验值，已拒绝安装", 0)
     end
     want_md5 = want_md5:lower()
-    local f = io.open(archive_path, "wb")
+    local archive_tmp = archive_path .. ".part"
+    probe(os.remove, archive_tmp)
+    local f = io.open(archive_tmp, "wb")
     if not f then error("无法写入更新包：" .. archive_path, 0) end
     local wrote = f:write(body)
     f:close()
-    if not wrote then
-        os.remove(archive_path)
+    if not wrote or not os.rename(archive_tmp, archive_path) then
+        probe(os.remove, archive_tmp)
         error("写入更新包失败（可能磁盘已满）：" .. archive_path, 0)
     end
     local okall, changed, skipped = guardText(function()
@@ -479,20 +521,19 @@ function Updater:applyLocalPackage(manifest, on_progress)
     local base = packageBaseName(src)
     local ext = archiveExt(src) or ".zip"
     local dst = updatePkgRoot() .. "/" .. base .. ext
-    if src ~= dst then
-        local rf = io.open(src, "rb")
-        if rf then
-            local blob = rf:read("*a")
-            rf:close()
-            local wf = io.open(dst, "wb")
-            if wf then
-                wf:write(blob)
-                wf:close()
-                os.remove(src)
-            end
+    local copied = (src == dst)
+    if not copied then
+        local tmp = dst .. ".xup_copy"
+        probe(os.remove, tmp)
+        if copyFile(src, tmp) and atomicReplace(tmp, dst) then
+            copied = true
+            probe(os.remove, src)
+        else
+            probe(os.remove, tmp)
+            logger.warn("xread updater: keep local package at", tostring(src))
         end
     end
-    self._last_package_file = dst
+    self._last_package_file = copied and dst or src
     return changed, skipped
 end
 function Updater:getLastPackage()
