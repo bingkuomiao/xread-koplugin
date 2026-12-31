@@ -327,9 +327,8 @@ function M.setup(env)
                 Safe.safe(function() ProgressToast.close_if("home_add") end)
             end)
         end
-        local new_task, add_err = SHARED.services.backend.clientTask(self, "home.add", function(c)
-            return c:batchBooks({ r }, "upsert")
-        end, finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })
+        local new_task, add_err = SHARED.services.backend.clientTask(self, "home.add", function(c) return c:batchBooks({ r }, "upsert") end,
+            finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })
         task_add = new_task
         if not task_add and add_err ~= "unavailable" then finish_add(false, nil, add_err or "无法启动后台任务") end
     end

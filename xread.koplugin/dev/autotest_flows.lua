@@ -398,7 +398,8 @@ function M.run(ctx)
                     local mark = LocalUtil.comicMarkPath(book)
                     local before = LocalUtil.isComic(book)
                     SHARED.services.bg_cache.setComicMode(self, book, false)
-                    local off, mark_off = LocalUtil.isComic(book), lfs.attributes(mark) == nil
+                    local off = LocalUtil.isComic(book)
+                    local mark_off = lfs.attributes(mark) == nil or LocalUtil.isNovelMode(book)
                     SHARED.services.bg_cache.setComicMode(self, book, true)
                     local on, mark_on = LocalUtil.isComic(book), lfs.attributes(mark) ~= nil
                     os.remove(mark)

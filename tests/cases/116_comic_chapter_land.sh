@@ -73,8 +73,8 @@ echo "$line" | grep -q 'cache_state=2:cached' || fail "漫画目录看不出已�
 # 因此这里必须一张都不弹（toast_show=0），且每次换话都走 comic_skip_toast 分支。
 echo "$line" | grep -q 'toast_show=0' || fail "漫画换话又弹「切换章节」卡了（toast_show 应为 0）"
 grep -q "chapter_switch_key=1 comic_skip_toast=1" "$EMU_LOG" || fail "漫画换话没走跳过进度卡分支"
-# 全文只能有开测前那本小说留下的一次文案（第71章），漫画换话不得再加
-[ "$(grep -c 'chapter_switch_text=' "$EMU_LOG")" = "1" ] || fail "漫画换话仍输出了切换章节文案"
+# 进入漫画换话后的所有换话都不得再输出切换章节文案（开测前小说占位/刷新可能留下多条）
+awk '/comic_skip_toast=1/{seen=1} seen && /chapter_switch_text=/{bad=1} END{exit bad}' "$EMU_LOG" || fail "漫画换话仍输出了切换章节文案"
 
 case_finish
 emu_stop

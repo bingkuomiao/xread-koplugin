@@ -50,9 +50,9 @@ doc_last_set = cl.index('SHARED.session:set("doc_last", file_end)')
 assert commit < doc_last_set, "F8 doc_last 仍在 hotReload 成功前提交"
 assert cl.index('SHARED.session:set("txt_size", size)', doc_last_set) < doc_last_set + 80, "F8 txt_size 未随成功提交"
 
-assert "if cur_page ~= resume_page then" in lu, "F11 重载仍无条件 GotoPage"
+assert "local target_page = resume_page" in lu and "if cur_page ~= target_page then" in lu, "F11 重载仍无条件 GotoPage"
 assert "if new_sig and new_sig ~= prev_sig then" in lu, "F11 页脚仍无条件刷新"
-assert "current_ui.handleEvent, current_ui, Event:new(\"GotoPage\", resume_page)" in lu, "F11 重载 GotoPage 调用形态丢失"
+assert 'Event:new("GotoPage", target_page)' in lu, "F11 重载 GotoPage 调用形态丢失"
 
 lj = "/opt/koreader/lib/koreader/luajit"
 for rel in ("quick/landing", "session/open_chapter", "feature/feature_open_html", "quick/close",
