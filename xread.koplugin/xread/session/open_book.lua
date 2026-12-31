@@ -12,6 +12,14 @@ local M, api = { start = nil }, {}
 local CLOUD_PROGRESS = { at = 0, map = nil, pending = nil, tag = nil }
 local CLOUD_TTL_S = 60
 local CLOUD_WAIT_MS = 1500
+-- 开书反馈延迟：正常打开不弹任何等待层，超过该阈值仍在加载才显示。
+local OPEN_FEEDBACK_DELAY = 2
+local function cancelSlowFeedback(plugin)
+    if not plugin then return end
+    guard(function() Timer.cancel(Timer.key_for(plugin, "open_book.slow_plate")) end)
+    guard(function() Timer.cancel(Timer.key_for(plugin, "open_book.slow_toast")) end)
+    guard(function() Timer.cancel(Timer.key_for(plugin, "open_book.slow_login")) end)
+end
 local now_ms = D.now_ms
 local function cloud_auth_tag(plugin)
     local B = SHARED.services.backend
@@ -172,6 +180,7 @@ function M.setup(env)
     local BOOK_DIR = Paths.bookDir()
     SHARED.services.open_book = api
 api._cancelOpenBook = function(self)
+    cancelSlowFeedback(self)
     self._opening_book = false
     self._opening_book_key = nil
     self._open_cloud_gate = nil
@@ -191,6 +200,7 @@ api._cancelOpenBook = function(self)
     end
 end
 api._finishOpenAttempt = function(self)
+    cancelSlowFeedback(self)
     self._opening_book, self._opening_book_key = false, nil
     self._open_cloud_gate = nil
     self._open_chapter_inflight = nil
@@ -270,6 +280,7 @@ api.openBook = function(self, book, opts)
         Plog.dlog("open_book", "dedupe opening book=%s", tostring(book and book.name))
         return
     end
+    cancelSlowFeedback(self)
     local L = D.Lifecycle
     if self._opening_book then
         -- 关闭旧 book scope 只移除旧开书登录等待方，不取消共享登录任务；新请求可复用同一登录。
@@ -297,6 +308,7 @@ api.openBook = function(self, book, opts)
     local scope = L.open("book", "book")
     L.add_cleanup(scope, function()
         if self._open_generation ~= open_gen then return end
+        cancelSlowFeedback(self)
         self._opening_book, self._opening_book_key = false, nil
         self._open_cloud_gate = nil
         guard(function() ProgressToast.close_if("open_book") end)
@@ -352,27 +364,41 @@ api.openBook = function(self, book, opts)
         local ok_a, size = guard(function() return D.lfs.attributes(p, "size") end)
         return ok_a and (tonumber(size) or 0) > 0
     end
-    local plate_shown = isComic(book) and not cached_first and not comicPackLocal(start)
-    if plate_shown then
-        guard(function()
-            ComicPlate.show{
-                key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(start),
-                title = T(_("正在加载 %1"),
-                    tostring((_first_ch and (_first_ch.title or _first_ch.name)) or _("正在打开"))),
-                sub = tostring(book.name or ""),
-                on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end,
-            }
-        end)
-        if Autotest.enabled() then
-            Autotest.logf("open_book comic_plate_tap index=%d", start)
-        end
+    local plate_wanted = isComic(book) and not cached_first and not comicPackLocal(start)
+    local plate_shown = false
+    if plate_wanted then
+        Timer.after(Timer.key_for(self, "open_book.slow_plate"), OPEN_FEEDBACK_DELAY, function()
+            if self._open_generation ~= open_gen or not L.alive(scope) then return end
+            if not self._opening_book or self._opening_book_key ~= incoming_key then return end
+            local now_ch = type(chapters) == "table" and chapters[start] or nil
+            if self.chapter_cache:get(book, start, D.XUtil.chapterUrl(now_ch)) ~= nil then return end
+            if comicPackLocal(start) then return end
+            plate_shown = true
+            guard(function()
+                ComicPlate.show{
+                    key = tostring(book.bookUrl or book.name or "") .. "#" .. tostring(start),
+                    title = T(_("正在加载 %1"),
+                        tostring((now_ch and (now_ch.title or now_ch.name)) or _("正在打开"))),
+                    sub = tostring(book.name or ""),
+                    on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end,
+                }
+            end)
+            if Autotest.enabled() then
+                Autotest.logf("open_book comic_plate_tap index=%d", start)
+            end
+            Plog.dlog("comic_plate", "defer_show source=open_book index=%d delay=%s", start, tostring(OPEN_FEEDBACK_DELAY))
+        end, scope)
     end
-    if not cached_first then
-        guard(function()
-            ProgressToast.show(T(_("正在打开 %1"), tostring(book.name or "")), {
-                title = _("打开书籍"), activity = _("加载中"), ack = true, key = "open_book",
-            })
-        end)
+    if not cached_first and not isComic(book) then
+        Timer.after(Timer.key_for(self, "open_book.slow_toast"), OPEN_FEEDBACK_DELAY, function()
+            if self._open_generation ~= open_gen or not L.alive(scope) then return end
+            if not self._opening_book or self._opening_book_key ~= incoming_key then return end
+            guard(function()
+                ProgressToast.show(T(_("正在打开 %1"), tostring(book.name or "")), {
+                    title = _("打开书籍"), activity = _("加载中"), ack = true, key = "open_book",
+                })
+            end)
+        end, scope)
     end
     Plog.dlog("open_book", "begin name=%s start=%d chapters=%s cached_first=%s stale_dir=%s",
         tostring(book and book.name), start, tostring(chapters and #chapters or 0),
@@ -459,6 +485,7 @@ api.openBook = function(self, book, opts)
         if not cached_first and not open_login_done then
             local login_prompt = { box = nil, cancelled = false, handle = {} }
             local login_timeout_key = Timer.key_for(self, "open_book.login")
+            local login_slow_key = Timer.key_for(self, "open_book.slow_login")
             local cleanup_entry
             local function closeLoginPrompt()
                 local b = login_prompt.box
@@ -467,6 +494,7 @@ api.openBook = function(self, book, opts)
             end
             local function detachLoginWaiter()
                 Timer.cancel(login_timeout_key)
+                Timer.cancel(login_slow_key)
                 if type(login_prompt.handle.cancel) == "function" then
                     guard(function() login_prompt.handle.cancel() end)
                 end
@@ -491,20 +519,24 @@ api.openBook = function(self, book, opts)
                 detachLoginWaiter()
                 closeLoginPrompt()
             end)
-            guard(function()
-                login_prompt.box = MessageBox.show{
-                    title = _("操作提示"),
-                    msg = _("正在登录…"),
-                    sticky = true,
-                    dismissable = false,
-                    buttons = { { text = _("知道了"), bold = true } },
-                    on_close = function()
-                        if not login_prompt.cancelled then cancelLoginOpen(true) end
-                    end,
-                }
-            end)
             Timer.after(login_timeout_key, 15, function()
                 if not login_prompt.cancelled then cancelLoginOpen(true) end
+            end, scope)
+            Timer.after(login_slow_key, OPEN_FEEDBACK_DELAY, function()
+                if login_prompt.cancelled or login_prompt.box then return end
+                if self._open_generation ~= open_gen or not L.alive(scope) then return end
+                guard(function()
+                    login_prompt.box = MessageBox.show{
+                        title = _("操作提示"),
+                        msg = _("正在登录…"),
+                        sticky = true,
+                        dismissable = false,
+                        buttons = { { text = _("知道了"), bold = true } },
+                        on_close = function()
+                            if not login_prompt.cancelled then cancelLoginOpen(true) end
+                        end,
+                    }
+                end)
             end, scope)
             SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
                 if login_prompt.cancelled then return end

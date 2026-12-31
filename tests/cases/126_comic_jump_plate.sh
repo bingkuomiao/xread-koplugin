@@ -1,8 +1,8 @@
 #!/bin/bash
 # TC-126 漫画「向前跳章 + 目标话无缓存」不得先亮旧话（0.6.233）+ 提示文案用话名（0.6.234）
 # 夹具：第 3 话整页灰 200（在读）、第 2 话灰 130、第 1 话灰 60 且故意不落包。
-# 验收：① 加载牌整屏近白（像素）；② 发起向前跳章的那一轮里加载牌已上屏
-#       （plate_now=true），不再把第 3 话留在屏幕上等下载。
+# 验收：① 加载牌整屏近白（像素）；② 向前跳章不立即弹牌，超过 2s 仍在下载才上屏；
+#       （0.8.153 起正常打开尽量不弹窗，超时才显示加载牌，不再把第 3 话一直留在屏幕上等下载。）
 CASE_ID="126_comic_jump_plate"
 source "$(dirname "$0")/../lib/common.sh"
 
@@ -43,8 +43,10 @@ line=$(grep -m1 'comic_plate_unit ' "$EMU_LOG" 2>/dev/null)
 log "  $line"
 echo "$line" | grep -q 'verdict=PASS' || fail "加载牌用例未通过"
 echo "$line" | grep -q 'unit_active=true' || fail "加载牌没上屏（unit_active）"
-echo "$line" | grep -q 'plate_now=true' || fail "向前跳章那一轮里加载牌不在（仍露着旧话）"
-grep -q 'comic_plate.*show index=1' "$EMU_LOG" || fail "日志里没有跳章加载牌上屏记录"
+echo "$line" | grep -q 'plate_now=false' || fail "向前跳章不应点下即弹加载牌（正常路径不弹窗）"
+echo "$line" | grep -q 'plate_deferred=true' || fail "向前跳章缺少延迟上牌标记"
+echo "$line" | grep -q 'plate_delayed=true' || fail "超过 2s 仍在加载时加载牌未上屏（旧话仍露着）"
+grep -q 'comic_plate.*show index=1' "$EMU_LOG" || fail "日志里没有跳章加载牌延迟上屏记录"
 # 0.6.234：提示文案必须是话名，不能是 chapters 下标（否则真机写成「正在取第 314 话」）
 grep -q 'comic_open.*label=第215话1 天运高原' "$EMU_LOG" || fail "等待提示仍把数组下标当话号"
 grep -q 'comic_open.*toast_skip plate=1' "$EMU_LOG" || fail "加载牌在时仍叠了「正在取第 N 话」提示"

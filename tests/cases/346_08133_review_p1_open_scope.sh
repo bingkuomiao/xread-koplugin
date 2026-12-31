@@ -24,7 +24,7 @@ branch = ob[ob.index("if self._opening_book then"):ob.index("api._settlePrevious
 assert 'L.close_key("book", "open_book_replace")' in branch, "切换书未关闭旧 book scope"
 assert "SHARED.services.backend.cancelLogin(self)" not in branch, \
     "切换书不应全局取消共享登录，只应关闭旧等待方 scope"
-assert "api._cancelOpenBook = function(self)\n    self._opening_book = false\n    self._opening_book_key = nil" in ob, \
+assert "api._cancelOpenBook = function(self)\n    cancelSlowFeedback(self)\n    self._opening_book = false\n    self._opening_book_key = nil" in ob, \
     "既有取消开书契约被破坏"
 
 lj = "/opt/koreader/lib/koreader/luajit"

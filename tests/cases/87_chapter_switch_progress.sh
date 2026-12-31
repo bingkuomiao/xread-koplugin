@@ -17,7 +17,7 @@ main = (__import__("xread_contract").resolve_path("session/open_chapter", root))
 toast = __import__("xread_contract").resolve_path("panels/progress_toast", root).read_text(encoding="utf-8")
 
 assert "api._beginChapterSwitch = function(self, book, chapters, index)" in main, "缺少切章进度入口"
-assert "local toast_delay = is_comic and 1.2 or 0.15" in main, "漫画/小说延迟分支缺失（漫画 1.2s 才提示，小说 0.15s）"
+assert "local toast_delay = 2.0" in main, "切章等待卡未延迟到 2s（正常切章不闪等待卡）"
 # 0.6.287：新文件不许裸 scheduleIn，改成 Timer.after 具名键（语义不变：仍是 toast_delay 后出现）
 assert 'Timer.after(Timer.key_for(self, "open_chapter.switch_toast"), toast_delay' in main, \
     "进度卡未按 toast_delay 延迟出现"

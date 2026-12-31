@@ -209,17 +209,38 @@ function M.recentIndexByStem(dir)
     end
     return best
 end
-function M.cleanParts(dir, stem)
+local PART_MIN_AGE = 300
+local function activeParts(shared)
+    local active = {}
+    if type(shared) ~= "table" or type(shared.tasks) ~= "table" then return active end
+    if type(shared.tasks.get) ~= "function" then return active end
+    local ok, job = Safe.probe(shared.tasks.get, shared.tasks, "_comic_job")
+    if ok and type(job) == "table" and job.part then active[tostring(job.part)] = true end
+    local okf, fork = Safe.probe(shared.tasks.get, shared.tasks, "_comic_open_fork")
+    if okf and type(fork) == "table" then
+        if fork.path then active[tostring(fork.path) .. ".part"] = true end
+        if fork.part then active[tostring(fork.part)] = true end
+    end
+    return active
+end
+function M.cleanParts(dir, stem, shared, min_age)
     local n = 0
     local prefix = tostring(stem) .. "_"
     local plen = #prefix
     local ok, iter, obj = Safe.probe(lfs.dir, dir)
     if not ok then return 0 end
+    local active = activeParts(shared)
+    local age_limit = tonumber(min_age) or PART_MIN_AGE
+    local now = os.time()
     for name in iter, obj do
         name = tostring(name)
         if name:sub(1, plen) == prefix and name:match("%.cbz%.part") then
-            Safe.probe(os.remove, dir .. "/" .. name)
-            n = n + 1
+            local path = dir .. "/" .. name
+            local mt = lfs.attributes(path, "modification") or now
+            if not active[path] and (now - mt >= age_limit) then
+                Safe.probe(os.remove, path)
+                n = n + 1
+            end
         end
     end
     return n

@@ -176,8 +176,10 @@ check('live.ch_h = ts.h + ((live.sub_text or "") ~= "" and (live.gap + ss.h) or 
       'set_title 未按新字重算整块高度（会按旧高度排版）')
 
 ob = read('session/open_book')
-check('local plate_shown = isComic(book) and not cached_first' in ob,
-      '开书未记住这一屏牌是不是自己上的')
+check('local plate_wanted = isComic(book) and not cached_first' in ob,
+      '开书未记住这一屏牌是否需要延迟上屏')
+check('Timer.after(Timer.key_for(self, "open_book.slow_plate"), OPEN_FEEDBACK_DELAY' in ob,
+      '开书加载牌未改为超时才显示（正常开书不弹窗）')
 check('if plate_shown then' in ob and 'ComicPlate.set_title' in ob,
       '云端接管起话后未重命名加载牌')
 check(ob.index('local newer = cloud ~= nil and cloud > start') < ob.index('ComicPlate.set_title'),

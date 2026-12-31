@@ -3337,8 +3337,13 @@ SHARED.session:set("doc_first", 2); SHARED.session:set("doc_last", 2)
                     phase_jump = function()
                         SHARED.services.catalog.jumpToChapterFromCatalog(self, nil, book, chapters, 1)
                         addf("plate_now=%s", tostring(ComicPlate.is_active()))
-                        shot("jump")
-                        emit()
+                        addf("plate_deferred=%s", tostring(not ComicPlate.is_active()))
+                        -- 0.8.153：正常跳章不立即上加载牌；超过 2s 仍在加载才显示。
+                        UIManager:scheduleIn(2.4, function()
+                            addf("plate_delayed=%s", tostring(ComicPlate.is_active()))
+                            shot("jump")
+                            emit()
+                        end)
                     end
 
                     phase_open = function()

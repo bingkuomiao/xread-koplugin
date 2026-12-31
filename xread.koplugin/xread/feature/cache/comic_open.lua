@@ -18,6 +18,7 @@ local Pack = require("xread.feature.cache.pack")
 local guard = require("xread.feature.cache.guard")
 local comicPathOf, markComicBook, packComicRange = Pack.comicPathOf, Pack.markComicBook, Pack.packRange
 local TRIM_GAP, TRIM_SLOW, TRIM_COOL = 1.5, 0.6, 30
+local OPEN_FEEDBACK_DELAY = 2
 local trim_gate = { key = nil, at = 0, around = nil, pending = false, cool_until = 0 }
 local function now_s()
     local ok, sec, usec = guard(function() return ffiutil.gettime() end)
@@ -75,7 +76,7 @@ end
 local function compute_trim(P, C)
     local book, around = C.book, C.around
     local stem = P.stem_of(book)
-    P.ComicCache.cleanParts(P.BOOK_DIR, stem)
+    P.ComicCache.cleanParts(P.BOOK_DIR, stem, P.SHARED)
     local _protect, pin, window = book_protect(P, C)
     local d1, f1, o1 = P.ComicCache.trimBook(P.BOOK_DIR, stem,
         pin, C.spill_keep, C.quota_mb, window)
@@ -218,13 +219,6 @@ function M.setup(env)
         local _ch = chapters[start_index]
         local _ct = _ch and (_ch.title or _ch.name)
         local _ch_label = tostring((_ct ~= nil and _ct ~= "") and _ct or start_index)
-        local function waitToast()
-            if ComicPlate.is_active() then
-                Plog.dlog("comic_open", "toast_skip plate=1 index=%d", start_index)
-                return
-            end
-            guard(function() MessageBox.toast(T(_("正在取 %1…"), _ch_label), 2.5) end)
-        end
         local _plate_book_key = tostring(book.bookUrl or book.name or "")
         local _plate_prev = tonumber(SHARED.session:get("index"))
         if type(after_open) == "function" then
@@ -249,21 +243,27 @@ function M.setup(env)
             tostring(lfs.attributes(path, "mode") == "file"))
         local LC = SHARED.services and SHARED.services.lifecycle
         local scope = LC and LC.acquire("book", "book")
-        local open_ctx = {
-            gen = tonumber(self._open_generation) or 0,
-            path = tostring(path or ""),
-            key = tostring(book.bookUrl or book.name or ""),
-            index = start_index,
-            scope = scope,
-        }
+        local open_ctx = { gen = tonumber(self._open_generation) or 0, path = tostring(path or ""),
+            key = tostring(book.bookUrl or book.name or ""), index = start_index, scope = scope }
         self._comic_open_ctx = open_ctx
         self._comic_async_retry = nil
         local function still_current()
-            return self._comic_open_ctx == open_ctx
-                and (tonumber(self._open_generation) or 0) == open_ctx.gen
+            return self._comic_open_ctx == open_ctx and (tonumber(self._open_generation) or 0) == open_ctx.gen
                 and (not scope or LC.alive(scope))
         end
+        local function waitToast()
+            if not still_current() then return end
+            Timer.after(Timer.key_for(self, "comic_open.wait_toast"), OPEN_FEEDBACK_DELAY, function()
+                if not still_current() then return end
+                if ComicPlate.is_active() then Plog.dlog("comic_open", "toast_skip plate=1 index=%d", start_index) return end
+                guard(function() MessageBox.toast(T(_("正在取 %1…"), _ch_label), 2.5) end)
+            end, open_ctx.scope)
+        end
+        local function cancelSlowFeedbacks(self)
+            guard(function() Timer.cancel(Timer.key_for(self, "comic_open.slow_plate")); Timer.cancel(Timer.key_for(self, "comic_open.wait_toast")) end)
+        end
         local function drop_stale(where, why)
+            cancelSlowFeedbacks(self)
             guard(function() ComicPlate.close("stale") end)
             if self._comic_open_ctx == open_ctx then self._comic_open_ctx = nil end
             Plog.dlog("comic_open", "stale_drop where=%s index=%d reason=%s",
@@ -271,6 +271,7 @@ function M.setup(env)
         end
         local function finish_attempt(abort)
             if self._comic_open_ctx ~= open_ctx then return end
+            cancelSlowFeedbacks(self)
             self._comic_open_ctx = nil
             local book_key = tostring(book.bookUrl or book.name or ""); local ob = SHARED.services.open_book
             local key = book_key .. "#" .. tostring(start_index)
@@ -297,8 +298,8 @@ function M.setup(env)
                 drop_stale("open", "left_before_open")
                 return
             end
-            if not identityGood(path) then
-                Plog.dlogw("comic_open", "identity_bad_before_open index=%d retry=%d", start_index, retry_count)
+            cancelSlowFeedbacks(self)
+            if not identityGood(path) then                Plog.dlogw("comic_open", "identity_bad_before_open index=%d retry=%d", start_index, retry_count)
                 guard(os.remove, path); ComicCache.clearDone(path); ComicCache.clearMan(path)
                 guard(function() ComicPlate.close("identity_bad") end)
                 local retry = retry_count < 1; if not retry then finish_attempt(true) end
@@ -388,17 +389,16 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
             tostring(_plate_wanted), tostring(_plate_prev),
             tostring(_doc:match("[^/\\]+$")), tostring(path:match("[^/\\]+$")))
         if _plate_wanted then
-            local _pch = chapters[start_index]
-            local _ptitle = tostring((_pch and (_pch.title or _pch.name)) or start_index)
-            guard(function()
-                ComicPlate.show{
-                    key = _plate_book_key .. "#" .. tostring(start_index),
-                    title = T(_("正在加载 %1"), _ptitle),
-                    sub = tostring(book.name or ""),
-                    on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end,
-                }
-            end)
-            Plog.dlog("comic_plate", "show index=%d from=%s", start_index, tostring(_plate_prev))
+            Timer.after(Timer.key_for(self, "comic_open.slow_plate"), OPEN_FEEDBACK_DELAY, function()
+                if not still_current() then return end
+                local _pch = chapters[start_index]
+                local _ptitle = tostring((_pch and (_pch.title or _pch.name)) or start_index)
+                guard(function() ComicPlate.show{
+                    key = _plate_book_key .. "#" .. tostring(start_index), title = T(_("正在加载 %1"), _ptitle),
+                    sub = tostring(book.name or ""), on_tap = function() SHARED.services.toolbar_ui._plateTapOpenMenu(self) end,
+                } end)
+                Plog.dlog("comic_plate", "show index=%d from=%s", start_index, tostring(_plate_prev))
+            end, open_ctx.scope)
         end
         if lfs.attributes(path, "mode") == "file" then
             guard(os.remove, path)

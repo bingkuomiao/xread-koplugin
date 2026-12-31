@@ -423,11 +423,35 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         end
         return idx
     end
+    local function protectFmBase(fm)
+        if not fm or fm._xread_flash_guard then return end
+        fm._xread_flash_guard = true
+        local tb = fm.title_bar
+        if type(tb) ~= "table" then return end
+        for _i, key in ipairs({ "left_button", "right_button" }) do
+            local b = tb[key]
+            if type(b) == "table" then b.allow_flash = false end
+        end
+    end
+    local function reassertHomeAboveFm(view)
+        if not (view and not view._miu_closed and UIManager:isWidgetShown(view)) then return end
+        local FM
+        guard(function() FM = require("apps/filemanager/filemanager") end)
+        local fm = FM and FM.instance
+        if not (fm and UIManager:isWidgetShown(fm)) then return end
+        local stack, hi, fi = UIManager._window_stack or {}, nil, nil
+        for i = 1, #stack do
+            local w = stack[i] and stack[i].widget
+            if w == view then hi = i elseif w == fm then fi = i end
+        end
+        if fi and (not hi or fi > hi) then guard(function() view:raise_window(true) end) end
+    end
     local function ensureFileManagerBase(ui, file)
         local FM
         guard(function() FM = require("apps/filemanager/filemanager") end)
         if not FM then return nil, false, "no_module" end
         if FM.instance then
+            protectFmBase(FM.instance)
             return FM.instance, UIManager:isWidgetShown(FM.instance) and true or false, "reused"
         end
         local action = "showFileManager"
@@ -437,6 +461,7 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             action = "showFiles"
             guard(function() FM:showFiles(file) end)
         end
+        protectFmBase(FM.instance)
         return FM.instance,
             (FM.instance and UIManager:isWidgetShown(FM.instance)) and true or false,
             action
@@ -548,6 +573,8 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                     tostring(fm_action or "?"), tostring(reader_live))
                 local raised = false
                 guard(function() raised = view:raise_window(reuse_home == true) end)
+                guard(function() reassertHomeAboveFm(view) end)
+                Timer.next_tick(function() reassertHomeAboveFm(view) end, Timer.app_scope())
                 if not raised then
                     local FM = nil
                     guard(function() FM = require("apps/filemanager/filemanager") end)

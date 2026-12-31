@@ -570,7 +570,7 @@ function api.setComicMode(self, book, on)
                 for _i, it in ipairs(ComicCache.issueFiles(BOOK_DIR, stem) or {}) do
                     ComicCache.removePack(it.path)
                 end
-                ComicCache.cleanParts(BOOK_DIR, stem)
+                ComicCache.cleanParts(BOOK_DIR, stem, SHARED)
             end
         end)
     end

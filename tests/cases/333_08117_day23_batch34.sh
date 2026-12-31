@@ -66,7 +66,7 @@ assert "local function clamp_chapter(i)" in ob, "A5 缺少统一章号夹紧"
 assert "book.durChapterIndex = start - 1" in ob and "updateShelfProgress(\n                        book.bookUrl or book.name, start - 1" in ob, "A5 云端章号未夹紧即落账"
 assert "job.path == expected_pack" in ob, "A6 漫画守卫未校验路径归属"
 assert "ProgressToast.show(T(_(\"正在打开 %1\"), tostring(book.name or \"\")" in ob, "A6 开书等待缺少可见加载状态"
-assert "api._cancelOpenBook = function(self)\n    self._opening_book = false\n    self._opening_book_key = nil" in ob, "A3/A4 取消开书未彻底释放"
+assert "api._cancelOpenBook = function(self)\n    cancelSlowFeedback(self)\n    self._opening_book = false\n    self._opening_book_key = nil" in ob, "A3/A4 取消开书未彻底释放"
 
 # A2 open_html: 关书/换书使 open_gen 作废并关闭 open_html 作用域定时器
 oh = read("feature/feature_open_html")

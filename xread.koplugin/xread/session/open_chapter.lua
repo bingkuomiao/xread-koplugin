@@ -42,7 +42,7 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     end
     local toast_book_key = tostring((book and (book.bookUrl or book.name)) or "")
     local toast_state_key = toast_book_key .. "#" .. tostring(index)
-    local toast_delay = is_comic and 1.2 or 0.15
+    local toast_delay = 2.0
     local title_has_number = title_text:match("^第[0-9一二三四五六七八九十百千万零〇两]+[话章节回卷]") ~= nil
     local function switch_message()
         if is_comic then

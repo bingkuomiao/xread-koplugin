@@ -63,6 +63,25 @@ local function installQueueGuard()
     end)
     return true
 end
+local function installWidgetInvertGuard()
+    if rawget(UIManager, "_xread_widget_invert_guarded") then return false end
+    local original = rawget(UIManager, "widgetInvert")
+    if type(original) ~= "function" then return false end
+    rawset(UIManager, "_xread_widget_invert_guarded", true)
+    rawset(UIManager, "widgetInvert", function(self, widget, x, y, w, h)
+        if not widget or not x or not y then return end
+        local dimen = type(widget) == "table" and widget.dimen or nil
+        local dw = type(dimen) == "table" and dimen.w or nil
+        local dh = type(dimen) == "table" and dimen.h or nil
+        if (not w and not dw) or (not h and not dh) then
+            logger.warn("[XRead][WidgetInvertGuard] skip widget without dimen: "
+                .. tostring(type(widget) == "table" and (widget.name or widget.id) or widget))
+            return
+        end
+        return original(self, widget, x, y, w, h)
+    end)
+    return true
+end
 local XRead = WidgetContainer:extend{
     name = "xread",
     is_doc_only = false,
@@ -225,6 +244,7 @@ end
 function XRead:init()
     Perf.begin("plugin_init")
     guard(function() installQueueGuard() end)
+    guard(function() installWidgetInvertGuard() end)
     Perf.mark("boot_begin")
     self.settings = LuaSettings:open(SETTINGS_FILE)
     SHARED.runtime:set("plugin", self)
