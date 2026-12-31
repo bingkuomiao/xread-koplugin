@@ -22,11 +22,19 @@ function M.setup(env)
             if after_open then after_open() end
             return
         end
+        -- 连点两本本地书时后一次接管前一次：旧任务的 doOpen / 延迟回调不能再切换文档或关闭新书的书架。
+        local open_gen = (self._local_open_gen or 0) + 1
+        self._local_open_gen = open_gen
+        local function still_current() return self._local_open_gen == open_gen end
+        local function deliver_after_open()
+            if after_open and still_current() then after_open() end
+        end
         -- 关书回调，退出时直接回「我的首页」。
         SHARED.session:set("local_reading", path)
         local ReaderUI = require("apps/reader/readerui")
         local tries = 0
         local function doOpen()
+            if not still_current() then return end
             tries = tries + 1
             if Context.current(self) and Context.current(self).document then
                 -- 已经在阅读器里：直接换文档，不用重建 ReaderUI
@@ -37,7 +45,7 @@ function M.setup(env)
                 Context.current(self):switchDocument(path, true)
                 -- 换文档分支也要等新文档就绪再关本地书架： switchDocument 之后 document 短暂还是旧文档，立刻 after_open 会
                 -- 把书架关掉、露出下面的首页（就是「闪现我的首页」那一帧）。
-                if after_open then _whenReaderPainted(self, after_open, 0, path) end
+                if after_open then _whenReaderPainted(self, deliver_after_open, 0, path) end
                 return
             end
             if ReaderUI.instance ~= nil and tries < 20 then
@@ -46,12 +54,12 @@ function M.setup(env)
             end
             if ReaderUI.instance ~= nil and after_open then
                 -- 重试耗尽：旧阅读器一直不拆，此时也别把书架永久留在栈里
-                Timer.next_tick(after_open, Timer.app_scope())
+                Timer.next_tick(deliver_after_open, Timer.app_scope())
             end
             Err.safe("misc", "quick.reader.show", nil, function() ReaderUI:showReader(path, nil, true) end)
             -- showReaderCoroutine 内部先 forceRePaint、再 nextTick 建阅读器； 关本地书架必须等阅读器真的上屏，否则关早了会露出下面的首页一帧
             -- （用户反馈「本地书架打开书籍，闪现我的首页页面」）。
-            if after_open then _whenReaderPainted(self, after_open, 0, path) end
+            if after_open then _whenReaderPainted(self, deliver_after_open, 0, path) end
         end
         Timer.next_tick(doOpen, Timer.app_scope())
     end
@@ -74,7 +82,7 @@ function M.setup(env)
             Err.safe("misc", "quick.callback", nil, callback)
             return
         end
-        Timer.fire("local_books", 0.05, function() _whenReaderPainted(self, callback, tries + 1) end, Timer.app_scope())
+        Timer.fire("local_books", 0.05, function() _whenReaderPainted(self, callback, tries + 1, expected) end, Timer.app_scope())
     end
     -- 本地书架，用户想直接回首页得再点几层。这里给该阅读器实例挂一个 onClose 前置： 只要这本是从本地书架打开的，就改走 closeBookToHome。
     -- 注意：closeBookToHome 内部会调 ui:onHome / ui:onClose，用 _local_exit_busy 防止递归。
