@@ -95,14 +95,20 @@ function M.setup(env)
         local refresh_token = {}
         self._hero_refresh_token = refresh_token
         local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
+        local LC = SHARED.services.lifecycle
+        local home_scope = LC and type(LC.current) == "function" and LC.current("home") or nil
         fetchShelfAsync(self, function(ok, books)
             if self._hero_refresh_token == refresh_token then
                 self._hero_refresh_token = nil
                 self._hero_refresh_pending = nil
             end
             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
+            if not ok and books == "left_scope" then return end
             if not ok or type(books) ~= "table" then
-                Timer.next_tick(function() MessageBox.toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5) end, Timer.app_scope())
+                Timer.next_tick(function()
+                    if not MiuiHome.is_shown() or not live_home(self) then return end
+                    MessageBox.toast(_("最近阅读暂时取不到，先看缓存内容。"), 2.5)
+                end, home_scope or Timer.app_scope())
                 return
             end
             if #books == 0 then
@@ -503,11 +509,12 @@ function M.setup(env)
                                     SHARED.services.home.showHome(self, self._home_shelf_page or 1)
                                 end
                                 Timer.next_tick(function()
+                                    if not live_home(self) then return end
                                     SHARED.services.backend.showBackendIssue(self, {
                                         title = _("更新失败"), msg = _("书架暂时更新不了"),
                                         note = _("当前显示缓存内容。"),
                                     })
-                                end, Timer.app_scope())
+                                end, lscope or Timer.app_scope())
                             end
                         end)
                         done()

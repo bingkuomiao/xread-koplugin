@@ -324,6 +324,7 @@ function M.setup(env)
             local function done_cold(ok, res)
                 clear_cold_loading()
                 if not SHARED.services.backend.isAuthEpoch(self, cold_epoch) then return end
+                if not ok and res == "left_scope" then return end
                 Perf.mark("boot_net_done", "ok=" .. tostring(ok) .. ",n=" .. tostring(ok and type(res) == "table" and #res or 0))
                 local away = self._opening_book or SHARED.session:get("open_path")
                     or (self._shelf_view and not self._shelf_view._miu_closed)

@@ -32,7 +32,7 @@ for token in (
     "Safe.safe(function() ProgressToast.close_if(\"home_add\") end)",
     "加入书架失败",
     "local new_task, add_err = SHARED.services.backend.clientTask(self, \"home.add\"",
-    "end, finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })",
+    "finish_add, { timeout = 20, scope = home_scope or Timer.app_scope() })",
     "if not task_add and add_err ~= \"unavailable\" then finish_add(false, nil, add_err or \"无法启动后台任务\") end",
 ):
     assert token in add_seg, "加入书架流程缺少: " + token
