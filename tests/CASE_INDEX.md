@@ -370,3 +370,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 375_08156_review_fixes_round3 | 0.8.156 审查建议修复第三轮 | 静态+luajit | 章节缓存 has/get 口径统一与坏片删除自愈；子进程 scope 清理进度/结果临时文件；更新包解压数量/单文件/总量上限与原子写入；书架管理绑定 home scope 且移动分组成功刷新缓存；缓存面板关闭后异步统计不再刷新旧弹窗 | <5s |
 | 376_08156_review_fixes_round4 | 0.8.156 审查建议修复第四轮 | 静态+luajit | 封面 PNG/bb8 与漫画标记原子写；更新下载流式大小上限与整包/md5 分段限额；中断安装 journal 校验 plugin_root/backup_dir；缓存面板关闭后 applyUsage 不再写状态 | <5s |
 | 377_08157_review_fixes_round5 | 0.8.157 审查建议修复第五轮 | 静态+luajit | 封面/异步 HTTP/客户端/Net/壁纸同步响应大小上限与超限报错；诊断 zip 写入失败清理与临时文件原子改名/设置 PIN 脱敏；漫画 done 与 meta hdr 原子写；pack 不先删旧包与子进程阻塞回收；本地封面/壁纸唯一临时文件原子替换 | <5s |
+| 378_08158_review_fixes_round6 | 0.8.158 审查建议修复第六轮 | 静态 | 漫画预取超时/阻塞回收/改名不删旧包；批量图片与错误原子落盘；bg_cache/壁纸/图标/运行版本/章节戳原子写与 .tmp 清理；封面在途清理；整本缓存与整书导出先读结果再关 task；通用子进程取消阻塞回收；comic_open rename 结果判定 | <5s |

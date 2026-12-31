@@ -31,17 +31,39 @@ local function read_and_remove(path)
     local data = f:read("*a")
     f:close()
     guard(os.remove, path)
+    guard(os.remove, path .. ".tmp")
     if type(data) ~= "string" or data == "" then return nil end
     return data
 end
 local function drop_job(job)
-    if job.out then guard(os.remove, job.out) end
-    if job.errp then guard(os.remove, job.errp) end
+    if job.out then
+        guard(os.remove, job.out)
+        guard(os.remove, job.out .. ".tmp")
+    end
+    if job.errp then
+        guard(os.remove, job.errp)
+        guard(os.remove, job.errp .. ".tmp")
+    end
 end
 local function write_download_err(errp, err)
     if not errp then return end
-    local ef = io.open(errp, "wb")
-    if ef then ef:write(tostring(err or "网络错误")); ef:close() end
+    local tmp = errp .. ".tmp"
+    local ef = io.open(tmp, "wb")
+    local okw = ef and ef:write(tostring(err or "网络错误"))
+    local okc = ef and ef:close()
+    if okw and okc and os.rename(tmp, errp) then return end
+    guard(os.remove, tmp)
+end
+local function write_image_file(out, data)
+    if not out or type(data) ~= "string" or data == "" then return false end
+    local tmp = out .. ".tmp"
+    guard(os.remove, tmp)
+    local f = io.open(tmp, "wb")
+    local okw = f and f:write(data)
+    local okc = f and f:close()
+    if okw and okc and os.rename(tmp, out) then return true end
+    guard(os.remove, tmp)
+    return false
 end
 local function launch_job(client, book, j, url, ffiutil)
     local out = os.tmpname()
@@ -55,8 +77,7 @@ local function launch_job(client, book, j, url, ffiutil)
         local ok_fork, child = guard(ffiutil.runInSubProcess, function()
             local data, err = client:downloadImage(url, nil, book.origin, 10)
             if type(data) == "string" and #data > 0 then
-                local f = io.open(out, "wb")
-                if f then f:write(data); f:close() end
+                if not write_image_file(out, data) then write_download_err(errp, "写入失败") end
             else
                 write_download_err(errp, err)
             end
@@ -65,9 +86,8 @@ local function launch_job(client, book, j, url, ffiutil)
     end
     if not pid then
         local data, err = client:downloadImage(url, nil, book.origin, 10)
-        if out and type(data) == "string" and #data > 0 then
-            local f = io.open(out, "wb")
-            if f then f:write(data); f:close() end
+        if type(data) == "string" and #data > 0 then
+            if not write_image_file(out, data) then write_download_err(errp, "写入失败") end
         else
             write_download_err(errp, err)
         end
@@ -198,8 +218,13 @@ local function markComicBook(book)
         BC.writeComicMark(book, "open_cbz")
     else
         guard(function()
-            local f = io.open(BC.BOOK_DIR .. "/" .. BC.bookCacheStem(book) .. "_.comic", "w")
-            if f then f:write(tostring(os.time())); f:close() end
+            local p = BC.BOOK_DIR .. "/" .. BC.bookCacheStem(book) .. "_.comic"
+            local t = p .. ".tmp"
+            local f = io.open(t, "w")
+            local okw = f and f:write(tostring(os.time()))
+            local okc = f and f:close()
+            if okw and okc and os.rename(t, p) then return end
+            guard(os.remove, t)
         end)
     end
 end

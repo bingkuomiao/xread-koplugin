@@ -181,10 +181,11 @@ function ChapterCache:touch(book)
     local ok = false
     Safe.safe(function() ok = lfs.touch(stamp) end)
     if ok then return true end
-    local f = io.open(stamp, "w")
-    if not f then return false end
-    f:write(tostring(os.time()))
-    f:close()
+    local tmp = stamp .. ".tmp"
+    local f = io.open(tmp, "w")
+    local okw = f and f:write(tostring(os.time()))
+    local okc = f and f:close()
+    if not (okw and okc and os.rename(tmp, stamp)) then Safe.safe(os.remove, tmp); return false end
     return true
 end
 -- - 只保留「上次读到的那一章附近 ±window」的分片，其余删掉。 单次遍历目录，通常只删个位数文件（窗口每关书都维护一次，不会攒成山）。

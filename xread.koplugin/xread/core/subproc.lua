@@ -174,7 +174,12 @@ function M.client_task(plugin, tag, fn, on_done, opts)
                     total = tonumber(total) or 0, label = tostring(label or "") })
                 local tmp = prog_path .. ".tmp"
                 local f = io.open(tmp, "w")
-                if f then f:write(text); f:close(); os.rename(tmp, prog_path) end
+                if not f then return end
+                local okw = f:write(text)
+                local okc = f:close()
+                if not (okw and okc and os.rename(tmp, prog_path)) then
+                    Err.probe("misc", "cjob.pw", os.remove, tmp)
+                end
             end
             local ok, data, err = Err.safe_text("net", "cjob.fn", nil, fn, client, progress)
             local payload
@@ -206,7 +211,7 @@ function M.client_task(plugin, tag, fn, on_done, opts)
         if task.finished or task.cancelled then return end
         task.cancelled = true
         Err.probe("misc", "cjob.kill", ffiutil.terminateSubProcess, pid)
-        Err.probe("misc", "cjob.reap", function() ffiutil.isSubProcessDone(pid, false) end)
+        Err.probe("misc", "cjob.reap", function() ffiutil.isSubProcessDone(pid, true) end)
         finish(false, nil, opts.cancel_reason or "已取消")
     end
     task.abort = task.cancel

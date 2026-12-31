@@ -130,16 +130,20 @@ function M.setup(env)
             local function writeProg(done, state)
                 local f = io.open(prog_file .. ".tmp", "w")
                 if not f then return end
-                f:write(string.format("done=%d total=%d state=%s", done, total, state))
-                f:close()
-                guard(os.rename, prog_file .. ".tmp", prog_file)
+                local okw = f:write(string.format("done=%d total=%d state=%s", done, total, state))
+                local okc = f:close()
+                if not (okw and okc and os.rename(prog_file .. ".tmp", prog_file)) then
+                    guard(os.remove, prog_file .. ".tmp")
+                end
             end
             local function writeResult(tag, payload)
                 local f = io.open(res_file .. ".tmp", "w")
                 if not f then return end
-                f:write(tostring(tag) .. "\n" .. tostring(payload or "") .. "\n")
-                f:close()
-                guard(os.rename, res_file .. ".tmp", res_file)
+                local okw = f:write(tostring(tag) .. "\n" .. tostring(payload or "") .. "\n")
+                local okc = f:close()
+                if not (okw and okc and os.rename(res_file .. ".tmp", res_file)) then
+                    guard(os.remove, res_file .. ".tmp")
+                end
             end
             writeProg(0, "run")
             local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
@@ -168,6 +172,7 @@ function M.setup(env)
                 logger.warn("xread export fork failed:", tostring(pid))
                 Trapper:clear()
                 guard(os.remove, prog_file)
+                guard(os.remove, prog_file .. ".tmp")
                 release_export()
                 SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = _("当前环境不支持后台任务") })
                 return
@@ -246,7 +251,6 @@ function M.setup(env)
             end
             local timed_out = (not done_seen) and (not child_exited) and (not user_aborted) and os.time() >= deadline
             reapSubProcess(pid, user_aborted or timed_out)
-            close_task()
             if user_aborted then
                 guard(os.remove, prog_file)
                 guard(os.remove, res_file)
@@ -265,6 +269,7 @@ function M.setup(env)
             end
             guard(os.remove, prog_file)
             guard(os.remove, res_file)
+            close_task()
             if tag ~= "ok" or payload == "" then
                 SHARED.services.feedback.showInfo(self, { title = _("下载失败"), msg = readable_error(payload) })
                 close_task()

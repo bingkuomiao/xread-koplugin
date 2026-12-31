@@ -229,7 +229,11 @@ function api.initLogTap(plugin)
         if not prev then prev = last_logged_version(log_tap.path) or last_logged_version(log_tap.path .. ".1") end
         log_append(string.format("%s === session start version=%s runtime_version=%s data=%s", os.date("[%m-%d %H:%M:%S]"), ver, ver, tostring(BOOK_DIR)))
         if prev and prev ~= "?" and prev ~= ver then log_append(string.format("%s === runtime switched %s -> %s", os.date("[%m-%d %H:%M:%S]"), prev, ver)) end
-        local wf = io.open(vpath, "w"); if wf then wf:write(ver, "\n"); wf:close() end
+        local vt = vpath .. ".tmp"
+        local wf = io.open(vt, "w")
+        local okw = wf and wf:write(ver .. "\n")
+        local okc = wf and wf:close()
+        if not (okw and okc and os.rename(vt, vpath)) then guard(os.remove, vt) end
         log_append("=== 开关：设置→测试管理→前端日志级别。调试=全流程；正常=里程碑+警告；警告=仅失败")
         log_append("=== 页脚排查：grep footer_title / footer_page / footer_refresh / page_turn / footer_gate")
     end)

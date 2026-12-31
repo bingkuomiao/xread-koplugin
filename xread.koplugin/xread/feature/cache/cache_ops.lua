@@ -170,11 +170,14 @@ function M.setup(env)
             local function writeProg(info, done)
                 local f = io.open(prog_file .. ".tmp", "w")
                 if not f then return end
-                f:write(string.format("cached=%d ok=%d fail=%d state=%s",
+                local okw = f:write(string.format("cached=%d ok=%d fail=%d state=%s",
                     info.cachedCount or 0, info.successCount or 0, info.failedCount or 0,
                     done and "end" or "run"))
-                f:close()
-                guard(os.rename, prog_file .. ".tmp", prog_file)
+                local okc = f:close()
+                local okr, moved = guard(function() return os.rename(prog_file .. ".tmp", prog_file) end)
+                if not (okw and okc and okr and moved) then
+                    guard(os.remove, prog_file .. ".tmp")
+                end
             end
             writeProg({}, false)
             local ok_fork, pid = guard(ffiutil.runInSubProcess, function()
@@ -190,17 +193,18 @@ function M.setup(env)
                     end)
                 end)
                 if not ok_req then
-                    local f = io.open(err_file, "w")
-                    if f then
-                        f:write(tostring(req_err))
-                        f:close()
-                    end
+                    local ep = err_file .. ".tmp"
+                    local f = io.open(ep, "w")
+                    local okw = f and f:write(tostring(req_err))
+                    local okc = f and f:close()
+                    if not (okw and okc and os.rename(ep, err_file)) then os.remove(ep) end
                 end
                 writeProg(last, true)
             end, false)
             if not (ok_fork and pid) then
                 Trapper:clear()
                 guard(os.remove, prog_file)
+                guard(os.remove, prog_file .. ".tmp")
                 release_book()
                 SHARED.services.feedback.showInfo(self, { title = _("缓存失败"), msg = _("当前环境不支持后台任务") })
                 return
@@ -211,6 +215,7 @@ function M.setup(env)
                 LC.add_cleanup(task_scope, function()
                     release_book()
                     guard(os.remove, err_file)
+                    guard(os.remove, err_file .. ".tmp")
                     guard(os.remove, prog_file .. ".tmp")
                 end)
             end
@@ -266,6 +271,12 @@ function M.setup(env)
             -- 轮询已结束：回收子进程。中止或超时时先杀掉，否则它还会在后台
             -- 按 SSE 继续把整本缓存完（可达数小时），用户却以为已经取消了。
             reapSubProcess(pid, user_aborted or timed_out or not progress_ok)
+            local err_text
+            local ef = io.open(err_file, "r")
+            if ef then
+                err_text = ef:read("*a")
+                ef:close()
+            end
             close_task()
             release_book()
             if not progress_ok then
@@ -280,12 +291,6 @@ function M.setup(env)
                 guard(os.remove, err_file)
                 MessageBox.toast(_("已取消缓存"), 2)
                 return
-            end
-            local err_text
-            local ef = io.open(err_file, "r")
-            if ef then
-                err_text = ef:read("*a")
-                ef:close()
             end
             guard(os.remove, prog_file)
             guard(os.remove, err_file)

@@ -244,8 +244,11 @@ local function icon_flush_pending()
     local pending = icon_pending
     icon_pending = {}
     for cp, data in pairs(pending) do
-        local f = io.open(cp, "wb")
-        if f then f:write(data); f:close() end
+        local tmp = cp .. ".tmp"
+        local f = io.open(tmp, "wb")
+        local okw = f and f:write(data)
+        local okc = f and f:close()
+        if not (okw and okc and os.rename(tmp, cp)) then Safe.probe(os.remove, tmp) end
     end
 end
 local function icon_cache_save(path, size, bb)

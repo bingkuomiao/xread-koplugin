@@ -125,8 +125,7 @@ local function packageRelPath(path)
     return safeRelPath(p)
 end
 local function copyFile(src, dst)
-    local rf = io.open(src, "rb")
-    if not rf then return false end
+    local rf = io.open(src, "rb"); if not rf then return false end
     local data = rf:read("*a")
     rf:close()
     if not data then return false end
@@ -135,8 +134,9 @@ local function copyFile(src, dst)
     local wf = io.open(dst, "wb")
     if not wf then return false end
     local okw = wf:write(data)
-    wf:close()
-    return okw ~= nil
+    local okc = wf:close()
+    if not okw or not okc then os.remove(dst); return false end
+    return true
 end
 local function atomicReplace(tmp, target)
     if os.rename(tmp, target) then return true end

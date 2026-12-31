@@ -27,12 +27,12 @@ local function reapSubProcessAsync(pid, tries, kill_first)
         Err.safe("misc", "main.subproc.kill", nil, ffiutil.terminateSubProcess, pid)
     end
     tries = (tries or 0) + 1
-    local ok, done = Err.safe("misc", "main.subproc.done", nil, ffiutil.isSubProcessDone, pid)
+    local ok, done = Err.safe("misc", "main.subproc.done", nil, ffiutil.isSubProcessDone, pid, false)
     if ok and done then return end
     if tries > 20 then
         Err.safe("misc", "main.subproc.kill3", nil, ffiutil.terminateSubProcess, pid)
         Timer.fire("reap", 0.5, function()
-            Err.safe("misc", "main.subproc.reap_final", nil, ffiutil.isSubProcessDone, pid)
+            Err.safe("misc", "main.subproc.reap_final", nil, ffiutil.isSubProcessDone, pid, true)
         end, Timer.app_scope())
         return
     end

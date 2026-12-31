@@ -59,8 +59,12 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
             return cc:storeFromData(book, data, max_w, max_h)
         end)
         if ok_store and p then
-            local rf = io.open(res_path, "w")
-            if rf then rf:write(p); rf:close() end
+            local rf = io.open(res_path .. ".tmp", "w")
+            local okw = rf and rf:write(p)
+            local okc = rf and rf:close()
+            if not (okw and okc and os.rename(res_path .. ".tmp", res_path)) then
+                Safe.safe(os.remove, res_path .. ".tmp")
+            end
         else
             cc:writeRawError(book, tostring(perr or p or "decode failed"), max_w, max_h)
         end
@@ -74,6 +78,18 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
     self._cover_pids = self._cover_pids or {}
     self._cover_pids[pid] = true
     local track_entry = SHARED.services.subproc.track(pid, res_path, Timer.app_scope())
+    local LC = package.loaded["xread.core.lifecycle"]
+    local scope = Timer.app_scope()
+    local inflight_entry
+    if LC and type(LC.add_cleanup) == "function" and scope and scope.alive then
+        inflight_entry = LC.add_cleanup(scope, function()
+            self._cover_inflight[key] = nil
+            if self._cover_pids then self._cover_pids[pid] = nil end
+            Safe.safe(os.remove, res_path)
+            Safe.safe(os.remove, res_path .. ".tmp")
+            Safe.safe(os.remove, cc:rawErrPath(book, max_w, max_h) .. ".tmp")
+        end)
+    end
     local started = os.time()
     Poll.every(0.1, function()
         local finished = ffiutil.isSubProcessDone(pid, false)
@@ -84,21 +100,27 @@ function api._fetchCoverAsync(self, book, max_w, max_h, callback)
             Safe.safe(function() ffiutil.isSubProcessDone(pid, true) end)
         end
         if track_entry then
-            local LC = package.loaded["xread.core.lifecycle"]
             if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(track_entry) end
             track_entry = nil
+        end
+        if inflight_entry then
+            if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(inflight_entry) end
+            inflight_entry = nil
         end
         self._cover_inflight[key] = nil
         if self._cover_pids then self._cover_pids[pid] = nil end
         if timed_out then
             cc:markFailed(book, max_w, max_h, "timeout")
             Safe.safe(os.remove, res_path)
+            Safe.safe(os.remove, res_path .. ".tmp")
+            Safe.safe(os.remove, cc:rawErrPath(book, max_w, max_h) .. ".tmp")
             if callback then callback(nil) end
             return false
         end
         local p = nil
         local rf = io.open(res_path, "r")
         if rf then p = rf:read("*a"); rf:close(); Safe.safe(os.remove, res_path) end
+        Safe.safe(os.remove, res_path .. ".tmp")
         if p and p ~= "" then
             Safe.safe(function() cc.cover_index:invalidate() end)
             if callback then callback(p) end

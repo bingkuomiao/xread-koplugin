@@ -198,7 +198,10 @@ local function stopBg(reason)
     if job.proc_pid then
         Safe.safe(reapSubProcess, job.proc_pid, true)
     end
-    if job.progress_file then Safe.probe(os.remove, job.progress_file) end
+    if job.progress_file then
+        Safe.probe(os.remove, job.progress_file)
+        Safe.probe(os.remove, job.progress_file .. ".tmp")
+    end
     -- 注意：进度只按“用户实际打开的章”保存（openAtChapter 里写过一次），
     -- 这里不能写 end_index，否则只是后台多缓存了几章，进度就会被推到很后面。
     logger.info("xread bg cache stop:", tostring(reason or ""),
@@ -210,11 +213,11 @@ local function spawnWorker(job)
     -- 先写一版基线进度，避免子进程首章完成前主进程读到旧/空文件
     do
         local f = io.open(prog_file .. ".tmp", "w")
-        if f then
-            f:write(string.format("next=%d ok=%d fail=%d end_index=%d",
-                job.next, job.ok or 0, job.failed or 0, job.end_index or 0))
-            f:close()
-            os.rename(prog_file .. ".tmp", prog_file)
+        local okw = f and f:write(string.format("next=%d ok=%d fail=%d end_index=%d",
+            job.next, job.ok or 0, job.failed or 0, job.end_index or 0))
+        local okc = f and f:close()
+        if not (okw and okc and os.rename(prog_file .. ".tmp", prog_file)) then
+            Safe.probe(os.remove, prog_file .. ".tmp")
         end
     end
     job.progress_file = prog_file
@@ -224,10 +227,12 @@ local function spawnWorker(job)
         local function writeProg(next_i, done)
             local f = io.open(prog_file .. ".tmp", "w")
             if not f then return end
-            f:write(string.format("next=%d ok=%d fail=%d end_index=%d %s",
+            local okw = f:write(string.format("next=%d ok=%d fail=%d end_index=%d %s",
                 next_i, n_ok, n_fail, end_i, done and "DONE" or ""))
-            f:close()
-            os.rename(prog_file .. ".tmp", prog_file)
+            local okc = f:close()
+            if not (okw and okc and os.rename(prog_file .. ".tmp", prog_file)) then
+                Safe.probe(os.remove, prog_file .. ".tmp")
+            end
         end
         local i = job.next
         while i <= job.last do
@@ -377,7 +382,7 @@ bgStep = function()
         stopBg("done")
         return
     end
-    if ffiutil.isSubProcessDone(job.proc_pid) then
+    if ffiutil.isSubProcessDone(job.proc_pid, false) then
         job.restarts = (job.restarts or 0) + 1
         if job.restarts > 2 then
             stopBg("worker died")

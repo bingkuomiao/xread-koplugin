@@ -11,14 +11,21 @@ function M.setup(XRead, env, deps)
     local T = deps.T
     local _ = deps._
     local function wallpaperResultPath()
-        local dir = os.getenv("TMPDIR")
-        if not dir or dir == "" then dir = "/tmp" end
-        return string.format("%s/xread_wallpaper_sync_%d.json", dir, os.time())
+        return Subproc.tmpPath("wallpaper_sync", "json")
+    end
+    local function writeAtomicFixed(path, text)
+        local tmp = path .. ".tmp"
+        local f = io.open(tmp, "w")
+        local okw = f and f:write(tostring(text or ""))
+        local okc = f and f:close()
+        if okw and okc and os.rename(tmp, path) then return true end
+        guard(os.remove, tmp)
+        return false
     end
     local function childSyncWallpapers(plugin, progress_path, result_path)
         local function on_progress(done, total, name)
             local n = tostring(name or ""):match("[^/\\]+$") or tostring(name or "")
-            Subproc.writeAtomic(progress_path,
+            writeAtomicFixed(progress_path,
                 tostring(done) .. "\t" .. tostring(total) .. "\t" .. n)
         end
         local ok, res, res_err = guard(function()
@@ -37,7 +44,7 @@ function M.setup(XRead, env, deps)
             payload = { ok = false, err = tostring(res_err or res or "同步失败") }
         end
         local ok_enc, text = guard(function() return json_update.encode(payload) end)
-        Subproc.writeAtomic(result_path, (ok_enc and type(text) == "string")
+        writeAtomicFixed(result_path, (ok_enc and type(text) == "string")
             and text or '{"ok":false,"err":"结果编码失败"}')
     end
     function api.syncWallpapers(self)
@@ -85,12 +92,18 @@ function M.setup(XRead, env, deps)
             }
             if pid then
                 local last_paint = 0
+                local function cleanTemp()
+                    guard(os.remove, progress_path)
+                    guard(os.remove, progress_path .. ".tmp")
+                    guard(os.remove, result_path .. ".tmp")
+                end
                 if task_scope and LC then
-                    LC.add_cleanup(task_scope, function() guard(os.remove, progress_path) end)
+                    LC.add_cleanup(task_scope, cleanTemp)
                 end
                 Subproc.watch(pid, {
                     scope = task_scope,
                     path = result_path, interval = .15, first = .1, timeout = 300,
+                    extra_paths = { progress_path, progress_path .. ".tmp", result_path .. ".tmp" },
                     exit_reason = "同步进程异常退出", timeout_reason = "同步超时",
                     on_poll = function()
                         local text = Subproc.read(progress_path)
@@ -105,7 +118,7 @@ function M.setup(XRead, env, deps)
                         return true
                     end,
                     on_result = function(text)
-                        guard(os.remove, progress_path)
+                        cleanTemp()
                         local ok_dec, data = guard(function() return json_update.decode(text) end)
                         if ok_dec and type(data) == "table" and data.ok then
                             finish(true, data)
@@ -115,7 +128,7 @@ function M.setup(XRead, env, deps)
                         end
                     end,
                     on_fail = function(reason)
-                        guard(os.remove, progress_path)
+                        cleanTemp()
                         finish(false, { err = reason })
                     end,
                 })

@@ -100,11 +100,11 @@ local function cancelComicPrefetch(reason)
         local tries = 0
         local function reap()
             tries = tries + 1
-            local ok, done = guard(ffiutil.isSubProcessDone, pid)
+            local ok, done = guard(ffiutil.isSubProcessDone, pid, false)
             if ok and done then return end
             if tries > 10 then
                 guard(ffiutil.terminateSubProcess, pid)
-                guard(ffiutil.isSubProcessDone, pid)
+                guard(ffiutil.isSubProcessDone, pid, true)
                 return
             end
             Timer.fire("cache.comic", 0.4, reap, Timer.book_scope())
@@ -259,9 +259,23 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
         end
         job.pid, job.part = pid, path .. ".part"
         job._track_entry = SHARED.services.subproc.track(pid, job.part, job.scope)
+        local started = os.time()
         job._poll_stop = Poll.every(0.8, function()
             if job.cancelled or SHARED.tasks:get("_comic_job") ~= job then return false end
-            if not ffiutil.isSubProcessDone(pid, false) then return true end
+            local finished = ffiutil.isSubProcessDone(pid, false)
+            if not finished and os.time() - started >= 180 then
+                guard(ffiutil.terminateSubProcess, pid)
+                guard(ffiutil.isSubProcessDone, pid, true)
+                detachTrackEntry(job)
+                local tmp0 = job.part or (path .. ".part")
+                guard(os.remove, tmp0)
+                guard(os.remove, tmp0 .. ".txt")
+                job.pid, job.part, job._poll_stop = nil, nil, nil
+                Plog.dlogw("comic_prefetch", "timeout i=%d wait=%ds", target, os.time() - started)
+                pump()
+                return false
+            end
+            if not finished then return true end
             detachTrackEntry(job)
             job.pid = nil
             local tmp = path .. ".part"
@@ -276,7 +290,6 @@ function api.prefetchChapters(self, book, chapters, from_index, count)
             end
             guard(os.remove, path .. ".part.txt")
             if ComicCache.packOk(tmp) then
-                if lfs.attributes(path, "mode") == "file" then guard(os.remove, path) end
                 if os.rename(tmp, path) then
                     local full = expect > 0 and okn >= expect and fail == 0
                     if full then

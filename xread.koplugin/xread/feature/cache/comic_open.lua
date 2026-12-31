@@ -509,9 +509,8 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                     if lfs.attributes(part, "mode") == "file" then
                         local stale = part .. ".stale"
                         guard(os.remove, stale)
-                        if guard(os.rename, part, stale) then
-                            Plog.dlogw("comic_open", "part_isolated path=%s", stale)
-                        end
+                        local okr, moved = guard(function() return os.rename(part, stale) end)
+                        if okr and moved then Plog.dlogw("comic_open", "part_isolated path=%s", stale) end
                     end
                     fallbackSync(true)
                     return false
@@ -598,7 +597,7 @@ SHARED.session:set("txt_path", path); SHARED.session:set("txt_size", fileSize(pa
                             if still then guard(function() ffiutil.terminateSubProcess(inflight.pid, false) end) end; guard(function() LocalUtil.reapSubProcessAsync(inflight.pid, 1) end)
                             local ft = inflight.track; if ft then local LC = SHARED.services.lifecycle; if LC and type(LC.remove_cleanup) == "function" then LC.remove_cleanup(ft) end; ft.done = true; inflight.track = nil end
                             if SHARED.tasks:get("_comic_open_fork") and SHARED.tasks:get("_comic_open_fork").pid == inflight.pid then SHARED.tasks:set("comic_prefetch", "_comic_open_fork", nil) end
-                            local part = path .. ".part"; if lfs.attributes(part, "mode") == "file" then local stale = part .. ".stale"; guard(os.remove, stale); if guard(os.rename, part, stale) then Plog.dlogw("comic_open", "part_isolated path=%s", stale) end end
+                            local part = path .. ".part"; if lfs.attributes(part, "mode") == "file" then local stale = part .. ".stale"; guard(os.remove, stale); local okr, moved = guard(function() return os.rename(part, stale) end); if okr and moved then Plog.dlogw("comic_open", "part_isolated path=%s", stale) end end
                             Plog.dlogw("comic_open", "join_failed index=%d wait=%ds alive=%s", start_index, os.time() - join_started, tostring(still)); startAsyncPack(quickPackOpts(), true); return false
                         end
                         return true

@@ -369,16 +369,21 @@ function CoverCache:rawErrPath(book, max_w, max_h)
     return self.dir .. "/.rawerr_" .. self:keyFor(book, max_w, max_h)
 end
 function CoverCache:writeRawError(book, err, max_w, max_h)
-    local f = io.open(self:rawErrPath(book, max_w, max_h), "w")
-    if f then f:write(tostring(err or "")); f:close() end
+    local p = self:rawErrPath(book, max_w, max_h)
+    local tmp = p .. ".tmp"
+    local f = io.open(tmp, "w")
+    local okw = f and f:write(tostring(err or ""))
+    local okc = f and f:close()
+    if not (okw and okc and os.rename(tmp, p)) then Safe.probe(os.remove, tmp) end
 end
 function CoverCache:readRawError(book, max_w, max_h)
     local p = self:rawErrPath(book, max_w, max_h)
     local f = io.open(p, "r")
-    if not f then return nil end
+    if not f then Safe.probe(os.remove, p .. ".tmp") return nil end
     local s = f:read("*a")
     f:close()
     Safe.probe(os.remove, p)
+    Safe.probe(os.remove, p .. ".tmp")
     return s
 end
 -- 失败负缓存：后端对部分书源原样透传 AVIF（KOReader 没有 libavif，永远解不了）、 或书源本身 404。这类书此前每 2 分钟重试一次，一本 170KB 的图反复拉， 低端机上是纯浪费。按失败原因分两档：确定性失败（格式不支持 / 404）30 分钟 不再试；临时失败（超时、断网）3 分钟后重试。
