@@ -37,6 +37,17 @@ function methods.install(env, api)
         UpdateJobs.cancelAboutFetch(self)
         self._about_panel_loading = true
         self._about_panel_edge = edge_panel == true
+        local LC, app_scope = SHARED.services.lifecycle, Timer.app_scope()
+        if LC and app_scope and type(LC.add_cleanup) == "function" then
+            self._about_cleanup_entry = LC.add_cleanup(app_scope, function()
+                self._about_cleanup_entry = nil; UpdateJobs.cancelAboutFetch(self)
+                local panel = self._about_panel; self._about_panel, self._about_server_row = nil, nil
+                if panel and panel.dialog then
+                    if self._more_panel_view == panel.dialog then self._more_panel_view = nil end
+                    if not panel.dialog._miu_closed and UIManager:isWidgetShown(panel.dialog) then guard(function() Repaint.close(panel.dialog) end) end
+                end
+            end)
+        end
         Timer.after("menu.update.about_loading", 20, function() self._about_panel_loading = false end, Timer.app_scope())
         local updater = Updater:new{ client = self.client, net = Net }
         local plugin_v = updater:getLocalVersion() or _("未知")

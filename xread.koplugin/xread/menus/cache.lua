@@ -398,10 +398,16 @@ function M.setup(env)
             Safe.safe(function()
                 ProgressToast.show(T(_("正在清理%1…"), clear_label), { title = _("清理缓存"), activity = _("清理中"), buttons = true, only_cancel = true })
             end)
-            local task, finished = nil, false
+            local task, finished, cleanup_entry = nil, false, nil
+            local scope, LC = Timer.app_scope(), SHARED.services.lifecycle
+            local function detach_cleanup()
+                if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then Safe.safe(LC.remove_cleanup, cleanup_entry) end
+                cleanup_entry = nil
+            end
             local function finish(ok, freed, err)
                 if finished then return end
                 finished = true
+                detach_cleanup()
                 Safe.safe(function() ProgressToast.close() end)
                 if not ok then
                     if err and err ~= "已取消" then MessageBox.toast(T(_("清理%1失败：%2"), clear_label, tostring(err)), 2.5) end
@@ -421,10 +427,19 @@ function M.setup(env)
                     string.format("%.1f MB", freed / 1048576)), 3)
                 refreshUsageAsync()
             end
+            if LC and scope and type(LC.add_cleanup) == "function" then
+                cleanup_entry = LC.add_cleanup(scope, function()
+                    cleanup_entry = nil
+                    if finished then return end
+                    finished = true
+                    if task and type(task.cancel) == "function" then Safe.safe(task.cancel) end
+                    Safe.safe(function() ProgressToast.close() end)
+                end)
+            end
             local ok_task, t = SHARED.services.backend.clientTask(self, "cache.clear",
                 function() return { freed = clear_fn() } end,
                 function(ok, data, err) finish(ok, data and data.freed, err) end,
-                { timeout = 60, rollout = "cache", scope = Timer.app_scope() })
+                { timeout = 60, rollout = "cache", scope = scope })
             task = t
             if not ok_task then finish(false, 0, "后台任务不可用") return end
             Poll.every(0.15, function()
@@ -435,7 +450,7 @@ function M.setup(env)
                     return false
                 end
                 return true
-            end, nil, Timer.app_scope())
+            end, nil, scope)
         end
         requestClear = function(clear_fn, clear_label)
             pending_clear_action = function() runClear(clear_fn, clear_label) end

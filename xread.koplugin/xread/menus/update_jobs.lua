@@ -14,6 +14,10 @@ function M.setup(deps)
     end
     function api.resultPath() return result_path() end
     function api.cancelAboutFetch(self)
+        local ce = self._about_cleanup_entry; self._about_cleanup_entry = nil
+        local LC = package.loaded["xread.core.lifecycle"]
+        if ce and LC and type(LC.remove_cleanup) == "function" then D.guard(function() LC.remove_cleanup(ce) end) end
+        self._about_panel_loading = false
         self._about_fetch_token = (tonumber(self._about_fetch_token) or 0) + 1
         D.Timer.cancel("menu.update.about_fetch"); D.Timer.cancel("menu.update.about_slow_hint")
         local req = self._about_fetch_req; self._about_fetch_req = nil

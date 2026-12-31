@@ -375,3 +375,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 380_08158_dark_row_toolbar_refresh | 0.8.158 选中行黑底白字与工具栏/更多面板非闪刷新 | 静态+luajit | 目录管理/翻页管理选中项改黑底白字（含初始态与按压态）；工具栏取消 fast(DU) 首帧与 0.45s 二次精修，改单次非闪 [ui] 区域上屏；点击更多冻结切页一次区域刷新打开半屏面板，半屏更多面板走非闪 [ui] | <5s |
 | 381_08160_review_fixes_round8 | 0.8.160 审查建议修复第八轮 | 静态 | 更新安装兜底同步分支异常走 finish_fail 恢复更新安装状态；简介补全子进程 fork 失败回滚 TRIED；开机界面管理弹窗关闭后不再刷新旧弹窗 | <5s |
 | 382_08161_review_fixes_round9 | 0.8.161 审查建议修复第九轮 | 静态 | 异步 HTTP cleanup 正确注册与摘除；壁纸同步/更新安装 scope 关闭时复位进行中状态并收口提示；首页原始封面 .bb8 原子写；util close 校验与 move_file_safe 校验失败恢复源文件；漫画预取统计 .part.txt 原子写及 .tmp 清理 | <5s |
+| 383_08162_review_fixes_round10 | 0.8.162 审查建议修复第十轮 | 静态 | 检查更新 app scope 关闭时复位 _update_checking/锁并关闭检查弹窗；关于本机面板 loading/fetch/弹窗与 cleanup 摘除；缓存清理 app scope 关闭时取消任务并关闭进度提示 | <5s |

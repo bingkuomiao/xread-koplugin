@@ -228,11 +228,19 @@ install_apply = function(XRead, env, api)
             Timer.next_tick(function() guard(function() SHARED.services.update.confirmUpdate(self) end) end, Timer.app_scope()); return
         end
         self._update_check_attempt = (self._update_check_attempt or 0) + 1
-        local attempt, lock_key = self._update_check_attempt
+        local attempt, lock_key, cleanup_entry = self._update_check_attempt, nil, nil
         self._update_checking = true
+        local function detach_cleanup()
+            if cleanup_entry then
+                local LC = SHARED.services.lifecycle
+                if LC and type(LC.remove_cleanup) == "function" then guard(function() LC.remove_cleanup(cleanup_entry) end) end
+                cleanup_entry = nil
+            end
+        end
         local function done()
             if self._update_check_attempt ~= attempt then return end
             self._update_checking = false
+            detach_cleanup()
             if lock_key then Timer.cancel(lock_key); lock_key = nil end
         end
         lock_key = Timer.after("menu.update.interactive_lock", 40, done, Timer.app_scope())
@@ -327,8 +335,23 @@ install_apply = function(XRead, env, api)
             on_close = function() clear_box_ref(); done() end,
         }
         self._update_check_box = box
+        local LC = SHARED.services.lifecycle
+        local app_scope = Timer.app_scope()
+        if LC and app_scope and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(app_scope, function()
+                cleanup_entry = nil
+                self._update_check_attempt = attempt + 1
+                cancelled = true
+                self._update_checking = false
+                if lock_key then Timer.cancel(lock_key); lock_key = nil end
+                if box_alive() then guard(function() box:close() end) end
+                if self._update_check_box == box then self._update_check_box = nil end
+                if self._update_confirm_box == box then self._update_confirm_box = nil end
+            end)
+        end
         local accepted = SHARED.services.backend.withBackend(self, function()
-            if not UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope()) then
+            if cancelled or self._update_check_attempt ~= attempt then return end
+            if not UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, app_scope) then
                 done()
                 fail_with("检查更新不可用")
             end
