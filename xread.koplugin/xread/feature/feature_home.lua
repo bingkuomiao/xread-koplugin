@@ -340,6 +340,10 @@ function M.setup(env)
             Safe.safe(function() ProgressToast.close_if("home_add") end)
             if not alive() then return end
             if not ok_save then return SHARED.services.feedback.showInfo(self, _("加入书架失败") .. (save_err and ("：" .. tostring(save_err)) or "")) end
+            local cache_ops = SHARED.services.cache_ops
+            if cache_ops and type(cache_ops.clearBookRemovedState) == "function" then
+                Safe.safe(function() cache_ops.clearBookRemovedState(self, r) end)
+            end
             Safe.safe(function() self.meta_cache:clearShelf() end)
             fetchShelfAsync(self, function(ok_shelf, books)
                 if not alive() then return end
