@@ -132,6 +132,37 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     end
     return nil
 end
+-- 打开书即置顶本地书架（不依赖进度更新）：空目录/占位页不会走 updateShelfProgress，
+-- 但首页 hero 已显示该书；这里同步书架顺序并标记 dirty，保证 hero 与书架首项一致。
+function MetaCache:touchShelfBook(book_or_url)
+    local want = type(book_or_url) == "table"
+        and tostring(book_or_url.bookUrl or book_or_url.name or "")
+        or tostring(book_or_url or "")
+    if want == "" then return nil end
+    local d = readJson(self:shelfPath())
+    if not d or type(d.books) ~= "table" then return nil end
+    local hit_pos = nil
+    for i, b in ipairs(d.books) do
+        if type(b) == "table" and tostring(b.bookUrl or b.name or "") == want then
+            hit_pos = i
+            break
+        end
+    end
+    if not hit_pos then return nil end
+    local was_dirty = d.order_dirty == true
+    local moved = hit_pos > 1
+    if not (moved or was_dirty) then return true end
+    if moved then
+        table.insert(d.books, 1, table.remove(d.books, hit_pos))
+        d.order_dirty = true
+        d.order_dirty_at = os.time()
+    end
+    d.time = os.time()
+    self._shelf_memo = nil
+    local ok = writeJson(self:shelfPath(), d)
+    if ok then self:notifyOrderDirty() end
+    return ok
+end
 function MetaCache:applyServerProgress(book_url, p)
     if type(p) ~= "table" then return nil end
     local d = readJson(self:shelfPath())
@@ -190,7 +221,7 @@ function MetaCache:replaceShelfBook(old_url, nb)
     local want = tostring(old_url or "")
     for _i, b in ipairs(d.books) do
         if tostring(b.bookUrl or "") == want then
-            for _, k in ipairs({ "bookUrl", "origin", "name", "author", "tocUrl", "coverUrl", "intro", "kind" }) do
+            for _, k in ipairs({ "bookUrl", "origin", "originName", "name", "author", "tocUrl", "coverUrl", "intro", "kind" }) do
                 if nb[k] ~= nil and nb[k] ~= "" then b[k] = nb[k] end
             end
             d.time = os.time()

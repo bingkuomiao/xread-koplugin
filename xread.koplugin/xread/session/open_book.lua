@@ -209,6 +209,62 @@ api._finishOpenAttempt = function(self)
     guard(function() ProgressToast.close_if("open_book") end)
     guard(function() ProgressToast.close_if("chapter_switch") end)
 end; api._abortOpenAttempt = function(self) if self._opening_book then api._cancelOpenBook(self) else api._finishOpenAttempt(self) end end
+-- 部分老书源目录为空（源站失效），同一站点可能有可用的新版源：按同域筛选启用文字源逐个回退。
+local function _base_domain(u)
+    local s = tostring(u or "")
+    local host = s:match("^[%a][%w+.-]*://([^/?#]+)") or s:match("^([^/?#]+)") or ""
+    host = host:gsub("^[^@]*@", ""):gsub(":%d+$", ""):lower()
+    local parts = {}
+    for p in host:gmatch("[^%.]+") do parts[#parts + 1] = p end
+    if #parts <= 2 then return host end
+    return parts[#parts - 1] .. "." .. parts[#parts]
+end
+local function _alt_source_candidates(client, book, origin)
+    local want = _base_domain(book and (book.bookUrl or book.origin))
+    if want == "" or type(client.getBookSources) ~= "function" then return {} end
+    local ok_s, sources = Err.probe("misc", "open_book.get_sources", function()
+        return client:getBookSources()
+    end)
+    if not (ok_s and type(sources) == "table") then return {} end
+    local cands, seen = {}, {}
+    for idx, s in ipairs(sources) do
+        if type(s) == "table" and s.enabled ~= false and (s.bookSourceType == nil or tonumber(s.bookSourceType) == 0 or s.bookSourceType == "0") then
+            local su = tostring(s.bookSourceUrl or "")
+            local name = tostring(s.bookSourceName or s.name or "")
+            if su ~= "" and su ~= tostring(origin or "") and _base_domain(su) == want and not seen[su] then
+                seen[su] = true
+                local score = 0
+                if name:lower():find("api", 1, true) then score = score + 3 end
+                if su:sub(-1) == "/" then score = score + 1 end
+                cands[#cands + 1] = { url = su, name = name, score = score, idx = idx }
+            end
+        end
+    end
+    table.sort(cands, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        return a.idx < b.idx
+    end)
+    return cands
+end
+local function _fetch_alt_chapter_list(client, book, origin)
+    local cands = _alt_source_candidates(client, book, origin)
+    for i = 1, math.min(#cands, 6) do
+        local c = cands[i]
+        local fb = {}
+        for k, v in pairs(book) do fb[k] = v end
+        fb.origin = c.url
+        fb.bookSourceUrl = c.url
+        if c.name ~= "" then fb.originName = c.name end
+        local ok_l, list = Err.probe("misc", "open_book.get_chapters_alt", function()
+            return client:getChapterList(fb)
+        end)
+        if ok_l and type(list) == "table" and #list > 0 then
+            Plog.dlog("open_book", "chapters_alt source=%s n=%d", c.url, #list)
+            return list, c.url, c.name
+        end
+    end
+    return nil
+end
 api._fetchChapterListAsync = function(self, book, cb)
     local L = D.Lifecycle
     local scope = L.current("book") or L.acquire("book", "book")
@@ -218,7 +274,19 @@ api._fetchChapterListAsync = function(self, book, cb)
         local ok, list = Err.probe("misc", "open_book.get_chapters", function()
             return client:getChapterList(book)
         end)
-        if ok and type(list) == "table" and #list > 0 then
+        if not (ok and type(list) == "table" and #list > 0) then
+            local alt_list, alt_src, alt_name = _fetch_alt_chapter_list(client, book, book and book.origin)
+            if alt_list then
+                list = alt_list
+                guard(function()
+                    cache:replaceShelfBook(book.bookUrl or book.name, {
+                        origin = alt_src,
+                        originName = alt_name or "",
+                    })
+                end)
+            end
+        end
+        if type(list) == "table" and #list > 0 then
             guard(function() cache:putChapters(book, list) end)
         end
     end, false)
@@ -272,6 +340,35 @@ api._settlePreviousBook = function(self, book)
     guard(function() SHARED.services.book_settings.uploadProgressOnExit(self) end)
     if rc and rc.releaseReadingState then guard(function() rc.releaseReadingState(self, "switch_book", true) end) end
 end
+api._adoptAltSource = function(self, book, scope)
+    if not (book and book.bookUrl) then return nil end
+    local shelf = self.meta_cache and self.meta_cache:getShelf(nil)
+    local entry
+    for _i, b in ipairs(shelf or {}) do
+        if type(b) == "table" and tostring(b.bookUrl or "") == tostring(book.bookUrl) then entry = b break end
+    end
+    if not entry then return nil end
+    local cur = tostring(entry.origin or "")
+    if cur == "" then return nil end
+    local changed = cur ~= tostring(book.origin or "")
+    if not changed then return nil end
+    book.origin = cur
+    if tostring(entry.originName or "") ~= "" then book.originName = entry.originName end
+    book._xread_source_fallback = true
+    Plog.dlog("open_book", "source_adopt origin=%s name=%s", cur, tostring(book.name))
+    local backend = SHARED.services.backend
+    if backend and type(backend.clientTask) == "function" then
+        local url = tostring(book.bookUrl)
+        guard(function()
+            backend.clientTask(self, "open_book.set_source", function(c)
+                return c:setBookSource(url, url, cur)
+            end, function(ok, _data, err)
+                if not ok then Plog.dlogw("open_book", "source_sync_fail err=%s", tostring(err)) end
+            end, { timeout = 12, rollout = "open_book", scope = scope or Timer.app_scope() })
+        end)
+    end
+    return cur
+end
 api.openBook = function(self, book, opts)
     local explicit = tonumber(opts and opts.index)
     if explicit and explicit < 1 then explicit = nil end
@@ -318,6 +415,12 @@ api.openBook = function(self, book, opts)
     if tostring(SHARED.services.settings_log.getSetting(self, "last_book_url") or "") ~= self._last_open_book_url then
         SHARED.services.settings_log.saveSetting(self, "last_book_url", self._last_open_book_url)
     end
+    -- 打开即置顶本地书架：空目录/占位页不更新进度，否则 hero 已换书而书架顺序不动。
+    guard(function()
+        if self.meta_cache.touchShelfBook then
+            self.meta_cache:touchShelfBook(book.bookUrl or book.name)
+        end
+    end)
     local ttl = tonumber(SHARED.services.settings_log.getSetting(self, "catalog_ttl", "1800")) or 1800
     if self.meta_cache.dropStaleMismatchedChapters and self.meta_cache:dropStaleMismatchedChapters(book, ttl) then
         Plog.dlog("open_book", "drop_stale_mismatch name=%s", tostring(book and book.name))
@@ -475,7 +578,10 @@ api.openBook = function(self, book, opts)
         end
         api._fetchChapterListAsync(self, book, function(list)
             if self._open_generation ~= open_gen or not L.alive(scope) then return end
-            if list and #list > 0 then chapters = list end
+            if list and #list > 0 then
+                chapters = list
+                api._adoptAltSource(self, book, scope)
+            end
             SHARED.services.backend.runQuiet(self, function() openWith(list) end)
         end)
     end

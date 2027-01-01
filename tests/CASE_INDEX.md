@@ -400,3 +400,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 405_08185_review_fixes_round31 | 0.8.185 审查建议修复第三十一轮 | 静态+luajit | 缓存管理后台统计/漫画额度回收在 clientTask 被禁用、子进程不可用或子任务失败时退回同步计算与本地 trim，避免“正在统计…”永久停留及调低额度只提示不回收 | <5s |
 | 406_08186_review_fixes_round32 | 0.8.186 审查建议修复第三十二轮 | 静态+luajit | 本地书架删除 EPUB 仅在 os.remove 确认成功后才清理随书封面，删除失败时保留封面并提示失败；覆盖失败保留封面、成功同时删除 EPUB 与封面运行态回归 | <5s |
 | 407_08187_review_fixes_round33 | 0.8.187 审查建议修复第三十三轮 | 静态+luajit | 整书下载进度循环按 Err.safe 的 ok,value 契约解包，ProgressToast.update 返回 false 时真正中止并提示已取消下载，UI 异常时置 ui_dead 降级让出时间片，避免取消失效与每轮重复抛错 | <5s |
+| 408_08188_device_bugfix | 0.8.188 真机反馈三问题修复 | 静态+luajit | 删除后简介补全迟到回调校验书架与当前 hero 不回写、作者前缀去除；打开书即置顶本地书架、同域备用源回退并展开 @get 章节宏；服务端已不存在书删除/进度上报按幂等成功，不再恢复本地书架 | <5s |

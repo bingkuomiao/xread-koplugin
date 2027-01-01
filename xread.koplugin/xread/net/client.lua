@@ -172,19 +172,48 @@ function Client:getBookInfo(book, opts)
     if type(data) ~= "table" then return nil end
     return data
 end
+local function is_absent_shelf_msg(msg)
+    msg = tostring(msg or "")
+    return msg:find("书架书籍不存在", 1, true) ~= nil
+        or msg:find("书籍未加入书架", 1, true) ~= nil
+        or msg:find("书籍不存在", 1, true) ~= nil
+end
+local function expand_chapter_vars(list, book)
+    if type(list) ~= "table" then return list end
+    local vars, lower = {}, {}
+    local function scan(u)
+        for k, v in tostring(u or ""):gmatch("[?&]([%w_%-%.]+)=([^&#]+)") do
+            v = v:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+            if vars[k] == nil then vars[k] = v end
+            local lk = k:lower()
+            if lower[lk] == nil then lower[lk] = v end
+        end
+    end
+    scan(book and book.bookUrl); scan(book and book.tocUrl); scan(book and book.origin)
+    for _i, ch in ipairs(list) do
+        if type(ch) == "table" and type(ch.url) == "string" and ch.url:find("@get:", 1, true) then
+            ch.url = ch.url:gsub("@get:{(.-)}", function(k)
+                local v = lower[k:lower()] or vars[k]
+                if v == nil or v == "" then return "@get:{" .. k .. "}" end
+                return v
+            end)
+        end
+    end
+    return list
+end
 function Client:getChapterList(book, opts)
     opts = opts or {}
     local refresh = opts.refresh
     if refresh == nil then refresh = 0 end
     local timeout = tonumber(opts.timeout) or (refresh == 1 and 30 or 12)
-    local params = { refresh = refresh, url = book.bookUrl }
+    local params = { refresh = refresh, url = book.bookUrl, bookSourceUrl = book.origin }
     local ok_res, res, res_text = Safe.safe(function()
         return self:httpGet(self:apiUrl("getChapterList", params), { timeout = timeout })
     end)
     if not ok_res then
         ok_res, res, res_text = Safe.safe(function()
             return self:httpPost(self:apiUrl("getChapterList"), {
-                refresh = refresh, url = book.bookUrl,
+                refresh = refresh, url = book.bookUrl, bookSourceUrl = book.origin,
             }, { retry = true, timeout = timeout })
         end)
     end
@@ -193,7 +222,7 @@ function Client:getChapterList(book, opts)
             .. tostring(res_text or res), 0)
     end
     assert(res.isSuccess, "获取目录失败: " .. tostring(res.errorMsg))
-    return res.data or {}
+    return expand_chapter_vars(res.data or {}, book)
 end
 function Client:getBookContent(chapter, book)
     if type(chapter) ~= "table" then return nil end
@@ -241,8 +270,17 @@ function Client:saveBookProgress(book, index, opts)
     if not ok then
         error("网络错误：" .. tostring(raw or "无返回（超时或连接被拒）") .. " @/reader3/saveBookProgress", 0)
     end
-    if tonumber(code) ~= 200 then error(write_err(code, res, raw) .. " @/reader3/saveBookProgress", 0) end
+    if tonumber(code) ~= 200 then
+        local msg = type(res) == "table" and res.errorMsg or nil
+        if is_absent_shelf_msg(msg) or is_absent_shelf_msg(raw) then
+            return { isSuccess = true, accepted = false, deleted = true }
+        end
+        error(write_err(code, res, raw) .. " @/reader3/saveBookProgress", 0)
+    end
     if type(res) ~= "table" or res.isSuccess == false then
+        if type(res) == "table" and is_absent_shelf_msg(res.errorMsg) then
+            return { isSuccess = true, accepted = false, deleted = true }
+        end
         error("保存进度失败: " .. tostring(type(res) == "table" and res.errorMsg or "响应异常"), 0)
     end
     self:_captureShelfMeta(res.data, headers)
@@ -405,9 +443,18 @@ function Client:deleteBook(book)
     if not ok then
         error("网络错误：" .. tostring(raw or "无返回（超时或连接被拒）") .. " @/reader3/deleteBook", 0)
     end
-    if tonumber(code) ~= 200 then error(write_err(code, res, raw) .. " @/reader3/deleteBook", 0) end
+    if tonumber(code) ~= 200 then
+        local msg = type(res) == "table" and res.errorMsg or nil
+        if is_absent_shelf_msg(msg) or is_absent_shelf_msg(raw) then
+            logger.info("xread deleteBook idempotent absent code=" .. tostring(code) .. " book=" .. tostring(book.name or ""))
+            return true
+        end
+        error(write_err(code, res, raw) .. " @/reader3/deleteBook", 0)
+    end
     self:_captureShelfMeta(type(res) == "table" and res.data or nil, headers)
-    return type(res) == "table" and res.isSuccess == true
+    if type(res) == "table" and res.isSuccess == true then return res.data or true end
+    if type(res) == "table" and is_absent_shelf_msg(res.errorMsg) then return true end
+    error("删除失败: " .. tostring(type(res) == "table" and res.errorMsg or "响应异常") .. " @/reader3/deleteBook", 0)
 end
 function Client:deleteBooks(books)
     local list = {}

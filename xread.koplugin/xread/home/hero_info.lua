@@ -14,6 +14,34 @@ local guard = Err.scope("home", "home.hero").safe
 local M = {}
 local Perf = require("xread.core.perf")
 local Timer = require("xread.core.timer")
+-- 作者字段归一化：部分书源直接返回「作者：张军」「作者 · 张军」，前端再拼「作者 · 」会重复。
+local function clean_author(raw)
+    local a = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    a = a:gsub("^作者%s*:%s*", "")
+    a = a:gsub("^作者%s*：%s*", "")
+    a = a:gsub("^作者%s*·%s*", "")
+    a = a:gsub("^作者%s+", "")
+    return (a:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+local function hero_still_valid(self, hero_key)
+    if hero_key == "" then return false end
+    -- 本地书架已移除该书：迟到的简介补全不得把已删除的书刷回 hero。
+    local ok_shelf, shelf = Err.safe("misc", "home.hero.shelf", nil, function()
+        return self.meta_cache:getShelf(nil)
+    end)
+    if not ok_shelf or type(shelf) ~= "table" then return false end
+    local on_shelf = false
+    for _i, b in ipairs(shelf) do
+        if type(b) == "table" and tostring(b.bookUrl or "") == hero_key then on_shelf = true break end
+    end
+    if not on_shelf then return false end
+    local ok_view, hv = Err.safe("misc", "home.hero.view", nil, function()
+        return require("xread.home.home_view").current()
+    end)
+    if not ok_view or type(hv) ~= "table" or hv._miu_closed then return false end
+    local cur = type(hv.opts) == "table" and hv.opts.hero or nil
+    return type(cur) == "table" and tostring(cur.bookId or "") == hero_key
+end
 function M.build(self, hero_book, cover_paths, SHARED)
     local sp = Perf.seg("hero_parts")
     local hero = BookMap.toShelfBooks({ hero_book }, cover_paths)[1]
@@ -60,16 +88,23 @@ function M.build(self, hero_book, cover_paths, SHARED)
         -- 晚 0.2s 到完全看不出来，所以挪到上屏之后；补到后仍只刷这一张卡。
         local LC = package.loaded["xread.core.lifecycle"]
         local home_scope = LC and (LC.current("home") or LC.app())
+        local hero_key = tostring(hero_book.bookUrl or "")
         Timer.after(Timer.key_for(self, "home.intro_ensure"), 0.2, function()
             -- 绑定在 home scope：离开首页/关闭首页后本轮补全自动取消。
             local ok_ensure = BookIntro.ensure(self, hero_book, function(text)
                 if type(text) ~= "string" or text == "" then return end
+                if not hero_still_valid(self, hero_key) then
+                    if Autotest.enabled() then
+                        Autotest.logf("hero_intro_drop stale key=%s", hero_key)
+                    end
+                    return
+                end
                 if Autotest.enabled() then
                     Autotest.logf("hero_intro_filled len=%d", #text)
                 end
                 local ok_hero, hero2 = Err.safe("misc", "home.hero.intro", nil,
                     function() return M.build(self, hero_book, cover_paths, SHARED) end)
-                if ok_hero and type(hero2) == "table" then
+                if ok_hero and type(hero2) == "table" and hero_still_valid(self, hero_key) then
                     -- 0.6.287：这里原本直呼 MiuiHome 却没 require（home_view 反向 require 本模块，
                     -- 直接写在文件头会成环），改成按下即取。
                     guard(function()
@@ -85,7 +120,7 @@ function M.build(self, hero_book, cover_paths, SHARED)
     sp("ensure")
     -- 参考图的排法：作者、来源各占一行（来源换行，不和作者挤同一行），
     -- 然后是「最新 · 最新章节名」，再是进度，最后是章节规模。
-    local author = tostring(hero_book.author or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local author = clean_author(hero_book.author)
     local origin = tostring(hero_book.originName or ""):gsub("^%s+", ""):gsub("%s+$", "")
     -- 作者行带前缀「作者 · 」：和下面「最新 · 」「阅读至 」保持同一种写法，
     -- 否则一行光溜溜的人名读者还得自己猜是作者还是书源。
