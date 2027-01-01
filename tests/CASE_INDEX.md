@@ -382,3 +382,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 387_08166_review_fixes_round14 | 0.8.166 审查建议修复第十四轮 | 静态 | 本地书架 _whenReaderPainted 重试继续携带 expected 防旧文档误判提前关书架；openLocalBook 增加本地打开代次，旧 doOpen/after_open 延迟回调不再切换文档或误关新书架 | <5s |
 | 388_08168_review_fixes_round15 | 0.8.168 审查建议修复第十五轮 | 静态 | 切换书源确认回调 WallClock.next_tick 携带 app scope 防回调被静默丢弃；书架管理弹窗 closeDialog/markClosed/dialog_alive 收口，关闭/点外/返回后删除、移动分组、在途 toast 与重开弹窗不再作用于已关闭弹窗 | <5s |
 | 389_08169_review_fixes_round16 | 0.8.169 审查建议修复第十六轮 | 静态+luajit | 缓存选书预缓存/选书删除入口捕获当前 home/book 视图 scope；withBackend 探活、ensureLoginAsync 与 fetchShelfAsync 全程校验 scope 存活并透传 scope，离开首页/正文后不再弹旧书架菜单或错误提示 | <5s |
+| 390_08170_review_fixes_round17 | 0.8.170 审查建议修复第十七轮 | 静态+luajit | 确认移除书籍后的登录等待绑定 app scope 与 on_cancel 回滚，离开首页/正文不再静默取消等待导致本地书架缺失且不执行删除；删除失败提示只在来源视图仍存活时展示 | <5s |

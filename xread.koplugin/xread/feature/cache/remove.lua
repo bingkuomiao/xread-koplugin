@@ -44,6 +44,11 @@ function M.setup(env)
         end
         local LC = SHARED.services.lifecycle
         local app_scope = require("xread.core.timer").app_scope()
+        local origin_scope = LC and type(LC.current) == "function"
+            and (LC.current("home") or LC.current("book")) or nil
+        local function origin_alive()
+            return not origin_scope or not LC or type(LC.alive) ~= "function" or LC.alive(origin_scope)
+        end
         local settled, cleanup_entry = false, nil
         local function detach_cleanup()
             if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
@@ -70,7 +75,7 @@ function M.setup(env)
         SHARED.services.backend.ensureLoginAsync(self, function(ok_login, err_login)
             if settled then return end
             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then settled = true; detach_cleanup(); return end
-            if not ok_login then restore_once(); SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err_login or _("登录失败") }); return end
+            if not ok_login then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err_login or _("登录失败") }) end; return end
             local ok_task = SHARED.services.backend.clientTask(self, "cache.remove", function(c)
                 local del_ok = c:deleteBook(book)
                 if not del_ok then return { del_ok = false } end
@@ -81,7 +86,7 @@ function M.setup(env)
                 if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then settled = true; detach_cleanup(); return end
                 if type(data) ~= "table" and not ok then
                     restore_once()
-                    SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err or _("连接超时") })
+                    if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err or _("连接超时") }) end
                     return
                 end
                 data = type(data) == "table" and data or {}
@@ -89,7 +94,7 @@ function M.setup(env)
                     Autotest.logf("shelf_book_removed name=%s ok=%s", tostring(book.name or ""), tostring(data.del_ok == true))
                     Autotest.flush()
                 end
-                if not data.del_ok then restore_once(); SHARED.services.feedback.showInfo(self, _("移除失败")) return end
+                if not data.del_ok then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("移除失败")) end return end
                 settled = true
                 detach_cleanup()
                 Idle.schedule("cache.remove_local", function()
@@ -111,8 +116,8 @@ function M.setup(env)
                     guard(function() api._refreshShelvesAfterRemove(self, book, fresh) end)
                 end, { quiet = 1, max_wait = 6 })
             end, { timeout = 20, rollout = "remove", scope = app_scope or require("xread.core.timer").app_scope() })
-            if not ok_task then restore_once(); SHARED.services.feedback.showInfo(self, _("移除失败")) end
-        end)
+            if not ok_task then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("移除失败")) end end
+        end, { scope = app_scope, on_cancel = function() restore_once() end })
     end; XRead._doRemoveBook = _doRemoveBook
     function api._refreshShelvesAfterRemove(self, book, fresh_books)
         local books = fresh_books
