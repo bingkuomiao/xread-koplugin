@@ -32,12 +32,29 @@ function M.setup(env)
         if not (Context.current(self) and Context.current(self).document) then
             SHARED.services.reader_close.releaseReadingState(self, "open_home", true)
         end
+        local open_token = {}
+        self._home_open_token = open_token
         local cached = self.meta_cache:getShelf(nil)
         if cached and #cached > 0 then
             SHARED.services.home.showHome(self)
             return
         end
-        SHARED.services.backend.withBackend(self, function() SHARED.services.backend.ensureLoginAsync(self, function(ok) if ok then SHARED.services.home.showHome(self) end end) end)
+        local function still_current()
+            if self._home_open_token ~= open_token then return false end
+            local ui = Context.current(self)
+            if ui and ui.document then return false end
+            if self._opening_book or SHARED.session:get("open_path") then return false end
+            if self._shelf_view and not self._shelf_view._miu_closed then return false end
+            if self._local_view and not self._local_view._miu_closed then return false end
+            return true
+        end
+        local function open_after_login(ok)
+            if ok and still_current() then SHARED.services.home.showHome(self) end
+        end
+        SHARED.services.backend.withBackend(self, function()
+            if not still_current() then return end
+            SHARED.services.backend.ensureLoginAsync(self, open_after_login)
+        end)
     end
     local _auto_env = os.getenv("XREAD_AUTOTEST")
     local _flow_env = os.getenv("XREAD_AUTOTEST_FLOW")
