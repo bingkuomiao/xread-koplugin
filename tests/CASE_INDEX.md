@@ -401,3 +401,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 406_08186_review_fixes_round32 | 0.8.186 审查建议修复第三十二轮 | 静态+luajit | 本地书架删除 EPUB 仅在 os.remove 确认成功后才清理随书封面，删除失败时保留封面并提示失败；覆盖失败保留封面、成功同时删除 EPUB 与封面运行态回归 | <5s |
 | 407_08187_review_fixes_round33 | 0.8.187 审查建议修复第三十三轮 | 静态+luajit | 整书下载进度循环按 Err.safe 的 ok,value 契约解包，ProgressToast.update 返回 false 时真正中止并提示已取消下载，UI 异常时置 ui_dead 降级让出时间片，避免取消失效与每轮重复抛错 | <5s |
 | 408_08188_device_bugfix | 0.8.188 真机反馈三问题修复 | 静态+luajit | 删除后简介补全迟到回调校验书架与当前 hero 不回写、作者前缀去除；打开书即置顶本地书架、同域备用源回退并展开 @get 章节宏；服务端已不存在书删除/进度上报按幂等成功，不再恢复本地书架 | <5s |
+| 409_08189_home_refresh_after_remove | 0.8.189 首页删除后即时刷新 | 静态+luajit | 删除后刷新按 UIManager 窗口栈选择真正可见的视图，书架曾打开但被首页盖住时不再只刷新屏幕外书架；首页重建/刷新守卫改用 shelfCoversHome 放行被首页盖住的旧书架，运行态覆盖首页在顶/书架在顶/书架残留不在栈/仅书架四种场景 | <5s |

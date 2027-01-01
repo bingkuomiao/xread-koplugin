@@ -6,6 +6,14 @@ local MessageBox = require("xread.panels.message_box")
 local guard = require("xread.feature.cache.guard")
 local Idle = package.loaded["xread.core.idle"] or require("xread.core." .. "idle")
 local M = {}
+local function stack_pos(widget)
+    if not (widget and not widget._miu_closed) then return nil end
+    local stack = UIManager._window_stack or {}
+    for i = 1, #stack do
+        if stack[i] and stack[i].widget == widget then return i end
+    end
+    return nil
+end
 function M.setup(env)
     local XRead = env.XRead; local _doRemoveBook
     local SHARED = env.SHARED; local api = SHARED.services.cache_ops or {}; SHARED.services.cache_ops = api
@@ -135,8 +143,19 @@ function M.setup(env)
                 tostring(book and book.name or ""), #books)
             Autotest.flush()
         end
-        local shelf = self._shelf_view
-        if shelf and not shelf._miu_closed then
+        local shelf = self._shelf_view or SHARED.runtime:get("shelf_view")
+        local home = self._home_view
+        if (not home or home._miu_closed) and SHARED.services.home
+            and type(SHARED.services.home.liveView) == "function" then
+            local ok_view, live = guard(function() return SHARED.services.home.liveView(self) end)
+            if ok_view and live then home = live end
+        end
+        local shelf_pos, home_pos = stack_pos(shelf), stack_pos(home)
+        -- 书架曾经打开过时可能仍留在 UIManager 栈里（被回到首页的 homescreen 压在下面），
+        -- 不能只看 _shelf_view/_miu_closed，否则首页删除书籍只会刷新屏幕外书架，首页 hero/首本残留到翻页才消失。
+        local use_shelf = shelf and not shelf._miu_closed
+            and (not (home and not home._miu_closed) or shelf_pos ~= nil and (home_pos == nil or shelf_pos > home_pos))
+        if use_shelf then
             if #books > 0 then
                 SHARED.services.shelf.refreshMiuiShelfGrid(self, books, self._shelf_page or 1)
             else
@@ -146,7 +165,8 @@ function M.setup(env)
             end
             return
         end
-        if self._home_view and not self._home_view._miu_closed then
+        if home and not home._miu_closed then
+            self._home_view = home
             self._home_refresh_at = 0
             if type(SHARED.services.home.rebuildHomeNow) == "function" then
                 guard(function() SHARED.services.home.rebuildHomeNow(self) end)

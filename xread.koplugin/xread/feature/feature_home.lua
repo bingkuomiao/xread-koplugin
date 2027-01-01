@@ -77,14 +77,14 @@ function M.setup(env)
     end
     api.rebuildHomeNow = function(self)
         if self._opening_book or SHARED.session:get("open_path") then return end
-        if self._shelf_view and not self._shelf_view._miu_closed then return end
+        if SHARED.services.home.shelfCoversHome and SHARED.services.home.shelfCoversHome(self) then return end
         if not live_home(self) then return end
         self._home_rebuild_at = precise_now()
         Err.safe("misc", "home.show", nil, function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
     end
     api.refreshHomeIfOpen = function(self)
         if self._opening_book or SHARED.session:get("open_path") then return end
-        if self._shelf_view and not self._shelf_view._miu_closed then return end
+        if SHARED.services.home.shelfCoversHome and SHARED.services.home.shelfCoversHome(self) then return end
         if not live_home(self) then return end
         local now = precise_now()
         local last = tonumber(self._home_rebuild_at) or 0

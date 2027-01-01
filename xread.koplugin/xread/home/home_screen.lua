@@ -34,6 +34,18 @@ function M.setup(env)
         if ok and shown(cur) then return cur end
         return nil
     end
+    -- 书架被首页盖住时仍可能留在窗口栈里（_miu_closed=false）：只有书架在首页上方才算盖住首页。
+    api.shelfCoversHome = function(self)
+        local shelf = self and (self._shelf_view or SHARED.runtime:get("shelf_view"))
+        if not (shelf and not shelf._miu_closed) then return false end
+        local hv = api.liveView(self); if not hv then return false end
+        local hi, si = nil, nil
+        for i, e in ipairs(UIManager._window_stack or {}) do
+            local w = e and e.widget
+            if w == hv then hi = i elseif w == shelf then si = i end
+        end
+        return si ~= nil and (hi == nil or si > hi)
+    end
     -- 进度签名：首页快照要能感知同一本书的章节/时间/章号变化，不能只比 URL。
     local function _progress_sig(b)
         if type(b) ~= "table" then return "" end
