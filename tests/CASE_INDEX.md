@@ -404,3 +404,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 409_08189_home_refresh_after_remove | 0.8.189 首页删除后即时刷新 | 静态+luajit | 删除后刷新按 UIManager 窗口栈选择真正可见的视图，书架曾打开但被首页盖住时不再只刷新屏幕外书架；首页重建/刷新守卫改用 shelfCoversHome 放行被首页盖住的旧书架，运行态覆盖首页在顶/书架在顶/书架残留不在栈/仅书架四种场景 | <5s |
 | 410_08190_open_book_sync | 0.8.190 打开书籍流程返回同步 | 静态+luajit | 首页 Hero、首页书架、书架任意页统一走 openBook；跨实例共享 _last_open_book_url 并在打开时置顶本地书架；isHomeStale 补齐 Hero 被删、书架清空、shelf_total 变化等漏判，返回首页原位刷新 Hero/书架，返回书架保留页码并按最新本地缓存渲染 | <5s |
 | 411_08190_delete_sync_dedupe | 0.8.190 删除书籍同步与防重复删除 | 静态+luajit | 删除全入口统一走 removeBookFlow，按书 key 维护 in-flight 与已删除标记，重复确认/重复请求不再发出；删除成功清 last_book_url 并通知工具栏，已删/删除中删除按钮置灰禁用；正文打开时不弹窗，返回首页/书架按最新缓存刷新，删除最后一本切空首页 | <5s |
+| 412_08191_press_and_delete_tombstone | 0.8.191 弹窗按压反馈与删除墓碑防回填 | 静态+luajit | 三段式弹窗 CardButton 按下时同步重绘恢复黑底白字按压帧；删除开始即登记本地墓碑，mergeShelf/putShelf 统一过滤迟到的旧书架快照，失败/重新打开时清除墓碑；长按已删除旧卡片不再静默无反应，改为刷新书架自愈移除且不重复发删除请求 | <5s |

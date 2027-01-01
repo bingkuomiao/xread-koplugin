@@ -74,10 +74,10 @@ assert "local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)" in bh
 assert "if not ok_login or not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then done() return end" in bh
 assert "if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then done() return end" in bh, "更新回调未校验代次"
 
-# 7) CardButton 不再同步强制重绘，异步/未关闭按钮具备 0.3s 防连点冷却
+# 7) 0.8.191 恢复按下即时刷屏；异步/未关闭按钮仍保留 0.3s 防连点冷却
 uc = read("uikit/ui_common")
 pressed = uc[uc.index("function CardButton:setPressed"):uc.index("function CardButton:onTap")]
-assert "Repaint.setDirty(host, \"ui\", rect)" in pressed and "forceRePaint" not in pressed, "按压态仍在同步强制重绘"
+assert "Repaint.setDirty(host, \"ui\", rect)" in pressed and "if pressed and runtime and runtime.UIManager then" in pressed and "runtime.UIManager:forceRePaint()" in pressed, "按压态未同步画出黑底白字按压帧"
 tap = uc[uc.index("function CardButton:onTap"):]
 tap = tap[:tap.index("return M")]
 assert 'Timer.after("cardbtn.release." .. tostring(self), 0.3, release, Timer.app_scope())' in tap, "按钮缺少冷却释放"

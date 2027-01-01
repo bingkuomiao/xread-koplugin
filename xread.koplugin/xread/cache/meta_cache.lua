@@ -18,7 +18,41 @@ local writeHdr = JC.write_hdr
 function MetaCache:new(root)
     local dir = root or (Paths.bookDir() .. "/meta")
     util.makePath(dir)
-    return setmetatable({ dir = dir, _shelf_memo = nil }, self)
+    return setmetatable({ dir = dir, _shelf_memo = nil, _shelf_deleted = {} }, self)
+end
+local SHELF_DELETED_TTL = 600
+local function shelf_book_key(book_or_url)
+    if type(book_or_url) == "table" then return tostring(book_or_url.bookUrl or book_or_url.name or "") end
+    return tostring(book_or_url or "")
+end
+function MetaCache:markShelfDeleted(book_or_url)
+    local key = shelf_book_key(book_or_url)
+    if key == "" then return nil end
+    self._shelf_deleted = self._shelf_deleted or {}
+    self._shelf_deleted[key] = os.time()
+    return key
+end
+function MetaCache:clearShelfDeleted(book_or_url)
+    local key = shelf_book_key(book_or_url)
+    if key == "" or not self._shelf_deleted then return nil end
+    self._shelf_deleted[key] = nil
+    return key
+end
+function MetaCache:filterDeletedShelf(books)
+    if type(books) ~= "table" then return books end
+    local tombstones = self._shelf_deleted
+    if not tombstones then return books end
+    local now, out, changed = os.time(), {}, false
+    for _i, b in ipairs(books) do
+        local key = shelf_book_key(b)
+        local at = key ~= "" and tombstones[key] or nil
+        if at and now - at > SHELF_DELETED_TTL then
+            tombstones[key] = nil
+            at = nil
+        end
+        if at then changed = true else out[#out + 1] = b end
+    end
+    return changed and out or books
 end
 function MetaCache:shelfPath()
     return self.dir .. "/shelf.json"
@@ -47,6 +81,7 @@ function MetaCache:getShelf(max_age)
     return memo.books
 end
 function MetaCache:putShelf(books, opts)
+    books = self:filterDeletedShelf(books)
     if type(books) ~= "table" or #books == 0 then return nil end
     local dirty = opts and opts.order_dirty
     if dirty == nil then dirty = self:orderDirty() end
@@ -279,6 +314,8 @@ function MetaCache:removeShelfBook(book_or_url)
     return #kept
 end
 function MetaCache:mergeShelf(remote_books, local_books)
+    remote_books = self:filterDeletedShelf(remote_books)
+    local_books = self:filterDeletedShelf(local_books)
     if type(remote_books) ~= "table" or #remote_books == 0 then
         return local_books
     end

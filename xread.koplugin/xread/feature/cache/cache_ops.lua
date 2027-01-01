@@ -68,6 +68,13 @@ function M.setup(env)
                     Autotest.logf("remove_dedupe name=%s state=deleted", tostring(book.name or ""))
                     Autotest.flush()
                 end
+                -- 已删除书籍仍被旧界面卡片/旧快照显示时，长按不能静默无反应：不重复删除，直接把当前书架刷新为真实缓存。
+                if co._refreshShelvesAfterRemove then
+                    guard(function()
+                        local books = self.meta_cache and self.meta_cache:getShelf(nil) or {}
+                        co._refreshShelvesAfterRemove(self, book, books)
+                    end)
+                end
                 return
             end
             if co.isBookRemoving and co.isBookRemoving(self, book) then

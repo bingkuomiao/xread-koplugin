@@ -37,7 +37,13 @@ function M.setup(env)
             and self.meta_cache:getShelf(nil) or nil
         if type(books) == "table" then
             for _i, b in ipairs(books) do
-                if book_key(b) == k then api._deleted_books[k] = nil; return false end
+                if book_key(b) == k then
+                    api._deleted_books[k] = nil
+                    if self and self.meta_cache and type(self.meta_cache.clearShelfDeleted) == "function" then
+                        self.meta_cache:clearShelfDeleted(book)
+                    end
+                    return false
+                end
             end
         end
         return true
@@ -47,6 +53,9 @@ function M.setup(env)
         if k == "" then return end
         api._remove_inflight[k] = nil
         api._deleted_books[k] = nil
+        if self and self.meta_cache and type(self.meta_cache.clearShelfDeleted) == "function" then
+            self.meta_cache:clearShelfDeleted(book)
+        end
         api._shelf_emptied_by_remove = false
     end
     api.clearShelfEmptiedByRemove = function()
@@ -105,6 +114,9 @@ function M.setup(env)
             return
         end
         api._remove_inflight[key] = true
+        if self.meta_cache and type(self.meta_cache.markShelfDeleted) == "function" then
+            guard(function() self.meta_cache:markShelfDeleted(book) end)
+        end
         notify_remove_state(self, book)
         local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
         local function release_inflight()
@@ -123,6 +135,8 @@ function M.setup(env)
                 local exists = false
                 for _i, b in ipairs(books) do if book_key(b) == k then exists = true break end end
                 if not exists then table.insert(books, 1, book) end
+                api._deleted_books[k] = nil
+                if type(self.meta_cache.clearShelfDeleted) == "function" then self.meta_cache:clearShelfDeleted(book) end
                 self.meta_cache:putShelf(books)
                 SHARED.services.backend.refreshConnStatus(self, "remove_fail")
                 api._refreshShelvesAfterRemove(self, nil, books)

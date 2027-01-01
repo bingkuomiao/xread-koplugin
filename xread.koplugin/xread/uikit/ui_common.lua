@@ -182,6 +182,9 @@ function CardButton:setPressed(pressed)
             and Geom:new{ x = self._abs_x, y = self._abs_y, w = self.width, h = self.height }
             or nil
         Repaint.setDirty(host, "ui", rect)
+        if pressed and runtime and runtime.UIManager then
+            runtime.UIManager:forceRePaint()
+        end
     end
 end
 function CardButton:onTap()
@@ -192,7 +195,7 @@ function CardButton:onTap()
     local cb = self.callback
     if cb then Safe.safe(cb) end
     if host and host._xread_card_closed then host._button_pressed = false return true end
-    -- 0.8.139：按压态只标脏不抢刷；异步/未关闭按钮保留 0.3s 防连点，之后恢复可点。
+    -- 0.8.191：按下时先同步画出黑底白字按压帧，再执行回调；异步/未关闭按钮保留 0.3s 防连点，之后恢复可点。
     local function release()
         if host and host._button_pressed then host._button_pressed = false end
         if not (host and host._xread_card_closed) then self:setPressed(false) end
