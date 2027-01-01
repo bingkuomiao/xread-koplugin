@@ -167,6 +167,9 @@ function M.setup(env)
         self._shelf_net_pending = true
         local LC = SHARED.services.lifecycle
         local app_scope = Timer.app_scope()
+        local view_scope = LC and type(LC.current) == "function"
+            and (LC.current("home") or LC.current("book")) or nil
+        local task_scope = view_scope or app_scope
         local finished, cleanup_entry = false, nil
         local function detach_shelf_cleanup()
             if cleanup_entry and LC and type(LC.remove_cleanup) == "function" then
@@ -181,8 +184,8 @@ function M.setup(env)
             self._shelf_net_pending = nil
             if not ok_open then restartHomeTicker(self) end
         end
-        if LC and app_scope and type(LC.add_cleanup) == "function" then
-            cleanup_entry = LC.add_cleanup(app_scope, function()
+        if LC and task_scope and type(LC.add_cleanup) == "function" then
+            cleanup_entry = LC.add_cleanup(task_scope, function()
                 cleanup_entry = nil
                 finished = true
                 self._shelf_net_pending = nil
@@ -209,8 +212,8 @@ function M.setup(env)
                         reportShelfFailure(self, "network", err_f or books_f or "")
                         finish_shelf(true)
                     end
-                end, app_scope)
-            end, { scope = app_scope or Timer.app_scope() })
+                end, task_scope)
+            end, { scope = task_scope or Timer.app_scope() })
         end, { on_fail = function() finish_shelf(false) end })
         if not accepted then finish_shelf(false) end
     end

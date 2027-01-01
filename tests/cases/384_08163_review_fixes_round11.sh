@@ -26,10 +26,10 @@ assert 'if not cancelled then load_catalog() end' in su
 bs = read("book/bookshelf_view")
 assert 'local function fetchShelfTask(self, cb, scope)' in bs
 assert 'local finished, cleanup_entry = false, nil' in bs
-assert 'cleanup_entry = LC.add_cleanup(app_scope, function()' in bs
+assert 'cleanup_entry = LC.add_cleanup(task_scope, function()' in bs
 assert 'self._shelf_net_pending = nil' in bs
 assert 'fetchShelfTask(self, function(ok_f, books_f, err_f)' in bs
-assert 'end, app_scope)' in bs
+assert 'end, task_scope)' in bs
 
 # 3) 移除书籍：作用域关闭或异步失败时恢复本地书架缓存，成功/换号后摘除 cleanup
 rm = read("feature/cache/remove")

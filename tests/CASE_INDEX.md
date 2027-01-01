@@ -384,3 +384,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 389_08169_review_fixes_round16 | 0.8.169 审查建议修复第十六轮 | 静态+luajit | 缓存选书预缓存/选书删除入口捕获当前 home/book 视图 scope；withBackend 探活、ensureLoginAsync 与 fetchShelfAsync 全程校验 scope 存活并透传 scope，离开首页/正文后不再弹旧书架菜单或错误提示 | <5s |
 | 390_08170_review_fixes_round17 | 0.8.170 审查建议修复第十七轮 | 静态+luajit | 确认移除书籍后的登录等待绑定 app scope 与 on_cancel 回滚，离开首页/正文不再静默取消等待导致本地书架缺失且不执行删除；删除失败提示只在来源视图仍存活时展示 | <5s |
 | 391_08171_review_fixes_round18 | 0.8.171 审查建议修复第十八轮 | 静态+luajit | 书架无缓存网络打开捕获当前 home/book 视图 scope，fetchShelfTask 显式传 scope；回调先校验视图存活，离开首页/正文后取消任务且不再渲染书架或弹旧失败提示 | <5s |
+| 392_08172_review_fixes_round19 | 0.8.172 审查建议修复第十九轮 | 静态+luajit | 书架无缓存打开入口 openShelf 捕获当前 home/book 视图 scope 并用于 cleanup/ensureLoginAsync/fetchShelfTask，离页时立即复位 _shelf_net_pending 与恢复首页心跳，迟到回调丢弃 | <5s |
