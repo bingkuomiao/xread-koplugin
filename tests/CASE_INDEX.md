@@ -413,3 +413,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 418_08197_readd_cancel_remove_cleanup | 0.8.197 重新上架撤销删除缓存清理 | 静态+luajit | 删除成功后若在空闲清理执行前重新上架同一本书，clearBookRemovedState 取消按书 key 排队的本地缓存清理，清理回调再校验删除标记，拒绝删除新加入书的章节/元数据/缓存文件/封面；覆盖撤销+迟到回调与正常删除清理运行态回归 | <5s |
 | 419_08198_close_multi_trim_key | 0.8.198 连续开关多书空闲裁剪 key 隔离 | 静态+luajit | 关书空闲清理 `cache.close_trim` 与漫画裁剪 `cache.comic.trim` 均改为按书 key 隔离，连续开关/裁剪多本书时互不覆盖，两本书的章节 touch/trim、全局 GC 与漫画裁剪均执行；同书重排仍取最新参数 | <5s |
 | 420_08199_safe_filename_utf8_truncate | 0.8.199 导出文件名 UTF-8 安全截断 | 静态+luajit | safeFileName 超 80 字节时避开 UTF-8 续字节回退到完整字符边界，避免长中文/emoji 书名被截在字符中间生成非法文件名；覆盖中文、混合、四字节字符、ASCII 与非法字符替换回归 | <5s |
+| 421_08200_book_intro_utf8_truncate | 0.8.200 简介截断 UTF-8 安全 | 静态+luajit | 书籍简介清洗按字符数调用 UTF-8 安全截断，长中文/四字节简介不再按 400 字节提前截短或切在半个字符上；覆盖 200/450 汉字、尾部空白与 emoji 回归 | <5s |

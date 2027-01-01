@@ -50,8 +50,9 @@ function M.clean(raw)
     -- 再把换行/连续空白压成一个空格，最后去首尾空白。
     cleaned = cleaned:gsub("　", " "):gsub("%s+", " ")
         :gsub("^%s+", ""):gsub("%s+$", "")
-    if #cleaned > M.MAX_CHARS then
-        cleaned = cleaned:sub(1, M.MAX_CHARS):gsub("%s+$", "") .. "…"
+    if MiuiUtil.utf8_len(cleaned) > M.MAX_CHARS then
+        -- 按字符数截断并保证 UTF-8 边界，避免长中文简介按字节截断切在半个字符上。
+        cleaned = MiuiUtil.utf8_truncate(cleaned, M.MAX_CHARS, ""):gsub("%s+$", "") .. "…"
     end
     return cleaned
 end
