@@ -206,7 +206,9 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                     local ttl_days = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_ttl_days", 30)) or 30
                     local ttl_sec = ttl_days > 0 and (ttl_days * 86400) or 0
                     local cache_mb = tonumber(SHARED.services.settings_log.getSetting(self, "chapter_cache_mb", 64)) or 64
-                    Idle.schedule("cache.close_trim", function()
+                    -- 按书隔离空闲清理 key：连续开关多本书时，固定 key 会让后一次 Idle.schedule 覆盖前一本的章节裁剪。
+                    local trim_key = tostring(trim_book.bookUrl or trim_book.name or "")
+                    Idle.schedule("cache.close_trim#" .. trim_key, function()
                         guard(function() cc:touch(trim_book) end)
                         if idx then guard(function() cc:trimBook(trim_book, idx, max_ch) end) end
                         guard(function() cc:gcSoon(cache_mb, nil, ttl_sec) end)

@@ -184,7 +184,9 @@ function M.setup(env)
     end
     function api.scheduleTrim(self, book, around, force)
         if type(book) ~= "table" then return end
-        Idle.schedule("cache.comic.trim", function() guard(function() api.trimCache(self, book, around, force) end) end, { quiet = 1, max_wait = 6 })
+        -- 按书隔离空闲裁剪 key：不同书的压缩包裁剪任务不能互相覆盖。
+        local trim_key = tostring(book.bookUrl or book.name or "")
+        Idle.schedule("cache.comic.trim#" .. trim_key, function() guard(function() api.trimCache(self, book, around, force) end) end, { quiet = 1, max_wait = 6 })
     end
     function api.clearAllCache()
         return ComicCache.clearAll(Paths.bookDir())

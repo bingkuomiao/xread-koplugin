@@ -411,3 +411,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 416_08195_home_update_scope_guard | 0.8.195 首页更新离页后收口 | 静态+luajit | 首页「更新」异步登录/拉取书架回调补首页 scope 存活校验：用户离页后迟到登录回调不得再发起 fetchShelfAsync，迟到书架回调不得写缓存、重建首页或弹出更新失败提示，离开即清理 _home_update_pending；覆盖两阶段离页运行态与语法回归 | <5s |
 | 417_08196_remove_multi_cleanup_key | 0.8.196 多书删除本地缓存清理 key 隔离 | 静态+luajit | 删除成功后的本地章节/元数据/封面清理 Idle key 从固定 `cache.remove_local` 改为按书 key 隔离，连续快速删除多本书不再由后一次 schedule 覆盖前一本的清理任务；覆盖两本书同空闲窗口删除的运行态回归 | <5s |
 | 418_08197_readd_cancel_remove_cleanup | 0.8.197 重新上架撤销删除缓存清理 | 静态+luajit | 删除成功后若在空闲清理执行前重新上架同一本书，clearBookRemovedState 取消按书 key 排队的本地缓存清理，清理回调再校验删除标记，拒绝删除新加入书的章节/元数据/缓存文件/封面；覆盖撤销+迟到回调与正常删除清理运行态回归 | <5s |
+| 419_08198_close_multi_trim_key | 0.8.198 连续开关多书空闲裁剪 key 隔离 | 静态+luajit | 关书空闲清理 `cache.close_trim` 与漫画裁剪 `cache.comic.trim` 均改为按书 key 隔离，连续开关/裁剪多本书时互不覆盖，两本书的章节 touch/trim、全局 GC 与漫画裁剪均执行；同书重排仍取最新参数 | <5s |
