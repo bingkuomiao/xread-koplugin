@@ -22,10 +22,15 @@ local function split_address(addr)
     else
         hostport = s
     end
-    local host, port = tostring(hostport or ""):match("^([^:]+):(%d+)$")
+    local raw = tostring(hostport or "")
+    local host, port = raw:match("^(%[[^%]]+%]):(%d+)$")
     if not host then
-        host = tostring(hostport or ""):match("^([^:]+)$") or ""
+        host = raw:match("^(%[[^%]]+%])$")
         port = ""
+    end
+    if not host then
+        host, port = raw:match("^([^:]+):(%d+)$")
+        if not host then host = raw:match("^([^:]+)$") or ""; port = "" end
     end
     return host, tostring(port or ""), path
 end

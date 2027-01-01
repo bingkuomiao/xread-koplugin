@@ -396,3 +396,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 401_08181_review_fixes_round27 | 0.8.181 审查建议修复第二十七轮 | 静态+luajit | 冷启动活动 ReaderUI 缺 runtime.ui/菜单未就绪时，系统管理判定活动阅读器（document/in_stack 并回退 ReaderUI.instance）后不再调用 FileManager:showFiles 退出阅读，同时把 ReaderUI.instance 加入菜单候选 | <5s |
 | 402_08182_review_fixes_round28 | 0.8.182 审查建议修复第二十八轮 | 静态+luajit | 壁纸同步降级分支用 guard 捕获同步异常并统一走 finish 收尾，避免 Sync:sync 抛错后 _wallpaper_syncing 永久卡死、任务 scope 未关闭、后续同步被忽略 | <5s |
 | 403_08183_review_fixes_round29 | 0.8.183 审查建议修复第二十九轮 | 静态+luajit | 401 自动重登成功后刷新请求 URL 中的 accessToken 查询参数，避免重试请求仍携带旧 token 导致自动重登后依旧鉴权失败 | <5s |
+| 404_08184_review_fixes_round30 | 0.8.184 审查建议修复第三十轮 | 静态+luajit | 地址拆分支持方括号 IPv6（带端口/无端口/带路径与 # 路由），保存与回显保留方括号主机，避免合法 IPv6 地址被误判为空；覆盖 IPv6 保存重建、草稿同步与 IPv4 回归 | <5s |
