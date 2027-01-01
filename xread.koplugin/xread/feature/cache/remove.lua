@@ -16,9 +16,9 @@ function M.setup(env)
         local box
         box = MessageBox.confirm{
             title = _("删除书籍"),
-            msg = T(_("移除「%1」？"), book.name or ""),
+            msg = T(_("删除「%1」？"), book.name or ""),
             note = _("服务器书架与本地缓存都会删除，无法撤销。"),
-            ok_text = _("移除"),
+            ok_text = _("删除"),
             dismissable = false,
             sticky = true,
             callback = function(ok)
@@ -75,7 +75,7 @@ function M.setup(env)
         SHARED.services.backend.ensureLoginAsync(self, function(ok_login, err_login)
             if settled then return end
             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then settled = true; detach_cleanup(); return end
-            if not ok_login then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err_login or _("登录失败") }) end; return end
+            if not ok_login then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _("删除失败"), msg = err_login or _("登录失败") }) end; return end
             local ok_task = SHARED.services.backend.clientTask(self, "cache.remove", function(c)
                 local del_ok = c:deleteBook(book)
                 if not del_ok then return { del_ok = false } end
@@ -86,7 +86,7 @@ function M.setup(env)
                 if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then settled = true; detach_cleanup(); return end
                 if type(data) ~= "table" and not ok then
                     restore_once()
-                    if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _("移除失败"), msg = err or _("连接超时") }) end
+                    if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _("删除失败"), msg = err or _("连接超时") }) end
                     return
                 end
                 data = type(data) == "table" and data or {}
@@ -94,7 +94,7 @@ function M.setup(env)
                     Autotest.logf("shelf_book_removed name=%s ok=%s", tostring(book.name or ""), tostring(data.del_ok == true))
                     Autotest.flush()
                 end
-                if not data.del_ok then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("移除失败")) end return end
+                if not data.del_ok then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("删除失败")) end return end
                 settled = true
                 detach_cleanup()
                 Idle.schedule("cache.remove_local", function()
@@ -116,7 +116,7 @@ function M.setup(env)
                     guard(function() api._refreshShelvesAfterRemove(self, book, fresh) end)
                 end, { quiet = 1, max_wait = 6 })
             end, { timeout = 20, rollout = "remove", scope = app_scope or require("xread.core.timer").app_scope() })
-            if not ok_task then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("移除失败")) end end
+            if not ok_task then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("删除失败")) end end
         end, { scope = app_scope, on_cancel = function() restore_once() end })
     end; XRead._doRemoveBook = _doRemoveBook
     function api._refreshShelvesAfterRemove(self, book, fresh_books)
@@ -138,7 +138,7 @@ function M.setup(env)
         local shelf = self._shelf_view
         if shelf and not shelf._miu_closed then
             if #books > 0 then
-                SHARED.services.shelf.showBookshelf(self, self._shelf_page or 1, books)
+                SHARED.services.shelf.refreshMiuiShelfGrid(self, books, self._shelf_page or 1)
             else
                 guard(function() UIManager:close(shelf) end)
                 self._shelf_view = nil; SHARED.runtime:set("shelf_view", nil)

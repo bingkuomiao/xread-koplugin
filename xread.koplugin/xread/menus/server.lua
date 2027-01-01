@@ -305,7 +305,7 @@ function M.setup(env)
             MessageBox.confirm{
                 title = _("删除书籍"),
                 msg = T(_("删除所选 %1 本书？"), #urls),
-                note = _("服务器上的书、缓存和进度都会移除，无法撤销。"),
+                note = _("服务器上的书、缓存和进度都会删除，无法撤销。"),
                 ok_text = _("删除"),
                 callback = function(ok)
                     if not ok or not dialog_alive() then return end

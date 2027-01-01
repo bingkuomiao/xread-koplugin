@@ -1,7 +1,7 @@
 #!/bin/bash
 # TC-60 0.6.229 确认框按钮顺序与本地删除契约
 # 1) MessageBox.confirm 统一「忽略/取消在左、功能按钮在右」；
-# 2) 本地书架删除框 sticky、按钮「移除」、可立即重开；
+# 2) 本地书架删除框 sticky、按钮「删除」、可立即重开；
 # 3) 升级提醒这类自定义双按钮框也把「稍后」放左边。
 CASE_ID="60_ui_229_dialog_order"
 source "$(dirname "$0")/../lib/common.sh"
@@ -27,9 +27,9 @@ assert "主操作（确定/删除/修改）在右" in mb, "确认框顺序注释
 
 quick = read("quick/local_books")
 seg = quick[quick.index("function api.confirmDeleteLocalBook(self"):]
-assert 'ok_text = _("移除")' in seg, "本地删除按钮未统一为「移除」"
-assert 'ok_text = _("删除")' not in seg, "本地删除按钮仍使用「删除」"
-assert "移除本机的「%1」" in seg, "本地删除正文未统一为「移除」"
+assert 'ok_text = _("删除")' in seg, "本地删除按钮未统一为「删除」"
+assert 'ok_text = _("移除")' not in seg, "本地删除按钮仍使用「移除」"
+assert "删除本机的「%1」" in seg, "本地删除正文未统一为「删除」"
 assert "dismissable = false" in seg and "sticky = true" in seg, "本地删除框未锁定为不可点外关闭"
 assert "self._local_delete_box" in seg and "UIManager:isWidgetShown(prev)" in seg, "本地删除未按「框在屏」防重入"
 assert "_local_delete_key" not in seg, "本地删除仍在用 2s 时间去重"

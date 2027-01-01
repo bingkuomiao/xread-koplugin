@@ -365,6 +365,14 @@ function GridShelfWidget:updateItems()
     Repaint.setDirty(self, self._xread_refresh_mode or "ui")
     return true
 end
+function GridShelfWidget:updateBooks(books, page)
+    if self._miu_closed then return false end
+    if type(books) == "table" then self.opts.books = books end; if tonumber(page) then self.page = tonumber(page) end
+    self:_build()
+    Repaint.setDirty(self, "ui", self.dimen)
+    self:_notify_page()
+    return true
+end
 function GridShelfWidget:updateItem(index, book)
     if self._miu_closed then return false end
     local first = (self.page - 1) * self.perpage + 1

@@ -704,9 +704,9 @@ function M.run(ctx)
             UIManager:scheduleIn(4, function()
                 MessageBox.confirm{
                     title = _("删除书籍"),
-                    msg = _("移除「老子是马超」？"),
-                    note = _("服务器书架、服务器缓存和本地缓存都会删除，无法撤销。"),
-                    ok_text = _("移除"),
+                    msg = _("删除「老子是马超」？"),
+                    note = _("服务器书架与本地缓存都会删除，无法撤销。"),
+                    ok_text = _("删除"),
                     callback = function() end,
                 }
                 autotest_mark("flow=msgconfirm done")

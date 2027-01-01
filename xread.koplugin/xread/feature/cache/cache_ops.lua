@@ -86,7 +86,7 @@ function M.setup(env)
                         }
                     end
                     UIManager:show(Menu:new{
-                        title = _("选择要移除的书"),
+                        title = _("选择要删除的书"),
                         item_table = items,
                         width = Screen:getWidth(),
                         height = Screen:getHeight(),

@@ -1436,20 +1436,23 @@ SHARED.tasks:set("chapter_turn", "_chapter_turning", saved.turning); SHARED.task
                     for i = 1, #books do
                         if i ~= 13 then remaining[#remaining + 1] = books[i] end
                     end
-                    local captured_page = nil
+                    local captured_page, same_view = nil, false
                     local shelf_svc = SHARED.services.shelf
-                    local orig_show = shelf_svc.showBookshelf
-                    shelf_svc.showBookshelf = function(_, page)
+                    local orig_refresh = shelf_svc.refreshMiuiShelfGrid
+                    shelf_svc.refreshMiuiShelfGrid = function(_, list, page, covers)
                         captured_page = tonumber(page) or 0
+                        local ok = orig_refresh(_, list, page, covers)
+                        same_view = self._shelf_view == view
+                        return ok
                     end
                     pcall(function() SHARED.services.cache_ops._refreshShelvesAfterRemove(self, victim, remaining) end)
-                    shelf_svc.showBookshelf = orig_show
+                    shelf_svc.refreshMiuiShelfGrid = orig_refresh
                     local expected_page = 2
                     local page_ok = retained == expected_page
-                        and captured_page == expected_page
+                        and captured_page == expected_page and same_view
                     mark(string.format(
-                        "flow=shelf_remove_keep_page done view_page=%s retained=%s rebuild=%s expected=%s verdict=%s",
-                        tostring(view.page), tostring(retained), tostring(captured_page),
+                        "flow=shelf_remove_keep_page done view_page=%s retained=%s refresh=%s same_view=%s expected=%s verdict=%s",
+                        tostring(view.page), tostring(retained), tostring(captured_page), tostring(same_view),
                         tostring(expected_page), page_ok and "PASS" or "FAIL"))
                     pcall(function() Repaint.close(view) end)
                 end)
@@ -3019,7 +3022,7 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
             end)
         elseif flow == "local_delete_confirm" then
             -- 0.6.229 回归：本地书架长按删除框必须 sticky，长按抬手产生的 tap
-            -- 不能把框点没了；按钮顺序为「忽略在左、移除在右」；关掉后能立刻重开。
+            -- 不能把框点没了；按钮顺序为「忽略在左、删除在右」；关掉后能立刻重开。
             UIManager:scheduleIn(4, function()
                 local path = os.tmpname() .. ".epub"
                 local box = SHARED.services.local_books.confirmDeleteLocalBook(self, path)
@@ -3443,7 +3446,7 @@ SHARED.session:set("book", book); SHARED.session:set("chapters", chs); SHARED.se
                         local got2
                         local second = MB.confirm{
                             title = _("删除书籍"), msg = _("sticky 确认框"),
-                            ok_text = _("移除"), sticky = true,
+                            ok_text = _("删除"), sticky = true,
                             callback = function(ok) got2 = ok end,
                         }
                         mark("dialog_matrix_sticky_show="

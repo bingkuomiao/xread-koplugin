@@ -29,15 +29,15 @@ assert "end, { scope = app_scope, on_cancel = function() restore_once() end })" 
 # 3) 删除失败提示只在来源视图仍存活时展示，离页后仍回滚本地书架但不弹旧提示。
 for token in (
     "if not ok_login then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo",
-    "if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _(\"移除失败\"), msg = err or _(\"连接超时\") }) end",
-    "if not data.del_ok then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _(\"移除失败\")) end return end",
-    "if not ok_task then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _(\"移除失败\")) end end",
+    "if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _(\"删除失败\"), msg = err or _(\"连接超时\") }) end",
+    "if not data.del_ok then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _(\"删除失败\")) end return end",
+    "if not ok_task then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _(\"删除失败\")) end end",
 ):
     assert token in rm, "缺少失败提示视图守卫: " + token
 for bad in (
-    "restore_once(); SHARED.services.feedback.showInfo(self, { title = _(\"移除失败\"), msg = err_login",
-    "restore_once(); SHARED.services.feedback.showInfo(self, { title = _(\"移除失败\"), msg = err or _(\"连接超时\") })",
-    "restore_once(); SHARED.services.feedback.showInfo(self, _(\"移除失败\"))",
+    "restore_once(); SHARED.services.feedback.showInfo(self, { title = _(\"删除失败\"), msg = err_login",
+    "restore_once(); SHARED.services.feedback.showInfo(self, { title = _(\"删除失败\"), msg = err or _(\"连接超时\") })",
+    "restore_once(); SHARED.services.feedback.showInfo(self, _(\"删除失败\"))",
 ):
     assert bad not in rm, "仍存在未绑定视图存活的失败提示: " + bad
 

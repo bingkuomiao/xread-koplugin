@@ -173,11 +173,10 @@ function M.setup(env)
             Err.safe("misc", "quick.hide_kindle_bar", nil, self.hideKindleStatusBar, self, false)
         end
         local _dir, files = LocalIndex.listExportedBooks()
-        if self._local_view then
-            Err.safe("misc", "quick.view.close", nil, function() UIManager:close(self._local_view) end)
-            self._local_view = nil
-        end
+        local existing = self._local_view
+        if existing and existing._miu_closed then existing = nil; self._local_view = nil end
         if #files == 0 then
+            if existing then Err.safe("misc", "quick.view.close", nil, function() UIManager:close(existing) end); self._local_view = nil end
             SHARED.services.feedback.showInfo(self, _("暂无本机导出的书（在正文里按「下载」导出）"))
             return
         end
@@ -212,7 +211,8 @@ function M.setup(env)
                 end
             end
         end
-        local view
+        local view = existing
+        if view then view:updateBooks(miui_books) else
         -- opening=true：紧接着就要开阅读器，别再整屏重刷一次首页， 否则关本地书架 → 首页露一帧 → 阅读器才起来，表现为「闪一下首页」。
         local function closeView(opening)
             self._local_view = nil
@@ -273,6 +273,7 @@ function M.setup(env)
             end,
             on_close = function() self._local_view = nil end,
         }
+        end
         self._local_view = view
         -- 缺封面的后台补：网络段在 fork 里跑完再刷新网格， 顺带把封面存到 EPUB 旁边，下次离线进来也有图。
         if #pending_cover > 0 then
@@ -301,13 +302,12 @@ function M.setup(env)
             return
         end
         -- 只显示书名，不展示本机完整路径（/mnt/us/documents/xread/… 又长又没用）。
-        local name = path:match("([^/\\]+)%.[eE][pP][uU][bB]$")
-            or path:match("([^/\\]+)$") or _("这本书")
+        local name = path:match("([^/\\]+)%.[eE][pP][uU][bB]$") or path:match("([^/\\]+)$") or _("这本书")
         local box = MessageBox.confirm{
             title = _("删除书籍"),
-            msg = T(_("移除本机的「%1」？"), name),
+            msg = T(_("删除本机的「%1」？"), name),
             note = _("服务器上的书和阅读进度不受影响。"),
-            ok_text = _("移除"),
+            ok_text = _("删除"),
             dismissable = false,
             sticky = true,
             callback = function(ok)
@@ -315,8 +315,7 @@ function M.setup(env)
                 -- os.remove 成功返回 true；pcall 只说明「没抛异常」， 所以要看返回值本身，否则删不掉也会报成功。
                 local ok_rm, res = Err.safe("misc", "quick.remove", nil, os.remove, path)
                 local removed = ok_rm and res ~= nil and res ~= false
-                local cover = localCoverOf(path)
-                if cover then Err.safe("misc", "quick.cover.remove", nil, os.remove, cover) end
+                local cover = localCoverOf(path); if cover then Err.safe("misc", "quick.cover.remove", nil, os.remove, cover) end
                 if Autotest.enabled() then
                     Autotest.logf("local_book_deleted path=%s ok=%s",
                         tostring(path), tostring(removed))

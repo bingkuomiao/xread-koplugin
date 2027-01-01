@@ -44,7 +44,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     local miui_books = BookMap.toShelfBooks(books, cover_paths)
     local shelf_mode = SHARED.services.settings_log.shelfLayoutMode(self)
     Perf.mark("shelf_view_books")
-    local last_page = tonumber(page) or 1
+    local state = { books = books, miui_books = miui_books, mode = shelf_mode, last_page = tonumber(page) or 1 }
     local function returnToHome()
             local shelf = self._shelf_view
             self._shelf_view = nil
@@ -96,9 +96,9 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
             SHARED.services.cache_ops.removeBookFlow(self, mbook._xread_book)
         end,
         on_page_changed = function(new_page, first, last, shelf_view)
-            local page_no = tonumber(new_page) or last_page
-            local changed = page_no ~= last_page
-            last_page = page_no
+            local page_no = tonumber(new_page) or state.last_page
+            local changed = page_no ~= state.last_page
+            state.last_page = page_no
             self._shelf_page = page_no
             if not changed then return end
             if Autotest.enabled() then
@@ -106,18 +106,18 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                     tostring(self._shelf_page), tostring(first), tostring(last))
                 Autotest.flush()
             end
-            local layout = Layout.miui_shelf(#books, shelf_mode)
-            local paths = SHARED.services.cover.prepareCovers(self, books, first, last, layout, true)
+            local layout = Layout.miui_shelf(#state.books, state.mode)
+            local paths = SHARED.services.cover.prepareCovers(self, state.books, first, last, layout, true)
             for i = first, last do
-                local mb = miui_books[i]
-                if mb and paths[books[i]] and mb.cover_path ~= paths[books[i]] then
-                    mb.cover_path = paths[books[i]]
+                local mb = state.miui_books[i]
+                if mb and paths[state.books[i]] and mb.cover_path ~= paths[state.books[i]] then
+                    mb.cover_path = paths[state.books[i]]
                     if shelf_view then shelf_view:updateItem(i, mb) end
                 end
             end
             SHARED.runtime:set("cover_paths", paths)
             if shelf_view then
-                SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, shelf_view)
+                SHARED.services.cover._queueMissingCovers(self, state.books, first, last, layout, state.miui_books, shelf_view)
             end
         end,
         on_back = returnToHome,
@@ -130,6 +130,7 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
         end,
     }
     self._shelf_view = view
+    view._xread_shelf_state = state
     SHARED.runtime:set("shelf_view", view)
     Perf.mark("shelf_view_show")
     local layout = Layout.miui_shelf(#books, shelf_mode)
@@ -139,6 +140,20 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
     local last = math.min(#books, first + perpage - 1)
     SHARED.services.cover._queueMissingCovers(self, books, first, last, layout, miui_books, view)
     SHARED.services.cover._startCoverRetryLoop(self, view, nil)
+end
+function api.refreshMiuiShelfGrid(self, books, page, cover_paths)
+    local view = self._shelf_view or SHARED.runtime:get("shelf_view")
+    local state = view and not view._miu_closed and view._xread_shelf_state
+    if not (state and type(view.updateBooks) == "function") then return api.showMiuiShelfGrid(self, books, page, cover_paths) or true end
+    local mode = SHARED.services.settings_log.shelfLayoutMode(self)
+    local L = Layout.miui_shelf(#books, mode); local pg = math.max(1, math.min(math.max(1, math.ceil(#books / L.page_size)), tonumber(page) or 1))
+    local first = (pg - 1) * L.page_size + 1; local last = math.min(#books, first + L.page_size - 1)
+    cover_paths = cover_paths or SHARED.services.cover.prepareCovers(self, books, first, last, L, true); local miui_books = BookMap.toShelfBooks(books, cover_paths)
+    state.books, state.miui_books, state.mode, state.last_page = books, miui_books, mode, pg
+    SHARED.runtime:set("cover_paths", cover_paths); self._shelf_page = pg
+    local ok = view:updateBooks(miui_books, pg)
+    if ok then SHARED.services.cover._queueMissingCovers(self, books, first, last, L, miui_books, view) end
+    return ok
 end
 function api.showBookCatalog(self, book, cover_path, page)
     if not cover_path then
