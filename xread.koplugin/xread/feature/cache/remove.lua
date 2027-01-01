@@ -214,7 +214,8 @@ function M.setup(env)
                     guard(function() settings.saveSetting(self, "last_book_url", "") end)
                 end
                 notify_remove_state(self, book)
-                Idle.schedule("cache.remove_local", function()
+                -- 按书隔离空闲清理 key：连续快速删除多本书时，固定 key 会让后一次 Idle.schedule 覆盖前一本的本地缓存清理。
+                Idle.schedule("cache.remove_local#" .. key, function()
                     if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
                     guard(function()
                         self.chapter_cache:remove(book)

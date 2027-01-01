@@ -409,3 +409,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 414_08193_readd_deleted_tombstone | 0.8.193 删除后重新加入书籍清除墓碑 | 静态+luajit | 搜索加入书架成功后调用 clearBookRemovedState 清除删除墓碑/已删除标记后再清书架缓存并拉取合并，修复删除后 10 分钟内重新加入同一本书被墓碑持续过滤、书架/首页不显示的问题；覆盖成功清墓碑并回到书架、静态顺序与语法运行态回归 | <5s |
 | 415_08194_add_shelf_preserve_cache | 0.8.194 搜索加入书架保留既有本地缓存 | 静态+luajit | 加入书架成功后不再先 clearShelf 清空本地书架，拉取失败/返回空列表/离页 left_scope 时保留原有缓存，拉取成功再与当前缓存合并；覆盖失败与空列表运行态回归 | <5s |
 | 416_08195_home_update_scope_guard | 0.8.195 首页更新离页后收口 | 静态+luajit | 首页「更新」异步登录/拉取书架回调补首页 scope 存活校验：用户离页后迟到登录回调不得再发起 fetchShelfAsync，迟到书架回调不得写缓存、重建首页或弹出更新失败提示，离开即清理 _home_update_pending；覆盖两阶段离页运行态与语法回归 | <5s |
+| 417_08196_remove_multi_cleanup_key | 0.8.196 多书删除本地缓存清理 key 隔离 | 静态+luajit | 删除成功后的本地章节/元数据/封面清理 Idle key 从固定 `cache.remove_local` 改为按书 key 隔离，连续快速删除多本书不再由后一次 schedule 覆盖前一本的清理任务；覆盖两本书同空闲窗口删除的运行态回归 | <5s |
