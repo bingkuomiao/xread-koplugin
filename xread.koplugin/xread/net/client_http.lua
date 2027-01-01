@@ -23,6 +23,12 @@ local function urlencode(str)
         return string.format("%%%02X", string.byte(c))
     end))
 end
+local function replace_access_token(url, token)
+    if not url or not token or token == "" then return url end
+    return (url:gsub("([?&]accessToken=)[^&#]*", function(prefix)
+        return prefix .. urlencode(token)
+    end, 1))
+end
 function methods._persistAuth(self)
     if type(self.auth_sink) == "function" then
         Safe.safe(self.auth_sink, self)
@@ -214,6 +220,7 @@ function methods._request(self, method, url, obj, opts)
     local ok, code, data, raw, headers = once(timeout)
     if ok and isAuthFailure(code, data) and not opts._no_auth_retry then
         if self:_reauthorize() then
+            url = replace_access_token(url, self.accessToken)
             ok, code, data, raw, headers = once(timeout)   -- 只重试一次
         end
     end
