@@ -198,7 +198,7 @@ function Updater:recoverInterruptedInstall()
             if not invalid_journal then
                 for i = #entries, 1, -1 do
                     local e = entries[i]
-                    local target = journal_root .. e.rel
+                    local target = journal_root .. "/" .. e.rel
                     if e.kind == "old" then
                         local bak = journal_backup .. "/" .. e.rel
                         if lfs.attributes(bak, "mode") == "file" then

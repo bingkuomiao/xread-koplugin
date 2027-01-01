@@ -392,3 +392,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 397_08177_review_fixes_round23 | 0.8.177 审查建议修复第二十三轮 | 静态+luajit | 目录加载正确判断 clientTask task 句柄（仅非 unavailable 启动失败立即提示）；0.8s 重试前不再提前关闭进度 toast/摘除 app scope cleanup，重试/离页收口保持有效 | <5s |
 | 398_08178_review_fixes_round24 | 0.8.178 审查建议修复第二十四轮 | 静态+luajit | 页脚章内页码估算兜底对 toc 做类型保护（type(toc)==table）避免 toc 为 nil 时 #toc 崩溃，保留 estimate/raw 兜底输出 | <5s |
 | 399_08179_review_fixes_round25 | 0.8.179 审查建议修复第二十五轮 | 静态+luajit | 首页心跳启动/停止推进代次，旧探活回调与旧定时器在重启后立即丢弃，避免覆盖新定时器或污染健康状态 | <5s |
+| 400_08180_review_fixes_round26 | 0.8.180 审查建议修复第二十六轮 | 静态+luajit | 中断更新恢复的目标路径统一由 journal_root 与 e.rel 以分隔符拼接，修复中断安装恢复时旧文件回滚/新文件删除写到插件目录同级错误路径、原目标残留导致恢复不完整 | <5s |
