@@ -11,6 +11,8 @@ function M.setup(env)
     api.startHomeTicker = function(self, view)
         api.stopHomeTicker(self)
         if not view then return end
+        local ticker_gen = (tonumber(self._home_ticker_gen) or 0) + 1
+        self._home_ticker_gen = ticker_gen
         local LC = SHARED.services.lifecycle
         local hscope = LC and LC.acquire("home", "home")
         if view and type(view.ensureLifecycleScope) == "function" then view:ensureLifecycleScope() end
@@ -38,11 +40,13 @@ function M.setup(env)
             return nil
         end
         arm = function(delay)
+            if self._home_ticker_gen ~= ticker_gen then return end
             if live_home() ~= view then self._home_timer, self._home_timer_key = nil, nil; return end
             self._home_timer = tick
             self._home_timer_key = Timer.after(Timer.key_for(self, "tick"), delay, tick, hscope)
         end
         tick = function()
+            if self._home_ticker_gen ~= ticker_gen then return end
             if live_home() ~= view then self._home_timer, self._home_timer_key = nil, nil; return end
             if SHARED.session:get("open_path") or self._opening_book then arm(next_tick_delay()); return end
             rounds = rounds + 1
@@ -93,6 +97,7 @@ function M.setup(env)
                         local probe_addr = SHARED.services.backend.backendAddress(self)
                         local probe_seq = tonumber(self._conn_seq) or 0
                         local function on_probe(ok, why)
+                            if self._home_ticker_gen ~= ticker_gen then return end
                             if (tonumber(self._conn_seq) or 0) ~= probe_seq then return end
                             if SHARED.services.backend.backendAddress(self) ~= probe_addr then return end
                             if self._conn_pending then return end
@@ -139,6 +144,7 @@ function M.setup(env)
         arm(0.5)
     end
     api.stopHomeTicker = function(self)
+        self._home_ticker_gen = (tonumber(self._home_ticker_gen) or 0) + 1
         if self._home_timer_key then Timer.cancel(self._home_timer_key); self._home_timer_key = nil end
         self._home_timer = nil
     end
