@@ -315,7 +315,11 @@ function M.setup(env)
                 -- os.remove 成功返回 true；pcall 只说明「没抛异常」， 所以要看返回值本身，否则删不掉也会报成功。
                 local ok_rm, res = Err.safe("misc", "quick.remove", nil, os.remove, path)
                 local removed = ok_rm and res ~= nil and res ~= false
-                local cover = localCoverOf(path); if cover then Err.safe("misc", "quick.cover.remove", nil, os.remove, cover) end
+                -- 仅在 EPUB 确认删除成功后再删随书封面；删除失败时书还在，封面必须保留。
+                if removed then
+                    local cover = localCoverOf(path)
+                    if cover then Err.safe("misc", "quick.cover.remove", nil, os.remove, cover) end
+                end
                 if Autotest.enabled() then
                     Autotest.logf("local_book_deleted path=%s ok=%s",
                         tostring(path), tostring(removed))
