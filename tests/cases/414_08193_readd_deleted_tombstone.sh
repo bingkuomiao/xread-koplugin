@@ -18,8 +18,10 @@ add = fh[fh.index("local function addSearchResultToShelf"):fh.index("api.searchA
 assert "local cache_ops = SHARED.services.cache_ops" in add, "重新上架未取 cache_ops"
 assert "cache_ops.clearBookRemovedState(self, r)" in add, "重新上架成功后未清除删除墓碑/删除标记"
 assert "type(cache_ops.clearBookRemovedState) == \"function\"" in add, "重新上架未兼容缺少清状态入口的环境"
-assert add.index("if not ok_save then") < add.index("clearBookRemovedState(self, r)") < add.index("self.meta_cache:clearShelf()"), \
+assert add.index("if not ok_save then") < add.index("clearBookRemovedState(self, r)"), \
     "仅保存成功后在刷新书架前清墓碑"
+assert "self.meta_cache:clearShelf()" not in add, \
+    "加入书架后不得先清空本地书架缓存，避免拉取失败/离页丢失整架缓存"
 
 p = subprocess.run(["/opt/koreader/lib/koreader/luajit", "-e",
                     "assert(loadfile([[%s]]))" % C.resolve_path("feature/feature_home", plugin)],

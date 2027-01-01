@@ -344,7 +344,8 @@ function M.setup(env)
             if cache_ops and type(cache_ops.clearBookRemovedState) == "function" then
                 Safe.safe(function() cache_ops.clearBookRemovedState(self, r) end)
             end
-            Safe.safe(function() self.meta_cache:clearShelf() end)
+            -- 不先清空本地书架：拉取失败、被取消或离页（left_scope）时保留原有缓存，
+            -- 成功拉回后再与当前缓存合并，避免新增一本书却把整个本地书架清空。
             fetchShelfAsync(self, function(ok_shelf, books)
                 if not alive() then return end
                 if ok_shelf and type(books) == "table" and #books > 0 then
