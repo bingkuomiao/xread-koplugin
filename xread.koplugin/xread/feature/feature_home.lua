@@ -522,9 +522,12 @@ function M.setup(env)
                     if lscope and LC and type(LC.alive) == "function" and not LC.alive(lscope) then done() return end
                     local auth_epoch = SHARED.services.backend.currentAuthEpoch(self)
                     SHARED.services.backend.ensureLoginAsync(self, function(ok_login)
+                        if lscope and LC and type(LC.alive) == "function" and not LC.alive(lscope) then done() return end
                         if not ok_login or not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then done() return end
                         fetchShelfAsync(self, function(ok, books)
+                        if lscope and LC and type(LC.alive) == "function" and not LC.alive(lscope) then done() return end
                         Err.safe("misc", "home.update.cb", nil, function()
+                            if lscope and LC and type(LC.alive) == "function" and not LC.alive(lscope) then done() return end
                             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then done() return end
                             if not ok and books == "left_scope" then return end
                             if ok and type(books) == "table" and #books > 0 then
