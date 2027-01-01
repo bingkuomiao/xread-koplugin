@@ -389,3 +389,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 394_08174_review_fixes_round21 | 0.8.174 审查建议修复第二十一轮 | 静态+luajit | clientTask 子进程不可用降级时安排 on_done 回调避免调用方挂起；书架管理移动分组任务捕获 task_err 并区分 unavailable 防重复弹错；缓存面板关闭后 refreshUsageAsync 直接返回不再启动后台统计任务 | <5s |
 | 395_08175_delete_wording_and_shelf_flash | 0.8.175 删除书籍文案统一与书架原地刷新 | 静态+luajit | 删除书籍确认框正文/按钮及失败提示、选书删除菜单、批量删除说明、本地书架弹窗统一为“删除”；删书后书架与本地书架原地 updateBooks 普通 ui 刷新，不再关闭重建整页书架 | <5s |
 | 396_08176_review_fixes_round22 | 0.8.176 审查建议修复第二十二轮 | 静态+luajit | clientTask 返回 unavailable 时统一交由下一拍 on_done 收口：目录加载不立即弹错/重试，删书、切源、搜索、清缓存、登录、探活、封面补齐均以真实降级原因提示且不重复执行 | <5s |
+| 397_08177_review_fixes_round23 | 0.8.177 审查建议修复第二十三轮 | 静态+luajit | 目录加载正确判断 clientTask task 句柄（仅非 unavailable 启动失败立即提示）；0.8s 重试前不再提前关闭进度 toast/摘除 app scope cleanup，重试/离页收口保持有效 | <5s |

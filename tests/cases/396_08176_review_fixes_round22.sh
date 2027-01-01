@@ -16,13 +16,13 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 shelf_ui = C.read_text("host/shelf_ui", plugin)
 for token in (
     'local unavailable = false',
-    'local ok_task, task_err = SHARED.services.backend.clientTask(self, "shelf.catalog"',
+    'local task, task_err = SHARED.services.backend.clientTask(self, "shelf.catalog"',
     'elseif attempt < 1 and not unavailable then',
     'unavailable = task_err == "unavailable"',
-    'if not ok_task and not unavailable then',
+    'if not task and task_err ~= "unavailable" then',
 ):
     assert token in shelf_ui, "书架目录任务未统一 unavailable 回调契约: " + token
-assert shelf_ui.index('local unavailable = false') < shelf_ui.index('local ok_task, task_err = SHARED.services.backend.clientTask(self, "shelf.catalog"'), \
+assert shelf_ui.index('local unavailable = false') < shelf_ui.index('local task, task_err = SHARED.services.backend.clientTask(self, "shelf.catalog"'), \
     "目录任务 unavailable 标记声明晚于回调定义"
 
 # 2) 删除书籍：unavailable 交给 on_done 统一提示并回滚，不立即走通用失败。
