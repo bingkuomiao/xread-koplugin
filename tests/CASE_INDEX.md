@@ -399,3 +399,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 404_08184_review_fixes_round30 | 0.8.184 审查建议修复第三十轮 | 静态+luajit | 地址拆分支持方括号 IPv6（带端口/无端口/带路径与 # 路由），保存与回显保留方括号主机，避免合法 IPv6 地址被误判为空；覆盖 IPv6 保存重建、草稿同步与 IPv4 回归 | <5s |
 | 405_08185_review_fixes_round31 | 0.8.185 审查建议修复第三十一轮 | 静态+luajit | 缓存管理后台统计/漫画额度回收在 clientTask 被禁用、子进程不可用或子任务失败时退回同步计算与本地 trim，避免“正在统计…”永久停留及调低额度只提示不回收 | <5s |
 | 406_08186_review_fixes_round32 | 0.8.186 审查建议修复第三十二轮 | 静态+luajit | 本地书架删除 EPUB 仅在 os.remove 确认成功后才清理随书封面，删除失败时保留封面并提示失败；覆盖失败保留封面、成功同时删除 EPUB 与封面运行态回归 | <5s |
+| 407_08187_review_fixes_round33 | 0.8.187 审查建议修复第三十三轮 | 静态+luajit | 整书下载进度循环按 Err.safe 的 ok,value 契约解包，ProgressToast.update 返回 false 时真正中止并提示已取消下载，UI 异常时置 ui_dead 降级让出时间片，避免取消失效与每轮重复抛错 | <5s |

@@ -225,7 +225,7 @@ function M.setup(env)
                 guard(function() alive = not ffiutil.isSubProcessDone(pid, false) end)
                 if not alive then child_exited = true; break end
                 if not ui_dead then
-                    local ui_res = { Err.safe("cache", "export.update",
+                    local ok_ui, box = Err.safe("cache", "export.update",
                         { book = book.name }, function()
                         local now = os.time()
                         local go_on
@@ -237,9 +237,8 @@ function M.setup(env)
                             go_on = ProgressToast.update(nil)   -- 保持提示，仅让出一次时间片
                         end
                         return { go = go_on }
-                    end) }
-                    local box = ui_res[1]
-                    if box == nil then
+                    end)
+                    if not ok_ui then
                         ui_dead = true
                     elseif type(box) == "table" and box.go == false then
                         user_aborted = true
