@@ -411,6 +411,13 @@ api.openBook = function(self, book, opts)
         guard(function() ProgressToast.close_if("open_book") end)
         guard(function() ComicPlate.close("lifecycle_closed") end)
     end)
+    -- 用户重新打开同一本书时清掉此前的删除防重标记，避免书重新上架后无法再次删除。
+    guard(function()
+        local cache_ops = SHARED.services.cache_ops
+        if cache_ops and type(cache_ops.clearBookRemovedState) == "function" then
+            cache_ops.clearBookRemovedState(self, book)
+        end
+    end)
     self._last_open_book_url = tostring((book and book.bookUrl) or "")
     if tostring(SHARED.services.settings_log.getSetting(self, "last_book_url") or "") ~= self._last_open_book_url then
         SHARED.services.settings_log.saveSetting(self, "last_book_url", self._last_open_book_url)

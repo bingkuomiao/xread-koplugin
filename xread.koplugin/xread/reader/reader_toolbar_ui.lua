@@ -171,6 +171,25 @@ ui_api.showMiuiToolbar = function(self)
     -- 空闲时几乎不走，0.6s 会变成几十秒：面板开着时点中部长期收不起来。
     SHARED.tasks:set("toolbar", "_panel_just_opened", true); Timer.next_tick(function() SHARED.tasks:set("toolbar", "_panel_just_opened", nil)end, Timer.book_scope())
 end
+-- 删除状态变化（删除中/删除成功/删除失败恢复）后刷新当前书籍工具栏的删除按钮可用态。
+-- 工具栏通常已随删除动作收起；再次呼出时会用最新删除标记重新构建 options（enabled=false 置灰不可点）。
+ui_api.refreshRemoveAction = function(self, book)
+    local panel = SHARED.runtime:get("panel")
+    if not panel or panel.closed then return false end
+    local cur = SHARED.session:get("book")
+    if not cur then return false end
+    local function book_key(b)
+        return tostring(type(b) == "table" and (b.bookUrl or b.name) or b or "")
+    end
+    if book_key(cur) ~= book_key(book) then return false end
+    -- 面板仍存活时关闭并重开，确保动作 enabled 状态按最新删除标记重建。
+    guard(function()
+        if ReaderToolbar.close then ReaderToolbar.close() end
+        SHARED.runtime:set("panel", nil)
+    end)
+    guard(function() ui_api.showMiuiToolbar(self) end)
+    return true
+end
 local _qp_missing_warned = false
 ui_api.showQuickPanel = function(self)
     logger.info("[XRead][ReaderToolbar] center tap", "guard=" .. tostring(SHARED.tasks:get("_quick_panel_guard") == true), "panel=" .. tostring(SHARED.runtime:get("panel") ~= nil), "open=" .. tostring(ReaderToolbar.isOpen and ReaderToolbar.isOpen() or false))

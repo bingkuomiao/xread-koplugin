@@ -475,6 +475,15 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         self._comic_open_ctx = nil
         _clearDocSwitching("shelf")
         api._commitReadProgress(self)
+        local cache_ops = SHARED.services.cache_ops
+        if cache_ops and type(cache_ops.wasShelfEmptiedByRemove) == "function"
+            and cache_ops.wasShelfEmptiedByRemove(self) then
+            local books = self.meta_cache and self.meta_cache:getShelf(nil) or nil
+            if type(books) ~= "table" or #books == 0 then
+                Plog.dlog("close", "close_shelf_empty_after_remove")
+                return api.closeBookToHome(self, true)
+            end
+        end
         local ui = Context.current(self)
         if Device.input and Device.input.inhibitInputUntil then
             Device.input:inhibitInputUntil(0.8)
@@ -519,7 +528,15 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                 and UIManager:isWidgetShown(home_before) or false
             _clearDocSwitching("home")
             api._commitReadProgress(self)
+            local co = SHARED.services.cache_ops
+            local empty_shelf = co and type(co.wasShelfEmptiedByRemove) == "function"
+                and co.wasShelfEmptiedByRemove(self) or false
+            if empty_shelf then
+                local books = self.meta_cache and self.meta_cache:getShelf(nil) or nil
+                empty_shelf = type(books) ~= "table" or #books == 0
+            end
             local reuse_home = direct == true and home_before_shown and true or false
+            if empty_shelf then reuse_home = false end
             local reuse_refresh = reuse_home and SHARED.services.home.isHomeStale
                 and SHARED.services.home.isHomeStale(self, home_before) or false
             local view, home_ready
@@ -534,7 +551,13 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
             else
                 local prev_skip = self._home_skip_skeleton
                 self._home_skip_skeleton = true
-                local ok_home = guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
+                local ok_home = guard(function()
+                    if empty_shelf and type(SHARED.services.home.showEmptyHome) == "function" then
+                        SHARED.services.home.showEmptyHome(self, self._home_shelf_page or 1)
+                    else
+                        SHARED.services.home.showHome(self, self._home_shelf_page or 1)
+                    end
+                end)
                 self._home_skip_skeleton = prev_skip
                 if not ok_home then
                     Plog.dlogw("home_return", "build_failed_direct=%s", tostring(direct == true))
@@ -588,9 +611,21 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
                 end
                 if reuse_home then
                     if reuse_refresh then
+                        local refreshed = false
                         guard(function()
-                            SHARED.services.home.refreshHomeInPlace(self, view, self._home_shelf_page or 1)
+                            refreshed = SHARED.services.home.refreshHomeInPlace(self, view, self._home_shelf_page or 1) == true
                         end)
+                        if not refreshed then
+                            guard(function() SHARED.services.home.showHome(self, self._home_shelf_page or 1) end)
+                            view = self._home_view or view
+                            if view and not view._miu_closed then
+                                guard(function()
+                                    if not UIManager:isWidgetShown(view) then UIManager:show(view) end
+                                    if type(view.raise_window) == "function" then view:raise_window(true) end
+                                    guard(function() reassertHomeAboveFm(view) end)
+                                end)
+                            end
+                        end
                     end
                     guard(function() SHARED.services.home_ticker.startHomeTicker(self, view) end)
                     local mode = Repaint.home_transition_mode()

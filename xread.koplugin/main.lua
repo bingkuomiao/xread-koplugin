@@ -118,7 +118,7 @@ Lifecycle.acquire("app", "app")
 -- 设置/网络客户端/三套缓存等跨实例基础设施统一存入显式运行时服务。
 local RUNTIME_FIELDS = { settings = true, client = true, cover_cache = true,
     chapter_cache = true, meta_cache = true, _scheduleIdle = true,
-    _shelf_page = true, _home_shelf_page = true }
+    _shelf_page = true, _home_shelf_page = true, _last_open_book_url = true }
 SHARED.services.plugin_runtime = SHARED.services.plugin_runtime or {}
 local instance_mt = { __index = function(t, k)
     local runtime = SHARED.services.plugin_runtime

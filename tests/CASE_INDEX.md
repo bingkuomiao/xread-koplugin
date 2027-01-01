@@ -402,3 +402,5 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 407_08187_review_fixes_round33 | 0.8.187 审查建议修复第三十三轮 | 静态+luajit | 整书下载进度循环按 Err.safe 的 ok,value 契约解包，ProgressToast.update 返回 false 时真正中止并提示已取消下载，UI 异常时置 ui_dead 降级让出时间片，避免取消失效与每轮重复抛错 | <5s |
 | 408_08188_device_bugfix | 0.8.188 真机反馈三问题修复 | 静态+luajit | 删除后简介补全迟到回调校验书架与当前 hero 不回写、作者前缀去除；打开书即置顶本地书架、同域备用源回退并展开 @get 章节宏；服务端已不存在书删除/进度上报按幂等成功，不再恢复本地书架 | <5s |
 | 409_08189_home_refresh_after_remove | 0.8.189 首页删除后即时刷新 | 静态+luajit | 删除后刷新按 UIManager 窗口栈选择真正可见的视图，书架曾打开但被首页盖住时不再只刷新屏幕外书架；首页重建/刷新守卫改用 shelfCoversHome 放行被首页盖住的旧书架，运行态覆盖首页在顶/书架在顶/书架残留不在栈/仅书架四种场景 | <5s |
+| 410_08190_open_book_sync | 0.8.190 打开书籍流程返回同步 | 静态+luajit | 首页 Hero、首页书架、书架任意页统一走 openBook；跨实例共享 _last_open_book_url 并在打开时置顶本地书架；isHomeStale 补齐 Hero 被删、书架清空、shelf_total 变化等漏判，返回首页原位刷新 Hero/书架，返回书架保留页码并按最新本地缓存渲染 | <5s |
+| 411_08190_delete_sync_dedupe | 0.8.190 删除书籍同步与防重复删除 | 静态+luajit | 删除全入口统一走 removeBookFlow，按书 key 维护 in-flight 与已删除标记，重复确认/重复请求不再发出；删除成功清 last_book_url 并通知工具栏，已删/删除中删除按钮置灰禁用；正文打开时不弹窗，返回首页/书架按最新缓存刷新，删除最后一本切空首页 | <5s |

@@ -71,26 +71,32 @@ function M.setup(env)
         local last_url = self._last_open_book_url
             or SHARED.services.settings_log.getSetting(self, "last_book_url", "")
         if last_url ~= "" and hero0_url ~= tostring(last_url) then return true end
+        local snaps = type(opts0.shelf_books) == "table" and opts0.shelf_books or {}
         local books = self.meta_cache and self.meta_cache:getShelf(nil) or nil
         if type(books) == "table" and #books > 0 then
             books = BookFilter.filterReadable(books) or books
         end
-        if type(books) ~= "table" or #books == 0 then return false end
+        -- 删除最后一本/书架被清空时，旧快照仍有 Hero 或书架内容就必须刷新为空态。
+        if type(books) ~= "table" or #books == 0 then
+            return hero0_url ~= "" or #snaps > 0
+        end
+        local shelf_total = tonumber(opts0.shelf_total)
+        if shelf_total ~= nil and shelf_total ~= #books then return true end
         local cur_by_url = {}
         for _i, b in ipairs(books) do
             local u = tostring(type(b) == "table" and (b.bookUrl or b.name or "") or "")
             if u ~= "" then cur_by_url[u] = b end
         end
-        -- 1) Hero 进度：同一本书留在首项时，章节/时间变化也必须刷新。
+        -- 1) Hero 进度与存在性：Hero 书被删除，或同一本书章节/时间变化都必须刷新。
         if hero0_url ~= "" then
             local cur_hero = cur_by_url[hero0_url]
+            if not cur_hero then return true end
             local snap_hero = _raw_book(hero0)
             if cur_hero and snap_hero and _progress_sig(cur_hero) ~= _progress_sig(snap_hero) then
                 return true
             end
         end
         -- 2) 当前首页页书架：URL 顺序 + 每本书进度都要与快照一致。
-        local snaps = type(opts0.shelf_books) == "table" and opts0.shelf_books or {}
         if #snaps > 0 then
             local page = tonumber(opts0.shelf_page) or 1
             local cols = tonumber(opts0.shelf_columns) or 0

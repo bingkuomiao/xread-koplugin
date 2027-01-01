@@ -54,14 +54,30 @@ function M.setup(env)
         end
     end
     function api.removeBookFlow(self, book)
-        -- 防重入改看确认框是否开着（见 _confirmRemoveBook），框一关就恢复。
+        -- 同一本书正在删除或已删除成功时直接拦截，残留面板/旧卡片不会重复弹确认框或重复发 cache.remove；
+        -- 正常防重入仍看确认框是否开着（见 _confirmRemoveBook），框一关就恢复。
         if book then
             if Autotest.enabled() then
                 Autotest.logf("remove_flow_requested name=%s",
                     tostring(book.name or ""))
                 Autotest.flush()
             end
-            SHARED.services.cache_ops._confirmRemoveBook(self, book)
+            local co = SHARED.services.cache_ops
+            if co.isBookDeleted and co.isBookDeleted(self, book) then
+                if Autotest.enabled() then
+                    Autotest.logf("remove_dedupe name=%s state=deleted", tostring(book.name or ""))
+                    Autotest.flush()
+                end
+                return
+            end
+            if co.isBookRemoving and co.isBookRemoving(self, book) then
+                if Autotest.enabled() then
+                    Autotest.logf("remove_dedupe name=%s state=inflight", tostring(book.name or ""))
+                    Autotest.flush()
+                end
+                return
+            end
+            co._confirmRemoveBook(self, book)
             return
         end
         local Backend = SHARED.services.backend

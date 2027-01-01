@@ -54,11 +54,27 @@ function api.showMiuiShelfGrid(self, books, page, cover_paths)
                 if shelf and not shelf._miu_closed then
                     guard(function() UIManager:close(shelf) end)
                 end
+                if SHARED.services.home.isHomeStale and SHARED.services.home.isHomeStale(self, home) then
+                    local refreshed = false
+                    guard(function()
+                        refreshed = SHARED.services.home.refreshHomeInPlace(self, home, self._home_shelf_page or 1) == true
+                    end)
+                    if not refreshed then
+                        local books = self.meta_cache and self.meta_cache:getShelf(nil) or nil
+                        local empty = type(books) ~= "table" or #books == 0
+                        guard(function()
+                            if empty and type(SHARED.services.home.showEmptyHome) == "function" then
+                                SHARED.services.home.showEmptyHome(self, self._home_shelf_page or 1)
+                            else
+                                SHARED.services.home.showHome(self, self._home_shelf_page or 1)
+                            end
+                        end)
+                        local next_home = self._home_view or live_home(self)
+                        if next_home and not next_home._miu_closed then home = next_home end
+                    end
+                end
                 local raised = false
                 guard(function() raised = home:raise_window(true) end)
-                if SHARED.services.home.isHomeStale and SHARED.services.home.isHomeStale(self, home) then
-                    guard(function() SHARED.services.home.refreshHomeInPlace(self, home, self._home_shelf_page or 1) end)
-                end
                 if not raised then
                     local FM
                     guard(function() FM = require("apps/filemanager/filemanager") end)

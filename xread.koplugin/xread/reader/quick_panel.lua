@@ -476,6 +476,13 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
     local function go_home()
         SHARED.services.reader_close.closeBookToHome(self, true)
     end
+    local remove_disabled = false
+    guard(function()
+        local co = SHARED.services.cache_ops
+        if not co then return end
+        if type(co.isBookDeleted) == "function" and co.isBookDeleted(self, book) then remove_disabled = true end
+        if type(co.isBookRemoving) == "function" and co.isBookRemoving(self, book) then remove_disabled = true end
+    end)
     local opts = {
         header = {
             home_label = _("首页"),
@@ -537,7 +544,7 @@ local function buildMiuiToolbarOptions(self, book, chapters, index, font_size)
                 end,
                 hold_callback = function() SHARED.services.cache_ops.chooseBookToCache(self) end },
             { icon = "download", label = _("下载"), callback = function() SHARED.services.cache_ops.downloadBookToDevice(self, book) end },
-            { icon = "trash", label = _("删除"), callback = function() SHARED.services.cache_ops.removeBookFlow(self, book) end },
+            { icon = "trash", label = _("删除"), enabled = not remove_disabled, callback = function() SHARED.services.cache_ops.removeBookFlow(self, book) end },
             { icon = "library", label = _("书架"), callback = function() SHARED.services.reader_close.closeBookToShelf(self) end },
         },
         typeset = {
