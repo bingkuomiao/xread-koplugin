@@ -53,6 +53,8 @@ function M.setup(env)
         if k == "" then return end
         api._remove_inflight[k] = nil
         api._deleted_books[k] = nil
+        -- 重新上架/恢复时撤销尚未执行的本地缓存清理，避免空闲期把新加入的书缓存删掉。
+        if Idle and type(Idle.cancel) == "function" then Idle.cancel("cache.remove_local#" .. k) end
         if self and self.meta_cache and type(self.meta_cache.clearShelfDeleted) == "function" then
             self.meta_cache:clearShelfDeleted(book)
         end
@@ -216,6 +218,7 @@ function M.setup(env)
                 notify_remove_state(self, book)
                 -- 按书隔离空闲清理 key：连续快速删除多本书时，固定 key 会让后一次 Idle.schedule 覆盖前一本的本地缓存清理。
                 Idle.schedule("cache.remove_local#" .. key, function()
+                    if api._deleted_books[key] ~= true then return end
                     if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then return end
                     guard(function()
                         self.chapter_cache:remove(book)
