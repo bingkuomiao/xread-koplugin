@@ -50,9 +50,20 @@ function M.hash64(s)
     return string.format("%08x%08x", h1, h2)
 end
 --- 把书名 sanitize 成安全文件名主干：非法字符替换为下划线，最长 80 字节。
+--- 截断时避开 UTF-8 多字节续字节，避免长中文书名被截在字符中间生成非法文件名。
+local function utf8_prefix(s, max_bytes)
+    if #s <= max_bytes then return s end
+    local cut = max_bytes
+    while cut > 0 do
+        local b = s:byte(cut + 1)
+        if not b or b < 0x80 or b > 0xBF then break end
+        cut = cut - 1
+    end
+    return s:sub(1, cut)
+end
 function M.safeFileName(name)
     local s = tostring(name or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
-    if #s > 80 then s = s:sub(1, 80) end
+    if #s > 80 then s = utf8_prefix(s, 80) end
     return s
 end
 --- 判断一段「正文文本」是不是漫画图片占位（"[图 1] [图 2] …"）。
