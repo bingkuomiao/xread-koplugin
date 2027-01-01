@@ -122,7 +122,14 @@ function M.setup(env)
         local Backend = SHARED.services.backend
         local auth_epoch = Backend and type(Backend.currentAuthEpoch) == "function"
             and Backend.currentAuthEpoch(self) or nil
+        local LC = SHARED.services.lifecycle
+        local view_scope = LC and type(LC.current) == "function"
+            and (LC.current("home") or LC.current("book")) or nil
+        local function view_alive()
+            return not view_scope or not LC or type(LC.alive) ~= "function" or LC.alive(view_scope)
+        end
         fetchShelfTask(self, function(ok_f, books_f, err_f)
+            if not view_alive() then return end
             if self._shelf_show_token ~= tok then return end
             if auth_epoch ~= nil and Backend and type(Backend.isAuthEpoch) == "function"
                     and not Backend.isAuthEpoch(self, auth_epoch) then return end
@@ -132,7 +139,7 @@ function M.setup(env)
             else
                 reportShelfFailure(self, "network", err_f or books_f or "")
             end
-        end)
+        end, view_scope or Timer.app_scope())
     end
     function api.openShelf(self)
         if not (self.ui and self.ui.document) then
