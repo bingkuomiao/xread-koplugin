@@ -701,7 +701,11 @@ function api.clientTask(self, tag, fn, on_done, opts)
         Safe.safe(function() Plog.dlog("async_task", "tag=%s ok=%s ms=%d max=%d", tostring(tag), tostring(ok), ms, st.max_ms) end)
         if type(on_done) == "function" then Safe.safe(on_done, ok, data, err) end
     end
-    return sub.client_task(self, tag, fn, wrapped, opts)
+    local task, err = sub.client_task(self, tag, fn, wrapped, opts)
+    if not task and err == "unavailable" and type(on_done) == "function" then
+        Timer.next_tick(function() Safe.safe(on_done, false, nil, "当前环境不支持后台任务") end, Timer.app_scope())
+    end
+    return task, err
 end
     local login_ctx = { SHARED = SHARED, readable_error_parts = readable_error_parts,
         local_network_down = is_local_network_down, local_off_text = local_off_text }

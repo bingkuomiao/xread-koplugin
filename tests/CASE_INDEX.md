@@ -386,3 +386,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 391_08171_review_fixes_round18 | 0.8.171 审查建议修复第十八轮 | 静态+luajit | 书架无缓存网络打开捕获当前 home/book 视图 scope，fetchShelfTask 显式传 scope；回调先校验视图存活，离开首页/正文后取消任务且不再渲染书架或弹旧失败提示 | <5s |
 | 392_08172_review_fixes_round19 | 0.8.172 审查建议修复第十九轮 | 静态+luajit | 书架无缓存打开入口 openShelf 捕获当前 home/book 视图 scope 并用于 cleanup/ensureLoginAsync/fetchShelfTask，离页时立即复位 _shelf_net_pending 与恢复首页心跳，迟到回调丢弃 | <5s |
 | 393_08173_review_fixes_round20 | 0.8.173 审查建议修复第二十轮 | 静态+luajit | 缓存清理正确保存 clientTask 任务句柄使取消/scope 清理可终止子进程；封面重试启动成功后保持在途标记防重复拉取；首页无缓存 openHome 增加打开代次与离页守卫防迟到弹回首页 | <5s |
+| 394_08174_review_fixes_round21 | 0.8.174 审查建议修复第二十一轮 | 静态+luajit | clientTask 子进程不可用降级时安排 on_done 回调避免调用方挂起；书架管理移动分组任务捕获 task_err 并区分 unavailable 防重复弹错；缓存面板关闭后 refreshUsageAsync 直接返回不再启动后台统计任务 | <5s |

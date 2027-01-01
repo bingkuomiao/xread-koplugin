@@ -438,13 +438,13 @@ function M.setup(env)
                             height = Screen:getHeight(),
                         })
                     end
-                    local task = Backend.clientTask(self, "shelf.manage.groups", function(c)
+                    local task, task_err = Backend.clientTask(self, "shelf.manage.groups", function(c)
                         local okg, groups = Safe.safe(function() return c:getBookGroups() end)
                         return { ok = okg and type(groups) == "table",
                             groups = okg and type(groups) == "table" and groups or nil,
                             err = okg and nil or tostring(groups or "") }
                     end, on_done, { timeout = 20, scope = home_sc })
-                    if not task then on_done(false, nil, "无法启动后台任务") end
+                    if not task and task_err ~= "unavailable" then on_done(false, nil, task_err or "无法启动后台任务") end
                 end, { scope = home_sc })
             end)
         end

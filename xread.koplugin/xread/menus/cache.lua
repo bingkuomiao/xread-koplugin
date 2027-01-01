@@ -259,6 +259,7 @@ function M.setup(env)
         end
         local usage_seq = 0
         local function refreshUsageAsync()
+            if panel_closed then return nil end
             usage_seq = usage_seq + 1
             local seq = usage_seq
             local ok_task = SHARED.services.backend.clientTask(self, "cache.stats",
