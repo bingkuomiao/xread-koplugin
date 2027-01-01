@@ -262,13 +262,21 @@ function M.setup(env)
             if panel_closed then return nil end
             usage_seq = usage_seq + 1
             local seq = usage_seq
-            local ok_task = SHARED.services.backend.clientTask(self, "cache.stats",
+            local function done(ok, data)
+                if seq ~= usage_seq or panel_closed then return end
+                if ok and type(data) == "table" then
+                    applyUsage(data)
+                else
+                    -- 0.8.185：后台统计不可用/被禁用或失败时退回本地统计，避免“正在统计…”永久停留。
+                    local ok_s, snap = Safe.safe(computeUsage)
+                    if ok_s and type(snap) == "table" then applyUsage(snap) end
+                end
+            end
+            local task, task_err = SHARED.services.backend.clientTask(self, "cache.stats",
                 function() return computeUsage() end,
-                function(ok, data)
-                    if seq ~= usage_seq then return end
-                    if ok and type(data) == "table" then applyUsage(data) end
-                end, { timeout = 20, rollout = "cache", scope = Timer.app_scope() })
-            return ok_task
+                done, { timeout = 20, rollout = "cache", scope = Timer.app_scope() })
+            if not task and task_err ~= "unavailable" then done(false, nil) end
+            return task
         end
         local function usageBlock(texts_fn)
             local total_s, detail_s = texts_fn(usage_snapshot)
@@ -340,10 +348,18 @@ function M.setup(env)
                 MessageBox.toast(_("额度已调低，后台回收超额缓存"), 2)
                 Timer.fire("cache.quota_usage", 1.2, function() refreshUsageAsync() end, Timer.app_scope())
             elseif SHARED.services.backend.clientTask then
-                SHARED.services.backend.clientTask(self, "cache.trim", function()
+                local function trim_fallback()
+                    -- 0.8.185：后台回收被禁用/不可用或失败时退回当前线程回收，避免只提示不删缓存。
+                    Safe.safe(function() return ComicCache.trimGlobal(Paths.bookDir(), mb_v, nil) end)
+                    refreshUsageAsync()
+                end
+                local task, task_err = SHARED.services.backend.clientTask(self, "cache.trim", function()
                     local del, freed = ComicCache.trimGlobal(Paths.bookDir(), mb_v, nil)
                     return { del = del, freed = freed }
-                end, function() refreshUsageAsync() end, { timeout = 40, rollout = "cache", scope = Timer.app_scope() })
+                end, function(ok)
+                    if ok then refreshUsageAsync() else trim_fallback() end
+                end, { timeout = 40, rollout = "cache", scope = Timer.app_scope() })
+                if not task and task_err ~= "unavailable" then trim_fallback() end
                 MessageBox.toast(_("额度已调低，后台回收超额缓存"), 2)
             end
         end
