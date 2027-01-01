@@ -24,7 +24,15 @@ function M.setup(env)
     local active_cache_books = {}
     local readable_error = env.readable_error
     local reapSubProcess = env.reapSubProcess
-    local function fetchShelfAsync(self, auth_epoch, cb)
+    local function currentViewScope()
+        local LC = SHARED.services.lifecycle
+        if not LC or type(LC.current) ~= "function" then return nil, nil end
+        return LC.current("home") or LC.current("book"), LC
+    end
+    local function scopeAlive(scope, LC)
+        return not scope or (LC and type(LC.alive) == "function" and LC.alive(scope))
+    end
+    local function fetchShelfAsync(self, auth_epoch, cb, scope, alive)
         local Backend = SHARED.services.backend
         local task, task_err = Backend.clientTask(self, "cache.shelf.list", function(c)
             local ok_get, books, books_err = guard(function() return c:getBookshelf() end)
@@ -32,14 +40,16 @@ function M.setup(env)
             return { ok = false, err = tostring(books_err or books or "获取书架失败") }
         end, function(ok_task, data, err)
             if not Backend.isAuthEpoch(self, auth_epoch) then return end
+            if alive and not alive() then return end
             if ok_task and type(data) == "table" and data.ok and type(data.books) == "table" then
                 cb(true, data.books)
             else
                 local why = type(data) == "table" and data.err or err
                 cb(false, tostring(why or "获取书架失败"))
             end
-        end, { timeout = 15 })
+        end, { timeout = 15, scope = scope })
         if not task and task_err ~= "unavailable" and Backend.isAuthEpoch(self, auth_epoch) then
+            if alive and not alive() then return end
             cb(false, tostring(task_err or "无法启动后台任务"))
         end
     end
@@ -55,11 +65,15 @@ function M.setup(env)
             return
         end
         local Backend = SHARED.services.backend
+        local scope, LC = currentViewScope()
+        local function alive() return scopeAlive(scope, LC) end
         Backend.withBackend(self, function()
+            if not alive() then return end
             local auth_epoch = Backend.currentAuthEpoch(self)
             Backend.ensureLoginAsync(self, function(ok_login)
-                if not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                if not alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
                 fetchShelfAsync(self, auth_epoch, function(ok, books)
+                    if not alive() then return end
                     if not ok or type(books) ~= "table" or #books == 0 then
                         SHARED.services.feedback.showInfo(self, _("书架为空或获取失败"))
                         return
@@ -77,19 +91,23 @@ function M.setup(env)
                         width = Screen:getWidth(),
                         height = Screen:getHeight(),
                     })
-                end)
-            end)
+                end, scope, alive)
+            end, { scope = scope })
         end)
     end
     -- ---------- 整本预缓存（后端） ----------
     function api.chooseBookToCache(self)
         -- 无网时冻到超时后抛错，连错误提示都没有。改成先探活+异步登录+后台取书架，失败给原因。
         local Backend = SHARED.services.backend
+        local scope, LC = currentViewScope()
+        local function alive() return scopeAlive(scope, LC) end
         Backend.withBackend(self, function()
+            if not alive() then return end
             local auth_epoch = Backend.currentAuthEpoch(self)
             Backend.ensureLoginAsync(self, function(ok_login)
-                if not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                if not alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
                 fetchShelfAsync(self, auth_epoch, function(ok, books)
+                    if not alive() then return end
                     if not Backend.isAuthEpoch(self, auth_epoch) then return end
                     if not ok or type(books) ~= "table" then
                         local why = readable_error(tostring(books or ""))
@@ -123,8 +141,8 @@ function M.setup(env)
                         width = Screen:getWidth(),
                         height = Screen:getHeight(),
                     })
-                end)
-            end)
+                end, scope, alive)
+            end, { scope = scope })
         end)
     end
     function api.doCacheBook(self, book, count)
