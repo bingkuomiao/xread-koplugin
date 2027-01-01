@@ -63,6 +63,8 @@ print("08153_open_feedback_deferred_static=PASS")
 PY
 [ "$?" -eq 0 ] || fail "0.8.153 开书等待反馈延迟静态契约未通过"
 
+export XREAD_OPEN_BOOK_LUA="$(xread_src session/open_book)"
+export XREAD_COMIC_OPEN_LUA="$(xread_src feature/cache/comic_open)"
 TMPLUA=$(mktemp /tmp/xread_373_XXXX.lua)
 cat >"$TMPLUA" <<'LUA'
 local function fail(msg) io.write("FAIL: " .. msg .. "\n"); os.exit(1) end
@@ -78,7 +80,7 @@ local function template(fmt, ...)
 end
 
 -- ① 从生产 open_book.lua 抽取「加载牌 + 小说 ProgressToast」块，验证正常开书不立即弹窗、2s 后才提示。
-local ob_src = read(os.getenv("XREAD_LUA_PATH") .. "/xread/session/open_book.lua")
+local ob_src = read(os.getenv("XREAD_OPEN_BOOK_LUA"))
 local s1 = ob_src:find("local plate_wanted = isComic(book) and not cached_first", 1, true)
 local e1 = ob_src:find('Plog.dlog("open_book", "begin name=', s1, true)
 assert(s1 and e1, "open_book.lua 未找到开书反馈块")
@@ -147,7 +149,7 @@ eq(#timers3, 0, "本地已缓存开书不应安排任何等待 UI")
 eq(counts3.toast + counts3.plate, 0, "本地已缓存开书不得弹窗")
 
 -- ② 从生产 comic_open.lua 抽取 waitToast，验证「正在取」toast 延迟且加载牌在时不叠加。
-local co_src = read(os.getenv("XREAD_LUA_PATH") .. "/xread/feature/cache/comic_open.lua")
+local co_src = read(os.getenv("XREAD_COMIC_OPEN_LUA"))
 local s2 = co_src:find("local function waitToast()", 1, true)
 local e2 = co_src:find("local function drop_stale", s2, true)
 assert(s2 and e2, "comic_open.lua 未找到 waitToast")

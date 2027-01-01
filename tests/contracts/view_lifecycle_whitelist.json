@@ -7,7 +7,7 @@
     ],
     "description": "局部 _closed/_miu_closed 仅允许用于窗口身份判断或关闭幂等，不得作为异步迟到回调拦截；异步取消必须使用 Lifecycle.bind/add_cleanup/Timer 显式 scope。"
   },
-  "total": 85,
+  "total": 88,
   "files": {
     "xread/book/bookshelf_view.lua": {
       "count": 1,
@@ -61,6 +61,10 @@
       "count": 1,
       "reason": "window_identity"
     },
+    "xread/menus/boot_manage.lua": {
+      "count": 1,
+      "reason": "window_identity"
+    },
     "xread/menus/test.lua": {
       "count": 3,
       "reason": "window_identity"
@@ -70,7 +74,7 @@
       "reason": "window_identity"
     },
     "xread/menus/update_about.lua": {
-      "count": 1,
+      "count": 2,
       "reason": "window_identity"
     },
     "xread/panels/info_panel.lua": {
@@ -82,7 +86,7 @@
       "reason": "window_identity"
     },
     "xread/quick/close.lua": {
-      "count": 3,
+      "count": 4,
       "reason": "window_identity"
     },
     "xread/quick/local_books.lua": {

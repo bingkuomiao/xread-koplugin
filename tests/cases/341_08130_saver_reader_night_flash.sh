@@ -36,7 +36,7 @@ assert "Repaint.set_book_night_dark(dark)" in rn, "书级夜晚状态未同步�
 assert "Repaint.begin_quiet_gc16()" in rn and "Repaint.end_quiet_gc16(2)" in rn, "书级夜晚切换未走 GC16 无闪窗口"
 
 tb = read("uikit/reader_toolbar")
-assert 'if label == "夜晚" then direct = true end' in tb, "工具栏夜晚未走直接切换，仍残留延迟 after_close 多拍刷新"
+assert 'if label == "夜晚" or label == "更多" then direct = true end' in tb, "工具栏夜晚未走直接切换，仍残留延迟 after_close 多拍刷新"
 assert 'if label == "夜晚" then' in tb and "return true" in tb, "夜晚直接切换后未跳过额外 resume/commit"
 assert "if type(action) == \"function\" then" in tb and "DialogTransition.cancel_pending()" in tb, \
     "纯收起菜单未跳过 after_close 旧区恢复"

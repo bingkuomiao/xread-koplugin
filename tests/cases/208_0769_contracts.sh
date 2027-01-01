@@ -43,7 +43,8 @@ gt = chunk(mbld, "function B.group_title", "--- 卡片内行与行之间")
 assert "fgcolor = Blitbuffer.COLOR_BLACK" in gt, "菜单分组标题未改纯黑"
 assert not re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_GRAY", gt), "菜单分组标题仍是灰色"
 pr = chunk(mbld, "function ParamRow:init", "function ParamRow:onTap")
-assert re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_BLACK", pr), "参数行取值未改纯黑"
+assert "local fgcolor = selected and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK" in pr, "参数行取值未改纯黑（选中态黑底白字）"
+assert "fgcolor = fgcolor" in pr, "参数行未应用选中/纯黑前景色"
 assert not re.search(r"fgcolor\s*=\s*Blitbuffer\.COLOR_GRAY", pr), "参数行取值仍是灰色"
 
 for rel in ("menus/settings", "panels/book_settings_panel"):

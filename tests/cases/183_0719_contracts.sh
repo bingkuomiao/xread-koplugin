@@ -39,9 +39,11 @@ need(jobs, "function api.runUpdateCheckAsync(plugin, on_done, timeout_s, Shared,
 need(up, 'msg = _("正在检查更新…")', "检查更新没有即时进度提示")
 assert "function api.checkForUpdateInteractive(self)" in up, "缺少交互检查更新入口"
 i = up.index("function api.checkForUpdateInteractive(self)")
-body = up[i:i + 6000]
+j = up.find("\n    function api.", i + 1)
+body = up[i:j if j > 0 else len(up)]
 need(body, "SHARED.services.backend.withBackend(self, ", "检查更新未走后端探活守卫")
-need(body, "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())", "检查更新未用子进程/超时包装")
+need(body, "local app_scope = Timer.app_scope()", "检查更新未捕获显式 app scope")
+need(body, "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, app_scope)", "检查更新未用子进程/超时包装")
 need(body, "box:setContent{", "检查更新结果卡未原地刷新")
 need(body, "SHARED.services.update.confirmUpdate(self, reuse_box)", "升级确认未复用检查更新卡片")
 # 0.7.67：检查中卡片即为三段式（带「取消」按钮），取消后晚到结果/失败不再另弹新窗

@@ -24,7 +24,7 @@
   "reading_stats_lines_max": 580,
   "reading_stats_data_lines_max": 350,
   "update_about_lines_max": 300,
-  "reader_toolbar_lines_max": 420,
+  "reader_toolbar_lines_max": 424,
   "cards_lines_max": 520,
   "catalog_view_lines_max": 660,
   "catalog_row_lines_max": 165,

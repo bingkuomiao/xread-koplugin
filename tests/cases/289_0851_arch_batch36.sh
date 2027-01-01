@@ -32,10 +32,11 @@ for old in ("local function cancel_about_fetch(", "local function update_result_
 about = read("menus/update_about")
 for call in ("UpdateJobs.cancelAboutFetch(self)", "UpdateJobs.resultPath()",
              "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)",
-             "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())",
+             "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, app_scope)",
              "UpdateJobs.failureText(reason)", "UpdateJobs.runUpdateInstallAsync(self, manifest, on_progress,"):
     hay = (up + about) if call == "UpdateJobs.cancelAboutFetch(self)" else up
     assert call in hay, f"update/update_about 未迁移调用: {call}"
+assert "local app_scope = Timer.app_scope()" in up, "update 检查更新未捕获显式 app scope"
 assert len(up.splitlines()) <= 1050, f"update.lua 未瘦身到 1050 行内: {len(up.splitlines())}"
 
 # 2) pinlock 由组合根登记到 SHARED.services.pinlock，解除 update→pinlock 静态依赖

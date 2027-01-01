@@ -33,12 +33,12 @@ for token in (
 
 # 2) 首页直返：resume_render 支持显式模式，工具栏首页传入 home_transition_mode
 rp = read("uikit/repaint")
-assert "function M.resume_render(gen, mode_override)" in rp, "resume_render 未支持显式刷新模式"
+assert "function M.resume_render(gen, mode_override, region)" in rp, "resume_render 未支持显式刷新模式"
 assert "local mode = mode_override or M.transition_mode()" in rp, "resume_render 未采用显式模式"
 tb = read("uikit/reader_toolbar")
 assert 'direct == true and label == "首页"' in tb, "工具栏首页直返未标记页面模式"
 assert "Repaint.home_transition_mode()" in tb, "工具栏首页直返未沿用 home_transition_mode"
-assert "Repaint.resume_render(freeze_gen, resume_mode)" in tb, "resume_render 未接收首页刷新模式"
+assert "Repaint.resume_render(freeze_gen, resume_mode, resume_region)" in tb, "resume_render 未接收首页刷新模式"
 
 # 3) 关于页安装捕获 SHARED，避免 fetchAboutServerVersion 异步回调 nil 报错
 up = read("menus/update")

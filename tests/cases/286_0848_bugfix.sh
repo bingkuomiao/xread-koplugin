@@ -34,7 +34,8 @@ assert "Shared.services.settings_log.getSetting(self, k, d)" in jobs
 assert "Shared.services.settings_log.getSetting(plugin, k, d)" in jobs
 assert not re.search(r'(?<![A-Za-z0-9_.])SHARED\.', jobs), "update_jobs 仍引用全局 SHARED"
 assert "UpdateJobs.childUpdateCheck(self, result_path, SHARED, checkUpdateBest)" in up
-assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, Timer.app_scope())" in up
+assert "local app_scope = Timer.app_scope()" in up
+assert "UpdateJobs.runUpdateCheckAsync(self, on_result, 25, SHARED, checkUpdateBest, app_scope)" in up
 
 # 4) hero_info 补简介后的重建回调需继续透传 SHARED
 hi = read("home/hero_info")

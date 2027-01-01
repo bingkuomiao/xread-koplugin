@@ -26,7 +26,7 @@ checks_main = [
     ("插件初始化安装", "guard(function() installWidgetInvertGuard() end)" in main),
 ]
 for name, ok in checks_main:
-    assert ok, "main.lua 缺少契约：" + name
+    assert ok, "入口模块缺少契约：" + name
 checks_close = [
     ("FileManager 标题栏按钮禁 flash", "local function protectFmBase(fm)" in close
         and "b.allow_flash = false" in close),
@@ -41,6 +41,8 @@ print("08153_home_return_click_static=PASS")
 PY
 [ "$?" -eq 0 ] || fail "0.8.153 返回首页点击防护静态契约未通过"
 
+export XREAD_MAIN_LUA="$(xread_src main)"
+export XREAD_QUICK_CLOSE_LUA="$(xread_src quick/close)"
 TMPLUA=$(mktemp /tmp/xread_372_XXXX.lua)
 cat >"$TMPLUA" <<'LUA'
 local K = os.getenv("KOREADER_DIR")
@@ -55,11 +57,11 @@ local function read(path)
     local f = assert(io.open(path, "rb")); local s = f:read("*a"); f:close(); return s
 end
 
--- ① 从生产 main.lua 抽取 installWidgetInvertGuard，真实执行缺 dimen 的 widgetInvert 路径。
-local main_src = read(os.getenv("XREAD_LUA_PATH") .. "/main.lua")
+-- ① 从生产入口模块抽取 installWidgetInvertGuard，真实执行缺 dimen 的 widgetInvert 路径。
+local main_src = read(os.getenv("XREAD_MAIN_LUA"))
 local s1 = main_src:find("local function installWidgetInvertGuard%(%)", 1)
 local e1 = main_src:find("local XRead = WidgetContainer:extend", s1 or 1, true)
-assert(s1 and e1, "main.lua 中未找到 widgetInvert 防护函数")
+assert(s1 and e1, "入口模块中未找到 widgetInvert 防护函数")
 local calls, warns = 0, {}
 local UIManager = {}
 UIManager.widgetInvert = function(self, widget, x, y, w, h)
@@ -98,7 +100,7 @@ eq(calls, 2, "显式 w/h 应调用原 widgetInvert")
 eq(w3, 16, "显式宽应透传"); eq(h3, 18, "显式高应透传")
 
 -- ② 从生产 close.lua 抽取 protectFmBase / reassertHomeAboveFm，验证 FM 标题栏防闪与层级纠正。
-local close_src = read(os.getenv("XREAD_LUA_PATH") .. "/xread/quick/close.lua")
+local close_src = read(os.getenv("XREAD_QUICK_CLOSE_LUA"))
 local s2 = close_src:find("local function protectFmBase%(fm%)", 1)
 local e2 = close_src:find("local function ensureFileManagerBase%(ui, file%)", s2 or 1)
 assert(s2 and e2, "close.lua 中未找到 FM 防护函数")
