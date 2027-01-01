@@ -394,3 +394,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 399_08179_review_fixes_round25 | 0.8.179 审查建议修复第二十五轮 | 静态+luajit | 首页心跳启动/停止推进代次，旧探活回调与旧定时器在重启后立即丢弃，避免覆盖新定时器或污染健康状态 | <5s |
 | 400_08180_review_fixes_round26 | 0.8.180 审查建议修复第二十六轮 | 静态+luajit | 中断更新恢复的目标路径统一由 journal_root 与 e.rel 以分隔符拼接，修复中断安装恢复时旧文件回滚/新文件删除写到插件目录同级错误路径、原目标残留导致恢复不完整 | <5s |
 | 401_08181_review_fixes_round27 | 0.8.181 审查建议修复第二十七轮 | 静态+luajit | 冷启动活动 ReaderUI 缺 runtime.ui/菜单未就绪时，系统管理判定活动阅读器（document/in_stack 并回退 ReaderUI.instance）后不再调用 FileManager:showFiles 退出阅读，同时把 ReaderUI.instance 加入菜单候选 | <5s |
+| 402_08182_review_fixes_round28 | 0.8.182 审查建议修复第二十八轮 | 静态+luajit | 壁纸同步降级分支用 guard 捕获同步异常并统一走 finish 收尾，避免 Sync:sync 抛错后 _wallpaper_syncing 永久卡死、任务 scope 未关闭、后续同步被忽略 | <5s |

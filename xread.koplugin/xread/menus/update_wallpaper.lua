@@ -148,13 +148,21 @@ function M.setup(XRead, env, deps)
             end
         end
         env.SHARED.services.backend.runQuiet(self, function()
-            local client = self.client
-            if client and client.syncSettings then
-                client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(self, k, d) end, { detach = true })
+            local ok, res, raw_err = guard(function()
+                local client = self.client
+                if client and client.syncSettings then
+                    client:syncSettings(function(k, d) return SHARED.services.settings_log.getSetting(self, k, d) end, { detach = true })
+                end
+                local Sync = require("xread.menus.wallpaper_sync"):new{ client = client, net = Net }
+                return Sync:sync{ timeout = 20 }
+            end)
+            if ok and type(res) == "table" and res.ok then
+                finish(true, res)
+            elseif ok and type(res) == "table" then
+                finish(false, res)
+            else
+                finish(false, { err = tostring(raw_err or res or "同步失败") })
             end
-            local Sync = require("xread.menus.wallpaper_sync"):new{ client = client, net = Net }
-            local res = Sync:sync{ timeout = 20 }
-            if res.ok then finish(true, res) else finish(false, res) end
         end)
     end
 end
