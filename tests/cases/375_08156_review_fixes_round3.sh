@@ -69,7 +69,7 @@ for token in ("if not alive() then return end", "{ scope = sc }", "{ timeout = 2
 assert "local home_sc, home_alive = home_scope_alive()" in sv
 seg = sv[sv.index("local function doMoveGroup"):]
 seg = seg[:seg.index("local del_btn")]
-for token in ("if not home_alive() then return end", "{ scope = home_sc }", "return c:getBookshelf()",
+for token in ("if not dialog_alive() then return end", "{ scope = home_sc }", "return c:getBookshelf()",
               "self.meta_cache:putShelf(fresh)", "MessageBox.toast"):
     assert token in seg, "移动分组成功收口缺少: " + token
 assert "if not ok_m then return { okm = false } end" in seg, "移动分组未区分写入失败与刷新失败"

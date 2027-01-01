@@ -239,7 +239,7 @@ function M.setup(env)
                     return
                 end
                 if Autotest.enabled() then Autotest.log("switch_source_confirm action=switch") end
-                WallClock.next_tick(function() guard(function() doSwitchBookSource(self) end) end)
+                WallClock.next_tick(function() guard(function() doSwitchBookSource(self) end) end, WallClock.app_scope())
             end,
         }
     end

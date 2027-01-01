@@ -380,3 +380,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 385_08164_review_fixes_round12 | 0.8.164 审查建议修复第十二轮 | 静态 | 首页骨架 home scope 关闭时复位 pending 并关闭骨架；简介补全离开首页/子进程失败释放 TRIED 允许返回首页重试；连通测试弹窗关闭作废在飞回调 | <5s |
 | 386_08165_review_fixes_round13 | 0.8.165 审查建议修复第十三轮 | 静态 | 首页最近阅读刷新离开首页(left_scope)不弹失败提示且提示绑定首页 scope；首页更新失败弹窗绑定首页 scope 并校验首页存活；冷启动拉书架 left_scope 不弹首页加载失败 | <5s |
 | 387_08166_review_fixes_round14 | 0.8.166 审查建议修复第十四轮 | 静态 | 本地书架 _whenReaderPainted 重试继续携带 expected 防旧文档误判提前关书架；openLocalBook 增加本地打开代次，旧 doOpen/after_open 延迟回调不再切换文档或误关新书架 | <5s |
+| 388_08168_review_fixes_round15 | 0.8.168 审查建议修复第十五轮 | 静态 | 切换书源确认回调 WallClock.next_tick 携带 app scope 防回调被静默丢弃；书架管理弹窗 closeDialog/markClosed/dialog_alive 收口，关闭/点外/返回后删除、移动分组、在途 toast 与重开弹窗不再作用于已关闭弹窗 | <5s |

@@ -175,6 +175,21 @@ function M.setup(env)
         if page < 1 then page = 1 end
         if page > page_count then page = page_count end
         local dialog  -- forward
+        local dialog_closed = false
+        local function markClosed()
+            dialog_closed = true
+            if owner._shelf_manage_dialog == dialog then owner._shelf_manage_dialog = nil end
+        end
+        local function closeDialog()
+            if dialog_closed then return end
+            dialog_closed = true
+            if dialog then Safe.safe(function() Repaint.close(dialog) end) end
+            if owner._shelf_manage_dialog == dialog then owner._shelf_manage_dialog = nil end
+        end
+        local function dialog_alive()
+            return not dialog_closed and home_alive()
+                and dialog ~= nil and owner._shelf_manage_dialog == dialog
+        end
         local refresh, hint_tb, page_label, prev_btn, next_btn
         local BookRow = InputContainer:extend{
             text = nil, checked = false, width = nil, height = nil, callback = nil,
@@ -293,17 +308,17 @@ function M.setup(env)
                 note = _("服务器上的书、缓存和进度都会移除，无法撤销。"),
                 ok_text = _("删除"),
                 callback = function(ok)
-                    if not ok or not home_alive() then return end
+                    if not ok or not dialog_alive() then return end
                     local Backend = SHARED.services.backend
                     local auth_epoch = Backend.currentAuthEpoch(self)
                     local function on_done(task_ok, data, err)
                         if not Backend.isAuthEpoch(self, auth_epoch) then return end
                         if type(data) ~= "table" then
-                            if home_alive() then SHARED.services.feedback.showInfo(self, { title = _("删除失败"), msg = readable_error(tostring(err or "")) }) end
+                            if dialog_alive() then SHARED.services.feedback.showInfo(self, { title = _("删除失败"), msg = readable_error(tostring(err or "")) }) end
                             return
                         end
                         local fail_n = tonumber(data.fail_n) or 0
-                        if fail_n > 0 and home_alive() then SHARED.services.feedback.showInfo(self, T(_("删除失败 %1 本"), fail_n)) end
+                        if fail_n > 0 and dialog_alive() then SHARED.services.feedback.showInfo(self, T(_("删除失败 %1 本"), fail_n)) end
                         local local_before = nil
                         Safe.safe(function() local_before = self.meta_cache:getShelf(nil) end)
                         Safe.safe(function() self.meta_cache:clearShelf() end)
@@ -314,12 +329,12 @@ function M.setup(env)
                             end)
                         end
                         self._home_refresh_at = 0
-                        if not home_alive() then return end
-                        if dialog then Safe.safe(function() Repaint.close(dialog) end); self._shelf_manage_dialog = nil; dialog = nil end
+                        if not dialog_alive() then return end
+                        closeDialog()
                         api.showShelfManage(self)
                     end
                     Backend.ensureLoginAsync(self, function(ok_login)
-                        if not home_alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                        if not dialog_alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
                         local batch_del = {}
                         for _ui, url in ipairs(urls) do batch_del[#batch_del + 1] = by_url[url] end
                         local task, task_err = Backend.clientTask(self, "shelf.manage.delete", function(c)
@@ -355,13 +370,13 @@ function M.setup(env)
             end
             if #targets == 0 then SHARED.services.feedback.showInfo(self, _("先勾选要移动的书")); return end
             SHARED.services.backend.withBackend(self, function()
-                if not home_alive() then return end
+                if not dialog_alive() then return end
                 local Backend = SHARED.services.backend
                 local auth_epoch = Backend.currentAuthEpoch(self)
                 Backend.ensureLoginAsync(self, function(ok_login)
-                    if not home_alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
+                    if not dialog_alive() or not Backend.isAuthEpoch(self, auth_epoch) or not ok_login then return end
                     local function on_done(task_ok, data, err)
-                        if not home_alive() or not Backend.isAuthEpoch(self, auth_epoch) then return end
+                        if not dialog_alive() or not Backend.isAuthEpoch(self, auth_epoch) then return end
                         local groups = type(data) == "table" and data.groups or nil
                         local groups_err = type(data) == "table" and data.err or (not task_ok and err or nil)
                         if not task_ok or type(groups) ~= "table" then
@@ -381,7 +396,7 @@ function M.setup(env)
                         for _it, it in ipairs(items) do
                             local gid = it.group_id
                             it.callback = function()
-                                if not home_alive() then return end
+                                if not dialog_alive() then return end
                                 local MoveBackend = SHARED.services.backend
                                 local move_epoch = MoveBackend.currentAuthEpoch(self)
                                 local batch = {}
@@ -391,7 +406,7 @@ function M.setup(env)
                                     batch[#batch + 1] = nb
                                 end
                                 MoveBackend.ensureLoginAsync(self, function(ok_move_login)
-                                    if not home_alive() or not MoveBackend.isAuthEpoch(self, move_epoch) or not ok_move_login then return end
+                                    if not dialog_alive() or not MoveBackend.isAuthEpoch(self, move_epoch) or not ok_move_login then return end
                                     local task, task_err = MoveBackend.clientTask(self, "shelf.manage.move", function(c)
                                         local ok_m = Safe.safe(function() return c:batchBooks(batch, "upsert") end)
                                         if not ok_m then return { okm = false } end
@@ -410,7 +425,7 @@ function M.setup(env)
                                             end)
                                             self._home_refresh_at = 0
                                         end
-                                        Safe.safe(MessageBox.toast, T(_("已移动 %1 本"), #batch), 2)
+                                        if dialog_alive() then Safe.safe(MessageBox.toast, T(_("已移动 %1 本"), #batch), 2) end
                                     end, { timeout = 30, scope = home_sc })
                                     if not task and task_err ~= "unavailable" then SHARED.services.feedback.showInfo(self, T(_("移动失败 %1 本"), #batch)) end
                                 end, { scope = home_sc })
@@ -464,8 +479,7 @@ function M.setup(env)
             text = _("返回"), width = Screen:scaleBySize(100), height = btn_h,
             text_font_size = 15, bordersize = 1, radius = 6,
             callback = function()
-                if dialog then Repaint.close(dialog) end
-                if owner._shelf_manage_dialog == dialog then owner._shelf_manage_dialog = nil end
+                closeDialog()
             end,
         }
         local frame = FrameContainer:new{
@@ -523,7 +537,7 @@ function M.setup(env)
         end
         function DialogClass:onClose()
             Repaint.close(self)   -- 0.6.132：close 自带 full
-            if owner._shelf_manage_dialog == self then owner._shelf_manage_dialog = nil end
+            markClosed()
             return true
         end
         function DialogClass:onGesture(ges)
@@ -537,8 +551,7 @@ function M.setup(env)
             if pos and card_rect:contains(pos) then
                 return true
             end
-            Repaint.close(self)   -- 0.6.132：close 自带 full
-            if owner._shelf_manage_dialog == self then owner._shelf_manage_dialog = nil end
+            closeDialog()
             return true
         end
         dialog = DialogClass:new{}

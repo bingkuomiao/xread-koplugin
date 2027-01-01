@@ -44,9 +44,10 @@ assert 'self._open_chapter_inflight == key' in fa and 'self._opening_book and to
 sv = read("menus/server")
 show = sv[sv.index("function api._showShelfManageDialog"):sv.index("function api.serverAddressParts")]
 assert "Safe.safe(function() Repaint.close(self._shelf_manage_dialog) end)" in show, "重开管理弹窗前未关闭旧弹窗"
-assert "if dialog then Safe.safe(function() Repaint.close(dialog) end); self._shelf_manage_dialog = nil; dialog = nil end" in show, "删除完成未关闭当前管理弹窗"
+assert "if not dialog_alive() then return end\n                        closeDialog()\n                        api.showShelfManage(self)" in show, "删除完成未在存活校验后关闭当前管理弹窗"
 assert "self._shelf_manage_dialog = dialog" in show, "管理弹窗引用未登记"
-assert show.count("owner._shelf_manage_dialog = nil") >= 3, "关闭/返回/点击外部未清 owner 引用"
+assert show.count("owner._shelf_manage_dialog = nil") >= 2, "关闭/返回/点击外部未清 owner 引用"
+assert "local function markClosed()" in show and "local function closeDialog()" in show and "local function dialog_alive()" in show, "管理弹窗关闭存活收口缺失"
 
 # 5) 首页最近阅读刷新在账号代次变化/旧回调后不会永久锁死
 fh = read("feature/feature_home")
