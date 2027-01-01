@@ -202,9 +202,18 @@ function M.setup(env)
         end
         local ok_fm, FileManager = Safe.probe(require, "apps/filemanager/filemanager")
         local fm_inst = ok_fm and FileManager and FileManager.instance or nil
+        local ok_r, ReaderUI = Safe.probe(require, "apps/reader/readerui")
+        local reader_inst = ok_r and ReaderUI and ReaderUI.instance or nil
+        local function alive_ui(ui)
+            if type(ui) ~= "table" or not Context.in_stack(ui) then return false end
+            if ui.document then return true end
+            local m = type(ui.menu) == "table" and ui.menu or nil
+            return type(m) == "table" and type(m.onShowMenu) == "function"
+                and tostring(m.name or ""):lower():find("readermenu", 1, true) ~= nil
+        end
         local function reader_alive(ui)
-            local m = type(ui) == "table" and ui.menu
-            return type(m) == "table" and type(m.onShowMenu) == "function" and Context.in_stack(ui) and tostring(m.name or ""):lower():find("readermenu", 1, true) ~= nil
+            if alive_ui(ui) then return true end
+            return reader_inst ~= nil and reader_inst ~= ui and alive_ui(reader_inst)
         end
         local fm_ready = fm_inst and type(fm_inst.menu) == "table"
             and type(fm_inst.menu.onShowMenu) == "function"
@@ -226,6 +235,7 @@ function M.setup(env)
             candidates[#candidates + 1] = ui
         end
         add_candidate(Context.current(self))
+        add_candidate(reader_inst)
         add_candidate(fm_inst)
         add_candidate(fm_inst and fm_inst.ui or nil)
         add_candidate(SHARED.runtime:get("fm") and SHARED.runtime:get("fm").ui or nil)
