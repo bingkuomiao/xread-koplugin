@@ -14,7 +14,8 @@ plugin = Path(os.environ["PLUGIN_SRC"])
 cache = C.read_text("menus/cache", plugin)
 assert "local ok_task, t = SHARED.services.backend.clientTask" not in cache, "缓存清理仍错误解构 clientTask 返回值"
 assert "task = SHARED.services.backend.clientTask(self, \"cache.clear\"" in cache, "缓存清理未保存真实任务句柄"
-assert "if not task then finish(false, 0, \"后台任务不可用\") return end" in cache, "缓存清理任务失败分支未收口"
+assert "local new_task, task_err = SHARED.services.backend.clientTask(self, \"cache.clear\"" in cache, "缓存清理任务未捕获启动错误"
+assert "if task_err ~= \"unavailable\" then finish(false, 0, task_err or \"无法启动后台任务\") end" in cache, "缓存清理任务失败分支未统一处理 unavailable 契约"
 
 cover = C.read_text("cache/cover_pipeline", plugin)
 assert "if ok_task and task then return end" not in cover, "封面重试仍在用错误的双返回值判定任务启动"

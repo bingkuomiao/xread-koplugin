@@ -279,10 +279,11 @@ function api._startCoverRetryLoop(self, view, on_cover)
         local need_fetch = (rounds % 10 == 0) or type(books) ~= "table" or #books == 0
         if need_fetch and not self._cover_retry_fetching then
             self._cover_retry_fetching = true
-            local task = SHARED.services.backend.clientTask(self, "cover.shelf",
+            local task, task_err = SHARED.services.backend.clientTask(self, "cover.shelf",
                 function(c) return c:getBookshelf() end, fetchedShelf,
                 { timeout = 20, rollout = "cover", scope = retry_scope })
             if task then return end
+            if task_err == "unavailable" then return end
             self._cover_retry_fetching = false
         end
         processBooks(books, false)

@@ -213,7 +213,8 @@ function api.showBookCatalog(self, book, cover_path, page)
                 SHARED.services.feedback.showInfo(self, _("目录为空"))
                 return
             end
-            local ok_task, task = SHARED.services.backend.clientTask(self, "shelf.catalog",
+            local unavailable = false
+            local ok_task, task_err = SHARED.services.backend.clientTask(self, "shelf.catalog",
                 function(c) return c:getChapterList(book) end,
                 function(ok, list, err)
                     if cancelled then return end
@@ -221,7 +222,7 @@ function api.showBookCatalog(self, book, cover_path, page)
                     if ok and type(list) == "table" and #list > 0 then
                         guard(function() self.meta_cache:putChapters(book, list) end)
                         present(list)
-                    elseif attempt < 1 then
+                    elseif attempt < 1 and not unavailable then
                         attempt = attempt + 1
                         Timer.after(Timer.key_for(self, "shelf.catalog_retry"), 0.8, function()
                             if not cancelled then load_catalog() end
@@ -230,7 +231,8 @@ function api.showBookCatalog(self, book, cover_path, page)
                         SHARED.services.feedback.showInfo(self, _("目录为空") .. (err and ("：" .. tostring(err)) or ""))
                     end
                 end, { timeout = 15, rollout = "catalog", scope = app_scope or Timer.app_scope() })
-            if not ok_task then
+            unavailable = task_err == "unavailable"
+            if not ok_task and not unavailable then
                 close_catalog_toast()
                 SHARED.services.feedback.showInfo(self, _("目录为空"))
             end

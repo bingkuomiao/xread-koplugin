@@ -335,7 +335,7 @@ function M.setup(env)
                 if finished then return end
                 local cursor = SHARED.session:get("source_cursor") and SHARED.session:get("source_cursor")[book.bookUrl]
                 local book_name, book_url, cur_origin = tostring(book.name or ""), tostring(book.bookUrl or ""), tostring(book.origin or "")
-                switch_task = SHARED.services.backend.clientTask(self, "quick.switch", function(c, report)
+                local switch_task_new, switch_task_err = SHARED.services.backend.clientTask(self, "quick.switch", function(c, report)
                     local sources = c:getBookSources()
                     if type(sources) ~= "table" then return nil, "获取书源失败" end
                     local list = {}
@@ -426,7 +426,8 @@ function M.setup(env)
                         ProgressToast.update(T(_("正在切换书源 %1/%2"), tostring(done), tostring(total)))
                     end) end
                 end })
-                if not switch_task then
+                switch_task = switch_task_new
+                if not switch_task and switch_task_err ~= "unavailable" then
                     stop_switch(false)
                     SHARED.services.feedback.showInfo(self, _("获取书源失败"))
                 end

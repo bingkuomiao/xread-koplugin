@@ -437,11 +437,15 @@ function M.setup(env)
                     Safe.safe(function() ProgressToast.close() end)
                 end)
             end
-            task = SHARED.services.backend.clientTask(self, "cache.clear",
+            local new_task, task_err = SHARED.services.backend.clientTask(self, "cache.clear",
                 function() return { freed = clear_fn() } end,
                 function(ok, data, err) finish(ok, data and data.freed, err) end,
                 { timeout = 60, rollout = "cache", scope = scope })
-            if not task then finish(false, 0, "后台任务不可用") return end
+            task = new_task
+            if not task then
+                if task_err ~= "unavailable" then finish(false, 0, task_err or "无法启动后台任务") end
+                return
+            end
             Poll.every(0.15, function()
                 if finished then return false end
                 if ProgressToast.aborted() then

@@ -279,7 +279,7 @@ local function ensure_login_async(api, ctx, self, on_done, opts)
             { scope = login_scope, timeout = opts.timeout, on_scope_cancel = cancel_pending })
         return true
     end
-    local task = api.clientTask(self, "backend.login", function(c)
+    local task, task_err = api.clientTask(self, "backend.login", function(c)
         local r = c:login(user, pass)
         local d = type(r) == "table" and (r.data or r) or nil
         if type(d) == "table" and (d.accessToken or d.token) then
@@ -290,8 +290,12 @@ local function ensure_login_async(api, ctx, self, on_done, opts)
         finish(ok, ok and data or err)
     end, { timeout = opts.timeout or 15, scope = login_scope })
     if type(task) ~= "table" then
-        finish(false, tostring(task or "登录任务启动失败"))
-        return false
+        if task_err ~= "unavailable" then
+            finish(false, tostring(task_err or "登录任务启动失败"))
+            return false
+        end
+        self._login_cancel = function() close_login_scope() end
+        return true
     end
     self._login_cancel = function()
         if type(task.cancel) == "function" then Safe.safe(task.cancel) end
@@ -897,7 +901,7 @@ function api.testConnection(self, opts)
             if type(r) == "table" then return { isSuccess = r.isSuccess, errorMsg = r.errorMsg } end; return nil
         end, finish_health, { timeout = 4.5, interval = 0.12, timeout_reason = "后端无响应" })
         if type(task) == "table" then self._test_conn_task = task
-        elseif not done then finish_health(false, nil, tostring(ferr or "启动检测失败")) end
+        elseif ferr ~= "unavailable" and not done then finish_health(false, nil, tostring(ferr or "启动检测失败")) end
     end, { force = true, timeout = 2.5, connecting = not quiet, quiet = true,
            on_fail = function(reason)
                local why = readable_error(tostring(reason))

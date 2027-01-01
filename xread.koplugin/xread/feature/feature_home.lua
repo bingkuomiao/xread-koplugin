@@ -416,7 +416,7 @@ function M.setup(env)
                                 if ProgressToast.aborted_for("home_search") then if task then task.cancel() end; finish_search() return false end
                                 return true
                             end, nil, home_scope or Timer.app_scope())
-                            task = SHARED.services.backend.clientTask(self, "home.search", function(c, report)
+                            local search_task, search_task_err = SHARED.services.backend.clientTask(self, "home.search", function(c, report)
                                 local sources = c:getBookSources() or {}
                                 local list = {}
                                 for _si, s in ipairs(sources) do if s.enabled and s.bookSourceUrl then list[#list + 1] = s end end
@@ -469,7 +469,10 @@ function M.setup(env)
                             end, { timeout = 90, rollout = "search", scope = home_scope or Timer.app_scope(), on_progress = function(done, total, label)
                                 if not finished and ProgressToast.owned_by("home_search") then Safe.safe(function() ProgressToast.update(T(_("正在搜索书源 %1/%2"), tostring(done), tostring(total))) end) end
                             end })
-                            if not task then finish_search(_("搜索暂时不可用")) end
+                            task = search_task
+                            if not task and search_task_err ~= "unavailable" then
+                                finish_search(T(_("搜索失败：%1"), tostring(search_task_err or _("请稍后重试"))))
+                            end
                         end, { scope = home_scope, on_cancel = function() end })
                     end)
                 end },

@@ -31,7 +31,7 @@ for token in (
     "if not ok_login then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo",
     "if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _(\"删除失败\"), msg = err or _(\"连接超时\") }) end",
     "if not data.del_ok then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _(\"删除失败\")) end return end",
-    "if not ok_task then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _(\"删除失败\")) end end",
+    "if not ok_task and task_err ~= \"unavailable\" then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _(\"删除失败\")) end end",
 ):
     assert token in rm, "缺少失败提示视图守卫: " + token
 for bad in (

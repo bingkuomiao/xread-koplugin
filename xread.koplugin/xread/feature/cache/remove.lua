@@ -76,7 +76,7 @@ function M.setup(env)
             if settled then return end
             if not SHARED.services.backend.isAuthEpoch(self, auth_epoch) then settled = true; detach_cleanup(); return end
             if not ok_login then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, { title = _("删除失败"), msg = err_login or _("登录失败") }) end; return end
-            local ok_task = SHARED.services.backend.clientTask(self, "cache.remove", function(c)
+            local ok_task, task_err = SHARED.services.backend.clientTask(self, "cache.remove", function(c)
                 local del_ok = c:deleteBook(book)
                 if not del_ok then return { del_ok = false } end
                 local ok_shelf, shelf = guard(function() return c:getBookshelf() end)
@@ -116,7 +116,7 @@ function M.setup(env)
                     guard(function() api._refreshShelvesAfterRemove(self, book, fresh) end)
                 end, { quiet = 1, max_wait = 6 })
             end, { timeout = 20, rollout = "remove", scope = app_scope or require("xread.core.timer").app_scope() })
-            if not ok_task then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("删除失败")) end end
+            if not ok_task and task_err ~= "unavailable" then restore_once(); if origin_alive() then SHARED.services.feedback.showInfo(self, _("删除失败")) end end
         end, { scope = app_scope, on_cancel = function() restore_once() end })
     end; XRead._doRemoveBook = _doRemoveBook
     function api._refreshShelvesAfterRemove(self, book, fresh_books)
