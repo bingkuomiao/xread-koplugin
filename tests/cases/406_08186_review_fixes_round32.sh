@@ -41,7 +41,17 @@ package.loaded["xread.panels.message_box"] = {
 package.loaded["xread.uikit.full_shelf_view"] = {}
 package.loaded["xread.core.plog"] = { dlog = function() end }
 package.loaded["xread.uikit.repaint"] = {}
-package.loaded["xread.core.timer"] = { after = function() end, fire = function() end, next_tick = function() end, cancel = function() end }
+local next_ticks = {}
+package.loaded["xread.core.timer"] = {
+    after = function() end, fire = function() end,
+    next_tick = function(fn) next_ticks[#next_ticks + 1] = fn end,
+    cancel = function() end,
+    app_scope = function() return {} end,
+}
+local function flush_ticks()
+    local pending = next_ticks; next_ticks = {}
+    for _, fn in ipairs(pending) do fn() end
+end
 package.loaded["xread.quick.local_index"] = { listExportedBooks = function() return "", {} end }
 package.loaded["libs/libkoreader-lfs"] = {
     attributes = function(p, _what)
@@ -80,13 +90,20 @@ local function exists(path)
 end
 
 local fail_epub, fail_cover = base .. "/failbook.epub", base .. "/failbook.cover.png"
-touch(fail_cover)
-assert(not exists(fail_epub), "失败用例前提错误：EPUB 不应存在")
+touch(fail_epub); touch(fail_cover)
+local orig_remove = os.remove
+os.remove = function(p)
+    if p == fail_epub then return nil, "EACCES" end
+    return orig_remove(p)
+end
 captured_confirm = nil
 local self_fail = {}
 assert(api.confirmDeleteLocalBook(self_fail, fail_epub) ~= nil, "未返回确认框")
 assert(captured_confirm and type(captured_confirm.callback) == "function", "确认回调缺失")
 captured_confirm.callback(true)
+flush_ticks()
+os.remove = orig_remove
+assert(exists(fail_epub), "失败用例前提错误：EPUB 应保留")
 assert(exists(fail_cover), "EPUB 删除失败时误删了随书封面")
 local saw_fail = false
 for _, c in ipairs(info_calls) do if type(c) == "string" and c == "删除失败" then saw_fail = true end end
@@ -99,9 +116,10 @@ local self_ok = {}
 assert(api.confirmDeleteLocalBook(self_ok, ok_epub) ~= nil, "未返回确认框")
 assert(captured_confirm and type(captured_confirm.callback) == "function", "确认回调缺失")
 captured_confirm.callback(true)
+flush_ticks()
 assert(not exists(ok_epub), "EPUB 删除成功时文件仍存在")
 assert(not exists(ok_cover), "EPUB 删除成功时未清理随书封面")
-os.remove(fail_cover); os.remove(base)
+os.remove(fail_epub); os.remove(fail_cover); os.remove(base)
 print("review_fixes_round32_cover_guard=PASS")
 LUA
 [ "$?" -eq 0 ] || fail "第三十二轮本地删除封面保护运行态用例未通过"

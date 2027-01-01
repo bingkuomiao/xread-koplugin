@@ -301,6 +301,14 @@ function M.setup(env)
             Plog.dlog("delete_local", "dedupe %s", path)
             return
         end
+        -- 本地书架直接以文件系统为准：文件已被外部删除/上一轮已删时，旧卡片不弹确认框，
+        -- 直接重扫刷新，避免再出现「点删除后报失败」的残留卡片。
+        if lfs.attributes(path, "mode") ~= "file" then
+            Plog.dlog("delete_local", "absent refresh %s", path)
+            self._local_delete_box = nil
+            api.showLocalBooks(self)
+            return nil
+        end
         -- 只显示书名，不展示本机完整路径（/mnt/us/documents/xread/… 又长又没用）。
         local name = path:match("([^/\\]+)%.[eE][pP][uU][bB]$") or path:match("([^/\\]+)$") or _("这本书")
         local box = MessageBox.confirm{
@@ -325,9 +333,17 @@ function M.setup(env)
                         tostring(path), tostring(removed))
                     Autotest.flush()
                 end
-                -- 重开列表：删完立刻看到结果，不留一张点不开的空卡片
-                api.showLocalBooks(self)
-                if not removed then SHARED.services.feedback.showInfo(self, _("删除失败")) end
+                local still_exists = lfs.attributes(path, "mode") == "file"
+                -- 确认框在回调返回后才真正 close（live 也到那时才释放）；下一拍再重开列表与提示，
+                -- 否则 sticky 确认框会把「删除失败」「暂无本机导出的书」提示吞掉。
+                Timer.next_tick(function()
+                    self._local_delete_box = nil
+                    -- 重开列表：删完立刻看到结果，不留一张点不开的空卡片
+                    api.showLocalBooks(self)
+                    if not removed and still_exists then
+                        SHARED.services.feedback.showInfo(self, _("删除失败"))
+                    end
+                end, Timer.app_scope())
             end,
         }
         self._local_delete_box = box
