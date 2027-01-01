@@ -145,7 +145,7 @@ function M.setup(env)
                         end
                     end
                     -- 目录还完全没建好（跳章首帧）：文档若拼了多章，用「页数/章数」估一章， 别直接拿整份文档页数当单章页数（真机：跳 174 章显示「1 / 73」）。
-                    local span = doc_span or (#toc and #toc > 0 and #toc) or 1
+                    local span = doc_span or (type(toc) == "table" and #toc > 0 and #toc) or 1
                     if span > 1 and pages > span then
                         local avg = math.max(1, math.floor(pages / span + 0.5))
                         local ch_i = math.min(span, math.max(1, math.floor((pageno - 1) / avg) + 1))
