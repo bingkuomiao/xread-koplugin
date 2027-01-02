@@ -580,21 +580,21 @@ local function ch_utf8_chars(s)
     end
     return t
 end
-function U.arabicChapterNo(s)
-    s = tostring(s or "")
-    local chars = ch_utf8_chars(s)
-    if chars[1] ~= "第" then return s end
+local function ch_parse_prefix(s)
+    local chars = ch_utf8_chars(tostring(s or ""))
+    if chars[1] ~= "第" then return nil end
     local i = 2
-    while chars[i] and chars[i]:match("^%s$") do i = i + 1 end  -- 跳过「第」后空白
+    while chars[i] and chars[i]:match("^%s$") do i = i + 1 end
     local start = i
     while chars[i] and ch_is_digit_char(chars[i]) do i = i + 1 end
-    if i - 1 < start then return s end  -- 「第」后没有数字串，原样返回
-    local no = ch_halfwidth(table.concat(chars, "", start, i - 1))
-    while chars[i] and chars[i]:match("^%s$") do i = i + 1 end  -- 跳过数字后空白
+    local no = table.concat(chars, "", start, i - 1)
+    while chars[i] and chars[i]:match("^%s$") do i = i + 1 end
     local unit = chars[i]
-    if not unit or not CH_UNITS_SET[unit] then return s end  -- 单位不在白名单，原样返回
-    local n = tonumber(no) or ch_cn_to_number(no)
-    if not n or n <= 0 then return s end
-    return "第" .. tostring(n) .. unit .. table.concat(chars, "", i + 1)
+    if no == "" or not unit or not CH_UNITS_SET[unit] then return nil end
+    local n = tonumber(ch_halfwidth(no)) or ch_cn_to_number(no)
+    if not n or n <= 0 then return nil end
+    return n, unit, i, chars
 end
+function U.hasChapterNumber(s) return ch_parse_prefix(s) ~= nil end
+function U.arabicChapterNo(s) local n, unit, i, chars = ch_parse_prefix(s); return n and ("第" .. tostring(n) .. unit .. table.concat(chars, "", i + 1)) or tostring(s or "") end
 return U

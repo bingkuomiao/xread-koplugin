@@ -43,7 +43,7 @@ api._beginChapterSwitch = function(self, book, chapters, index)
     local toast_book_key = tostring((book and (book.bookUrl or book.name)) or "")
     local toast_state_key = toast_book_key .. "#" .. tostring(index)
     local toast_delay = 2.0
-    local title_has_number = title_text:match("^第[0-9一二三四五六七八九十百千万零〇两]+[话章节回卷]") ~= nil
+    local title_has_number = MiuiUtil.hasChapterNumber(title_text)
     local function switch_message()
         if is_comic then
             if title_text ~= "" then
