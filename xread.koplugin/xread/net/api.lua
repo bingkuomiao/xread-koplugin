@@ -168,33 +168,42 @@ local function extractImageUrls(html)
     local urls = {}
     if type(html) ~= "string" then return urls end
     local seen = {}
+    local function decode_attr(u)
+        u = u:gsub("&#[xX](%x+);", function(h) return codePointToChar(tonumber(h, 16)) end)
+        u = u:gsub("&#(%d+);", function(n) return codePointToChar(tonumber(n)) end)
+        return (u:gsub("&quot;", '"'):gsub("&lt;", "<"):gsub("&gt;", ">")
+            :gsub("&nbsp;", " "):gsub("&amp;", "&"))
+    end
     local function push(u)
-        if type(u) ~= "string" then return end
-        u = u:gsub("^%s+", ""):gsub("%s+$", "")
-        if u == "" or u:sub(1, 5) == "data:" then return end
-        if u:lower() == "javascript:void(0)" or u == "#" then return end
-        if seen[u] then return end
+        if type(u) ~= "string" then return false end
+        u = decode_attr(u):gsub("^%s+", ""):gsub("%s+$", "")
+        if u == "" or u:sub(1, 5) == "data:" then return false end
+        if u:lower() == "javascript:void(0)" or u == "#" then return false end
+        if seen[u] then return true end
         seen[u] = true
         urls[#urls + 1] = u
+        return true
     end
     local function scan_tag(tag)
         local value = function(name)
             local pat = "[%s\"']" .. name .. "%s*=%s*[\"']([^\"']+)[\"']"
             return tag:match(pat) or tag:match("^%s*" .. name .. "%s*=%s*[\"']([^\"']+)[\"']")
         end
-        for _, name in ipairs({
-            "[Dd][Aa][Tt][Aa]%-[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]",
-            "[Dd][Aa][Tt][Aa]%-[Ss][Rr][Cc]",
-            "[Dd][Aa][Tt][Aa]%-[Ee][Cc][Hh][Oo]",
-            "[Dd][Aa][Tt][Aa]%-[Uu][Rr][Ll]",
-            "[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]",
-            "[Ss][Rr][Cc][Ss][Ee][Tt]",
-            "[Ss][Rr][Cc]",
+        -- 单个标签只取优先级最高的可用地址：懒加载真实图优先，命中后不再把占位 src 也收入；
+        -- data: 等无效值由 push 跳过并回退下一属性；srcset 只取第一个候选并去掉倍率/宽度描述。
+        for _, item in ipairs({
+            { "[Dd][Aa][Tt][Aa]%-[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]", "data-original" },
+            { "[Dd][Aa][Tt][Aa]%-[Ss][Rr][Cc]", "data-src" },
+            { "[Dd][Aa][Tt][Aa]%-[Ee][Cc][Hh][Oo]", "data-echo" },
+            { "[Dd][Aa][Tt][Aa]%-[Uu][Rr][Ll]", "data-url" },
+            { "[Oo][Rr][Ii][Gg][Ii][Nn][Aa][Ll]", "original" },
+            { "[Ss][Rr][Cc][Ss][Ee][Tt]", "srcset" },
+            { "[Ss][Rr][Cc]", "src" },
         }) do
-            local u = value(name)
+            local u = value(item[1])
             if u then
-                if name:lower():find("srcset", 1, true) then u = u:match("^%s*([^,]+)") end
-                push(u)
+                if item[2] == "srcset" then u = u:match("^%s*([^%s,]+)") end
+                if push(u) then break end
             end
         end
     end
