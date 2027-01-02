@@ -130,8 +130,9 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     if zero and type(chapters) == "table" and #chapters > 0 then
         zero = math.max(0, math.min(zero, #chapters - 1))
     end
+    local want = shelf_book_key(book_url)
     for _i, b in ipairs(d.books) do
-        if tostring(b.bookUrl or "") == tostring(book_url or "") then
+        if shelf_book_key(b) == want then
             local prev_idx = tonumber(b.durChapterIndex); b.durChapterIndex = zero or b.durChapterIndex; if zero and zero ~= prev_idx then b.durChapterPos = 0 end
             b.durChapterTime = XUtil.normTime(when_ts or XUtil.nowMs())
             if zero and type(chapters) == "table" and #chapters > 0 then
@@ -253,9 +254,9 @@ function MetaCache:replaceShelfBook(old_url, nb)
     if type(nb) ~= "table" then return nil end
     local d = readJson(self:shelfPath())
     if not d or type(d.books) ~= "table" then return nil end
-    local want = tostring(old_url or "")
+    local want = shelf_book_key(old_url)
     for _i, b in ipairs(d.books) do
-        if tostring(b.bookUrl or "") == want then
+        if shelf_book_key(b) == want then
             for _, k in ipairs({ "bookUrl", "origin", "originName", "name", "author", "tocUrl", "coverUrl", "intro", "kind" }) do
                 if nb[k] ~= nil and nb[k] ~= "" then b[k] = nb[k] end
             end
@@ -272,8 +273,9 @@ function MetaCache:updateShelfIntro(book_url, intro)
     local d = readJson(self:shelfPath())
     if not d or type(d.books) ~= "table" then return nil end
     local changed = false
+    local want = shelf_book_key(book_url)
     for _i, b in ipairs(d.books) do
-        if tostring(b.bookUrl or "") == tostring(book_url or "") then
+        if shelf_book_key(b) == want then
             if tostring(b.intro or "") ~= intro then
                 b.intro = intro
                 changed = true
@@ -555,9 +557,9 @@ function MetaCache:pickRecent(books, last_url, opts)
         end
     end
     if best and last_url and tostring(last_url) ~= "" then
-        local want = tostring(last_url)
+        local want = shelf_book_key(last_url)
         for _i, b in ipairs(books) do
-            if type(b) == "table" and tostring(b.bookUrl or "") == want then return b end
+            if type(b) == "table" and shelf_book_key(b) == want then return b end
         end
     end
     return best
