@@ -2,7 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.205**。
+当前版本：**v0.8.206**。
+
+v0.8.206（2027-01-02，代码流程审查第四十七轮修复发布）：按《xread-koplugin-代码流程审查清单》复查阅读统计聚合口径，修复 1 项缺陷：`xread/book/reading_stats_data.lua` 的 `methods.inRange` 在「月」标签页按自然月 `key:sub(1,7)` 过滤，而 `methods.bucketize` 的月趋势图按包含今天在内的近 30 天（6 个 5 天桶）统计，两者口径不一致；月初查看时会统计图表包含上月日期而总时长/阅读天数只算本月，月末最后几天又会漏掉本月第 1 天之后超出 30 天的部分，导致「月」页总时长、阅读天数与柱状图趋势对不上。现将 Month 范围改为 `now - 29 * 86400` 起的近 30 天（含今天），与趋势桶覆盖日期完全一致；Day、Week、Year 及无上限键行为保持不变（3.2/4.4/I12）。新增 TC-427（静态契约 + luajit 运行态：跨月近 30 天边界、第 30/31 天边界、Day/Week/Year 回归与趋势桶总和一致性），更新 `tests/CASE_INDEX.md` 与 `tests/baseline.json`（生产 Lua 166 文件 / 44320 行，baseline 44320、ceiling 44343）。验证：lint PASS；预发布定向 12 项全 PASS（报告 `20270102-121754`），发布构建 `REPRODUCIBLE`（stamp `20270102-1219`），发布后定向 14 项全 PASS（报告 `20270102-122021`）；按约定不进行全量回归测试。发布：`release/0.8.206/v1/`，tar 589172 B md5 `36fab4b123ece4b155b1e24bd963625e`、`.tar.gz.md5` 33 B md5 `323eb6fa3441f372e7e153483d9b368e`、zip 716229 B md5 `f4ef074e53f689551d98c7ebf6e09e80`、`.zip.md5` 33 B md5 `bbf861b3ecc5b3aaabd1bab02d7cc381`、`filelist.json` 294 B md5 `9a305fac8448dce73402c25849ca9828`；NAS `plugin/` 五件回拉 `NAS_MATCH`；飞书 `koplugin` 五件上传回拉 `DRIVE_MATCH`（tar `KieSbvv9zo4Xf1xOkIjcXr626Fb`、tar.md5 `IhELb4T6YotKoQxAm2ncniaT6mh`、zip `E2Z6bYrRMo1ESNxSII5cS5iQ6wh`、zip.md5 `RNbnbJg2hoprTsx3KNXc1ERQ6ge`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin` 已更新为 0.8.206；已推送 GitHub main 并核对远端 SHA 一致。
 
 v0.8.205（2027-01-02，代码流程审查第四十六轮修复发布）：按《xread-koplugin-代码流程审查清单》复查后端登录失败提示清洗链路，修复 1 项缺陷：`xread/net/backend.lua` 的 `strip_error_prefix` 使用 `^%s*登录失败%s*[:：]%s*` 清洗客户端拼接的「登录失败:」前缀；Lua 模式字符类按字节匹配，全角冒号「：」的 UTF-8 三字节 EF BC 9A 被当作三个单字节选项，输入「登录失败：用户名或密码错误」时只删掉首字节 EF，残留 BC 9A 非法字节，经错误卡显示为乱码/替换符。现改为先按半角冒号完整字面量删除前缀，再按全角冒号完整三字节字面量删除前缀（仅剥离一层、保留原有前后空白语义），ASCII 与全角提示都得到合法 UTF-8 文案。新增 TC-426（静态契约 + luajit 运行态：全角/半角冒号、空白、空前缀、无前缀、重复前缀与语法回归），更新 `tests/CASE_INDEX.md` 与 `tests/baseline.json`（生产 Lua 166 文件 / 44318 行，baseline 44318、ceiling 44341）。
 

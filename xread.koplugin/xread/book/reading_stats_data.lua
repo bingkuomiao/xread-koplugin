@@ -61,7 +61,9 @@ function methods.inRange(key, tab, now)
         local t = os.date("%Y-%m-%d", now - 6 * 86400)
         return key >= t
     elseif tab == "Month" then
-        return key:sub(1, 7) == string.format("%04d-%02d", today.year, today.month)
+        -- 与 bucketize 的 6×5 天趋势桶保持同一口径：含今天在内的近 30 天。
+        local t = os.date("%Y-%m-%d", now - 29 * 86400)
+        return key >= t
     elseif tab == "Year" then
         return key:sub(1, 4) == tostring(today.year)
     end
