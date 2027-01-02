@@ -201,6 +201,17 @@ function Err.wrap(mod, op, ctx, fn)
         return Err.safe(mod, op, ctx, fn, ...)
     end
 end
+local function utf8_prefix(s, max_bytes)
+    if #s <= max_bytes then return s end
+    local cut = max_bytes
+    while cut > 0 do
+        local b = s:byte(cut + 1)
+        if not b or b < 0x80 or b > 0xBF then break end
+        cut = cut - 1
+    end
+    return s:sub(1, cut)
+end
+
 --- 把底层异常文本清洗成用户可读的中文提示，并保留 `head + 括号提示` 的分段形式。
 function Err.readable_error(msg)
     local s = tostring(msg or "")
@@ -221,7 +232,7 @@ function Err.readable_error(msg)
     elseif low:find("network is unreachable", 1, true) then
         return _("网络不可达（检查 Wi-Fi）")
     end
-    if #s > 90 then s = s:sub(1, 90) .. "…" end
+    if #s > 90 then s = utf8_prefix(s, 90) .. "…" end
     return s
 end
 
