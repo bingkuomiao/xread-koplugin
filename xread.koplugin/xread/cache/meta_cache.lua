@@ -133,10 +133,20 @@ function MetaCache:updateShelfProgress(book_url, dur_index, when_ts, chapters)
     local want = shelf_book_key(book_url)
     for _i, b in ipairs(d.books) do
         if shelf_book_key(b) == want then
-            local prev_idx = tonumber(b.durChapterIndex); b.durChapterIndex = zero or b.durChapterIndex; if zero and zero ~= prev_idx then b.durChapterPos = 0 end
+            local prev_idx = tonumber(b.durChapterIndex)
+            local chapter_changed = zero and zero ~= prev_idx
+            b.durChapterIndex = zero or b.durChapterIndex
+            if chapter_changed then
+                b.durChapterPos = 0
+                b.durChapterTitle = nil
+                b.durChapterNo, b.durChapterNoAt = nil, nil
+            end
             b.durChapterTime = XUtil.normTime(when_ts or XUtil.nowMs())
             if zero and type(chapters) == "table" and #chapters > 0 then
-                local ch = chapters[zero + 1]; local title = type(ch) == "table" and (ch.title or ch.name) or nil; if title and tostring(title) ~= "" then b.durChapterTitle = tostring(title) end
+                local ch = chapters[zero + 1]
+                local title = type(ch) == "table" and (ch.title or ch.name) or nil
+                title = title and tostring(title) or ""
+                if title ~= "" then b.durChapterTitle = title end
                 local no, tot = ChapterNo.posFromDur(chapters, zero,
                     tonumber(b.totalChapterNum) or 0)
                 if no and no > 0 then

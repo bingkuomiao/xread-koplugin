@@ -394,8 +394,17 @@ SHARED.session:set("is_comic", nil); SHARED.session:set("comic_layout", nil)
         if idx < 1 then idx = 1 end
         SHARED.session:set("index", idx)
         local bk = SHARED.session:get("book"); local chapters = SHARED.session:get("chapters")
-        local prev_dur = tonumber(bk.durChapterIndex); if idx - 1 ~= prev_dur then bk.durChapterPos = 0 end; bk.durChapterIndex = idx - 1
-        local ch_now = type(chapters) == "table" and chapters[idx] or nil; if type(ch_now) == "table" and (ch_now.title or ch_now.name) then bk.durChapterTitle = tostring(ch_now.title or ch_now.name) end
+        local prev_dur = tonumber(bk.durChapterIndex)
+        local chapter_changed = (idx - 1) ~= prev_dur
+        if chapter_changed then bk.durChapterPos = 0 end
+        bk.durChapterIndex = idx - 1
+        local ch_now = type(chapters) == "table" and chapters[idx] or nil
+        local ch_title = type(ch_now) == "table" and tostring(ch_now.title or ch_now.name or "") or ""
+        if ch_title ~= "" then
+            bk.durChapterTitle = ch_title
+        elseif chapter_changed then
+            bk.durChapterTitle = nil
+        end
         local url = tostring(bk.bookUrl or bk.name or "")
         local sig = url .. "#" .. tostring(idx) .. "#" .. tostring(open_gen)
         local need_upload = opts and opts.upload == true
