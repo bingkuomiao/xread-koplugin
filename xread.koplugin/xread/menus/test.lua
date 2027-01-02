@@ -4,6 +4,19 @@ local Paths = require("xread.core.paths")
 local Event = require("ui/event")
 local Autotest, UIManager, Screen = P.Autotest, P.UIManager, P.Screen
 local logger, _, T, Repaint, MenuBuilder = P.logger, P._, P.T, P.Repaint, P.MenuBuilder
+local function utf8_chunks(s)
+    local out, i, n = {}, 1, #s
+    while i <= n do
+        local b = s:byte(i) or 0
+        local len = 1
+        if b >= 0xC2 and b <= 0xDF then len = 2
+        elseif b >= 0xE0 and b <= 0xEF then len = 3
+        elseif b >= 0xF0 and b <= 0xF4 then len = 4 end
+        out[#out + 1] = s:sub(i, i + len - 1)
+        i = i + len
+    end
+    return out
+end
 function M.setup(env)
     local XRead, now_ms, display_address =
         env.XRead, env.now_ms, env.display_address
@@ -482,8 +495,7 @@ function M.setup(env)
         wrapFixedLines = function(text, max_lines)
             local txt = tostring(text or "")
             local parts, buf = {}, ""
-            for i = 1, #txt do
-                local ch = txt:sub(i, i)
+            for _, ch in ipairs(utf8_chunks(txt)) do
                 local cand = buf .. ch
                 if buf ~= "" and width_of_hint(cand) > inner_w then
                     parts[#parts + 1] = buf
@@ -494,11 +506,11 @@ function M.setup(env)
             end
             if buf ~= "" then parts[#parts + 1] = buf end
             if #parts > max_lines then
-                local last = parts[max_lines] or ""
-                while #last > 1 and width_of_hint(last .. "…") > inner_w do
-                    last = last:sub(1, #last - 1)
+                local chars = utf8_chunks(parts[max_lines] or "")
+                while #chars > 1 and width_of_hint(table.concat(chars) .. "…") > inner_w do
+                    chars[#chars] = nil
                 end
-                parts[max_lines] = last .. "…"
+                parts[max_lines] = table.concat(chars) .. "…"
                 for i = #parts, max_lines + 1, -1 do parts[i] = nil end
             end
             if #parts == 0 then parts[1] = "" end
