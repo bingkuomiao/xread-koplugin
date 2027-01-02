@@ -87,12 +87,52 @@ local function toHalf(s)
     end
     return out
 end
+-- 0.8.211：逐 UTF-8 整字符解析章节号，绝不写 [0-9一二...] 字节字符类：
+-- 字节类会命中首/续字节都落在集合内的普通汉字（如「中/重/人」），把「第一中章」误拆成「第1章」。
+local function next_char(s, i)
+    local b = s:byte(i)
+    if not b then return nil, i end
+    local len = (b < 0x80) and 1 or ((b < 0xE0) and 2 or ((b < 0xF0) and 3 or 4))
+    return s:sub(i, i + len - 1), i + len
+end
+local function skip_space(s, i)
+    while true do
+        local b = s:byte(i)
+        if b and (b == 32 or (b >= 9 and b <= 13)) then i = i + 1 else return i end
+    end
+end
+local function is_cn_num_char(ch)
+    return ch ~= nil and (CN_DIGITS[ch] ~= nil or CN_UNITS[ch] ~= nil or ch == "万")
+end
+local function is_num_char(ch)
+    return ch ~= nil and ((ch >= "0" and ch <= "9") or is_cn_num_char(ch))
+end
+-- 解析「数字串+单位」，成功返回原始数字串与单位后的字节位置；cn_only 供中文「话」分支使用。
+local function parse_number(s, start_i, unit, cn_only)
+    local i = skip_space(s, start_i)
+    local num_start = i
+    while true do
+        local ch, ni = next_char(s, i)
+        local ok = is_num_char(ch) and (not cn_only or is_cn_num_char(ch))
+        if not ok then break end
+        i = ni
+    end
+    if i == num_start then return nil end
+    local num_raw = s:sub(num_start, i - 1)
+    i = skip_space(s, i)
+    local ch, ni = next_char(s, i)
+    if ch ~= unit then return nil end
+    return num_raw, ni
+end
 -- 把已转半角的标题拆成「章节号 + 正文标题」。
 -- 0.7.34：number() 原来先 toHalf 再调 split() 又 toHalf 一遍，拆出内部版本避免重复转换。
 local function splitHalf(s)
-    local no, rest = s:match("^(第%s*[0-9一二三四五六七八九十百千零〇两万]+%s*章)(.-)$")
-    if not no then return "", s end
-    no = normalizeChapterNo(no)
+    local ch, after_di = next_char(s, 1)
+    if ch ~= "第" then return "", s end
+    local _num, end_i = parse_number(s, after_di, "章", false)
+    if not end_i then return "", s end
+    local no = normalizeChapterNo(s:sub(1, end_i - 1))
+    local rest = s:sub(end_i)
     for _, sep in ipairs({ "：", ":", ".", "·", "-", "—", " " }) do
         if rest:sub(1, #sep) == sep then rest = rest:sub(#sep + 1) break end
     end
@@ -116,11 +156,18 @@ function M.number(text)
     local issue = s:match("第%s*([0-9]+)%s*话")
     if issue then return tonumber(issue) end
     -- 0.7.17：「第三百三十四话」原来完全不认（话号只认阿拉伯数字），整本回退下标。
-    -- 与章号共用 cnToNumber，两条分支口径一致。
-    local cn = s:match("第%s*([一二三四五六七八九十百千零〇两万]+)%s*话")
-    if cn then
-        local n = M.cnToNumber(cn)
-        if n > 0 then return n end
+    -- 与章号共用 cnToNumber，两条分支口径一致；0.8.211 改为逐 UTF-8 字符匹配，避免字节类误吞汉字。
+    local pos = 1
+    while true do
+        local p = s:find("第", pos, true)
+        if not p then break end
+        local cn = parse_number(s, p + #"第", "话", true)
+        if cn then
+            local n = M.cnToNumber(cn)
+            if n > 0 then return n end
+            return nil
+        end
+        pos = p + #"第"
     end
     return nil
 end
