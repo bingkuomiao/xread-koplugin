@@ -82,16 +82,18 @@ local function traceId()
 end
 --- 失败出口：写一行结构化错误日志。
 function Err.report(mod, op, id, ctx, err)
-    local tb = debug and debug.traceback and debug.traceback(tostring(err), 2) or tostring(err)
+    local err_text = tostring(err)
+    local tb = debug and debug.traceback and debug.traceback(err_text, 2) or err_text
     local line = string.format("[ERR] id=%s mod=%s op=%s trace=%s %s err=%s",
-        id, tostring(mod), tostring(op), traceId(), ctxText(ctx), tostring(err))
+        id, tostring(mod), tostring(op), traceId(), ctxText(ctx), err_text)
     pcall(function() logger.warn("xread " .. line) end)
     if type(Err.file_sink) == "function" then
         pcall(Err.file_sink, line)
     end
     -- 同一 mod+op+错误文本 20s 内重复：只记一行折叠提示，不再打 traceback。
     -- 折叠提示用 [ERRDUP] 而非 [ERR]：它不是新错误，不能让致命错误检测/日志统计把它算成一条新的 E 号。
-    local sig = tostring(mod) .. "|" .. tostring(op) .. "|" .. tostring(err):sub(1, 80)
+    -- 签名使用完整错误文本：不能按字节截断，否则共享前缀的不同错误会被误折叠吞掉。
+    local sig = tostring(mod) .. "|" .. tostring(op) .. "|" .. err_text
     local now = os.time()
     local hits = dup_count_of(sig, now)
     if hits then
