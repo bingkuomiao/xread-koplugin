@@ -287,10 +287,23 @@ function Client:saveBookProgress(book, index, opts)
     local data = res.data
     if type(data) == "table" and data.accepted == false and type(data.progress) == "table" then
         local p = data.progress
-        if tonumber(p.durChapterIndex) then book.durChapterIndex = tonumber(p.durChapterIndex) end
-        if tonumber(p.durChapterPos) then book.durChapterPos = tonumber(p.durChapterPos) end
+        local prev_idx = tonumber(book.durChapterIndex)
+        local p_idx = tonumber(p.durChapterIndex)
+        local chapter_changed = p_idx and p_idx ~= prev_idx
+        if p_idx then book.durChapterIndex = p_idx end
+        local p_pos = tonumber(p.durChapterPos)
+        if p_pos then
+            book.durChapterPos = p_pos
+        elseif chapter_changed then
+            book.durChapterPos = 0
+        end
         if tonumber(p.durChapterTime) then book.durChapterTime = XUtil.normTime(p.durChapterTime) end
-        if p.durChapterTitle then book.durChapterTitle = p.durChapterTitle end
+        if chapter_changed then
+            book.durChapterTitle = nil
+            book.durChapterNo, book.durChapterNoAt = nil, nil
+        end
+        local p_title = p.durChapterTitle and tostring(p.durChapterTitle) or ""
+        if p_title ~= "" then book.durChapterTitle = p.durChapterTitle end
         if p.progressClientId then book.progressClientId = p.progressClientId end
         if self.on_progress_stale then Safe.safe(self.on_progress_stale, book, p) end
     end

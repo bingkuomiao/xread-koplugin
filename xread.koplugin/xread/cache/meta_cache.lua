@@ -217,10 +217,23 @@ function MetaCache:applyServerProgress(book_url, p)
     for i, b in ipairs(d.books) do
         if tostring(b.bookUrl or b.name or "") == want then
             local was_dirty = d.order_dirty == true
-            if tonumber(p.durChapterIndex) then b.durChapterIndex = tonumber(p.durChapterIndex) end
-            if tonumber(p.durChapterPos) then b.durChapterPos = tonumber(p.durChapterPos) end
+            local prev_idx = tonumber(b.durChapterIndex)
+            local new_idx = tonumber(p.durChapterIndex)
+            local chapter_changed = new_idx and new_idx ~= prev_idx
+            if new_idx then b.durChapterIndex = new_idx end
+            local p_pos = tonumber(p.durChapterPos)
+            if p_pos then
+                b.durChapterPos = p_pos
+            elseif chapter_changed then
+                b.durChapterPos = 0
+            end
             if tonumber(p.durChapterTime) then b.durChapterTime = XUtil.normTime(p.durChapterTime) end
-            if p.durChapterTitle then b.durChapterTitle = p.durChapterTitle end
+            if chapter_changed then
+                b.durChapterTitle = nil
+                b.durChapterNo, b.durChapterNoAt = nil, nil
+            end
+            local p_title = p.durChapterTitle and tostring(p.durChapterTitle) or ""
+            if p_title ~= "" then b.durChapterTitle = p.durChapterTitle end
             if p.progressClientId then b.progressClientId = p.progressClientId end
             local dur = tonumber(b.durChapterIndex)
             if dur then
@@ -228,6 +241,12 @@ function MetaCache:applyServerProgress(book_url, p)
                 Safe.safe(function() chapters = self:getChapters(b) end)
                 if type(chapters) == "table" and #chapters > 0 then
                     local zero = math.max(0, math.min(dur, #chapters - 1))
+                    local ch = chapters[zero + 1]
+                    local ctitle = type(ch) == "table" and (ch.title or ch.name) or nil
+                    ctitle = ctitle and tostring(ctitle) or ""
+                    if p_title == "" and (chapter_changed or tostring(b.durChapterTitle or "") == "") and ctitle ~= "" then
+                        b.durChapterTitle = ctitle
+                    end
                     local no, tot = ChapterNo.posFromDur(chapters, zero,
                         tonumber(p.chapterTotalNo) or tonumber(p.totalChapterNum)
                         or tonumber(b.chapterTotalNo) or tonumber(b.totalChapterNum) or 0)
