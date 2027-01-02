@@ -1,7 +1,7 @@
 {
   "prod_files": 166,
-  "prod_lines_baseline": 44420,
-  "prod_lines_ceiling": 44443,
+  "prod_lines_baseline": 44426,
+  "prod_lines_ceiling": 44449,
   "dep_edges_max": 671,
   "dep_cycles_max": 0,
   "xread_methods_max": 7,
@@ -39,7 +39,7 @@
   "test_path_literals_max": 0,
   "util_lines_max": 600,
   "local_util_lines_max": 643,
-  "core_util_lines_max": 201,
+  "core_util_lines_max": 207,
   "reader_light_control_lines_max": 380,
   "updater_lines_max": 600,
   "pinlock_lines_max": 600,

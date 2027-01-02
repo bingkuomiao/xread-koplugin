@@ -61,6 +61,7 @@ local function utf8_prefix(s, max_bytes)
     end
     return s:sub(1, cut)
 end
+M.utf8_prefix = utf8_prefix
 function M.safeFileName(name)
     local s = tostring(name or "book"):gsub("[%/\\:%*%?\"<>|]", "_")
     if #s > 80 then s = utf8_prefix(s, 80) end
@@ -74,7 +75,12 @@ end
 -- 小说里夹 1~2 张插图时正文仍很长，不会误伤。
 function M.is_comic_placeholder(text)
     if type(text) ~= "string" or text == "" then return false end
-    local s = #text > 60000 and text:sub(1, 60000) or text
+    local s = text
+    if #s > 60000 then
+        -- 边界可能落在多字节字符或「[图 N]」标记中：优先延伸到下一个换行，否则按 UTF-8 边界截断
+        local nl = s:find("\n", 60000, true)
+        if nl and nl <= 60064 then s = s:sub(1, nl) else s = utf8_prefix(s, 60000) end
+    end
     local n = 0
     local rest = s:gsub("%[图%s*%d+%]", function()
         n = n + 1

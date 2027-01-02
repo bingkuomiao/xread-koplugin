@@ -158,7 +158,7 @@ function methods._rawGet(self, url, timeout, extra_headers)
     end
     if data == nil and tonumber(code) == 200 then
         logger.warn(string.format("xread [diag] 200 非 JSON 正文 len=%d head=%s dec_err=%s",
-            #body, tostring(body):sub(1, 60):gsub("[\r\n]", " "), tostring(dec_err)))
+            #body, XUtil.utf8_prefix(tostring(body), 60):gsub("[\r\n]", " "), tostring(dec_err)))
     end
     return true, code, data, body, headers
 end
