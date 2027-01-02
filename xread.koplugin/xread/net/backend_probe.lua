@@ -29,6 +29,7 @@ function Probe.parse(address)
     local addr = tostring(address or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if addr == "" then return nil, 80 end
     local scheme, rest = addr:match("^(%a[%w+.-]*)://(.+)$")
+    if scheme then scheme = scheme:lower() end
     if not rest then rest = addr end
     rest = rest:gsub("[/?#].*$", "")
     local host, port
