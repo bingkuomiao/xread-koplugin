@@ -43,6 +43,10 @@ local function enc(s)
         return string.format("%%%02X", string.byte(c))
     end))
 end
+--- accessToken 查询参数编码：在 enc 基础上同时编码路径分隔符
+local function enc_token(s)
+    return (enc(s):gsub("/", "%%2F"))
+end
 --- 递归建目录（lfs，纯叶子，不依赖 KOReader util）
 local function mkdirAll(p)
     if lfs.attributes(p, "mode") == "directory" then return true end
@@ -118,7 +122,7 @@ function M:listUrl(cache_bust)
     local base = (self.client and self.client.address) or "http://127.0.0.1:7777"
     local token = (self.client and self.client.accessToken) or ""
     return base .. "/reader3/getWebdavFileList?path=/wallpaper&accessToken="
-        .. tostring(token) .. "&v=" .. tostring(cache_bust)
+        .. enc_token(token) .. "&v=" .. tostring(cache_bust)
 end
 --- 单文件下载 URL
 function M:fileUrl(name, cache_bust)
@@ -127,7 +131,7 @@ function M:fileUrl(name, cache_bust)
     local base = (self.client and self.client.address) or "http://127.0.0.1:7777"
     local token = (self.client and self.client.accessToken) or ""
     return base .. "/reader3/getWebdavFile?path=/wallpaper/" .. enc(name)
-        .. "&accessToken=" .. tostring(token) .. "&v=" .. tostring(cache_bust)
+        .. "&accessToken=" .. enc_token(token) .. "&v=" .. tostring(cache_bust)
 end
 --- 带重登的 GET：builder 每次现取 URL（webdav token 重登后会变）
 function M:fetchVia(builder, timeout, max_bytes)

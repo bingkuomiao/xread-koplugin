@@ -37,6 +37,11 @@ function Updater.isUpgrade(channel, remote, local_v)
         and Updater.isBetaUpgrade(remote, local_v)
 end
 local sanitizeJson = XUtil.sanitizeJson
+local function encode_token(s)
+    return (tostring(s or ""):gsub("[^%w%._%-]", function(c)
+        return string.format("%%%02X", string.byte(c))
+    end))
+end
 local function parseVersionFromFile(text)
     return text and text:match("version%s*=%s*[\"']([^\"']+)[\"']") or nil
 end
@@ -140,7 +145,7 @@ function Updater:fetchUrl(rel, cache_bust)
     end)
     local token = (self.client and self.client.accessToken) or ""
     return base .. "/reader3/getWebdavFile?path=/plugin/" .. enc
-        .. "&accessToken=" .. tostring(token)
+        .. "&accessToken=" .. encode_token(token)
         .. "&v=" .. tostring(cache_bust)
 end
 function Updater:httpFetchVia(builder, timeout, max_bytes)
@@ -169,7 +174,7 @@ function Updater:fetchListUrl(cache_bust)
     local base = self.client and self.client.address or "http://127.0.0.1:7777"
     local token = (self.client and self.client.accessToken) or ""
     return base .. "/reader3/getWebdavFileList?path=/plugin&accessToken="
-        .. tostring(token) .. "&v=" .. tostring(cache_bust)
+        .. encode_token(token) .. "&v=" .. tostring(cache_bust)
 end
 function Updater:fetchFileList()
     local body, err = self:httpFetchVia(function()
