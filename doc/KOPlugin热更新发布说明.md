@@ -1,9 +1,9 @@
 # xread.koplugin 热更新发布说明（纯列目录挑最新）
 
-> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2027-01-02（v0.8.202 简介兜底清洗 UTF-8 安全截断修复发布）
+> 适用：飞牛 fpk 后端 + KOReader 阅读X插件。最后更新：2027-01-02（v0.8.203 图片协议相对 URL 沿用后端协议修复发布）
 >
-
-
+> **v0.8.203（2027-01-02，代码流程审查第四十四轮修复发布）：按《xread-koplugin-代码流程审查清单》复查图片地址解析链路，修复 1 项缺陷：`xread/net/api.lua` 的 `resolve_image_url(client, url)` 对协议相对图片地址 `//host/path` 直接 `return "https:" .. url, false`，强制升级为 HTTPS 并一律标记为外部图片；当前后端允许配置为明文 HTTP（局域网/自建 reader3，另有跨域代理图片同样可能是协议相对地址），此类地址会被拼成 `https://` 造成纯 HTTP 服务 TLS 连接失败或图片加载失败；同源 `//host/path` 被误判外部图片，也不会附带鉴权头。现先计算 `backend_base(client)`，协议相对地址按后端协议选择 `scheme`（后端基地址为 `http://` 时用 `http:`，否则保持 `https:`）后再拼成绝对地址，并继续走既有绝对 URL 的同源判定：HTTP 后端同源 `//` 图片保持 HTTP 且正常注入 Authorization/X-Secure-Key/X-User-NS/accessToken，HTTP 后端外部 `//` 图片保持 HTTP 且不泄漏鉴权，HTTPS 后端与未配置后端默认仍为 HTTPS；既有的 `/reader3/...` 相对路径与绝对地址逻辑保持不变（3.2/4.4/I12）。新增 TC-424（静态契约 + luajit 运行态：HTTP 后端同源/外部协议相对 URL、HTTPS 后端同源/外部、无后端默认与相对路径回归共 5 组场景），更新 `tests/CASE_INDEX.md`、`tests/baseline.json`（生产 Lua 166 文件 / 44307 行，baseline 44307、ceiling 44330）。验证：lint PASS；预发布定向 12 项全 PASS（报告 `20270102-101002`），发布构建 `REPRODUCIBLE`（stamp `20270102-1011`），发布后定向 14 项全 PASS（报告 `20270102-101147`）；按约定不进行全量回归测试。发布：`release/0.8.203/v1/`，tar 588965 B md5 `2f1b687792b5dae736f6a67459d6a5f6`、`.tar.gz.md5` 33 B md5 `47051d2b9edb432a82b27e2e697cbb87`、zip 715989 B md5 `8314753bfa60220afc86eb84db7d18f5`、`.zip.md5` 33 B md5 `9adf8e0f98c57958e0063697d17613c1`、`filelist.json` 294 B md5 `43009b719830481396fab57432dec5d5`；NAS `plugin/` 五件回拉 `NAS_MATCH`；飞书 `koplugin` 五件上传回拉 `DRIVE_MATCH`（tar `Mi60bS2YNochi3xyMQJceWUg6vq`、tar.md5 `YN83bAcnioVS9lxcvEac1tbm6nc`、zip `J6m5bRWeWoAYyVxeh9RceUum6ah`、zip.md5 `Uww1bWeVioU1ltxBRsGcc8el6Ph`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin` 已更新为 0.8.203；已推送 GitHub main 并核对远端 SHA 一致。**
+>
 
 
 

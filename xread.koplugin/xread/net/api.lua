@@ -221,9 +221,13 @@ end
 local function resolve_image_url(client, url)
     if type(url) ~= "string" then return url, false end
     url = url:gsub("^%s+", ""):gsub("%s+$", "")
-    if url:sub(1, 2) == "//" then return "https:" .. url, false end
-    local lower = url:lower()
     local base = backend_base(client)
+    if url:sub(1, 2) == "//" then
+        -- 协议相对地址沿用后端协议；HTTP 后端不能擅自升级 HTTPS。
+        local scheme = base:lower():sub(1, 7) == "http://" and "http:" or "https:"
+        url = scheme .. url
+    end
+    local lower = url:lower()
     if lower:sub(1, 7) == "http://" or lower:sub(1, 8) == "https://" then
         if base ~= "" then
             local bl = base:lower()
