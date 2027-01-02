@@ -120,10 +120,12 @@ function M.intro_text(s)
         :gsub("<%s*/%s*[pP]%s*>", "\n"):gsub("<%s*[pP]%s*>", "\n")
         :gsub("<%s*[dD][iI][vV]%s*>", "\n"):gsub("<%s*/%s*[dD][iI][vV]%s*>", "\n")
         :gsub("<[^>]+>", " ")
-    v = v:gsub("&nbsp;", " "):gsub("&amp;", "&"):gsub("&lt;", "<")
-        :gsub("&gt;", ">"):gsub("&quot;", '"'):gsub("&apos;", "'")
-        :gsub("&#%d+;", " "):gsub("&#[xX]%x+;", " ")
-        :gsub("&[#%w]+;", " "):gsub("&%s*;", " "):gsub("&%s*$", " ")
+    -- 单次解码 HTML 实体，避免 &amp;lt; 先解 &amp; 再解 &lt; 造成二次解码；
+    -- 数字/未识别实体仍按原行为变空格（含 &#8203; 零宽等），结果不再参与匹配。
+    local entities = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " }
+    v = v:gsub("&(#?%w+);", function(e) return entities[e] or " " end)
+        :gsub("&%s*;", " ")
+        :gsub("&%s*$", " ")
     v = v:gsub("%s*[\r\n]+%s*", "\n")
     local out, dropped = {}, 0
     for line in v:gmatch("[^\n]+") do
