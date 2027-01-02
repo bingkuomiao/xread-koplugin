@@ -97,6 +97,17 @@ local function strip_intro_brackets(text)
     end
     return text, removed
 end
+local function utf8_prefix(s, max_bytes)
+    if #s <= max_bytes then return s end
+    local cut = max_bytes
+    while cut > 0 do
+        local b = s:byte(cut + 1)
+        if not b or b < 0x80 or b > 0xBF then break end
+        cut = cut - 1
+    end
+    return s:sub(1, cut)
+end
+
 function M.intro_text(s)
     local v = tostring(s or "")
     if v == "" then return "", 0 end
@@ -131,7 +142,7 @@ function M.intro_text(s)
     local joined = table.concat(out, "\n")
     if joined == "" and v ~= "" then
         -- 0.6.265（#16）：整段被判成噪声时退回收窄原文，别再落到「暂无简介」。
-        joined = trim((v:gsub("<[^>]+>", " "):gsub("%s+", " "))):sub(1, 120)
+        joined = utf8_prefix(trim((v:gsub("<[^>]+>", " "):gsub("%s+", " "))), 120)
     end
     return joined, dropped
 end

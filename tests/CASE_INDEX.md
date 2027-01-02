@@ -415,3 +415,4 @@ bash /mnt/d/WorkBuddy/2026-11-22-00-23-49/xread-migration/tests/run_all.sh
 | 420_08199_safe_filename_utf8_truncate | 0.8.199 导出文件名 UTF-8 安全截断 | 静态+luajit | safeFileName 超 80 字节时避开 UTF-8 续字节回退到完整字符边界，避免长中文/emoji 书名被截在字符中间生成非法文件名；覆盖中文、混合、四字节字符、ASCII 与非法字符替换回归 | <5s |
 | 421_08200_book_intro_utf8_truncate | 0.8.200 简介截断 UTF-8 安全 | 静态+luajit | 书籍简介清洗按字符数调用 UTF-8 安全截断，长中文/四字节简介不再按 400 字节提前截短或切在半个字符上；覆盖 200/450 汉字、尾部空白与 emoji 回归 | <5s |
 | 422_08201_err_readable_utf8_truncate | 0.8.201 错误文案清洗 UTF-8 安全截断 | 静态+luajit | Err.readable_error 超过 90 字节时复用 core/util 导出的 utf8_prefix 按完整字符边界截断后再追加省略号，避免中文/emoji 错误详情被截在字符中间输出非法 UTF-8；覆盖中文、四字节字符、90/91 字节 ASCII 边界与 helper 导出回归 | <5s |
+| 423_08202_intro_text_utf8_truncate | 0.8.202 简介兜底清洗 UTF-8 安全截断 | 静态+luajit | uikit/intro_text 整段简介被判噪声退回原文兜底时，把 `:sub(1, 120)` 裸字节截断改为局部 `utf8_prefix(..., 120)`，按完整 UTF-8 字符边界截断，避免混合中文/emoji 的简介兜底产生非法 UTF-8；覆盖中文、四字节字符、ASCII 120 字节边界与短文本回归 | <5s |
