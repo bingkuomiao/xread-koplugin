@@ -191,12 +191,17 @@ local function expand_chapter_vars(list, book)
     end
     scan(book and book.bookUrl); scan(book and book.tocUrl); scan(book and book.origin)
     for _i, ch in ipairs(list) do
-        if type(ch) == "table" and type(ch.url) == "string" and ch.url:find("@get:", 1, true) then
-            ch.url = ch.url:gsub("@get:{(.-)}", function(k)
-                local v = lower[k:lower()] or vars[k]
-                if v == nil or v == "" then return "@get:{" .. k .. "}" end
-                return v
-            end)
+        if type(ch) == "table" then
+            for _, key in ipairs({ "url", "chapterUrl" }) do
+                local u = ch[key]
+                if type(u) == "string" and u:find("@get:", 1, true) then
+                    ch[key] = u:gsub("@get:{(.-)}", function(k)
+                        local v = lower[k:lower()] or vars[k]
+                        if v == nil or v == "" then return "@get:{" .. k .. "}" end
+                        return v
+                    end)
+                end
+            end
         end
     end
     return list
