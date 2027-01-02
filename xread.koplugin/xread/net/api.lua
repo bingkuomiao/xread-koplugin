@@ -154,11 +154,13 @@ local function htmlToText(s)
         hellip = "…", mdash = "—", ndash = "–", ldquo = "“", rdquo = "”",
         lsquo = "‘", rsquo = "’", middot = "·",
     }
-    text = text:gsub("&([%a][%a%d]*);", function(name)
-        return entities[name] or ("&" .. name .. ";")
+    text = text:gsub("&([#%a%d]+);", function(ent)
+        local dec = ent:match("^#(%d+)$")
+        if dec then return codePointToChar(tonumber(dec)) end
+        local hex = ent:match("^#[xX](%x+)$")
+        if hex then return codePointToChar(tonumber(hex, 16)) end
+        return entities[ent] or ("&" .. ent .. ";")
     end)
-    text = text:gsub("&#(%d+);", function(n) return codePointToChar(tonumber(n)) end)
-    text = text:gsub("&#[xX](%x+);", function(n) return codePointToChar(tonumber(n, 16)) end)
     text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
     text = text:gsub("\n[ \t]*\n[ \t]*\n+", "\n\n")
     text = text:gsub("^[ \t\n]+", ""):gsub("[ \t\n]+$", "")
