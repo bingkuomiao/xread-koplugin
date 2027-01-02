@@ -116,8 +116,13 @@ function M.setup(env)
     end
     -- 本地封面文件：导出目录里和 EPUB 同名的 `<书名>.cover.png`。 导出/补抓成功后就落一份，删书时跟着 EPUB 一起删。
     local LOCAL_COVER_W, LOCAL_COVER_H = 400, 600
+    -- 本地书架按扩展名不区分大小写扫描（.epub/.EPUB 都可读），
+    -- 封面路径和展示标题也必须用同一口径，否则大写扩展名永远配不到书架封面。
+    local function stripEpubExt(path)
+        return (tostring(path or ""):gsub("%.[eE][pP][uU][bB]$", ""))
+    end
     local function localCoverOf(epub_path)
-        local p = tostring(epub_path or ""):gsub("%.epub$", "") .. ".cover.png"
+        local p = stripEpubExt(epub_path) .. ".cover.png"
         return lfs.attributes(p, "mode") == "file" and p or nil
     end
     --- 本地 EPUB 对应的「我的书架」条目（按导出文件名反查，名字规则在 BookExport 里）
@@ -139,7 +144,7 @@ function M.setup(env)
         if not book or not epub_path or epub_path == "" then return done(nil) end
         local existing = localCoverOf(epub_path)
         if existing then return done(existing) end
-        local dest = tostring(epub_path):gsub("%.epub$", "") .. ".cover.png"
+        local dest = stripEpubExt(epub_path) .. ".cover.png"
         local function write(src)
             if not src then return done(nil) end
             local fin = io.open(src, "rb")
@@ -185,7 +190,7 @@ function M.setup(env)
         for i, f in ipairs(files) do
             local bytes = tonumber(f.size) or 0
             local kb = math.max(1, math.floor(bytes / 1024 + 0.5))
-            local title = tostring(f.name):gsub("%.epub$", "")
+            local title = stripEpubExt(f.name)
             local mbook = {
                 title = title,
                 author = (bytes >= 1024 * 1024)
