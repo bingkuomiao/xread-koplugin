@@ -59,8 +59,7 @@ end
 local M, Repaint, ProgressToast = {}
 -- 0.8.128：失败详情去掉客户端拼接的「登录失败:」前缀，避免错误卡正文重复。
 local function strip_error_prefix(text)
-    local s = tostring(text or "")
-    return (s:gsub("^%s*登录失败%s*[:：]%s*", ""))
+    return (tostring(text or ""):gsub("^%s*登录失败%s*:%s*", ""):gsub("^%s*登录失败%s*：%s*", ""))
 end
 -- 0.8.129：区分凭据错误与网络/后端不可用，避免断网/超时被误记为密码错误。
 local function login_error_is_auth_failure(err)

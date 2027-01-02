@@ -2,7 +2,9 @@
 
 KOReader 阅读插件：把自建 xread / reader3 后端（飞牛 NAS 上的阅读服务）的书架、阅读、目录、缓存和阅读记录接进 KOReader，视觉层为自研的 MIUI 风格书架 / 首页 / 阅读工具栏。
 
-当前版本：**v0.8.204**。
+当前版本：**v0.8.205**。
+
+v0.8.205（2027-01-02，代码流程审查第四十六轮修复发布）：按《xread-koplugin-代码流程审查清单》复查后端登录失败提示清洗链路，修复 1 项缺陷：`xread/net/backend.lua` 的 `strip_error_prefix` 使用 `^%s*登录失败%s*[:：]%s*` 清洗客户端拼接的「登录失败:」前缀；Lua 模式字符类按字节匹配，全角冒号「：」的 UTF-8 三字节 EF BC 9A 被当作三个单字节选项，输入「登录失败：用户名或密码错误」时只删掉首字节 EF，残留 BC 9A 非法字节，经错误卡显示为乱码/替换符。现改为先按半角冒号完整字面量删除前缀，再按全角冒号完整三字节字面量删除前缀（仅剥离一层、保留原有前后空白语义），ASCII 与全角提示都得到合法 UTF-8 文案。新增 TC-426（静态契约 + luajit 运行态：全角/半角冒号、空白、空前缀、无前缀、重复前缀与语法回归），更新 `tests/CASE_INDEX.md` 与 `tests/baseline.json`（生产 Lua 166 文件 / 44318 行，baseline 44318、ceiling 44341）。
 
 v0.8.204（2027-01-02，代码流程审查第四十五轮修复发布）：按《xread-koplugin-代码流程审查清单》复查维护管理页后端日志路径显示链路，修复 1 项缺陷：`xread/menus/test.lua` 的 `MenuEntries.showTestManage` 内 `wrapFixedLines` 按字节逐个 `txt:sub(i, i)` 累计宽度换行，并在超出 `max_lines` 时用 `last:sub(1, #last - 1)` 逐字节删尾；后端日志路径含中文或 emoji 时会在多字节字符内部断行或截断，生成非法 UTF-8 文本传给 `TextBoxWidget`，导致维护管理页后端路径显示乱码或替换符。现新增局部 `utf8_chunks(s)` 按 UTF-8 字符边界切分文本，换行改为按完整字符累加，末行省略改为从字符列表删除完整字符直到 `table.concat(chars) .. "…"` 适配宽度；ASCII 宽度换行/省略宽度与未超宽短文本行为保持不变（3.2/4.4/I12）。新增 TC-425（静态契约 + luajit 运行态：中文路径、emoji、ASCII 路径与短文本回归，提取实际 helper/函数执行并校验全部行合法 UTF-8），更新 `tests/CASE_INDEX.md`、`tests/baseline.json`（生产 Lua 166 文件 / 44319 行，baseline 44319、ceiling 44342）。验证：lint PASS；预发布定向 15 项全 PASS（报告 `20270102-104117`），发布构建 `REPRODUCIBLE`（stamp `20270102-1043`），发布后定向 12 项全 PASS（报告 `20270102-104345`）；按约定不进行全量回归测试。发布：`release/0.8.204/v1/`，tar 589131 B md5 `a9caeb06557ab60fff79bb914b682d19`、`.tar.gz.md5` 33 B md5 `f5a99d7ab3edf67fc10a3cbb71c929b7`、zip 716158 B md5 `91a4b346f75f65b34f2a9b4faa2c3ef8`、`.zip.md5` 33 B md5 `24ef1222860e0b997a5181b9337774a8`、`filelist.json` 294 B md5 `e060b0707b2aa218479edb1bdf91f8b2`；NAS `plugin/` 五件回拉 `NAS_MATCH`；飞书 `koplugin` 五件上传回拉 `DRIVE_MATCH`（tar `BmGXbexFOoru5Gxdp9Ac3J9r640`、tar.md5 `RHxPbguNboNSCixuK6Cc3snN6Af`、zip `YCs4bqvZcoyjmbxbD08cTFcX6Pc`、zip.md5 `E8WxbWX6poHsyQxfuu3cJH756cc`、filelist 固定覆盖 `MPcnbWiZ0oCgoUxioo8cY1FL6rz`）；部署 `/opt/koreader/lib/koreader/plugins/xread.koplugin` 已更新为 0.8.204；已推送 GitHub main 并核对远端 SHA 一致。
 
