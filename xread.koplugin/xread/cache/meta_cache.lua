@@ -382,7 +382,14 @@ function MetaCache:mergeShelf(remote_books, local_books)
             remote_b.progressClientId = local_b.progressClientId or remote_b.progressClientId
             remote_b.durChapterNo = local_b.durChapterNo
             remote_b.durChapterNoAt = local_b.durChapterNoAt
-            remote_b.chapterTotalNo = local_b.chapterTotalNo; if li ~= ri then remote_b.durChapterPos = tonumber(local_b.durChapterPos) or 0 elseif local_b.durChapterPos ~= nil then remote_b.durChapterPos = tonumber(local_b.durChapterPos) or 0 end; if local_b.durChapterTitle ~= nil and tostring(local_b.durChapterTitle) ~= "" then remote_b.durChapterTitle = local_b.durChapterTitle end
+            remote_b.chapterTotalNo = local_b.chapterTotalNo
+            if li ~= ri then remote_b.durChapterPos = tonumber(local_b.durChapterPos) or 0
+            elseif local_b.durChapterPos ~= nil then remote_b.durChapterPos = tonumber(local_b.durChapterPos) or 0 end
+            -- 本地切到新章但缺标题时，必须清掉服务端旧章标题，避免合并后新章号配旧标题
+            if li ~= ri and (local_b.durChapterTitle == nil or tostring(local_b.durChapterTitle) == "") then
+                remote_b.durChapterTitle = nil
+            end
+            if local_b.durChapterTitle ~= nil and tostring(local_b.durChapterTitle) ~= "" then remote_b.durChapterTitle = local_b.durChapterTitle end
         end
         return remote_b
     end
